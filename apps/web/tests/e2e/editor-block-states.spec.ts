@@ -65,7 +65,12 @@ for (const width of [1440, 375, 320]) {
     expect(
       await attachment.getByRole('button').evaluate(el => {
         const range = document.createRange();
-        range.selectNodeContents(el);
+        // Count text lines, rather than counting the icon as another line.
+        const label = Array.from(el.childNodes).find(
+          node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        );
+        if (!label) throw new Error('Expected download button text');
+        range.selectNodeContents(label);
         return range.getClientRects().length;
       }),
       'download button label should stay on one line',

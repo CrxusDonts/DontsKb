@@ -7,7 +7,8 @@ export type AgentUsage = {
 };
 export type AgentSelectionRange = { blockId: string; from: number; to: number; selectedText: string };
 export type AgentInteraction = {
-  mode: 'ask' | 'edit' | 'research';
+  mode: 'auto' | 'ask' | 'edit' | 'research';
+  editUnavailableReason?: string;
   documentId?: string;
   baseRevision?: number;
   selectionRanges?: AgentSelectionRange[] | undefined;
@@ -183,4 +184,16 @@ export type AgentEvent = {
 };
 export function isActive(status: RunStatus) {
   return status === 'running' || status === 'waiting_confirmation';
+}
+
+/** Editing authority is an application-bound saved target, independent of the chosen work method. */
+export function hasAgentEditCapability(
+  interaction: AgentInteraction | undefined,
+): interaction is AgentInteraction & { documentId: string; baseRevision: number } {
+  return Boolean(
+    interaction &&
+      (interaction.mode === 'edit' || interaction.mode === 'auto') &&
+      interaction.documentId &&
+      interaction.baseRevision !== undefined,
+  );
 }

@@ -76,6 +76,22 @@ export class AgentToolFailure extends Error {
   }
 }
 function describe(code: AgentToolFailureCode, detail?: AgentToolFailureDetail): AgentToolFailureDescription {
+  if (code === 'invalid_arguments' && detail?.reason === 'criteria_incomplete')
+    return {
+      code,
+      retryable: true,
+      nextAction:
+        'Use currentCriteria from this error as the complete authoritative list. Copy every string exactly once into either satisfiedCriteria or unmetCriteria. Do not paraphrase, omit a criterion or duplicate one to replace a missing criterion. Retain the current goalRevision and actual proposalIds.',
+      detail,
+    };
+  if (code === 'proposal_state_conflict' && detail?.reason === 'pending_proposal')
+    return {
+      code,
+      retryable: false,
+      nextAction:
+        'Continue answering if useful. Do not prepare another suggestion until the user confirms, rejects or explicitly refines the pending proposal through the application.',
+      detail,
+    };
   if (code === 'revision_conflict' && detail?.needsNewInteraction === true)
     return {
       code,

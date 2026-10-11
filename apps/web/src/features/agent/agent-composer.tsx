@@ -1,19 +1,16 @@
 import { AgentPrompt } from '@dontskb/ui/agent-prompt';
 import { XIcon } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../ui/button';
 import { Combobox } from '../../ui/combobox';
 import { PagePicker } from '../../ui/page-picker';
-import { SegmentedControl } from '../../ui/segmented-control';
 import { AgentAttachments } from './agent-attachments';
 import { ContextItem } from './agent-context-item';
 import { AgentMaterialPicker } from './agent-material-picker';
 import type { AgentPanelController } from './use-agent-panel-controller';
 export function AgentComposer({ controller: c }: { controller: AgentPanelController }) {
   const [materialsOpen, setMaterialsOpen] = useState(false);
-  const modeDescriptionId = useId();
-  const modeLabels = { ask: '问知识', edit: '改内容', research: '做研究' } as const;
   const targets = [
     ...new Map(c.contexts.filter(context => context.documentId).map(context => [context.documentId, context])).values(),
   ];
@@ -68,22 +65,6 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
   }
   return (
     <section className="agent-composer-dock" aria-label="助手输入">
-      <div className="agent-mode-tabs" aria-describedby={modeDescriptionId}>
-        <SegmentedControl
-          label="助手工作方式"
-          value={c.mode}
-          disabled={!!draft.replyToTaskId}
-          items={Object.entries(modeLabels).map(([value, label]) => ({ value, label }))}
-          onChange={mode => {
-            if (mode !== 'ask' && mode !== 'edit' && mode !== 'research') return;
-            agent.updateDraft({
-              mode,
-              editTargetDocumentId: mode === 'edit' ? (c.editTarget ?? props.currentDocumentId) : undefined,
-              ...(mode !== 'edit' ? { refineProposalId: undefined } : {}),
-            });
-          }}
-        />
-      </div>
       <AgentPrompt
         className="agent-input-box"
         value={draft.text}
@@ -91,15 +72,7 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
         onChange={event => agent.updateDraft({ text: event.target.value })}
         maxLength={16000}
         aria-label="给助手的问题"
-        placeholder={
-          draft.replyToTaskId
-            ? '补充你的回答…'
-            : c.mode === 'edit'
-              ? '描述你想修改的内容…'
-              : c.mode === 'research'
-                ? '想研究什么？可以附上参考资料…'
-                : '问点什么…'
-        }
+        placeholder={draft.replyToTaskId ? '补充你的回答…' : '问点什么，或描述你想做的修改…'}
         onCompositionStart={() => {
           composing.current = true;
         }}
@@ -116,9 +89,8 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
           <>
             <div className="agent-composer-scope">
               <p
-                id={modeDescriptionId}
                 className={
-                  c.mode === 'edit' || draft.replyToTaskId
+                  c.mode === 'edit' || draft.refineProposalId || draft.replyToTaskId
                     ? 'agent-composer-scope-copy m-0 text-xs leading-5 text-muted'
                     : 'sr-only'
                 }
@@ -126,15 +98,15 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
               >
                 {draft.replyToTaskId
                   ? '回答助手的问题，将继续原任务。'
-                  : c.mode === 'edit'
-                    ? c.contexts.some(item => item.documentId === c.editTarget && item.kind === 'selection')
-                      ? '仅修改选中文字；生成建议后由你确认。'
-                      : c.editTarget
-                        ? `仅修改《${c.contexts.find(item => item.documentId === c.editTarget)?.title ?? '目标文章'}》；其他材料只供参考。`
-                        : '请选择要修改的文章。'
-                    : c.mode === 'research'
-                      ? '综合所选材料并给出来源；不会修改文章。'
-                      : '阅读与回答；不会修改文章。'}
+                  : draft.refineProposalId
+                    ? '继续调整原修改建议，保持原文章或选区范围；确认后才会写入。'
+                    : c.mode === 'edit'
+                      ? c.contexts.some(item => item.documentId === c.editTarget && item.kind === 'selection')
+                        ? '仅修改选中文字；生成建议后由你确认。'
+                        : c.editTarget
+                          ? `仅修改《${c.contexts.find(item => item.documentId === c.editTarget)?.title ?? '目标文章'}》；其他材料只供参考。`
+                          : '请选择要修改的文章。'
+                      : '助手会根据需求回答、查找资料或提出修改建议；修改需确认后才会写入。'}
               </p>
               {c.mode === 'edit' && targets.length > 1 && !draft.refineProposalId && !draft.replyToTaskId ? (
                 <PagePicker

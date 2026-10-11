@@ -1,15 +1,16 @@
 @layer theme, base, components, utilities;
 @layer components {
-  /* W03-B: a control strip, a content canvas, and an honest resource footnote. */
+  /* Keep block chrome compact; reveal secondary operations in menus. */
   .document-editor-content .code-block.mermaid-block {
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
     background: var(--surface-raised);
     color: var(--text-primary);
-    overflow: hidden;
+    overflow: visible;
   }
   .document-editor-content .mermaid-block .code-block-toolbar {
-    padding: 10px 16px;
+    border-radius: 11px 11px 0 0;
+    padding: 4px 8px;
     background: var(--surface-panel);
     border-color: var(--border-subtle);
     gap: 8px;
@@ -30,20 +31,6 @@
     color: var(--accent);
     background: var(--surface-raised);
   }
-  .document-editor-content .mermaid-block .code-block-toolbar .mermaid-export-action {
-    color: var(--accent);
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-sm);
-  }
-  .mermaid-source-kind {
-    margin-right: auto;
-    max-width: 160px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font: 11px var(--font-mono);
-    color: var(--text-muted);
-  }
   .document-editor-content .mermaid-block .code-block-toolbar > label {
     flex: 0 1 116px;
     margin-right: 0;
@@ -52,8 +39,8 @@
     order: -1;
   }
   .document-editor-content .mermaid-block .mermaid-preview {
-    min-height: 220px;
-    padding: 28px;
+    min-height: 0;
+    padding: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -79,66 +66,6 @@
   }
   .mermaid-source-footer button[aria-expanded="true"] svg {
     transform: rotate(90deg);
-  }
-  .asset-image .image-presentation,
-  .diagram-block .image-presentation {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 4px;
-  }
-  .asset-image .image-presentation-frame,
-  .diagram-block .image-presentation-frame {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .asset-image .image-presentation-controls,
-  .diagram-block .image-presentation-controls {
-    grid-column: 2;
-    grid-row: 1;
-    margin-top: 0;
-    align-self: center;
-  }
-  .image-presentation-quick {
-    display: flex;
-    width: fit-content;
-    max-width: 100%;
-    align-items: center;
-    gap: 2px;
-    border-radius: 8px;
-    padding: 2px;
-    background: var(--surface-panel);
-    color: var(--text-muted);
-  }
-  .image-presentation-quick button {
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
-    min-height: 28px;
-    border: 0;
-    border-radius: 6px;
-    padding: 0;
-  }
-  .image-presentation-quick button[aria-pressed="true"] {
-    background: var(--surface-raised);
-    color: var(--accent);
-    box-shadow: var(--shadow-sm);
-  }
-  .image-presentation-quick > span {
-    font-size: 11px;
-    padding: 0 6px;
-  }
-  .asset-image .image-presentation-controls > summary,
-  .diagram-block .image-presentation-controls > summary {
-    border: 0;
-    background: var(--surface-panel);
-    min-height: 32px;
-    padding: 5px 8px;
-    font-size: 11px;
-  }
-  .asset-image .image-presentation-controls > div,
-  .diagram-block .image-presentation-controls > div {
-    left: auto;
-    right: 0;
   }
   .asset-image-metadata {
     display: flex;
@@ -170,7 +97,7 @@
     font-weight: 600;
   }
   .html-block-toolbar {
-    padding: 12px 16px;
+    padding: 4px 8px;
     background: var(--surface-panel);
   }
   .document-editor-content .html-embed-block {
@@ -180,27 +107,19 @@
     display: flex;
     min-width: 0;
     flex: 1;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
   }
   .html-block-identity strong {
     font-size: 12px;
     font-weight: 500;
-    overflow-wrap: anywhere;
-  }
-  .html-sandbox-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 20px;
-    color: var(--accent);
-    background: var(--accent-soft);
-    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .html-block-toolbar [aria-label="HTML 查看方式"] {
+    display: flex;
+    align-items: center;
     padding: 3px;
     border-radius: 8px;
     background: var(--surface-hover);
@@ -219,13 +138,13 @@
     color: var(--accent);
     box-shadow: var(--shadow-sm);
   }
+  .html-primary-actions,
   .html-block-actions {
     display: flex;
-    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
     gap: 4px;
-    width: 100%;
+    flex-shrink: 0;
   }
   .html-block-actions button {
     border: 0;
@@ -234,53 +153,93 @@
     padding: 4px 8px;
     font-size: 11px;
   }
-  .html-block-footer {
-    background: var(--surface-panel);
+  .html-block-toolbar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    font-family: var(--font-sans);
   }
-  .html-sandbox-policy {
-    width: 100%;
-    font-size: 11px;
-    color: var(--text-secondary);
+  .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
+    padding-inline-start: 76px;
+  }
+  .html-block-toolbar [aria-label="HTML 查看方式"] {
+    flex-wrap: nowrap;
+    gap: 0;
+    flex-shrink: 0;
+  }
+  .html-block-toolbar [aria-label="HTML 查看方式"] svg {
+    display: none;
+  }
+  .html-block-actions button,
+  .block-options-trigger {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .document-editor-content .mermaid-block .code-block-toolbar .block-options-trigger {
+    margin-left: auto;
+  }
+  @container media-frame (min-width: 201px) and (max-width: 300px) {
+    .document-editor-content .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
+      padding: 42px 8px 4px;
+      flex-wrap: wrap;
+    }
+  }
+  @container media-frame (max-width: 200px) {
+    .document-editor-content .diagram-block .diagram-block-toolbar {
+      display: none;
+    }
+    .document-editor-content .html-embed-block .html-block-toolbar {
+      padding: 4px 8px;
+      justify-content: flex-end;
+    }
+    .document-editor-content .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
+      padding-top: 48px;
+    }
+    .html-block-identity,
+    .html-block-toolbar [aria-label="HTML 查看方式"],
+    .html-primary-actions {
+      display: none;
+    }
   }
   @media (max-width: 600px) {
     .document-editor-content .mermaid-block .code-block-toolbar {
-      padding: 10px;
+      padding: 4px 8px;
     }
     .document-editor-content .mermaid-block .mermaid-preview {
-      min-height: 160px;
-      padding: 16px;
+      min-height: 0;
+      padding: 8px;
     }
-    .mermaid-source-kind {
-      max-width: 100px;
+    .html-block-identity {
+      display: none;
     }
-    .document-editor-content .mermaid-block button,
-    .mermaid-source-footer button,
-    .html-block-toolbar button {
-      min-height: 44px;
+    .html-block-toolbar [aria-label="HTML 查看方式"] {
+      margin-right: auto;
     }
     .mermaid-source-footer {
       padding: 4px 8px;
     }
-    .image-presentation-quick button {
-      width: 44px;
+  }
+  @media (pointer: coarse) {
+    .html-block-toolbar [aria-label="HTML 查看方式"] button,
+    .html-block-actions button,
+    .block-options-trigger {
       min-width: 44px;
-      height: 44px;
-    }
-    .asset-image .image-presentation-controls > summary,
-    .diagram-block .image-presentation-controls > summary {
       min-height: 44px;
     }
-    .image-presentation-quick > span {
-      display: none;
+    .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
+      padding-inline-start: 104px;
     }
-    .html-block-toolbar {
-      padding: 12px;
-    }
-    .html-block-identity {
-      flex-basis: 100%;
-    }
-    .html-block-toolbar [aria-label="HTML 查看方式"] button {
-      min-height: 44px;
+    /* Two touch rows are preferable to controls covering the content at narrow widths. */
+    @media (max-width: 600px) {
+      .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
+        flex-wrap: wrap;
+      }
+      .html-block-actions {
+        margin-left: auto;
+      }
     }
   }
 }

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>S12 统一设置 · 网络搜索</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#0f766e",
+            "primary-container": "#0f766e",
+            "primary-hover": "#0d655e",
+            "secondary-container": "#b5ede7",
+            "on-secondary-container": "#00201e",
+            "surface-base": "#fbf8ff",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f5f2f9",
+            "surface-container": "#efedf4",
+            "surface-container-high": "#eae7ee",
+            "slate-border": "#e2e8f0",
+            "on-surface": "#1b1b20",
+            "text-muted": "#64748b",
+            "outline-variant": "#cbd5e1"
+          },
+          fontFamily: {
+            sans: ["'Plus Jakarta Sans'", "system-ui", "-apple-system", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="min-h-screen bg-surface-base font-sans text-on-surface antialiased flex flex-col">
+  <!-- 60px 顶部统一栏 -->
+  <header class="h-[60px] border-b border-slate-border bg-surface-container-lowest px-10 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-4">
+      <a href="#" class="text-sm font-medium text-text-muted hover:text-on-surface flex items-center gap-1.5 transition-colors">
+        <span class="material-symbols-outlined text-lg">arrow_back</span>
+        返回工作区
+      </a>
+    </div>
+    <div class="text-sm font-semibold text-on-surface">
+      设置 / AI 与助手
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="size-6 rounded bg-primary flex items-center justify-center text-white">
+        <span class="material-symbols-outlined text-base">hexagon</span>
+      </div>
+      <span class="text-sm font-bold text-on-surface tracking-tight">DontsKb</span>
+    </div>
+  </header>
+
+  <!-- 主体容器 (居中最大1204px，左200px导航，右最大900px主区，40px间隔) -->
+  <div class="mx-auto w-full max-w-[1204px] px-6 py-8 flex gap-[40px] flex-1 pb-24">
+    <!-- 左侧统一纵向设置导航 (200px) -->
+    <aside class="w-[200px] shrink-0 flex flex-col gap-1">
+      <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container transition-colors text-sm font-medium">
+        <span class="material-symbols-outlined text-lg">tune</span>
+        通用
+      </a>
+      <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-lg bg-secondary-container text-on-secondary-container text-sm font-semibold transition-colors">
+        <span class="material-symbols-outlined text-lg">smart_toy</span>
+        AI 与助手
+      </a>
+      <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container transition-colors text-sm font-medium">
+        <span class="material-symbols-outlined text-lg">database</span>
+        数据管理
+      </a>
+      <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container transition-colors text-sm font-medium">
+        <span class="material-symbols-outlined text-lg">key</span>
+        连接与授权
+      </a>
+      <a href="#" class="flex items-center gap-3 px-3 py-2 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container transition-colors text-sm font-medium">
+        <span class="material-symbols-outlined text-lg">article</span>
+        博客
+      </a>
+    </aside>
+
+    <!-- 右侧主区 (最大900px) -->
+    <main class="max-w-[900px] flex-1 flex flex-col gap-6">
+      <!-- 页面标题与二级标签 -->
+      <div class="flex flex-col gap-4">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-on-surface">AI 与助手</h1>
+          <p class="text-xs text-text-muted mt-1">配置大模型服务接入点、网络检索工具与本地调用健康监测</p>
+        </div>
+        <!-- 二级下划线标签 (选中：网络搜索) -->
+        <nav class="flex gap-8 border-b border-slate-border text-sm">
+          <a href="#" class="pb-2.5 font-medium text-text-muted hover:text-on-surface transition-colors">模型管理</a>
+          <a href="#" class="pb-2.5 font-bold text-primary border-b-2 border-primary -mb-px">网络搜索</a>
+          <a href="#" class="pb-2.5 font-medium text-text-muted hover:text-on-surface transition-colors">运行诊断</a>
+        </nav>
+      </div>
+
+      <!-- 网络搜索核心配置卡片 -->
+      <div class="bg-surface-container-lowest border border-slate-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+        <!-- 卡片标题与启用搜索复选框 -->
+        <div class="p-5 border-b border-slate-border flex items-center justify-between bg-surface-container-lowest">
+          <div class="flex flex-col gap-0.5">
+            <h2 class="text-base font-bold text-on-surface">网络搜索</h2>
+            <p class="text-xs text-text-muted">集成外部检索能力，使知识库 AI 能够在明确请求时查验公开文档与最新网络事实</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-2 text-xs font-medium text-on-surface cursor-pointer select-none">
+              <input type="checkbox" checked class="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4">
+              <span>启用网络搜索</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 紧凑配置行列表 (左标签说明、右控件) -->
+        <div class="p-5 flex flex-col divide-y divide-slate-border/70 text-xs">
+          <!-- 行 1: Tavily API Key 与配置状态 -->
+          <div class="py-4 flex items-start justify-between gap-6 first:pt-0">
+            <div class="w-1/3 flex flex-col gap-0.5">
+              <span class="font-medium text-on-surface">Tavily API Key</span>
+              <span class="text-text-muted">用于调用学术与技术资料搜索 API 服务凭据</span>
+            </div>
+            <div class="w-2/3 flex flex-col gap-1.5">
+              <div class="flex gap-2 items-center">
+                <input type="password" value="" class="flex-1 bg-surface-container-low border border-slate-border rounded-lg px-3 py-1.5 text-xs text-on-surface font-mono focus:outline-none focus:ring-1 focus:ring-primary"/>
+                <button class="px-3 py-1.5 bg-surface-container border border-slate-border text-on-surface hover:bg-slate-200 rounded-lg text-xs font-medium transition-colors whitespace-nowrap">
+                  更新密钥
+                </button>
+              </div>
+              <div class="flex items-center gap-1.5 text-[11px] text-emerald-600 font-medium">
+                <span class="material-symbols-outlined text-sm">check_circle</span>
+                <span>已配置凭据 (已加密存储于本地自托管环境)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行 2: 搜索深度选择 (基本 / 深入) -->
+          <div class="py-4 flex items-center justify-between gap-6">
+            <div class="w-1/3 flex flex-col gap-0.5">
+              <span class="font-medium text-on-surface">搜索深度 (Search Depth)</span>
+              <span class="text-text-muted">基本深度耗时较短；深入模式会解析更全面的正文片段</span>
+            </div>
+            <div class="w-2/3 flex items-center">
+              <div class="inline-flex bg-surface-container-low p-1 rounded-lg border border-slate-border">
+                <button class="px-4 py-1 rounded-md bg-surface-container-lowest text-primary font-bold text-xs shadow-xs">
+                  基本 (Basic)
+                </button>
+                <button class="px-4 py-1 rounded-md text-text-muted hover:text-on-surface font-medium text-xs transition-colors">
+                  深入 (Advanced)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行 3: 单次最多结果数 (5) -->
+          <div class="py-4 flex items-center justify-between gap-6">
+            <div class="w-1/3 flex flex-col gap-0.5">
+              <span class="font-medium text-on-surface">最多结果数 (Max Results)</span>
+              <span class="text-text-muted">单次提供给模型的网络参考引文上限</span>
+            </div>
+            <div class="w-2/3 flex items-center gap-3">
+              <input type="number" min="1" max="10" value="5" class="w-20 bg-surface-container-low border border-slate-border rounded-lg px-3 py-1.5 text-xs text-on-surface font-medium focus:outline-none focus:ring-1 focus:ring-primary"/>
+              <span class="text-text-muted text-[11px]">条参考网页 (推荐 3–5 条，平衡响应速度与上下文开销)</span>
+            </div>
+          </div>
+
+          <!-- 行 4: 仅搜索这些域名 -->
+          <div class="py-4 flex items-start justify-between gap-6">
+            <div class="w-1/3 flex flex-col gap-0.5">
+              <span class="font-medium text-on-surface">仅搜索这些域名</span>
+              <span class="text-text-muted">每行一个域名白名单，例如官方技术文档或 GitHub</span>
+            </div>
+            <div class="w-2/3 flex flex-col gap-1">
+              <textarea rows="3" class="w-full bg-surface-container-low border border-slate-border rounded-lg p-2.5 text-xs font-mono text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" placeholder="github.com&#10;docs.rs&#10;developer.mozilla.org">github.com&#10;developer.mozilla.org</textarea>
+              <span class="text-[11px] text-text-muted">留空表示不限制来源域名</span>
+            </div>
+          </div>
+
+          <!-- 行 5: 排除这些域名 -->
+          <div class="py-4 flex items-start justify-between gap-6 last:pb-0">
+            <div class="w-1/3 flex flex-col gap-0.5">
+              <span class="font-medium text-on-surface">排除这些域名</span>
+              <span class="text-text-muted">自动过滤低质农场网站、聚合内容或付费墙域名</span>
+            </div>
+            <div class="w-2/3 flex flex-col gap-1">
+              <textarea rows="3" class="w-full bg-surface-container-low border border-slate-border rounded-lg p-2.5 text-xs font-mono text-on-surface placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" placeholder="content-farm.com&#10;spam-seo-domain.org">content-farm.com&#10;spam-seo.org</textarea>
+              <span class="text-[11px] text-text-muted">每行一个域名黑名单</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部辅助说明 (搜索只能查网页不会直接修改文章) -->
+        <div class="p-4 bg-surface-container-low/60 border-t border-slate-border flex items-center gap-2 text-xs text-text-muted">
+          <span class="material-symbols-outlined text-base text-primary">security</span>
+          <span>权限安全说明：网络搜索功能仅用于只读查验公开网页以补充参考资料，绝对不会直接写入或修改任何已有文章。</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 底部操作栏 (限制在内容最大1204px宽度内，居中，有未保存的更改、取消更改、保存更改) -->
+  <div class="fixed bottom-0 inset-x-0 bg-surface-container-lowest/95 backdrop-blur-md border-t border-slate-border py-3 z-30">
+    <div class="mx-auto w-full max-w-[1204px] px-6 flex items-center justify-between">
+      <div class="flex items-center gap-2 text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+        <span class="material-symbols-outlined text-base">info</span>
+        有未保存的更改
+      </div>
+      <div class="flex items-center gap-3">
+        <button class="px-3.5 py-1.5 border border-slate-border text-on-surface hover:bg-surface-container rounded-lg text-xs font-medium transition-colors">
+          取消更改
+        </button>
+        <button class="px-4 py-1.5 bg-primary text-white hover:bg-primary-hover rounded-lg text-xs font-medium transition-colors shadow-xs">
+          保存更改
+        </button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

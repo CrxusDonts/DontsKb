@@ -1,10 +1,9 @@
-import { Field } from '../../ui/field';
-import { Input } from '../../ui/input';
-import { Textarea } from '../../ui/textarea';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { Button } from '../../ui/button';
-import { inputClassName } from '../../ui/input';
+import { Field } from '../../ui/field';
+import { Input, inputClassName } from '../../ui/input';
+import { Textarea } from '../../ui/textarea';
 
 type SettingsControlProps = {
   id: string;
@@ -23,7 +22,7 @@ export function SettingsField({
   children: (props: SettingsControlProps) => ReactNode;
 }) {
   return (
-    <Field label={label} error={error} layout="row">
+    <Field label={label} error={error} layout="row" className="settings-field">
       {props => children({ ...props, className: inputClassName })}
     </Field>
   );
@@ -57,21 +56,22 @@ export function SecretField({
           />
         )}
       </SettingsField>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mr-2 mb-2 min-h-11 sm:ml-[calc(39.4%+0.9rem)]"
-        type="button"
-        disabled={value === null || (!configured && !value)}
-        onClick={() => onChange(null)}
-      >
-        清除{label}
-      </Button>
-      {value === null && (
-        <Button variant="ghost" size="sm" className="mr-2 mb-2 min-h-11" type="button" onClick={() => onChange('')}>
-          撤销清除
+      <div className="settings-secret-actions">
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          disabled={value === null || (!configured && !value)}
+          onClick={() => onChange(null)}
+        >
+          清除{label}
         </Button>
-      )}
+        {value === null && (
+          <Button variant="ghost" size="sm" type="button" onClick={() => onChange('')}>
+            撤销清除
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -88,6 +88,17 @@ export function DomainField({
   onChange: (value: string[]) => void;
 }) {
   const [text, setText] = useState(value.join('\n'));
+  useEffect(() => {
+    setText(current =>
+      current
+        .split(/[\n,，]/)
+        .map(item => item.trim())
+        .filter(Boolean)
+        .join('\n') === value.join('\n')
+        ? current
+        : value.join('\n'),
+    );
+  }, [value]);
   return (
     <SettingsField label={label} error={error}>
       {props => (

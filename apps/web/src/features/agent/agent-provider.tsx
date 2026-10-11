@@ -29,7 +29,7 @@ export interface AgentSendFeedback {
   draft: AgentDraft;
   owner: string;
 }
-const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '', mode: 'ask', excludedCurrentDocumentIds: [] };
+const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '', mode: 'auto', excludedCurrentDocumentIds: [] };
 export function attachSelectionToAgent(context: Omit<AgentContext, 'kind'>) {
   window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { ...context, kind: 'selection' } }));
 }
@@ -227,6 +227,13 @@ function useAgentSession() {
           ...current,
           ...(current.refineProposalId === submitted.refineProposalId ? { refineProposalId: undefined } : {}),
           ...(current.replyToTaskId === submitted.replyToTaskId ? { replyToTaskId: undefined } : {}),
+          ...(current.mode === submitted.mode &&
+          current.refineProposalId === submitted.refineProposalId &&
+          current.replyToTaskId === submitted.replyToTaskId &&
+          current.selectionOperationId === submitted.selectionOperationId &&
+          (current.text === submitted.text || current.editTargetDocumentId === submitted.editTargetDocumentId)
+            ? { mode: 'auto', editTargetDocumentId: undefined, selectionError: '', selectionPreparing: false }
+            : {}),
           text: current.text === submitted.text ? '' : current.text,
           contexts: current.contexts === submitted.contexts ? [] : current.contexts,
         },

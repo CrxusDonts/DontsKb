@@ -6,7 +6,16 @@ export class AgentSelectionRangeDto {
   @ApiProperty({ type: String }) declare selectedText: string;
 }
 export class AgentInteractionDto {
-  @ApiProperty({ type: String, enum: ['ask', 'edit', 'research'] }) declare mode: 'ask' | 'edit' | 'research';
+  @ApiProperty({ type: String, enum: ['auto', 'ask', 'edit', 'research'] }) declare mode:
+    | 'auto'
+    | 'ask'
+    | 'edit'
+    | 'research';
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Why automatic interaction cannot prepare edits; answering remains available.',
+  })
+  declare editUnavailableReason?: string;
   @ApiPropertyOptional({ type: String }) declare documentId?: string;
   @ApiPropertyOptional({ type: Number }) declare baseRevision?: number;
   @ApiPropertyOptional({ type: [AgentSelectionRangeDto] }) declare selectionRanges?: AgentSelectionRangeDto[];
@@ -69,8 +78,12 @@ export class UpdateAgentConversationDto {
   @ApiPropertyOptional({ type: Boolean }) declare archived?: boolean;
 }
 export class SendAgentMessageDto {
-  @ApiPropertyOptional({ type: String, enum: ['ask', 'edit', 'research'], description: 'Defaults to read-only ask.' })
-  declare mode?: 'ask' | 'edit' | 'research';
+  @ApiPropertyOptional({
+    type: String,
+    enum: ['auto', 'ask', 'edit', 'research'],
+    description: 'Defaults to read-only ask.',
+  })
+  declare mode?: 'auto' | 'ask' | 'edit' | 'research';
   @ApiPropertyOptional({ type: String }) declare editTargetDocumentId?: string;
   @ApiPropertyOptional({
     type: String,

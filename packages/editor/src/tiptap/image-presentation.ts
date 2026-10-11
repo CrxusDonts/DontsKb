@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 
-/** Format 6 adds image layout; format 7 shares the same attributes with diagrams. */
+/** Formats 6/7 add image/diagram layout; format 9 extends it to code previews and HTML. */
 export const ImagePresentation = Extension.create({
   name: 'imagePresentation',
   addOptions() {

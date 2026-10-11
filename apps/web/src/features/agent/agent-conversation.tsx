@@ -63,21 +63,18 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                       label: '解释这篇文章',
                       description: '理清重点与概念',
                       text: '解释这篇文章',
-                      mode: 'ask' as const,
                       icon: TextAlignLeftIcon,
                     },
                     {
                       label: '精简文章',
                       description: '生成可审阅的修改',
                       text: '帮我精简这篇文章',
-                      mode: 'edit' as const,
                       icon: PencilLineIcon,
                     },
                     {
                       label: '查找补充资料',
                       description: '带来源的延伸阅读',
                       text: '检索并补充资料',
-                      mode: 'research' as const,
                       icon: GlobeIcon,
                     },
                   ]
@@ -86,25 +83,22 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                       label: '搜索知识库',
                       description: '从已有文章寻找答案',
                       text: '搜索知识库中的相关内容',
-                      mode: 'ask' as const,
                       icon: MagnifyingGlassIcon,
                     },
                     {
                       label: '整理一个想法',
                       description: '把零散想法写清楚',
                       text: '帮我整理一个新想法',
-                      mode: 'ask' as const,
                       icon: PencilLineIcon,
                     },
                     {
                       label: '搜索网页资料',
                       description: '检索并核对公开来源',
                       text: '搜索网页资料',
-                      mode: 'research' as const,
                       icon: GlobeIcon,
                     },
                   ]
-              ).map(({ label, description, text, mode, icon: Icon }) => (
+              ).map(({ label, description, text, icon: Icon }) => (
                 <Button
                   key={text}
                   aria-label={label}
@@ -114,10 +108,10 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                   onClick={() => {
                     agent.updateDraft({
                       text,
-                      mode,
-                      ...(mode === 'edit' && props.currentDocumentId
-                        ? { editTargetDocumentId: props.currentDocumentId }
-                        : {}),
+                      mode: 'auto',
+                      editTargetDocumentId: undefined,
+                      refineProposalId: undefined,
+                      replyToTaskId: undefined,
                     });
                     input.current?.focus();
                   }}

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
@@ -32,8 +32,20 @@ test('diagram resize persists and undo restores its width', async ({ page }) => 
   const diagram = page.locator('[data-blockid="diagram-fixture"]');
   await diagram.getByRole('button', { name: '选中图片：示例图表', exact: true }).click();
   const before = await page.getByLabel('文档数据').textContent();
-  const handle = diagram.getByRole('button', { name: '拖动调整图片宽度' });
+  const handle = diagram.getByRole('button', { name: '拖动调整图表宽度', exact: true });
+  await expect(handle).toHaveCSS('position', 'absolute');
+  await handle.scrollIntoViewIfNeeded();
   const box = (await handle.boundingBox())!;
+  const frameBox = (await diagram.locator('.image-presentation-frame').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(frameBox.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(frameBox.x + frameBox.width + 1);
+  expect(Math.abs(box.x + box.width - (frameBox.x + frameBox.width))).toBeLessThanOrEqual(2);
+  expect(
+    await handle.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === element;
+    }),
+  ).toBe(true);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x - 140, box.y + 10, { steps: 8 });

@@ -1,6 +1,6 @@
 # 内容定义与分层校验
 
-正文仍是带版本的 ProseMirror JSON。当前写入版本为 8；版本 1–7 按各自 schema 解释，历史不批量重写。
+正文仍是带版本的 ProseMirror JSON。当前写入版本为 9；版本 1–8 按各自 schema 解释，历史不批量重写。
 
 ## 职责
 
@@ -53,6 +53,10 @@
 
 Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。版本 1–7 不接受 HTML 块。
 
+
+## 特殊块排版（版本 9）
+
+版本 9 为 `codeBlock`（包括 Mermaid）和 `htmlEmbed` 增加 `widthPercent`（整数 20–100，默认 100）和 `alignment`（left/center/right，默认 left），复用图片与 Draw.io 的排版规则。HTML 高度仍为 280–960；拖动只改变展示属性，不修改源码或资产字节。版本 8 及以前不接受这两个节点的新排版属性；历史按原版本读取，编辑写入显式升级，历史快照不批量重写。HTML 的 `dontskb-html` Markdown 指令保留这两个可选属性；普通代码/Mermaid 的 Markdown 导出保留源码并提示省略展示排版。
 
 ## 页面链接投影
 

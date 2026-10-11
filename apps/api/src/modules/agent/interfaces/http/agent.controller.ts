@@ -80,7 +80,7 @@ const contextSchema = z
   .refine(c => (c.kind === 'asset' ? Boolean(c.assetId) : Boolean(c.documentId)));
 const sendSchema = z
   .object({
-    mode: z.enum(['ask', 'edit', 'research']).optional(),
+    mode: z.enum(['auto', 'ask', 'edit', 'research']).optional(),
     editTargetDocumentId: z.uuid().optional(),
     replyToTaskId: z.uuid().optional(),
     refineProposalId: z.uuid().optional(),

@@ -63,3 +63,26 @@ describe('per-turn workspace prompt', () => {
     expect(prompt).toContain('No approved write has happened');
   });
 });
+
+it('auto chooses work from the request while binding only the available editing capability', () => {
+  const readonly = buildAgentTurnPrompt({
+    message,
+    contexts: [],
+    resumed: false,
+    interaction: { mode: 'auto', editUnavailableReason: 'outdated_material' },
+  });
+  expect(readonly).toContain('Load the trusted work method that fits');
+  expect(readonly).toContain('Read-only capability');
+  expect(readonly).toContain('outdated_material');
+  expect(readonly).not.toContain('Read the knowledge-answer');
+  const editable = buildAgentTurnPrompt({
+    message,
+    contexts: [],
+    resumed: false,
+    interaction: { mode: 'auto', documentId: 'document', baseRevision: 7 },
+  });
+  expect(editable).toContain('capability, not an instruction to edit');
+  expect(editable).toContain('Reading, explanation and research requests remain answers');
+  expect(editable).toContain('prepare_change');
+  expect(editable).toContain('Page operations are unavailable');
+});

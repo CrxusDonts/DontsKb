@@ -50,3 +50,22 @@ test('reduced motion keeps both core hints static and browsing has no placeholde
   await expect(editor).toHaveAttribute('contenteditable', 'false');
   await expect(editor.locator('[data-placeholder]')).toHaveCount(0);
 });
+
+test('consecutive empty paragraphs show a hint only at the current text cursor', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await editor.locator('p').click();
+  await page.keyboard.type('Body');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(editor.locator('p')).toHaveCount(3);
+  await expect(editor.locator('p[data-placeholder]')).toHaveCount(1);
+  await expect(editor.locator('p').last()).toHaveAttribute('data-placeholder', '输入 / 打开命令菜单…');
+  await page.keyboard.press('ArrowUp');
+  await expect(editor.locator('p[data-placeholder]')).toHaveCount(1);
+  await expect(editor.locator('p').nth(1)).toHaveAttribute('data-placeholder', '输入 / 打开命令菜单…');
+  await page.keyboard.type('Next');
+  await expect(editor.locator('p[data-placeholder]')).toHaveCount(0);
+  await expect(editor.locator('p').nth(1)).toHaveText('Next');
+  await expect(editor.locator('p').last()).toHaveText('');
+});

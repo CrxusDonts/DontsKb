@@ -1,24 +1,9 @@
-import {
-  ArrowLeftIcon,
-  CaretRightIcon,
-  KeyIcon,
-  ArrowsOutLineHorizontalIcon,
-  DownloadSimpleIcon,
-  GlobeIcon,
-  MonitorIcon,
-  MoonIcon,
-  SparkleIcon,
-  SunIcon,
-  TerminalWindowIcon,
-  UploadSimpleIcon,
-} from '@phosphor-icons/react';
+import { ArrowLeftIcon, CheckIcon, DownloadSimpleIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
+import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { useAccountPreferences } from '../../app/preference-context';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { type ThemePreference, useThemePreference } from '../../app/theme';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
 import { Combobox } from '../../ui/combobox';
@@ -26,13 +11,14 @@ import { confirmAction } from '../../ui/confirm-action';
 import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Select } from '../../ui/select';
+import { Tabs } from '../../ui/tabs';
 import { BlogSettings } from '../blog/blog-settings';
 import { useDocumentApi } from '../documents/use-document';
 import { ExportDialog } from '../exports/export-dialog';
 import { ImportDialog } from '../imports/import-dialog';
-import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
-import { WorkspaceShell } from '../workspace/workspace-shell';
 import { DeviceSessionsSection } from './device-sessions';
+import { SettingsNavigation, type SettingsSection } from './settings-navigation';
+import { SettingsPreferences } from './settings-preferences';
 import './settings-page.css';
 import { DomainField, SecretField, SettingsField } from './settings-controls';
 import {
@@ -46,15 +32,6 @@ import {
   validateSettings,
 } from './settings-form';
 
-const sections = ['通用', 'AI 与助手', '数据管理', '连接与授权', '博客'] as const;
-type Section = (typeof sections)[number];
-const sectionIcons = {
-  '博客': GlobeIcon,
-  '通用': MonitorIcon,
-  'AI 与助手': SparkleIcon,
-  '数据管理': UploadSimpleIcon,
-  '连接与授权': TerminalWindowIcon,
-};
 const aiTabs = ['模型管理', '网络搜索', '运行诊断'] as const;
 type AiTab = (typeof aiTabs)[number];
 export function SettingsPage() {
@@ -70,12 +47,9 @@ export function SettingsPage() {
   });
   const [form, setForm] = useState<SettingsInput | null>(null);
   const documentApi = useDocumentApi();
-  const navigate = useNavigate();
-  const [theme, setTheme] = useThemePreference();
-  const accountPreferences = useAccountPreferences();
-  const [readingWidth, setReadingWidth] = useReadingWidthPreference();
-  const [readingFont, setReadingFont] = useReadingFontPreference();
-  const [section, setSection] = useState<Section>('通用');
+  const [section, setSection] = useState<SettingsSection>('通用');
+  const [blogVisited, setBlogVisited] = useState(false);
+  const workspace = useRef<HTMLElement>(null);
   const [aiTab, setAiTab] = useState<AiTab>('模型管理');
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -212,7 +186,7 @@ export function SettingsPage() {
   }
   const models = form?.connections.filter(c => c.enabled).flatMap(c => c.models.filter(m => m.enabled)) ?? [];
   const diagnosticsDisabled = Boolean(busy || dirty || !query.data?.encryptionAvailable);
-  const showSave = section === 'AI 与助手' || dirty;
+  const showSave = section !== '博客' && ((section === 'AI 与助手' && form !== null) || dirty);
   const diagnosticReason = dirty
     ? '先保存更改，再测试诊断导出。'
     : !query.data?.langfuse.publicKeyConfigured || !query.data.langfuse.secretKeyConfigured
@@ -220,46 +194,19 @@ export function SettingsPage() {
       : null;
   const content = (
     <div className="settings-page" data-settings-section={section}>
-      <aside className="settings-sidebar">
-        <Link className="settings-return" to="/">
-          <ArrowLeftIcon size={16} aria-hidden="true" />
-          返回工作区
-        </Link>
-        <h1 className="settings-sidebar-title">工作空间管理</h1>
-        <nav className="settings-navigation" aria-label="设置分类">
-          {sections.map(name => {
-            const Icon = sectionIcons[name];
-            return (
-              <Button
-                variant="ghost"
-                className="settings-navigation-item"
-                type="button"
-                key={name}
-                aria-current={section === name ? 'page' : undefined}
-                onClick={() => setSection(name)}
-              >
-                <Icon size={19} aria-hidden="true" weight={section === name ? 'fill' : 'regular'} />
-                <span>{name}</span>
-                {section === name && (
-                  <CaretRightIcon size={14} aria-hidden="true" className="settings-navigation-arrow" />
-                )}
-              </Button>
-            );
-          })}
-        </nav>
-        <div className="settings-navigation-note">
-          <KeyIcon size={16} aria-hidden="true" />
-          <strong>私有工作区</strong>
-          <p>账号偏好会在设备间同步；服务配置需明确保存。</p>
-        </div>
-      </aside>
+      <SettingsNavigation
+        value={section}
+        onChange={name => {
+          setSection(name);
+          setNotice('');
+          if (name === '博客') setBlogVisited(true);
+          if (workspace.current) workspace.current.scrollTop = 0;
+        }}
+      />
       <section className="settings-main">
         <header className="settings-header">
           <div className="min-w-0">
-            <p className="settings-eyebrow">{section === 'AI 与助手' ? 'ENDPOINT & MODEL ENGINE HUB' : '个人工作区'}</p>
-            <h2 className="settings-section-title">
-              {section === '通用' ? '界面外观与排版参数' : section === 'AI 与助手' ? '模型与 AI 助手' : section}
-            </h2>
+            <h1 className="settings-section-title">{section === '通用' ? '外观与阅读' : section}</h1>
             <p className="settings-section-description">
               {section === '通用'
                 ? '为阅读和写作，留出适合自己的空间。'
@@ -272,42 +219,42 @@ export function SettingsPage() {
                       : '从工作区到公开站点，管理每一次发布。'}
             </p>
           </div>
-          {showSave ? (
-            <div className="settings-save-actions">
-              <Button
-                type="button"
-                variant="primary"
-                className="min-h-11 shrink-0"
-                disabled={!dirty || Boolean(busy) || !query.data?.encryptionAvailable}
-                onClick={() => void save()}
-              >
-                {busy === 'save' ? '正在保存…' : '保存更改'}
-              </Button>
-            </div>
-          ) : null}
         </header>
-        {section === 'AI 与助手' ? (
-          <nav className="mt-5 flex flex-wrap gap-1 border-b border-subtle pb-2" aria-label="AI 与助手分类">
-            {aiTabs.map(tab => (
-              <Button
-                key={tab}
-                type="button"
-                variant="ghost"
-                className="min-h-10 shrink-0 rounded-md px-4 text-muted aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                aria-current={aiTab === tab ? 'page' : undefined}
-                onClick={() => setAiTab(tab)}
-              >
-                {tab}
-              </Button>
-            ))}
-          </nav>
-        ) : null}
+        {section === 'AI 与助手' && (
+          <Tabs
+            id="settings-ai"
+            label="AI 与助手分类"
+            value={aiTab}
+            items={aiTabs.map(value => ({ value, label: value }))}
+            onValueChange={setAiTab}
+            className="settings-subtabs"
+          />
+        )}
         {section !== '博客' && (
           <p className="my-3 min-h-6 max-w-3xl text-sm leading-relaxed text-muted" role="status">
             {notice || (dirty ? '有未保存的服务配置更改' : '')}
           </p>
         )}
-        {section === '博客' && <BlogSettings />}
+        {blogVisited && (
+          <div hidden={section !== '博客'}>
+            {dirty && (
+              <p className="settings-pending-notice" role="status">
+                AI 服务配置尚未保存。
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSection('AI 与助手');
+                    if (workspace.current) workspace.current.scrollTop = 0;
+                  }}
+                >
+                  返回 AI 配置
+                </Button>
+              </p>
+            )}
+            <BlogSettings />
+          </div>
+        )}
         {section === 'AI 与助手' && query.isPending ? (
           <LoadingPlaceholder list label="正在读取设置…" />
         ) : section === 'AI 与助手' && query.isError ? (
@@ -318,9 +265,12 @@ export function SettingsPage() {
             </Button>
           </p>
         ) : null}
-        {(form || section === '通用') && section !== '博客' && (
+        {(form || section !== 'AI 与助手') && section !== '博客' && (
           <fieldset
             ref={settingsForm}
+            id={section === 'AI 与助手' ? 'settings-ai-panel' : undefined}
+            role={section === 'AI 与助手' ? 'tabpanel' : undefined}
+            aria-labelledby={section === 'AI 与助手' ? `settings-ai-${aiTab}` : undefined}
             className="settings-form"
             disabled={section === 'AI 与助手' && Boolean(busy)}
             aria-busy={section === 'AI 与助手' && Boolean(busy)}
@@ -330,177 +280,48 @@ export function SettingsPage() {
                 服务器尚未设置配置加密密钥，暂时无法保存或测试服务配置。
               </p>
             )}
-            {section === '通用' && (
-              <div className="settings-preferences">
-                {accountPreferences && (
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle py-3 text-sm text-muted"
-                    role={accountPreferences.error ? 'alert' : 'status'}
-                    aria-label="账号偏好保存状态"
-                  >
-                    <span>
-                      {accountPreferences.error ??
-                        (accountPreferences.status === 'loading'
-                          ? '正在读取账号偏好…'
-                          : accountPreferences.status === 'saving'
-                            ? '正在保存到账号…'
-                            : '偏好已保存到账号，登录其他设备后会同步。')}
-                    </span>
-                    {accountPreferences.error && (
-                      <Button variant="ghost" size="sm" onClick={accountPreferences.retry}>
-                        {accountPreferences.ready ? '重试保存偏好' : '重新读取偏好'}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                <section className="settings-card" aria-labelledby="theme-heading">
-                  <h3 id="theme-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                    主题
-                  </h3>
-                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    选择后自动保存到账号；跟随系统会随当前设备设置自动切换。
-                  </p>
-                  <div className="settings-theme-choices" role="group" aria-label="主题">
-                    {(
-                      [
-                        ['light', '浅色', SunIcon],
-                        ['dark', '深色', MoonIcon],
-                        ['system', '跟随系统', MonitorIcon],
-                      ] as const
-                    ).map(([value, label, Icon]) => (
-                      <Button
-                        key={value}
-                        type="button"
-                        variant="ghost"
-                        className="settings-choice"
-                        aria-pressed={theme === value}
-                        disabled={accountPreferences !== null && !accountPreferences.ready}
-                        onClick={() => setTheme(value as ThemePreference)}
-                      >
-                        <span className={`settings-theme-preview settings-theme-preview-${value}`} aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span className="settings-choice-label">
-                          <Icon size={18} aria-hidden="true" />
-                          {label}
-                        </span>
-                      </Button>
-                    ))}
-                  </div>
-                </section>
-                <section className="settings-card" aria-labelledby="font-heading">
-                  <h3 id="font-heading" className="mt-0 mb-2 text-base font-semibold">
-                    正文字体
-                  </h3>
-                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    阅读和写作的字体偏好自动保存到账号。衬线使用当前设备已有字体。
-                  </p>
-                  <div className="settings-segmented" role="group" aria-label="正文字体">
-                    {(['sans', 'serif'] as const).map(value => (
-                      <Button
-                        key={value}
-                        type="button"
-                        variant="ghost"
-                        className="min-h-11 px-4 aria-pressed:bg-raised aria-pressed:text-accent"
-                        aria-pressed={readingFont === value}
-                        disabled={accountPreferences !== null && !accountPreferences.ready}
-                        onClick={() => setReadingFont(value)}
-                      >
-                        {value === 'sans' ? '无衬线' : '衬线'}
-                      </Button>
-                    ))}
-                  </div>
-                  <p
-                    className="mt-4 rounded-lg bg-panel p-4 text-base leading-7"
-                    aria-label="正文字体预览"
-                    data-reading-font={readingFont}
-                  >
-                    让文字安静地展开，在自己的节奏里记录想法。
-                  </p>
-                </section>
-                <section className="settings-card" aria-labelledby="width-heading">
-                  <h3 id="width-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                    正文宽度
-                  </h3>
-                  <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                    宽度偏好自动保存到账号。标准适合连续阅读；宽版让正文使用更多可用空间。
-                  </p>
-                  <div className="settings-segmented" role="group" aria-label="正文宽度">
-                    {(['standard', 'wide'] as const).map(value => (
-                      <Button
-                        key={value}
-                        type="button"
-                        variant="ghost"
-                        className="settings-choice"
-                        aria-pressed={readingWidth === value}
-                        disabled={accountPreferences !== null && !accountPreferences.ready}
-                        onClick={() => setReadingWidth(value)}
-                      >
-                        <ArrowsOutLineHorizontalIcon size={18} aria-hidden="true" />
-                        {value === 'standard' ? '标准' : '宽版'}
-                      </Button>
-                    ))}
-                  </div>
-                  <div
-                    className="mt-5 max-w-xl overflow-hidden rounded-lg bg-panel p-4"
-                    aria-label={`正文宽度预览：${readingWidth === 'standard' ? '标准' : '宽版'}`}
-                  >
-                    <div
-                      className={`mx-auto rounded-md bg-surface px-4 py-3 ${
-                        readingWidth === 'standard' ? 'max-w-md' : 'max-w-none'
-                      }`}
-                    >
-                      <div className="mb-2 h-2 w-1/3 rounded-full bg-[var(--text-muted)] opacity-45" />
-                      <div className="grid gap-1.5" aria-hidden="true">
-                        <span className="h-1.5 w-full rounded-full bg-[var(--border-subtle)]" />
-                        <span className="h-1.5 w-5/6 rounded-full bg-[var(--border-subtle)]" />
-                        <span className="h-1.5 w-3/4 rounded-full bg-[var(--border-subtle)]" />
-                      </div>
-                    </div>
-                    <p className="mt-2 mb-0 text-center text-[0.8125rem] text-subtle">
-                      {readingWidth === 'standard' ? '较短行宽，适合连续阅读' : '使用更多可用空间，适合图表与并列内容'}
-                    </p>
-                  </div>
-                </section>
-              </div>
-            )}
+            {section === '通用' && <SettingsPreferences />}
             {section === '数据管理' && (
               <div className="settings-transfer-grid">
                 <section className="settings-card">
-                  <UploadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
-                  <h3 className="mb-2 text-base font-semibold">导入 Markdown</h3>
-                  <p className="max-w-xl text-sm leading-7 text-muted">
-                    导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。
-                  </p>
-                  <Button
-                    type="button"
-                    className="min-h-11"
-                    onClick={() => {
-                      setTransferNotice('');
-                      setImportOpen(true);
-                    }}
-                  >
-                    选择要导入的内容
-                  </Button>
+                  <div className="settings-transfer-main">
+                    <UploadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
+                    <div>
+                      <h3>导入 Markdown</h3>
+                      <p>导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。</p>
+                    </div>
+                    <Button
+                      type="button"
+                      className="min-h-11"
+                      onClick={() => {
+                        setTransferNotice('');
+                        setImportOpen(true);
+                      }}
+                    >
+                      选择要导入的内容
+                    </Button>
+                  </div>
+                  <p className="settings-transfer-help">选择文件 → 检查预览 → 确认导入</p>
                 </section>
                 <section className="settings-card">
-                  <DownloadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
-                  <h3 className="mb-2 text-base font-semibold">导出 Markdown 与附件</h3>
-                  <p className="max-w-xl text-sm leading-7 text-muted">
-                    选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。
-                  </p>
-                  <Button
-                    type="button"
-                    className="min-h-11"
-                    onClick={() => {
-                      setTransferNotice('');
-                      setExportOpen(true);
-                    }}
-                  >
-                    选择要导出的页面
-                  </Button>
+                  <div className="settings-transfer-main">
+                    <DownloadSimpleIcon size={24} aria-hidden="true" className="text-accent" />
+                    <div>
+                      <h3>导出 Markdown 与附件</h3>
+                      <p>选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。</p>
+                    </div>
+                    <Button
+                      type="button"
+                      className="min-h-11"
+                      onClick={() => {
+                        setTransferNotice('');
+                        setExportOpen(true);
+                      }}
+                    >
+                      选择要导出的页面
+                    </Button>
+                  </div>
+                  <p className="settings-transfer-help">导出用于内容迁移与离线阅读，不包含服务器完整备份。</p>
                 </section>
                 <p className="min-h-6 text-sm text-muted" role="status">
                   {transferNotice}
@@ -511,12 +332,10 @@ export function SettingsPage() {
               <div className="settings-card-stack">
                 <div className="settings-model-overview">
                   <section className="settings-card settings-default-model" aria-labelledby="default-model-heading">
-                    <h3 id="default-model-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
-                      默认模型
-                    </h3>
-                    <p className="mt-0 mb-4 text-sm leading-7 text-muted">
-                      助手默认使用已启用连接中的已启用模型。正式内容修改仍会先显示提案。
-                    </p>
+                    <div className="settings-default-model-description">
+                      <h3 id="default-model-heading">默认模型</h3>
+                      <p>用于新对话。内容修改会先显示可审阅的建议。</p>
+                    </div>
                     <SettingsField label="默认模型">
                       {props => (
                         <Combobox
@@ -536,29 +355,13 @@ export function SettingsPage() {
                       )}
                     </SettingsField>
                   </section>
-                  <section className="settings-card settings-model-count">
-                    <span>已启用提供方</span>
-                    <strong>
-                      {form.connections.filter(connection => connection.enabled).length}
-                      <small> / {form.connections.length} 个连接</small>
-                    </strong>
-                    <p>{dirty ? '包含未保存的更改' : '来自已保存的配置'}</p>
-                  </section>
-                  <section className="settings-card settings-model-count">
-                    <span>已启用模型</span>
-                    <strong>
-                      {models.length}
-                      <small> 个模型</small>
-                    </strong>
-                    <p>兼容性需逐项验证</p>
-                  </section>
                 </div>
                 <div>
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h3 className="m-0 text-base font-semibold">服务连接与模型</h3>
                       <p className="mt-1 mb-0 text-sm leading-7 text-muted">
-                        连接配置默认收起；模型目录、启用状态和兼容性测试按连接分组。
+                        管理服务地址、密钥与模型能力。保存后可读取目录和测试。
                       </p>
                     </div>
                     <Button
@@ -587,6 +390,12 @@ export function SettingsPage() {
                   {dirty ? (
                     <p className="my-3 text-xs leading-6 text-muted">先保存服务配置，再读取目录或运行测试。</p>
                   ) : null}
+                  {!form.connections.length && (
+                    <div className="settings-empty">
+                      <h4>连接你的第一个模型服务</h4>
+                      <p>添加连接后填写服务地址与密钥，再启用需要的模型。</p>
+                    </div>
+                  )}
                   {form.connections.map((connection, connectionIndex) => {
                     const connectionPrefix = `connections.${connectionIndex}`;
                     const saved = query.data?.connections.find(item => item.id === connection.id);
@@ -750,7 +559,7 @@ export function SettingsPage() {
                             return (
                               <details
                                 className="settings-model-card"
-                                key={`${model.id}-${modelIndex}`}
+                                key={modelIndex}
                                 open={
                                   Boolean(
                                     errors[`${modelPrefix}.id`] ||
@@ -1076,6 +885,39 @@ export function SettingsPage() {
           </fieldset>
         )}
         {section === '连接与授权' && <DeviceSessionsSection />}
+        {showSave && (
+          <div className="settings-save-actions" aria-label="服务配置操作">
+            <p role="status">
+              {!dirty && <CheckIcon size={16} aria-hidden="true" />}
+              {dirty ? '服务配置有未保存的更改' : '服务配置已保存'}
+            </p>
+            <div>
+              <Button
+                variant="ghost"
+                disabled={!dirty || Boolean(busy)}
+                onClick={() => {
+                  if (!query.data) return;
+                  setForm(editableSettings(query.data));
+                  setDirty(false);
+                  setErrors({});
+                  setProbes({});
+                  setDiagnosticTraceId(null);
+                  shouldFocusError.current = false;
+                  setNotice('已取消本次服务配置更改');
+                }}
+              >
+                取消更改
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!dirty || Boolean(busy) || !query.data?.encryptionAvailable}
+                onClick={() => void save()}
+              >
+                {busy === 'save' ? '正在保存…' : '保存更改'}
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
       {importOpen ? (
         <ImportDialog
@@ -1101,12 +943,18 @@ export function SettingsPage() {
     </div>
   );
   return (
-    <WorkspaceShell
-      contentLayout="settings"
-      documentTitle="设置与偏好"
-      api={documentApi}
-      onOpenDocument={id => navigate({ to: '/documents/$documentId', params: { documentId: id } })}
-      editor={content}
-    />
+    <main className="settings-workspace" ref={workspace}>
+      <header className="settings-topbar">
+        <Link className="settings-return" to="/">
+          <ArrowLeftIcon size={18} aria-hidden="true" />
+          返回工作区
+        </Link>
+        <span className="settings-topbar-location">
+          设置与偏好 <span aria-hidden="true">/</span> <strong>{section}</strong>
+        </span>
+        <span className="settings-topbar-brand">DontsKb</span>
+      </header>
+      {content}
+    </main>
   );
 }

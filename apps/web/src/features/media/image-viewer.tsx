@@ -58,7 +58,8 @@ export function ZoomableImage({
           type="button"
           variant="secondary"
           size="icon"
-          className="media-view-action absolute right-2 top-2 z-2 size-9 p-0 pointer-coarse:size-11"
+          className="media-view-action absolute top-2 z-3 size-9 p-0 pointer-coarse:size-11"
+          style={{ right: 'min(40px, max(8px, calc(100% - 44px)))' }}
           aria-label="查看原图"
           onClick={event => {
             setReturnTarget(event.currentTarget);

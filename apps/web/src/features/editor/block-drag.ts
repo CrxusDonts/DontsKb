@@ -48,8 +48,34 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
     marker.setAttribute('aria-label', '块放置位置');
     marker.hidden = true;
     document.body.append(marker);
+    let pendingGrip: { element: Element; blockId: string; renderer: HTMLElement; draggable: string | null } | null =
+      null;
+    const releaseGrip = () => {
+      if (!pendingGrip) return;
+      if (pendingGrip.draggable === null) pendingGrip.renderer.removeAttribute('draggable');
+      else pendingGrip.renderer.setAttribute('draggable', pendingGrip.draggable);
+      pendingGrip = null;
+    };
+    const gripDown = (event: PointerEvent) => {
+      releaseGrip();
+      if (!event.isPrimary || event.button !== 0 || !editor.isEditable) return;
+      const element = event.target instanceof Element ? event.target.closest('[data-media-drag-handle]') : null;
+      const blockId = element?.closest('[data-blockid]')?.getAttribute('data-blockid');
+      const renderer = element?.closest<HTMLElement>('.react-renderer');
+      if (!element || !blockId || !renderer || !content.contains(renderer)) return;
+      pendingGrip = { element, blockId, renderer, draggable: renderer.getAttribute('draggable') };
+      // WebKit starts a native drag on the NodeView renderer rather than its
+      // nested grip. Make only this gesture draggable, including Mermaid views.
+      renderer.draggable = true;
+    };
+    const gripEnd = () => {
+      if (!active.current) releaseGrip();
+    };
     const clear = () => {
+      releaseGrip();
       active.current = null;
+      editor.view.dragging = null;
+      document.body.classList.remove('media-block-dragging');
       marker.hidden = true;
     };
     const destination = (event: DragEvent) => {
@@ -111,21 +137,60 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
         editor.view.focus();
       }
     };
+    const nativeStart = (event: DragEvent) => {
+      let grip = event.target instanceof Element ? event.target.closest('[data-media-drag-handle]') : null;
+      if (
+        !grip &&
+        pendingGrip &&
+        event.target === pendingGrip.renderer &&
+        pendingGrip.element.isConnected &&
+        pendingGrip.renderer.contains(pendingGrip.element) &&
+        pendingGrip.element.closest('[data-blockid]')?.getAttribute('data-blockid') === pendingGrip.blockId
+      ) {
+        grip = pendingGrip.element;
+      }
+      const blockId = grip?.closest('[data-blockid]')?.getAttribute('data-blockid');
+      if (!blockId) return;
+      let hovered: BlockTarget | null = null;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.attrs.blockId === blockId) hovered = { node, pos };
+      });
+      target.current = hovered;
+      event.stopPropagation();
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', '');
+      }
+      startDrag(event);
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clear();
+    };
+    content.addEventListener('dragstart', nativeStart, true);
+    document.addEventListener('pointerdown', gripDown, true);
+    document.addEventListener('pointerup', gripEnd, true);
+    document.addEventListener('pointercancel', gripEnd, true);
+    document.addEventListener('keydown', cancel);
     content.addEventListener('dragover', over, true);
     content.addEventListener('drop', drop, true);
     document.addEventListener('dragend', clear);
     document.addEventListener('drop', clear);
     return () => {
+      content.removeEventListener('dragstart', nativeStart, true);
+      document.removeEventListener('pointerdown', gripDown, true);
+      document.removeEventListener('pointerup', gripEnd, true);
+      document.removeEventListener('pointercancel', gripEnd, true);
+      document.removeEventListener('keydown', cancel);
       content.removeEventListener('dragover', over, true);
       content.removeEventListener('drop', drop, true);
       document.removeEventListener('dragend', clear);
       document.removeEventListener('drop', clear);
       marker.remove();
-      active.current = null;
+      clear();
     };
   }, [editor]);
 
-  return (event: DragEvent) => {
+  function startDrag(event: DragEvent) {
     const hovered = target.current;
     if (!editor.isEditable || composition.current() || !hovered) {
       event.preventDefault();
@@ -141,6 +206,7 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
             hovered.pos + hovered.node.nodeSize,
             editor.state.doc.resolve(hovered.pos).depth,
           );
+    document.body.classList.add('media-block-dragging');
     active.current = {
       first: editor.state.doc.nodeAt(range.from)!.attrs.blockId as string,
       last: editor.state.doc.nodeAt(range.ranges.at(-1)!.$from.pos)!.attrs.blockId as string,
@@ -152,5 +218,6 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
       editor.view.dispatch(editor.state.tr.setSelection(state.selection));
       editor.view.dragging = { slice: state.selection.content(), move: true };
     });
-  };
+  }
+  return startDrag;
 }

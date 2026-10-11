@@ -1623,7 +1623,9 @@ export interface components {
         };
         AgentInteractionDto: {
             /** @enum {string} */
-            mode: "ask" | "edit" | "research";
+            mode: "auto" | "ask" | "edit" | "research";
+            /** @description Why automatic interaction cannot prepare edits; answering remains available. */
+            editUnavailableReason?: string;
             documentId?: string;
             baseRevision?: number;
             selectionRanges?: components["schemas"]["AgentSelectionRangeDto"][];
@@ -1794,7 +1796,7 @@ export interface components {
              * @description Defaults to read-only ask.
              * @enum {string}
              */
-            mode?: "ask" | "edit" | "research";
+            mode?: "auto" | "ask" | "edit" | "research";
             editTargetDocumentId?: string;
             /** @description Reply to a pending clarification without changing its capability scope. */
             replyToTaskId?: string;
@@ -2085,10 +2087,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 8
+             * @example 9
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -2315,10 +2317,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 8
+             * @example 9
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -2397,10 +2399,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 8
+             * @example 9
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
         };
         TagDto: {
             /** Format: uuid */
@@ -2422,10 +2424,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 8
+             * @example 9
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -2448,10 +2450,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 8
+             * @example 9
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
             title: string;
             /** Format: uuid */
             actorId: string;

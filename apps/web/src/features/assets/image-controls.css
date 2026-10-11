@@ -13,8 +13,8 @@
   }
   .image-resize-handle {
     position: absolute;
-    bottom: -10px;
-    right: -10px;
+    bottom: 0;
+    right: 0;
     z-index: 2;
     width: 24px;
     height: 24px;
@@ -34,10 +34,58 @@
     background: var(--surface-raised);
     border: 2px solid var(--focus-ring);
   }
-  .image-presentation[data-alignment="right"] .image-resize-handle {
+  .image-resize-handle.media-resize-left,
+  .image-resize-handle.media-resize-right {
+    top: calc(50% - 22px);
+    bottom: auto;
+    width: 28px;
+    height: 44px;
+    cursor: ew-resize;
+  }
+  .image-resize-handle.media-resize-left {
+    left: 0;
     right: auto;
-    left: -10px;
+  }
+  .image-resize-handle.media-resize-right {
+    right: 0;
+    left: auto;
+  }
+  .image-resize-handle.media-resize-bottom {
+    bottom: 0;
+    left: calc(50% - 22px);
+    right: auto;
+    width: 44px;
+    height: 28px;
+    cursor: ns-resize;
+  }
+  .media-resize-left::after,
+  .media-resize-right::after {
+    width: 6px;
+    height: 20px;
+  }
+  .media-resize-bottom::after {
+    width: 20px;
+    height: 6px;
+  }
+  .image-presentation[data-alignment="right"] .media-resize-corner {
+    right: auto;
+    left: 0;
     cursor: nesw-resize;
+  }
+  .image-presentation-frame:hover {
+    outline: 1px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: 12px;
+  }
+  [data-media-drag-handle] {
+    cursor: grab;
+    touch-action: none;
+  }
+  [data-media-drag-handle]:active {
+    cursor: grabbing;
+  }
+  .media-block-dragging iframe {
+    pointer-events: none;
   }
   .asset-image > :is(.asset-image-caption, figcaption) {
     width: var(--media-width, 100%);
@@ -53,11 +101,76 @@
   .ProseMirror-selectednode .image-presentation-frame :is(.image-resize-handle, .media-view-action) {
     opacity: 1;
   }
+  .image-presentation-frame {
+    container-type: inline-size;
+    container-name: media-frame;
+  }
+  /* The layout tools overlay the block instead of reserving a second toolbar row. */
+  .image-presentation-tools {
+    position: absolute;
+    top: 4px;
+    left: 8px;
+    z-index: 4;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-sm);
+    transition: opacity var(--motion-fast) ease;
+  }
+  .image-presentation-tools > button,
+  .image-settings-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    background: transparent;
+    list-style: none;
+  }
+  .image-settings-trigger::-webkit-details-marker {
+    display: none;
+  }
+  .image-settings-trigger:hover {
+    background: var(--surface-hover);
+  }
+  .image-settings-trigger:focus-visible {
+    outline: 2px solid var(--focus-ring);
+  }
+  .image-presentation:where(:not(:hover):not(:focus-within):not(:has(details[open]))) .image-presentation-tools {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ProseMirror-selectednode .image-presentation .image-presentation-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .media-block-dragging .image-presentation .image-presentation-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
   @media (pointer: coarse) {
+    .image-presentation-tools > button,
+    .image-settings-trigger {
+      width: 44px;
+      height: 44px;
+    }
+    .image-presentation:where(:not(:hover):not(:focus-within):not(:has(details[open]))) .image-presentation-tools {
+      opacity: 1;
+      pointer-events: auto;
+    }
     .image-resize-handle {
       width: 44px;
       height: 44px;
-      bottom: -16px;
     }
     .image-presentation-frame:not(:hover):not(:focus-within) :is(.image-resize-handle, .media-view-action) {
       opacity: 1;

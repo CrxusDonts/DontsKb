@@ -293,7 +293,7 @@ describe('built HTML CLI', () => {
     expect(uploads[0]?.equals(source)).toBe(true);
     const diagnostic = JSON.parse(first.stderr.slice(0, first.stderr.indexOf('\n')));
     const body = JSON.parse(bodies[0]!);
-    expect(body).toMatchObject({ operationId: diagnostic.operationId, title: 'AI 报告', contentSchemaVersion: 8 });
+    expect(body).toMatchObject({ operationId: diagnostic.operationId, title: 'AI 报告', contentSchemaVersion: 9 });
     expect(body.content.content[0].attrs).toMatchObject({
       blockId: diagnostic.operationId,
       filename: '报告.html',

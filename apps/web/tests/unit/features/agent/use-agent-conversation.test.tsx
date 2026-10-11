@@ -532,3 +532,94 @@ it('pages interrupted text without overwriting the active stream or its cursor',
   expect(result.current.live).toEqual({ old: '停止的片段', active: '更新正文' });
   expect(result.current.responsePhases).toEqual({ old: 'checking', active: 'checking' });
 });
+
+it('resets a submitted refinement scope for the next natural question without clearing newer input', async () => {
+  const { result } = await setup();
+  const request = deferred<{ data: { id: string } }>();
+  api.POST.mockReturnValueOnce(request.promise);
+  act(() =>
+    result.current.updateDraft({
+      text: '把建议缩短',
+      mode: 'auto',
+      refineProposalId: 'proposal',
+      editTargetDocumentId: 'original',
+    }),
+  );
+  let sending!: ReturnType<typeof result.current.send>;
+  act(() => {
+    sending = result.current.send();
+  });
+  await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+  act(() => result.current.updateDraft({ text: '现在解释另一篇文章' }));
+  await act(async () => {
+    request.resolve({ data: { id: 'new-run' } });
+    await sending;
+  });
+  expect(result.current.draft).toMatchObject({ text: '现在解释另一篇文章', mode: 'auto' });
+  expect(result.current.draft.editTargetDocumentId).toBeUndefined();
+  expect(result.current.draft.refineProposalId).toBeUndefined();
+});
+
+it('does not release a newer selection checkpoint when an earlier request to the same article returns', async () => {
+  const { result } = await setup();
+  const context = { kind: 'selection', documentId: 'doc', baseRevision: 1, text: '第一段' };
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: { operationId: 'first', mode: 'edit', text: '精简第一段', context, preparing: true },
+      }),
+    ),
+  );
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: { operationId: 'first', mode: 'edit', context, settled: true },
+      }),
+    ),
+  );
+  const request = deferred<{ data: { id: string } }>();
+  api.POST.mockReturnValueOnce(request.promise);
+  let sending!: ReturnType<typeof result.current.send>;
+  act(() => {
+    sending = result.current.send();
+  });
+  await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: {
+          operationId: 'second',
+          mode: 'edit',
+          text: '润色第二段',
+          context: { ...context, text: '第二段', baseRevision: 2 },
+          preparing: true,
+        },
+      }),
+    ),
+  );
+  await act(async () => {
+    request.resolve({ data: { id: 'old-run' } });
+    await sending;
+  });
+  expect(result.current.draft).toMatchObject({
+    mode: 'edit',
+    selectionOperationId: 'second',
+    selectionPreparing: true,
+    editTargetDocumentId: 'doc',
+  });
+  expect(result.current.draft.text).toContain('润色第二段');
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('dontskb:agent-command', {
+        detail: {
+          operationId: 'second',
+          mode: 'edit',
+          context: { ...context, text: '第二段', baseRevision: 3 },
+          settled: true,
+        },
+      }),
+    ),
+  );
+  expect(result.current.draft.selectionPreparing).toBe(false);
+  expect(result.current.draft.contexts[0]?.baseRevision).toBe(3);
+});

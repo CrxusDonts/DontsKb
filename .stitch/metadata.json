@@ -1,0 +1,176 @@
+{
+  "projectId": "466346895814793227",
+  "updatedAt": "2026-10-11",
+  "scope": "application settings",
+  "designSystem": {
+    "asset": "assets/15402991766172683602",
+    "name": "Warm Paper & Mineral Teal",
+    "tokens": "DESIGN.md",
+    "status": "created; implementation uses current application tokens; screenshots retain initial generated palette"
+  },
+  "originalReferences": [
+    {
+      "id": "b077883bd3314627b59888a606aeb926",
+      "title": "S01 通用偏好与自托管配置 (温润磨砂玻璃版)"
+    },
+    {
+      "id": "b2992362a9244c7d86fc2efd90cd99c5",
+      "title": "S02 模型管理与 AI 运行配置 (温润磨砂玻璃版)"
+    },
+    {
+      "id": "4225e20e843847f29328b702f7c276b3",
+      "title": "S07 博客站点资料与展示设置 (温润磨砂玻璃版)"
+    },
+    {
+      "id": "1370e19024b6490ea057a98d0e17c27c",
+      "title": "S08 博客文章列表管理与撤回工作台 (温润磨砂玻璃版)"
+    }
+  ],
+  "screens": [
+    {
+      "id": "296c05340fce4c55aee6b13b3e72b0f7",
+      "title": "S10 统一设置 · 外观与阅读",
+      "resource": "projects/466346895814793227/screens/296c05340fce4c55aee6b13b3e72b0f7",
+      "htmlPath": "designs/296c05340fce4c55aee6b13b3e72b0f7.html",
+      "screenshotPath": "designs/296c05340fce4c55aee6b13b3e72b0f7.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111305627",
+        "instanceId": "2183349141111305627",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "1dc27f27e7eb4878869be14f4f574908",
+      "title": "S11 统一设置 · 模型管理",
+      "resource": "projects/466346895814793227/screens/1dc27f27e7eb4878869be14f4f574908",
+      "htmlPath": "designs/1dc27f27e7eb4878869be14f4f574908.html",
+      "screenshotPath": "designs/1dc27f27e7eb4878869be14f4f574908.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111308050",
+        "instanceId": "2183349141111308050",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "55b5276874a947f5bc801cf6ddd037a9",
+      "title": "S13 统一设置 · 运行诊断",
+      "resource": "projects/466346895814793227/screens/55b5276874a947f5bc801cf6ddd037a9",
+      "htmlPath": "designs/55b5276874a947f5bc801cf6ddd037a9.html",
+      "screenshotPath": "designs/55b5276874a947f5bc801cf6ddd037a9.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111306377",
+        "instanceId": "2183349141111306377",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "21abfb72f6294fa4a4240e5bfdeba441",
+      "title": "S12 统一设置 · 网络搜索",
+      "resource": "projects/466346895814793227/screens/21abfb72f6294fa4a4240e5bfdeba441",
+      "htmlPath": "designs/21abfb72f6294fa4a4240e5bfdeba441.html",
+      "screenshotPath": "designs/21abfb72f6294fa4a4240e5bfdeba441.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111304704",
+        "instanceId": "2183349141111304704",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "5f7a227ed594405e9604bc382c20c35c",
+      "title": "S14 统一设置 · 数据管理",
+      "resource": "projects/466346895814793227/screens/5f7a227ed594405e9604bc382c20c35c",
+      "htmlPath": "designs/5f7a227ed594405e9604bc382c20c35c.html",
+      "screenshotPath": "designs/5f7a227ed594405e9604bc382c20c35c.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111307127",
+        "instanceId": "2183349141111307127",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "c47f1aee062447e49e580e1241cd354e",
+      "title": "S15 统一设置 · 连接与授权",
+      "resource": "projects/466346895814793227/screens/c47f1aee062447e49e580e1241cd354e",
+      "htmlPath": "designs/c47f1aee062447e49e580e1241cd354e.html",
+      "screenshotPath": "designs/c47f1aee062447e49e580e1241cd354e.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111305454",
+        "instanceId": "2183349141111305454",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "f93c26b1774d45d8a828a0ca221c8eb9",
+      "title": "S20 统一设置 · 博客标签管理",
+      "resource": "projects/466346895814793227/screens/f93c26b1774d45d8a828a0ca221c8eb9",
+      "htmlPath": "designs/f93c26b1774d45d8a828a0ca221c8eb9.html",
+      "screenshotPath": "designs/f93c26b1774d45d8a828a0ca221c8eb9.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111307877",
+        "instanceId": "2183349141111307877",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "13332c52f1114b69b8cec3de093b2aea",
+      "title": "S16 统一设置 · 博客基本资料",
+      "resource": "projects/466346895814793227/screens/13332c52f1114b69b8cec3de093b2aea",
+      "htmlPath": "designs/13332c52f1114b69b8cec3de093b2aea.html",
+      "screenshotPath": "designs/13332c52f1114b69b8cec3de093b2aea.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111306204",
+        "instanceId": "2183349141111306204",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "bab9a548eeab477c9bb0e79c714243ef",
+      "title": "S19 统一设置 · 博客文章管理",
+      "resource": "projects/466346895814793227/screens/bab9a548eeab477c9bb0e79c714243ef",
+      "htmlPath": "designs/bab9a548eeab477c9bb0e79c714243ef.html",
+      "screenshotPath": "designs/bab9a548eeab477c9bb0e79c714243ef.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111304531",
+        "instanceId": "2183349141111304531",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "469f1376ba8743f89a5ef6c7ad47482d",
+      "title": "S17 统一设置 · 博客关于与链接",
+      "resource": "projects/466346895814793227/screens/469f1376ba8743f89a5ef6c7ad47482d",
+      "htmlPath": "designs/469f1376ba8743f89a5ef6c7ad47482d.html",
+      "screenshotPath": "designs/469f1376ba8743f89a5ef6c7ad47482d.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111306954",
+        "instanceId": "2183349141111306954",
+        "type": "IMAGE"
+      }
+    },
+    {
+      "id": "590f412fc03c496ba6dad351bf49ba8a",
+      "title": "S18 统一设置 · 博客预览与确认",
+      "resource": "projects/466346895814793227/screens/590f412fc03c496ba6dad351bf49ba8a",
+      "htmlPath": "designs/590f412fc03c496ba6dad351bf49ba8a.html",
+      "screenshotPath": "designs/590f412fc03c496ba6dad351bf49ba8a.png",
+      "canvasReference": {
+        "resource": "projects/466346895814793227/screens/2183349141111305281",
+        "instanceId": "2183349141111305281",
+        "type": "IMAGE"
+      }
+    }
+  ],
+  "generation": {
+    "status": "11 downloadable design screens generated and inspected",
+    "canvasStatus": "11 image references uploaded and confirmed in get_project (44 total instances)",
+    "paletteEdit": "returned a text plan and no updated design screens"
+  },
+  "verification": {
+    "date": "2026-10-11",
+    "unit": "73 passed (10 files)",
+    "browsers": "30 passed (Chromium and WebKit); 320/375/390px and desktop, dark, 200% text",
+    "comparison": "settings-comparison.html",
+    "build": "Web TypeScript and Vite build passed",
+    "format": "Scoped Biome check and git diff --check passed"
+  }
+}

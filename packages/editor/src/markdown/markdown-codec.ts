@@ -227,7 +227,9 @@ export function toMarkdown(
       );
     }
     if (node.type === 'htmlEmbed') {
-      const { assetId, title, caption, height, externalResources } = parseHtmlEmbedAttributes(node.attrs);
+      const { assetId, title, caption, height, externalResources, widthPercent, alignment } = parseHtmlEmbedAttributes(
+        node.attrs,
+      );
       const mapped = context.assetHref(assetId);
       // JSON keeps asset paths and metadata inert, even in ordinary Markdown readers.
       const source = safeExchangeHref(mapped) ?? (/^(?![/.])[^:\\\u0000-\u0020\u007f]+$/.test(mapped) ? mapped : '');
@@ -235,9 +237,20 @@ export function toMarkdown(
       return {
         type: 'codeBlock',
         attrs: { language: 'dontskb-html' },
-        content: [{ type: 'text', text: JSON.stringify({ source, title, caption, height, externalResources }) }],
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({ source, title, caption, height, externalResources, widthPercent, alignment }),
+          },
+        ],
       };
     }
+    if (
+      node.type === 'codeBlock' &&
+      ((node.attrs?.widthPercent !== undefined && node.attrs.widthPercent !== 100) ||
+        (node.attrs?.alignment !== undefined && node.attrs.alignment !== 'left'))
+    )
+      warn(path, 'Code diagram width and alignment are omitted in Markdown; source is preserved.');
     if (node.type === 'diagram') {
       warn(path, 'Diagram editing is represented by its preview image and source attachment link.');
       const title = String(node.attrs?.title ?? '图表');

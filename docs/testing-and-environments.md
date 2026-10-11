@@ -308,12 +308,14 @@ TEST_DATABASE_URL='<专用测试数据库>' corepack pnpm test:integration tests
 
 `corepack pnpm --filter @dontskb/api test:agent-eval` 默认离线运行 Task 契约与业务工具夹具检查，不读取 `.env`，真实模型场景明确 skip。`--real` 才从本地 `.env` 解析 `DEEPSEEK_API_KEY`，使用官方 `https://api.deepseek.com` 与 `deepseek-flash`；可用 `AGENT_EVAL_API_KEY`、`AGENT_EVAL_BASE_URL`、`AGENT_EVAL_MODEL_ID` 覆盖评测配置，运行器限定 DeepSeek 公共 HTTPS 端点，不执行 shell source 或输出原始 provider 异常。
 
-真实场景使用生产 interaction 解析、prompt 组装、Pi 引擎、业务工具、编辑器操作与完成判定；内存端口仅替代存储、文档和搜索。七个合成场景验证重复文字与格式保护、长冻结草稿分页、三篇材料冲突与引用、整篇建议调整、选区新长度调整、冻结修订冲突和参数恢复。修订冲突必须安全阻止旧范围自动重绑；参数恢复场景明确注入一次错误，不能视为模型天然错误率。它们不访问日常数据库，也不能替代真实进程重启、认证或联网检索验证。
+真实场景使用生产 interaction 解析、prompt 组装、Pi 引擎、业务工具、编辑器操作与完成判定；内存端口仅替代存储、文档和搜索。九个合成场景验证自动理解的问答与修改建议、重复文字与格式保护、长冻结草稿分页、三篇材料冲突与引用、整篇建议调整、选区新长度调整、冻结修订冲突和参数恢复。修订冲突必须安全阻止旧范围自动重绑；参数恢复场景明确注入一次错误，不能视为模型天然错误率。它们不访问日常数据库，也不能替代真实进程重启、认证或联网检索验证。
 
 每个场景默认一次，独立有 12 次模型请求、32 次工具调用及 300 秒 abort，Vitest 预算更长；结束时清理计时器并终止请求。整次默认最多 64 次模型请求、1,800 秒，可用运行参数调整。只输出场景、状态、工具错误码、用量、耗时和布尔业务断言。复跑与筛选示例：
 
 ```bash
 corepack pnpm --filter @dontskb/api test:agent-eval --real --case selection,selection-refinement --repetitions 2
+# 自动问答不生成建议；自然语言修改生成不可变预览且保持正式正文不变。
+corepack pnpm --filter @dontskb/api test:agent-eval --real --case auto-answer,auto-proposal
 # 仅本机代理返回 fake-IP 时，使用既有安全公共 DNS 解析。
 AI_PROVIDER_DNS_MODE=cloudflare corepack pnpm --filter @dontskb/api test:agent-eval --real
 ```

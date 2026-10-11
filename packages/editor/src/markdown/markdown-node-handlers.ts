@@ -11,7 +11,7 @@ import { htmlEmbedAttributesSchema, parseHtmlEmbedAttributes } from '../tiptap/h
 import type { ConversionWarning, MarkdownImportContext } from './markdown-codec';
 
 const htmlDirectiveSchema = htmlEmbedAttributesSchema
-  .pick({ title: true, caption: true, height: true, externalResources: true })
+  .pick({ title: true, caption: true, height: true, externalResources: true, widthPercent: true, alignment: true })
   .extend({ source: z.string().min(1) })
   .strict();
 
@@ -135,6 +135,8 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
             caption: directive.caption,
             height: directive.height,
             externalResources: directive.externalResources,
+            ...(directive.widthPercent !== undefined ? { widthPercent: directive.widthPercent } : {}),
+            ...(directive.alignment !== undefined ? { alignment: directive.alignment } : {}),
           });
           const { blockId: _blockId, ...attributes } = attrs;
           return { type: 'htmlEmbed', attrs: attributes };

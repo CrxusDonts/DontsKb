@@ -8,11 +8,16 @@ import {
   GraphIcon,
 } from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { closeHistory } from '@tiptap/pm/history';
+import { NodeSelection } from '@tiptap/pm/state';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { Combobox } from '../../ui/combobox';
+import { MenuItem } from '../../ui/menu';
 import { SegmentedControl } from '../../ui/segmented-control';
+import { ImagePresentationFrame } from '../assets/image-controls';
+import { BlockOptionsMenu } from './block-options-menu';
 
 import { useEditorEditable } from './editability-context';
 import { MermaidPreview } from './mermaid-preview';
@@ -125,12 +130,14 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       aria-label="代码块"
     >
       <div className="code-block-toolbar" contentEditable={false}>
-        {editable ? (
+        {editable && !showDiagram ? (
           <label>
             <span className="sr-only">代码语言</span>
             <Combobox
               size="sm"
               aria-label="代码语言"
+              showSearchIcon={false}
+              searchPlaceholder="搜索语言…"
               value={language}
               onValueChange={language => updateAttributes({ language: language || null })}
             >
@@ -156,7 +163,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 label: (
                   <>
                     <GraphIcon size={14} aria-hidden="true" />
-                    图表渲染
+                    图表
                   </>
                 ),
                 ariaLabel: '查看图表',
@@ -166,7 +173,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 label: (
                   <>
                     <CodeIcon size={14} aria-hidden="true" />
-                    DSL 源码
+                    源码
                   </>
                 ),
                 ariaLabel: '查看源码',
@@ -175,34 +182,45 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             onChange={changeView}
           />
         ) : null}
-        {isMermaid ? (
-          <span className="mermaid-source-kind">{node.textContent.trim().split('\n')[0] || 'Mermaid'}</span>
-        ) : null}
         {showDiagram ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            className="mermaid-export-action"
-            disabled={!svgUrl}
-            onClick={() => {
-              if (!svgUrl) return;
-              const anchor = document.createElement('a');
-              anchor.href = svgUrl;
-              anchor.download = 'diagram.svg';
-              anchor.click();
-            }}
-          >
-            <DownloadSimpleIcon size={15} aria-hidden="true" />
-            导出 SVG
-          </Button>
+          <BlockOptionsMenu label="Mermaid 更多操作">
+            <MenuItem
+              disabled={!svgUrl}
+              onClick={() => {
+                if (!svgUrl) return;
+                const anchor = document.createElement('a');
+                anchor.href = svgUrl;
+                anchor.download = 'diagram.svg';
+                anchor.click();
+              }}
+            >
+              <DownloadSimpleIcon size={15} aria-hidden="true" />
+              导出 SVG
+            </MenuItem>
+            <MenuItem onClick={() => void copyCode()}>
+              <CopyIcon size={16} aria-hidden="true" />
+              复制代码
+            </MenuItem>
+            <MenuItem
+              aria-expanded={sourceDrawer}
+              onClick={() => {
+                const position = getPos();
+                if (sourceDrawer && editor.isEditable && typeof position === 'number')
+                  editor.commands.setNodeSelection(position);
+                setSourceDrawer(value => !value);
+              }}
+            >
+              <CodeIcon size={16} aria-hidden="true" />
+              {sourceDrawer ? '收起 Mermaid DSL 片段' : '查看嵌入式 Mermaid DSL 片段'}
+            </MenuItem>
+          </BlockOptionsMenu>
         ) : null}
         {!showDiagram ? (
           <Button
             variant="ghost"
             size="sm"
             type="button"
-            className="code-block-wrap"
+            className="code-block-wrap aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm"
             aria-label="自动换行"
             aria-pressed={wrap}
             title="超长行按代码块宽度折行，不改变代码内容"
@@ -212,22 +230,24 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             <span>自动换行</span>
           </Button>
         ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          type="button"
-          className="code-block-copy"
-          data-copied={copyStatus === 'copied'}
-          onClick={() => void copyCode()}
-          aria-label="复制代码"
-        >
-          {copyStatus === 'copied' ? (
-            <CheckIcon size={16} aria-hidden="true" />
-          ) : (
-            <CopyIcon size={16} aria-hidden="true" />
-          )}
-          {copyStatus === 'copied' ? '已复制' : '复制'}
-        </Button>
+        {!showDiagram ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            className="code-block-copy"
+            data-copied={copyStatus === 'copied'}
+            onClick={() => void copyCode()}
+            aria-label="复制代码"
+          >
+            {copyStatus === 'copied' ? (
+              <CheckIcon size={16} aria-hidden="true" />
+            ) : (
+              <CopyIcon size={16} aria-hidden="true" />
+            )}
+            {copyStatus === 'copied' ? '已复制' : '复制'}
+          </Button>
+        ) : null}
         {copyStatus === 'copied' ? (
           <span className="sr-only" role="status">
             已复制
@@ -248,10 +268,34 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           // stopEvent. Keep their mousedown out of ProseMirror's selection handling.
           onMouseDownCapture={event => event.stopPropagation()}
         >
-          <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
+          <ImagePresentationFrame
+            gestureKey={`${node.attrs.blockId}:${language}`}
+            label="Mermaid"
+            width={node.attrs.widthPercent ?? 100}
+            alignment={node.attrs.alignment ?? 'left'}
+            editable={editable}
+            editor={editor}
+            getPos={getPos}
+            onChange={attrs => {
+              const position = getPos();
+              if (typeof position !== 'number' || !editor.isEditable) return;
+              const current = editor.state.doc.nodeAt(position);
+              if (!current || current.attrs.blockId !== node.attrs.blockId) return;
+              const transaction = closeHistory(editor.state.tr).setNodeMarkup(position, undefined, {
+                ...current.attrs,
+                ...attrs,
+              });
+              // Layout controls keep the preview selected, even when WebKit focuses the editor.
+              transaction.setSelection(NodeSelection.create(transaction.doc, position));
+              editor.view.dispatch(transaction);
+              editor.view.dispatch(closeHistory(editor.state.tr));
+            }}
+          >
+            <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
+          </ImagePresentationFrame>
         </div>
       ) : null}
-      {isMermaid ? (
+      {isMermaid && (!showDiagram || sourceDrawer) ? (
         <div className="mermaid-source-footer" contentEditable={false}>
           <Button
             variant="ghost"

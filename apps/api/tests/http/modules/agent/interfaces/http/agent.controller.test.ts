@@ -148,33 +148,36 @@ it.each(['unknown', '', 'chat&group=tasks'])('rejects invalid history group %s',
   expect(list).not.toHaveBeenCalled();
 });
 
-it('forwards explicit mode, target and exact selection ranges while rejecting malformed ranges and mixed continuation identities', async () => {
-  const documentId = randomUUID();
-  const body = {
-    clientOperationId: randomUUID(),
-    text: '精简选区',
-    mode: 'edit',
-    editTargetDocumentId: documentId,
-    contexts: [
-      {
-        kind: 'selection',
-        documentId,
-        baseRevision: 1,
-        selectionRanges: [{ blockId: 'a', from: 1, to: 3, selectedText: '重复' }],
-      },
-    ],
-  };
-  await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
-  expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
-  await request(app.getHttpServer())
-    .post(`/agent/conversations/${id}/messages`)
-    .send({
-      ...body,
-      contexts: [{ ...body.contexts[0], selectionRanges: [{ blockId: 'a', from: -1, to: 3, selectedText: '重复' }] }],
-    })
-    .expect(400);
-  await request(app.getHttpServer())
-    .post(`/agent/conversations/${id}/messages`)
-    .send({ ...body, refineProposalId: randomUUID(), replyToTaskId: randomUUID() })
-    .expect(400);
-});
+it.each(['edit', 'auto'])(
+  'forwards explicit %s mode, target and exact selection ranges while rejecting malformed ranges and mixed continuation identities',
+  async mode => {
+    const documentId = randomUUID();
+    const body = {
+      clientOperationId: randomUUID(),
+      text: '精简选区',
+      mode,
+      editTargetDocumentId: documentId,
+      contexts: [
+        {
+          kind: 'selection',
+          documentId,
+          baseRevision: 1,
+          selectionRanges: [{ blockId: 'a', from: 1, to: 3, selectedText: '重复' }],
+        },
+      ],
+    };
+    await request(app.getHttpServer()).post(`/agent/conversations/${id}/messages`).send(body).expect(200);
+    expect(send).toHaveBeenCalledWith(actor, 'test-session', id, body);
+    await request(app.getHttpServer())
+      .post(`/agent/conversations/${id}/messages`)
+      .send({
+        ...body,
+        contexts: [{ ...body.contexts[0], selectionRanges: [{ blockId: 'a', from: -1, to: 3, selectedText: '重复' }] }],
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/agent/conversations/${id}/messages`)
+      .send({ ...body, refineProposalId: randomUUID(), replyToTaskId: randomUUID() })
+      .expect(400);
+  },
+);

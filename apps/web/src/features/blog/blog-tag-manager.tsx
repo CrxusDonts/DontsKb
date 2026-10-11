@@ -214,7 +214,7 @@ export function BlogTagManager({
     ),
   );
   return (
-    <section className="min-w-0 pt-5" aria-labelledby="blog-tags-heading">
+    <section className="blog-tags-workbench min-w-0" aria-labelledby="blog-tags-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 id="blog-tags-heading" className="m-0 text-base font-semibold">
@@ -254,30 +254,28 @@ export function BlogTagManager({
         <span className="text-xs text-muted">{catalog.total} 个标签</span>
       </div>
       {filtered.length ? (
-        <ul className="m-0 mt-3 list-none p-0" aria-label="文章标签">
+        <ul className="blog-tags-list m-0 mt-3 list-none p-0" aria-label="文章标签">
           {filtered.map(value => (
-            <li
-              key={value.tag.slug}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-subtle py-4 last:border-b-0"
-            >
+            <li key={value.tag.slug} className="blog-tag-row min-w-0">
               <div className="min-w-0">
                 <h4 className="m-0 flex items-center gap-2 break-words text-sm font-medium">
                   <TagIcon size={16} className="shrink-0 text-muted" aria-hidden="true" />
                   {value.tag.name}
                 </h4>
-                <p className="mt-1 mb-0 break-all text-xs leading-6 text-muted">
-                  {value.tag.slug}
-                  {value.names.length > 1 && ' · 存在不同名称，可重命名统一'}
-                </p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1 justify-start px-0"
-                  aria-label={`关联文章 ${value.tag.name}`}
-                  onClick={() => start('inspect', value.tag.slug)}
-                >
-                  {value.count} 篇文章
-                </Button>
+                <div className="blog-tag-meta">
+                  <span className="break-all text-xs text-muted">
+                    {value.tag.slug}
+                    {value.names.length > 1 && ' · 存在不同名称，可重命名统一'}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`关联文章 ${value.tag.name}`}
+                    onClick={() => start('inspect', value.tag.slug)}
+                  >
+                    {value.count} 篇文章
+                  </Button>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 <Button

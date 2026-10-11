@@ -9,7 +9,7 @@ import {
 import { DocumentService } from '../../knowledge/application/document-service';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
-import { type AgentProposal, type AgentRun, type AgentState } from '../domain/agent-state';
+import { type AgentProposal, type AgentRun, type AgentState, hasAgentEditCapability } from '../domain/agent-state';
 import { createBlockCitation } from './agent-citations';
 import {
   agentContentEditJsonSchema,
@@ -183,6 +183,17 @@ export function createAgentTools(
       provided: interaction.baseRevision,
     });
   };
+  const assertNoConflictingProposal = (state: AgentState) => {
+    if (!run.interaction) return; // Legacy persisted runs retain their original proposal flow.
+    const pending = state.proposals.find(
+      proposal =>
+        proposal.runId !== run.id &&
+        !(proposal.id === refinementProposalId && proposal.status === 'pending') &&
+        ['pending', 'executing'].includes(proposal.status),
+    );
+    if (pending)
+      throw new AgentToolFailure('proposal_state_conflict', { reason: 'pending_proposal', proposalId: pending.id });
+  };
   const wrap = (
     name: string,
     description: string,
@@ -198,7 +209,7 @@ export function createAgentTools(
     execute: async (args, execution) => {
       await deps.check();
       if (['prepare_change', 'prepare_page_operation', 'prepare_selection_change'].includes(name) && run.interaction) {
-        if (run.interaction.mode !== 'edit')
+        if (!hasAgentEditCapability(run.interaction))
           throw new AgentToolFailure('invalid_arguments', { reason: 'read_only_interaction' });
         if (name === 'prepare_page_operation' || (name === 'prepare_change' && run.interaction.selectionRanges))
           throw new AgentToolFailure('invalid_arguments', { reason: 'edit_capability_outside_scope' });
@@ -224,6 +235,10 @@ export function createAgentTools(
         if (task?.check?.blocker) throw new AgentToolFailure('revision_conflict', task.check.blocker);
         if (task?.question && name !== 'ask_user')
           throw new AgentToolFailure('invalid_arguments', { reason: 'task_waiting_for_user_reply' });
+      }
+      if (['prepare_change', 'prepare_page_operation', 'prepare_selection_change'].includes(name)) {
+        const current = await deps.store.readControl(actor, id, { runId: run.id });
+        assertNoConflictingProposal(current);
       }
       return execute(args, execution);
     },
@@ -399,7 +414,7 @@ export function createAgentTools(
       async (args, execution) => {
         const input = parseToolArguments(prepareChangeArguments, args);
         const documentId = input.documentId as DocumentId;
-        if (run.interaction?.mode === 'edit' && documentId !== run.interaction.documentId)
+        if (hasAgentEditCapability(run.interaction) && documentId !== run.interaction.documentId)
           throw new AgentToolFailure('invalid_arguments', { reason: 'edit_target_outside_scope' });
 
         // Proposal flow state belongs to the application: the binding arrives from the user's selection, never from the model.
@@ -415,7 +430,7 @@ export function createAgentTools(
         if (proposalState?.reason === 'page_proposal' || proposalState?.reason === 'document_mismatch')
           throw new AgentToolFailure('proposal_state_conflict', { proposalState });
         const document = await deps.documents.get(actor, documentId);
-        if (run.interaction?.mode === 'edit') {
+        if (hasAgentEditCapability(run.interaction)) {
           if (document.revision !== run.interaction.baseRevision) await frozenRevisionConflict(document.revision);
           if (input.baseRevision !== run.interaction.baseRevision)
             throw new AgentToolFailure('revision_conflict', {
@@ -469,11 +484,12 @@ export function createAgentTools(
           status: 'pending' as const,
           expiresAt: new Date(Date.now() + 86400000).toISOString(),
         };
-        await deps.store.mutateControl(
+        const completion = await deps.store.mutateControl(
           actor,
           id,
           (state, emit) => {
             deps.assertLease(state);
+            assertNoConflictingProposal(state);
             const existing = state.proposals.find(item => item.id === proposal.id);
             if (existing && existing.digest !== proposal.digest)
               throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
@@ -486,9 +502,11 @@ export function createAgentTools(
               task.structured = true;
               if (task.delivery === 'answer') task.delivery = 'proposal';
               task.updatedAt = new Date().toISOString();
+              return { goalRevision: task.goalRevision, criteria: [...task.criteria] };
             }
+            return undefined;
           },
-          { runId: run.id, taskId: run.taskId, includeActive: false },
+          { runId: run.id, taskId: run.taskId, includeActive: true },
         );
         return {
           proposalId: proposal.id,
@@ -498,7 +516,9 @@ export function createAgentTools(
           documentRevision: document.revision,
           ...(converted.warnings.length === 0 ? {} : { warnings: converted.warnings }),
           ...(proposalState === undefined ? {} : { refinementBase: proposalState }),
-          message: 'Proposal saved. No document has been modified. Await user confirmation.',
+          ...(completion ? { completion } : {}),
+          message:
+            'Proposal saved. No document has been modified. Review every completion.criteria string and copy each exactly once into satisfiedCriteria or unmetCriteria when calling submit_task_result with completion.goalRevision and this proposalId. Then give the user a concise preview handoff; confirmation is still required.',
         };
       },
     ),
@@ -597,6 +617,7 @@ export function createAgentTools(
             id,
             (state, emit) => {
               deps.assertLease(state);
+              assertNoConflictingProposal(state);
               const existing = state.proposals.find(item => item.id === proposal.id);
               if (existing && existing.digest !== proposal.digest)
                 throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
@@ -611,7 +632,7 @@ export function createAgentTools(
                 task.updatedAt = new Date().toISOString();
               }
             },
-            { runId: run.id, taskId: run.taskId, includeActive: false },
+            { runId: run.id, taskId: run.taskId, includeActive: true },
           );
           return {
             proposalId: proposal.id,
@@ -666,7 +687,7 @@ export function createAgentTools(
   tools.push(
     wrap(
       'define_task',
-      'Define the current request delivery, concrete completion criteria, and initial progress before multi-step work. Keep the goal inside the user request.',
+      'Define the current request delivery, concrete completion criteria, and initial progress before multi-step work. Keep the goal inside the user request. An editable target alone does not require a proposal: use answer for reading, explanation or research; promote to proposal only for requested content changes.',
       {
         delivery: {
           type: 'string',
@@ -715,7 +736,7 @@ export function createAgentTools(
             .strict(),
           args,
         );
-        if (run.interaction && run.interaction.mode !== 'edit' && input.delivery !== 'answer')
+        if (run.interaction && !hasAgentEditCapability(run.interaction) && input.delivery !== 'answer')
           throw new AgentToolFailure('invalid_arguments', { reason: 'read_only_delivery' });
         await deps.store.mutateControl(
           actor,
@@ -915,9 +936,13 @@ export function createAgentTools(
     ),
     wrap(
       'submit_task_result',
-      'Submit the candidate result against every current completion criterion before ending a structured task. Copy each criterion exactly once into either satisfiedCriteria or unmetCriteria; never paraphrase it. Use the current goalRevision returned by define_task.',
+      'Submit the candidate result against every current completion criterion before ending a structured task. Copy each criterion exactly once into either satisfiedCriteria or unmetCriteria; never paraphrase it. Use goalRevision and the full criteria list from the latest trusted task state or the preparation tool completion contract; an earlier define_task result may be stale.',
       {
-        goalRevision: { ...integer, description: 'Current goalRevision returned by define_task.' },
+        goalRevision: {
+          ...integer,
+          description:
+            'Current goalRevision from the latest trusted task state or prepared suggestion completion contract.',
+        },
         summary: string,
         satisfiedCriteria: {
           type: 'array',
@@ -992,8 +1017,8 @@ export function createAgentTools(
     ),
   );
 
-  if (run.interaction?.mode === 'edit' && run.interaction.selectionRanges) {
-    const interaction = run.interaction;
+  if (hasAgentEditCapability(run.interaction) && run.interaction.selectionRanges) {
+    const interaction = run.interaction!;
     tools.push(
       wrap(
         'prepare_selection_change',
@@ -1069,11 +1094,12 @@ export function createAgentTools(
             status: 'pending',
             expiresAt: new Date(Date.now() + 86400000).toISOString(),
           };
-          await deps.store.mutateControl(
+          const completion = await deps.store.mutateControl(
             actor,
             id,
             (state, emit) => {
               deps.assertLease(state);
+              assertNoConflictingProposal(state);
               const existing = state.proposals.find(item => item.id === proposal.id);
               if (existing && existing.digest !== proposal.digest)
                 throw new AgentToolFailure('invalid_arguments', { reason: 'idempotency_conflict' });
@@ -1086,9 +1112,11 @@ export function createAgentTools(
                 task.structured = true;
                 if (task.delivery === 'answer') task.delivery = 'proposal';
                 task.updatedAt = new Date().toISOString();
+                return { goalRevision: task.goalRevision, criteria: [...task.criteria] };
               }
+              return undefined;
             },
-            { runId: run.id, taskId: run.taskId, includeActive: false },
+            { runId: run.id, taskId: run.taskId, includeActive: true },
           );
           return {
             proposalId: proposal.id,
@@ -1096,7 +1124,9 @@ export function createAgentTools(
             summary: proposal.summary,
             baseRevision: proposal.baseRevision,
             selectionRanges: replacement.selectionRanges,
-            message: 'Proposal saved. No document has been modified. Await user confirmation.',
+            ...(completion ? { completion } : {}),
+            message:
+              'Proposal saved. No document has been modified. Review every completion.criteria string and copy each exactly once into satisfiedCriteria or unmetCriteria when calling submit_task_result with completion.goalRevision and this proposalId. Then give the user a concise preview handoff; confirmation is still required.',
           };
         },
       ),
@@ -1174,9 +1204,10 @@ export function createAgentTools(
   if (!run.interaction) return tools; // Persisted legacy runs retain their recorded capabilities.
   return tools.filter(tool => {
     if (tool.name === 'prepare_page_operation') return false;
-    if (tool.name === 'prepare_change') return run.interaction?.mode === 'edit' && !run.interaction.selectionRanges;
+    if (tool.name === 'prepare_change')
+      return hasAgentEditCapability(run.interaction) && !run.interaction.selectionRanges;
     if (tool.name === 'prepare_selection_change')
-      return run.interaction?.mode === 'edit' && Boolean(run.interaction.selectionRanges);
+      return hasAgentEditCapability(run.interaction) && Boolean(run.interaction.selectionRanges);
     return true;
   });
 }

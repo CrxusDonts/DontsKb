@@ -807,3 +807,147 @@ it('keeps an already verified preview ready when viewing the same proposal again
   fireEvent.click(screen.getByRole('button', { name: '查看修改' }));
   expect(approval).toBeEnabled();
 });
+
+const automaticDocument = {
+  type: 'doc' as const,
+  content: [
+    {
+      type: 'paragraph' as const,
+      attrs: { blockId: 'auto-p' },
+      content: [{ type: 'text' as const, text: '当前事实' }],
+    },
+  ],
+};
+async function automaticController(
+  extra: Parameters<typeof useAgentPanelController>[0] = { open: true, onClose() {} },
+) {
+  const snapshot = {
+    conversation: { id: 'auto-conversation' },
+    messages: [],
+    sequence: 1,
+    runs: [],
+    tasks: [],
+    proposals: [],
+    artifacts: [],
+  };
+  api.GET.mockImplementation((path: string) =>
+    Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+  );
+  api.POST.mockResolvedValue({ data: { id: 'auto-run' } });
+  const view = renderHook(() => useAgentPanelController(extra), { wrapper: AgentProvider });
+  act(() => view.result.current.agent.setConversationId('auto-conversation'));
+  await waitFor(() => expect(view.result.current.models).toHaveLength(1));
+  act(() => view.result.current.agent.updateDraft({ text: '先解释，再提出精简建议' }));
+  return view;
+}
+function automaticRequest() {
+  return api.POST.mock.calls.find(call => call[0] === '/api/v1/agent/conversations/{id}/messages')?.[1]?.body;
+}
+it('automatically binds the current article while treating other attached pages as references', async () => {
+  const prepareAgentEdit = vi.fn().mockResolvedValue(5);
+  const view = await automaticController({
+    open: true,
+    onClose() {},
+    currentDocumentId: 'current',
+    documentContent: automaticDocument,
+    documentRevision: 4,
+    prepareAgentEdit,
+  });
+  act(() =>
+    view.result.current.agent.addContext({
+      kind: 'document',
+      documentId: 'reference',
+      content: automaticDocument,
+      baseRevision: 2,
+    }),
+  );
+  await act(() => view.result.current.send());
+  expect(automaticRequest()).toMatchObject({ mode: 'auto', editTargetDocumentId: 'current' });
+  expect(
+    automaticRequest().contexts.find((item: { documentId: string }) => item.documentId === 'current').baseRevision,
+  ).toBe(5);
+  expect(prepareAgentEdit).toHaveBeenCalledWith({ content: automaticDocument, title: '无标题' });
+});
+it('does not guess an editable article among multiple reference pages', async () => {
+  const view = await automaticController();
+  for (const documentId of ['a', 'b'])
+    act(() =>
+      view.result.current.agent.addContext({
+        kind: 'document',
+        documentId,
+        content: automaticDocument,
+        baseRevision: 2,
+      }),
+    );
+  await act(() => view.result.current.send());
+  expect(automaticRequest()).toMatchObject({ mode: 'auto' });
+  expect(automaticRequest()).not.toHaveProperty('editTargetDocumentId');
+});
+it('explicitly sends read-only after a failed checkpoint instead of allowing a sole target to be inferred again', async () => {
+  const view = await automaticController({
+    open: true,
+    onClose() {},
+    currentDocumentId: 'current',
+    documentContent: automaticDocument,
+    documentRevision: 4,
+    prepareAgentEdit: vi.fn().mockRejectedValue(new Error('offline')),
+  });
+  await act(() => view.result.current.send());
+  expect(automaticRequest()).toMatchObject({ mode: 'ask' });
+  expect(automaticRequest()).not.toHaveProperty('editTargetDocumentId');
+  expect(automaticRequest().contexts[0].content).toEqual(automaticDocument);
+});
+it('refining an automatic proposal inherits its original target even if a different article is open', async () => {
+  const snapshot = {
+    conversation: { id: 'auto-conversation' },
+    messages: [],
+    sequence: 1,
+    runs: [
+      {
+        id: 'auto-run',
+        taskId: 'task',
+        status: 'waiting_confirmation',
+        interaction: { mode: 'auto', documentId: 'original', baseRevision: 2 },
+      },
+    ],
+    tasks: [],
+    proposals: [
+      {
+        id: 'proposal',
+        runId: 'auto-run',
+        documentId: 'original',
+        status: 'pending',
+        preview: {},
+        action: { kind: 'content' },
+      },
+    ],
+    artifacts: [],
+  };
+  api.GET.mockImplementation((path: string) =>
+    Promise.resolve({ data: path === '/api/v1/settings' ? settings : snapshot }),
+  );
+  api.POST.mockResolvedValue({ data: { id: 'refinement' } });
+  const view = renderHook(
+    () =>
+      useAgentPanelController({
+        open: true,
+        onClose() {},
+        currentDocumentId: 'different',
+        documentContent: automaticDocument,
+        documentRevision: 4,
+      }),
+    { wrapper: AgentProvider },
+  );
+  act(() => view.result.current.agent.setConversationId('auto-conversation'));
+  await waitFor(() => expect(view.result.current.snapshot?.proposals).toHaveLength(1));
+  act(() => {
+    view.result.current.refineProposal(view.result.current.snapshot!.proposals[0]!);
+    view.result.current.agent.updateDraft({ text: '只改第一段' });
+  });
+  await act(() => view.result.current.send());
+  expect(automaticRequest()).toMatchObject({
+    mode: 'auto',
+    refineProposalId: 'proposal',
+    editTargetDocumentId: 'original',
+  });
+});

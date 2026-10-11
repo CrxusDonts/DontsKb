@@ -245,6 +245,26 @@ it('updates the withdrawn row from its receipt even if list refresh fails afterw
   expect(await screen.findByText('刷新列表失败')).toBeVisible();
   expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
 });
+it('keeps a withdrawal retry available when a refreshed list already reports the post withdrawn', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
+  confirmation.mockResolvedValueOnce(true);
+  api.POST.mockRejectedValueOnce(new Error('撤回回执丢失'));
+  fireEvent.click(screen.getByRole('button', { name: '撤回' }));
+  await screen.findByRole('button', { name: '重试撤回' });
+  const request = api.POST.mock.calls[0]?.[1];
+  api.GET.mockResolvedValue({
+    data: { items: [{ ...post, revision: 4, status: 'withdrawn' }], total: 1, nextCursor: null },
+  });
+  fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '已发布文章' } });
+  await screen.findByText('已撤回', { selector: 'span' });
+  fireEvent.click(screen.getByRole('button', { name: '重试撤回' }));
+  await screen.findByText('文章已撤回。');
+  expect(api.POST.mock.calls[1]?.[1]).toEqual(request);
+  expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
+});
 it('retains a newer withdrawal receipt when the refreshed page returns its older published revision', async () => {
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');

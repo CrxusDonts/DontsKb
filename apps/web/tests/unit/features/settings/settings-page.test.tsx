@@ -86,7 +86,7 @@ it('groups settings into four primary sections and keeps AI drafts while switchi
   expect(primaryNavigation).not.toHaveTextContent('观测');
 
   fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
-  expect(screen.getByRole('navigation', { name: 'AI 与助手分类' })).toHaveTextContent('模型管理网络搜索运行诊断');
+  expect(screen.getByRole('tablist', { name: 'AI 与助手分类' })).toHaveTextContent('模型管理网络搜索运行诊断');
   expect(screen.getByRole('combobox', { name: '默认模型' })).toHaveValue('示例模型');
   expect(screen.getByText('示例服务')).toBeVisible();
   expect(screen.getByText('https://example.com')).toBeVisible();
@@ -100,13 +100,35 @@ it('groups settings into four primary sections and keeps AI drafts while switchi
   );
   expect(screen.getByText('示例服务')).toBeVisible();
 
-  fireEvent.click(screen.getByRole('button', { name: '网络搜索' }));
+  fireEvent.click(screen.getByRole('tab', { name: '网络搜索' }));
   const maxResults = screen.getByRole('spinbutton', { name: '最多结果数' });
   fireEvent.change(maxResults, { target: { value: '6' } });
-  fireEvent.click(screen.getByRole('button', { name: '运行诊断' }));
-  fireEvent.click(screen.getByRole('button', { name: '网络搜索' }));
+  fireEvent.click(screen.getByRole('tab', { name: '运行诊断' }));
+  fireEvent.click(screen.getByRole('tab', { name: '网络搜索' }));
   expect(screen.getByRole('spinbutton', { name: '最多结果数' })).toHaveValue(6);
   expect(screen.getByRole('button', { name: '保存更改' })).toBeEnabled();
+});
+
+it('discards service drafts across categories without submitting or changing saved credentials', async () => {
+  renderPage();
+  await screen.findByLabelText('正文宽度预览：标准');
+  fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
+  fireEvent.click(screen.getByText('连接配置'));
+  fireEvent.change(screen.getByLabelText('连接名称'), { target: { value: '待保存连接' } });
+  fireEvent.click(screen.getByRole('button', { name: '清除API Key' }));
+  fireEvent.click(screen.getByRole('tab', { name: '网络搜索' }));
+  fireEvent.change(screen.getByRole('spinbutton', { name: '最多结果数' }), { target: { value: '8' } });
+  fireEvent.click(screen.getByRole('button', { name: '通用' }));
+  expect(screen.getByRole('button', { name: '取消更改' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '取消更改' }));
+  fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
+  expect(screen.getByRole('spinbutton', { name: '最多结果数' })).toHaveValue(5);
+  fireEvent.click(screen.getByRole('tab', { name: '模型管理' }));
+  fireEvent.click(screen.getByText('连接配置'));
+  expect(screen.getByLabelText('连接名称')).toHaveValue('示例服务');
+  expect(screen.getByLabelText('API Key · 已配置')).toHaveValue('');
+  expect(screen.getByRole('button', { name: '保存更改' })).toBeDisabled();
+  expect(api.PUT).not.toHaveBeenCalled();
 });
 
 it('routes validation errors to the matching AI secondary tab', async () => {
@@ -114,12 +136,12 @@ it('routes validation errors to the matching AI secondary tab', async () => {
   await screen.findByLabelText('正文宽度预览：标准');
 
   fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
-  fireEvent.click(screen.getByRole('button', { name: '网络搜索' }));
+  fireEvent.click(screen.getByRole('tab', { name: '网络搜索' }));
   fireEvent.change(screen.getByRole('spinbutton', { name: '最多结果数' }), { target: { value: '0' } });
-  fireEvent.click(screen.getByRole('button', { name: '模型管理' }));
+  fireEvent.click(screen.getByRole('tab', { name: '模型管理' }));
   fireEvent.click(screen.getByRole('button', { name: '保存更改' }));
 
-  expect(screen.getByRole('button', { name: '网络搜索' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('tab', { name: '网络搜索' })).toHaveAttribute('aria-selected', 'true');
   const invalidField = screen.getByRole('spinbutton', { name: '最多结果数' });
   expect(screen.getByText('结果数须为 1–20 的整数')).toBeVisible();
   expect(invalidField).toHaveFocus();
@@ -136,13 +158,15 @@ it('applies reading width immediately and saves content capture only after expli
   expect(screen.getByLabelText('正文宽度预览：宽版')).toBeVisible();
   expect(localStorage.getItem('dontskb:reading-width')).toBe('wide');
   fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
-  fireEvent.click(screen.getByRole('button', { name: '运行诊断' }));
+  fireEvent.click(screen.getByRole('tab', { name: '运行诊断' }));
   const toggle = await screen.findByRole('checkbox', { name: '记录输入输出' });
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(/上传到 Langfuse Cloud/);
   fireEvent.click(toggle);
   fireEvent.click(screen.getByRole('button', { name: '保存更改' }));
   await waitFor(() => expect(screen.getByText('设置已保存')).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '数据管理' }));
+  expect(screen.queryByText('设置已保存')).not.toBeInTheDocument();
   expect(api.PUT).toHaveBeenCalledWith(
     '/api/v1/settings',
     expect.objectContaining({
@@ -159,7 +183,7 @@ it('offers the submitted diagnostic ID without claiming cloud receipt', async ()
 
   await screen.findByLabelText('正文宽度预览：标准');
   fireEvent.click(screen.getByRole('button', { name: 'AI 与助手' }));
-  fireEvent.click(screen.getByRole('button', { name: '运行诊断' }));
+  fireEvent.click(screen.getByRole('tab', { name: '运行诊断' }));
   fireEvent.click(await screen.findByRole('button', { name: '发送无正文诊断' }));
   expect(await screen.findByText(/诊断已提交，请在 Langfuse 中确认/)).toBeInTheDocument();
   expect(screen.getByText(/diagnostic-trace/)).toBeInTheDocument();
@@ -196,7 +220,7 @@ it('explains missing saved credentials beside disabled catalog, model and diagno
   expect(screen.getByRole('button', { name: '测试模型（2 次请求）' })).toHaveAccessibleDescription(
     '请在连接配置中填写 API Key 并保存，再读取目录或测试模型。',
   );
-  fireEvent.click(screen.getByRole('button', { name: '运行诊断' }));
+  fireEvent.click(screen.getByRole('tab', { name: '运行诊断' }));
   const diagnostic = screen.getByRole('button', { name: '发送无正文诊断' });
   expect(diagnostic).toBeDisabled();
   expect(diagnostic).toHaveAccessibleDescription('请填写 Public Key 和 Secret Key 并保存，再发送诊断。');

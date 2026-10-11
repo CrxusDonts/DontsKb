@@ -6790,10 +6790,15 @@
           "mode": {
             "type": "string",
             "enum": [
+              "auto",
               "ask",
               "edit",
               "research"
             ]
+          },
+          "editUnavailableReason": {
+            "type": "string",
+            "description": "Why automatic interaction cannot prepare edits; answering remains available."
           },
           "documentId": {
             "type": "string"
@@ -7429,6 +7434,7 @@
           "mode": {
             "type": "string",
             "enum": [
+              "auto",
               "ask",
               "edit",
               "research"
@@ -8506,9 +8512,10 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ],
-            "example": 8
+            "example": 9
           },
           "revision": {
             "type": "number",
@@ -9402,9 +9409,10 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ],
-            "example": 8
+            "example": 9
           },
           "parentId": {
             "type": "string",
@@ -9659,9 +9667,10 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ],
-            "example": 8
+            "example": 9
           }
         },
         "required": [
@@ -9745,9 +9754,10 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ],
-            "example": 8
+            "example": 9
           },
           "title": {
             "type": "string"
@@ -9840,9 +9850,10 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ],
-            "example": 8
+            "example": 9
           },
           "title": {
             "type": "string"

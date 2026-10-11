@@ -6,7 +6,13 @@ import { DocumentService } from '../../knowledge/application/document-service';
 import { SearchService } from '../../search/application/search-service';
 import { SettingsService } from '../../settings/application/settings-service';
 import type { SettingsInput } from '../../settings/domain/settings';
-import { type AgentModelBinding, type AgentRun, type AgentState, isActive } from '../domain/agent-state';
+import {
+  type AgentModelBinding,
+  type AgentRun,
+  type AgentState,
+  hasAgentEditCapability,
+  isActive,
+} from '../domain/agent-state';
 import type { AgentAttachments } from './agent-attachments';
 import { projectAgentContexts } from './agent-content-view';
 import { AgentEngine, type SendAgentMessage } from './agent-engine';
@@ -314,7 +320,7 @@ export class AgentService {
             documents: this.documents,
           });
     if (
-      interaction?.mode === 'edit' &&
+      hasAgentEditCapability(interaction) &&
       inherited &&
       (await this.documents.get(actor, interaction.documentId as DocumentId)).revision !== interaction.baseRevision
     )
@@ -588,7 +594,7 @@ export class AgentService {
         },
       )}`;
       await this.engine.execute({
-        ...(run.interaction
+        ...(run.interaction && run.interaction.mode !== 'auto'
           ? {
               workMethod:
                 run.interaction.mode === 'edit'
@@ -695,7 +701,10 @@ export class AgentService {
               const decision = checkAgentTaskBoundary({
                 task,
                 messages,
-                requireCitations: run.interaction?.mode === 'ask' || run.interaction?.mode === 'research',
+                requireCitations:
+                  run.interaction?.mode === 'auto' ||
+                  run.interaction?.mode === 'ask' ||
+                  run.interaction?.mode === 'research',
                 citationTurnPrompt: enginePrompt,
                 proposalFacts: state.proposals
                   .filter(proposal => taskRunIds.has(proposal.runId))

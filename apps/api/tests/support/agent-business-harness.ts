@@ -30,6 +30,21 @@ export type ToolRecord = {
   args: Record<string, unknown>;
   result?: Record<string, unknown>;
   failure?: string;
+  failureDiagnostics?: {
+    reason?: string;
+    issuePaths?: (string | number)[][];
+    missingCriteriaCount?: number;
+    missingCriteriaIndices?: number[];
+    submittedCriteriaIndices?: number[];
+    submittedKeys?: string[];
+    goalRevision?: number;
+    expectedGoalRevision?: number;
+    satisfiedCriteriaCount?: number;
+    unmetCriteriaCount?: number;
+    knownCriteriaCount?: number;
+    exactCriteriaMatches?: number;
+    proposalIdsCount?: number;
+  };
 };
 
 class EvalStore extends AgentMemoryStore {
@@ -85,7 +100,7 @@ export function evalDocument(title: string, content: EditorDocument): EvalDocume
 export async function createBusinessHarness(options: {
   documents: EvalDocument[];
   prompt: string;
-  mode: 'ask' | 'edit' | 'research';
+  mode: 'auto' | 'ask' | 'edit' | 'research';
   contexts?: AgentContext[];
   editTargetDocumentId?: string;
   proposals?: AgentProposal[];
@@ -243,7 +258,59 @@ export async function createBusinessHarness(options: {
         record.result = result as Record<string, unknown>;
         return result;
       } catch (error) {
-        record.failure = describeToolFailure(error).code;
+        const failure = describeToolFailure(error);
+        record.failure = failure.code;
+        const detail = failure.detail;
+        record.failureDiagnostics = {
+          ...(typeof detail?.reason === 'string' && /^[a-z_]{1,80}$/.test(detail.reason)
+            ? { reason: detail.reason }
+            : {}),
+          ...(Array.isArray(detail?.issues)
+            ? {
+                issuePaths: detail.issues
+                  .slice(0, 10)
+                  .map(issue =>
+                    typeof issue === 'object' && issue && 'path' in issue && Array.isArray(issue.path)
+                      ? issue.path
+                          .slice(0, 6)
+                          .filter(
+                            (part: unknown) =>
+                              typeof part === 'number' || (typeof part === 'string' && /^[a-zA-Z_]{1,80}$/.test(part)),
+                          )
+                      : [],
+                  ),
+              }
+            : {}),
+          ...(Array.isArray(detail?.missingCriteria)
+            ? {
+                missingCriteriaCount: detail.missingCriteria.length,
+                missingCriteriaIndices: detail.missingCriteria.map(criterion =>
+                  state.tasks[0]!.criteria.indexOf(criterion),
+                ),
+              }
+            : {}),
+          ...(tool.name === 'submit_task_result'
+            ? {
+                submittedKeys: Object.keys(args)
+                  .filter(key => /^[a-zA-Z_]{1,80}$/.test(key))
+                  .slice(0, 20),
+                ...(typeof args.goalRevision === 'number' ? { goalRevision: args.goalRevision } : {}),
+                expectedGoalRevision: state.tasks[0]!.goalRevision,
+                satisfiedCriteriaCount: Array.isArray(args.satisfiedCriteria) ? args.satisfiedCriteria.length : 0,
+                unmetCriteriaCount: Array.isArray(args.unmetCriteria) ? args.unmetCriteria.length : 0,
+                knownCriteriaCount: state.tasks[0]!.criteria.length,
+                submittedCriteriaIndices: [
+                  ...(Array.isArray(args.satisfiedCriteria) ? args.satisfiedCriteria : []),
+                  ...(Array.isArray(args.unmetCriteria) ? args.unmetCriteria : []),
+                ].map(criterion => state.tasks[0]!.criteria.indexOf(criterion)),
+                exactCriteriaMatches: [
+                  ...(Array.isArray(args.satisfiedCriteria) ? args.satisfiedCriteria : []),
+                  ...(Array.isArray(args.unmetCriteria) ? args.unmetCriteria : []),
+                ].filter(criterion => state.tasks[0]!.criteria.includes(criterion)).length,
+                proposalIdsCount: Array.isArray(args.proposalIds) ? args.proposalIds.length : 0,
+              }
+            : {}),
+        };
         throw error;
       }
     },
@@ -259,7 +326,8 @@ export async function createBusinessHarness(options: {
     const decision = checkAgentTaskBoundary({
       task: state.tasks[0]!,
       messages,
-      requireCitations: run.interaction?.mode === 'ask' || run.interaction?.mode === 'research',
+      requireCitations:
+        run.interaction?.mode === 'auto' || run.interaction?.mode === 'ask' || run.interaction?.mode === 'research',
       citationTurnPrompt: prompt,
       proposalFacts: state.proposals
         .filter(proposal => proposal.runId === run.id)
@@ -360,12 +428,16 @@ export async function executeBusinessModel(
     if (remaining <= 0 || budget.modelRequests >= budget.maxModelRequests) throw new Error('eval_budget_exceeded');
     await new PiAgentEngine().execute({
       model,
-      workMethod:
-        harness.run.interaction?.mode === 'edit'
-          ? 'content-edit'
-          : harness.run.interaction?.mode === 'research'
-            ? 'research-synthesis'
-            : 'knowledge-answer',
+      ...(harness.run.interaction?.mode !== 'auto'
+        ? {
+            workMethod:
+              harness.run.interaction?.mode === 'edit'
+                ? ('content-edit' as const)
+                : harness.run.interaction?.mode === 'research'
+                  ? ('research-synthesis' as const)
+                  : ('knowledge-answer' as const),
+          }
+        : {}),
       getApiKey: async () => apiKey,
       check: async () => harness.controller.signal.throwIfAborted(),
       reserveBudget: async kind => {
@@ -445,7 +517,7 @@ export async function executeBusinessModel(
     tools: harness.records.map(record => ({
       name: record.name,
       status: record.failure ? 'failed' : 'completed',
-      ...(record.failure ? { code: record.failure } : {}),
+      ...(record.failure ? { code: record.failure, diagnostics: record.failureDiagnostics } : {}),
     })),
   };
 }

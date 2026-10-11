@@ -133,7 +133,7 @@ const harness = (
       return { failure: describeToolFailure(error) };
     }
   };
-  return { state, change, request, attempt, tools };
+  return { state, run, change, request, attempt, tools };
 };
 const contentProposal = (overrides: Partial<AgentProposal> = {}): AgentProposal => ({
   id: randomUUID(),
@@ -453,7 +453,7 @@ it('appends and reads exact artifact revisions on demand', async () => {
 });
 
 it('filters ask/research write tools and restricts explicit document edits at execution', async () => {
-  for (const mode of ['ask', 'research'] as const) {
+  for (const mode of ['ask', 'research', 'auto'] as const) {
     const { tools } = harness({ pageOperations: true, interaction: { mode } });
     expect(
       tools.some(tool => ['prepare_change', 'prepare_page_operation', 'prepare_selection_change'].includes(tool.name)),
@@ -470,37 +470,40 @@ it('filters ask/research write tools and restricts explicit document edits at ex
   expect(outcome.failure).toMatchObject({ code: 'invalid_arguments', detail: { reason: 'edit_target_outside_scope' } });
   expect(change).not.toHaveBeenCalled();
 });
-it('prepares only bound selection text and records the new range for length-changing refinement', async () => {
-  const source = paragraph('前文 重复 重复 后文');
-  const selectionRanges = [{ blockId: 'intro', from: 6, to: 8, selectedText: '重复' }];
-  const interaction = { mode: 'edit' as const, documentId, baseRevision: 1, selectionRanges };
-  const first = harness({ content: source, interaction });
-  expect(first.tools.some(tool => tool.name === 'prepare_change')).toBe(false);
-  expect(
-    await first.attempt('prepare_selection_change', {
-      summary: '精简',
-      replacements: [{ blockId: 'intro', text: '新' }],
-    }),
-  ).toMatchObject({ result: { status: 'pending' } });
-  const proposal = first.state.proposals[0]!;
-  const nextContent = applyContentOperations(source, first.request().operations).content;
-  proposal.preview = {
-    document: { title: '标题', content: nextContent },
-    selectionRanges: [{ blockId: 'intro', from: 6, to: 7, selectedText: '新' }],
-  };
-  const second = harness({ content: source, interaction, proposals: [proposal], refinementProposalId: proposal.id });
-  expect(
-    await second.attempt('prepare_selection_change', {
-      summary: '再调整',
-      replacements: [{ blockId: 'intro', text: '另一表达' }],
-    }),
-  ).toMatchObject({ result: { status: 'pending' } });
-  expect(
-    applyContentOperations(source, second.request().operations)
-      .content.content![0]!.content!.map(node => node.text)
-      .join(''),
-  ).toBe('前文 重复 另一表达 后文');
-});
+it.each(['edit', 'auto'] as const)(
+  'prepares only bound %s selection text and records the new range for length-changing refinement',
+  async mode => {
+    const source = paragraph('前文 重复 重复 后文');
+    const selectionRanges = [{ blockId: 'intro', from: 6, to: 8, selectedText: '重复' }];
+    const interaction = { mode, documentId, baseRevision: 1, selectionRanges };
+    const first = harness({ content: source, interaction });
+    expect(first.tools.some(tool => tool.name === 'prepare_change')).toBe(false);
+    expect(
+      await first.attempt('prepare_selection_change', {
+        summary: '精简',
+        replacements: [{ blockId: 'intro', text: '新' }],
+      }),
+    ).toMatchObject({ result: { status: 'pending' } });
+    const proposal = first.state.proposals[0]!;
+    const nextContent = applyContentOperations(source, first.request().operations).content;
+    proposal.preview = {
+      document: { title: '标题', content: nextContent },
+      selectionRanges: [{ blockId: 'intro', from: 6, to: 7, selectedText: '新' }],
+    };
+    const second = harness({ content: source, interaction, proposals: [proposal], refinementProposalId: proposal.id });
+    expect(
+      await second.attempt('prepare_selection_change', {
+        summary: '再调整',
+        replacements: [{ blockId: 'intro', text: '另一表达' }],
+      }),
+    ).toMatchObject({ result: { status: 'pending' } });
+    expect(
+      applyContentOperations(source, second.request().operations)
+        .content.content![0]!.content!.map(node => node.text)
+        .join(''),
+    ).toBe('前文 重复 另一表达 后文');
+  },
+);
 it('asks a persisted structured question instead of marking the request complete', async () => {
   const { attempt, state } = harness({ interaction: { mode: 'ask' } });
   const result = await attempt(
@@ -521,38 +524,151 @@ it('asks a persisted structured question instead of marking the request complete
   });
 });
 
-it('records a real frozen-revision conflict as an authoritative blocker and prevents in-task retries or clarification', async () => {
-  const { attempt, state, change } = harness({
-    revision: 2,
-    interaction: { mode: 'edit', documentId, baseRevision: 1 },
-  });
-  const failure = await attempt('prepare_change', { documentId, baseRevision: 2, title: '改名', summary: '改名' });
-  expect(failure).toMatchObject({
-    failure: { code: 'revision_conflict', retryable: false, detail: { needsNewInteraction: true } },
-  });
-  expect(state.tasks[0]).toMatchObject({
-    status: 'blocked',
-    check: {
-      status: 'incomplete',
-      blocker: {
-        code: 'revision_conflict',
-        expectedRevision: 2,
-        baselineRevision: 1,
-        documentId,
-        needsNewInteraction: true,
+it.each(['edit', 'auto'] as const)(
+  'records a real frozen-revision conflict for %s and prevents in-task retries or clarification',
+  async mode => {
+    const { attempt, state, change } = harness({
+      revision: 2,
+      interaction: { mode, documentId, baseRevision: 1 },
+    });
+    const failure = await attempt('prepare_change', { documentId, baseRevision: 2, title: '改名', summary: '改名' });
+    expect(failure).toMatchObject({
+      failure: { code: 'revision_conflict', retryable: false, detail: { needsNewInteraction: true } },
+    });
+    expect(state.tasks[0]).toMatchObject({
+      status: 'blocked',
+      check: {
+        status: 'incomplete',
+        blocker: {
+          code: 'revision_conflict',
+          expectedRevision: 2,
+          baselineRevision: 1,
+          documentId,
+          needsNewInteraction: true,
+        },
       },
-    },
+    });
+    expect(await attempt('ask_user', { prompt: '是否使用新版本？' })).toMatchObject({
+      failure: { retryable: false, detail: { needsNewInteraction: true } },
+    });
+    expect(
+      await attempt('submit_task_result', {
+        goalRevision: 1,
+        summary: '假成功',
+        satisfiedCriteria: ['保留用户范围'],
+        unmetCriteria: [],
+      }),
+    ).toMatchObject({ failure: { retryable: false } });
+    expect(change).not.toHaveBeenCalled();
+  },
+);
+
+it('auto starts as an answer, promotes requested proposals, and retains target and revision guards', async () => {
+  const { attempt, state, change, tools } = harness({
+    pageOperations: true,
+    interaction: { mode: 'auto', documentId, baseRevision: 1 },
   });
-  expect(await attempt('ask_user', { prompt: '是否使用新版本？' })).toMatchObject({
-    failure: { retryable: false, detail: { needsNewInteraction: true } },
+  expect(state.tasks[0]).toMatchObject({ delivery: 'answer', structured: false });
+  expect(tools.some(tool => tool.name === 'prepare_page_operation')).toBe(false);
+  expect(await attempt('define_task', { delivery: 'proposal', criteria: ['按请求精简'], progress: [] })).toMatchObject({
+    result: { delivery: 'proposal' },
   });
   expect(
-    await attempt('submit_task_result', {
-      goalRevision: 1,
-      summary: '假成功',
-      satisfiedCriteria: ['保留用户范围'],
-      unmetCriteria: [],
-    }),
-  ).toMatchObject({ failure: { retryable: false } });
+    await attempt('prepare_change', { documentId: randomUUID(), baseRevision: 1, summary: '越界', title: '标题' }),
+  ).toMatchObject({ failure: { code: 'invalid_arguments', detail: { reason: 'edit_target_outside_scope' } } });
+  expect(
+    await attempt('prepare_change', { documentId, baseRevision: 2, summary: '伪造修订', title: '标题' }),
+  ).toMatchObject({ failure: { code: 'revision_conflict' } });
   expect(change).not.toHaveBeenCalled();
+  expect(
+    await attempt('prepare_change', { documentId, baseRevision: 1, summary: '按要求改名', title: '新标题' }),
+  ).toMatchObject({ result: { status: 'pending' } });
+});
+
+it('auto cannot promote a read-only task or bypass another Run pending proposal', async () => {
+  const readonly = harness({ interaction: { mode: 'auto' } });
+  expect(
+    await readonly.attempt('define_task', { delivery: 'proposal', criteria: ['改内容'], progress: [] }),
+  ).toMatchObject({ failure: { code: 'invalid_arguments', detail: { reason: 'read_only_delivery' } } });
+  const pending = contentProposal({ status: 'pending' });
+  const bound = harness({ interaction: { mode: 'auto', documentId, baseRevision: 1 }, proposals: [pending] });
+  expect(
+    await bound.attempt('prepare_change', { documentId, baseRevision: 1, summary: '绕过待确认', title: '新标题' }),
+  ).toMatchObject({ failure: { code: 'proposal_state_conflict', detail: { reason: 'pending_proposal' } } });
+  expect(bound.change).not.toHaveBeenCalled();
+  expect(bound.state.proposals).toEqual([pending]);
+});
+
+it('rechecks automatic edit capability at execution and pending proposal state inside the transaction', async () => {
+  const args = { documentId, baseRevision: 1, summary: '改名', title: '新标题' };
+  const revoked = harness({ interaction: { mode: 'auto', documentId, baseRevision: 1 } });
+  revoked.run.interaction = { mode: 'auto' };
+  expect(await revoked.attempt('prepare_change', args)).toMatchObject({
+    failure: { code: 'invalid_arguments', detail: { reason: 'read_only_interaction' } },
+  });
+  expect(revoked.change).not.toHaveBeenCalled();
+  const concurrent = harness({ interaction: { mode: 'auto', documentId, baseRevision: 1 } });
+  const pending = contentProposal({ status: 'pending' });
+  concurrent.change.mockImplementationOnce(async () => {
+    concurrent.state.proposals.push(pending);
+    return { document: { title: '标题', content: paragraph('原文') }, preview: true };
+  });
+  expect(await concurrent.attempt('prepare_change', args)).toMatchObject({
+    failure: { code: 'proposal_state_conflict', detail: { reason: 'pending_proposal' } },
+  });
+  expect(concurrent.state.proposals).toEqual([pending]);
+  const selection = harness({
+    content: paragraph('前文 原文 后文'),
+    interaction: {
+      mode: 'auto',
+      documentId,
+      baseRevision: 1,
+      selectionRanges: [{ blockId: 'intro', from: 3, to: 5, selectedText: '原文' }],
+    },
+  });
+  expect(
+    await selection.attempt('prepare_selection_change', {
+      summary: '越界块',
+      replacements: [{ blockId: 'other', text: '新' }],
+    }),
+  ).toMatchObject({ failure: { code: 'invalid_arguments' } });
+  expect(selection.change).not.toHaveBeenCalled();
+});
+
+it('returns the current completion contract with an auto suggestion and requires each authoritative criterion', async () => {
+  const { attempt, state } = harness({ interaction: { mode: 'auto', documentId, baseRevision: 1 } });
+  await attempt('define_task', { delivery: 'proposal', criteria: ['仅按要求改名'], progress: [] });
+  const prepared = await attempt('prepare_change', {
+    documentId,
+    baseRevision: 1,
+    summary: '改名建议',
+    title: '新标题',
+  });
+  expect(prepared.result).toMatchObject({
+    completion: { goalRevision: 2, criteria: ['保留用户范围', '仅按要求改名'] },
+  });
+  const completion = prepared.result!.completion as { goalRevision: number; criteria: string[] };
+  const duplicate = await attempt('submit_task_result', {
+    goalRevision: completion.goalRevision,
+    summary: '等待确认',
+    satisfiedCriteria: [completion.criteria[0], completion.criteria[0]],
+    unmetCriteria: [],
+    proposalIds: [prepared.result!.proposalId],
+  });
+  expect(duplicate.failure).toMatchObject({
+    code: 'invalid_arguments',
+    detail: { reason: 'criteria_incomplete', missingCriteria: [completion.criteria[1]] },
+    nextAction: expect.stringContaining('Do not paraphrase'),
+  });
+  expect(state.tasks[0]!.result).toBeUndefined();
+  expect(
+    await attempt('submit_task_result', {
+      goalRevision: completion.goalRevision,
+      summary: '等待确认',
+      satisfiedCriteria: completion.criteria,
+      unmetCriteria: [],
+      proposalIds: [prepared.result!.proposalId],
+    }),
+  ).toMatchObject({ result: { status: 'submitted' } });
+  expect(state.tasks[0]!.result?.satisfiedCriteria).toEqual(completion.criteria);
 });

@@ -1,3 +1,4 @@
+import type { VirtualElement } from '@floating-ui/dom';
 import {
   CaretRightIcon,
   CodeBlockIcon,
@@ -22,11 +23,12 @@ import { type ComponentType, Fragment } from 'react';
 
 import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from './slash-items';
 import './structure-fidelity.css';
+import { useCommandMenuPosition } from './use-command-menu-position';
 
 interface SlashMenuProps {
   items: SlashItem[];
   selectedIndex: number;
-  position: { left: number; top: number };
+  anchor: VirtualElement;
   onSelect: (item: SlashItem, trigger?: HTMLElement) => void;
   query?: string;
 }
@@ -53,15 +55,17 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
   attachment: FileIcon,
 };
 
-export function SlashMenu({ items, selectedIndex, position, onSelect, query = '' }: SlashMenuProps) {
+export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }: SlashMenuProps) {
+  const ref = useCommandMenuPosition(anchor, selectedIndex);
   return (
     <div
       id="slash-menu"
+      ref={ref}
       className="slash-menu"
       role="listbox"
       aria-label="插入块"
       aria-activedescendant={items[selectedIndex] === undefined ? undefined : `slash-item-${items[selectedIndex].id}`}
-      style={{ left: position.left, top: position.top }}
+      style={{ visibility: 'hidden' }}
     >
       <div className="editor-command-query" aria-hidden="true">
         <MagnifyingGlassIcon size={16} />

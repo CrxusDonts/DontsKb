@@ -1105,31 +1105,6 @@
     border-top: 1px solid var(--border-subtle);
     background: var(--surface-raised);
   }
-  .agent-panel .agent-mode-tabs {
-    margin-bottom: 8px;
-  }
-  .agent-panel .agent-mode-tabs > div {
-    width: 100%;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    gap: 18px;
-  }
-  .agent-panel .agent-mode-tabs button {
-    flex: 0 1 auto;
-    min-height: 28px;
-    padding: 3px 4px;
-    border-radius: 0;
-    font-size: 0.75rem;
-    white-space: normal;
-  }
-  .agent-panel .agent-mode-tabs button[aria-pressed="true"] {
-    color: var(--accent);
-    border-bottom: 2px solid var(--accent);
-  }
-  .agent-panel .agent-mode-tabs button > span {
-    display: none;
-  }
   .agent-panel .agent-composer {
     margin: 0;
     max-height: 45dvh;
@@ -1389,9 +1364,6 @@
       min-width: 44px;
       min-height: 44px;
     }
-    .agent-panel .agent-mode-tabs button {
-      min-height: 44px;
-    }
   }
   @media (prefers-reduced-transparency: reduce) {
     .agent-panel.agent-panel,
@@ -1415,8 +1387,7 @@
       border: 1px solid CanvasText;
       box-shadow: none;
     }
-    .agent-panel .agent-title > span,
-    .agent-panel .agent-mode-tabs button[aria-pressed="true"] {
+    .agent-panel .agent-title > span {
       color: Highlight;
       background: Canvas;
     }

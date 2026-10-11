@@ -6,7 +6,6 @@ import {
   PauseIcon,
   PencilSimpleIcon,
   PlayIcon,
-  ShieldCheckIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
@@ -16,12 +15,14 @@ import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { DialogFrame } from '../../ui/dialog';
-import { Input } from '../../ui/input';
+import { MenuItem } from '../../ui/menu';
 import { Textarea } from '../../ui/textarea';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { formatAssetSize } from '../assets/asset-node-view';
+import { ImagePresentationFrame } from '../assets/image-controls';
 import { authSession } from '../auth/auth-client';
+import { BlockOptionsMenu } from '../editor/block-options-menu';
 import { useEditorEditable } from '../editor/editability-context';
 import { HtmlDialog, rememberHtmlDialogTrigger } from './html-dialog';
 import type { HtmlDraft } from './html-draft-store';
@@ -63,7 +64,6 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const [paused, setPaused] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [inView, setInView] = useState(true);
-  const [height, setHeight] = useState(String(attrs.height));
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [actionError, setActionError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
@@ -74,7 +74,6 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     loaded.assetId === attrs.assetId && loaded.owner === owner ? loaded : { assetId: attrs.assetId, owner };
   const ready = current.source !== undefined && current.bytes !== undefined && !signedOut;
 
-  useEffect(() => setHeight(String(attrs.height)), [attrs.height]);
   useEffect(() => {
     const controller = new AbortController();
     const requestGeneration = ++generation.current;
@@ -194,28 +193,13 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
       throw new Error('页面或登录状态已变化，HTML 草稿已保留。');
     const { position, currentNode } = positionFor(target.assetId, target.blockId);
     editor.view.dispatch(
-      closeHistory(editor.state.tr).setNodeMarkup(position, undefined, { ...next, blockId: currentNode.attrs.blockId }),
+      closeHistory(editor.state.tr).setNodeMarkup(position, undefined, {
+        ...currentNode.attrs,
+        ...next,
+        blockId: currentNode.attrs.blockId,
+      }),
     );
     editor.view.dispatch(closeHistory(editor.state.tr));
-  };
-  const saveHeight = () => {
-    const requested = Number(height);
-    if (!Number.isFinite(requested)) {
-      setHeight(String(attrs.height));
-      return;
-    }
-    const value = Math.min(960, Math.max(280, Math.round(requested)));
-    setHeight(String(value));
-    if (value === attrs.height) return;
-    try {
-      const { position, currentNode } = positionFor(attrs.assetId, attrs.blockId);
-      editor.view.dispatch(
-        closeHistory(editor.state.tr).setNodeMarkup(position, undefined, { ...currentNode.attrs, height: value }),
-      );
-      editor.view.dispatch(closeHistory(editor.state.tr));
-    } catch {
-      setHeight(String(attrs.height));
-    }
   };
   const download = async () => {
     if (!current.bytes || !ready) return;
@@ -250,119 +234,133 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     }
   };
   const toolbar = (
-    <div className="html-block-toolbar flex flex-wrap items-center gap-2 border-0 border-b border-solid border-subtle bg-panel p-3">
+    <div className="html-block-toolbar flex items-center border-0 border-b border-solid border-subtle">
       <div className="html-block-identity">
-        <span className="html-sandbox-badge">
-          <ShieldCheckIcon size={14} aria-hidden="true" />
-          Sandboxed Iframe
-        </span>
         <strong>{attrs.title}</strong>
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="HTML 查看方式">
+      <div role="group" aria-label="HTML 查看方式">
         <Button
           size="sm"
-          className="max-sm:min-h-11"
+          className="min-h-7"
           aria-pressed={mode === 'preview'}
           aria-label="预览"
           onClick={() => setMode('preview')}
         >
-          运行预览
+          预览
         </Button>
         <Button
           size="sm"
-          className="max-sm:min-h-11"
+          className="min-h-7"
           aria-pressed={mode === 'source'}
           aria-label="源码"
           onClick={() => setMode('source')}
         >
           <CodeIcon size={16} aria-hidden="true" />
-          DOM 源码
+          源码
         </Button>
       </div>
       <div className="html-block-actions">
-        {mode === 'preview' && (
+        <div className="html-primary-actions">
+          {editable && services && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7 p-0 pointer-coarse:size-11"
+              onClick={event => {
+                rememberHtmlDialogTrigger(event.currentTarget);
+                openEditor();
+              }}
+              disabled={!ready}
+            >
+              <PencilSimpleIcon size={16} aria-hidden="true" />
+              <span className="sr-only">编辑 HTML</span>
+            </Button>
+          )}
           <Button
-            size="sm"
-            className="max-sm:min-h-11"
-            onClick={() => setPaused(value => !value)}
+            size="icon"
+            variant="ghost"
+            className="size-7 p-0 pointer-coarse:size-11"
+            onClick={() => setExpanded(value => !value)}
             disabled={!ready}
-            aria-label={paused ? '重新运行预览' : '暂停预览'}
+            aria-label={expanded ? '关闭展开 HTML' : '展开 HTML'}
           >
-            {paused ? <PlayIcon size={16} aria-hidden="true" /> : <PauseIcon size={16} aria-hidden="true" />}
-            {paused ? '重新运行' : '暂停'}
+            {expanded ? <XIcon size={16} aria-hidden="true" /> : <ArrowsOutIcon size={16} aria-hidden="true" />}
           </Button>
-        )}
-        {mode === 'preview' && !paused && (
-          <Button
-            size="sm"
-            className="max-sm:min-h-11"
-            onClick={() => setRuntimeVersion(value => value + 1)}
-            disabled={!ready}
-          >
-            重启预览
-          </Button>
-        )}
-        {mode === 'source' && (
-          <Button
-            size="sm"
-            className="max-sm:min-h-11"
-            disabled={!ready}
-            onClick={() => {
-              if (current.source !== undefined)
-                void navigator.clipboard
-                  .writeText(current.source)
-                  .catch(() => setActionError('复制失败，请选择源码复制。'));
-            }}
-          >
-            复制源码
-          </Button>
-        )}
-        <Button
-          size="sm"
-          className="max-sm:min-h-11"
-          onClick={() => void download()}
-          disabled={!ready}
-          aria-label={`下载 ${attrs.filename}`}
-        >
-          <DownloadSimpleIcon size={16} aria-hidden="true" />
-          下载
-        </Button>
-        {editable && services && (
-          <Button
-            size="sm"
-            className="max-sm:min-h-11"
-            onClick={event => {
-              rememberHtmlDialogTrigger(event.currentTarget);
-              openEditor();
-            }}
-            disabled={!ready}
-          >
-            <PencilSimpleIcon size={16} aria-hidden="true" />
-            编辑 HTML
-          </Button>
-        )}
-        <Button
-          size="sm"
-          className="max-sm:min-h-11"
-          onClick={() => setExpanded(value => !value)}
-          disabled={!ready}
-          aria-label={expanded ? '关闭展开 HTML' : '展开 HTML'}
-        >
-          {expanded ? <XIcon size={16} aria-hidden="true" /> : <ArrowsOutIcon size={16} aria-hidden="true" />}
-          {expanded ? '收起' : '展开'}
-        </Button>
+        </div>
+        <BlockOptionsMenu label="HTML 更多操作">
+          <MenuItem onClick={() => setMode(value => (value === 'preview' ? 'source' : 'preview'))}>
+            <CodeIcon size={16} aria-hidden="true" />
+            {mode === 'preview' ? '查看 HTML 源码' : '返回 HTML 预览'}
+          </MenuItem>
+          {editable && services && (
+            <MenuItem
+              disabled={!ready}
+              onClick={event => {
+                rememberHtmlDialogTrigger(event.currentTarget);
+                openEditor();
+              }}
+            >
+              <PencilSimpleIcon size={16} aria-hidden="true" />
+              编辑 HTML
+            </MenuItem>
+          )}
+          <MenuItem disabled={!ready} onClick={() => setExpanded(value => !value)}>
+            <ArrowsOutIcon size={16} aria-hidden="true" />
+            {expanded ? '收起 HTML 画布' : '展开 HTML 画布'}
+          </MenuItem>
+
+          {mode === 'preview' && (
+            <MenuItem
+              onClick={() => setPaused(value => !value)}
+              disabled={!ready}
+              aria-label={paused ? '重新运行预览' : '暂停预览'}
+            >
+              {paused ? <PlayIcon size={16} aria-hidden="true" /> : <PauseIcon size={16} aria-hidden="true" />}
+              {paused ? '重新运行' : '暂停'}
+            </MenuItem>
+          )}
+          {mode === 'preview' && !paused && (
+            <MenuItem onClick={() => setRuntimeVersion(value => value + 1)} disabled={!ready}>
+              重启预览
+            </MenuItem>
+          )}
+          {mode === 'source' && (
+            <MenuItem
+              disabled={!ready}
+              onClick={() => {
+                if (current.source !== undefined)
+                  void navigator.clipboard
+                    .writeText(current.source)
+                    .catch(() => setActionError('复制失败，请选择源码复制。'));
+              }}
+            >
+              复制源码
+            </MenuItem>
+          )}
+          <MenuItem onClick={() => void download()} disabled={!ready} aria-label={`下载 ${attrs.filename}`}>
+            <DownloadSimpleIcon size={16} aria-hidden="true" />
+            下载
+          </MenuItem>
+
+          <div className="border-t border-solid border-subtle px-3 py-2 text-xs leading-5 text-muted">
+            <div>
+              {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
+            </div>
+            <div>隔离运行 · {attrs.externalResources ? '允许经检查的外部资源' : '禁用外部网络资源'}</div>
+          </div>
+        </BlockOptionsMenu>
       </div>
     </div>
   );
-  const content =
+  const content = (shownHeight = attrs.height) =>
     ready && current.source !== undefined ? (
       mode === 'source' ? (
         <Textarea
           readOnly
           aria-label="HTML 源码"
           spellCheck={false}
-          className="box-border block min-h-70 w-full resize-y border-0 bg-surface p-4 font-mono text-base leading-6 text-foreground focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
-          style={{ height: expanded ? '100%' : attrs.height }}
+          className="box-border block min-h-70 w-full resize-none border-0 bg-surface p-4 font-mono text-base leading-6 text-foreground focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+          style={{ height: expanded ? '100%' : shownHeight }}
           value={current.source}
         />
       ) : (
@@ -373,11 +371,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           externalResources={attrs.externalResources}
           active={!paused && !editTarget && (inView || expanded)}
           height={
-            expanded
-              ? 720
-              : !editable && editor.state.doc.childCount === 1
-                ? 'clamp(420px, 70dvh, 960px)'
-                : attrs.height
+            expanded ? 720 : !editable && editor.state.doc.childCount === 1 ? 'clamp(420px, 70dvh, 960px)' : shownHeight
           }
           {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
         />
@@ -395,52 +389,53 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper
       as="figure"
-      className="html-embed-block my-4 min-w-0 overflow-hidden rounded-xl border border-solid border-subtle bg-panel"
+      className="html-embed-block my-4 min-w-0"
       data-blockid={attrs.blockId}
       data-asset-id={attrs.assetId}
       contentEditable={false}
     >
-      <div ref={container}>
-        {!expanded && (
-          <>
-            {toolbar}
-            {content}
-          </>
+      <ImagePresentationFrame
+        gestureKey={`${attrs.blockId}:${attrs.assetId}:${owner}`}
+        label="HTML"
+        width={attrs.widthPercent ?? 100}
+        alignment={attrs.alignment ?? 'left'}
+        height={attrs.height}
+        editable={editable && !expanded}
+        editor={editor}
+        getPos={getPos}
+        onChange={layout => {
+          if (!editor.isEditable) return;
+          try {
+            const { position, currentNode } = positionFor(attrs.assetId, attrs.blockId);
+            editor.view.dispatch(
+              closeHistory(editor.state.tr).setNodeMarkup(position, undefined, { ...currentNode.attrs, ...layout }),
+            );
+            editor.view.dispatch(closeHistory(editor.state.tr));
+          } catch {
+            /* Target was removed; never update another block. */
+          }
+        }}
+      >
+        {shownHeight => (
+          <div
+            ref={container}
+            className="html-embed-card min-w-0 overflow-hidden rounded-xl border border-solid border-subtle bg-panel"
+          >
+            {!expanded && (
+              <>
+                {toolbar}
+                {content(shownHeight)}
+              </>
+            )}
+            {expanded && <p className="m-0 p-4 text-sm text-muted">HTML 已在展开画布中显示。</p>}
+            {actionError && (
+              <p role="alert" className="m-0 p-3 text-sm text-danger">
+                {actionError}
+              </p>
+            )}
+          </div>
         )}
-        {expanded && <p className="m-0 p-4 text-sm text-muted">HTML 已在展开画布中显示。</p>}
-        {actionError && (
-          <p role="alert" className="m-0 p-3 text-sm text-danger">
-            {actionError}
-          </p>
-        )}
-        <figcaption className="html-block-footer flex flex-wrap items-center gap-3 border-0 border-t border-solid border-subtle px-3 py-2 text-xs leading-5 text-muted">
-          <span className="html-sandbox-policy">
-            allow-scripts · 隔离同源访问 · {attrs.externalResources ? '允许经策略检查的外部资源' : '禁用外部网络资源'}
-          </span>
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
-          </span>
-          {editable && (
-            <label className="flex items-center gap-2">
-              高度
-              <Input
-                aria-label="HTML 高度"
-                type="number"
-                min={280}
-                max={960}
-                step={20}
-                className="w-24 text-base"
-                value={height}
-                onChange={event => setHeight(event.currentTarget.value)}
-                onBlur={saveHeight}
-                onKeyDown={event => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-              />
-            </label>
-          )}
-        </figcaption>
-      </div>
+      </ImagePresentationFrame>
       {expanded &&
         createPortal(
           <DialogFrame
@@ -453,7 +448,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             }}
           >
             {toolbar}
-            <div className="min-h-0 flex-1 overflow-auto">{content}</div>
+            <div className="min-h-0 flex-1 overflow-auto">{content()}</div>
             <p className="m-0 p-3 text-xs leading-5 text-muted">暂停、重启或退出画布后，临时交互状态会重置。</p>
           </DialogFrame>,
           document.body,

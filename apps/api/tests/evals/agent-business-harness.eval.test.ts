@@ -444,3 +444,68 @@ it('does not infer current citation obligations from history when the input boun
   expect(harness.state.tasks[0]!.status).toBe('completed');
   expect(harness.state.tasks[0]!.repairCount).toBe(1);
 });
+
+it('auto keeps reading as an answer and prepares only the requested immutable proposal with real operations', async () => {
+  const answer = await businessCases.find(item => item.id === 'auto-answer')!.create();
+  expect(answer.run.interaction?.mode).toBe('auto');
+  expect(answer.state.tasks[0]).toMatchObject({ delivery: 'answer', structured: false });
+  expect(answer.state.proposals).toHaveLength(0);
+  const proposal = await businessCases.find(item => item.id === 'auto-proposal')!.create();
+  const document = [...proposal.documents.values()][0]!;
+  await proposal.executeTool('prepare_change', {
+    documentId: document.id,
+    baseRevision: 1,
+    summary: '更换责任人',
+    edits: [{ type: 'replace_text', blockId: 'intro', find: '白鹭', replace: '青鸥' }],
+  });
+  for (const [criterion, passed] of Object.entries(
+    businessCases.find(item => item.id === 'auto-proposal')!.check(proposal),
+  )) {
+    if (criterion !== 'finalAnswer') expect(passed, criterion).toBe(true);
+  }
+});
+
+it('projects failed submission diagnostics as paths and counts without argument text or credentials', async () => {
+  const { executeBusinessModel } = await import('../support/agent-business-harness');
+  const harness = await createBusinessHarness({ documents: [], mode: 'auto', prompt: 'Synthetic request' });
+  await expect(
+    harness.executeTool('submit_task_result', {
+      goalRevision: 1,
+      summary: 'synthetic-private-summary',
+      satisfiedCriteria: ['synthetic-private-criterion'],
+      unmetCriteria: [],
+      unrelatedField: 'synthetic-private-value',
+    }),
+  ).rejects.toMatchObject({ code: 'invalid_arguments' });
+  const record = await executeBusinessModel(
+    harness,
+    {
+      id: 'synthetic-model',
+      name: 'Synthetic',
+      baseUrl: 'https://api.deepseek.com',
+      supportsImages: false,
+      supportsReasoning: false,
+      contextWindow: 32000,
+      maxOutputTokens: 1000,
+    },
+    'synthetic-key',
+    { startedAt: Date.now(), modelRequests: 1, maxModelRequests: 1, maxDurationMs: 1000 },
+  );
+  expect(record.tools[0]).toMatchObject({
+    name: 'submit_task_result',
+    code: 'invalid_arguments',
+    diagnostics: {
+      issuePaths: [['unrelatedField']],
+      satisfiedCriteriaCount: 1,
+      knownCriteriaCount: 3,
+      exactCriteriaMatches: 0,
+    },
+  });
+  for (const privateText of [
+    'synthetic-private-summary',
+    'synthetic-private-criterion',
+    'synthetic-private-value',
+    'synthetic-key',
+  ])
+    expect(JSON.stringify(record)).not.toContain(privateText);
+});

@@ -45,7 +45,7 @@ export function BlogSiteFields({
         </h3>
         <p className="text-sm text-muted">名称和介绍用于博客首页与公开资料。</p>{' '}
         <div className="blog-site-identity-fields">
-          <Field label="站点名称">
+          <Field label="站点名称" layout="row" className="blog-profile-field">
             {props => (
               <Input
                 {...props}
@@ -57,7 +57,7 @@ export function BlogSiteFields({
               />
             )}
           </Field>
-          <Field label="一句话介绍">
+          <Field label="一句话介绍" layout="row" className="blog-profile-field">
             {props => (
               <Input
                 {...props}
@@ -80,7 +80,12 @@ export function BlogSiteFields({
           站长资料
         </h3>
         <p className="mt-0 mb-1 text-sm leading-7 text-muted">名称、头像和介绍会显示在博客首页。</p>
-        <Field label="头像" description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。">
+        <Field
+          label="头像"
+          layout="row"
+          className="blog-profile-field"
+          description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
+        >
           {props => (
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-control bg-panel text-subtle">
@@ -116,7 +121,7 @@ export function BlogSiteFields({
             </div>
           )}
         </Field>
-        <Field label="身份 / 角色">
+        <Field label="身份 / 角色" layout="row" className="blog-profile-field">
           {props => (
             <Input
               {...props}
@@ -127,7 +132,12 @@ export function BlogSiteFields({
             />
           )}
         </Field>
-        <Field label="首页 About 简介" description="显示在首页的 About 区域。">
+        <Field
+          label="首页 About 简介"
+          layout="row"
+          className="blog-profile-field"
+          description="显示在首页的 About 区域。"
+        >
           {props => (
             <Textarea
               {...props}

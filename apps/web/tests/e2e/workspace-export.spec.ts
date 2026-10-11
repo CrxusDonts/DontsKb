@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
-
 import { expect, type Page, test } from '@playwright/test';
-
 import { signInThroughUi } from './support/auth';
 import { createCredentialSafeApiClient } from './support/credential-safe-api-client';
 import { enterEditMode } from './support/edit-mode';
+import { selectSettingsCategory } from './support/settings-navigation';
 
 const attachmentBytes = Buffer.from('DontsKb portable attachment bytes\n', 'utf8');
 
@@ -48,10 +47,7 @@ async function createPage(page: Page, title: string, parentId: string | null = n
 
 async function openExportFromSettings(page: Page) {
   await expect(page).toHaveURL(/\/settings$/);
-  await page
-    .getByRole('navigation', { name: '设置分类', exact: true })
-    .getByRole('button', { name: '数据管理', exact: true })
-    .click();
+  await selectSettingsCategory(page, '数据管理');
   const trigger = page.getByRole('button', { name: '选择要导出的页面', exact: true });
   await trigger.focus();
   await page.keyboard.press('Enter');

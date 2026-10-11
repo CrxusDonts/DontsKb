@@ -13,6 +13,8 @@
       "!apps/api/src/db/migrations",
       "!apps/cli/src/intent-schema.generated.ts",
       "!packages/editor/tests/fixtures",
+      "!.stitch/designs",
+      "!.stitch/settings-comparison.html",
       "!**/__snapshots__"
     ]
   },

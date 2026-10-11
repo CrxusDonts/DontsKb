@@ -76,6 +76,8 @@ describe('code block node view', () => {
     expect(currentEditor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: 'code-block-stable',
       language: 'java',
+      widthPercent: 100,
+      alignment: 'left',
     });
     expect((currentEditor.getJSON().content?.[0]?.content?.[0] as { text?: string } | undefined)?.text).toBe(codeText);
   });

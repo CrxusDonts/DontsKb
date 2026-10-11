@@ -67,8 +67,11 @@ export function DeviceSessionsSection() {
   }
 
   return (
-    <div className="settings-device-sessions">
-      <p className="mt-0 mb-4 text-sm leading-7 text-muted">
+    <section className="settings-card settings-device-sessions" aria-labelledby="cli-authorization-heading">
+      <h3 id="cli-authorization-heading" className="m-0 text-sm font-semibold">
+        CLI 授权
+      </h3>
+      <p className="mt-2 mb-4 text-xs leading-6 text-muted">
         这里列出通过浏览器设备授权登录的 CLI。撤销后对应 CLI 的刷新凭据立即失效；名称由 CLI 自报，不可作为信任依据。
       </p>
       {query.isPending ? (
@@ -93,7 +96,9 @@ export function DeviceSessionsSection() {
                   <div className="min-w-0">
                     <p className="m-0 break-words text-sm font-medium">
                       {item.clientName?.trim() || '未命名 CLI'}
-                      <span className="ml-2 font-normal text-muted">{status.label}</span>
+                      <span className="settings-device-status" data-active={status.active}>
+                        {status.label}
+                      </span>
                     </p>
                     <p className="m-0 mt-1 break-words text-xs leading-6 text-muted">
                       授权于 {formatTime(item.createdAt)} · 有效期至 {formatTime(item.expiresAt)}
@@ -119,6 +124,6 @@ export function DeviceSessionsSection() {
           {failure}
         </p>
       )}
-    </div>
+    </section>
   );
 }

@@ -47,7 +47,8 @@ export function htmlCreationStore(layout: Layout, profile: string) {
         !record.identity?.userId ||
         !record.identity.workspaceId ||
         typeof record.createdAt !== 'string' ||
-        record.request.contentSchemaVersion !== 8 ||
+        record.request.contentSchemaVersion === undefined ||
+        record.request.contentSchemaVersion < 8 ||
         record.digest !== creationDigest(record.request)
       )
         throw new Error();

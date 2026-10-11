@@ -1472,47 +1472,52 @@ it('binds an editing target and refuses a second edit while an unrelated suggest
   ).rejects.toThrow('pending proposal');
   expect(f.proposal.status).toBe('pending');
 });
-it('persists a clarification and resumes the same task only through an explicit matching reply', async () => {
-  const f = fixture();
-  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
-    await input.tools
-      .find(tool => tool.name === 'ask_user')!
-      .execute(
-        { prompt: '详细还是简短？', options: [{ id: 'short', label: '简短' }] },
-        { invocationId: 'clarification' },
-      );
-    const feedback = await input.checkResult!([{ role: 'assistant', content: [{ type: 'text', text: '请选择篇幅' }] }]);
-    expect(feedback).toBeUndefined();
-  });
-  const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
-    clientOperationId: randomUUID(),
-    text: '说明原理',
-    mode: 'research',
-    contexts: [],
-  });
-  await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('completed'));
-  const task = f.store.state.tasks.find(task => task.id === first.taskId)!;
-  expect(task).toMatchObject({ status: 'waiting_input', question: { prompt: '详细还是简短？' } });
-  const reply = await f.service.send(actor, 'session', f.store.state.conversation.id, {
-    clientOperationId: randomUUID(),
-    text: '简短',
-    replyToTaskId: task.id,
-    contexts: [],
-  });
-  expect(reply.taskId).toBe(first.taskId);
-  expect(reply.interaction).toEqual({ mode: 'research' });
-  expect(task.question).toBeUndefined();
-  expect(task.goal).toBe('说明原理');
-  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
-  await expect(
-    f.service.send(actor, 'session', f.store.state.conversation.id, {
+it.each(['research', 'auto'] as const)(
+  'persists a %s clarification and resumes the same task only through an explicit matching reply',
+  async mode => {
+    const f = fixture();
+    f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+      await input.tools
+        .find(tool => tool.name === 'ask_user')!
+        .execute(
+          { prompt: '详细还是简短？', options: [{ id: 'short', label: '简短' }] },
+          { invocationId: 'clarification' },
+        );
+      const feedback = await input.checkResult!([
+        { role: 'assistant', content: [{ type: 'text', text: '请选择篇幅' }] },
+      ]);
+      expect(feedback).toBeUndefined();
+    });
+    const first = await f.service.send(actor, 'session', f.store.state.conversation.id, {
       clientOperationId: randomUUID(),
-      text: '重复回复',
+      text: '说明原理',
+      mode,
+      contexts: [],
+    });
+    await vi.waitFor(() => expect(f.store.state.runs.find(run => run.id === first.id)!.status).toBe('completed'));
+    const task = f.store.state.tasks.find(task => task.id === first.taskId)!;
+    expect(task).toMatchObject({ status: 'waiting_input', question: { prompt: '详细还是简短？' } });
+    const reply = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '简短',
       replyToTaskId: task.id,
       contexts: [],
-    }),
-  ).rejects.toThrow('no longer');
-});
+    });
+    expect(reply.taskId).toBe(first.taskId);
+    expect(reply.interaction).toEqual(mode === 'auto' ? { mode, editUnavailableReason: 'no_target' } : { mode });
+    expect(task.question).toBeUndefined();
+    expect(task.goal).toBe('说明原理');
+    await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(2));
+    await expect(
+      f.service.send(actor, 'session', f.store.state.conversation.id, {
+        clientOperationId: randomUUID(),
+        text: '重复回复',
+        replyToTaskId: task.id,
+        contexts: [],
+      }),
+    ).rejects.toThrow('no longer');
+  },
+);
 it('rejects a clarification reply that attempts to upgrade the original capabilities', async () => {
   const f = fixture();
   f.proposal.status = 'expired';
@@ -1820,3 +1825,91 @@ it.each(['recover', 'exhaust'] as const)(
     });
   },
 );
+
+it('auto answers beside an unresolved proposal without forcing an edit task or a work method', async () => {
+  const f = fixture();
+  f.execute.mockImplementationOnce(async (input: Parameters<AgentEngine['execute']>[0]) => {
+    const prepare = input.tools.find(tool => tool.name === 'prepare_change')!;
+    await expect(
+      prepare.execute({ documentId: f.proposal.documentId, baseRevision: 1, summary: '越过审批', title: '新标题' }),
+    ).rejects.toMatchObject({ code: 'proposal_state_conflict' });
+  });
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '原文' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision: 1, content }));
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '解释这篇文章',
+    mode: 'auto',
+    editTargetDocumentId: f.proposal.documentId,
+    contexts: [{ kind: 'document', documentId: f.proposal.documentId }],
+  });
+  expect(run.interaction).toEqual({ mode: 'auto', documentId: f.proposal.documentId, baseRevision: 1 });
+  expect(run.status).toBe('running');
+  expect(f.store.state.tasks.find(task => task.id === run.taskId)).toMatchObject({
+    delivery: 'answer',
+    structured: false,
+  });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  const input = f.execute.mock.calls[0]![0];
+  expect(input.workMethod).toBeUndefined();
+  expect(f.proposal.status).toBe('pending');
+  expect(f.change).not.toHaveBeenCalled();
+});
+
+it('auto stale attached material is readable without an editing target or preparation tools', async () => {
+  const f = fixture();
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '旧材料' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision: 2, content }));
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '解释旧材料',
+    mode: 'auto',
+    contexts: [{ kind: 'document', documentId: f.proposal.documentId, content, baseRevision: 1 }],
+  });
+  expect(run.interaction).toEqual({ mode: 'auto', editUnavailableReason: 'outdated_material' });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  const input = f.execute.mock.calls[0]![0];
+  expect(input.prompt).toContain('outdated_material');
+  expect(input.prompt).toContain('旧材料');
+  expect(input.tools.some((tool: KnowledgeTool) => tool.name.startsWith('prepare_'))).toBe(false);
+});
+
+it('explicit auto proposal refinement inherits the original capability and target', async () => {
+  const f = fixture();
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', attrs: { blockId: 'a' }, content: [{ type: 'text', text: '建议' }] }],
+  };
+  f.documents.get.mockImplementation(async () => ({ id: f.proposal.documentId, title: '标题', revision: 1, content }));
+  f.proposal.preview = { document: { title: '标题', content } };
+  f.store.state.runs[0]!.interaction = { mode: 'auto', documentId: f.proposal.documentId, baseRevision: 1 };
+  await expect(
+    f.service.send(actor, 'session', f.store.state.conversation.id, {
+      clientOperationId: randomUUID(),
+      text: '再精简',
+      mode: 'edit',
+      refineProposalId: f.proposal.id,
+      contexts: [],
+    }),
+  ).rejects.toThrow('capability mode');
+  const run = await f.service.send(actor, 'session', f.store.state.conversation.id, {
+    clientOperationId: randomUUID(),
+    text: '再精简',
+    refineProposalId: f.proposal.id,
+    contexts: [],
+  });
+  expect(run.interaction).toEqual({ mode: 'auto', documentId: f.proposal.documentId, baseRevision: 1 });
+  expect(f.store.state.tasks.find(task => task.id === run.taskId)).toMatchObject({
+    delivery: 'proposal',
+    structured: true,
+  });
+  await vi.waitFor(() => expect(f.execute).toHaveBeenCalledTimes(1));
+  expect(f.execute.mock.calls[0]![0].workMethod).toBeUndefined();
+  expect(f.execute.mock.calls[0]![0].prompt).toContain('read_proposal');
+});

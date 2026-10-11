@@ -839,3 +839,90 @@ exports[`content schema version 8 > retains the browser schema contract without 
   },
 }
 `;
+
+exports[`content schema version 9 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "resizable-mermaid",
+      "text": "flowchart LR
+A-->B",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 9 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "codeBlock": {
+      "atom": undefined,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "blockId": {
+          "default": null,
+        },
+        "language": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": "text*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": "",
+    },
+    "htmlEmbed": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "caption": {
+          "default": null,
+        },
+        "externalResources": {
+          "default": true,
+        },
+        "filename": {
+          "default": null,
+        },
+        "height": {
+          "default": 420,
+        },
+        "mimeType": {
+          "default": "text/html",
+        },
+        "size": {
+          "default": null,
+        },
+        "title": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;

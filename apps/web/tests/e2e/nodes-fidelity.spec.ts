@@ -34,9 +34,11 @@ test('special nodes render real diagrams, expose source and keep pending Draw.io
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
   const download = page.waitForEvent('download');
-  await mermaid.getByRole('button', { name: '导出 SVG' }).click();
+  await mermaid.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '导出 SVG' }).click();
   expect((await download).suggestedFilename()).toBe('diagram.svg');
-  await mermaid.getByRole('button', { name: '查看嵌入式 Mermaid DSL 片段' }).click();
+  await mermaid.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '查看嵌入式 Mermaid DSL 片段' }).click();
   await expect(mermaid.locator('pre code')).toBeVisible();
   await expect(image).toBeVisible();
   await mermaid.getByRole('button', { name: '收起 Mermaid DSL 片段' }).click();
@@ -81,6 +83,43 @@ test('special blocks keep their toolbars and content within a narrow paper', asy
   await expect(html.locator('iframe')).toBeVisible();
   await page.screenshot({ path: '/private/tmp/nodes-fidelity-narrow.png', fullPage: true });
 });
+
+for (const width of [375, 1280]) {
+  test(`Draw.io uses a compact header with UI typography and content-sized canvas with serif prose at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity&view-mode');
+    await page.locator('.writing-canvas').evaluate(el => {
+      el.setAttribute('data-reading-font', 'serif');
+    });
+    const diagram = page.locator('[data-blockid="drawio"]');
+    await expect(diagram.getByRole('img')).toBeVisible();
+    await diagram.scrollIntoViewIfNeeded();
+    const metrics = await diagram.evaluate(el => {
+      const frame = el.querySelector('.image-presentation-frame')!;
+      const canvas = el.querySelector('.diagram-block-canvas')!;
+      return {
+        gap: frame.getBoundingClientRect().bottom - canvas.getBoundingClientRect().bottom,
+        font: getComputedStyle(el.querySelector('.diagram-block-toolbar')!).fontFamily,
+        minHeight: getComputedStyle(canvas).minHeight,
+      };
+    });
+    expect(metrics.gap).toBeLessThanOrEqual(2);
+    expect(metrics.font).not.toMatch(/Songti|STSong|Georgia/);
+    expect(metrics.minHeight).toBe('0px');
+    await expect(diagram.locator('.diagram-block-footer, .diagram-edit-hint')).toHaveCount(0);
+    const overflow = await diagram.evaluate(el => ({
+      width: el.clientWidth,
+      scroll: el.scrollWidth,
+      outside: Array.from(el.querySelectorAll('*'))
+        .filter(child => child.getBoundingClientRect().right > el.getBoundingClientRect().right + 1)
+        .map(child => ({ className: child.className, right: child.getBoundingClientRect().right })),
+    }));
+    expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width + 1);
+    await diagram.screenshot({ path: testInfo.outputPath('drawio-footer.png') });
+  });
+}
 
 for (const fixture of ['nodes-fidelity.html', 'editor-controls.html?fidelity&view-mode']) {
   test(`reduced motion keeps the entire rendered Mermaid graph inside its exported viewBox (${fixture})`, async ({

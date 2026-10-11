@@ -1,0 +1,476 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=Plus+Jakarta+Sans:wght@100..900&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary-container":"#0f766e","on-secondary-fixed":"#1f1b17","on-tertiary-container":"#ffe4d7","surface-variant":"#e3e1ec","background":"#fbf8ff","tertiary-container":"#ac4d01","on-primary-container":"#a3faef","primary-fixed":"#9cf2e8","tertiary-fixed":"#ffdbca","secondary-fixed-dim":"#cec5bf","on-tertiary-fixed-variant":"#763300","surface-dim":"#dad9e3","on-secondary-fixed-variant":"#4b4641","on-tertiary-fixed":"#331200","on-surface-variant":"#3e4947","surface-container-low":"#f4f2fd","tertiary":"#863b00","error":"#ba1a1a","surface-container-high":"#e8e7f1","tertiary-fixed-dim":"#ffb68e","primary-fixed-dim":"#80d5cb","secondary-fixed":"#eae1da","outline-variant":"#bdc9c6","on-primary-fixed":"#00201d","secondary":"#645d58","outline":"#6e7977","on-secondary-container":"#6a635e","on-primary-fixed-variant":"#00504a","on-error":"#ffffff","on-secondary":"#ffffff","primary":"#005c55","error-container":"#ffdad6","surface":"#fbf8ff","on-primary":"#ffffff","on-error-container":"#93000a","surface-container-lowest":"#ffffff","surface-tint":"#006a63","on-background":"#1a1b22","surface-container-highest":"#e3e1ec","on-tertiary":"#ffffff","secondary-container":"#eae1da","on-surface":"#1a1b22","inverse-surface":"#2f3038","inverse-on-surface":"#f1effa","inverse-primary":"#80d5cb","surface-container":"#eeedf7","surface-bright":"#fbf8ff"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{gutter:"1.5rem","space-lg":"1.5rem","space-sm":"0.5rem","space-md":"1rem","margin-mobile":"1rem",margin:"2rem","space-xl":"2.5rem","space-xs":"0.25rem","gutter-sm":"0.75rem"},fontFamily:{"headline-xl":["Plus Jakarta Sans"],"body-sm":["Inter"],"body-md":["Inter"],"headline-lg":["Plus Jakarta Sans"],"headline-xl-mobile":["Plus Jakarta Sans"],"label-sm":["Inter"],"body-lg":["Inter"],"code-inline":["JetBrains Mono"],"headline-md":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"label-md":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"]},fontSize:{"headline-xl":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"body-sm":["0.8125rem",{lineHeight:"1.375rem",letterSpacing:"0em",fontWeight:"400"}],"body-md":["0.9375rem",{lineHeight:"1.625rem",letterSpacing:"-0.006em",fontWeight:"400"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"headline-xl-mobile":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"700"}],"label-sm":["0.75rem",{lineHeight:"1rem",letterSpacing:"0.01em",fontWeight:"500"}],"body-lg":["1.0625rem",{lineHeight:"1.875rem",letterSpacing:"-0.011em",fontWeight:"400"}],"code-inline":["0.8125rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"400"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-sm":["1.0625rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"label-md":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.005em",fontWeight:"500"}],"headline-lg-mobile":["1.375rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}]}}}};</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary" style="background-color: rgb(249, 249, 248);"><aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-low/90 backdrop-blur-xl z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)] select-none" style="background-color: rgba(249, 249, 248, 0.95); border-right: 1px solid rgba(231, 229, 228, 0.8);"><div class="flex flex-col h-full overflow-hidden"><div class="h-16 px-space-md flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container shadow-sm"><span class="material-symbols-outlined text-[20px]">auto_stories</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight leading-none">DontsKb</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-none mt-1">个人知识库</span></div></div><div class="flex items-center gap-1"><button class="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收起侧栏" type="button"><span class="material-symbols-outlined text-[18px]">first_page</span></button></div></div><div class="px-space-md py-space-xs flex flex-col gap-space-sm"><button class="w-full flex items-center justify-between px-space-md py-space-sm bg-surface-container-lowest text-on-surface-variant hover:text-on-surface rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.03)] transition-all" type="button"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">search</span><span class="font-label-md text-label-md">快速检索...</span></div><span class="font-code-inline text-code-inline px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">⌘K</span></button><button class="w-full flex items-center justify-center gap-space-sm px-space-md py-space-sm bg-primary text-on-primary hover:bg-primary-container rounded-xl shadow-sm transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">edit_square</span><span class="font-label-md text-label-md font-medium">新建笔记</span></button></div><div class="flex-1 overflow-y-auto px-space-sm py-space-sm flex flex-col gap-space-sm"><nav class="flex flex-col gap-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="knowledge-workspace" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">menu_book</span><span class="font-label-md text-label-md">所有文章</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">148</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="capture-inbox" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">inbox</span><span class="font-label-md text-label-md">收集箱</span></div><span class="px-1.5 py-0.2 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">12</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="starred-documents" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">star</span><span class="font-label-md text-label-md">页面收藏</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">9</span></a></nav><div class="pt-space-xs"><div class="px-space-md py-space-xs flex items-center justify-between text-on-surface-variant"><span class="font-label-sm text-label-sm tracking-wide">知识节点树</span><button class="hover:text-on-surface" type="button"><span class="material-symbols-outlined text-[16px]">add</span></button></div><nav class="flex flex-col gap-1 mt-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="tech-notes" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">folder_code</span><span class="font-label-md text-label-md truncate">技术笔记</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">64</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="product-thinking" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">lightbulb</span><span class="font-label-md text-label-md truncate">产品思考</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">38</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="reading-digest" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">bookmarks</span><span class="font-label-md text-label-md truncate">阅读沉淀</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">46</span></a></nav></div></div><div class="p-space-sm bg-surface-container-low/50"><nav class="flex flex-col gap-0.5" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a aria-current="page" class="flex items-center gap-space-sm px-space-md py-space-sm transition-all bg-surface-container-high text-primary font-medium rounded-xl" data-path="ai-copilot-settings" href="#"><span class="material-symbols-outlined text-[18px]">neurology</span><span class="font-label-md text-label-md">模型与 AI 助手</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="trash-bin" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">delete</span><span class="font-label-md text-label-md">回收站</span></div></a><a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="system-settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span class="font-label-md text-label-md">设置与帮助</span></a></nav></div></div></aside><div class="pl-72 min-h-screen flex flex-col"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 flex items-center justify-between px-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]" style="background-color: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(231, 229, 228, 0.8);"><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm"><span class="w-2 h-2 rounded-full bg-primary-container inline-block"></span><span class="">自托管集群在线</span></div><div class="h-4 w-px bg-surface-variant"></div><nav class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface-variant" data-active-classes="text-on-surface font-medium"><a class="hover:text-on-surface transition-colors" data-path="knowledge-workspace" href="#">个人空间</a><span class="font-label-sm text-label-sm text-outline-variant">/</span><a class="hover:text-on-surface transition-colors" data-path="tech-notes" href="#">技术笔记</a><span class="font-label-sm text-outline-variant">/</span><span class="text-on-surface font-medium">架构设计与自托管演进</span></nav></div><div class="flex items-center gap-space-sm"><div class="flex items-center bg-surface-container-high rounded-lg p-0.5"><button class="flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-label-sm text-label-sm" type="button"><span class="material-symbols-outlined text-[16px]">visibility</span><span class="">阅读</span></button><button class="flex items-center gap-1 px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">edit_note</span><span class="">编辑</span></button></div><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收藏文章" type="button"><span class="material-symbols-outlined text-[20px]">star</span></button><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="历史版本" type="button"><span class="material-symbols-outlined text-[20px]">history</span></button><button class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-container text-primary hover:bg-primary-container hover:text-on-primary transition-all font-label-md text-label-md" type="button"><span class="material-symbols-outlined text-[18px]">smart_toy</span><span class="">AI 助手</span></button><div class="h-4 w-px bg-surface-variant mx-1"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="w-full pt-16 flex-1 bg-surface" style="background-color: rgb(249, 249, 248);"><div class="flex flex-col w-full">
+<!-- Top Workspace Context Scrim & Ambient Glow -->
+<div class="relative px-space-lg py-space-lg flex flex-col gap-space-lg">
+<div class="absolute -top-12 left-1/3 w-96 h-96 bg-primary-container/5 rounded-full blur-3xl pointer-events-none"></div>
+<!-- Section Header Block -->
+<div class="relative flex flex-col md:flex-row md:items-end justify-between gap-space-md pb-space-sm">
+<div class="flex flex-col gap-1.5 max-w-2xl">
+<div class="flex items-center gap-2">
+<span class="w-1.5 h-4 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-primary tracking-widest uppercase">Endpoint &amp; Model Engine Hub</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">模型管理 (Model Configuration &amp; Endpoints)</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          配置用于知识问答、正文写作提炼与多模态识别的服务提供方。所有 API Key 均采用 AES-256 加密保存在单机本地环境，不经过外部同步中继。
+        </p>
+</div>
+<!-- Action Suite: Default Switcher & Quick Triggers -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<button class="group flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface transition-all shadow-sm" id="retestAllBtn" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:rotate-180 transition-transform duration-500">sync</span>
+<span class="font-label-md text-label-md">全部兼容性重测</span>
+</button>
+<button class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container transition-all shadow-sm" id="addProviderBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span class="font-label-md text-label-md font-medium">+ 添加服务连接</span>
+</button>
+</div>
+</div>
+<!-- Default Selector & Runtime Telemetry Bento Ribbon -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-md">
+<!-- Active Default Model Selector Card -->
+<div class="lg:col-span-7 bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between gap-space-md" style="background-color: rgb(255, 255, 255); border: 1px solid rgba(231, 229, 228, 0.8); box-shadow: rgba(0, 0, 0, 0.04) 0px 1px 3px 0px;">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary-container text-[20px]">psychology</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">全局主力对话与推理引擎</span>
+</div>
+<div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="">已验证可用</span>
+</div>
+</div>
+<div class="flex flex-col sm:flex-row sm:items-center gap-space-md bg-surface-container-low p-space-md rounded-lg">
+<div class="flex-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant block mb-1">默认调用路由 (Default Pipeline)</label>
+<div class="relative">
+<select class="w-full bg-surface-container-lowest text-on-surface font-label-md text-label-md rounded-lg px-3 py-2 pr-9 appearance-none focus:outline-none focus:ring-2 focus:ring-primary-container/20 shadow-sm cursor-pointer">
+<option selected="">DeepSeek-V3 (主力问答与长文整理)</option>
+<option>DeepSeek-R1 (深度思考链与代码重构)</option>
+<option>Local Ollama / Qwen2.5-7B-Instruct (离线轻量模式)</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-[18px] text-on-surface-variant">expand_more</span>
+</div>
+</div>
+<div class="flex flex-col sm:items-end justify-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">系统默认代币窗口</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold mt-0.5">64,000 Tokens</span>
+</div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-primary-container">verified_user</span>
+            自动回退：当网络离线时将平滑切换至 Local Ollama
+          </span>
+<span class="text-on-surface-variant">耗时中位数 320ms</span>
+</div>
+</div>
+<!-- Quick Telemetry & Health Mini-Bento -->
+<div class="lg:col-span-5 grid grid-cols-2 gap-space-md">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm">可用提供方</span>
+<span class="material-symbols-outlined text-[18px]">hub</span>
+</div>
+<div class="my-2">
+<span class="font-headline-lg text-headline-lg text-on-surface tracking-tight">2</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant ml-1">/ 2 存活</span>
+</div>
+<div class="w-full bg-surface-container-high rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 100%"></div>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm">今日诊断调用</span>
+<span class="material-symbols-outlined text-[18px]">query_stats</span>
+</div>
+<div class="my-2">
+<span class="font-headline-lg text-headline-lg text-on-surface tracking-tight">14</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant ml-1">次测试</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">累计预估支出 $0.0028</span>
+</div>
+</div>
+</div>
+<!-- Provider Endpoints List Block -->
+<div class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">服务连接列表 (Provider Endpoints)</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">2 个已配置</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">实时健康检查：每 30 分钟轮询心跳</span>
+</div>
+<!-- Provider Card 1: DeepSeek Official API -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md md:p-space-lg shadow-sm flex flex-col gap-space-md" style="background-color: rgb(255, 255, 255); border: 1px solid rgba(231, 229, 228, 0.8); box-shadow: rgba(0, 0, 0, 0.04) 0px 1px 3px 0px;">
+<!-- Card Top Bar: Meta Info & Actions -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-sm pb-space-sm bg-surface-container-lowest">
+<div class="flex items-start sm:items-center gap-3">
+<div class="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-primary-container shrink-0">
+<span class="material-symbols-outlined text-[24px]">cloud_sync</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">DeepSeek 官方直连</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-primary font-label-sm text-label-sm font-medium">已启用</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-code-inline text-code-inline">OpenAI 兼容协议</span>
+</div>
+<div class="flex items-center gap-3 mt-1 flex-wrap">
+<span class="font-code-inline text-code-inline text-on-surface-variant">https://api.deepseek.com/v1</span>
+<span class="text-surface-variant">•</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">key</span>
+                  密钥状态：已配置 (<span class="font-code-inline text-code-inline">••••••••••••3F9a</span>)
+                </span>
+</div>
+</div>
+</div>
+<!-- Provider Actions -->
+<div class="flex items-center gap-2 self-end lg:self-auto">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-colors" type="button">替换密钥</button>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-low hover:bg-error-container hover:text-error text-on-surface-variant font-label-sm text-label-sm transition-colors" type="button">移除</button>
+<div class="h-4 w-px bg-surface-variant mx-1"></div>
+<button class="open-test-modal px-3 py-1.5 rounded-lg bg-primary-container text-on-primary-container hover:opacity-95 font-label-sm text-label-sm font-medium flex items-center gap-1 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px]">flaky</span>
+<span class="">测试兼容性 (将发起2次诊断请求)</span>
+</button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span class="">编辑连接</span>
+</button>
+</div>
+</div>
+<!-- Models Nested Under Provider 1 -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-sm pt-space-xs">
+<!-- Model Item A -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm hover:shadow-sm transition-shadow">
+<div class="flex items-start justify-between gap-2">
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">DeepSeek V3 (主力对话)</span>
+<span class="material-symbols-outlined text-primary-container text-[17px]">star</span>
+</div>
+<span class="font-code-inline text-code-inline text-on-surface-variant">model: deepseek-chat</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-primary font-label-sm text-label-sm whitespace-nowrap">
+                已验证通过 (320ms)
+              </span>
+</div>
+<div class="flex items-center gap-1.5 flex-wrap my-1">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-label-sm text-label-sm">长上下文 64k</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-label-sm text-label-sm">推理增强</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">输出上限 8k Tokens</span>
+</div>
+<div class="flex items-center justify-between pt-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="">预估费用: ¥1.00 / 1M input</span>
+<button class="text-primary hover:text-primary-container font-medium flex items-center gap-0.5" type="button">
+<span class="">参数微调</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Model Item B -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm hover:shadow-sm transition-shadow">
+<div class="flex items-start justify-between gap-2">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface">DeepSeek R1 (深度思考)</span>
+<span class="font-code-inline text-code-inline text-on-surface-variant">model: deepseek-reasoner</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface font-label-sm text-label-sm whitespace-nowrap">
+                已启用
+              </span>
+</div>
+<div class="flex items-center gap-1.5 flex-wrap my-1">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-label-sm text-label-sm">深度推理链</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">CoT 实时透出</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">高阶逻辑检验</span>
+</div>
+<div class="flex items-center justify-between pt-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="">预估费用: ¥4.00 / 1M input</span>
+<button class="text-primary hover:text-primary-container font-medium flex items-center gap-0.5" type="button">
+<span class="">参数微调</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Provider Card 2: Local Ollama -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md md:p-space-lg shadow-sm flex flex-col gap-space-md" style="background-color: rgb(255, 255, 255); border: 1px solid rgba(231, 229, 228, 0.8); box-shadow: rgba(0, 0, 0, 0.04) 0px 1px 3px 0px;">
+<!-- Card Top Bar: Meta Info & Actions -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-sm pb-space-sm bg-surface-container-lowest">
+<div class="flex items-start sm:items-center gap-3">
+<div class="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-primary-container shrink-0">
+<span class="material-symbols-outlined text-[24px]">terminal</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Local Ollama (本地嵌入与快速摘录)</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm font-medium">本地部署</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-code-inline text-code-inline">Port: 11434</span>
+</div>
+<div class="flex items-center gap-3 mt-1 flex-wrap">
+<span class="font-code-inline text-code-inline text-on-surface-variant">http://127.0.0.1:11434/v1</span>
+<span class="text-surface-variant">•</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">lock_open</span>
+                  密钥状态：未配置 (本地无需密钥)
+                </span>
+</div>
+</div>
+</div>
+<!-- Provider Actions -->
+<div class="flex items-center gap-2 self-end lg:self-auto">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-low hover:bg-error-container hover:text-error text-on-surface-variant font-label-sm text-label-sm transition-colors" type="button">移除</button>
+<div class="h-4 w-px bg-surface-variant mx-1"></div>
+<button class="open-test-modal px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">flaky</span>
+<span class="">测试兼容性</span>
+</button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span class="">编辑连接</span>
+</button>
+</div>
+</div>
+<!-- Models Nested Under Provider 2 -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-sm pt-space-xs">
+<!-- Model Item A -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm hover:shadow-sm transition-shadow">
+<div class="flex items-start justify-between gap-2">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface">Qwen2.5-7B-Instruct</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">本地快速概括与卡片打标</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm whitespace-nowrap">
+                未完成兼容性测试 (待验证)
+              </span>
+</div>
+<div class="flex items-center gap-1.5 flex-wrap my-1">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-label-sm text-label-sm">4-bit 量化</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">VRAM 占用 5.8 GB</span>
+</div>
+<div class="flex items-center justify-between pt-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="">状态：待发起首次打标调用</span>
+<button class="text-primary hover:text-primary-container font-medium flex items-center gap-0.5" type="button">
+<span class="">立即单模测试</span>
+<span class="material-symbols-outlined text-[14px]">play_arrow</span>
+</button>
+</div>
+</div>
+<!-- Model Item B -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm hover:shadow-sm transition-shadow">
+<div class="flex items-start justify-between gap-2">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface">BGE-M3 (Embedding)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">本地向量化核心</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-primary font-label-sm text-label-sm whitespace-nowrap">
+                运行就绪
+              </span>
+</div>
+<div class="flex items-center gap-1.5 flex-wrap my-1">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-label-sm text-label-sm">稠密 / 稀疏混合检索</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">多语言 1024 维</span>
+</div>
+<div class="flex items-center justify-between pt-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="">向量索引占用：148 篇</span>
+<button class="text-primary hover:text-primary-container font-medium flex items-center gap-0.5" type="button">
+<span class="">索引重建</span>
+<span class="material-symbols-outlined text-[14px]">refresh</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Active Diagnostic Result Banner / Card (Non-blocking Inspection Zone) -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md md:p-space-lg shadow-sm flex flex-col gap-space-md" id="diagnosticCard" style="background-color: rgb(255, 255, 255); border: 1px solid rgba(231, 229, 228, 0.8); box-shadow: rgba(0, 0, 0, 0.04) 0px 1px 3px 0px;">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[20px]">assignment_turned_in</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">模型兼容性测试结果 (DeepSeek 官方直连)</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">本次测试发起 2 项不同维度的能力探测任务</span>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">测试时间：今天 14:26:08</span>
+<button class="p-1 hover:bg-surface-container rounded-lg text-on-surface-variant" id="closeDiagnosticBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</div>
+<!-- Two Phase Diagnostic Matrix: Strict Distinction between Catalog and Inference -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Step 1: Catalog Read -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+              动作 1：模型目录读取 (GET /models)
+            </span>
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-primary font-label-sm text-label-sm font-medium">读取成功</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            端点身份认证及 JSON 协议通讯正常。成功枚举 14 个远程模型名录与上下文参数映射。
+          </p>
+<div class="bg-surface-container-lowest rounded-lg p-2 font-code-inline text-code-inline text-on-surface-variant truncate">
+            HTTP 200 OK • Response Size: 2.4 KB • RTT: 118ms
+          </div>
+</div>
+<!-- Step 2: Capability & Inference Probe -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+              动作 2：能力推理测试 (POST /chat/completions)
+            </span>
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-primary font-label-sm text-label-sm font-medium">推理测试通过</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            发送特定系统 Prompt 检验流式吐字与格式保留能力。耗时 480ms，产生 2 次诊断请求，费用预估 $0.0004。
+          </p>
+<div class="bg-surface-container-lowest rounded-lg p-2 font-code-inline text-code-inline text-on-surface-variant truncate">
+            Prompt: 84 tokens • Completion: 32 tokens • 流式接收平滑
+          </div>
+</div>
+</div>
+<!-- Security Sandbox Footer Notice -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm bg-surface-container-low px-space-md py-space-sm rounded-lg">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary-container">shield</span>
+<span class="font-label-sm text-label-sm text-on-surface">服务设置需显式保存。当前单机未开启外部公网暴露，安全沙箱已拦截未授权出站呼叫。</span>
+</div>
+<button class="px-3 py-1 rounded bg-surface-container-lowest hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-colors self-start sm:self-auto shrink-0" type="button">
+          查看沙箱日志
+        </button>
+</div>
+</div>
+</div>
+<!-- Modal / Drawer: Add or Edit Provider Endpoint Dialog (Hidden by Default) -->
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/20 backdrop-blur-sm hidden" id="endpointModal">
+<div class="bg-surface-container-lowest w-full max-w-xl rounded-xl shadow-xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+<!-- Modal Header (Frosted Style with solid base) -->
+<div class="px-space-lg py-space-md bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary-container text-[20px]">add_link</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">添加或编辑服务连接</h2>
+</div>
+<button class="p-1 hover:bg-surface-container rounded-lg text-on-surface-variant transition-colors" id="closeModalBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Form Body (Solid, Uncompromised Legibility) -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-on-surface">连接显示名称</label>
+<input class="w-full px-3 py-2 bg-surface-container-lowest text-on-surface rounded-lg font-body-md text-body-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-container/20" placeholder="例如：Moonshot Kimi 或 SiliconFlow 直连" type="text" value="DeepSeek 官方直连">
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-on-surface">API 端点地址 (Endpoint URL)</label>
+<input class="w-full px-3 py-2 bg-surface-container-lowest text-on-surface font-code-inline text-code-inline rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-container/20" placeholder="https://..." type="url" value="https://api.deepseek.com/v1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">必须支持兼容 OpenAI 标准的 /chat/completions 与 /models 请求格式</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<label class="font-label-md text-label-md text-on-surface">API Key 密钥</label>
+<span class="font-label-sm text-label-sm text-primary-container">仅存放于本地 Keychain</span>
+</div>
+<div class="relative">
+<input class="w-full px-3 py-2 pr-10 bg-surface-container-lowest text-on-surface font-code-inline text-code-inline rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-container/20" type="password" value="">
+<button class="absolute right-2.5 top-2.5 text-on-surface-variant hover:text-on-surface" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-1.5">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">双步探测策略 (Two-step Diagnostics)</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            保存后系统将自动先进行模型名录抓取，确认通过后再注入极小 Prompt 探测推理能力，防止因只读取到名录而导致问答中途崩溃。
+          </p>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="px-space-lg py-space-md bg-surface-container-low flex items-center justify-between">
+<button class="px-3 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">network_check</span>
+<span class="">连接握手验证</span>
+</button>
+<div class="flex items-center gap-2">
+<button class="px-4 py-2 rounded-lg hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors" id="cancelModalBtn" type="button">取消</button>
+<button class="px-4 py-2 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md font-medium shadow-sm transition-colors" id="saveModalBtn" type="button">保存并接入</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+    (function () {
+      const modal = document.getElementById('endpointModal');
+      const addBtn = document.getElementById('addProviderBtn');
+      const closeBtn = document.getElementById('closeModalBtn');
+      const cancelBtn = document.getElementById('cancelModalBtn');
+      const saveBtn = document.getElementById('saveModalBtn');
+      const retestBtn = document.getElementById('retestAllBtn');
+      const diagnosticCard = document.getElementById('diagnosticCard');
+      const closeDiagnosticBtn = document.getElementById('closeDiagnosticBtn');
+      const openTestBtns = document.querySelectorAll('.open-test-modal');
+
+      function openModal() {
+        modal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        modal.classList.add('hidden');
+      }
+
+      if (addBtn) addBtn.addEventListener('click', openModal);
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+      if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+          closeModal();
+          if (diagnosticCard) {
+            diagnosticCard.classList.remove('hidden');
+            diagnosticCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      openTestBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (diagnosticCard) {
+            diagnosticCard.classList.remove('hidden');
+            diagnosticCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      });
+
+      if (closeDiagnosticBtn && diagnosticCard) {
+        closeDiagnosticBtn.addEventListener('click', () => {
+          diagnosticCard.classList.add('hidden');
+        });
+      }
+
+      if (retestBtn) {
+        retestBtn.addEventListener('click', () => {
+          const icon = retestBtn.querySelector('.material-symbols-outlined');
+          if (icon) {
+            icon.classList.add('animate-spin');
+            setTimeout(() => {
+              icon.classList.remove('animate-spin');
+              if (diagnosticCard) diagnosticCard.classList.remove('hidden');
+            }, 750);
+          }
+        });
+      }
+    })();
+  </script>
+</div></main></div>
+
+</body></html>

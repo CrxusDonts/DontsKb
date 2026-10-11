@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   editableSettings,
   normalizeDefaultModel,
+  type Settings,
   secretPatch,
   validateSettings,
-  type Settings,
 } from '../../../../src/features/settings/settings-form';
+
 const saved: Settings = {
   encryptionAvailable: true,
   updatedAt: null,

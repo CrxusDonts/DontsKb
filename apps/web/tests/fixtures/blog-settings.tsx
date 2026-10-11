@@ -25,6 +25,7 @@ const assets = createAssetContent({
 const mode = new URLSearchParams(location.search).get('mode');
 let publicationAttempts = 0;
 let withdrew = false;
+const withdrawalReceipts = new Map<string, unknown>();
 let revision = 2;
 const draft = {
   name: 'Donts 的博客',
@@ -81,6 +82,7 @@ const posts = [
     slug: 'quiet-writing',
   },
 ];
+if (new URLSearchParams(location.search).has('long-title')) posts[0]!.metadata.title = 'VeryLongArticleTitle'.repeat(8);
 if (mode === 'tags' || mode === 'tag-conflict' || mode === 'tag-refresh-delayed') {
   posts[1]!.metadata.tags.push({ name: 'AI', slug: 'ai' });
   posts.push({
@@ -218,19 +220,24 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
     });
   }
   if (path.endsWith('/withdrawals')) {
+    const previous = withdrawalReceipts.get(body.operationId);
+    if (previous) return Response.json(previous);
     withdrew = true;
     const selected = posts.find(post => path.includes(post.id)) ?? posts[0]!;
     if (body.baseRevision !== selected.revision) return Response.json({ detail: 'stale revision' }, { status: 409 });
     selected.status = 'withdrawn';
     selected.revision++;
-    return Response.json({
+    const receipt = {
       ownerId: selected.id,
       revision: selected.revision,
       version: selected.currentVersion,
       status: 'withdrawn',
       url: null,
       publishedAt: null,
-    });
+    };
+    withdrawalReceipts.set(body.operationId, receipt);
+    if (mode === 'withdraw-unknown') throw new Error('模拟撤回回执丢失');
+    return Response.json(receipt);
   }
   if (path === '/api/v1/blog/tags/changes') {
     if (mode === 'tag-conflict' && tagAttempts++ === 0) {

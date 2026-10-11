@@ -1,5 +1,5 @@
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon, GlobeIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -64,7 +64,9 @@ export function BlogSettings() {
   const state = useRef({ draft, revision });
   state.current = { draft, revision };
   const active = useRef(false);
-  const withdrawal = useRef<{ id: string; baseRevision: number; operationId: string } | null>(null);
+  const withdrawal = useRef<{ id: string; baseRevision: number; operationId: string; post: BlogPostRecord } | null>(
+    null,
+  );
   const flow = useMemo(
     () => new PublishFlow(async value => api.prepareSite(value), api.publish, publicationStorage('site')),
     [api],
@@ -218,7 +220,7 @@ export function BlogSettings() {
         }))
       )
         return;
-      withdrawal.current ??= { id: post.id, baseRevision: post.revision, operationId: crypto.randomUUID() };
+      withdrawal.current ??= { id: post.id, baseRevision: post.revision, operationId: crypto.randomUUID(), post };
       setUnknown(true);
       const request = withdrawal.current;
       const receipt = await api.withdraw(request.id, {
@@ -257,13 +259,9 @@ export function BlogSettings() {
     }, '正在重新读取…');
   return (
     <div className="blog-management" data-blog-settings>
-      <header className="blog-management-summary">
-        <span className="blog-management-mark">
-          <GlobeIcon size={26} aria-hidden="true" />
-        </span>
+      <header className="blog-management-summary" aria-label="站点状态">
         <div className="min-w-0">
-          <p className="blog-management-eyebrow">{tab === 'posts' ? '公开快照工作台' : '站点资料草稿'}</p>
-          <h3>{tab === 'posts' ? '博客发布管理与状态监控' : loaded ? draft.name || '个人博客' : '个人博客'}</h3>
+          <p className="blog-management-site-name">{loaded ? draft.name || '个人博客' : '个人博客'}</p>
           <p className="blog-management-address">
             {!loaded ? '读取站点配置后显示访问地址' : origin || '博客地址尚未配置'}
           </p>
@@ -400,7 +398,6 @@ export function BlogSettings() {
             origin={origin}
             busy={busy || tagBusy}
             unknown={unknown}
-            withdrawalId={withdrawal.current?.id}
             onWithdraw={withdraw}
           />
         </section>
@@ -415,6 +412,20 @@ export function BlogSettings() {
               <span>{notice}</span>
               {unknown && <p className="mt-1 mb-0">操作结果尚未确认，请沿用原请求重试。</p>}
             </InlineNotice>
+          </div>
+        )}
+        {unknown && withdrawal.current && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="min-w-0 flex-1 text-xs break-words text-muted [overflow-wrap:anywhere]">
+              确认「{withdrawal.current.post.metadata.title}」的撤回结果
+            </span>
+            <Button
+              variant="primary"
+              busy={busy}
+              onClick={() => withdrawal.current && withdraw(withdrawal.current.post)}
+            >
+              {busy ? '正在确认撤回…' : '重试撤回'}
+            </Button>
           </div>
         )}
         {tab === 'site' && (

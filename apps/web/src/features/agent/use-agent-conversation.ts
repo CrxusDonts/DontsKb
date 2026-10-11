@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { authenticatedFetch } from '../auth/auth-client';
+import { createDocumentApi } from '../documents/use-document';
 import { useAgentSessionStore } from './agent-provider';
 import { agentRequestError } from './agent-request-error';
 import { readAgentStream } from './agent-stream';
 import type { AgentConversation, AgentEvent, AgentProposal, AgentSettings, AgentSnapshot } from './agent-types';
-import { createDocumentApi } from '../documents/use-document';
 
 function mergeById<T extends { id: string }>(
   older: readonly T[] | undefined,
@@ -357,7 +357,7 @@ export function useAgentConversation() {
             body: {
               clientOperationId: submission.operationId,
               text: draft.text.trim(),
-              mode: draft.mode ?? 'ask',
+              mode: draft.mode ?? 'auto',
               ...(draft.editTargetDocumentId ? { editTargetDocumentId: draft.editTargetDocumentId } : {}),
               ...(draft.replyToTaskId ? { replyToTaskId: draft.replyToTaskId } : {}),
               ...(draft.refineProposalId ? { refineProposalId: draft.refineProposalId } : {}),

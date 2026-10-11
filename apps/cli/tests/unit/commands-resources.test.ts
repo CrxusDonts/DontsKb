@@ -787,7 +787,7 @@ describe('HTML commands', () => {
       operationId: diagnostic.operationId,
       parentId: DOCUMENT_ID,
       title: 'report',
-      contentSchemaVersion: 8,
+      contentSchemaVersion: 9,
     });
     await rm(file);
     stdout.length = 0;

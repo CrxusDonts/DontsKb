@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { SecretField, DomainField } from '../../../../src/features/settings/settings-controls';
+import { DomainField, SecretField } from '../../../../src/features/settings/settings-controls';
+
 it('labels existing secrets without displaying them and makes clearing explicit', () => {
   const onChange = vi.fn();
   const { rerender } = render(<SecretField label="API Key" configured value={undefined} onChange={onChange} />);
@@ -20,4 +21,13 @@ it('preserves domain typing separators while publishing trimmed domain values an
   expect(input).toHaveValue('example.com\n');
   expect(onChange).toHaveBeenLastCalledWith(['example.com']);
   expect(input).toHaveAccessibleDescription('域名格式错误');
+});
+it('restores saved domains after discarding a draft without removing matching typing separators', () => {
+  const onChange = vi.fn();
+  const { rerender } = render(<DomainField label="域名" value={[]} onChange={onChange} />);
+  fireEvent.change(screen.getByLabelText('域名'), { target: { value: 'example.com\n' } });
+  rerender(<DomainField label="域名" value={['example.com']} onChange={onChange} />);
+  expect(screen.getByLabelText('域名')).toHaveValue('example.com\n');
+  rerender(<DomainField label="域名" value={[]} onChange={onChange} />);
+  expect(screen.getByLabelText('域名')).toHaveValue('');
 });

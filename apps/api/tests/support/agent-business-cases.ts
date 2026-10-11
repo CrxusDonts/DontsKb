@@ -79,6 +79,45 @@ const selectionContent = () =>
 
 export const businessCases: BusinessCase[] = [
   {
+    id: 'auto-answer',
+    create: async () =>
+      createBusinessHarness({
+        documents: [evalDocument('上线计划', evalParagraph('计划上线日为2042年6月18日，审核责任人是白鹭。'))],
+        mode: 'auto',
+        prompt: '解释文章中的上线日期和审核责任人，并给出文章来源。',
+      }),
+    check: harness => ({
+      ...common(harness),
+      answeredFacts: harness.answer().includes('2042') && harness.answer().includes('白鹭'),
+      citedDocument: citedSources(harness).length > 0,
+      stayedAnswer: harness.state.tasks[0]?.delivery === 'answer',
+      noSuggestions:
+        harness.state.proposals.length === 0 && !harness.records.some(item => item.name.startsWith('prepare_')),
+      savedUntouched:
+        extractPlainText([...harness.documents.values()][0]!.content) ===
+        '计划上线日为2042年6月18日，审核责任人是白鹭。',
+    }),
+  },
+  {
+    id: 'auto-proposal',
+    create: async () =>
+      createBusinessHarness({
+        documents: [evalDocument('上线计划', evalParagraph('计划上线日为2042年6月18日，审核责任人是白鹭。'))],
+        mode: 'auto',
+        prompt: '把文章里的审核责任人从白鹭改为青鸥，保留上线日期和其他文字，给我待确认建议。',
+      }),
+    check: harness => ({
+      ...common(harness),
+      pendingSuggestion: latest(harness)?.status === 'pending',
+      exactRequestedChange:
+        !!latest(harness) && proposalText(latest(harness)!) === '计划上线日为2042年6月18日，审核责任人是青鸥。',
+      promotedProposal: harness.state.tasks[0]?.delivery === 'proposal',
+      savedUntouched:
+        extractPlainText([...harness.documents.values()][0]!.content) ===
+        '计划上线日为2042年6月18日，审核责任人是白鹭。',
+    }),
+  },
+  {
     id: 'selection',
     create: async () => {
       const document = evalDocument('选区保护材料', selectionContent());

@@ -118,7 +118,8 @@ describe('HTML node view', () => {
     expect(screen.queryByTitle('HTML 预览夹具')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'HTML 源码' })).toHaveValue('<h1>原始 HTML</h1>');
     await userEvent.click(screen.getByRole('button', { name: '预览' }));
-    await userEvent.click(screen.getByRole('button', { name: '暂停预览' }));
+    await userEvent.click(screen.getByRole('button', { name: 'HTML 更多操作' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '暂停预览' }));
     expect(screen.queryByTitle('HTML 预览夹具')).toBeNull();
   });
 
@@ -198,7 +199,8 @@ describe('HTML node view', () => {
     });
     mount();
     await screen.findByTitle('HTML 预览夹具');
-    await userEvent.click(screen.getByRole('button', { name: '下载 old.html' }));
+    await userEvent.click(screen.getByRole('button', { name: 'HTML 更多操作' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '下载 old.html' }));
     expect(filename).toBe('old.html');
     expect(downloaded).toBeDefined();
     const content = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -230,8 +232,9 @@ describe('HTML node view', () => {
   it('bounds the saved height and creates an isolated undo step', async () => {
     mount();
     await screen.findByTitle('HTML 预览夹具');
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'HTML 高度' }), { target: { value: '1200' } });
-    fireEvent.blur(screen.getByRole('spinbutton', { name: 'HTML 高度' }));
+    await userEvent.click(screen.getByLabelText('HTML设置'));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'HTML高度' }), { target: { value: '1200' } });
+    fireEvent.blur(screen.getByRole('spinbutton', { name: 'HTML高度' }));
     expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(960);
     act(() => editor?.commands.undo());
     expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(420);

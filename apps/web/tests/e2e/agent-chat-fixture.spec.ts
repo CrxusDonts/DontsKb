@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectNativeClipboard, prepareNativeClipboard } from './support/clipboard';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
@@ -13,8 +14,7 @@ test('empty assistant keeps a compact composer at the bottom of the side panel',
   await page.locator('.agent-panel').screenshot({ path: testInfo.outputPath('compact-assistant-empty.png') });
 });
 
-test('W02 keeps user, execution timeline and answer as distinct surfaces', async ({ page, context }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('W02 keeps user, execution timeline and answer as distinct surfaces', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/tests/e2e/fixtures/agent-chat.html?stitch-preview');
   const panel = page.locator('.agent-panel');
@@ -29,11 +29,14 @@ test('W02 keeps user, execution timeline and answer as distinct surfaces', async
   expect(execution!.y).toBeGreaterThan(user!.y + user!.height);
   expect(answer!.y).toBeGreaterThan(execution!.y + execution!.height);
   await expect(page.getByRole('list', { name: '执行记录摘要' }).locator('li')).toHaveCount(3);
-  await expect(page.getByRole('group', { name: '助手工作方式' }).getByRole('button')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: '助手工作方式' })).toHaveCount(0);
   await panel.screenshot({ path: testInfo.outputPath('w02-message-surfaces.png') });
+  await prepareNativeClipboard(page);
+  const answerText =
+    '结合当前文章与知识库中的相关资料，工具调用应遵循以下原则：\n\n1. **状态显式化**：展示搜索与提取摘录的实际进度。\n2. **可验证的来源**：回答附带原文章锚点，支持定位核对。\n3. **确认型写入**：正文修改先生成差异建议，由你审阅并确认。';
   await page.getByRole('button', { name: '复制回答' }).click();
   await expect(page.getByRole('button', { name: '已复制', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('确认型写入');
+  await expectNativeClipboard(page, answerText);
 });
 
 for (const width of [320, 375, 1280])
@@ -50,7 +53,6 @@ for (const width of [320, 375, 1280])
       expect((await model.boundingBox())!.width).toBeGreaterThanOrEqual(64);
       for (const control of [
         model,
-        page.getByRole('button', { name: '问知识', exact: true }),
         page.getByRole('button', { name: '附加上下文' }),
         page.getByRole('button', { name: '发送', exact: true }),
       ]) {
@@ -61,17 +63,10 @@ for (const width of [320, 375, 1280])
       }
     }
     await page.screenshot({ path: testInfo.outputPath('compact-assistant-enlarged.png') });
-    const mode = page.getByRole('button', { name: '问知识', exact: true });
-    await mode.focus();
-    await mode.press('ArrowRight');
-    const editMode = page.getByRole('button', { name: '改内容', exact: true });
-    await expect(editMode).toBeInViewport();
-    await expect(editMode).toBeFocused();
-    await expect(editMode).toHaveAttribute('aria-pressed', 'true');
-    await editMode.press('ArrowLeft');
-    await expect(mode).toBeFocused();
-    await expect(mode).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('textbox', { name: '给助手的问题' })).toBeVisible();
+    await expect(page.getByRole('group', { name: '助手工作方式' })).toHaveCount(0);
+    const input = page.getByRole('textbox', { name: '给助手的问题' });
+    await input.fill('帮我解释并整理这篇文章');
+    await expect(input).toHaveValue('帮我解释并整理这篇文章');
     await model.click();
     await model.fill('DeepSeek');
     const selectedModel = page.getByRole('option', { name: 'DeepSeek-V4.1-Flash', exact: true });

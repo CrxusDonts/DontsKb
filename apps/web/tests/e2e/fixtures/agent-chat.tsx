@@ -1,18 +1,20 @@
 // Actual AgentPanel/session/auth transport. In-memory API/SSE replace only external IO.
 
-import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
+import { parseEditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AgentPanel } from '../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
 import type { AgentEvent, AgentSnapshot } from '../../../src/features/agent/agent-types';
-import { parseEditorDocument } from '@dontskb/editor';
-import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
+import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { useDocumentApi } from '../../../src/features/documents/use-document';
-import { editorTypographyContent } from './editor-typography-content';
-import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import { startAgentSelectionCommand } from '../../../src/features/editor/agent-selection-command';
+import { DocumentEditor } from '../../../src/features/editor/document-editor';
+import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
+import { editorTypographyContent } from './editor-typography-content';
+import { nodesFidelityAssets, nodesFidelityContent } from './nodes-fidelity-content';
 import '../../../src/features/editor/editor.css';
 import { authSession } from '../../../src/features/auth/auth-client';
 import '../../../src/styles/tokens.css';
@@ -401,7 +403,7 @@ globalThis.fetch = async (input, init) => {
     window.agentFixture.posts++;
     const body = input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
     window.agentFixture.submissions.push(body);
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise(resolve => setTimeout(resolve, fixtureQuery.has('selection-race') ? 1000 : 250));
     if (slowSnapshot || new URLSearchParams(location.search).has('empty')) {
       snapshot.runs = [run];
       snapshot.tasks = initialTasks;
@@ -513,6 +515,15 @@ function View() {
     content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: draftText }] }],
   });
   useEffect(() => session.setConversationId('chat'), []);
+  const mediaSettings = fixtureQuery.has('media-settings');
+  const workspaceContent = mediaSettings
+    ? parseEditorDocument({
+        type: 'doc',
+        content: nodesFidelityContent.content?.filter(
+          block => block.type === 'paragraph' || block.type === 'assetImage',
+        ),
+      })
+    : referenceReadingContent;
   if (fixtureQuery.has('workspace'))
     return (
       <WorkspaceShell
@@ -521,16 +532,18 @@ function View() {
         currentDocumentId="current"
         documentRevision={3}
         saveStatus="saved"
-        documentContent={referenceReadingContent}
-        viewMode="browse"
+        documentContent={workspaceContent}
+        viewMode={mediaSettings ? 'edit' : 'browse'}
         onOpenDocument={async () => {}}
         editor={
-          <DocumentEditor
-            content={referenceReadingContent}
-            onChange={() => {}}
-            editable={false}
-            ariaLabel="正文编辑器"
-          />
+          <AssetContentProvider value={nodesFidelityAssets}>
+            <DocumentEditor
+              content={workspaceContent}
+              onChange={() => {}}
+              editable={mediaSettings}
+              ariaLabel="正文编辑器"
+            />
+          </AssetContentProvider>
         }
       />
     );

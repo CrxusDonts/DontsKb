@@ -55,7 +55,7 @@ export abstract class AgentEngine {
   }): Promise<void>;
 }
 export type SendAgentMessage = {
-  mode?: 'ask' | 'edit' | 'research' | undefined;
+  mode?: 'auto' | 'ask' | 'edit' | 'research' | undefined;
   editTargetDocumentId?: string | undefined;
   replyToTaskId?: string | undefined;
   refineProposalId?: string | undefined;

@@ -21,6 +21,8 @@ export const htmlEmbedAttributesSchema = z
     caption: z.string().max(2000).nullable(),
     height: z.number().int().min(280).max(960),
     externalResources: z.boolean(),
+    widthPercent: z.number().int().min(20).max(100).optional(),
+    alignment: z.enum(['left', 'center', 'right']).optional(),
   })
   .strict();
 

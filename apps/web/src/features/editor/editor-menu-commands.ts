@@ -1,3 +1,4 @@
+import type { VirtualElement } from '@floating-ui/dom';
 import type { Editor } from '@tiptap/react';
 import type { AssetUploadKind } from '../assets/asset-upload-controller';
 import type { InternalLinkItem } from './internal-link-items';
@@ -162,18 +163,16 @@ export function insertInternalLink(editor: Editor, item: InternalLinkItem, sessi
     .run();
 }
 
-export function menuPosition(
-  editor: Editor,
-  session: SlashSession | InternalLinkSession,
-): { left: number; top: number } {
-  try {
-    const caret = editor.view.coordsAtPos(session.from);
-    const editorBounds = editor.view.dom.getBoundingClientRect();
-    return {
-      left: Math.max(0, caret.left - editorBounds.left),
-      top: Math.max(36, caret.bottom - editorBounds.top + 8),
-    };
-  } catch {
-    return { left: 0, top: 36 };
-  }
+export function menuAnchor(editor: Editor, session: SlashSession | InternalLinkSession): VirtualElement {
+  return {
+    contextElement: editor.view.dom,
+    getBoundingClientRect() {
+      try {
+        const caret = editor.view.coordsAtPos(session.from);
+        return new DOMRect(caret.left, caret.top, 0, caret.bottom - caret.top);
+      } catch {
+        return editor.view.dom.getBoundingClientRect();
+      }
+    },
+  };
 }

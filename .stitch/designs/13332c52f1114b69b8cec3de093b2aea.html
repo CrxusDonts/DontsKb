@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>S16 统一设置 · 博客基本资料 - DontsKb</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        colors: {
+          "primary-container": "#0f766e",
+          "secondary-container": "#b5ede7",
+          "on-primary-fixed-variant": "#00504a",
+          "text-main": "#1e293b",
+          "surface-container-lowest": "#ffffff",
+          "surface-container-low": "#f4f2fd",
+          "surface-container": "#efedf4",
+          "surface-container-high": "#eae7ee",
+          "outline-variant": "#bdc9c6",
+          "surface-tint": "#006a63",
+          "on-primary": "#ffffff",
+          "primary": "#0f766e",
+          "surface-base": "#fbf8ff",
+          "on-surface": "#1b1b20",
+          "on-surface-variant": "#3e4947",
+          "surface": "#fbf8ff",
+          "surface-variant": "#e4e1e8",
+          "slate-border": "#e2e8f0",
+          "text-muted": "#64748b"
+        },
+        fontFamily: {
+          sans: ["Plus Jakarta Sans", "system-ui", "-apple-system", "sans-serif"]
+        }
+      }
+    }
+  }
+</script>
+</head>
+<body class="h-full bg-surface-base font-sans text-on-surface antialiased selection:bg-secondary-container selection:text-on-secondary-fixed">
+<div class="relative flex min-h-screen w-full flex-col bg-surface-base overflow-x-hidden">
+
+  <!-- Top Bar (60px) -->
+  <header class="flex h-[60px] items-center justify-between border-b border-solid border-slate-border px-10 bg-surface-container-lowest shrink-0">
+    <div class="flex items-center gap-4 text-on-surface">
+      <a class="text-sm font-medium text-text-muted hover:text-primary transition-colors flex items-center gap-1" href="#">
+        <span class="material-symbols-outlined text-base">arrow_back</span>
+        <span>返回工作区</span>
+      </a>
+    </div>
+    <div class="text-on-surface text-sm font-semibold tracking-wide">
+      设置 / 博客
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="size-6 text-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-2xl">hexagon</span>
+      </div>
+      <span class="text-on-surface text-base font-bold tracking-tight">DontsKb</span>
+    </div>
+  </header>
+
+  <!-- Main Container (max 1204px centered) -->
+  <div class="mx-auto flex w-full max-w-[1204px] flex-1 px-6 py-8 gap-[40px]">
+
+    <!-- Left Sidebar (fixed 200px) -->
+    <aside class="w-[200px] shrink-0 flex flex-col gap-1">
+      <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-variant hover:text-on-surface font-medium text-sm transition-colors" href="#">
+        <span class="material-symbols-outlined text-xl text-text-muted">tune</span>
+        <span>通用</span>
+      </a>
+      <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-variant hover:text-on-surface font-medium text-sm transition-colors" href="#">
+        <span class="material-symbols-outlined text-xl text-text-muted">smart_toy</span>
+        <span>AI 与助手</span>
+      </a>
+      <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-variant hover:text-on-surface font-medium text-sm transition-colors" href="#">
+        <span class="material-symbols-outlined text-xl text-text-muted">database</span>
+        <span>数据管理</span>
+      </a>
+      <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-variant hover:text-on-surface font-medium text-sm transition-colors" href="#">
+        <span class="material-symbols-outlined text-xl text-text-muted">key</span>
+        <span>连接与授权</span>
+      </a>
+      <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-secondary-container text-on-primary-fixed-variant font-semibold text-sm transition-colors" href="#">
+        <span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">article</span>
+        <span>博客</span>
+      </a>
+    </aside>
+
+    <!-- Right Main Content Area (max 900px) -->
+    <main class="flex-1 max-w-[900px] flex flex-col gap-6 pb-20">
+
+      <!-- Page Title & Description -->
+      <div class="flex flex-col gap-1">
+        <h1 class="text-2xl font-bold tracking-tight text-on-surface">博客</h1>
+        <p class="text-sm text-text-muted">从工作区到公开站点，管理每一次发布</p>
+      </div>
+
+      <!-- Compact Site Status Bar -->
+      <div class="flex items-center justify-between px-4 py-2.5 bg-surface-container-lowest border border-slate-border rounded-lg text-xs">
+        <div class="flex items-center gap-3">
+          <span class="font-semibold text-on-surface">我的博客</span>
+          <span class="text-text-muted">·</span>
+          <span class="text-text-muted">公开地址：</span>
+          <a class="text-primary font-mono hover:underline flex items-center gap-1" href="https://donts.blog" target="_blank">
+            <span>https://donts.blog</span>
+            <span class="material-symbols-outlined text-[13px]">open_in_new</span>
+          </a>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+            草稿有未发布修改
+          </span>
+          <span class="text-text-muted">上次发布于 2025-05-18 14:30</span>
+        </div>
+      </div>
+
+      <!-- Secondary Tabs -->
+      <div class="border-b border-slate-border">
+        <div class="flex gap-8">
+          <a class="border-b-2 border-primary pb-3 text-sm font-bold text-primary flex items-center gap-1.5" href="#">
+            <span>站点资料</span>
+          </a>
+          <a class="border-b-2 border-transparent pb-3 text-sm font-medium text-text-muted hover:text-on-surface transition-colors" href="#">
+            <span>文章管理</span>
+          </a>
+          <a class="border-b-2 border-transparent pb-3 text-sm font-medium text-text-muted hover:text-on-surface transition-colors" href="#">
+            <span>标签管理</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Steps Indicator -->
+      <div class="flex items-center gap-3 text-xs">
+        <div class="flex items-center gap-1.5 font-semibold text-primary">
+          <span class="size-5 rounded-full bg-primary text-white flex items-center justify-center text-[11px]">1</span>
+          <span>基本资料</span>
+        </div>
+        <span class="text-slate-300">/</span>
+        <div class="flex items-center gap-1.5 font-medium text-text-muted">
+          <span class="size-5 rounded-full bg-surface-container text-text-muted flex items-center justify-center text-[11px]">2</span>
+          <span>关于与链接</span>
+        </div>
+        <span class="text-slate-300">/</span>
+        <div class="flex items-center gap-1.5 font-medium text-text-muted">
+          <span class="size-5 rounded-full bg-surface-container text-text-muted flex items-center justify-center text-[11px]">3</span>
+          <span>预览与确认</span>
+        </div>
+      </div>
+
+      <!-- Form Card: S16 基本资料 -->
+      <div class="bg-surface-container-lowest rounded-xl border border-slate-border p-6 flex flex-col gap-5 shadow-sm">
+
+        <!-- Field 1: 站点名称 -->
+        <div class="grid grid-cols-4 gap-4 items-start">
+          <div class="col-span-1 pt-2">
+            <label class="text-sm font-medium text-on-surface">站点名称</label>
+            <p class="text-xs text-text-muted mt-0.5">显示在博客主标题与网页标签页</p>
+          </div>
+          <div class="col-span-3">
+            <input type="text" value="Donts's Engineering &amp; Notes" class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-slate-border rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"/>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-border/60"></div>
+
+        <!-- Field 2: 站点描述 -->
+        <div class="grid grid-cols-4 gap-4 items-start">
+          <div class="col-span-1 pt-2">
+            <label class="text-sm font-medium text-on-surface">站点描述</label>
+            <p class="text-xs text-text-muted mt-0.5">一句话 Slogan，副标题呈现</p>
+          </div>
+          <div class="col-span-3">
+            <input type="text" value="关于自托管系统、智能体架构与认知重构的技术札记" class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-slate-border rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"/>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-border/60"></div>
+
+        <!-- Field 3: 角色 -->
+        <div class="grid grid-cols-4 gap-4 items-start">
+          <div class="col-span-1 pt-2">
+            <label class="text-sm font-medium text-on-surface">公开角色 / 身份</label>
+            <p class="text-xs text-text-muted mt-0.5">展示于作者栏或关于摘要</p>
+          </div>
+          <div class="col-span-3">
+            <input type="text" value="System Architect &amp; Independent Builder" class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-slate-border rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"/>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-border/60"></div>
+
+        <!-- Field 4: 自我介绍 -->
+        <div class="grid grid-cols-4 gap-4 items-start">
+          <div class="col-span-1 pt-2">
+            <label class="text-sm font-medium text-on-surface">自我介绍</label>
+            <p class="text-xs text-text-muted mt-0.5">简明介绍，显示在文章尾部作者栏</p>
+          </div>
+          <div class="col-span-3">
+            <textarea rows="3" class="w-full px-3 py-2 text-sm bg-surface-container-lowest border border-slate-border rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">探索 Local-First、Agent 边界与知识沉淀工作流。写过数个私有云存储框架与开源知识引擎。</textarea>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-border/60"></div>
+
+        <!-- Field 5: 头像上传与移除 -->
+        <div class="grid grid-cols-4 gap-4 items-start">
+          <div class="col-span-1 pt-2">
+            <label class="text-sm font-medium text-on-surface">作者头像</label>
+            <p class="text-xs text-text-muted mt-0.5">推荐 200x200 方形图片</p>
+          </div>
+          <div class="col-span-3 flex items-center gap-4">
+            <div class="size-16 rounded-full bg-primary/10 text-primary border border-slate-border flex items-center justify-center font-bold text-xl overflow-hidden shrink-0">
+              <span class="text-primary font-semibold">D</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="px-3 py-1.5 bg-surface-container hover:bg-surface-variant border border-slate-border text-on-surface rounded-lg text-xs font-medium transition-colors">
+                更换头像
+              </button>
+              <button type="button" class="px-3 py-1.5 text-text-muted hover:text-red-600 rounded-lg text-xs font-medium transition-colors">
+                移除
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Action Footer Toolbar (Restricted to content area) -->
+      <div class="flex items-center justify-between p-4 bg-surface-container-lowest border border-slate-border rounded-xl shadow-xs">
+        <div class="flex items-center gap-2 text-xs text-amber-700 font-medium">
+          <span class="material-symbols-outlined text-base text-amber-600">info</span>
+          <span>资料已保存为草稿，博客尚未更新</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button type="button" class="px-3.5 py-1.5 text-xs text-text-muted hover:text-on-surface border border-slate-border rounded-lg font-medium transition-colors hover:bg-surface-container">
+            重新读取
+          </button>
+          <button type="button" class="px-3.5 py-1.5 text-xs bg-surface-container text-on-surface border border-slate-border rounded-lg font-medium hover:bg-surface-variant transition-colors">
+            保存草稿
+          </button>
+          <button type="button" class="px-4 py-1.5 text-xs bg-primary text-white rounded-lg font-medium hover:bg-primary/90 transition-colors shadow-xs flex items-center gap-1">
+            <span>下一步</span>
+            <span class="material-symbols-outlined text-sm">arrow_forward</span>
+          </button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

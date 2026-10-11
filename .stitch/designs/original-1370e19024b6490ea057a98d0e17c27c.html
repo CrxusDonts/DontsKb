@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=Plus+Jakarta+Sans:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary-container":"#0f766e","on-secondary-fixed":"#1f1b17","on-tertiary-container":"#ffe4d7","surface-variant":"#e3e1ec","background":"#fbf8ff","tertiary-container":"#ac4d01","on-primary-container":"#a3faef","primary-fixed":"#9cf2e8","tertiary-fixed":"#ffdbca","secondary-fixed-dim":"#cec5bf","on-tertiary-fixed-variant":"#763300","surface-dim":"#dad9e3","on-secondary-fixed-variant":"#4b4641","on-tertiary-fixed":"#331200","on-surface-variant":"#3e4947","surface-container-low":"#f4f2fd","tertiary":"#863b00","error":"#ba1a1a","surface-container-high":"#e8e7f1","tertiary-fixed-dim":"#ffb68e","primary-fixed-dim":"#80d5cb","secondary-fixed":"#eae1da","outline-variant":"#bdc9c6","on-primary-fixed":"#00201d","secondary":"#645d58","outline":"#6e7977","on-secondary-container":"#6a635e","on-primary-fixed-variant":"#00504a","on-error":"#ffffff","on-secondary":"#ffffff","primary":"#005c55","error-container":"#ffdad6","surface":"#fbf8ff","on-primary":"#ffffff","on-error-container":"#93000a","surface-container-lowest":"#ffffff","surface-tint":"#006a63","on-background":"#1a1b22","surface-container-highest":"#e3e1ec","on-tertiary":"#ffffff","secondary-container":"#eae1da","on-surface":"#1a1b22","inverse-surface":"#2f3038","inverse-on-surface":"#f1effa","inverse-primary":"#80d5cb","surface-container":"#eeedf7","surface-bright":"#fbf8ff"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{gutter:"1.5rem","space-lg":"1.5rem","space-sm":"0.5rem","space-md":"1rem","margin-mobile":"1rem",margin:"2rem","space-xl":"2.5rem","space-xs":"0.25rem","gutter-sm":"0.75rem"},fontFamily:{"headline-xl":["Plus Jakarta Sans"],"body-sm":["Inter"],"body-md":["Inter"],"headline-lg":["Plus Jakarta Sans"],"headline-xl-mobile":["Plus Jakarta Sans"],"label-sm":["Inter"],"body-lg":["Inter"],"code-inline":["JetBrains Mono"],"headline-md":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"label-md":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"]},fontSize:{"headline-xl":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"body-sm":["0.8125rem",{lineHeight:"1.375rem",letterSpacing:"0em",fontWeight:"400"}],"body-md":["0.9375rem",{lineHeight:"1.625rem",letterSpacing:"-0.006em",fontWeight:"400"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"headline-xl-mobile":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"700"}],"label-sm":["0.75rem",{lineHeight:"1rem",letterSpacing:"0.01em",fontWeight:"500"}],"body-lg":["1.0625rem",{lineHeight:"1.875rem",letterSpacing:"-0.011em",fontWeight:"400"}],"code-inline":["0.8125rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"400"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-sm":["1.0625rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"label-md":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.005em",fontWeight:"500"}],"headline-lg-mobile":["1.375rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}]}}}};</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary" style="background-color: rgb(249, 249, 248);"><aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-low/90 backdrop-blur-xl z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)] select-none"><div class="flex flex-col h-full overflow-hidden"><div class="h-16 px-space-md flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container shadow-sm"><span class="material-symbols-outlined text-[20px]">auto_stories</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight leading-none">DontsKb</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-none mt-1">个人知识库</span></div></div><div class="flex items-center gap-1"><button class="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收起侧栏" type="button"><span class="material-symbols-outlined text-[18px]">first_page</span></button></div></div><div class="px-space-md py-space-xs flex flex-col gap-space-sm"><button class="w-full flex items-center justify-between px-space-md py-space-sm bg-surface-container-lowest text-on-surface-variant hover:text-on-surface rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.03)] transition-all" type="button"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">search</span><span class="font-label-md text-label-md">快速检索...</span></div><span class="font-code-inline text-code-inline px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">⌘K</span></button><button class="w-full flex items-center justify-center gap-space-sm px-space-md py-space-sm bg-primary text-on-primary hover:bg-primary-container rounded-xl shadow-sm transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">edit_square</span><span class="font-label-md text-label-md font-medium">新建笔记</span></button></div><div class="flex-1 overflow-y-auto px-space-sm py-space-sm flex flex-col gap-space-sm"><nav class="flex flex-col gap-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="knowledge-workspace" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">menu_book</span><span class="font-label-md text-label-md">所有文章</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">148</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="capture-inbox" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">inbox</span><span class="font-label-md text-label-md">收集箱</span></div><span class="px-1.5 py-0.2 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">12</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="starred-documents" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">star</span><span class="font-label-md text-label-md">页面收藏</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">9</span></a></nav><div class="pt-space-xs"><div class="px-space-md py-space-xs flex items-center justify-between text-on-surface-variant"><span class="font-label-sm text-label-sm tracking-wide">知识节点树</span><button class="hover:text-on-surface" type="button"><span class="material-symbols-outlined text-[16px]">add</span></button></div><nav class="flex flex-col gap-1 mt-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="tech-notes" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">folder_code</span><span class="font-label-md text-label-md truncate">技术笔记</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">64</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="product-thinking" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">lightbulb</span><span class="font-label-md text-label-md truncate">产品思考</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">38</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="reading-digest" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">bookmarks</span><span class="font-label-md text-label-md truncate">阅读沉淀</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">46</span></a></nav></div></div><div class="p-space-sm bg-surface-container-low/50"><nav class="flex flex-col gap-0.5" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="ai-copilot-settings" href="#"><span class="material-symbols-outlined text-[18px]">neurology</span><span class="font-label-md text-label-md">模型与 AI 助手</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="trash-bin" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">delete</span><span class="font-label-md text-label-md">回收站</span></div></a><a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="system-settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span class="font-label-md text-label-md">设置与帮助</span></a></nav></div></div></aside><div class="pl-72 min-h-screen flex flex-col"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 flex items-center justify-between px-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]" style="background-color: rgba(255, 255, 255, 0.85); border-bottom: 1px solid rgba(231, 229, 228, 0.8);"><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm"><span class="w-2 h-2 rounded-full bg-primary-container inline-block"></span><span class="">自托管集群在线</span></div><div class="h-4 w-px bg-surface-variant"></div><nav class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface-variant" data-active-classes="text-on-surface font-medium"><a class="hover:text-on-surface transition-colors" data-path="knowledge-workspace" href="#">个人空间</a><span class="font-label-sm text-label-sm text-outline-variant">/</span><a class="hover:text-on-surface transition-colors" data-path="tech-notes" href="#">技术笔记</a><span class="font-label-sm text-outline-variant">/</span><span class="text-on-surface font-medium">架构设计与自托管演进</span></nav></div><div class="flex items-center gap-space-sm"><div class="flex items-center bg-surface-container-high rounded-lg p-0.5"><button class="flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-label-sm text-label-sm" type="button"><span class="material-symbols-outlined text-[16px]">visibility</span><span class="">阅读</span></button><button class="flex items-center gap-1 px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">edit_note</span><span class="">编辑</span></button></div><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收藏文章" type="button"><span class="material-symbols-outlined text-[20px]">star</span></button><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="历史版本" type="button"><span class="material-symbols-outlined text-[20px]">history</span></button><button class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-container text-primary hover:bg-primary-container hover:text-on-primary transition-all font-label-md text-label-md" type="button"><span class="material-symbols-outlined text-[18px]">smart_toy</span><span class="">AI 助手</span></button><div class="h-4 w-px bg-surface-variant mx-1"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="w-full pt-16 flex-1 bg-surface" style="background-color: rgb(249, 249, 248);"><div class="flex flex-col w-full">
+<!-- Interactive Toast Notification (Simulated) -->
+<div class="fixed bottom-6 right-8 z-50 flex items-center gap-space-sm px-space-md py- space-sm rounded-xl bg-inverse-surface text-inverse-on-surface shadow-2xl transition-all duration-300 opacity-0 pointer-events-none translate-y-2" id="toast-notify">
+<span class="material-symbols-outlined text-[18px] text-primary-fixed">check_circle</span>
+<span class="font-label-md text-label-md" id="toast-text">操作已执行</span>
+</div>
+<!-- Main Container -->
+<div class="w-full max-w-[1400px] mx-auto px-margin-mobile md:px-margin py-space-lg flex flex-col gap-space-lg">
+<!-- Top Action & Context Header -->
+<section class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md pb-space-sm">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-space-sm">
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-sm text-label-sm tracking-wide">
+            S08 · 工作台
+          </span>
+<div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm">
+<span class="w-2 h-2 rounded-full bg-primary inline-block animate-pulse"></span>
+<span>博客运行正常 · 12 篇已公开发布 · 0 篇待推送</span>
+</div>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight mt-1">
+          博客发布管理与状态监控
+        </h1>
+<p class="font-body-sm text-body-sm text-secondary">
+          基于 Local-First 双轨架构：随时同步快照、安全撤回公网访问，且知识库源文档与附件始终绝对安全。
+        </p>
+</div>
+<!-- Action Cluster -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<button class="group flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-lowest text-on-surface hover:bg-surface-container shadow-sm transition-all duration-150" id="btn-rebuild" type="button">
+<span class="material-symbols-outlined text-[18px] text-secondary group-hover:rotate-180 transition-transform duration-500">sync</span>
+<span class="font-label-md text-label-md">全量重新静态构建</span>
+</button>
+<button class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container shadow-sm hover:shadow transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span class="font-label-md text-label-md font-medium">前往发布新文章 (B01)</span>
+</button>
+</div>
+</section>
+<!-- Top Metrics & Health Grid (Summary Bar) -->
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
+<!-- Metric 1 -->
+<div class="relative overflow-hidden p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-secondary">已发布公开文章</span>
+<span class="p-1.5 rounded-lg bg-surface-container text-primary">
+<span class="material-symbols-outlined text-[18px]">public</span>
+</span>
+</div>
+<div class="mt-space-md flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-on-surface leading-none">12</span>
+<span class="font-label-sm text-label-sm text-secondary">篇</span>
+</div>
+<div class="mt-2 flex items-center justify-between pt-2">
+<div class="flex items-center gap-1 text-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">trending_up</span>
+<span>本月新增 3 篇</span>
+</div>
+<span class="font-code-inline text-code-inline text-secondary">SSG · Active</span>
+</div>
+</div>
+<!-- Metric 2: Analytics with Inline Sparkline -->
+<div class="relative overflow-hidden p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-secondary">独立访问 (30天无隐私追踪)</span>
+<span class="p-1.5 rounded-lg bg-surface-container text-primary">
+<span class="material-symbols-outlined text-[18px]">analytics</span>
+</span>
+</div>
+<div class="mt-space-md flex items-baseline justify-between">
+<div class="flex items-baseline gap-1.5">
+<span class="font-headline-xl text-headline-xl text-on-surface leading-none">1,420</span>
+<span class="font-label-sm text-label-sm text-secondary">PV</span>
+<span class="font-label-sm text-label-sm text-outline mx-0.5">/</span>
+<span class="font-headline-md text-headline-md text-on-surface">380</span>
+<span class="font-label-sm text-label-sm text-secondary">UV</span>
+</div>
+<!-- Inline Sparkline Chart -->
+<svg class="w-20 h-6 text-primary" fill="none" viewbox="0 0 80 24">
+<path d="M2 18 L14 14 L26 19 L38 9 L50 12 L62 5 L78 8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M2 18 L14 14 L26 19 L38 9 L50 12 L62 5 L78 8 L78 24 L2 24 Z" fill="currentColor" fill-opacity="0.08"></path>
+</svg>
+</div>
+<div class="mt-2 flex items-center justify-between pt-2">
+<span class="font-label-sm text-label-sm text-primary flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">verified_user</span>
+            Local 日志聚合
+          </span>
+<span class="font-label-sm text-label-sm text-secondary">零 Cookie 侵入</span>
+</div>
+</div>
+<!-- Metric 3 -->
+<div class="relative overflow-hidden p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-secondary">公开聚合标签 (Tags)</span>
+<span class="p-1.5 rounded-lg bg-surface-container text-primary">
+<span class="material-symbols-outlined text-[18px]">label</span>
+</span>
+</div>
+<div class="mt-space-md flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-on-surface leading-none">8</span>
+<span class="font-label-sm text-label-sm text-secondary">个索引聚类</span>
+</div>
+<div class="mt-2 flex items-center gap-1.5 pt-2 truncate">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-code-inline text-code-inline">#架构设计 (5)</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-code-inline text-code-inline">#Agent (4)</span>
+</div>
+</div>
+<!-- Metric 4: CDN Health -->
+<div class="relative overflow-hidden p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-secondary">Edge CDN 缓存健康</span>
+<span class="p-1.5 rounded-lg bg-surface-container text-primary-container">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</span>
+</div>
+<div class="mt-space-md flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-primary leading-none">100%</span>
+<span class="font-label-sm text-label-sm text-secondary">命中率</span>
+</div>
+<div class="mt-2 flex items-center justify-between pt-2">
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-primary">speed</span>
+            平均首字节响应 24ms
+          </span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-primary font-code-inline text-code-inline">Global P95</span>
+</div>
+</div>
+</section>
+<!-- Filter & Search Toolbar (Frosted HUD Level 2 style) -->
+<section class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-sm p-space-sm rounded-xl bg-surface-container-lowest/80 backdrop-blur-md shadow-sm">
+<div class="flex flex-1 items-center gap-space-sm">
+<div class="relative flex-1 max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-secondary">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-secondary" id="article-search" placeholder="按文章标题、Slug 路径搜索..." type="text"/>
+</div>
+<div class="hidden sm:flex items-center gap-1">
+<button class="filter-tag-btn px-2.5 py-1 rounded-lg bg-surface-container-high text-primary font-label-sm text-label-sm transition-all" data-filter="all">全部</button>
+<button class="filter-tag-btn px-2.5 py-1 rounded-lg hover:bg-surface-container text-secondary font-label-sm text-label-sm transition-all" data-filter="架构设计">#架构设计</button>
+<button class="filter-tag-btn px-2.5 py-1 rounded-lg hover:bg-surface-container text-secondary font-label-sm text-label-sm transition-all" data-filter="AI工程实战">#AI工程实战</button>
+<button class="filter-tag-btn px-2.5 py-1 rounded-lg hover:bg-surface-container text-secondary font-label-sm text-label-sm transition-all" data-filter="认知与复盘">#认知与复盘</button>
+</div>
+</div>
+<div class="flex items-center gap-space-sm self-end md:self-auto">
+<div class="flex items-center bg-surface-container rounded-lg p-0.5">
+<button class="p-1 rounded bg-surface-container-lowest text-primary shadow-xs" title="列表视图">
+<span class="material-symbols-outlined text-[16px]">view_agenda</span>
+</button>
+<button class="p-1 rounded text-secondary hover:text-on-surface" title="紧凑卡片">
+<span class="material-symbols-outlined text-[16px]">grid_view</span>
+</button>
+</div>
+<span class="font-label-sm text-label-sm text-secondary">共 4 篇记录</span>
+</div>
+</section>
+<!-- Master Article Inventory Section (Opaque Paper Table / List) -->
+<section class="flex flex-col rounded-xl bg-surface-container-lowest shadow-sm overflow-hidden">
+<!-- Table Header -->
+<div class="hidden lg:grid grid-cols-12 gap-space-md px-space-lg py-3 bg-surface-container-low text-secondary font-label-sm text-label-sm select-none">
+<div class="col-span-5 flex items-center gap-1">文章标题与公开路径</div>
+<div class="col-span-3 flex items-center gap-1">发布对照与同步状态</div>
+<div class="col-span-2 flex items-center gap-1">指标与阅读估算</div>
+<div class="col-span-2 text-right">操作动作集</div>
+</div>
+<!-- Article Items Container -->
+<div class="flex flex-col divide-y divide-surface-container">
+<!-- ARTICLE A: Featured Sticky (With Pending Local Sync) -->
+<div class="article-row group p-space-md lg:px-space-lg lg:py-space-md transition-colors hover:bg-surface-container-lowest/60 flex flex-col lg:grid lg:grid-cols-12 gap-space-md items-start lg:items-center">
+<!-- Col 1: Title, Sticky Badge, Slug -->
+<div class="col-span-5 flex flex-col gap-1.5 w-full">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm font-medium">
+<span class="material-symbols-outlined text-[13px]">push_pin</span>
+                精选置顶
+              </span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+                #架构设计
+              </span>
+<a class="font-headline-sm text-headline-sm text-on-surface hover:text-primary transition-colors font-medium" href="#">
+                基于拦截网关与 Agent 边界的架构实践总结
+              </a>
+</div>
+<!-- Slug & Link Tooling -->
+<div class="flex items-center gap-2">
+<span class="font-code-inline text-code-inline text-secondary bg-surface-container px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">link</span>
+                /posts/agent-gateway-boundary
+              </span>
+<button class="p-1 text-secondary hover:text-primary rounded transition-colors" onclick="copyToClipboard('/posts/agent-gateway-boundary', '已复制公开路径')" title="复制公网 Slug 路径">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+<a class="p-1 text-secondary hover:text-primary rounded transition-colors" href="#" title="在外部独立浏览器标签预览">
+<span class="material-symbols-outlined text-[16px]">open_in_new</span>
+</a>
+</div>
+</div>
+<!-- Col 2: Versions & Sync Status Pill -->
+<div class="col-span-3 flex flex-col gap-1 w-full">
+<div class="flex items-center gap-1.5">
+<span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-medium inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">difference</span>
+                本地源文档有 1 处变动未推
+              </span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary flex items-center gap-2">
+<span>公开快照: <span class="font-code-inline text-code-inline text-on-surface font-medium">v2</span> (2024-11-12)</span>
+</div>
+</div>
+<!-- Col 3: Metrics & Word Count -->
+<div class="col-span-2 flex flex-col gap-0.5 w-full">
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary">visibility</span>
+<span class="font-medium">428</span> 次阅读
+            </div>
+<div class="font-body-sm text-body-sm text-secondary">
+              1,180 字 · 约 4 分钟
+            </div>
+</div>
+<!-- Col 4: Action Toolbar -->
+<div class="col-span-2 flex items-center lg:justify-end gap-1.5 w-full">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container text-primary hover:bg-primary hover:text-on-primary transition-all duration-150 font-label-sm text-label-sm inline-flex items-center gap-1" onclick="triggerToast('已拉取最新本地变更，静态快照已更新至 v3')" title="更新快照到 CDN">
+<span class="material-symbols-outlined text-[15px]">publish</span>
+<span>更新快照</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="编辑文章 (W03)">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error-container transition-colors" onclick="openUnpublishModal('《基于拦截网关与 Agent 边界的架构实践总结》', '/posts/agent-gateway-boundary')" title="撤回公开发布 (Soft-Unpublish)">
+<span class="material-symbols-outlined text-[18px]">cloud_off</span>
+</button>
+</div>
+</div>
+<!-- ARTICLE B: Fully Synced with Media Strips -->
+<div class="article-row group p-space-md lg:px-space-lg lg:py-space-md transition-colors hover:bg-surface-container-lowest/60 flex flex-col lg:grid lg:grid-cols-12 gap-space-md items-start lg:items-center">
+<!-- Col 1 -->
+<div class="col-span-5 flex flex-col gap-1.5 w-full">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+                #AI工程实战
+              </span>
+<a class="font-headline-sm text-headline-sm text-on-surface hover:text-primary transition-colors font-medium" href="#">
+                让 AI 助手真正融入知识工作区：基于自托管与上下文编排
+              </a>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-inline text-code-inline text-secondary bg-surface-container px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">link</span>
+                /posts/selfhost-ai-copilot-context
+              </span>
+<button class="p-1 text-secondary hover:text-primary rounded transition-colors" onclick="copyToClipboard('/posts/selfhost-ai-copilot-context', '已复制公开路径')" title="复制路径">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+<a class="p-1 text-secondary hover:text-primary rounded transition-colors" href="#" title="外部浏览器打开">
+<span class="material-symbols-outlined text-[16px]">open_in_new</span>
+</a>
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">attachment</span>
+                2 张图 (已自动脱敏)
+              </span>
+</div>
+</div>
+<!-- Col 2: Synced status -->
+<div class="col-span-3 flex flex-col gap-1 w-full">
+<div class="flex items-center gap-1.5">
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-primary font-label-sm text-label-sm font-medium inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-primary">cloud_done</span>
+                已同步最新快照 (v3)
+              </span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary">
+              同步于 2024-11-18 14:20 · CDN 校验通过
+            </div>
+</div>
+<!-- Col 3: Reading Stats -->
+<div class="col-span-2 flex flex-col gap-0.5 w-full">
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary">visibility</span>
+<span class="font-medium">684</span> 次阅读
+            </div>
+<div class="font-body-sm text-body-sm text-secondary">
+              2,450 字 · 约 8 分钟
+            </div>
+</div>
+<!-- Col 4: Action Toolbar -->
+<div class="col-span-2 flex items-center lg:justify-end gap-1.5 w-full">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container text-secondary hover:text-on-surface hover:bg-surface-container-high transition-all duration-150 font-label-sm text-label-sm inline-flex items-center gap-1" title="查看公开页">
+<span class="material-symbols-outlined text-[15px]">visibility</span>
+<span>查看页面</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="编辑文章 (W03)">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error-container transition-colors" onclick="openUnpublishModal('《让 AI 助手真正融入知识工作区》', '/posts/selfhost-ai-copilot-context')" title="撤回公开发布">
+<span class="material-symbols-outlined text-[18px]">cloud_off</span>
+</button>
+</div>
+</div>
+<!-- ARTICLE C: Soft-Unpublished / Draft state -->
+<div class="article-row group p-space-md lg:px-space-lg lg:py-space-md transition-colors bg-surface-container-low/40 hover:bg-surface-container-low/70 flex flex-col lg:grid lg:grid-cols-12 gap-space-md items-start lg:items-center opacity-90">
+<!-- Col 1 -->
+<div class="col-span-5 flex flex-col gap-1.5 w-full">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="px-2 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm font-medium inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">lock</span>
+                已下线归档 (私密草稿)
+              </span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+                #认知与复盘
+              </span>
+<span class="font-headline-sm text-headline-sm text-secondary font-medium">
+                从零散收集到知识提炼的工作流设计
+              </span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-inline text-code-inline text-secondary/70 bg-surface-container px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">link_off</span>
+                /posts/inbox-to-distillation-workflow (404 挂起)
+              </span>
+</div>
+</div>
+<!-- Col 2: Version status -->
+<div class="col-span-3 flex flex-col gap-1 w-full">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-secondary">
+                于 2024-11-04 执行安全撤回
+              </span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary">
+              源文档完整保留于「阅读沉淀」目录
+            </div>
+</div>
+<!-- Col 3: History reading stats -->
+<div class="col-span-2 flex flex-col gap-0.5 w-full">
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-secondary">
+<span class="material-symbols-outlined text-[16px]">history_toggle_off</span>
+<span>历史总计 192 次</span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary">
+              1,640 字
+            </div>
+</div>
+<!-- Col 4: Action Toolbar (Republication or purge) -->
+<div class="col-span-2 flex items-center lg:justify-end gap-1.5 w-full">
+<button class="px-2.5 py-1.5 rounded-lg bg-primary-fixed text-on-primary-fixed hover:bg-primary hover:text-on-primary transition-all duration-150 font-label-sm text-label-sm inline-flex items-center gap-1" onclick="triggerToast('文章已重新加入编译队列，即将重新发布上线')" title="恢复公开">
+<span class="material-symbols-outlined text-[15px]">publish</span>
+<span>重新发布</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" onclick="triggerToast('已从博客清单中彻底解除关联，源 Markdown 无损保留')" title="彻底移除公开映射关系">
+<span class="material-symbols-outlined text-[18px]">delete_sweep</span>
+</button>
+</div>
+</div>
+<!-- ARTICLE D: Steady Synced v1 -->
+<div class="article-row group p-space-md lg:px-space-lg lg:py-space-md transition-colors hover:bg-surface-container-lowest/60 flex flex-col lg:grid lg:grid-cols-12 gap-space-md items-start lg:items-center">
+<!-- Col 1 -->
+<div class="col-span-5 flex flex-col gap-1.5 w-full">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+                #架构设计
+              </span>
+<a class="font-headline-sm text-headline-sm text-on-surface hover:text-primary transition-colors font-medium" href="#">
+                本机草稿恢复与版本容灾演进
+              </a>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-code-inline text-code-inline text-secondary bg-surface-container px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">link</span>
+                /posts/local-recovery-crdt
+              </span>
+<button class="p-1 text-secondary hover:text-primary rounded transition-colors" onclick="copyToClipboard('/posts/local-recovery-crdt', '已复制公开路径')" title="复制路径">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+<a class="p-1 text-secondary hover:text-primary rounded transition-colors" href="#" title="浏览器预览">
+<span class="material-symbols-outlined text-[16px]">open_in_new</span>
+</a>
+</div>
+</div>
+<!-- Col 2: Sync status -->
+<div class="col-span-3 flex flex-col gap-1 w-full">
+<div class="flex items-center gap-1.5">
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-primary font-label-sm text-label-sm font-medium inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-primary">cloud_done</span>
+                已同步最新快照 (v1)
+              </span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary">
+              同步于 2024-10-29 09:15
+            </div>
+</div>
+<!-- Col 3: Metrics -->
+<div class="col-span-2 flex flex-col gap-0.5 w-full">
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary">visibility</span>
+<span class="font-medium">116</span> 次阅读
+            </div>
+<div class="font-body-sm text-body-sm text-secondary">
+              920 字 · 约 3 分钟
+            </div>
+</div>
+<!-- Col 4: Action Toolbar -->
+<div class="col-span-2 flex items-center lg:justify-end gap-1.5 w-full">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container text-secondary hover:text-on-surface hover:bg-surface-container-high transition-all duration-150 font-label-sm text-label-sm inline-flex items-center gap-1" title="查看公开页">
+<span class="material-symbols-outlined text-[15px]">visibility</span>
+<span>查看页面</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="编辑文章 (W03)">
+<span class="material-symbols-outlined text-[18px]">edit_note</span>
+</button>
+<button class="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error-container transition-colors" onclick="openUnpublishModal('《本机草稿恢复与版本容灾演进》', '/posts/local-recovery-crdt')" title="撤回公开发布">
+<span class="material-symbols-outlined text-[18px]">cloud_off</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Pagination / Inventory Footer -->
+<div class="flex flex-col sm:flex-row items-center justify-between px-space-lg py-3 bg-surface-container-low text-secondary font-label-sm text-label-sm gap-2">
+<div class="flex items-center gap-2">
+<span>显示 1 - 4 共 4 篇</span>
+<span class="text-outline">·</span>
+<span>按最后更新时间排序</span>
+</div>
+<div class="flex items-center gap-1">
+<button class="px-2.5 py-1 rounded bg-surface-container text-secondary disabled:opacity-50 cursor-not-allowed">上一页</button>
+<button class="px-2.5 py-1 rounded bg-surface-container-high text-primary font-medium">1</button>
+<button class="px-2.5 py-1 rounded bg-surface-container text-secondary disabled:opacity-50 cursor-not-allowed">下一页</button>
+</div>
+</div>
+</section>
+<!-- Bottom Asymmetric Dual Cards: Safe-Unpublish Guardrail & Sync Pipeline Spec -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-space-md items-start">
+<!-- Card 1: Soft-Unpublish Security Guarantee (8 cols) -->
+<div class="lg:col-span-8 p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-md relative overflow-hidden">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-secondary-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">security</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold">
+                防误触撤回机制 (Soft-Unpublish 保护屏障)
+              </h2>
+<p class="font-body-sm text-body-sm text-secondary">
+                撤回动作仅切断公网静态编译链条，知识库本地资产绝对无损。
+              </p>
+</div>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container font-code-inline text-code-inline text-secondary">
+            Zero-Data-Loss
+          </span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center gap-1.5 text-primary font-label-md text-label-md font-medium">
+<span class="material-symbols-outlined text-[16px]">folder_special</span>
+<span>100% 原始保留</span>
+</div>
+<p class="font-body-sm text-body-sm text-secondary">
+              源 Markdown、图片附件、双链引用完全驻留在个人知识库中，不受任何删改。
+            </p>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center gap-1.5 text-tertiary font-label-md text-label-md font-medium">
+<span class="material-symbols-outlined text-[16px]">http</span>
+<span>SEO 友好处理</span>
+</div>
+<p class="font-body-sm text-body-sm text-secondary">
+              提供标准的 404 Not Found 或 301 软重定向至博客归档页，规避死链降权风险。
+            </p>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center gap-1.5 text-primary font-label-md text-label-md font-medium">
+<span class="material-symbols-outlined text-[16px]">history</span>
+<span>随心重新发布</span>
+</div>
+<p class="font-body-sm text-body-sm text-secondary">
+              可随时在工作台内重新一键推送，原 Slug 路径保持一致，无缝恢复公网可达。
+            </p>
+</div>
+</div>
+<!-- Visual Media Strip for Context -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-high/60 text-secondary font-label-sm text-label-sm">
+<div class="flex items-center gap-2">
+<img class="w-10 h-10 rounded-md object-cover" data-alt="A minimalist architectural diagram illustrating a local-first markdown note vault securely decoupled from a static site edge distribution network, warm sage and paper tones, quiet Japanese stationery aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTdMYTmVZOyNqqfHNRm02nod1KMKt4lrozj7CQzV9uqm8gpSztvKTrdVXVyA-Y1dLhwvo9atEARbZvcLKANM6JimsKW7IcRZNKNBNPKmZA1DNUbW-vfS1qEplUeMj9roqONYM-95V3Huuyo6cIUaYm7eIT_vr671KBEMujpzKfuD9GUTtHcnja_xVsMiU_HHVUxox_r8QXc7Bk0vPk9QjlenotmZA70Lbs8v7bOHRBJUDvsdeO2bs"/>
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">知识底座隔离校验</span>
+<span>每次撤回均会记录至本地 CRDT 容灾审计日志，便于历史溯源。</span>
+</div>
+</div>
+<button class="px-2.5 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-highest transition-colors font-label-sm text-label-sm" onclick="triggerToast('审计日志一切健康，本地双轨未发现冲突')">
+            查看审计流
+          </button>
+</div>
+</div>
+<!-- Card 2: Edge CDN & Storage Insight (4 cols) -->
+<div class="lg:col-span-4 p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">cloud_sync</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold">自托管编译通道</h3>
+</div>
+<span class="w-2 h-2 rounded-full bg-primary inline-block"></span>
+</div>
+<div class="flex flex-col gap-space-sm font-body-sm text-body-sm">
+<div class="flex items-center justify-between py-1 border-b border-surface-container">
+<span class="text-secondary">静态引擎核心</span>
+<span class="font-code-inline text-code-inline text-on-surface">Hugo / VitePress SSG</span>
+</div>
+<div class="flex items-center justify-between py-1 border-b border-surface-container">
+<span class="text-secondary">边缘网络分发</span>
+<span class="font-code-inline text-code-inline text-on-surface">Cloudflare Pages / CNAME</span>
+</div>
+<div class="flex items-center justify-between py-1 border-b border-surface-container">
+<span class="text-secondary">当前公网总容量</span>
+<span class="font-code-inline text-code-inline text-on-surface">14.2 MB (含 WebP 图像)</span>
+</div>
+<div class="flex items-center justify-between py-1">
+<span class="text-secondary">SSL 证书到期</span>
+<span class="font-code-inline text-code-inline text-primary">82 天 (自动续订)</span>
+</div>
+</div>
+<button class="w-full py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-primary font-label-md text-label-md flex items-center justify-center gap-1.5 transition-colors" onclick="triggerToast('Edge 缓存已针对已公开文章进行全节点预热')">
+<span class="material-symbols-outlined text-[16px]">wifi_tethering</span>
+<span>一键预热边缘 CDN 节点</span>
+</button>
+</div>
+</section>
+</div>
+<!-- Unpublish Interactive Modal Dialogue (Overlay Level 3) -->
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/30 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-200" id="unpublish-modal">
+<div class="w-full max-w-lg mx-4 rounded-xl bg-surface-container-lowest shadow-2xl overflow-hidden flex flex-col transform transition-transform duration-200 scale-95" id="unpublish-box">
+<!-- Modal Header -->
+<div class="px-space-lg py-space-md bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-2 text-error">
+<span class="material-symbols-outlined text-[20px]">warning</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">安全撤回公开发布 (Soft-Unpublish)</span>
+</div>
+<button class="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" onclick="closeUnpublishModal()">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Modal Body -->
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-secondary">即将撤回下线的文章：</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-medium" id="modal-article-title">《文章标题》</span>
+<span class="font-code-inline text-code-inline text-secondary mt-0.5" id="modal-article-slug">/posts/path</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1.5">
+<div class="flex items-center gap-1.5 text-primary font-label-md text-label-md font-medium">
+<span class="material-symbols-outlined text-[16px]">check_circle</span>
+<span>请放心：本地知识库完全安全</span>
+</div>
+<p class="font-body-sm text-body-sm text-secondary">
+            本操作仅从 CDN 与静态站点生成器中移除该文章路由。您在知识库中的笔记全文、草稿历史、双链关系与图片资源将 100% 完好无损。
+          </p>
+</div>
+<div class="flex flex-col gap-2">
+<span class="font-label-md text-label-md text-on-surface font-medium">搜索引擎与公网访问处理策略：</span>
+<label class="flex items-center gap-2 p-2 rounded-lg bg-surface-container hover:bg-surface-container-high cursor-pointer transition-colors">
+<input checked="" class="text-primary focus:ring-primary" name="seo-strategy" type="radio" value="404"/>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">返回 404 Not Found (彻底下线)</span>
+<span class="font-body-sm text-body-sm text-secondary">立即告知蜘蛛该页面已移除</span>
+</div>
+</label>
+<label class="flex items-center gap-2 p-2 rounded-lg bg-surface-container hover:bg-surface-container-high cursor-pointer transition-colors">
+<input class="text-primary focus:ring-primary" name="seo-strategy" type="radio" value="301"/>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">301 重定向至博客文章归档页</span>
+<span class="font-body-sm text-body-sm text-secondary">保留外链流量并跳转至文章列表</span>
+</div>
+</label>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="px-space-lg py-space-sm bg-surface-container-low flex items-center justify-end gap-space-sm">
+<button class="px-4 py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors" onclick="closeUnpublishModal()" type="button">
+          取消
+        </button>
+<button class="px-4 py-2 rounded-lg bg-error text-on-error hover:bg-tertiary-container shadow-sm font-label-md text-label-md font-medium transition-colors" onclick="confirmUnpublish()" type="button">
+          确认撤回公开
+        </button>
+</div>
+</div>
+</div>
+<!-- Inline Micro-interactions Script -->
+<script>
+    function triggerToast(message) {
+      const toast = document.getElementById('toast-notify');
+      const text = document.getElementById('toast-text');
+      if (!toast || !text) return;
+      text.innerText = message;
+      toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+      }, 2600);
+    }
+
+    function copyToClipboard(text, msg) {
+      navigator.clipboard.writeText(window.location.origin + text).then(() => {
+        triggerToast(msg || '已复制');
+      }).catch(() => {
+        triggerToast('复制成功: ' + text);
+      });
+    }
+
+    let currentUnpublishItem = null;
+
+    function openUnpublishModal(title, slug) {
+      const modal = document.getElementById('unpublish-modal');
+      const box = document.getElementById('unpublish-box');
+      document.getElementById('modal-article-title').innerText = title;
+      document.getElementById('modal-article-slug').innerText = slug;
+      currentUnpublishItem = { title, slug };
+
+      modal.classList.remove('opacity-0', 'pointer-events-none');
+      box.classList.remove('scale-95');
+      box.classList.add('scale-100');
+    }
+
+    function closeUnpublishModal() {
+      const modal = document.getElementById('unpublish-modal');
+      const box = document.getElementById('unpublish-box');
+      modal.classList.add('opacity-0', 'pointer-events-none');
+      box.classList.remove('scale-100');
+      box.classList.add('scale-95');
+    }
+
+    function confirmUnpublish() {
+      closeUnpublishModal();
+      triggerToast((currentUnpublishItem ? currentUnpublishItem.title : '文章') + ' 已安全撤回，本地草稿与附件完好无损');
+    }
+
+    // Quick Rebuild Button feedback
+    const btnRebuild = document.getElementById('btn-rebuild');
+    if (btnRebuild) {
+      btnRebuild.addEventListener('click', () => {
+        triggerToast('全量重新构建已触发：12 篇静态页面已于 1.2s 内重新打包生成');
+      });
+    }
+
+    // Interactive Search Filtering
+    const searchInput = document.getElementById('article-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase().trim();
+        const rows = document.querySelectorAll('.article-row');
+        rows.forEach(row => {
+          const text = row.innerText.toLowerCase();
+          if (text.includes(query)) {
+            row.style.display = '';
+          } else {
+            row.style.display = 'none';
+          }
+        });
+      });
+    }
+
+    // Filter Tag Buttons
+    const filterButtons = document.querySelectorAll('.filter-tag-btn');
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach(b => {
+          b.classList.remove('bg-surface-container-high', 'text-primary');
+          b.classList.add('text-secondary');
+        });
+        btn.classList.add('bg-surface-container-high', 'text-primary');
+        btn.classList.remove('text-secondary');
+
+        const tag = btn.getAttribute('data-filter');
+        const rows = document.querySelectorAll('.article-row');
+        rows.forEach(row => {
+          if (tag === 'all') {
+            row.style.display = '';
+          } else {
+            if (row.innerText.includes(tag)) {
+              row.style.display = '';
+            } else {
+              row.style.display = 'none';
+            }
+          }
+        });
+      });
+    });
+  </script>
+</div></main></div>
+</body></html>

@@ -137,3 +137,146 @@ it('binds the unique current selection while retaining an older same-article ref
     }),
   ).rejects.toThrow('multiple-version');
 });
+
+it('auto binds only a unique saved target or an explicitly attached target, keeping selection scope frozen', async () => {
+  const selection = { kind: 'selection' as const, documentId, content, baseRevision: 2, selectionRanges: [range] };
+  expect(await resolveAgentInteraction({ mode: 'auto', contexts: [selection], actor, documents })).toEqual({
+    mode: 'auto',
+    documentId,
+    baseRevision: 2,
+    selectionRanges: [range],
+  });
+  const references = [selection, { kind: 'document' as const, documentId: randomUUID() }];
+  expect(await resolveAgentInteraction({ mode: 'auto', contexts: references, actor, documents })).toEqual({
+    mode: 'auto',
+    editUnavailableReason: 'ambiguous_target',
+  });
+  expect(
+    await resolveAgentInteraction({
+      mode: 'auto',
+      editTargetDocumentId: documentId,
+      contexts: references,
+      actor,
+      documents,
+    }),
+  ).toEqual({ mode: 'auto', documentId, baseRevision: 2, selectionRanges: [range] });
+  await expect(
+    resolveAgentInteraction({
+      mode: 'auto',
+      editTargetDocumentId: randomUUID(),
+      contexts: [selection],
+      actor,
+      documents,
+    }),
+  ).rejects.toThrow('attached');
+});
+
+it('auto preserves answering on stale or unsynchronized material without edit authority', async () => {
+  expect(await resolveAgentInteraction({ mode: 'auto', contexts: [], actor, documents })).toEqual({
+    mode: 'auto',
+    editUnavailableReason: 'no_target',
+  });
+  expect(
+    await resolveAgentInteraction({
+      mode: 'auto',
+      contexts: [{ kind: 'document', documentId, baseRevision: 1, content }],
+      actor,
+      documents,
+    }),
+  ).toEqual({ mode: 'auto', editUnavailableReason: 'outdated_material' });
+  const changed = structuredClone(content);
+  changed.content![0]!.content![0]!.text = '未保存';
+  expect(
+    await resolveAgentInteraction({
+      mode: 'auto',
+      contexts: [{ kind: 'draft', documentId, baseRevision: 2, content: changed }],
+      actor,
+      documents,
+    }),
+  ).toEqual({ mode: 'auto', editUnavailableReason: 'unsynchronized_material' });
+  expect(
+    await resolveAgentInteraction({
+      mode: 'auto',
+      contexts: [{ kind: 'selection', documentId, baseRevision: 2, content }],
+      actor,
+      documents,
+    }),
+  ).toEqual({ mode: 'auto', editUnavailableReason: 'selection_unavailable' });
+});
+
+it('auto does not swallow authorization, ownership or malformed range failures', async () => {
+  const denied = new Error('not authorized');
+  await expect(
+    resolveAgentInteraction({
+      mode: 'auto',
+      contexts: [{ kind: 'document', documentId }],
+      actor,
+      documents: {
+        get: async () => {
+          throw denied;
+        },
+      },
+    }),
+  ).rejects.toBe(denied);
+  await expect(
+    resolveAgentInteraction({
+      mode: 'auto',
+      contexts: [
+        {
+          kind: 'selection',
+          documentId,
+          baseRevision: 2,
+          content,
+          selectionRanges: [{ ...range, selectedText: '伪造' }],
+        },
+      ],
+      actor,
+      documents,
+    }),
+  ).rejects.toThrow();
+  for (const mode of ['ask', 'research'] as const)
+    await expect(
+      resolveAgentInteraction({
+        mode,
+        editTargetDocumentId: documentId,
+        contexts: [{ kind: 'document', documentId }],
+        actor,
+        documents,
+      }),
+    ).rejects.toThrow('requires');
+});
+
+it('auto treats duplicate same-article selections as read-only while edit still rejects them', async () => {
+  const selection = { kind: 'selection' as const, documentId, content, baseRevision: 2, selectionRanges: [range] };
+  for (const editTargetDocumentId of [undefined, documentId]) {
+    expect(
+      await resolveAgentInteraction({
+        mode: 'auto',
+        editTargetDocumentId,
+        contexts: [selection, selection],
+        actor,
+        documents,
+      }),
+    ).toEqual({ mode: 'auto', editUnavailableReason: 'ambiguous_target' });
+    await expect(
+      resolveAgentInteraction({
+        mode: 'edit',
+        editTargetDocumentId,
+        contexts: [selection, selection],
+        actor,
+        documents,
+      }),
+    ).rejects.toThrow('one selection');
+  }
+});
+
+it('an explicit ask fallback stays read-only even when its frozen article is a unique synchronized candidate', async () => {
+  expect(
+    await resolveAgentInteraction({
+      mode: 'ask',
+      contexts: [{ kind: 'document', documentId, content, baseRevision: 2 }],
+      actor,
+      documents,
+    }),
+  ).toEqual({ mode: 'ask' });
+});

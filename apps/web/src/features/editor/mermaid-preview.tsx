@@ -59,7 +59,7 @@ export function MermaidPreview({
     <div className="mermaid-preview">
       <ZoomableImage
         key={preview.url}
-        previewSizing="intrinsic"
+        previewSizing="full-width"
         src={preview.url}
         alt="Mermaid 图表"
         onError={() => setPreview({ source, error: true })}

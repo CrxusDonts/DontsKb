@@ -103,28 +103,38 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       }
     >
       <ImagePresentationFrame
+        gestureKey={`${asset.blockId}:${asset.assetId}`}
+        editor={editor}
+        getPos={getPos}
         actions={
-          editable &&
-          services && (
-            <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-subtle pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-danger">
-              <input
-                ref={picker}
-                hidden
-                type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                aria-label="替换图片文件"
-                onChange={event => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  if (file) void replace(file);
-                }}
-              />
-              <Button size="sm" type="button" busy={busy} onClick={() => picker.current?.click()}>
-                {busy ? '正在替换…' : '替换图片'}
-              </Button>
-              {error && <p role="alert">{error}</p>}
+          <>
+            {editable && services && (
+              <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-subtle pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-danger">
+                <input
+                  ref={picker}
+                  hidden
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  aria-label="替换图片文件"
+                  onChange={event => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) void replace(file);
+                  }}
+                />
+                <Button size="sm" type="button" busy={busy} onClick={() => picker.current?.click()}>
+                  {busy ? '正在替换…' : '替换图片'}
+                </Button>
+                {error && <p role="alert">{error}</p>}
+              </div>
+            )}
+            <div className="asset-image-metadata">
+              <span>{asset.filename}</span>
+              <span>
+                {formatAssetSize(asset.size)} · {asset.mimeType}
+              </span>
             </div>
-          )
+          </>
         }
         width={asset.widthPercent ?? 100}
         alignment={asset.alignment ?? 'left'}
@@ -171,10 +181,10 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       </ImagePresentationFrame>
 
       {editable ? (
-        <label className="asset-image-caption mt-2 block text-center text-sm text-muted">
+        <label className="asset-image-caption mt-1 block text-center text-sm text-muted">
           <span className="sr-only">图片说明</span>
           <Input
-            className="border-transparent bg-transparent text-center text-base sm:text-sm"
+            className="min-h-7 border-transparent bg-transparent py-1 text-center text-base sm:text-sm"
             type="text"
             aria-label="图片说明"
             value={alt}
@@ -185,12 +195,6 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       ) : alt.length > 0 ? (
         <figcaption className="mt-2 text-center text-sm leading-6 text-muted">{alt}</figcaption>
       ) : null}
-      <div className="asset-image-metadata">
-        <span>{asset.filename}</span>
-        <span>
-          {formatAssetSize(asset.size)} · {asset.mimeType}
-        </span>
-      </div>
     </NodeViewWrapper>
   );
 }

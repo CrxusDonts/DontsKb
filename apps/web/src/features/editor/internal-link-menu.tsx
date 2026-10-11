@@ -1,27 +1,31 @@
+import type { VirtualElement } from '@floating-ui/dom';
 import { FileTextIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 
 import type { InternalLinkItem } from './internal-link-items';
 import './structure-fidelity.css';
+import { useCommandMenuPosition } from './use-command-menu-position';
 
 interface InternalLinkMenuProps {
   items: readonly InternalLinkItem[];
   selectedIndex: number;
-  position: { left: number; top: number };
+  anchor: VirtualElement;
   onSelect: (item: InternalLinkItem) => void;
   query?: string;
 }
 
-export function InternalLinkMenu({ items, selectedIndex, position, onSelect, query = '' }: InternalLinkMenuProps) {
+export function InternalLinkMenu({ items, selectedIndex, anchor, onSelect, query = '' }: InternalLinkMenuProps) {
+  const ref = useCommandMenuPosition(anchor, selectedIndex);
   return (
     <div
       id="internal-link-menu"
+      ref={ref}
       className="internal-link-menu"
       role="listbox"
       aria-label="链接到页面"
       aria-activedescendant={
         items[selectedIndex] === undefined ? undefined : `internal-link-item-${items[selectedIndex].documentId}`
       }
-      style={{ left: position.left, top: position.top }}
+      style={{ visibility: 'hidden' }}
     >
       <div className="editor-command-query" aria-hidden="true">
         <MagnifyingGlassIcon size={16} />

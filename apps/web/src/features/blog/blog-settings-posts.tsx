@@ -1,12 +1,4 @@
-import {
-  ArrowSquareOutIcon,
-  ArticleIcon,
-  GlobeIcon,
-  FileTextIcon,
-  ArchiveIcon,
-  LinkIcon,
-  ShieldCheckIcon,
-} from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, ArticleIcon, FileTextIcon, LinkIcon, ShieldCheckIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { Button, buttonClassName } from '../../ui/button';
@@ -22,14 +14,12 @@ export function BlogSettingsPosts({
   origin,
   busy,
   unknown,
-  withdrawalId,
   onWithdraw,
 }: {
   posts: BlogPostRecord[];
   origin: string | null;
   busy: boolean;
   unknown: boolean;
-  withdrawalId: string | undefined;
   onWithdraw: (post: BlogPostRecord) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -77,28 +67,6 @@ export function BlogSettingsPosts({
       <p className="mt-0 mb-4 text-sm leading-7 text-muted">
         管理公开版本，或打开来源编辑下一次发布。标签修改先保存在发布草稿中。
       </p>
-      <div className="blog-posts-summary" aria-label="当前列表统计">
-        {[
-          ['公开文章', visible.filter(post => post.status === 'published').length, GlobeIcon],
-          ['发布草稿', visible.filter(post => post.status === 'unpublished').length, FileTextIcon],
-          ['撤回文章', visible.filter(post => post.status === 'withdrawn').length, ArchiveIcon],
-        ].map(([label, count, Icon]) => {
-          const SummaryIcon = Icon as typeof GlobeIcon;
-          return (
-            <section className="blog-posts-stat" key={String(label)}>
-              <div>
-                <span>{String(label)}</span>
-                <SummaryIcon size={20} aria-hidden="true" />
-              </div>
-              <strong>
-                {Number(count)}
-                <small> 篇</small>
-              </strong>
-              <p>当前筛选页的实际记录</p>
-            </section>
-          );
-        })}
-      </div>
       <div className="blog-posts-toolbar">
         <Field label="搜索博客文章">
           {props => (
@@ -211,10 +179,10 @@ export function BlogSettingsPosts({
                     <Button
                       variant="danger"
                       size="sm"
-                      disabled={loading || busy || (unknown && withdrawalId !== post.id)}
+                      disabled={loading || busy || unknown}
                       onClick={() => onWithdraw(post)}
                     >
-                      {withdrawalId === post.id ? '重试撤回' : '撤回'}
+                      撤回
                     </Button>
                   )}
                 </div>

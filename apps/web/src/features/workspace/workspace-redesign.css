@@ -168,6 +168,10 @@
   gap: 8px;
   flex-wrap: nowrap;
 }
+.stitch-workspace .editor-toolbar-host {
+  /* Dark code beneath the sticky header must not muddy the editing commands. */
+  background: var(--chrome-background);
+}
 .stitch-workspace .workspace-location {
   display: flex;
   flex: 1;
@@ -237,6 +241,8 @@
   height: 16px;
 }
 .stitch-workspace .writing-canvas {
+  /* Keep positioned block controls beneath the workspace's sticky command bar. */
+  isolation: isolate;
   min-height: calc(100dvh - 128px);
   margin-top: 32px;
   border: 1px solid var(--border-subtle);
@@ -800,6 +806,13 @@
   --code-surface: #1c2221;
   --code-header: #171c1b;
   --code-border: #35423c;
+  /* Controls must use the same local palette as the dark code surface. */
+  --surface-panel: #222b27;
+  --surface-raised: #26352e;
+  --surface-hover: #2c3932;
+  --border-strong: #89a498;
+  --focus-ring: #8cd5b2;
+  --status-success: #8cd5b2;
   --text-primary: #d6dfd9;
   --text-secondary: #c8d4ce;
   --text-muted: #a1afa7;
@@ -824,6 +837,12 @@
     --code-surface: Canvas;
     --code-header: Canvas;
     --code-border: CanvasText;
+    --surface-panel: Canvas;
+    --surface-raised: Canvas;
+    --surface-hover: Highlight;
+    --border-strong: CanvasText;
+    --focus-ring: Highlight;
+    --status-success: CanvasText;
     --text-primary: CanvasText;
     --text-secondary: CanvasText;
     --text-muted: CanvasText;

@@ -81,7 +81,12 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
           options.columns ?? Columns,
           Column,
           ImagePresentation.configure({
-            types: contentSchemaVersion >= 7 ? ['assetImage', 'diagram'] : ['assetImage'],
+            types:
+              contentSchemaVersion >= 9
+                ? ['assetImage', 'diagram', 'codeBlock', 'htmlEmbed']
+                : contentSchemaVersion >= 7
+                  ? ['assetImage', 'diagram']
+                  : ['assetImage'],
           }),
         ]
       : []),

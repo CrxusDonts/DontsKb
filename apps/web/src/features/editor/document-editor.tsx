@@ -19,6 +19,7 @@ import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
+import type { AgentSelectionCommand, AgentSelectionSnapshot } from './agent-selection';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { BlockControls } from './block-controls';
 import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
@@ -33,7 +34,7 @@ import {
   insertInternalLink,
   internalLinkQuery,
   internalLinkTextInRange,
-  menuPosition,
+  menuAnchor,
   runSlashCommand,
   type SlashSession,
   slashQuery,
@@ -51,7 +52,6 @@ import { InternalLinkMenu } from './internal-link-menu';
 import { PagePreview } from './page-preview';
 import { revealDetails } from './reveal-details';
 import { SelectionToolbar } from './selection-toolbar';
-import type { AgentSelectionCommand, AgentSelectionSnapshot } from './agent-selection';
 import { filterSlashItems, type SlashItem } from './slash-items';
 import { SlashMenu } from './slash-menu';
 import { TableToolbar } from './table-toolbar';
@@ -985,7 +985,7 @@ export function DocumentEditor({
             items={filteredItems}
             query={currentSlashQuery ?? ''}
             selectedIndex={safeSelectedIndex}
-            position={menuPosition(editor, slashSession)}
+            anchor={menuAnchor(editor, slashSession)}
             onSelect={selectSlashItem}
           />
         )}
@@ -994,7 +994,7 @@ export function DocumentEditor({
             items={filteredInternalLinkItems}
             query={currentInternalLinkQuery ?? ''}
             selectedIndex={safeInternalLinkSelectedIndex}
-            position={menuPosition(editor, internalLinkSession)}
+            anchor={menuAnchor(editor, internalLinkSession)}
             onSelect={selectInternalLinkItem}
           />
         )}

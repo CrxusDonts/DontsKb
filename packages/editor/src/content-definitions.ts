@@ -46,7 +46,15 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
       z.number().int().min(1).max(6).default(1).parse(node.attrs?.level);
     },
   }),
-  codeBlock: textBlock(),
+  codeBlock: definition({
+    ...textBlock(),
+    validateAttributes: node => {
+      z.object({
+        widthPercent: z.number().int().min(20).max(100).optional(),
+        alignment: z.enum(['left', 'center', 'right']).optional(),
+      }).parse(node.attrs);
+    },
+  }),
   detailsSummary: textBlock(),
   bulletList: definition(),
   orderedList: definition(),

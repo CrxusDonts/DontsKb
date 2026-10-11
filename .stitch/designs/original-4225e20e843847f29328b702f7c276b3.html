@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=Plus+Jakarta+Sans:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary-container":"#0f766e","on-secondary-fixed":"#1f1b17","on-tertiary-container":"#ffe4d7","surface-variant":"#e3e1ec","background":"#fbf8ff","tertiary-container":"#ac4d01","on-primary-container":"#a3faef","primary-fixed":"#9cf2e8","tertiary-fixed":"#ffdbca","secondary-fixed-dim":"#cec5bf","on-tertiary-fixed-variant":"#763300","surface-dim":"#dad9e3","on-secondary-fixed-variant":"#4b4641","on-tertiary-fixed":"#331200","on-surface-variant":"#3e4947","surface-container-low":"#f4f2fd","tertiary":"#863b00","error":"#ba1a1a","surface-container-high":"#e8e7f1","tertiary-fixed-dim":"#ffb68e","primary-fixed-dim":"#80d5cb","secondary-fixed":"#eae1da","outline-variant":"#bdc9c6","on-primary-fixed":"#00201d","secondary":"#645d58","outline":"#6e7977","on-secondary-container":"#6a635e","on-primary-fixed-variant":"#00504a","on-error":"#ffffff","on-secondary":"#ffffff","primary":"#005c55","error-container":"#ffdad6","surface":"#fbf8ff","on-primary":"#ffffff","on-error-container":"#93000a","surface-container-lowest":"#ffffff","surface-tint":"#006a63","on-background":"#1a1b22","surface-container-highest":"#e3e1ec","on-tertiary":"#ffffff","secondary-container":"#eae1da","on-surface":"#1a1b22","inverse-surface":"#2f3038","inverse-on-surface":"#f1effa","inverse-primary":"#80d5cb","surface-container":"#eeedf7","surface-bright":"#fbf8ff"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{gutter:"1.5rem","space-lg":"1.5rem","space-sm":"0.5rem","space-md":"1rem","margin-mobile":"1rem",margin:"2rem","space-xl":"2.5rem","space-xs":"0.25rem","gutter-sm":"0.75rem"},fontFamily:{"headline-xl":["Plus Jakarta Sans"],"body-sm":["Inter"],"body-md":["Inter"],"headline-lg":["Plus Jakarta Sans"],"headline-xl-mobile":["Plus Jakarta Sans"],"label-sm":["Inter"],"body-lg":["Inter"],"code-inline":["JetBrains Mono"],"headline-md":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"label-md":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"]},fontSize:{"headline-xl":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"body-sm":["0.8125rem",{lineHeight:"1.375rem",letterSpacing:"0em",fontWeight:"400"}],"body-md":["0.9375rem",{lineHeight:"1.625rem",letterSpacing:"-0.006em",fontWeight:"400"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"headline-xl-mobile":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"700"}],"label-sm":["0.75rem",{lineHeight:"1rem",letterSpacing:"0.01em",fontWeight:"500"}],"body-lg":["1.0625rem",{lineHeight:"1.875rem",letterSpacing:"-0.011em",fontWeight:"400"}],"code-inline":["0.8125rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"400"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-sm":["1.0625rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"label-md":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.005em",fontWeight:"500"}],"headline-lg-mobile":["1.375rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}]}}}};</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary" style="background-color: rgb(249, 249, 248);"><aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-low/90 backdrop-blur-xl z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)] select-none"><div class="flex flex-col h-full overflow-hidden"><div class="h-16 px-space-md flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container shadow-sm"><span class="material-symbols-outlined text-[20px]">auto_stories</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight leading-none">DontsKb</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-none mt-1">个人知识库</span></div></div><div class="flex items-center gap-1"><button class="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收起侧栏" type="button"><span class="material-symbols-outlined text-[18px]">first_page</span></button></div></div><div class="px-space-md py-space-xs flex flex-col gap-space-sm"><button class="w-full flex items-center justify-between px-space-md py-space-sm bg-surface-container-lowest text-on-surface-variant hover:text-on-surface rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.03)] transition-all" type="button"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">search</span><span class="font-label-md text-label-md">快速检索...</span></div><span class="font-code-inline text-code-inline px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">⌘K</span></button><button class="w-full flex items-center justify-center gap-space-sm px-space-md py-space-sm bg-primary text-on-primary hover:bg-primary-container rounded-xl shadow-sm transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">edit_square</span><span class="font-label-md text-label-md font-medium">新建笔记</span></button></div><div class="flex-1 overflow-y-auto px-space-sm py-space-sm flex flex-col gap-space-sm"><nav class="flex flex-col gap-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="knowledge-workspace" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">menu_book</span><span class="font-label-md text-label-md">所有文章</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">148</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="capture-inbox" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">inbox</span><span class="font-label-md text-label-md">收集箱</span></div><span class="px-1.5 py-0.2 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">12</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="starred-documents" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">star</span><span class="font-label-md text-label-md">页面收藏</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">9</span></a></nav><div class="pt-space-xs"><div class="px-space-md py-space-xs flex items-center justify-between text-on-surface-variant"><span class="font-label-sm text-label-sm tracking-wide">知识节点树</span><button class="hover:text-on-surface" type="button"><span class="material-symbols-outlined text-[16px]">add</span></button></div><nav class="flex flex-col gap-1 mt-1" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="tech-notes" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">folder_code</span><span class="font-label-md text-label-md truncate">技术笔记</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">64</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="product-thinking" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">lightbulb</span><span class="font-label-md text-label-md truncate">产品思考</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">38</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="reading-digest" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">bookmarks</span><span class="font-label-md text-label-md truncate">阅读沉淀</span></div><span class="font-label-sm text-label-sm text-on-surface-variant">46</span></a></nav></div></div><div class="p-space-sm bg-surface-container-low/50"><nav class="flex flex-col gap-0.5" data-active-classes="bg-surface-container-high text-primary font-medium rounded-xl"><a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="ai-copilot-settings" href="#"><span class="material-symbols-outlined text-[18px]">neurology</span><span class="font-label-md text-label-md">模型与 AI 助手</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="trash-bin" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">delete</span><span class="font-label-md text-label-md">回收站</span></div></a><a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="system-settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span class="font-label-md text-label-md">设置与帮助</span></a></nav></div></div></aside><div class="pl-72 min-h-screen flex flex-col"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 flex items-center justify-between px-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]" style="background-color: rgba(255, 255, 255, 0.85); border-bottom: 1px solid rgba(231, 229, 228, 0.8);"><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm"><span class="w-2 h-2 rounded-full bg-primary-container inline-block"></span><span class="">自托管集群在线</span></div><div class="h-4 w-px bg-surface-variant"></div><nav class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface-variant" data-active-classes="text-on-surface font-medium"><a class="hover:text-on-surface transition-colors" data-path="knowledge-workspace" href="#">个人空间</a><span class="font-label-sm text-label-sm text-outline-variant">/</span><a class="hover:text-on-surface transition-colors" data-path="tech-notes" href="#">技术笔记</a><span class="font-label-sm text-outline-variant">/</span><span class="text-on-surface font-medium">架构设计与自托管演进</span></nav></div><div class="flex items-center gap-space-sm"><div class="flex items-center bg-surface-container-high rounded-lg p-0.5"><button class="flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-label-sm text-label-sm" type="button"><span class="material-symbols-outlined text-[16px]">visibility</span><span class="">阅读</span></button><button class="flex items-center gap-1 px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">edit_note</span><span class="">编辑</span></button></div><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="收藏文章" type="button"><span class="material-symbols-outlined text-[20px]">star</span></button><button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="历史版本" type="button"><span class="material-symbols-outlined text-[20px]">history</span></button><button class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-container text-primary hover:bg-primary-container hover:text-on-primary transition-all font-label-md text-label-md" type="button"><span class="material-symbols-outlined text-[18px]">smart_toy</span><span class="">AI 助手</span></button><div class="h-4 w-px bg-surface-variant mx-1"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="w-full pt-16 flex-1 bg-surface" style="background-color: rgb(249, 249, 248);"><div class="flex flex-col w-full">
+<!-- Sub-header Sticky Command Bar (Frosted Level 1) -->
+<div class="sticky top-16 z-30 w-full bg-surface/90 backdrop-blur-xl shadow-sm px-margin py-space-sm flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">public</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">博客站点资料与展示设置</span>
+<span class="px-2 py-0.5 rounded-full bg-primary-container/15 text-primary font-label-sm text-label-sm font-semibold tracking-wide">S07 模块</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">配置公开主页元数据、知识库映射节点与读者交互策略</span>
+</div>
+</div>
+<!-- Actions & Dirty State -->
+<div class="flex items-center gap-space-sm">
+<a class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors shadow-xs" href="https://donts.blog" rel="noreferrer" target="_blank">
+<span class="material-symbols-outlined text-[16px] text-primary">open_in_new</span>
+<span>访问公开站点</span>
+</a>
+<button class="px-3 py-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low font-label-md text-label-md transition-colors" type="button">
+        放弃更改
+      </button>
+<button class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md font-medium shadow-md hover:bg-primary transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">cloud_sync</span>
+<span>保存配置并发布快照</span>
+</button>
+</div>
+</div>
+<!-- Main Content Grid -->
+<div class="w-full px-margin py-space-lg">
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter items-start">
+<!-- LEFT COLUMN: Profile & Site Configuration (xl:col-span-7) -->
+<div class="xl:col-span-7 flex flex-col gap-space-lg">
+<!-- Domain & Site Identity Card -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">badge</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">站点标识与访问域名</h2>
+</div>
+<div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container inline-block"></span>
+<span>生产集群同步就绪</span>
+</div>
+</div>
+<div class="space-y-4">
+<!-- Blog Title -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium flex items-center justify-between">
+<span>博客主标题</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">将在页面 Header 与 SEO Title 呈现</span>
+</label>
+<input class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20" type="text" value="Donts's Engineering &amp; Notes"/>
+</div>
+<!-- Custom Domain with SSL Pill -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">独立发布域名与 SSL 映射</label>
+<div class="flex items-center gap-2">
+<div class="relative flex-1">
+<span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant font-code-inline text-code-inline">https://</span>
+<input class="w-full pl-20 pr-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-code-inline text-code-inline focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-inner" type="text" value="donts.blog"/>
+</div>
+<div class="flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-surface-container-low text-primary font-label-sm text-label-sm whitespace-nowrap">
+<span class="material-symbols-outlined text-[16px] text-primary">verified_user</span>
+<span>Let's Encrypt · 剩余 76 天</span>
+</div>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">dns</span>
+                CNAME 解析至集群出口网关: <code class="font-code-inline text-code-inline px-1 py-0.5 rounded bg-surface-container text-on-surface">edge-cname.kb-mesh.org</code>
+</p>
+</div>
+<!-- Subtitle / Slogan -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">站点副标题 / Slogan</label>
+<input class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20" type="text" value="关于自托管系统、智能体架构与认知重构的技术札记"/>
+</div>
+</div>
+</section>
+<!-- Author Bio Section -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center gap-2 pb-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">account_circle</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">站长资料 (Author Profile)</h2>
+</div>
+<!-- Avatar Configuration -->
+<div class="flex flex-col sm:flex-row items-start sm:items-center gap-space-md p-space-md rounded-xl bg-surface-container-low">
+<div class="relative w-20 h-20 rounded-2xl overflow-hidden shadow-sm flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Warm tone studio portrait of a thoughtful software developer with glasses, wearing a minimal stone-colored linen shirt against an earthy slate background, bathed in soft directional daylight with analog warmth" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD1Q2Jt2rt8vSdxQkTRo1ifKb-L3GXgVAeoiFr3uInaOTSWRAiIQq4qNmUsMs1aXn4hXryW6qAyVa-iojT2A5S-c-IdD8Cgx4wIRYdw9KRT_XFPLJXlVPXShsY6PM0JyGYGe3hlDUxqsqsgrl6CgPY-loC72jQEbJvKnRewJSE0tZZY-EL9Ek_qihgHxQJesBvpOUcvxGeM6Yg9cVSZ71U0ZOL32Yy1IGsPfWg061JPzETfIvgJPng"/>
+<div class="absolute inset-0 bg-inverse-surface/30 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
+<span class="material-symbols-outlined text-on-primary text-[20px]">photo_camera</span>
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<div class="flex flex-wrap items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm shadow-xs transition-colors" type="button">
+                  上传新头像
+                </button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-primary font-label-sm text-label-sm shadow-xs transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[15px]">sync</span>
+                  同步知识库主资料
+                </button>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant">推荐尺寸 400x400 像素，自动经 WebP 无损压缩并分发至公共 CDN 节点。</p>
+</div>
+</div>
+<!-- Display Name -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">笔名 / 公开署名</label>
+<input class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20" type="text" value="Donts"/>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">职业角色 / 身份标签</label>
+<input class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20" type="text" value="System Architect &amp; Independent Researcher"/>
+</div>
+</div>
+<!-- Markdown Bio -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium flex items-center justify-between">
+<span>作者简介 (支持 Markdown 语法)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">68 / 180 字符</span>
+</label>
+<textarea class="w-full px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed" rows="3">系统架构开发者，探索 Local-First、Agent 运行边界与知识沉淀工作流。写过数个私有云存储框架与开源知识引擎。</textarea>
+</div>
+<!-- Social Links -->
+<div class="flex flex-col gap-2 pt-space-xs">
+<span class="font-label-md text-label-md text-on-surface font-medium">社交平台与订阅通道绑定</span>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+<div class="flex items-center gap-2 p-2.5 rounded-lg bg-surface-container-low">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">code</span>
+<input class="w-full bg-transparent font-code-inline text-code-inline text-on-surface focus:outline-none" type="text" value="github.com/donts-dev"/>
+</div>
+<div class="flex items-center gap-2 p-2.5 rounded-lg bg-surface-container-low">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">flutter</span>
+<input class="w-full bg-transparent font-code-inline text-code-inline text-on-surface focus:outline-none" type="text" value="x.com/donts_arch"/>
+</div>
+<div class="flex items-center gap-2 p-2.5 rounded-lg bg-surface-container-low">
+<span class="material-symbols-outlined text-[18px] text-tertiary">rss_feed</span>
+<input class="w-full bg-transparent font-code-inline text-code-inline text-primary focus:outline-none cursor-default" readonly="" type="text" value="/feed.xml (已激活)"/>
+</div>
+</div>
+</div>
+</section>
+<!-- About Page Binding Mapping -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">link</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">关于页 (About Page) 映射绑定</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">直接与知识库单篇笔记实时同步</span>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shadow-xs flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">description</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">关于我与 DontsKb 架构实践</span>
+<span class="px-2 py-0.2 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">节点 ID: #doc-9941</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">所属目录: 个人空间 / 技术笔记 / 架构设计与自托管演进 · 3400 字</span>
+</div>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm shadow-xs transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[15px]">change_circle</span>
+<span>重选映射</span>
+</button>
+<button class="p-1.5 rounded-lg text-error hover:bg-error-container/20 transition-colors" title="解绑关于页" type="button">
+<span class="material-symbols-outlined text-[18px]">link_off</span>
+</button>
+</div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm px-1">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-primary">check_circle</span>
+              公网访问 URL: <code class="font-code-inline text-code-inline text-on-surface">donts.blog/about</code>
+</span>
+<span class="text-on-surface-variant">同步策略: 知识库页面保存后 5 秒内热刷新</span>
+</div>
+</section>
+</div>
+<!-- RIGHT COLUMN: Theme Presets, Security Boundary & Live Sandbox Preview (xl:col-span-5) -->
+<div class="xl:col-span-5 flex flex-col gap-space-lg">
+<!-- Visual & Layout Presets Card -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">palette</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">主题视觉与排版</h2>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-label-sm text-label-sm">温润纸面</span>
+</div>
+<!-- Theme Selectors -->
+<div class="flex flex-col gap-2">
+<label class="font-label-md text-label-md text-on-surface font-medium">排版配色预设</label>
+<div class="grid grid-cols-3 gap-2.5">
+<!-- Preset 1: Paper Clean (Active) -->
+<div class="relative p-3 rounded-xl bg-surface-container-low cursor-pointer shadow-xs transition-all ring-2 ring-primary">
+<div class="h-10 rounded-md bg-[#fafaf8] p-1.5 flex flex-col justify-between mb-2 shadow-inner">
+<div class="w-8 h-1.5 rounded bg-[#0f766e]"></div>
+<div class="w-14 h-1 rounded bg-[#d6d3d1]"></div>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-medium block">温润纸面</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant block mt-0.5">自然米白底</span>
+</div>
+<!-- Preset 2: Midnight Slate -->
+<div class="relative p-3 rounded-xl bg-surface-container-low/60 hover:bg-surface-container-low cursor-pointer transition-all">
+<div class="h-10 rounded-md bg-[#1c1917] p-1.5 flex flex-col justify-between mb-2 shadow-inner">
+<div class="w-8 h-1.5 rounded bg-[#2dd4bf]"></div>
+<div class="w-14 h-1 rounded bg-[#78716c]"></div>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-medium block">沉浸深色</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant block mt-0.5">暗玄石板</span>
+</div>
+<!-- Preset 3: Modern Sans -->
+<div class="relative p-3 rounded-xl bg-surface-container-low/60 hover:bg-surface-container-low cursor-pointer transition-all">
+<div class="h-10 rounded-md bg-[#ffffff] p-1.5 flex flex-col justify-between mb-2 shadow-inner">
+<div class="w-8 h-1.5 rounded bg-[#18181b]"></div>
+<div class="w-14 h-1 rounded bg-[#e4e4e7]"></div>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-medium block">极简黑白</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant block mt-0.5">高反差清晰</span>
+</div>
+</div>
+</div>
+<!-- Reading Width & Typography -->
+<div class="grid grid-cols-2 gap-space-md pt-2">
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">正文阅读宽度</label>
+<select class="w-full px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-inner focus:outline-none">
+<option selected="">标准学术 (760px)</option>
+<option>紧凑阅读 (680px)</option>
+<option>宽屏画册 (880px)</option>
+</select>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface font-medium">中西字体组合方案</label>
+<select class="w-full px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-inner focus:outline-none">
+<option selected="">Jakarta + 思源宋体</option>
+<option>Inter + 仓耳今楷</option>
+<option>System UI + 苹方/冬青</option>
+</select>
+</div>
+</div>
+</section>
+<!-- Privacy & Crawlers Policy Card -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center gap-2 pb-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">security</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">可见性与安全抓取策略</h2>
+</div>
+<div class="space-y-3.5">
+<!-- SEO Crawler Switch -->
+<div class="flex items-center justify-between p-3 rounded-lg bg-surface-container-low">
+<div class="flex flex-col pr-4">
+<span class="font-label-md text-label-md text-on-surface font-medium">允许主流搜索引擎索引 (SEO)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">自动构建 sitemap.xml 并注入标准 OpenGraph 元数据</span>
+</div>
+<div class="w-11 h-6 bg-primary rounded-full relative cursor-pointer p-0.5 transition-colors">
+<div class="w-5 h-5 bg-on-primary rounded-full translate-x-5 transition-transform shadow-sm"></div>
+</div>
+</div>
+<!-- AI Bot Block Toggle -->
+<div class="flex items-center justify-between p-3 rounded-lg bg-surface-container-low">
+<div class="flex flex-col pr-4">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-medium">屏蔽通用 AI 抓取训练</span>
+<span class="px-1.5 py-0.2 rounded bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm">推荐</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Robots.txt 阻断 GPTBot、ClaudeBot、Bytespider 等抓取</span>
+</div>
+<div class="w-11 h-6 bg-primary rounded-full relative cursor-pointer p-0.5 transition-colors">
+<div class="w-5 h-5 bg-on-primary rounded-full translate-x-5 transition-transform shadow-sm"></div>
+</div>
+</div>
+<!-- Comment Service Integration -->
+<div class="flex flex-col gap-1.5 pt-1">
+<label class="font-label-md text-label-md text-on-surface font-medium flex items-center justify-between">
+<span>读者评论系统</span>
+<span class="font-label-sm text-label-sm text-primary">已关联 GitHub Discussions</span>
+</label>
+<div class="flex items-center gap-2">
+<input class="flex-1 px-3.5 py-2 rounded-lg bg-surface-container-low font-code-inline text-code-inline text-on-surface" readonly="" type="text" value="Giscus: donts/blog-discussions"/>
+<button class="px-3 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm" type="button">
+                  配置
+                </button>
+</div>
+</div>
+</div>
+</section>
+<!-- Live Sandbox Mini Preview Card (Level 2 Floating HUD Look) -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg shadow-md flex flex-col gap-space-sm relative overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-primary inline-block animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">读者视点 · 实时沙箱预览</span>
+</div>
+<div class="flex items-center gap-1 bg-surface-container rounded-md p-0.5 text-on-surface-variant font-label-sm text-label-sm">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest rounded text-on-surface shadow-xs font-medium">Desktop</span>
+<span class="px-1.5 py-0.5">Mobile</span>
+</div>
+</div>
+<!-- Preview Frame -->
+<div class="rounded-xl overflow-hidden bg-[#faf9f6] shadow-sm mt-1">
+<!-- Simulated Browser Tab Bar -->
+<div class="px-3 py-2 bg-stone-100 flex items-center gap-2">
+<div class="flex gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-stone-300 inline-block"></span>
+<span class="w-2.5 h-2.5 rounded-full bg-stone-300 inline-block"></span>
+<span class="w-2.5 h-2.5 rounded-full bg-stone-300 inline-block"></span>
+</div>
+<div class="mx-auto px-4 py-0.5 rounded bg-surface-container-lowest text-stone-500 font-code-inline text-[11px] truncate max-w-[200px]">
+                https://donts.blog
+              </div>
+</div>
+<!-- Mini Blog Site Canvas -->
+<div class="p-5 flex flex-col gap-4">
+<!-- Mock Header -->
+<div class="flex items-center justify-between pb-3">
+<span class="font-headline-sm text-headline-sm text-stone-900 font-bold tracking-tight">Donts's Notes</span>
+<div class="flex items-center gap-3 text-stone-500 font-label-sm text-label-sm">
+<span class="text-stone-900 font-medium">首页</span>
+<span>文章</span>
+<span>关于</span>
+<span>RSS</span>
+</div>
+</div>
+<!-- Mock Hero/Author Bio in Paper Style -->
+<div class="p-3.5 rounded-lg bg-surface-container-lowest shadow-xs flex items-center gap-3">
+<div class="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Warm tone studio portrait of a thoughtful software developer with glasses, wearing a minimal stone-colored linen shirt against an earthy slate background, bathed in soft directional daylight with analog warmth" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD7TylAHVHHiE0otQbocjzTSvLKo80kKgfAWFiQGnb2hIKkE-IJ1VkCU1XHX42ap_CsmzR9OAaiJzEYCYUUqtfmCBEjBapSsRUHkO1uf997p3Gfr0jFGEw-MQig5CHdVYknO1kTbWdHrJYEacZSTFWWpDIfanwBQvOy3tQVFhQngOepS83cX16L6HDoxYrm-PIqMOafhqTwvWFXIrm5pYh7-AtaLKQDkJgPW1uM_3WHBf3OuT3t9vg"/>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-[13px] text-stone-900 font-semibold leading-tight">Donts</span>
+<p class="font-body-sm text-[11px] text-stone-500 line-clamp-1 mt-0.5 leading-snug">系统架构开发者，探索 Local-First、Agent 运行边界与知识沉淀工作流。</p>
+<div class="flex items-center gap-2 mt-1.5">
+<span class="font-label-sm text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-medium">Architecture</span>
+<span class="font-label-sm text-[10px] text-stone-500 bg-stone-100 px-1.5 py-0.2 rounded">Local-First</span>
+</div>
+</div>
+</div>
+<!-- Pinned Posts Preview -->
+<div class="flex flex-col gap-2">
+<span class="font-label-sm text-[11px] text-stone-400 uppercase tracking-widest font-semibold">精选置顶文章</span>
+<div class="p-3 rounded-lg bg-surface-container-lowest shadow-xs flex flex-col gap-1 hover:bg-stone-50 transition-colors cursor-pointer">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[13px] text-stone-900 font-semibold truncate">自托管体系演进：从单机 SQLite 到分布式 CRDT 同步</span>
+<span class="font-label-sm text-[10px] text-stone-400">2025-05-12</span>
+</div>
+<p class="font-body-sm text-[11px] text-stone-500 line-clamp-1">梳理个人知识库 DontsKb 在过去三年从纯静态走向高可用本地优先架构的技术决策过程...</p>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-lowest shadow-xs flex flex-col gap-1 hover:bg-stone-50 transition-colors cursor-pointer">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[13px] text-stone-900 font-semibold truncate">思考：个人大模型知识引擎与外部世界的信任防线</span>
+<span class="font-label-sm text-[10px] text-stone-400">2025-04-28</span>
+</div>
+<p class="font-body-sm text-[11px] text-stone-500 line-clamp-1">如何在向公网开放个人思考的同时，建立坚实的本地数据孤岛与隐私护城河...</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div></main></div>
+</body></html>

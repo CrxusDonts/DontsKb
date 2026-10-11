@@ -3,13 +3,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DraftStore } from '../documents/draft-store';
 import { applicationLockTarget, canApplyAgentProposal } from './agent-application-policy';
 import { appliedChangeTarget } from './agent-change-target';
+import { composeAgentContexts } from './agent-context-policy';
 import type { AgentPanelProps } from './agent-panel-props';
 import { type PreviewPosition, readAgentPreview } from './agent-preview';
 import { applicationIsPending } from './agent-provider';
 import { agentStatusLabels as statusLabels } from './agent-turns';
 import type { AgentContext, AgentProposal } from './agent-types';
 import { useAgentConversation } from './use-agent-conversation';
-import { composeAgentContexts } from './agent-context-policy';
 
 export function useAgentPanelController(props: AgentPanelProps) {
   const agent = useAgentConversation();
@@ -81,7 +81,10 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const replyRun = draft.replyToTaskId
     ? [...(snapshot?.runs ?? [])].reverse().find(run => run.taskId === draft.replyToTaskId)
     : undefined;
-  const mode = replyRun?.interaction?.mode ?? draft.mode ?? 'ask';
+  const refinementRun = draft.refineProposalId
+    ? snapshot?.runs.find(run => run.id === snapshot.proposals.find(item => item.id === draft.refineProposalId)?.runId)
+    : undefined;
+  const mode = replyRun?.interaction?.mode ?? refinementRun?.interaction?.mode ?? draft.mode ?? 'auto';
   const [preparingEdit, setPreparingEdit] = useState(false);
   const currentContext: AgentContext | undefined =
     props.currentDocumentId && props.documentContent
@@ -94,15 +97,32 @@ export function useAgentPanelController(props: AgentPanelProps) {
         }
       : undefined;
   const contexts = composeAgentContexts(draft.contexts, currentContext, draft.excludedCurrentDocumentIds ?? [], false);
+  const selectionDocumentIds = [
+    ...new Set(
+      contexts
+        .filter(context => context.kind === 'selection')
+        .map(context => context.documentId)
+        .filter(Boolean),
+    ),
+  ];
   const editTarget =
     replyRun?.interaction?.documentId ??
+    refinementRun?.interaction?.documentId ??
     draft.editTargetDocumentId ??
-    (mode === 'edit'
-      ? (contexts.find(context => context.kind === 'selection')?.documentId ??
-        (contexts.filter(context => context.documentId).length === 1
-          ? contexts.find(context => context.documentId)?.documentId
-          : undefined))
-      : undefined);
+    (mode === 'auto'
+      ? selectionDocumentIds.length > 1
+        ? undefined
+        : (selectionDocumentIds[0] ??
+          contexts.find(context => context.documentId === props.currentDocumentId)?.documentId ??
+          ([...new Set(contexts.map(context => context.documentId).filter(Boolean))].length === 1
+            ? contexts.find(context => context.documentId)?.documentId
+            : undefined))
+      : mode === 'edit'
+        ? (contexts.find(context => context.kind === 'selection')?.documentId ??
+          (contexts.filter(context => context.documentId).length === 1
+            ? contexts.find(context => context.documentId)?.documentId
+            : undefined))
+        : undefined);
   const sendFeedback = agent.sendFeedback?.owner === (agent.conversationId ?? 'new') ? agent.sendFeedback : undefined;
   const proposal = snapshot?.proposals.find(item => item.id === previewId);
   const preview = useMemo(() => (proposal ? readAgentPreview(proposal) : null), [proposal?.preview, proposal?.action]);
@@ -216,7 +236,11 @@ export function useAgentPanelController(props: AgentPanelProps) {
     };
   }, [history]);
   function refineProposal(item: AgentProposal) {
-    agent.updateDraft({ refineProposalId: item.id, mode: 'edit', editTargetDocumentId: item.documentId });
+    agent.updateDraft({
+      refineProposalId: item.id,
+      mode: snapshot?.runs.find(run => run.id === item.runId)?.interaction?.mode ?? 'edit',
+      editTargetDocumentId: item.documentId,
+    });
     if (previewId) setReviewChatOpen(true);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
@@ -336,7 +360,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
         : {}),
       ...(context.documentId === editTarget
         ? {
-            mode: 'ask',
+            mode: 'auto',
             editTargetDocumentId: undefined,
             refineProposalId: undefined,
             selectionPreparing: false,
@@ -353,47 +377,58 @@ export function useAgentPanelController(props: AgentPanelProps) {
       ...draft,
       mode,
       contexts: draft.replyToTaskId ? [] : structuredClone(contexts),
-      ...(mode === 'edit' && editTarget && !draft.replyToTaskId
+      ...((mode === 'edit' || mode === 'auto') && editTarget && !draft.replyToTaskId
         ? { editTargetDocumentId: editTarget }
         : { editTargetDocumentId: undefined }),
     };
-    if (mode === 'edit' && !draft.refineProposalId && !draft.replyToTaskId) {
-      if (pending.length) {
+    if ((mode === 'edit' || mode === 'auto') && editTarget && !draft.refineProposalId && !draft.replyToTaskId) {
+      if (mode === 'edit' && pending.length) {
         agent.setError('先继续调整、采用或拒绝已有建议，再发起新的内容修改。普通问题仍可直接发送。');
         return;
       }
       const selectionTargets = frozen.contexts.filter(
         context => context.documentId === editTarget && context.kind === 'selection',
       );
-      if (selectionTargets.length > 1) {
+      if (mode === 'edit' && selectionTargets.length > 1) {
         agent.setError('请选择一份选区作为修改目标；移除其他选区材料后再发送，现有要求会保留。');
         return;
       }
       const target = selectionTargets[0] ?? frozen.contexts.find(context => context.documentId === editTarget);
-      if (!target?.content || !target.baseRevision) {
+      if (mode === 'edit' && (!target?.content || !target.baseRevision)) {
         agent.setError('请选择带版本的目标文章或重新选择文字。');
         return;
       }
-      if (target.kind === 'selection' && !target.selectionRanges?.length) {
+      if (mode === 'edit' && target?.kind === 'selection' && !target.selectionRanges?.length) {
         agent.setError('这段选区暂时只能提问，请仅选择普通段落或标题中的文字。');
         return;
       }
-      setPreparingEdit(true);
-      try {
-        if (editTarget === props.currentDocumentId && props.prepareAgentEdit)
-          target.baseRevision = await props.prepareAgentEdit({
-            content: target.content as NonNullable<typeof props.documentContent>,
-            title: target.title ?? '无标题',
-          });
-        else if (editTarget === props.currentDocumentId && props.saveStatus && props.saveStatus !== 'saved')
-          throw new Error('文章有未同步内容，请先保存后再发起修改，输入内容会保留。');
-        else if (editTarget !== props.currentDocumentId && (await new DraftStore().get(editTarget!)))
-          throw new Error('目标文章有本地草稿，请先打开并处理保存状态。');
-      } catch (error) {
-        agent.setError(error instanceof Error ? error.message : '暂时无法准备修改，输入内容会保留。');
-        return;
-      } finally {
-        setPreparingEdit(false);
+      if (mode === 'auto' && (!target?.content || !target.baseRevision || selectionTargets.length > 1)) {
+        frozen.mode = 'ask';
+        frozen.editTargetDocumentId = undefined;
+      } else if (target?.content && target.baseRevision && (mode === 'edit' || !pending.length)) {
+        setPreparingEdit(true);
+        try {
+          if (editTarget === props.currentDocumentId && props.prepareAgentEdit)
+            target.baseRevision = await props.prepareAgentEdit({
+              content: target.content as NonNullable<typeof props.documentContent>,
+              title: target.title ?? '无标题',
+            });
+          else if (editTarget === props.currentDocumentId && props.saveStatus && props.saveStatus !== 'saved')
+            throw new Error('文章有未同步内容，请先保存后再发起修改，输入内容会保留。');
+          else if (editTarget !== props.currentDocumentId && (await new DraftStore().get(editTarget!)))
+            throw new Error('目标文章有本地草稿，请先打开并处理保存状态。');
+        } catch (error) {
+          if (mode === 'edit') {
+            agent.setError(error instanceof Error ? error.message : '暂时无法准备修改，输入内容会保留。');
+            return;
+          }
+          // Explicitly withhold editing after a failed checkpoint. Omitting the target
+          // alone would let the server infer it again from a single attached article.
+          frozen.mode = 'ask';
+          frozen.editTargetDocumentId = undefined;
+        } finally {
+          setPreparingEdit(false);
+        }
       }
     }
     if (owner !== agent.selectionVersion.current) {

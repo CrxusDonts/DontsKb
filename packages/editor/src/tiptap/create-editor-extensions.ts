@@ -1,7 +1,6 @@
 import type { Extensions } from '@tiptap/core';
 import CharacterCount from '@tiptap/extension-character-count';
 import FindAndReplace from '@tiptap/extension-find-and-replace';
-import Placeholder from '@tiptap/extension-placeholder';
 import UniqueID from '@tiptap/extension-unique-id';
 import StarterKit from '@tiptap/starter-kit';
 import { BlockCommands, BlockHistoryBoundary } from './block-commands';
@@ -9,6 +8,7 @@ import { BLOCK_ID_NODE_TYPES, createBlockId } from './block-id';
 import { BlockRangeSelection } from './block-range-selection';
 import { CompositionCommit } from './composition-commit';
 import { type ContentExtensionOptions, createContentExtensions } from './create-content-extensions';
+import { CurrentBlockPlaceholder } from './current-block-placeholder';
 import { ProgressiveSelectAll } from './progressive-select-all';
 
 interface EditorExtensionOptions extends ContentExtensionOptions {
@@ -38,7 +38,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
       underline: false,
       link: false,
     }).extend({ name: 'editorBehaviors' }),
-    Placeholder.configure({
+    CurrentBlockPlaceholder.configure({
       placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? '折叠块标题' : '输入 /打开命令菜单…'),
       showOnlyCurrent: true,
       includeChildren: true,
