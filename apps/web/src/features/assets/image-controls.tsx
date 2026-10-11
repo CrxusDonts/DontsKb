@@ -1,9 +1,15 @@
-import { ToolbarButton } from '../../ui/toolbar-button';
-import { SlidersHorizontalIcon } from '@phosphor-icons/react';
+import {
+  AlignCenterHorizontalIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  ArrowsOutLineHorizontalIcon,
+  SlidersHorizontalIcon,
+} from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
+import { Select } from '../../ui/select';
+import { ToolbarButton } from '../../ui/toolbar-button';
 import './image-controls.css';
 
 export function clampImageWidth(value: number) {
@@ -56,6 +62,40 @@ export function ImagePresentationFrame({
   };
   return (
     <div ref={container} className="image-presentation w-full min-w-0" data-alignment={alignment}>
+      {editable && (
+        <div className="image-presentation-quick" role="group" aria-label={`${label}快捷排版`}>
+          {(
+            [
+              { value: 'left', label: '左对齐', icon: AlignLeftIcon },
+              { value: 'center', label: '居中', icon: AlignCenterHorizontalIcon },
+              { value: 'right', label: '右对齐', icon: AlignRightIcon },
+            ] as const
+          ).map(item => (
+            <Button
+              key={item.value}
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`${label}${item.label}`}
+              aria-pressed={alignment === item.value}
+              onClick={() => onChange({ alignment: item.value })}
+            >
+              <item.icon size={16} aria-hidden="true" />
+            </Button>
+          ))}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`${label}全宽`}
+            aria-pressed={width === 100}
+            onClick={() => onChange({ widthPercent: 100 })}
+          >
+            <ArrowsOutLineHorizontalIcon size={16} aria-hidden="true" />
+          </Button>
+          <span>{shown}%</span>
+        </div>
+      )}
       <div
         className={`image-presentation-frame relative max-w-full min-w-0 ${alignment === 'center' ? 'mx-auto' : alignment === 'right' ? 'ml-auto' : ''}`}
         style={{ width: `${shown}%` }}

@@ -1,12 +1,16 @@
 // Actual AgentPanel/session/auth transport. In-memory API/SSE replace only external IO.
 
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AgentPanel } from '../../../src/features/agent/agent-panel';
 import { AgentProvider, useAgentSessionStore } from '../../../src/features/agent/agent-provider';
 import type { AgentEvent, AgentSnapshot } from '../../../src/features/agent/agent-types';
 import { parseEditorDocument } from '@dontskb/editor';
+import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
+import { useDocumentApi } from '../../../src/features/documents/use-document';
+import { editorTypographyContent } from './editor-typography-content';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import { startAgentSelectionCommand } from '../../../src/features/editor/agent-selection-command';
 import '../../../src/features/editor/editor.css';
@@ -16,6 +20,13 @@ import '../../../src/styles/tailwind.css';
 import '../../../src/styles/workspace.css';
 
 const now = '2026-10-07T00:00:00Z';
+const referenceReadingContent = {
+  ...editorTypographyContent,
+  content: [
+    ...(editorTypographyContent.content ?? []).slice(1, 4),
+    ...(editorTypographyContent.content ?? []).filter(block => block.type === 'codeBlock'),
+  ],
+};
 const run: AgentSnapshot['runs'][number] = {
   id: 'run',
   taskId: 'task',
@@ -247,6 +258,43 @@ declare global {
 }
 window.agentFixture = { command, posts: 0, pages: 0, after: [], submissions: [] };
 const fixtureQuery = new URLSearchParams(location.search);
+if (fixtureQuery.has('stitch-preview')) {
+  snapshot.messages[0]!.text = '结合这篇文章和我之前的笔记，总结工具调用应该怎样向用户展示。';
+  run.timeline = [
+    {
+      type: 'tool_status',
+      spanId: 'search',
+      name: 'search_knowledge',
+      status: 'completed',
+      turnIndex: 1,
+      inputSummary: { query: '工具调用与执行边界' },
+      resultSummary: { itemCount: 3 },
+    },
+    {
+      type: 'tool_status',
+      spanId: 'read',
+      name: 'read_document',
+      status: 'completed',
+      turnIndex: 1,
+      resultSummary: { title: 'Agent 边界设计规范' },
+    },
+    {
+      type: 'tool_status',
+      spanId: 'context',
+      name: 'read_document',
+      status: 'completed',
+      turnIndex: 1,
+      resultSummary: { title: '阅读与卡片沉淀' },
+    },
+  ];
+  command(
+    'replace',
+    '结合当前文章与知识库中的相关资料，工具调用应遵循以下原则：\n\n1. **状态显式化**：展示搜索与提取摘录的实际进度。\n2. **可验证的来源**：回答附带原文章锚点，支持定位核对。\n3. **确认型写入**：正文修改先生成差异建议，由你审阅并确认。',
+  );
+  command('finish');
+  snapshot.tasks[0]!.structured = false;
+  snapshot.tasks[0]!.progress = [];
+}
 const purpose = fixtureQuery.get('purpose');
 if (purpose === 'blog_metadata' || purpose === 'capture_enrichment') {
   snapshot.conversation.purpose = purpose;
@@ -456,6 +504,7 @@ globalThis.fetch = async (input, init) => {
 };
 function View() {
   const session = useAgentSessionStore();
+  const documentApi = useDocumentApi();
   const [open, setOpen] = useState(true);
   const [draftText, setDraftText] = useState('未保存的当前稿事实');
   const [saved, setSaved] = useState(false);
@@ -464,6 +513,27 @@ function View() {
     content: [{ type: 'paragraph', attrs: { blockId: 'current-block' }, content: [{ type: 'text', text: draftText }] }],
   });
   useEffect(() => session.setConversationId('chat'), []);
+  if (fixtureQuery.has('workspace'))
+    return (
+      <WorkspaceShell
+        api={documentApi}
+        documentTitle="工具调用与可验证的知识整理"
+        currentDocumentId="current"
+        documentRevision={3}
+        saveStatus="saved"
+        documentContent={referenceReadingContent}
+        viewMode="browse"
+        onOpenDocument={async () => {}}
+        editor={
+          <DocumentEditor
+            content={referenceReadingContent}
+            onChange={() => {}}
+            editable={false}
+            ariaLabel="正文编辑器"
+          />
+        }
+      />
+    );
   return (
     <div className="flex min-h-screen justify-end bg-canvas">
       <main className="min-w-0 flex-1 p-4 max-md:hidden">
@@ -537,4 +607,9 @@ const route = createRoute({
 });
 const router = createRouter({ routeTree: root.addChildren([route]) });
 await authSession.signIn('fixture@example.test', 'fixture-only');
-createRoot(document.getElementById('root')!).render(<RouterProvider router={router} />);
+const fixtureQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+createRoot(document.getElementById('root')!).render(
+  <QueryClientProvider client={fixtureQueryClient}>
+    <RouterProvider router={router} />
+  </QueryClientProvider>,
+);

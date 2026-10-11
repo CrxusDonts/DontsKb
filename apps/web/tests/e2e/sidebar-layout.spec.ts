@@ -46,7 +46,7 @@ for (const width of [1440, 833]) {
 }
 
 for (const width of [1440, 375, 667]) {
-  test(`deep tree scrolls both ways with fixed actions and hidden scrollbars at ${width}px`, async ({ page }) => {
+  test(`deep tree scrolls both ways with fixed actions and thin native scrollbars at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 667 ? 375 : 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?deep-tree');
     if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
@@ -58,7 +58,7 @@ for (const width of [1440, 375, 667]) {
     const before = await heading.boundingBox();
     await expect(scroll).toBeVisible();
     await expect(scroll.locator('[data-page-id="tree-8"]')).toHaveCount(1);
-    await expect(scroll).toHaveCSS('scrollbar-width', 'none');
+    await expect(scroll).toHaveCSS('scrollbar-width', 'thin');
     expect(await scroll.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     const row = scroll.locator('[data-page-id="tree-2"]');
     const action = row.locator('.page-more-actions');

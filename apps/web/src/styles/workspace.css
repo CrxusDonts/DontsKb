@@ -677,7 +677,7 @@
     }
   }
 
-  @media (max-width: 1439px) {
+  @media (max-width: 1179px) {
     .workspace-shell,
     .workspace-shell.context-collapsed {
       grid-template-columns: var(--page-tree-width, 236px) minmax(0, 1fr);
@@ -709,16 +709,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      scroll-behavior: auto;
-      transition-duration: 0.01ms !important;
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-    }
-  }
   .context-reveal[aria-expanded="true"] {
     background: var(--surface-selected);
     color: var(--accent);

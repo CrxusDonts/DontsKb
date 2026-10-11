@@ -15,3 +15,224 @@
     }
   }
 }
+.publish-step-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.publish-step {
+  width: 100%;
+  min-height: 46px;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.publish-step[aria-current="step"] {
+  border-color: var(--accent);
+  background: var(--surface-selected);
+  color: var(--accent);
+}
+.publish-assistant-card {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-base);
+}
+@media (max-width: 599px) {
+  .publish-step {
+    gap: 5px;
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+}
+
+@media (forced-colors: active) {
+  .publish-step,
+  .publish-assistant-card {
+    border-color: CanvasText;
+  }
+  .publish-step[aria-current="step"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.publish-dialog {
+  background: var(--surface-base);
+}
+.publish-dialog > header {
+  background: var(--surface-raised);
+}
+.publish-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.publish-workbench > [hidden] {
+  display: none;
+}
+.publish-form-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.publish-context-card {
+  min-width: 0;
+  grid-column: 2;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.publish-context-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.publish-context-heading h3 {
+  color: var(--text-primary);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.publish-preview-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px 20px;
+  margin-top: 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.publish-preview-placeholder strong {
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 500;
+}
+.publish-preview-placeholder p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.publish-context-card h4 {
+  margin: 24px 0 12px;
+  font-size: 23px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.publish-context-card > p {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.publish-context-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.publish-context-tags span {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--accent-surface);
+}
+.publish-context-card dl {
+  margin-top: 24px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.publish-context-card dt {
+  margin-top: 16px;
+  color: var(--text-muted);
+}
+.publish-context-card dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.publish-snapshot-note {
+  margin: 24px 0 0;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+}
+.publish-preview-pane {
+  grid-column: 2;
+  grid-row: 1;
+}
+.publish-context-preview {
+  grid-column: 1;
+  grid-row: 1;
+}
+.publish-step {
+  border: 0;
+  background: transparent;
+  justify-content: start;
+  text-align: start;
+  border-radius: 0;
+}
+.publish-step[aria-current="step"] {
+  background: transparent;
+  border-color: transparent;
+  font-weight: 600;
+}
+.publish-step-list > li:not(:last-child) {
+  position: relative;
+}
+.publish-step-list > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -4px;
+  top: 50%;
+  width: 16px;
+  height: 1px;
+  background: var(--border-strong);
+}
+@media (max-width: 767px) {
+  .publish-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .publish-form-card {
+    padding: 16px;
+  }
+  .publish-context-card,
+  .publish-preview-pane,
+  .publish-context-preview {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .publish-context-card:not(.publish-context-preview) .publish-preview-placeholder {
+    padding: 20px 12px;
+  }
+  .publish-step-list > li:not(:last-child)::after {
+    display: none;
+  }
+  .publish-dialog footer {
+    flex-wrap: wrap;
+  }
+  .publish-dialog footer button {
+    white-space: normal;
+    text-align: center;
+    min-height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .publish-form-card,
+  .publish-context-card {
+    border-color: CanvasText;
+  }
+}

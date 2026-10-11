@@ -1,4 +1,3 @@
-import { DialogFrame } from '../../ui/dialog';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { GraphIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
@@ -8,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { useApiClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
+import { DialogFrame } from '../../ui/dialog';
 import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
@@ -81,34 +81,44 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        <div className="diagram-block-toolbar flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-subtle bg-panel px-3 py-2 text-xs text-muted [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:[overflow-wrap:anywhere]">
+        <div className="diagram-block-toolbar">
           <span>
             <GraphIcon size={18} aria-hidden="true" />
-            {attrs.title || 'Draw.io 图表'}
+            <strong>{attrs.title || 'Draw.io 图表'}</strong>
+            <span className="diagram-preview-badge">{attrs.previewAssetId ? 'PNG 预览' : '尚无预览'}</span>
           </span>
           {editable && (
-            <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(true)}>
+            <Button size="sm" variant="primary" type="button" onClick={() => setOpen(true)}>
               <PencilSimpleIcon size={16} aria-hidden="true" />
-              {attrs.sourceAssetId ? '编辑图表' : '创建图表'}
+              {attrs.sourceAssetId ? '在内嵌画板中编辑' : '创建图表'}
             </Button>
           )}
         </div>
-        {attrs.previewAssetId ? (
-          <Preview
-            assetId={attrs.previewAssetId}
-            title={attrs.title}
-            onSelect={
-              editable
-                ? () => {
-                    const pos = getPos();
-                    if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
-                  }
-                : undefined
-            }
-          />
-        ) : (
-          <p className="block-feedback">{editable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>
-        )}
+        <div className="diagram-block-canvas" onDoubleClick={editable ? () => setOpen(true) : undefined}>
+          {attrs.previewAssetId ? (
+            <Preview
+              assetId={attrs.previewAssetId}
+              title={attrs.title}
+              onSelect={
+                editable
+                  ? () => {
+                      const pos = getPos();
+                      if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <p className="block-feedback">{editable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>
+          )}
+          {editable && attrs.previewAssetId ? (
+            <p className="diagram-edit-hint">双击预览，在 Draw.io 画板中继续绘制</p>
+          ) : null}
+        </div>
+        <div className="diagram-block-footer">
+          <span>{attrs.sourceAssetId ? 'Draw.io XML 源文件 · .drawio 格式' : '创建后保存源文件与 PNG 预览'}</span>
+          <span>{attrs.previewAssetId ? '点击原图入口放大查看' : '等待创建'}</span>
+        </div>
       </ImagePresentationFrame>
       {open && (
         <DiagramDialog

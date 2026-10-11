@@ -1,0 +1,27 @@
+@layer components {
+  .login-page {
+    background: var(--chrome-background);
+  }
+  .login-panel {
+    position: relative;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 420px) {
+    .login-brand {
+      flex-wrap: wrap;
+    }
+  }
+  .login-panel::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    z-index: -1;
+    border: 1px solid var(--glass-highlight);
+    border-radius: 24px;
+  }
+  @media (forced-colors: active) {
+    .login-panel::before {
+      display: none;
+    }
+  }
+}

@@ -7,6 +7,7 @@ import type {
   MergeReceipt,
 } from '../../src/features/captures/capture-workflow-api';
 import { captureFixture } from '../unit/features/captures/capture-fixture';
+
 test.use({ trace: 'off' });
 async function setup(page: Page) {
   const cards: Capture[] = Array.from({ length: 4 }, (_, index) =>
@@ -213,6 +214,8 @@ for (const width of [320, 375, 768, 1024, 1440])
     await page.getByRole('button', { name: '下移 资料 1', exact: true }).click();
     await page.getByRole('button', { name: '预览原文合并' }).click();
     await expect(page.getByRole('heading', { name: '确认整理页' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '移出 资料 1', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '下移 资料 2', exact: true })).toBeDisabled();
     await expect(
       page.getByRole('complementary', { name: '整理操作与详情' }).getByText('原文材料 1', { exact: true }),
     ).toBeVisible();
@@ -240,7 +243,8 @@ test('unknown batch outcome keeps the exact operation and frozen versions until 
   const bodies = state.requests.filter(row => row.path.endsWith('/batch')).map(row => row.body);
   expect(bodies).toHaveLength(2);
   expect(bodies[1]).toEqual(bodies[0]);
-  await page.getByRole('button', { name: '已归档', exact: true }).click();
+  await page.getByRole('combobox', { name: '整理状态', exact: true }).click();
+  await page.getByRole('option', { name: '已归档', exact: true }).click();
   await choose(page);
   await page.getByRole('button', { name: '恢复选中卡片' }).click();
   expect(state.cards.slice(0, 2).every(card => card.organizationState === 'pending')).toBe(true);
@@ -291,8 +295,8 @@ test('viewing another card retains checked materials when returning to batch act
   await choose(page);
   await page.getByRole('link', { name: '打开卡片：资料 3' }).click();
   await expect(page.getByRole('heading', { name: '资料 3', level: 1, exact: true })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: '选择卡片：资料 1', exact: true })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: '选择卡片：资料 2', exact: true })).toBeChecked();
+  await expect(page.locator('input[aria-label="选择卡片：资料 1"]')).toBeChecked();
+  await expect(page.locator('input[aria-label="选择卡片：资料 2"]')).toBeChecked();
   await page.getByRole('button', { name: '整理选中', exact: true }).click();
   await expect(page.getByRole('heading', { name: '整理 2 张卡片' })).toBeVisible();
 });
@@ -365,23 +369,34 @@ test('discarding an AI draft releases the selection and permits ordinary merge p
   await expect(page.getByRole('heading', { name: '确认整理页' })).toBeVisible();
 });
 
-for (const width of [1440, 1920]) {
-  test(`Pure workbench keeps an unframed inspector bounded at ${width}px`, async ({ page }) => {
+for (const width of [1280, 1440, 1920]) {
+  test(`Stitch workbench keeps its inspector proportioned at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await setup(page);
     await page.goto('/captures');
     await expect(page.getByText('把收集变成知识', { exact: true })).toBeVisible();
     const inspector = page.locator('.capture-workbench-inspector');
-    expect((await inspector.boundingBox())!.width).toBeLessThanOrEqual(380);
-    expect(await inspector.evaluate(node => parseFloat(getComputedStyle(node).borderTopWidth))).toBe(0);
+    const inspectorBox = (await inspector.boundingBox())!;
+    const streamBox = (await page.locator('.capture-workbench-stream').boundingBox())!;
+    expect(streamBox.width).toBeCloseTo(((inspectorBox.width + streamBox.width + 48) * 7) / 12 - 24, 0);
+    expect(inspectorBox.x - streamBox.x - streamBox.width).toBeCloseTo(24, 0);
+    if (width === 1280) {
+      expect(streamBox.x).toBe(288);
+      expect(streamBox.width).toBeCloseTo(550, 0);
+      expect(inspectorBox.width).toBeCloseTo(386, 0);
+    }
+    expect(await inspector.evaluate(node => parseFloat(getComputedStyle(node).borderTopWidth))).toBe(1);
     expect(await page.locator('.collection-canvas h1').count()).toBe(0);
     const card = page.locator('.capture-card').first();
     expect(await card.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 255, 255)');
     await page.getByRole('checkbox', { name: '选择卡片：资料 1' }).check();
-    await expect(page.getByText('1 张已选择', { exact: true })).toBeVisible();
-    await expect
-      .poll(() => card.evaluate(node => getComputedStyle(node).backgroundColor))
-      .not.toBe('rgb(255, 255, 255)');
+    await expect(page.getByText('已选择 1 张卡片', { exact: false })).toBeVisible();
+    expect(await card.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await card.evaluate(node => getComputedStyle(node, '::before').width)).toBe('5px');
+    expect(await page.locator('.capture-selection-bar').evaluate(node => getComputedStyle(node).position)).toBe(
+      'fixed',
+    );
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`capture-selected-${width}.png`) });
   });
 }
 
@@ -407,3 +422,32 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     });
   }
 }
+
+test('Stitch capture selection remains legible with forced colors and reduced transparency', async ({
+  page,
+  browserName,
+}, info) => {
+  test.skip(browserName !== 'chromium', 'Reduced transparency emulation requires Chromium CDP');
+  await setup(page);
+  await page.goto('/captures');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'forced-colors', value: 'active' },
+      { name: 'prefers-reduced-transparency', value: 'reduce' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+    ],
+  });
+  await page.getByRole('checkbox', { name: '选择卡片：资料 1', exact: true }).check();
+  const toolbar = page.getByRole('group', { name: '批量整理操作' });
+  await expect(toolbar).toBeVisible();
+  expect(await toolbar.evaluate(node => getComputedStyle(node).backdropFilter)).toBe('none');
+  expect(
+    await page
+      .locator('.capture-card')
+      .first()
+      .evaluate(node => getComputedStyle(node).outlineWidth),
+  ).toBe('2px');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('capture-forced-colors.png') });
+});

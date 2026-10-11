@@ -4,6 +4,7 @@ import {
   ClockCounterClockwiseIcon,
   PlusIcon,
   SparkleIcon,
+  LockKeyIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
@@ -55,6 +56,14 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
   } = c;
   if (!present) return null;
   const modal = overlay || expanded || !!proposal;
+  const currentIncluded = Boolean(
+    props.currentDocumentId && c.contexts.some(context => context.documentId === props.currentDocumentId),
+  );
+  const bindingLabel = currentIncluded
+    ? '当前文章已引用'
+    : c.contexts.length
+      ? `已引用 ${c.contexts.length} 份材料`
+      : '未附加材料';
   return (
     <>
       {modal ? (
@@ -139,13 +148,18 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
               <SparkleIcon size={18} />
             </span>
             <div className="min-w-0">
-              <span className="block truncate text-[0.8125rem] leading-4 text-subtle">知识助手</span>
               <h2
                 className="m-0 truncate text-sm leading-5 font-semibold"
                 title={snapshot?.conversation.title ?? '新对话'}
               >
-                {snapshot?.conversation.title ?? '新对话'}
+                智能助手
               </h2>
+              <span
+                className="agent-source-binding"
+                title={`${snapshot?.conversation.title ?? '新对话'} · ${bindingLabel}`}
+              >
+                {snapshot?.conversation.title ?? '新对话'} · {bindingLabel}
+              </span>
             </div>
           </div>
           <Button
@@ -209,6 +223,22 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             />
           </div>
         )}
+        {c.contexts.some(context => context.kind === 'selection') ? (
+          <div className="agent-selection-binding">
+            <LockKeyIcon size={13} aria-hidden />
+            <span>选区锁定：{c.contexts.find(context => context.kind === 'selection')?.text ?? '已冻结选中文字'}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const selection = c.contexts.find(context => context.kind === 'selection');
+                if (selection) c.removeContext(selection);
+              }}
+            >
+              释放
+            </Button>
+          </div>
+        ) : null}
         <div
           className="agent-status shrink-0 border-b border-subtle bg-surface px-4 py-2 text-xs leading-relaxed text-muted empty:hidden"
           role="status"

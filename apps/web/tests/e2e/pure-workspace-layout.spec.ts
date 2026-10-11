@@ -3,6 +3,35 @@ import { contrastRatio, expectNoHorizontalOverflow, setTextScale } from './suppo
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
+for (const preference of ['reduced-transparency', 'forced-colors'] as const) {
+  test(`Workspace frost respects ${preference}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Chromium CDP supports both accessibility media preferences');
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [
+        preference === 'reduced-transparency'
+          ? { name: 'prefers-reduced-transparency', value: 'reduce' }
+          : { name: 'forced-colors', value: 'active' },
+      ],
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?typography');
+    for (const selector of ['.page-tree', '.workspace-topbar']) {
+      const surface = page.locator(selector);
+      await expect(surface).toBeVisible();
+      const style = await surface.evaluate(node => {
+        const css = getComputedStyle(node);
+        return { background: css.backgroundColor, blur: css.backdropFilter };
+      });
+      expect(style.blur).toBe('none');
+      expect(style.background).toMatch(/^rgb\(/);
+    }
+    await page.getByRole('textbox', { name: '页面标题' }).focus();
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toBeFocused();
+    await session.detach();
+  });
+}
+
 for (const theme of ['light', 'dark']) {
   test(`Pure ${theme} form boundaries, text and focus remain distinguishable`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/component-system.html');
@@ -75,7 +104,7 @@ for (const preferredWidth of [null, 480]) {
       await editor.evaluate(
         node => parseFloat(getComputedStyle(node).lineHeight) / parseFloat(getComputedStyle(node).fontSize),
       ),
-    ).toBeCloseTo(1.9);
+    ).toBeCloseTo(1.8);
     await setTextScale(page, 2);
     await expectNoHorizontalOverflow(page);
     await expect(page.getByRole('textbox', { name: '页面标题' })).toBeVisible();
@@ -255,7 +284,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
                 .first()
                 .evaluate(node => getComputedStyle(node).color);
             })
-            .toBe(theme === 'dark' ? 'rgb(225, 231, 237)' : 'rgb(36, 43, 51)');
+            .toBe(theme === 'dark' ? 'rgb(238, 234, 226)' : 'rgb(28, 31, 30)');
         await page.screenshot({ animations: 'disabled', path: info.outputPath(`${view}-${width}-${theme}.png`) });
       }
     });

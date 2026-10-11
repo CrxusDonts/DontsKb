@@ -15,8 +15,8 @@ function mockViewport(width: number) {
     value: matchMediaStub(media =>
       media === '(max-width: 719px)'
         ? width <= 719
-        : media === '(min-width: 720px) and (max-width: 1439px)'
-          ? width >= 720 && width <= 1439
+        : media === '(min-width: 720px) and (max-width: 1179px)'
+          ? width >= 720 && width <= 1179
           : false,
     ),
   });
@@ -34,19 +34,19 @@ afterEach(() => {
 it('adjusts the sidebar with the keyboard and restores its saved width', async () => {
   const { unmount } = render(<WorkspaceShell editor={<div />} />);
   const separator = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(separator).toHaveAttribute('aria-valuenow', '236');
+  expect(separator).toHaveAttribute('aria-valuenow', '256');
   fireEvent.keyDown(separator, { key: 'ArrowRight' });
-  expect(separator).toHaveAttribute('aria-valuenow', '246');
-  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('246');
+  expect(separator).toHaveAttribute('aria-valuenow', '266');
+  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('266');
   unmount();
   render(<WorkspaceShell editor={<div />} />);
   const restored = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(restored).toHaveAttribute('aria-valuenow', '246');
+  expect(restored).toHaveAttribute('aria-valuenow', '266');
   fireEvent.keyDown(restored, { key: 'Home' });
   fireEvent.keyDown(restored, { key: 'ArrowLeft' });
   expect(restored).toHaveAttribute('aria-valuenow', '220');
   fireEvent.doubleClick(restored);
-  expect(restored).toHaveAttribute('aria-valuenow', '236');
+  expect(restored).toHaveAttribute('aria-valuenow', '256');
 });
 
 it('retains an existing narrower sidebar preference', () => {
@@ -58,7 +58,7 @@ it('retains an existing narrower sidebar preference', () => {
 it('ignores invalid saved widths and hides the resize handle on narrow screens', () => {
   localStorage.setItem('dontskb:page-tree-width', '99999');
   const { unmount } = render(<WorkspaceShell editor={<div />} />);
-  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '236');
+  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '256');
   unmount();
   mockViewport(375);
   render(<WorkspaceShell editor={<div />} />);
@@ -132,7 +132,7 @@ it('keeps narrow overlays mutually exclusive and preserves the editor after clos
 });
 
 it('keeps the medium context overlay closed until explicitly opened', async () => {
-  mockViewport(1280);
+  mockViewport(1024);
   const user = userEvent.setup();
 
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
@@ -194,7 +194,7 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
   );
 
   const trigger = screen.getByRole('button', { name: '设置与帮助' });
-  expect(screen.queryByRole('button', { name: '回收站' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '回收站' })).toBeVisible();
   expect(screen.queryByRole('button', { name: /键盘快捷键/ })).not.toBeInTheDocument();
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole('menuitem', { name: '回收站' }));

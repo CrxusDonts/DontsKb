@@ -1,9 +1,10 @@
-import { ToolbarButton } from '../../ui/toolbar-button';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Select } from '../../ui/select';
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { useEditorEditable } from './editability-context';
+import './structure-fidelity.css';
 
 const calloutLabels: Record<CalloutKind, string> = {
   note: '备注',
@@ -37,7 +38,9 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
       aria-label="提示块"
     >
       <div className="callout-toolbar" contentEditable={false}>
-        <KindIcon className="callout-kind-icon" size={18} weight="duotone" aria-hidden="true" />
+        <span className="callout-icon-surface">
+          <KindIcon className="callout-kind-icon" size={20} weight="duotone" aria-hidden="true" />
+        </span>
         {editable ? (
           <label>
             <span className="sr-only">提示类型</span>
@@ -68,6 +71,25 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
         ) : null}
       </div>
       <NodeViewContent className="callout-content" />
+      {editable ? (
+        <div className="callout-presets" contentEditable={false} aria-label="提示框样式">
+          {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => {
+            const Icon = calloutIcons[value];
+            return (
+              <ToolbarButton
+                key={value}
+                type="button"
+                aria-label={`切换为${label}框`}
+                aria-pressed={value === kind}
+                onClick={() => updateAttributes({ kind: value })}
+              >
+                <Icon size={14} aria-hidden="true" />
+                {label}
+              </ToolbarButton>
+            );
+          })}
+        </div>
+      ) : null}
     </NodeViewWrapper>
   );
 }

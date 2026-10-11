@@ -62,14 +62,14 @@ for (const width of [1440, 375]) {
   });
 }
 
-test('creation failure keeps the original page and allows a retry', async ({ page }) => {
+test('unknown creation outcome keeps the original page and allows a retry', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html?fail-create');
   const title = page.getByRole('textbox', { name: '页面标题' });
   await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '新建文章', exact: true }).click();
   await expect(
-    page.getByRole('navigation', { name: '页面列表' }).getByRole('alert').filter({ hasText: '创建页面失败' }),
-  ).toContainText('创建页面失败');
+    page.getByRole('navigation', { name: '页面列表' }).getByRole('alert').filter({ hasText: '创建结果尚未确认' }),
+  ).toContainText('创建结果尚未确认，请重试。');
   await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '新建文章', exact: true }).click();
   await expect(title).toHaveValue('');

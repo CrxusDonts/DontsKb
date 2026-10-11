@@ -18,7 +18,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-import { CaretDownIcon, CaretRightIcon, DotsThreeIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, CaretRightIcon, DotsThreeIcon, FolderIcon, FolderOpenIcon } from '@phosphor-icons/react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { ContextMenu, ContextMenuItem as MenuItem } from '../../ui/context-menu';
@@ -33,6 +33,7 @@ import {
 import { PageNameButton } from './page-name-button';
 import type { DocumentTreeMoveRequest } from './use-document-tree';
 import { usePageTreeMotion } from './use-page-tree-motion';
+import './navigation-fidelity.css';
 
 // Let touch gestures scroll the tree; moving on touch uses the page menu.
 class PageRowPointerSensor extends PointerSensor {
@@ -291,6 +292,7 @@ function SortablePageRow({
         }
       }}
       data-page-id={item.id}
+      data-folder={hasChildren}
       data-drop-target={dropTarget}
       className={`sortable-page-row [&.page-target-flash]:outline [&.page-target-flash]:outline-accent transition-colors duration-[140ms] motion-reduce:transition-none my-px min-w-0 rounded-md focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:outline data-[drop-target=inside]:outline-accent data-[drop-target=before]:shadow-[0_-2px_var(--accent)]${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic [&_.page-link]:text-muted' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
@@ -304,6 +306,11 @@ function SortablePageRow({
       <div className="sortable-page-row-content group flex min-w-0 min-h-9 items-center [@media(pointer:coarse)]:min-h-11">
         <span className="page-row-edge" aria-hidden="true" />
         <div className="page-row-title flex flex-1 items-center pl-[calc(var(--page-depth,0)*12px)] [@media(pointer:coarse)]:pl-[calc(var(--page-depth,0)*10px)]">
+          <span className="page-hierarchy-guides" aria-hidden="true">
+            {Array.from({ length: item.depth }, (_, depth) => (
+              <span key={depth} style={{ insetInlineStart: 9 + depth * 16 }} />
+            ))}
+          </span>
           {hasChildren ? (
             <button
               type="button"
@@ -321,6 +328,13 @@ function SortablePageRow({
           ) : (
             <span className="page-collapse-spacer w-[18px] shrink-0 [@media(pointer:coarse)]:w-6" aria-hidden="true" />
           )}
+          {hasChildren ? (
+            collapsed ? (
+              <FolderIcon className="page-folder-icon" aria-hidden="true" size={15} />
+            ) : (
+              <FolderOpenIcon className="page-folder-icon" aria-hidden="true" size={15} />
+            )
+          ) : null}
           <PageNameButton
             title={title}
             path={path}

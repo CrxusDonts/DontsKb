@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { withCaptureFileContext } from './support/capture-file-context';
 
 test.use({ trace: 'off', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -131,7 +132,7 @@ for (const result of ['ready', 'error'] as const) {
 test('clears unmatched mobile inbox filters while preserving the current organization state', async ({
   context,
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await openInbox(context, page);
   const search = page.getByRole('searchbox', { name: '搜索收集' });
@@ -141,10 +142,9 @@ test('clears unmatched mobile inbox filters while preserving the current organiz
   await expect(search).toHaveValue('');
   await expect(page.getByText('没有未整理的卡片')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('organizationState')).toBe('pending');
-  const notice = page.getByRole('status', { name: '收集更新' });
-  expect((await notice.boundingBox())?.height).toBe(0);
+  await expect(page.locator('.capture-new-content')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: '../../.data/ux-captures/mobile-empty.png', fullPage: true });
+  await page.screenshot({ path: info.outputPath('mobile-empty.png'), fullPage: true });
   for (const state of ['organized', 'archived']) {
     await page.goto(`/captures?organizationState=${state}`);
     await page.getByRole('button', { name: '查看未整理', exact: true }).click();
@@ -156,86 +156,91 @@ test('clears unmatched mobile inbox filters while preserving the current organiz
 test('explains image upload waiting and continues collection after native mobile form submission', async ({
   context,
   page,
+  browserName,
+  playwright,
+  baseURL,
 }) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  await openInbox(context, page);
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => {
-    release = resolve;
-  });
-  await page.route('**/api/v1/assets**', async route => {
-    if (new URL(route.request().url()).pathname.endsWith('/config'))
-      return route.fulfill({ json: { directUpload: false } });
-    await gate;
-    await route.fulfill({
-      json: {
-        id: 'fixture-upload',
-        filename: 'reference.png',
-        mimeType: 'image/png',
-        size: 5,
-        sha256: 'a'.repeat(64),
-        createdAt: '2026-10-06T00:00:00Z',
-      },
+  await withCaptureFileContext({ context, page, browserName, playwright, baseURL }, async (context, page) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openInbox(context, page);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
     });
-  });
-  await page.route('**/api/v1/captures/fixture-saved', route =>
-    route.fulfill({ status: 503, json: { detail: 'fixture detail temporarily unavailable' } }),
-  );
-  const submissions: unknown[] = [];
-  await page.route('**/api/v1/captures', async route => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    submissions.push(route.request().postDataJSON());
-    await route.fulfill({
-      json: {
-        captureId: 'fixture-saved',
-        revision: 1,
-        previewStatus: 'not_requested',
-        duplicateUrl: false,
-        webPath: '/captures/fixture-saved',
-      },
+    await page.route('**/api/v1/assets**', async route => {
+      if (new URL(route.request().url()).pathname.endsWith('/config'))
+        return route.fulfill({ json: { directUpload: false } });
+      await gate;
+      await route.fulfill({
+        json: {
+          id: 'fixture-upload',
+          filename: 'reference.png',
+          mimeType: 'image/png',
+          size: 5,
+          sha256: 'a'.repeat(64),
+          createdAt: '2026-10-06T00:00:00Z',
+        },
+      });
     });
-  });
-  try {
-    await page.getByRole('button', { name: '新建收集', exact: true }).click();
-    const content = page.getByRole('textbox', { name: '收集内容' });
-    await expect(content).toBeFocused();
-    await content.fill('合成收集资料');
-    const extras = page.getByRole('button', { name: '标题、备注与图片', exact: true });
-    await extras.click();
-    await expect(extras).toHaveAttribute('aria-expanded', 'true');
-    await page.getByLabel('自定义标题').fill('合成标题');
-    await page.getByLabel('备注', { exact: true }).fill('合成备注');
-    await page
-      .getByLabel('添加图片')
-      .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('image') });
-    const waiting = page.getByText('图片上传完成后即可保存，也可以仅保存文字和链接。');
-    await expect(waiting).toBeVisible();
-    await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
-    await waiting.scrollIntoViewIfNeeded();
-    expect(
-      await page.evaluate(
-        () =>
-          document.querySelector('.capture-composer')!.scrollWidth <=
-          document.querySelector('.capture-composer')!.clientWidth,
-      ),
-    ).toBe(true);
-    await page.screenshot({ path: '../../.data/ux-captures/mobile-upload.png', fullPage: true });
-    release();
-    await expect(page.getByText('已上传 1 张图片')).toBeVisible();
-    await page.getByRole('button', { name: '保存', exact: true }).click();
-    await expect(page.getByText('内容已放进收集箱')).toBeVisible();
-    await expect(page.getByRole('button', { name: '已保存', exact: true })).toHaveCount(0);
-    expect(submissions).toHaveLength(1);
-    expect(submissions[0]).toMatchObject({
-      rawText: '合成收集资料',
-      userTitle: '合成标题',
-      note: '合成备注',
-      assetIds: ['fixture-upload'],
+    await page.route('**/api/v1/captures/fixture-saved', route =>
+      route.fulfill({ status: 503, json: { detail: 'fixture detail temporarily unavailable' } }),
+    );
+    const submissions: unknown[] = [];
+    await page.route('**/api/v1/captures', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      submissions.push(route.request().postDataJSON());
+      await route.fulfill({
+        json: {
+          captureId: 'fixture-saved',
+          revision: 1,
+          previewStatus: 'not_requested',
+          duplicateUrl: false,
+          webPath: '/captures/fixture-saved',
+        },
+      });
     });
-    await page.getByRole('button', { name: '继续收集', exact: true }).click();
-    await expect(content).toHaveValue('');
-    await expect(content).toBeFocused();
-  } finally {
-    release();
-  }
+    try {
+      await page.getByRole('button', { name: '新建收集', exact: true }).click();
+      const content = page.getByRole('textbox', { name: '收集内容' });
+      await expect(content).toBeFocused();
+      await content.fill('合成收集资料');
+      const extras = page.getByRole('button', { name: '标题、备注与图片', exact: true });
+      await extras.click();
+      await expect(extras).toHaveAttribute('aria-expanded', 'true');
+      await page.getByLabel('自定义标题').fill('合成标题');
+      await page.getByLabel('备注', { exact: true }).fill('合成备注');
+      await page
+        .getByLabel('添加图片')
+        .setInputFiles({ name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('image') });
+      const waiting = page.getByText('图片上传完成后即可保存，也可以仅保存文字和链接。');
+      await expect(waiting).toBeVisible();
+      await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+      await waiting.scrollIntoViewIfNeeded();
+      expect(
+        await page.evaluate(
+          () =>
+            document.querySelector('.capture-composer')!.scrollWidth <=
+            document.querySelector('.capture-composer')!.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({ path: '/private/tmp/fidelity-captures-mobile-upload.png', fullPage: true });
+      release();
+      await expect(page.getByText('已上传 1 张图片')).toBeVisible();
+      await page.getByRole('button', { name: '保存', exact: true }).click();
+      await expect(page.getByText('内容已放进收集箱')).toBeVisible();
+      await expect(page.getByRole('button', { name: '已保存', exact: true })).toHaveCount(0);
+      expect(submissions).toHaveLength(1);
+      expect(submissions[0]).toMatchObject({
+        rawText: '合成收集资料',
+        userTitle: '合成标题',
+        note: '合成备注',
+        assetIds: ['fixture-upload'],
+      });
+      await page.getByRole('button', { name: '继续收集', exact: true }).click();
+      await expect(content).toHaveValue('');
+      await expect(content).toBeFocused();
+    } finally {
+      release();
+    }
+  });
 });

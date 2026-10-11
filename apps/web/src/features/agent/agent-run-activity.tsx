@@ -1,5 +1,6 @@
 import { AgentActivity, type AgentActivityItem } from '@dontskb/ui/agent-activity';
 import { AgentToolResult } from '@dontskb/ui/agent-tool-result';
+import { CheckIcon, CircleNotchIcon, XIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { activityGroups, toolDescription, toolResultDetails } from './agent-activity-view';
 import { AgentExecutionDetails, AgentStepFailure, stepErrors } from './agent-execution-details';
@@ -130,15 +131,48 @@ function ToolGroup({
       ) : null}
       {items.length ? (
         <AgentActivity
+          className="agent-execution-card"
           items={items}
           status={running && active ? 'working' : 'complete'}
           activeLabel={`${label} · 查看过程`}
-          summary={`${label} · 查看过程`}
+          summary={`执行链追溯 · ${label} · 查看过程`}
           open={open}
           onOpenChange={setOpen}
           collapseOnComplete={false}
           maxHeight={null}
         />
+      ) : null}
+      {!open && group.steps.length ? (
+        <ol className="agent-execution-overview" aria-label="执行记录摘要">
+          {group.steps.slice(0, 3).map((step, index) => {
+            const completed = ['completed', 'success'].includes(String(step.status));
+            const failed = step.status === 'failed';
+            const current = running && ['started', 'running'].includes(String(step.status));
+            const description = toolDescription(step);
+            return (
+              <li
+                key={String(step.spanId ?? index)}
+                data-state={completed ? 'success' : failed ? 'error' : current ? 'running' : 'interrupted'}
+              >
+                <span className="agent-execution-dot" aria-hidden>
+                  {completed ? <CheckIcon size={10} /> : failed ? <XIcon size={10} /> : <CircleNotchIcon size={10} />}
+                </span>
+                <div>
+                  <div className="agent-execution-overview-heading">
+                    <strong>{executionStepLabels[String(step.name)] ?? '工具操作'}</strong>
+                    <span>{completed ? '已完成' : failed ? '失败' : current ? '运行中' : '未完成'}</span>
+                  </div>
+                  {description.target || description.result ? (
+                    <p>{[description.target, description.result].filter(Boolean).join(' · ')}</p>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+          {group.steps.length > 3 ? (
+            <li className="agent-execution-more">还有 {group.steps.length - 3} 项操作，展开查看过程</li>
+          ) : null}
+        </ol>
       ) : null}
     </div>
   );

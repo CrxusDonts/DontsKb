@@ -3,6 +3,23 @@ import { expectNoHorizontalOverflow } from './support/pure-style';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
+test('S01 general settings preserve the original navigation and content proportions', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/tests/fixtures/settings-ux.html');
+  await expect(page.getByRole('heading', { name: '界面外观与排版参数' })).toBeVisible();
+  const navigation = (await page.locator('.page-tree').boundingBox())!;
+  const categories = (await page.locator('.settings-sidebar').boundingBox())!;
+  const content = (await page.locator('.settings-main').boundingBox())!;
+  expect(navigation.width).toBe(256);
+  expect(categories.x).toBe(280);
+  expect(categories.width).toBe(220);
+  expect(content.x).toBe(524);
+  expect(content.width).toBe(732);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: info.outputPath('general-settings-1280.png'), animations: 'disabled' });
+});
+
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
@@ -22,7 +39,7 @@ for (const viewport of [
     await page.getByRole('spinbutton', { name: '最多结果数' }).fill('6');
     await page.getByRole('button', { name: '模型管理', exact: true }).click();
     await page.locator('summary').filter({ hasText: '连接配置' }).click();
-    await page.locator('main').evaluate(element => {
+    await page.locator('.workspace-main').evaluate(element => {
       element.scrollTop = element.scrollHeight;
     });
     await expect(page.getByRole('button', { name: '保存更改' })).toBeInViewport();
@@ -53,13 +70,14 @@ for (const viewport of [
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: testInfo.outputPath('import-preview.png') });
     await page.getByRole('button', { name: '确认导入' }).click();
-    await expect(page.getByRole('alert')).toContainText('未能确认导入结果');
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('未能确认导入结果');
     await expect(page.getByRole('button', { name: '确认导入' })).toHaveCount(0);
     expect(await page.evaluate(() => Reflect.get(window, 'settingsUxAudit').importCommits)).toBe(1);
     await page.getByRole('button', { name: '取消', exact: true }).click();
 
+    await page.evaluate(() => Reflect.get(window, 'settingsUxAudit').failNextTreeRead());
     await page.getByRole('button', { name: '选择要导出的页面' }).click();
-    await expect(page.getByRole('alert')).toContainText('无法加载页面列表');
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('无法加载页面列表');
     await page.getByRole('button', { name: '重试加载页面' }).click();
     const selection = page.getByRole('checkbox', { name: '示例页面', exact: true });
     await expect(selection).toBeVisible();

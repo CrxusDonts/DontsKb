@@ -67,7 +67,7 @@ export function DeviceSessionsSection() {
   }
 
   return (
-    <div className="mb-6 min-w-0 max-w-3xl py-4">
+    <div className="settings-device-sessions">
       <p className="mt-0 mb-4 text-sm leading-7 text-muted">
         这里列出通过浏览器设备授权登录的 CLI。撤销后对应 CLI 的刷新凭据立即失效；名称由 CLI 自报，不可作为信任依据。
       </p>
@@ -85,14 +85,11 @@ export function DeviceSessionsSection() {
         (query.data.length === 0 ? (
           <EmptyState icon={<TerminalIcon size={24} />}>尚未授权 CLI，授权后可在这里管理终端的访问权限。</EmptyState>
         ) : (
-          <ul className="m-0 list-none p-0">
+          <ul className="settings-device-list">
             {query.data.map(item => {
               const status = sessionStatus(item);
               return (
-                <li
-                  className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle py-5 last:border-b-0"
-                  key={item.id}
-                >
+                <li className="settings-device-card" key={item.id}>
                   <div className="min-w-0">
                     <p className="m-0 break-words text-sm font-medium">
                       {item.clientName?.trim() || '未命名 CLI'}

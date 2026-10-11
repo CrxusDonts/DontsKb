@@ -11,7 +11,9 @@ for (const width of [375, 768, 1280, 1440]) {
     await page.goto('/tests/e2e/fixtures/agent-chat.html?contextual&empty');
     const input = page.getByRole('textbox', { name: '给助手的问题' });
     await expect(page.getByText('未保存草稿 · 当前文章', { exact: true })).toBeVisible();
+    await expect(page.locator('.agent-source-binding')).toContainText('当前文章已引用');
     await page.getByRole('button', { name: '移除当前文章' }).click();
+    await expect(page.locator('.agent-source-binding')).toContainText('未附加材料');
     await expect(page.getByText('未保存草稿 · 当前文章', { exact: true })).toHaveCount(0);
     await input.fill('保留这段综合要求');
     await page.getByRole('button', { name: '附加上下文' }).click();
@@ -26,11 +28,10 @@ for (const width of [375, 768, 1280, 1440]) {
     await page.getByRole('button', { name: '加入材料' }).click();
     await expect(page.getByText('文章 · 参考B', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭材料选择' }).click();
-    await page.getByRole('combobox', { name: '助手工作方式' }).click();
-    await expect(page.getByRole('option', { name: '做研究 综合资料，附上来源' })).toBeVisible();
-    await page.getByRole('option', { name: '做研究 综合资料，附上来源' }).click();
+    await expect(page.getByRole('button', { name: '做研究', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '做研究', exact: true }).click();
     await expect(input).toHaveValue('保留这段综合要求');
-    await expect(page.getByRole('combobox', { name: '助手工作方式' })).toHaveAccessibleDescription(
+    await expect(page.locator('.agent-mode-tabs')).toHaveAccessibleDescription(
       '综合所选材料并给出来源；不会修改文章。',
     );
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -66,8 +67,8 @@ test('clarification options keep existing input and reply using the original tas
   await page.getByRole('button', { name: '初学者', exact: true }).click();
   await expect(input).toHaveValue('语言要简洁\n初学者');
   await expect(input).toBeFocused();
-  await expect(page.getByRole('combobox', { name: '助手工作方式' })).toHaveText('做研究');
-  await expect(page.getByRole('combobox', { name: '助手工作方式' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '做研究', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '做研究', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.agentFixture.submissions.length)).toBe(1);
   const request = await page.evaluate(() => window.agentFixture.submissions[0]);
@@ -103,7 +104,7 @@ test('real editor selection command freezes exact ranges and waits for its ackno
     current.commands.setTextSelection({ from: 5, to: 8 });
   });
   await page.getByRole('button', { name: '精简', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '助手工作方式' })).toHaveText('改内容');
+  await expect(page.getByRole('button', { name: '改内容', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('textbox', { name: '给助手的问题' })).toHaveValue('请精简选中文字，保留核心内容。');
   await expect(page.getByText('仅修改选中文字；生成建议后由你确认。')).toBeVisible();
   await page.getByRole('button', { name: '发送', exact: true }).click();

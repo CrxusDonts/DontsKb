@@ -1,4 +1,3 @@
-import { NotePencilIcon } from '@phosphor-icons/react';
 import {
   createBrowserHistory,
   createRootRouteWithContext,
@@ -15,7 +14,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
-import { CaptureFiltersPanel } from '../features/captures/capture-filters';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
 import { ImportDialog } from '../features/imports/import-dialog';
@@ -38,6 +36,7 @@ import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentVersionApi } from '../features/documents/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/use-document-tree';
+import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { Button } from '../ui/button';
 import { PreferencesBoundary } from './preferences-boundary';
@@ -210,7 +209,9 @@ function WorkspaceRoute() {
   return (
     <>
       <WorkspaceShell
-        documentTitle="工作区"
+        documentTitle="工作区首页"
+        contentLayout="home"
+        workspaceId={tree.items[0]?.workspaceId}
         api={api}
         searchQuery={q}
         onSearchQueryChange={query => {
@@ -234,23 +235,21 @@ function WorkspaceRoute() {
         createPageBusy={creating}
         createPageError={error}
         editor={
-          <div className="workspace-home-state py-6">
-            <NotePencilIcon size={28} aria-hidden="true" className="text-muted" />
-            <p className="mb-5 text-base text-muted">写下一个想法，或把已有的文章带进来。</p>
-            <div className="flex flex-wrap gap-3">
-              <Button variant="primary" disabled={creating} onClick={() => void createPage(null)}>
-                {creating ? '正在创建…' : !tree.isPending && tree.items.length === 0 ? '新建第一页' : '新建文章'}
-              </Button>
-              <Button ref={importTrigger} onClick={() => setImportOpen(true)}>
-                从 Markdown 导入
-              </Button>
-            </div>
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-          </div>
+          <WorkspaceHome
+            items={tree.items}
+            pending={tree.isPending}
+            error={tree.error}
+            retry={tree.retry}
+            creating={creating}
+            createError={error}
+            onCreate={() => void createPage(null)}
+            onImport={() => setImportOpen(true)}
+            importTrigger={importTrigger}
+            onOpenDocument={documentId =>
+              navigate({ to: '/documents/$documentId', params: { documentId }, search: {} })
+            }
+            onOpenCaptures={() => void navigate({ to: '/captures' })}
+          />
         }
       />
       <ImportDialog
@@ -312,12 +311,6 @@ function CapturesRoute() {
     <WorkspaceShell
       contentLayout="collection"
       documentTitle="整理工作台"
-      collectionNavigation={
-        <CaptureFiltersPanel
-          filters={filters}
-          onChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-        />
-      }
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
@@ -343,12 +336,6 @@ function CaptureDetailRoute() {
     <WorkspaceShell
       contentLayout="collection"
       documentTitle="整理工作台"
-      collectionNavigation={
-        <CaptureFiltersPanel
-          filters={filters}
-          onChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-        />
-      }
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}

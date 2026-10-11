@@ -26,8 +26,8 @@ import {
 import { CaptureImage, captureKindLabels, captureSourceLabels } from './capture-card';
 import { createCaptureDocumentApi } from './capture-document-api';
 import { CaptureDocumentDialog } from './capture-document-dialog';
-import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
 import { CaptureEnrichmentPanel, enrichmentActive } from './capture-enrichment';
+import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
 import './capture-detail.css';
 
 export function CaptureDetail({
@@ -371,183 +371,193 @@ function CaptureDetailForm({
       {capture.trashedAt ? (
         <p className="capture-trash-state m-0 rounded-lg bg-hover px-4 py-3 text-sm text-muted">这张卡片在回收站中</p>
       ) : null}
-      {sourcePreview}
-      {capture.enrichment !== undefined ? (
-        <CaptureEnrichmentPanel key={capture.id} id={capture.id} trashed={Boolean(capture.trashedAt)} />
-      ) : null}
-      <details
-        className="capture-original-section rounded-xl border border-solid border-subtle bg-panel p-5"
-        aria-label="原始输入"
-      >
-        <summary className="min-h-6 cursor-pointer text-sm font-medium text-muted">原始信息</summary>
-        <p className="capture-original mb-0 mt-4 whitespace-pre-wrap text-base leading-7 [overflow-wrap:anywhere]">
-          {capture.rawText || '无文字输入'}
-        </p>
-      </details>
-      <div className="capture-detail-fields grid gap-4 rounded-xl bg-hover p-5 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm [&>label]:font-medium [&>[role=alert]]:text-sm [&>[role=alert]]:text-danger [&>[role=status]]:text-sm [&>[role=status]]:text-muted">
-        <label>
-          我的标题
-          <Input
-            className="text-base sm:text-sm"
-            value={title}
-            disabled={busy || Boolean(capture.trashedAt)}
-            onChange={e => setTitle(e.target.value)}
-          />
-        </label>
-        <label>
-          我的备注
-          <Textarea
-            className={`${inputClassName} resize-y text-base leading-7 sm:text-sm`}
-            rows={5}
-            value={note}
-            disabled={busy || Boolean(capture.trashedAt)}
-            onChange={e => setNote(e.target.value)}
-          />
-        </label>
-        {!capture.trashedAt && dirty ? (
-          <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-            <>
-              <Button
-                className="min-h-11 leading-normal"
-                type="button"
-                variant="primary"
-                disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
-                onClick={() => void save()}
-              >
-                {busy ? '正在处理…' : '保存修改'}
-              </Button>
-              <Button
-                className="min-h-11 leading-normal"
-                type="button"
-                disabled={busy || !dirty}
-                onClick={() => {
-                  setTitle(capture.userTitle ?? '');
-                  setNote(capture.note ?? '');
-                }}
-              >
-                取消修改
-              </Button>
-            </>
-          </div>
-        ) : null}
-        <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-          {capture.trashedAt ? (
-            <Button
-              className="min-h-11 leading-normal"
-              type="button"
-              disabled={busy}
-              onClick={() => void lifecycle(true)}
-            >
-              恢复卡片
-            </Button>
-          ) : null}
-        </div>
-        {[...title].length > 300 || [...note].length > 10000 ? (
-          <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
-        ) : null}
-        {error ? (
-          <div role="alert">
-            <p>{error}</p>
-            {conflict ? (
+      <div className="capture-detail-layout">
+        <article className="capture-detail-reading">
+          {sourcePreview}
+          <details
+            className="capture-original-section rounded-xl border border-solid border-subtle bg-panel p-5"
+            aria-label="原始输入"
+            open
+          >
+            <summary className="min-h-6 cursor-pointer text-sm font-medium text-muted">原始信息</summary>
+            <p className="capture-original mb-0 mt-4 whitespace-pre-wrap text-base leading-7 [overflow-wrap:anywhere]">
+              {capture.rawText || '无文字输入'}
+            </p>
+          </details>
+        </article>
+        <aside className="capture-detail-processing" aria-label="加工与梳理">
+          <div className="capture-detail-fields">
+            <h2>加工与梳理</h2>
+            <label>
+              我的标题
+              <Input
+                className="text-base sm:text-sm"
+                value={title}
+                disabled={busy || Boolean(capture.trashedAt)}
+                onChange={e => setTitle(e.target.value)}
+              />
+            </label>
+            <label>
+              我的备注
+              <Textarea
+                className={`${inputClassName} resize-y text-base leading-7 sm:text-sm`}
+                rows={5}
+                value={note}
+                disabled={busy || Boolean(capture.trashedAt)}
+                onChange={e => setNote(e.target.value)}
+              />
+            </label>
+            {!capture.trashedAt && dirty ? (
               <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-                <Button className="min-h-11 leading-normal" type="button" disabled={busy} onClick={() => void reload()}>
-                  重新载入服务器版本
+                <>
+                  <Button
+                    className="min-h-11 leading-normal"
+                    type="button"
+                    variant="primary"
+                    disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
+                    onClick={() => void save()}
+                  >
+                    {busy ? '正在处理…' : '保存修改'}
+                  </Button>
+                  <Button
+                    className="min-h-11 leading-normal"
+                    type="button"
+                    disabled={busy || !dirty}
+                    onClick={() => {
+                      setTitle(capture.userTitle ?? '');
+                      setNote(capture.note ?? '');
+                    }}
+                  >
+                    取消修改
+                  </Button>
+                </>
+              </div>
+            ) : null}
+            <div className="capture-detail-actions flex flex-wrap items-center gap-2">
+              {capture.trashedAt ? (
+                <Button
+                  className="min-h-11 leading-normal"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void lifecycle(true)}
+                >
+                  恢复卡片
+                </Button>
+              ) : null}
+            </div>
+            {[...title].length > 300 || [...note].length > 10000 ? (
+              <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
+            ) : null}
+            {error ? (
+              <div role="alert">
+                <p>{error}</p>
+                {conflict ? (
+                  <div className="capture-detail-actions flex flex-wrap items-center gap-2">
+                    <Button
+                      className="min-h-11 leading-normal"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void reload()}
+                    >
+                      重新载入服务器版本
+                    </Button>
+                    <Button
+                      className="min-h-11 leading-normal"
+                      type="button"
+                      onClick={() =>
+                        void navigator.clipboard
+                          .writeText(`${title}\n\n${note}`)
+                          .then(() => setStatus('本地内容已复制'))
+                          .catch(() => setStatus('复制失败，请选择输入框中的内容手动复制'))
+                      }
+                    >
+                      复制本地内容
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            <div role="status" aria-live="polite">
+              {dirty && !busy && (!status || status === '修改已保存') ? '有修改尚未保存' : status}
+            </div>
+            <CaptureUndoNotice
+              api={api}
+              onBusyChange={setUndoBusy}
+              onRestored={next => {
+                if (next.id !== initial.id || guard.current.dirty || guard.current.formBusy) return;
+                accept(next);
+                setStatus('已恢复到收集箱');
+              }}
+            />
+          </div>
+          {capture.enrichment !== undefined ? (
+            <CaptureEnrichmentPanel key={capture.id} id={capture.id} trashed={Boolean(capture.trashedAt)} />
+          ) : null}
+          <section className="capture-detail-connections" aria-label="关联页面">
+            <h2>关联页面</h2>
+            {!(capture.documentLinks ?? []).length ? (
+              <p className="mb-4 mt-0 text-sm leading-6 text-muted">把这份资料连接到已有页面，或审阅后整理为新页面。</p>
+            ) : null}
+            {(capture.documentLinks ?? []).map(link => (
+              <div key={link.documentId} className="capture-detail-actions flex flex-wrap items-center gap-2">
+                {link.status === 'active' ? (
+                  <a
+                    className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm text-accent no-underline [overflow-wrap:anywhere]"
+                    href={`/documents/${link.documentId}`}
+                  >
+                    <FileTextIcon size={18} className="shrink-0" aria-hidden="true" />
+                    {link.title}
+                  </a>
+                ) : (
+                  <span>{link.title}（回收站）</span>
+                )}
+                {!capture.trashedAt && capture.organizationState !== 'archived' ? (
+                  <Button
+                    className="min-h-11 leading-normal"
+                    type="button"
+                    disabled={busy || dirty}
+                    onClick={() => {
+                      setBusy(true);
+                      void createCaptureDocumentApi(apiClient)
+                        .unlink(capture.id, link.documentId)
+                        .then(async () => {
+                          await reload();
+                        })
+                        .catch(failed)
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    取消关联
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {!capture.trashedAt && capture.organizationState !== 'archived' ? (
+              <div className="capture-detail-actions flex flex-wrap items-center gap-2">
+                <Button
+                  className="min-h-11 leading-normal"
+                  variant="primary"
+                  type="button"
+                  disabled={busy || dirty}
+                  onClick={() => setDocumentMode('create')}
+                >
+                  整理成页面
                 </Button>
                 <Button
                   className="min-h-11 leading-normal"
                   type="button"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(`${title}\n\n${note}`)
-                      .then(() => setStatus('本地内容已复制'))
-                      .catch(() => setStatus('复制失败，请选择输入框中的内容手动复制'))
-                  }
+                  variant="ghost"
+                  disabled={busy || dirty}
+                  onClick={() => setDocumentMode('link')}
                 >
-                  复制本地内容
+                  关联已有页面
                 </Button>
               </div>
             ) : null}
-          </div>
-        ) : null}
-        <div role="status" aria-live="polite">
-          {dirty && !busy && (!status || status === '修改已保存') ? '有修改尚未保存' : status}
-        </div>
-        <CaptureUndoNotice
-          api={api}
-          onBusyChange={setUndoBusy}
-          onRestored={next => {
-            if (next.id !== initial.id || guard.current.dirty || guard.current.formBusy) return;
-            accept(next);
-            setStatus('已恢复到收集箱');
-          }}
-        />
+            {dirty ? <p>先保存修改，再关联或整理成页面。</p> : null}
+          </section>
+        </aside>
       </div>
-      <section
-        className="rounded-xl border border-solid border-subtle bg-panel p-5 [&>h2]:m-0 [&>h2]:mb-4 [&>h2]:text-base [&>p]:text-sm [&>p]:text-muted"
-        aria-label="关联页面"
-      >
-        <h2>关联页面</h2>
-        {!(capture.documentLinks ?? []).length ? (
-          <p className="mb-4 mt-0 text-sm leading-6 text-muted">把这份资料连接到已有页面，或审阅后整理为新页面。</p>
-        ) : null}
-        {(capture.documentLinks ?? []).map(link => (
-          <div key={link.documentId} className="capture-detail-actions flex flex-wrap items-center gap-2">
-            {link.status === 'active' ? (
-              <a
-                className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm text-accent no-underline [overflow-wrap:anywhere]"
-                href={`/documents/${link.documentId}`}
-              >
-                <FileTextIcon size={18} className="shrink-0" aria-hidden="true" />
-                {link.title}
-              </a>
-            ) : (
-              <span>{link.title}（回收站）</span>
-            )}
-            {!capture.trashedAt && capture.organizationState !== 'archived' ? (
-              <Button
-                className="min-h-11 leading-normal"
-                type="button"
-                disabled={busy || dirty}
-                onClick={() => {
-                  setBusy(true);
-                  void createCaptureDocumentApi(apiClient)
-                    .unlink(capture.id, link.documentId)
-                    .then(async () => {
-                      await reload();
-                    })
-                    .catch(failed)
-                    .finally(() => setBusy(false));
-                }}
-              >
-                取消关联
-              </Button>
-            ) : null}
-          </div>
-        ))}
-        {!capture.trashedAt && capture.organizationState !== 'archived' ? (
-          <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-            <Button
-              className="min-h-11 leading-normal"
-              variant="primary"
-              type="button"
-              disabled={busy || dirty}
-              onClick={() => setDocumentMode('create')}
-            >
-              整理成页面
-            </Button>
-            <Button
-              className="min-h-11 leading-normal"
-              type="button"
-              variant="ghost"
-              disabled={busy || dirty}
-              onClick={() => setDocumentMode('link')}
-            >
-              关联已有页面
-            </Button>
-          </div>
-        ) : null}
-        {dirty ? <p>先保存修改，再关联或整理成页面。</p> : null}
-      </section>
       {documentMode ? (
         <CaptureDocumentDialog
           capture={capture}

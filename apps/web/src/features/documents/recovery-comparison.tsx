@@ -21,7 +21,7 @@ function VersionSummary({ label, version }: { label: string; version: RecoveryVe
         minute: '2-digit',
       });
   return (
-    <article className="min-w-0 rounded-xl border border-subtle bg-surface p-3">
+    <article className="recovery-version min-w-0 rounded-xl border border-subtle bg-surface p-3">
       <h3 className="m-0 text-sm font-semibold">{label}</h3>
       <p className="my-1 text-[0.8125rem] text-muted">
         <time {...(Number.isNaN(date.getTime()) ? {} : { dateTime: date.toISOString() })}>{timestamp}</time> ·{' '}
@@ -59,7 +59,11 @@ export function RecoveryComparison({
   error?: string | undefined;
 }) {
   return (
-    <section role="region" aria-label="本机与服务器版本对比" className="my-4 grid gap-3 sm:grid-cols-2">
+    <section
+      role="region"
+      aria-label="本机与服务器版本对比"
+      className="recovery-comparison my-4 grid gap-3 sm:grid-cols-2"
+    >
       {local ? (
         <VersionSummary label="本设备未同步的修改" version={local} />
       ) : (

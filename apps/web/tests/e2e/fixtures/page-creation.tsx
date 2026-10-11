@@ -231,7 +231,9 @@ const versions: DocumentVersionApi = {
         },
 };
 const router = createAppRouter({
-  history: createMemoryHistory({ initialEntries: ['/documents/fixture-parent'] }),
+  history: createMemoryHistory({
+    initialEntries: [new URLSearchParams(location.search).has('home') ? '/' : '/documents/fixture-parent'],
+  }),
   sessionAuth: { hasSession: async () => true },
   documentApi: api,
   versionApi: versions,

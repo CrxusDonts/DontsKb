@@ -16,6 +16,7 @@ import {
   useCaptureApi,
 } from './capture-api';
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
+import './capture-workbench.css';
 import { CaptureComposer } from './capture-composer';
 import { CaptureUndoNotice } from './capture-undo';
 import { useCaptureListMotion } from './use-capture-list-motion';
@@ -299,12 +300,14 @@ export function CaptureInbox({
     <section className="capture-inbox min-w-0" aria-label="收集箱列表">
       {restorePosition ? <CaptureUndoNotice /> : null}
       <CaptureComposer open={composing} onClose={() => setComposing(false)} />
-      <div className="capture-list-heading mb-5 flex min-h-11 flex-wrap items-center gap-3">
+      <div
+        className="capture-list-heading"
+        data-workbench={Boolean(workbench)}
+        data-has-notice={noticeKey === filterKey}
+      >
         {filters.trashed ? <p className="m-0 flex-1 text-sm font-medium text-muted">收集回收站</p> : null}
-        <div
-          className={`capture-inbox-toolbar flex min-w-0 ${workbench ? 'flex-[1_1_180px]' : 'flex-[1_1_320px]'} flex-wrap items-center gap-3`}
-        >
-          <label className="capture-search relative min-w-0 flex-[1_1_220px]">
+        <div className="capture-inbox-toolbar" hidden={Boolean(workbench)}>
+          <label className="capture-search">
             <span className="sr-only">搜索收集</span>
             <MagnifyingGlassIcon
               size={18}
@@ -417,7 +420,13 @@ export function CaptureInbox({
             </Button>
           ) : null}
         </div>
-        <Button className="min-h-11 leading-normal" type="button" variant="primary" onClick={collect}>
+        <Button
+          hidden={Boolean(workbench)}
+          className="min-h-11 leading-normal"
+          type="button"
+          variant="primary"
+          onClick={collect}
+        >
           <PlusIcon size={18} aria-hidden="true" />
           新建收集
         </Button>
@@ -472,19 +481,17 @@ export function CaptureInbox({
       ) : null}
       {listing.isPending ? <LoadingPlaceholder label="正在加载收集箱" list compact /> : null}
       {visibleItems.length > 0 ? (
-        <div
-          ref={listRoot}
-          className={`capture-grid grid grid-cols-1 gap-4 ${workbench ? '' : 'min-[768px]:grid-cols-2'}`}
-          aria-busy={listing.isFetching}
-        >
+        <div ref={listRoot} className="capture-grid" aria-busy={listing.isFetching}>
           <>
             {visibleItems.map(capture => (
               <div
                 key={capture.id}
-                className={`capture-workbench-row relative min-w-0 ${workbench?.activeId === capture.id ? 'rounded-xl ring-1 ring-accent' : ''}`}
+                className="capture-workbench-row"
+                data-active={workbench?.activeId === capture.id}
+                data-selected={workbench?.checked.includes(capture.id)}
               >
                 {workbench ? (
-                  <div className="absolute left-3 top-3 z-1 flex items-center gap-2 text-xs text-muted">
+                  <div className="capture-card-selector">
                     <Checkbox
                       aria-label={`选择卡片：${capture.displayTitle}`}
                       checked={workbench.checked.includes(capture.id)}

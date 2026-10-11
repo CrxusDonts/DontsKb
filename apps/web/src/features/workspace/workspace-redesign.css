@@ -1,0 +1,844 @@
+/* Geometry follows Stitch W02/W03: 256px navigation, 56px bar, 720px paper. */
+.stitch-workspace .workspace-main {
+  --workspace-gutter: 24px;
+  background: var(--surface-base);
+  padding-top: 0;
+}
+.stitch-workspace .page-tree {
+  padding: 0 12px 12px;
+  background: color-mix(in srgb, var(--surface-panel) 90%, transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+}
+.stitch-workspace .panel-heading {
+  min-height: 56px;
+  padding-inline: 4px;
+}
+.stitch-workspace .panel-heading .icon-button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+@media (pointer: coarse) {
+  .stitch-workspace .panel-heading .icon-button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.workspace-brand-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.stitch-workspace .workspace-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.workspace-brand-caption {
+  display: none;
+}
+.stitch-workspace .workspace-monogram {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+.stitch-workspace .panel-actions {
+  margin-block: 4px 8px;
+}
+.stitch-workspace .panel-actions > button {
+  min-height: 34px;
+  border-color: var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  padding-inline: 10px;
+  box-shadow: 0 1px 2px rgb(30 25 20 / 2%);
+  gap: 7px;
+  font-size: 12px;
+}
+.stitch-workspace .sidebar-shortcut {
+  border-radius: 4px;
+  padding: 2px 5px;
+  background: var(--surface-hover);
+  font-size: 10px;
+}
+.stitch-workspace .page-create-actions {
+  margin-bottom: 14px;
+  gap: 0;
+}
+.stitch-workspace .page-create-primary {
+  min-height: 32px;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.stitch-workspace .page-create-actions > details > summary {
+  min-height: 32px;
+  min-width: 28px;
+}
+.workspace-navigation {
+  display: grid;
+  gap: 2px;
+  margin-block: 0 14px;
+}
+.workspace-navigation-caption {
+  padding: 3px 0 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.workspace-nav-link {
+  display: flex;
+  width: 100%;
+  min-height: 33px;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: none;
+}
+.workspace-nav-link:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.workspace-nav-link[aria-current="page"] {
+  background: var(--surface-selected);
+  color: var(--accent);
+  font-weight: 600;
+}
+.workspace-nav-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.stitch-workspace .tree-section-label {
+  justify-content: flex-start;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.stitch-workspace .tree-section-caption {
+  display: none;
+}
+.stitch-workspace .page-tree-scroll {
+  scrollbar-width: thin;
+}
+.stitch-workspace .page-tree-scroll::-webkit-scrollbar {
+  display: block;
+  width: 5px;
+  height: 5px;
+}
+.stitch-workspace .sortable-page-row {
+  min-height: 32px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.stitch-workspace .page-row-title {
+  min-height: 32px;
+}
+.workspace-navigation-footer {
+  display: grid;
+  gap: 3px;
+  margin-inline: -4px;
+  padding: 12px 4px 0;
+}
+.stitch-workspace .workspace-topbar {
+  margin-top: 0;
+  border-bottom-color: var(--glass-border);
+  background: var(--glass-bar-surface);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  padding-block: 0;
+  box-shadow: 0 1px 8px rgb(40 35 30 / 3%);
+}
+.stitch-workspace .workspace-topbar-inner {
+  min-height: 56px;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.stitch-workspace .workspace-location {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+.stitch-workspace .workspace-current-title {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stitch-workspace .workspace-location .breadcrumbs {
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+.stitch-workspace .save-status {
+  min-width: 0;
+  min-height: 24px;
+  flex: none;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+}
+.stitch-workspace .save-status-saved {
+  border: 1px solid var(--accent-border);
+  background: var(--surface-selected);
+  color: var(--accent);
+}
+.stitch-workspace .save-status svg {
+  width: 12px;
+  height: 12px;
+}
+.stitch-workspace .view-mode-switch {
+  margin-left: auto;
+  background: var(--surface-hover);
+}
+.stitch-workspace .view-mode-option {
+  min-height: 32px;
+  min-width: 40px;
+  font-size: 12px;
+}
+.stitch-workspace .workspace-topbar .icon-button {
+  min-height: 32px;
+  min-width: 32px;
+}
+.stitch-workspace .agent-reveal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--surface-selected);
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.stitch-workspace .agent-reveal > svg {
+  width: 16px;
+  height: 16px;
+}
+.stitch-workspace .writing-canvas {
+  min-height: calc(100dvh - 128px);
+  margin-top: 32px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  padding: 32px 32px 56px;
+  box-shadow: var(--shadow-card);
+}
+.document-paper-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.document-paper-path .breadcrumbs {
+  min-width: 0;
+}
+.document-paper-path .breadcrumbs li button {
+  min-height: 24px;
+  padding-inline: 0;
+  font-size: 12px;
+}
+.document-paper-path > span {
+  flex: none;
+}
+.document-paper-path .breadcrumbs:not(:empty) + span::before {
+  content: "/";
+  margin-right: 8px;
+  color: var(--border-strong);
+}
+.stitch-workspace .writing-canvas > :is(h1, .document-title-input) {
+  overflow-wrap: anywhere;
+  font-family: var(--font-sans);
+  font-size: clamp(1.625rem, 2.35vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.267;
+  letter-spacing: -0.025em;
+  margin-bottom: 14px;
+}
+.document-paper-meta {
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 7px;
+}
+.document-paper-meta > button {
+  min-height: 28px;
+  padding: 2px 3px;
+  color: var(--accent);
+}
+.document-reading-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.6;
+}
+.stitch-workspace .context-panel {
+  background: var(--surface-raised);
+}
+.stitch-workspace .context-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.stitch-workspace .context-panel-title svg {
+  color: var(--accent);
+}
+.stitch-workspace .context-tabs {
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  padding: 0;
+  margin: 0 16px 8px;
+}
+.stitch-workspace .context-tabs [role="tab"] {
+  min-height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  box-shadow: none;
+}
+.stitch-workspace .context-tabs [aria-selected="true"] {
+  box-shadow: inset 0 -2px var(--accent);
+  color: var(--accent);
+}
+.context-section-intro {
+  padding-block: 14px;
+  margin-bottom: 8px;
+}
+.context-section-intro h2 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.context-section-intro p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.stitch-workspace[data-content-layout="settings"] .workspace-main {
+  --workspace-gutter: 0px;
+  padding-bottom: 0;
+}
+.stitch-workspace[data-content-layout="settings"] .workspace-topbar {
+  margin-inline: 0;
+}
+.stitch-workspace[data-content-layout="settings"] .workspace-topbar-inner {
+  width: calc(100% - 48px);
+}
+.settings-canvas > .editor-slot {
+  min-height: 0;
+}
+.workspace-home-canvas {
+  max-width: 1280px;
+}
+.workspace-home-state {
+  display: grid;
+  gap: 32px;
+  max-width: 840px;
+  margin: 0 auto;
+  padding-block: 0 40px;
+}
+.workspace-home-location {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: -8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.workspace-home-location > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-home-location svg {
+  color: var(--accent);
+}
+.workspace-home-location > span > span {
+  color: var(--border-strong);
+}
+.workspace-home-intro {
+  padding: 32px;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 3px rgb(30 25 20 / 4%);
+}
+.workspace-home-greeting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.workspace-home-greeting-icon {
+  display: grid;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-panel);
+  color: var(--accent);
+}
+.workspace-home-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.workspace-home-intro h1 {
+  margin: 8px 0 10px;
+  color: var(--text-primary);
+  font-size: clamp(24px, 2.3vw, 28px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.workspace-home-intro p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.workspace-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 26px;
+}
+.workspace-home-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.workspace-home-actions > button:not(:first-child) {
+  border: 0;
+  background: var(--surface-panel);
+}
+.workspace-home-capture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-top: 24px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-panel) 96%, var(--status-warning) 4%);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.workspace-home-capture:hover {
+  background: color-mix(in srgb, var(--surface-panel) 92%, var(--status-warning) 8%);
+}
+.workspace-home-capture > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.workspace-home-capture strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.workspace-home-capture > span:nth-child(2) > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.workspace-home-capture-icon {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--status-warning);
+}
+.workspace-home-capture-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--status-warning);
+  font-size: 11px;
+}
+.workspace-home-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.workspace-home-section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.workspace-home-section-heading h2 svg {
+  color: var(--accent);
+}
+.workspace-home-section-heading > span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.workspace-home-recent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workspace-home-document {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgb(30 25 20 / 4%);
+}
+.workspace-home-document:hover,
+.workspace-home-root-list button:hover {
+  border-color: var(--accent);
+}
+.workspace-home-document-path {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-panel);
+  padding: 3px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-home-document-path > span {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.workspace-home-document strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.workspace-home-document p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.workspace-home-document-footer {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.workspace-home-document-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.workspace-home-document-footer > svg {
+  color: var(--accent);
+}
+.workspace-home-root-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 6px 20px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  list-style: none;
+  box-shadow: 0 1px 3px rgb(30 25 20 / 4%);
+}
+.workspace-home-root-list button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.workspace-home-root-list li:last-child button {
+  border-bottom: 0;
+}
+.workspace-home-root-list button:hover {
+  color: var(--accent);
+}
+.workspace-home-root-list button > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.workspace-home-root-list button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.workspace-home-root-list strong {
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.workspace-home-root-list button > span > span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-home-message {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 26px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.workspace-home-message h2,
+.workspace-home-message p {
+  margin: 0;
+}
+.workspace-home-message h2 {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 500;
+}
+.workspace-home-inline-message {
+  margin: 0;
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .stitch-workspace .page-tree,
+  .stitch-workspace .workspace-topbar {
+    background: var(--surface-raised);
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .stitch-workspace .page-tree,
+  .stitch-workspace .workspace-topbar,
+  .stitch-workspace .writing-canvas,
+  .workspace-home-intro,
+  .workspace-home-document,
+  .workspace-home-root-list,
+  .stitch-workspace .save-status-saved,
+  .document-paper-meta {
+    background: Canvas;
+    border-color: CanvasText;
+    color: CanvasText;
+    box-shadow: none;
+  }
+}
+@media (pointer: coarse) {
+  .stitch-workspace .page-tree :is(button, summary),
+  .workspace-nav-link,
+  .stitch-workspace .view-mode-option,
+  .stitch-workspace .agent-reveal,
+  .document-paper-meta > button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 959px) {
+  .stitch-workspace .workspace-topbar-inner {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block: 6px;
+  }
+  .stitch-workspace .workspace-current-title {
+    max-width: 35ch;
+  }
+  .stitch-workspace .writing-canvas {
+    padding: 24px 24px 48px;
+  }
+}
+@media (max-width: 719px) {
+  .stitch-workspace .workspace-main {
+    --workspace-gutter: 16px;
+  }
+  .stitch-workspace .writing-canvas {
+    border: 0;
+    border-radius: 0;
+    margin-top: 24px;
+    padding: 8px 0 48px 40px;
+    background: var(--surface-raised);
+    box-shadow: none;
+  }
+  .stitch-workspace .workspace-current-title {
+    display: none;
+  }
+  .stitch-workspace .workspace-location .breadcrumbs {
+    display: none;
+  }
+  .stitch-workspace .save-status {
+    padding-inline: 4px;
+  }
+  .document-paper-meta {
+    margin-bottom: 18px;
+  }
+  .document-paper-path {
+    display: none;
+  }
+  .stitch-workspace[data-content-layout="settings"] .workspace-topbar-inner {
+    width: calc(100% - 24px);
+  }
+  .workspace-home-state {
+    gap: 24px;
+    padding-top: 0;
+  }
+  .workspace-home-intro {
+    padding: 24px;
+  }
+  .workspace-home-greeting-icon {
+    display: none;
+  }
+  .workspace-home-actions > button {
+    width: 100%;
+  }
+  .workspace-home-capture {
+    gap: 10px;
+    padding: 12px;
+  }
+  .workspace-home-capture-action {
+    font-size: 0;
+  }
+  .workspace-home-recent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-home-section-heading > span {
+    width: 100%;
+    padding-left: 28px;
+  }
+}
+@media (min-width: 1180px) and (max-width: 1439px) {
+  .stitch-workspace.agent-open {
+    grid-template-columns: var(--page-tree-width, 256px) minmax(0, 1fr) auto;
+  }
+  .stitch-workspace.agent-open.pages-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+  }
+}
+
+/* The document examples in W02/W03 use an opaque ink code surface. */
+.stitch-workspace .writing-canvas .code-block:not(.mermaid-block) {
+  --code-surface: #1c2221;
+  --code-header: #171c1b;
+  --code-border: #35423c;
+  --text-primary: #d6dfd9;
+  --text-secondary: #c8d4ce;
+  --text-muted: #a1afa7;
+  --border-subtle: #35423c;
+  --syntax-keyword: #8cd5b2;
+  --syntax-string: #e0ae84;
+  --syntax-number: #e4c784;
+  --syntax-function: #b8ddcb;
+  --syntax-type: #97cfcf;
+  --syntax-property: #c4dcb7;
+  --syntax-comment: #a1afa7;
+  color: var(--text-primary);
+}
+.stitch-workspace .writing-canvas .code-block:not(.mermaid-block) pre {
+  color: var(--text-primary);
+}
+.stitch-workspace .writing-canvas .code-block:not(.mermaid-block) .code-block-toolbar {
+  background: var(--code-header);
+}
+@media (forced-colors: active) {
+  .stitch-workspace .writing-canvas .code-block {
+    --code-surface: Canvas;
+    --code-header: Canvas;
+    --code-border: CanvasText;
+    --text-primary: CanvasText;
+    --text-secondary: CanvasText;
+    --text-muted: CanvasText;
+    --border-subtle: CanvasText;
+    --syntax-keyword: CanvasText;
+    --syntax-string: CanvasText;
+    --syntax-number: CanvasText;
+    --syntax-function: CanvasText;
+    --syntax-type: CanvasText;
+    --syntax-property: CanvasText;
+    --syntax-comment: CanvasText;
+  }
+}
+@media (min-width: 1024px) {
+  .stitch-workspace .workspace-main:has(.capture-workbench) {
+    --workspace-gutter: 32px;
+  }
+}

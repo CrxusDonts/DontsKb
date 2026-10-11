@@ -1,12 +1,13 @@
-import { ToolbarButton } from '../../ui/toolbar-button';
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
 import { ColumnsIcon, RowsIcon } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useRef, useState } from 'react';
 import { Select } from '../../ui/select';
+import { ToolbarButton } from '../../ui/toolbar-button';
 import { useEditorEditable } from './editability-context';
 import './columns-node-view.css';
+import './structure-fidelity.css';
 
 export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   const editable = useEditorEditable(editor);
@@ -41,8 +42,27 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
         <div className="columns-controls" contentEditable={false}>
           <span className="columns-label">
             <ColumnsIcon size={16} aria-hidden="true" />
-            {count === 2 ? '双列排版' : '三列排版'}
+            {count === 2 ? '双列并排' : '三列并排'}
           </span>
+          <div className="columns-presets" aria-label="常用分栏比例">
+            {(count === 2
+              ? [
+                  [50, 50],
+                  [60, 40],
+                ]
+              : COLUMN_RATIO_PRESETS[3]
+            ).map(value => (
+              <ToolbarButton
+                key={value.join(':')}
+                type="button"
+                aria-label={`分栏 ${value.join(' : ')}`}
+                aria-pressed={value.join(':') === ratios.join(':')}
+                onClick={() => commit([...value])}
+              >
+                {value.join(' / ')}
+              </ToolbarButton>
+            ))}
+          </div>
           <Select
             size="sm"
             aria-label="分栏比例"

@@ -5,28 +5,28 @@
   color-scheme: light;
 
   /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
-  --surface-base: #fcfcfd;
-  --surface-panel: #f5f6f8;
+  --surface-base: #f8f8f6;
+  --surface-panel: #f3f3f0;
   --surface-raised: #ffffff;
-  --surface-hover: #eef1f4;
-  --surface-selected: #e9f0f4;
+  --surface-hover: #eceeea;
+  --surface-selected: #e6f4f1;
 
   /* 轻磨砂：外壳承托内容；透明只用于小面积操作表面。 */
-  --workspace-tint: #e8edf3;
-  --chrome-background: linear-gradient(155deg, #f0f3f7 0%, #e8edf3 62%, #f3eeeb 100%);
-  --glass-surface: rgb(255 255 255 / 92%);
-  --glass-bar-surface: rgb(252 252 253 / 88%);
-  --glass-border: #d8e0e8;
+  --workspace-tint: #e6e4df;
+  --chrome-background: #f8f8f6;
+  --glass-surface: rgb(255 255 255 / 90%);
+  --glass-bar-surface: rgb(248 248 246 / 80%);
+  --glass-border: #e6e4df;
   --glass-highlight: rgb(255 255 255 / 80%);
-  --glass-blur: 16px;
-  --shadow-glass:
-    inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(38 56 76 / 16%), 0 2px 6px -2px rgb(38 56 76 / 8%);
+  --glass-blur: 18px;
+  --shadow-glass: 0 12px 36px -4px rgb(15 23 20 / 8%), inset 0 1px 1px rgb(255 255 255 / 80%);
   --shadow-chrome: inset 0 1px 0 var(--glass-highlight);
 
   /* 文字层级 */
-  --text-primary: #242b33;
-  --text-secondary: #56616d;
-  --text-muted: #606d79;
+  --text-primary: #1c1f1e;
+  --text-secondary: #575d5a;
+  --text-muted: #6c726e;
+  --text-decorative: #8c928e;
 
   /* 状态色 */
   --status-warning: #8a5a1e;
@@ -41,36 +41,38 @@
   --notice-tip-border: #c6dcc9;
 
   /* 代码与语法高亮 */
-  --code-surface: #f5f6f8;
-  --code-header: #eef1f4;
-  --code-border: #e3e7eb;
+  --code-surface: #f5f4f1;
+  --code-header: #eeede9;
+  --code-border: #e2e0d9;
   --syntax-keyword: #8b4d9a;
   --syntax-string: #2c7040;
   --syntax-number: #9a5218;
   --syntax-function: #2260a8;
   --syntax-type: #826515;
   --syntax-property: #94405a;
-  --syntax-comment: #606d79;
+  --syntax-comment: #6b6560;
   --syntax-added: #e2f0de;
   --syntax-deleted: #f9e7e3;
   --find-result-surface: #f9ecd4;
   --find-result-current-surface: #f2d985;
 
   /* 边框 */
-  --border-subtle: #e3e7eb;
-  --border-strong: #8796a5;
-  --border-control: #8796a5;
+  --border-subtle: #e6e4df;
+  --border-faint: #efece6;
+  --border-strong: #8e8981;
+  --border-control: #e6e4df;
 
-  /* 品牌 accent：蓝灰 */
-  --accent: #42677e;
-  --accent-border: transparent;
-  --accent-hover: #33566c;
-  --accent-surface: #e9f0f4;
+  /* 矿物墨绿：操作、当前选择与焦点。 */
+  --accent: #0f766e;
+  --accent-border: #ceece7;
+  --accent-hover: #115e59;
+  --accent-surface: #e6f4f1;
   --accent-contrast: #ffffff;
-  --focus-ring: #42677e;
+  --focus-ring: #0f766e;
 
   /* 阴影 */
-  --shadow-sm: 0 1px 2px rgb(24 36 48 / 6%), 0 1px 3px rgb(24 36 48 / 5%);
+  --shadow-sm: 0 1px 3px rgb(28 31 30 / 3%), 0 1px 2px -1px rgb(28 31 30 / 2%);
+  --shadow-card: 0 4px 16px -2px rgb(28 31 30 / 5%), 0 2px 6px -1px rgb(28 31 30 / 2%);
   --shadow-overlay: 0 24px 56px -12px rgb(24 36 48 / 22%), 0 8px 20px -8px rgb(24 36 48 / 12%);
   --shadow-float: 0 4px 14px -2px rgb(24 36 48 / 12%), 0 2px 5px -1px rgb(24 36 48 / 8%);
   --overlay-scrim: rgb(24 36 48 / 42%);
@@ -119,24 +121,25 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface-base: #171b20;
-  --surface-panel: #1c2128;
-  --surface-raised: #20262e;
-  --surface-hover: #29323c;
-  --surface-selected: #263745;
+  --surface-base: #1c1d1b;
+  --surface-panel: #222420;
+  --surface-raised: #272a25;
+  --surface-hover: #32362f;
+  --surface-selected: #233d35;
 
-  --workspace-tint: #222e3c;
-  --chrome-background: linear-gradient(155deg, #202832 0%, #1c2734 62%, #28252b 100%);
-  --glass-surface: rgb(32 38 46 / 94%);
-  --glass-bar-surface: rgb(28 33 40 / 90%);
-  --glass-border: #3b4654;
+  --workspace-tint: #292e27;
+  --chrome-background: linear-gradient(145deg, #272824 0%, #232b26 62%, #2c2822 100%);
+  --glass-surface: rgb(39 42 37 / 94%);
+  --glass-bar-surface: rgb(34 36 32 / 90%);
+  --glass-border: #41473d;
   --glass-highlight: rgb(215 232 250 / 8%);
   --shadow-glass:
     inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(0 0 0 / 42%), 0 2px 6px -2px rgb(0 0 0 / 24%);
 
-  --text-primary: #e1e7ed;
-  --text-secondary: #adb7c3;
-  --text-muted: #96a3b1;
+  --text-primary: #eeeae2;
+  --text-secondary: #c0bdb3;
+  --text-muted: #aaa79d;
+  --text-decorative: #aaa79d;
 
   --status-warning: #d9a05b;
   --status-danger: #e08073;
@@ -149,9 +152,9 @@
   --notice-tip-surface: #23301f;
   --notice-tip-border: #3d5738;
 
-  --code-surface: #1c2128;
-  --code-header: #20262e;
-  --code-border: #303944;
+  --code-surface: #222420;
+  --code-header: #272a25;
+  --code-border: #393e34;
   --syntax-keyword: #c792d8;
   --syntax-string: #8fce9e;
   --syntax-number: #e0a06a;
@@ -164,17 +167,19 @@
   --find-result-surface: #3b3120;
   --find-result-current-surface: #5e4820;
 
-  --border-subtle: #303944;
-  --border-strong: #6b8194;
-  --border-control: #6b8194;
+  --border-subtle: #393e34;
+  --border-faint: #333830;
+  --border-strong: #858c7c;
+  --border-control: #858c7c;
 
-  --accent: #9bc3da;
-  --accent-hover: #b6d7e9;
-  --accent-surface: #263745;
-  --accent-contrast: #192631;
-  --focus-ring: #9bc3da;
+  --accent: #82cfbf;
+  --accent-hover: #a3e0d1;
+  --accent-surface: #233d35;
+  --accent-contrast: #122b24;
+  --focus-ring: #82cfbf;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-card: 0 4px 16px -2px rgb(0 0 0 / 20%), 0 2px 6px -1px rgb(0 0 0 / 12%);
   --shadow-overlay: 0 24px 56px -12px rgb(0 0 0 / 55%), 0 8px 20px -8px rgb(0 0 0 / 40%);
   --shadow-float: 0 4px 14px -2px rgb(0 0 0 / 45%), 0 2px 5px -1px rgb(0 0 0 / 35%);
   --overlay-scrim: rgb(8 16 24 / 62%);

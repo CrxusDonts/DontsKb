@@ -88,5 +88,7 @@ test('postponing review preserves its proposal and model popup remains usable in
   await expect(page.getByRole('button', { name: '查看修改', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '查看修改', exact: true }).click();
   await expect(page.getByRole('button', { name: '确认修改《建议标题》' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '拒绝建议', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: '修改预览', exact: true }).getByRole('button', { name: '拒绝建议', exact: true }),
+  ).toBeVisible();
 });

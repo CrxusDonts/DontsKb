@@ -31,20 +31,28 @@ export function AgentProposalSummary({ proposal }: { proposal: AgentProposal }) 
   };
   return (
     <section className="agent-proposal-summary" aria-label="确认后的变化">
-      {diff ? (
-        <>
-          <p>{diff.title ? `标题：${diff.title.before} → ${diff.title.after}` : '标题保持不变'}</p>
-          <p>
-            {diff.blocks.length
-              ? `正文变化：影响 ${preview.changedBlocks ?? diff.blocks.length} 个内容块`
-              : '正文保持不变'}
-          </p>
-          <p>{mediaChanges ? `媒体变化：${mediaChanges} 处图片、图表、附件或 HTML 内容 / 属性调整` : '媒体保持不变'}</p>
-        </>
-      ) : (
-        <p>{preview.action === 'create' ? '新文章内容可在最终效果中审阅。' : '文章位置或状态变化可在下方审阅。'}</p>
-      )}
-      <p>{consequences[preview.action]}</p>
+      <div className="agent-proposal-summary-heading">
+        <h3>本次变化</h3>
+        {proposal.baseRevision != null ? <span>基础版本 {proposal.baseRevision}</span> : null}
+      </div>
+      <div className="agent-proposal-summary-changes">
+        {diff ? (
+          <>
+            <p>{diff.title ? `标题：${diff.title.before} → ${diff.title.after}` : '标题保持不变'}</p>
+            <p>
+              {diff.blocks.length
+                ? `正文变化：影响 ${preview.changedBlocks ?? diff.blocks.length} 个内容块`
+                : '正文保持不变'}
+            </p>
+            <p>
+              {mediaChanges ? `媒体变化：${mediaChanges} 处图片、图表、附件或 HTML 内容 / 属性调整` : '媒体保持不变'}
+            </p>
+          </>
+        ) : (
+          <p>{preview.action === 'create' ? '新文章内容可在最终效果中审阅。' : '文章位置或状态变化可在下方审阅。'}</p>
+        )}
+      </div>
+      <p className="agent-proposal-consequence">{consequences[preview.action]}</p>
       <details className="agent-technical-details">
         <summary>技术详情</summary>
         <p>提案 ID：{proposal.id}</p>

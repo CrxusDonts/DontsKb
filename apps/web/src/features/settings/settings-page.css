@@ -1,0 +1,669 @@
+.settings-page {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+  padding: 24px;
+  margin-inline: auto;
+  color: var(--text-primary);
+}
+.settings-sidebar {
+  position: sticky;
+  top: 24px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+.settings-return {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.settings-sidebar-title {
+  margin: 14px 12px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.settings-navigation {
+  display: grid;
+  gap: 6px;
+}
+.settings-navigation-item {
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding-inline: 12px;
+  white-space: normal;
+  text-align: start;
+  color: var(--text-secondary);
+}
+.settings-navigation-item[aria-current="page"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+.settings-navigation-arrow {
+  margin-inline-start: auto;
+}
+.settings-navigation-note {
+  margin-top: 24px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-panel);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.settings-navigation-note svg {
+  display: inline;
+  margin-inline-end: 6px;
+  color: var(--accent);
+  vertical-align: middle;
+}
+.settings-navigation-note strong {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.settings-navigation-note p {
+  margin: 6px 0 0;
+}
+.settings-main {
+  min-width: 0;
+}
+/* S02/S07/S08 use the full work surface; retain category access in a compact row. */
+.settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"]) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"]) .settings-sidebar {
+  position: static;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+.settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"]) .settings-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"])
+  :is(.settings-return, .settings-sidebar-title, .settings-navigation-note, .settings-navigation-arrow) {
+  display: none;
+}
+.settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"]) .settings-navigation-item {
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: 12px;
+}
+.settings-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 0 24px;
+}
+.settings-save-actions {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+.settings-eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+.settings-section-title {
+  margin: 0;
+  font-size: clamp(22px, 2.5vw, 28px);
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.settings-section-description {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.settings-form {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-form:disabled {
+  opacity: 0.8;
+}
+.settings-page[data-settings-section="通用"] .settings-main {
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+.settings-page[data-settings-section="通用"] .settings-header {
+  padding: 24px;
+  background: linear-gradient(110deg, var(--surface-raised), var(--surface-panel));
+}
+.settings-page[data-settings-section="通用"] .settings-section-title {
+  font-size: 20px;
+}
+.settings-page[data-settings-section="通用"] .settings-eyebrow {
+  display: none;
+}
+.settings-page[data-settings-section="通用"] .settings-main > [role="status"]:empty {
+  display: none;
+}
+.settings-page[data-settings-section="通用"] .settings-form {
+  padding: 0 24px 24px;
+}
+.settings-page[data-settings-section="通用"] .settings-preferences {
+  gap: 0;
+}
+.settings-page[data-settings-section="通用"] .settings-card {
+  padding: 24px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+.settings-page[data-settings-section="通用"] .settings-card:last-child {
+  border-bottom: 0;
+}
+.settings-page[data-settings-section="通用"] .settings-card:has(#width-heading) {
+  order: -1;
+}
+.settings-page[data-settings-section="通用"] .settings-segmented {
+  display: flex;
+  width: 100%;
+}
+.settings-page[data-settings-section="通用"] .settings-segmented > button {
+  flex: 1;
+}
+.settings-model-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.settings-default-model {
+  background: linear-gradient(115deg, var(--surface-raised), var(--accent-surface));
+}
+.settings-model-count {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.settings-model-count strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 30px;
+}
+.settings-model-count small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.settings-model-count p {
+  margin: auto 0 0;
+  font-size: 11px;
+}
+.settings-connection-models {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+.settings-connection-models > :not(.settings-model-card) {
+  grid-column: 1 / -1;
+}
+.settings-model-card {
+  align-self: start;
+  min-width: 0;
+  margin-top: 16px;
+  padding-inline: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-panel);
+}
+.settings-model-card summary {
+  align-items: start;
+}
+.settings-model-identity {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-model-identity strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.settings-model-identity small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.settings-model-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.settings-model-capabilities > span {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.settings-model-card[open] {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1199px) {
+  .settings-model-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-default-model {
+    grid-column: 1 / -1;
+  }
+}
+.settings-preferences,
+.settings-card-stack {
+  display: grid;
+  gap: 20px;
+}
+.settings-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+.settings-card h3:first-child {
+  margin-top: 0;
+}
+.settings-transfer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.settings-transfer-grid > [role="status"] {
+  grid-column: 1 / -1;
+}
+.settings-connection {
+  margin-bottom: 20px;
+}
+.settings-connection > div:first-child {
+  padding-bottom: 8px;
+}
+.settings-theme-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 560px);
+}
+.settings-theme-choices .settings-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 132px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-base);
+}
+.settings-theme-choices .settings-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.settings-choice-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.settings-theme-preview {
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  grid-template-rows: 12px 1fr;
+  gap: 6px;
+  width: 100%;
+  min-height: 70px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: #f7f7f5;
+}
+.settings-theme-preview > span:first-child {
+  grid-row: 1 / 3;
+  border-radius: 3px;
+  background: #e7e5df;
+}
+.settings-theme-preview > span:nth-child(2) {
+  width: 60%;
+  border-radius: 3px;
+  background: #d6d3cd;
+}
+.settings-theme-preview > span:nth-child(3) {
+  border-radius: 3px;
+  background: #fff;
+}
+.settings-theme-preview-dark {
+  background: #262522;
+  border-color: #48453f;
+}
+.settings-theme-preview-dark > span:first-child {
+  background: #36342e;
+}
+.settings-theme-preview-dark > span:nth-child(2) {
+  background: #77746a;
+}
+.settings-theme-preview-dark > span:nth-child(3) {
+  background: #444139;
+}
+.settings-theme-preview-system {
+  background: linear-gradient(90deg, #f7f7f5 50%, #262522 50%);
+}
+.settings-theme-preview-system > span:nth-child(3) {
+  background: linear-gradient(90deg, #fff 40%, #444139 40%);
+}
+.settings-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-panel);
+}
+.settings-segmented [aria-pressed="true"] {
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.settings-field {
+  min-width: 0;
+}
+.settings-device-sessions {
+  max-width: 960px;
+}
+.settings-device-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-device-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+@media (max-width: 767px) {
+  .settings-page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+  .settings-sidebar {
+    position: static;
+    min-height: 0;
+    padding: 12px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .settings-sidebar-title {
+    margin: 12px 8px;
+  }
+  .settings-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .settings-navigation-item {
+    flex: 0 0 auto;
+    min-width: auto;
+    white-space: normal;
+  }
+  .settings-main {
+    padding-inline: 0;
+  }
+  .settings-navigation-note {
+    display: none;
+  }
+  .settings-header {
+    position: static;
+    padding-block: 8px 16px;
+    background: var(--surface-base);
+    backdrop-filter: none;
+  }
+  .settings-main:has(.settings-save-actions) {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+  .settings-save-actions {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    justify-content: flex-end;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-subtle);
+    background: var(--glass-bar-surface);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  .settings-card {
+    padding: 18px;
+  }
+  .settings-transfer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-theme-choices {
+    gap: 8px;
+  }
+  .settings-theme-choices .settings-choice {
+    min-height: 114px;
+    padding: 8px;
+  }
+  .settings-theme-preview {
+    min-height: 58px;
+  }
+  .settings-choice-label {
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .settings-header,
+  .settings-save-actions {
+    background: var(--surface-base);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-header,
+  .settings-save-actions {
+    background: Canvas;
+    color: CanvasText;
+    backdrop-filter: none;
+  }
+  .settings-card,
+  .settings-device-card,
+  .settings-theme-choices .settings-choice,
+  .settings-theme-preview,
+  .settings-segmented {
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .settings-navigation-item[aria-current="page"],
+  .settings-theme-choices .settings-choice[aria-pressed="true"],
+  .settings-segmented [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .settings-theme-preview > span {
+    border: 1px solid GrayText;
+  }
+}
+
+@media (max-width: 767px) {
+  .settings-connection-models {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-page[data-settings-section="通用"] .settings-header {
+    padding: 20px;
+  }
+  .settings-page[data-settings-section="通用"] .settings-form {
+    padding-inline: 20px;
+  }
+  .settings-model-overview {
+    gap: 12px;
+  }
+  .settings-model-count {
+    padding: 16px;
+    gap: 16px;
+  }
+  .settings-model-count strong {
+    font-size: 26px;
+  }
+}
+@media (forced-colors: active) {
+  .settings-navigation-item[aria-current="page"] {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .settings-sidebar,
+  .settings-model-card {
+    border-color: CanvasText;
+  }
+  .settings-default-model,
+  .settings-page[data-settings-section="通用"] .settings-header {
+    background: Canvas;
+  }
+}
+.settings-save-actions {
+  position: fixed;
+  inset: auto 24px 24px auto;
+  z-index: 30;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--glass-bar-surface);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(var(--glass-blur));
+}
+.settings-main:has(.settings-save-actions) {
+  padding-bottom: 96px;
+}
+.settings-theme-choices .settings-choice {
+  min-width: 0;
+}
+.settings-choice-label {
+  flex-wrap: wrap;
+  justify-content: center;
+  white-space: normal;
+}
+.settings-default-model > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-default-model > div > label {
+  padding-top: 0;
+}
+@media (max-width: 767px) {
+  .settings-save-actions {
+    inset: auto 0 0;
+    justify-content: flex-end;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .settings-save-actions {
+    background: var(--surface-base);
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .settings-save-actions {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+.settings-page[data-settings-section="通用"] .settings-preferences {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+.settings-page[data-settings-section="通用"] .settings-card:has(#width-heading),
+.settings-page[data-settings-section="通用"] .settings-preferences > [aria-label="账号偏好保存状态"] {
+  grid-column: 1 / -1;
+}
+.settings-page[data-settings-section="通用"] .settings-card:has(#width-heading) > [aria-label^="正文宽度预览"] {
+  margin-top: 12px;
+  padding: 10px;
+  max-width: none;
+}
+.settings-page[data-settings-section="通用"] [aria-label^="正文宽度预览"] > div {
+  padding-block: 8px;
+}
+.settings-page[data-settings-section="通用"] [aria-label^="正文宽度预览"] > p {
+  margin-top: 5px;
+  font-size: 11px;
+}
+.settings-page[data-settings-section="通用"] .settings-theme-choices {
+  gap: 8px;
+}
+.settings-page[data-settings-section="通用"] .settings-theme-choices .settings-choice {
+  min-height: 110px;
+  padding: 8px;
+  gap: 8px;
+}
+.settings-page[data-settings-section="通用"] .settings-theme-preview {
+  min-height: 52px;
+  grid-template-rows: 8px 1fr;
+  padding: 6px;
+}
+.settings-page[data-settings-section="通用"] .settings-choice-label {
+  font-size: 11px;
+  gap: 4px;
+}
+@media (max-width: 999px) {
+  .settings-page[data-settings-section="通用"] .settings-preferences {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .settings-page:is([data-settings-section="AI 与助手"], [data-settings-section="博客"]) .settings-navigation-item {
+    min-height: 44px;
+  }
+}

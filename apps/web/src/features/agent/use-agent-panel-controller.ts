@@ -20,7 +20,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const messagePositions = useRef(new Map<string, AgentMessagePosition>());
   const [history, setHistory] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [width, setWidth] = useState(420);
+  const [width, setWidth] = useState(370);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [highlightToken, setHighlightToken] = useState(0);
   const openAppliedProposal = (item: AgentProposal) =>
@@ -42,7 +42,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const [closing, setClosing] = useState(false);
   const overlay = viewportWidth < 768;
   const widthLimit = viewportWidth < 1440 ? Math.floor(viewportWidth * 0.44) : 480;
-  const minimumWidth = Math.min(380, widthLimit);
+  const minimumWidth = Math.min(320, widthLimit);
   const visibleWidth = Math.max(minimumWidth, Math.min(width, widthLimit));
   const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -107,7 +107,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const proposal = snapshot?.proposals.find(item => item.id === previewId);
   const preview = useMemo(() => (proposal ? readAgentPreview(proposal) : null), [proposal?.preview, proposal?.action]);
   if (proposal && !reviewPositions.current.has(proposal.id))
-    reviewPositions.current.set(proposal.id, { scrollTop: 0, view: 'result' });
+    reviewPositions.current.set(proposal.id, { scrollTop: 0, view: 'changes' });
   const models = agent.enabledModels;
   const modelDescriptionId = useId();
   const selectedModel = agent.selectedModelId;

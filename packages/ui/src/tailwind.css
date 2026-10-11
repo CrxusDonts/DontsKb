@@ -151,8 +151,15 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+    /* SVG transforms are also layout coordinates. Even a tiny transition
+       delays getBBox(), so static diagram exports must apply them immediately. */
+    svg,
+    svg * {
+      transition-duration: 0s !important;
     }
   }
 }

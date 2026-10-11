@@ -1,15 +1,17 @@
-import { FileTextIcon } from '@phosphor-icons/react';
+import { FileTextIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 
 import type { InternalLinkItem } from './internal-link-items';
+import './structure-fidelity.css';
 
 interface InternalLinkMenuProps {
   items: readonly InternalLinkItem[];
   selectedIndex: number;
   position: { left: number; top: number };
   onSelect: (item: InternalLinkItem) => void;
+  query?: string;
 }
 
-export function InternalLinkMenu({ items, selectedIndex, position, onSelect }: InternalLinkMenuProps) {
+export function InternalLinkMenu({ items, selectedIndex, position, onSelect, query = '' }: InternalLinkMenuProps) {
   return (
     <div
       id="internal-link-menu"
@@ -21,6 +23,11 @@ export function InternalLinkMenu({ items, selectedIndex, position, onSelect }: I
       }
       style={{ left: position.left, top: position.top }}
     >
+      <div className="editor-command-query" aria-hidden="true">
+        <MagnifyingGlassIcon size={16} />
+        <span>{query || '搜索知识节点…'}</span>
+        <kbd>Esc</kbd>
+      </div>
       <div className="internal-link-menu-label">链接到页面</div>
       {items.length === 0 ? (
         <div className="internal-link-menu-empty" role="status">
@@ -45,6 +52,10 @@ export function InternalLinkMenu({ items, selectedIndex, position, onSelect }: I
           </button>
         ))
       )}
+      <div className="editor-command-hints" aria-hidden="true">
+        <span>↑ ↓ 选择</span>
+        <span>↵ 引用</span>
+      </div>
     </div>
   );
 }

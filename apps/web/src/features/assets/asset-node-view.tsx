@@ -11,6 +11,7 @@ import { ZoomableImage } from '../media/image-viewer';
 import type { AssetApi } from './asset-api';
 import { useAssetContent, useProtectedImage } from './asset-content';
 import { ImagePresentationFrame } from './image-controls';
+import '../editor/blocks-fidelity.css';
 
 export function formatAssetSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -184,6 +185,12 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
       ) : alt.length > 0 ? (
         <figcaption className="mt-2 text-center text-sm leading-6 text-muted">{alt}</figcaption>
       ) : null}
+      <div className="asset-image-metadata">
+        <span>{asset.filename}</span>
+        <span>
+          {formatAssetSize(asset.size)} · {asset.mimeType}
+        </span>
+      </div>
     </NodeViewWrapper>
   );
 }
@@ -249,17 +256,21 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper
-      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm"
+      className="asset-attachment fidelity-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       role="group"
       aria-label={`附件 ${asset.filename}`}
       contentEditable={false}
     >
-      <FileIcon size={24} className="shrink-0 text-muted" aria-hidden="true" />
+      <span className="asset-attachment-icon">
+        <FileIcon size={22} aria-hidden="true" />
+      </span>
       <span className="asset-attachment-copy grid min-w-0 flex-1 gap-1 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:text-muted">
         <strong>{asset.filename}</strong>
-        <span>{formatAssetSize(asset.size)}</span>
+        <span>
+          {formatAssetSize(asset.size)} · {asset.mimeType}
+        </span>
       </span>
       <Button size="sm" type="button" busy={busy} onClick={() => void download()} aria-label={`下载 ${asset.filename}`}>
         <DownloadSimpleIcon size={16} aria-hidden="true" />

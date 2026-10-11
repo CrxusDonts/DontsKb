@@ -1,4 +1,12 @@
-import { CaretDownIcon, CheckCircleIcon, LinkIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import {
+  CaretDownIcon,
+  CheckCircleIcon,
+  LightningIcon,
+  LinkIcon,
+  PlusIcon,
+  TrayIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -107,16 +115,16 @@ export function CaptureComposer(props: CaptureComposerProps) {
   return (
     <DialogFrame
       ref={dialog}
-      className="capture-composer box-border w-[min(600px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl border border-solid border-subtle bg-panel p-6 text-foreground shadow-[var(--shadow-float)] max-[599px]:m-0 max-[599px]:mt-auto max-[599px]:w-full max-[599px]:max-w-full max-[599px]:rounded-b-none max-[599px]:px-4 max-[599px]:pb-[calc(20px+env(safe-area-inset-bottom))]"
+      className="capture-composer"
       aria-labelledby={titleId}
       onCancel={event => {
         event.preventDefault();
         close();
       }}
     >
-      <header className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <p className="mb-1 mt-0 text-xs font-medium text-accent">留住值得回看的内容</p>
+      <header className="capture-composer-header">
+        <div className="capture-composer-title">
+          <LightningIcon size={18} aria-hidden="true" />
           <h2 className="m-0 text-2xl font-semibold" id={titleId}>
             收集
           </h2>
@@ -586,6 +594,13 @@ function OwnedCaptureComposer({
             void submit();
           }}
         >
+          <div className="capture-composer-context">
+            <span>
+              <TrayIcon size={16} aria-hidden="true" />
+              归属：收集箱
+            </span>
+            <span>草稿保存在本机</span>
+          </div>
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <label htmlFor="capture-input" className="sr-only">
               收集内容
@@ -733,7 +748,7 @@ function OwnedCaptureComposer({
               {draft.rawText.trim() ? '图片上传完成后即可保存，也可以仅保存文字和链接。' : '图片上传完成后即可保存。'}
             </p>
           ) : null}
-          <footer className="mt-6 flex flex-wrap justify-end gap-3 border-0 border-t border-solid border-subtle pt-4">
+          <footer className="capture-composer-footer">
             {draft.uploads.length || draft.assetRecoveryRequired || draft.unresolvedAssetIds?.length ? (
               <Button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
                 仅保存文字和链接

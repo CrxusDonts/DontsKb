@@ -6,6 +6,7 @@ import type { DocumentApi } from '../documents/use-document';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
 import { useDocumentTree } from './use-document-tree';
+import './navigation-fidelity.css';
 
 interface PageTreeProps {
   hidden?: boolean;
@@ -36,6 +37,7 @@ function ConnectedPageTree({
   onMoveDocument,
   onCreatePage,
   createPageBusy,
+  onCountChange,
 }: {
   api: DocumentApi;
   workspaceId?: string | undefined;
@@ -44,9 +46,13 @@ function ConnectedPageTree({
   onMoveDocument?: DocumentApi['moveDocument'] | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
+  onCountChange: (count: number) => void;
 }) {
   const tree = useDocumentTree(api, workspaceId, onMoveDocument);
   const displayTitle = useDocumentDisplayTitle();
+  useEffect(() => {
+    if (!tree.isPending) onCountChange(tree.items.length);
+  }, [tree.isPending, tree.items.length, onCountChange]);
   if (tree.isPending) {
     return <LoadingPlaceholder label="正在加载页面" list compact />;
   }
@@ -111,6 +117,7 @@ export function PageTree({
   createPageError,
 }: PageTreeProps) {
   const [expanded, setExpanded] = useState(true);
+  const [pageCount, setPageCount] = useState<number>();
   const listId = useId();
   useEffect(() => {
     if (currentDocumentId) setExpanded(true);
@@ -153,9 +160,19 @@ export function PageTree({
           >
             D
           </span>
-          <span className="workspace-name text-base font-semibold tracking-tight">DontsKb</span>
+          <span className="workspace-brand-copy">
+            <span className="workspace-name text-base font-semibold tracking-tight">DontsKb</span>
+            <span className="workspace-brand-caption">个人知识工作区</span>
+          </span>
         </span>
-        <Button className="icon-button p-0" type="button" aria-label="收起页面列表" onClick={onCollapse}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="icon-button p-0"
+          type="button"
+          aria-label="收起页面列表"
+          onClick={onCollapse}
+        >
           <CaretLeftIcon aria-hidden="true" size={18} weight="bold" />
         </Button>
       </div>
@@ -179,9 +196,9 @@ export function PageTree({
       </div>
       <div className="page-create-actions relative flex flex-wrap shrink-0 gap-1 mb-4" aria-label="创建内容">
         <Button
-          variant="ghost"
+          variant="primary"
           size="sm"
-          className="min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[0.8125rem] hover:text-accent"
+          className="page-create-primary min-h-9 min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[0.8125rem]"
           type="button"
           aria-label="新建文章"
           busy={createPageBusy}
@@ -265,10 +282,8 @@ export function PageTree({
               weight="bold"
               style={{ transform: expanded ? undefined : 'rotate(-90deg)' }}
             />
-            <span>页面</span>
-            <span className="tree-section-caption ml-auto text-[0.8125rem] font-normal" aria-hidden="true">
-              个人工作区
-            </span>
+            <span>知识节点树</span>
+            {pageCount !== undefined ? <span className="tree-section-count">{pageCount}</span> : null}
           </Button>
           <div
             ref={scrollRef}
@@ -300,6 +315,7 @@ export function PageTree({
                 onMoveDocument={onMoveDocument}
                 onCreatePage={onCreatePage}
                 createPageBusy={createPageBusy}
+                onCountChange={setPageCount}
               />
             )}
           </div>

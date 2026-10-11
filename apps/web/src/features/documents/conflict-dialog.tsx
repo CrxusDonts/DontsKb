@@ -1,3 +1,4 @@
+import './document-review.css';
 import { DialogSurface } from '../../ui/dialog';
 import type { ReactNode } from 'react';
 import { Button } from '../../ui/button';
@@ -27,7 +28,7 @@ export function ConflictDialog({
   return (
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
       <DialogSurface
-        className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
+        className="document-dialog conflict-dialog w-full max-w-[1100px] max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
         role="dialog"
         aria-modal="true"
         aria-labelledby="conflict-dialog-title"
@@ -37,7 +38,7 @@ export function ConflictDialog({
         <h2 id="conflict-dialog-title" className="mt-2 mb-3 text-xl font-semibold tracking-tight">
           {title}
         </h2>
-        <p className="my-3 text-sm leading-7 text-muted">{message}</p>
+        <p className="conflict-summary my-3 text-sm leading-7 text-muted">{message}</p>
         {comparison}
         {error === undefined ? null : (
           <p className="my-3 text-sm leading-6 text-danger" role="alert">

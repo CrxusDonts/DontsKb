@@ -1,8 +1,8 @@
 import { AgentApproval } from '@dontskb/ui/agent-approval';
 import { Button } from '../../ui/button';
+import { compareDocumentVersions } from '../documents/version-diff';
 import { AgentTextChanges, readAgentPreview } from './agent-preview';
 import type { AgentProposal } from './agent-types';
-import { compareDocumentVersions } from '../documents/version-diff';
 export function AgentProposalCard({
   proposal: item,
   running,
@@ -28,14 +28,15 @@ export function AgentProposalCard({
   const bounded = !!diff && diff.blocks.length <= 3 && JSON.stringify(diff).length <= 6000;
   return (
     <AgentApproval
-      className="agent-proposal my-4"
+      className="agent-proposal my-4 bg-raised p-3.5"
       status={item.status === 'executing' ? 'verifying' : item.status}
       summary={item.summary}
       details={
         <>
           {preview ? (
             <div className="agent-proposal-target mt-2 text-xs text-muted">
-              {preview.title}
+              <span className="agent-proposal-target-label">修改目标</span>
+              <strong>{preview.title}</strong>
               {preview.changedBlocks ? ` · ${preview.changedBlocks} 个内容块` : ''}
             </div>
           ) : null}

@@ -4,19 +4,16 @@
     position: relative;
     min-width: 0;
     margin-block: 1rem;
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.625rem;
-    background: var(--surface-raised);
+    border: 0;
+    background: transparent;
   }
   .columns-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.375rem 0.625rem;
-    border-bottom: 1px solid var(--border-subtle);
-    border-radius: 0.625rem 0.625rem 0 0;
-    background: var(--surface-panel);
+    padding: 0.375rem 0 0.75rem;
+    background: transparent;
     color: var(--text-secondary);
     font-size: 0.8125rem;
   }
@@ -72,9 +69,31 @@
     min-height: 6rem;
     padding: 1rem;
     overflow-wrap: anywhere;
+    margin-inline: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--surface-raised);
   }
   .columns-content > [data-node-view-content-react] > .editor-column + .editor-column {
     border-inline-start: 1px solid var(--border-subtle);
+  }
+  .columns-content > [data-node-view-content-react] > .editor-column:first-child {
+    margin-inline-start: 0;
+  }
+  .columns-content > [data-node-view-content-react] > .editor-column:last-child {
+    margin-inline-end: 0;
+  }
+  .columns-presets {
+    display: flex;
+    gap: 4px;
+  }
+  .columns-presets button {
+    font-size: 11px;
+    border-radius: 5px;
+  }
+  .columns-presets button[aria-pressed="true"] {
+    background: var(--accent-surface);
+    color: var(--accent);
   }
   .columns-content > [data-node-view-content-react] > .editor-column > :first-child {
     margin-top: 0;
@@ -105,9 +124,10 @@
     .columns-content > [data-node-view-content-react] > .editor-column {
       padding: 0.75rem;
       min-height: 4rem;
+      margin: 0 0 12px;
     }
     .columns-content > [data-node-view-content-react] > .editor-column + .editor-column {
-      border-inline-start: 0;
+      border-inline-start: 1px solid var(--border-subtle);
       border-block-start: 1px solid var(--border-subtle);
     }
     .column-divider {

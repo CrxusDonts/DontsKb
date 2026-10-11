@@ -21,7 +21,7 @@ it('temporarily yields navigation space to the assistant without changing the sa
   localStorage.clear();
   vi.stubGlobal(
     'matchMedia',
-    matchMediaStub(query => query === '(min-width: 720px) and (max-width: 1439px)'),
+    matchMediaStub(query => ['(min-width: 720px) and (max-width: 1439px)', '(max-width: 1179px)'].includes(query)),
   );
   render(<WorkspaceShell editor={<button>正文操作</button>} />);
   const tree = screen.getByRole('navigation', { name: '页面列表' });
@@ -32,4 +32,15 @@ it('temporarily yields navigation space to the assistant without changing the sa
   fireEvent.click(screen.getByRole('button', { name: '关闭测试助手' }));
   expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(tree);
   expect(localStorage.getItem('dontskb:page-tree-collapsed')).toBe(preference);
+});
+
+it('keeps navigation visible beside the 370px assistant at the reference desktop width', () => {
+  vi.stubGlobal(
+    'matchMedia',
+    matchMediaStub(query => query === '(min-width: 720px) and (max-width: 1439px)'),
+  );
+  render(<WorkspaceShell editor={<button>正文操作</button>} />);
+  fireEvent.click(screen.getByRole('button', { name: '助手' }));
+  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '正文操作' })).toBeEnabled();
 });

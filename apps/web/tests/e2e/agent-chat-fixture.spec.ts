@@ -13,6 +13,29 @@ test('empty assistant keeps a compact composer at the bottom of the side panel',
   await page.locator('.agent-panel').screenshot({ path: testInfo.outputPath('compact-assistant-empty.png') });
 });
 
+test('W02 keeps user, execution timeline and answer as distinct surfaces', async ({ page, context }, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/tests/e2e/fixtures/agent-chat.html?stitch-preview');
+  const panel = page.locator('.agent-panel');
+  await expect(page.getByRole('button', { name: '复制回答' })).toBeVisible();
+  expect(await panel.evaluate(node => getComputedStyle(node).width)).toBe('370px');
+  expect(await page.locator('.agent-header').evaluate(node => getComputedStyle(node).height)).toBe('56px');
+  const user = await page.locator('.agent-user-bubble').boundingBox();
+  const execution = await page.locator('.agent-tool-group').boundingBox();
+  const answer = await page.locator('.agent-answer-card').boundingBox();
+  expect(user!.width).toBeLessThanOrEqual(304);
+  expect(execution!.width).toBeGreaterThan(330);
+  expect(execution!.y).toBeGreaterThan(user!.y + user!.height);
+  expect(answer!.y).toBeGreaterThan(execution!.y + execution!.height);
+  await expect(page.getByRole('list', { name: '执行记录摘要' }).locator('li')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: '助手工作方式' }).getByRole('button')).toHaveCount(3);
+  await panel.screenshot({ path: testInfo.outputPath('w02-message-surfaces.png') });
+  await page.getByRole('button', { name: '复制回答' }).click();
+  await expect(page.getByRole('button', { name: '已复制', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('确认型写入');
+});
+
 for (const width of [320, 375, 1280])
   test(`composer controls fit with a long model name and enlarged text at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width < 768 ? 480 : 800 });
@@ -23,11 +46,11 @@ for (const width of [320, 375, 1280])
       await page.evaluate(scale => {
         document.documentElement.style.fontSize = scale;
       }, scale);
-      const composer = await page.locator('.agent-composer').boundingBox();
+      const composer = await page.locator('.agent-composer-dock').boundingBox();
       expect((await model.boundingBox())!.width).toBeGreaterThanOrEqual(64);
       for (const control of [
         model,
-        page.getByRole('combobox', { name: '助手工作方式' }),
+        page.getByRole('button', { name: '问知识', exact: true }),
         page.getByRole('button', { name: '附加上下文' }),
         page.getByRole('button', { name: '发送', exact: true }),
       ]) {
@@ -38,11 +61,16 @@ for (const width of [320, 375, 1280])
       }
     }
     await page.screenshot({ path: testInfo.outputPath('compact-assistant-enlarged.png') });
-    const mode = page.getByRole('combobox', { name: '助手工作方式' });
-    await mode.press('Enter');
-    await expect(page.getByRole('option', { name: '改内容 准备修改，由你确认' })).toBeInViewport();
-    await page.keyboard.press('Escape');
+    const mode = page.getByRole('button', { name: '问知识', exact: true });
+    await mode.focus();
+    await mode.press('ArrowRight');
+    const editMode = page.getByRole('button', { name: '改内容', exact: true });
+    await expect(editMode).toBeInViewport();
+    await expect(editMode).toBeFocused();
+    await expect(editMode).toHaveAttribute('aria-pressed', 'true');
+    await editMode.press('ArrowLeft');
     await expect(mode).toBeFocused();
+    await expect(mode).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('textbox', { name: '给助手的问题' })).toBeVisible();
     await model.click();
     await model.fill('DeepSeek');

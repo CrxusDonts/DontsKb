@@ -2,14 +2,21 @@ import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory router fixture.');
 
-for (const width of [1600, 390, 280]) {
+for (const width of [1600, 1280, 1024, 390, 280]) {
   test(`detail tabs stay on one row without resizing content at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/tests/e2e/fixtures/page-creation.html?outline&outline-labels');
     await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
     if (width < 720) await page.getByLabel('更多页面操作').click();
     await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
-    const panel = page.getByRole(width < 1440 ? 'dialog' : 'complementary', { name: '页面详情', exact: true });
+    const panel = page.getByRole(width < 1180 ? 'dialog' : 'complementary', { name: '页面详情', exact: true });
+    if (width >= 1180) {
+      await expect(page.locator('.workspace-drawer-backdrop')).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
+      expect(await page.locator('.workspace-main').evaluate(element => Boolean(element.closest('[inert]')))).toBe(
+        false,
+      );
+    }
     const tabs = panel.getByRole('tablist', { name: '页面详情分类', exact: true });
     await panel.getByRole('tab', { name: '引用', exact: true }).click();
     const originalWidth = (await panel.boundingBox())!.width;
@@ -26,7 +33,7 @@ for (const width of [1600, 390, 280]) {
     expect(
       await section.evaluate(element => {
         const range = document.createRange();
-        range.selectNodeContents(element);
+        range.selectNodeContents(element.querySelector('.document-outline-label')!);
         return range.getClientRects().length;
       }),
     ).toBe(1);

@@ -4,18 +4,28 @@ import { renderMermaid } from './mermaid-renderer';
 
 type Preview = { source: string; url: string } | { source: string; error: true };
 
-export function MermaidPreview({ source, active = true }: { source: string; active?: boolean }) {
+export function MermaidPreview({
+  source,
+  active = true,
+  onRendered,
+}: {
+  source: string;
+  active?: boolean;
+  onRendered?: (url: string | null) => void;
+}) {
   const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => {
     let effectActive = true;
     let objectUrl: string | undefined;
+    onRendered?.(null);
     if (active && source.trim()) {
       void renderMermaid(source)
         .then(svg => {
           if (!effectActive) return;
           objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
           setPreview({ source, url: objectUrl });
+          onRendered?.(objectUrl);
         })
         .catch(() => {
           if (effectActive) setPreview({ source, error: true });
@@ -25,7 +35,7 @@ export function MermaidPreview({ source, active = true }: { source: string; acti
       effectActive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [active, source]);
+  }, [active, source, onRendered]);
 
   if (!active) return null;
 

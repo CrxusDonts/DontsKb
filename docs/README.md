@@ -41,6 +41,7 @@
 
 ## 设计背景与历史验收
 
+- [Stitch 设计稿逐页对照（2026-10-11）](design/page-by-page-audit.md)：21 份原稿的独立 HTML、截图、编辑器节点近景、页面取舍与本地验证；公开博客站点不在本轮范围内。
 - [个人博客设计（2026-10-06）](superpowers/specs/2026-10-06-personal-blog-design.md)：Pure 独立个人站点、手动发布快照、公共阅读与资源边界；保留最初设计背景，当前实现与使用方式见[个人博客](personal-blog.md)。
 - [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；保留盘点与适配方案，当前公共 UI 与主题见[公共组件与主题](components.md)。
 

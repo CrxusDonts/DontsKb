@@ -13,7 +13,16 @@ import '../../src/styles/html.css';
 // Synthetic transport only. This fixture never reads or writes an actual workspace.
 let treeAttempts = 0;
 let importCommits = 0;
-Object.defineProperty(window, 'settingsUxAudit', { get: () => ({ treeAttempts, importCommits }) });
+let failNextTreeRead = false;
+Object.defineProperty(window, 'settingsUxAudit', {
+  get: () => ({
+    treeAttempts,
+    importCommits,
+    failNextTreeRead: () => {
+      failNextTreeRead = true;
+    },
+  }),
+});
 const fixtureApi = createApiClient(location.origin, async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
@@ -59,9 +68,13 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
         captureContent: false,
       },
     });
+  if (path === '/api/v1/navigation') return Response.json({ favorites: [], recent: [] });
   if (path === '/api/v1/documents/tree') {
     treeAttempts++;
-    if (treeAttempts === 1) return Response.json({ detail: '模拟页面列表读取失败' }, { status: 500 });
+    if (failNextTreeRead) {
+      failNextTreeRead = false;
+      return Response.json({ detail: '模拟页面列表读取失败' }, { status: 500 });
+    }
     return Response.json({
       items: [
         {

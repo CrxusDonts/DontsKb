@@ -1,5 +1,5 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon, SidebarSimpleIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
@@ -12,6 +12,7 @@ import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { DocumentOutlinePanel } from './document-outline-panel';
 import { useContextPanelMotion } from './use-context-panel-motion';
+import './navigation-fidelity.css';
 
 export type ContextTab = 'Outline' | 'References' | 'Backlinks' | 'Properties' | 'History';
 
@@ -39,6 +40,13 @@ const tabLabels: Record<ContextTab, string> = {
   History: '历史',
 };
 const contextTabs = Object.keys(tabLabels) as ContextTab[];
+const tabDescriptions: Record<ContextTab, string> = {
+  Outline: '沿着文章结构，定位到想读的段落。',
+  References: '这篇文章连接到的页面与引用位置。',
+  Backlinks: '从其他文章回到这里的引用。',
+  Properties: '用标签整理这篇文章。',
+  History: '查看内容变化，比较或恢复历史版本。',
+};
 
 const emptyBacklinks: BacklinksState = {
   items: [],
@@ -63,7 +71,7 @@ export function ContextPanel({
 }: ContextPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   const present = useContextPanelMotion(open, panelRef);
-  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('References');
+  const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const tabsId = useId();
   const selectTab = (tab: ContextTab) => {
@@ -86,10 +94,12 @@ export function ContextPanel({
       inert={!open}
       aria-hidden={!open || undefined}
       aria-label="页面详情"
-      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle surface-chrome text-foreground max-[1439px]:fixed max-[1439px]:inset-y-0 max-[1439px]:right-0 max-[1439px]:z-30 max-[1439px]:w-[min(320px,calc(100vw-1rem))] max-[1439px]:shadow-[var(--shadow-overlay)]"
+      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle surface-chrome text-foreground max-[1179px]:fixed max-[1179px]:inset-y-0 max-[1179px]:right-0 max-[1179px]:z-30 max-[1179px]:w-[min(340px,calc(100vw-1rem))] max-[1179px]:shadow-[var(--shadow-overlay)]"
     >
       <div className="panel-heading flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-subtle px-4">
-        <span className="panel-title text-sm font-medium tracking-tight">页面详情</span>
+        <span className="panel-title context-panel-title text-sm font-medium tracking-tight">
+          <SidebarSimpleIcon size={19} aria-hidden="true" /> 页面详情与关系
+        </span>
         <Button
           variant="ghost"
           size="icon"
@@ -118,6 +128,12 @@ export function ContextPanel({
         aria-labelledby={`${tabsId}-${activeTab}`}
         tabIndex={0}
       >
+        {activeTab !== 'Outline' ? (
+          <div className="context-section-intro">
+            <h2>{tabLabels[activeTab]}</h2>
+            <p>{tabDescriptions[activeTab]}</p>
+          </div>
+        ) : null}
         {activeTab === 'Outline' && editorRoot && (
           <DocumentOutlinePanel
             documentId={documentId}

@@ -152,6 +152,8 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5173 E2E_BROWSER=chromium 
 
 该专项覆盖桌面、窄屏和横屏的块操作区域、菜单边界与滚动、键盘焦点、复制/撤销及侧栏关闭；也检查长页面名的单行省略、悬停与聚焦提示、提示关闭及正文标题随宽度换行；块状态检查覆盖嵌套文字块空白提示、代码横向滚动、图片显示、附件失败布局及只读状态。附件字节边界使用内存样本，组件与 Blob 生命周期沿用真实实现；不替代真实保存、附件上传或物理触屏/输入法验收。
 
+`capture-composer-modal.spec.ts` 的图片持久化用例在 WebKit 使用 `support/capture-file-context.ts` 创建独立临时 persistent profile：当前 macOS runner 的默认临时 context 原生 IndexedDB 无法写入 Blob/File，使用普通 profile 后原保存流程通过。Chromium 和其他 WebKit 用例仍使用默认 context；业务草稿存储和断言不变。所有 API 均拦截为合成数据，trace/HAR 关闭；测试结束只关闭和删除本次创建的 profile，不使用真实浏览器账号目录。该环境差异与验收结果见[Stitch 改版验收](design/stitch-redesign-acceptance.md)。
+
 `mermaid-layout.spec.ts` 使用真实 Mermaid 渲染库和内存正文，覆盖中文流程图、时序图、源码切换、真实键盘编辑及撤销重做、语法错误恢复、只读与窄屏显示。`outline-layout.spec.ts` 使用真实路由和内存 API 的长文档，验证详情吸顶、独立滚动、收起入口，以及检查点请求悬挂时仍可立即、重复定位到标题；手机跳转后收起详情浮层。这些夹具不会写入日常数据库。
 
 `table-editing-layout.spec.ts` 同样使用内存编辑器夹具，覆盖真实系统剪贴板中的 Markdown/HTML 表格粘贴与跨编辑器复制、行列增删、单元格 Tab 导航、列宽拖动、只读布局、多块转换的单次撤销，以及桌面/手机的更多菜单边界。运行前需启动 Vite，使用 `E2E_LAYOUT_FIXTURE=true`；该专项不替代真实数据库保存与历史恢复验收。

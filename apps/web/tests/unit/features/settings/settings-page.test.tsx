@@ -11,6 +11,11 @@ vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
   useBlocker: () => undefined,
+  useNavigate: () => vi.fn(),
+}));
+
+vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
+  WorkspaceShell: ({ editor }: { editor: React.ReactNode }) => editor,
 }));
 
 const saved: Settings = {
@@ -187,7 +192,7 @@ it('explains missing saved credentials beside disabled catalog, model and diagno
   const catalog = screen.getByRole('button', { name: '读取模型目录' });
   expect(catalog).toBeDisabled();
   expect(catalog).toHaveAccessibleDescription('请在连接配置中填写 API Key 并保存，再读取目录或测试模型。');
-  fireEvent.click(screen.getByText('示例模型', { selector: 'summary span' }));
+  fireEvent.click(screen.getByText('示例模型', { selector: 'summary strong' }));
   expect(screen.getByRole('button', { name: '测试模型（2 次请求）' })).toHaveAccessibleDescription(
     '请在连接配置中填写 API Key 并保存，再读取目录或测试模型。',
   );

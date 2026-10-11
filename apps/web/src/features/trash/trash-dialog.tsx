@@ -1,3 +1,4 @@
+import './trash-dialog.css';
 import { ArrowClockwiseIcon, FileTextIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
@@ -273,7 +274,7 @@ export function TrashDialog({
     <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
       <DialogSurface
         ref={dialog}
-        className="document-dialog trash-dialog flex h-[min(88dvh,46rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:h-[calc(100dvh-1rem)] max-sm:p-5"
+        className="document-dialog trash-dialog flex h-[min(88dvh,46rem)] w-full max-w-[1040px] flex-col overflow-hidden rounded-2xl border surface-modal p-6 text-foreground outline-none max-sm:h-[calc(100dvh-1rem)] max-sm:p-5"
         role="dialog"
         aria-modal="true"
         aria-labelledby="trash-dialog-title"
@@ -328,12 +329,17 @@ export function TrashDialog({
             收集
           </Button>
         </div>
-        <p className="mt-3 mb-0 min-h-[3.25rem] shrink-0 text-sm leading-7 text-muted">
+        <p className="trash-guidance mt-3 mb-0 min-h-[3.25rem] shrink-0 text-sm leading-7 text-muted">
           {kind === 'pages'
             ? '已发布的博客版本独立保留，需要在设置 → 博客中单独撤回。恢复页面时会同时恢复同一批移入回收站的子页面；原父页面不可用时会恢复到工作区顶层。'
             : '恢复后的卡片会回到收集箱，并保留原有来源和关联页面。'}
         </p>
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="trash-list-heading" aria-hidden="true">
+          <span>知识节点</span>
+          <span>删除时间</span>
+          <span>安全恢复</span>
+        </div>
+        <div className="trash-content mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
           {showInitialLoading ? (
             <div className="rounded-xl bg-panel px-4">
               <LoadingPlaceholder compact list label={`正在加载${kind === 'pages' ? '页面' : '收集'}回收站…`} />

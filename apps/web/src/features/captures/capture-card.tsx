@@ -1,9 +1,9 @@
 import { ArrowUpRightIcon, ImageIcon, LinkIcon, NoteIcon, QuotesIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
-import { enrichmentLabels } from './capture-enrichment';
 import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture, CaptureFilters } from './capture-api';
+import { enrichmentLabels } from './capture-enrichment';
 
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
 export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件' } as const;
@@ -146,40 +146,39 @@ export function CaptureCard({
   };
   return (
     <article
-      className="capture-card group flex min-w-0 flex-col overflow-hidden rounded-xl border border-solid border-subtle bg-raised transition-colors duration-[140ms] hover:border-strong focus-within:border-strong"
+      className="capture-card"
       data-capture-id={capture.id}
       data-has-preview={Boolean(imageId)}
+      data-kind={capture.kind}
     >
-      <a
-        className="capture-card-detail flex-1 px-4 pt-4 pb-3 text-foreground no-underline focus-visible:outline-offset-[-3px]"
-        href={href}
-        aria-label={`打开卡片：${copy.title}`}
-        onClick={openDetail}
-      >
+      <a className="capture-card-detail" href={href} aria-label={`打开卡片：${copy.title}`} onClick={openDetail}>
         <div className="capture-preview" ref={previewRef}>
-          <div className="mb-2 flex items-center gap-2 text-xs text-muted">
-            <Icon size={16} className="shrink-0" aria-hidden="true" />
-            <span>{captureKindLabels[capture.kind]}</span>
-            <span aria-hidden="true">·</span>
-            <span>{captureSourceLabels[capture.source]}</span>
+          <div className="capture-card-meta">
+            <span className="capture-kind-badge">
+              <Icon size={13} aria-hidden="true" />
+              {captureKindLabels[capture.kind]}
+            </span>
+            {hostname ? <span className="capture-card-origin">{hostname}</span> : null}
+            <span className="capture-card-timestamp">
+              <time dateTime={capture.createdAt}>
+                {new Date(capture.createdAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+              </time>{' '}
+              · {captureSourceLabels[capture.source]}
+            </span>
             {capture.enrichment ? (
               <span className="ml-auto truncate">{enrichmentLabels[capture.enrichment.status]}</span>
             ) : capture.previewStatus === 'pending' ? (
               <span className="ml-auto truncate">正在补齐预览</span>
             ) : null}
           </div>
-          <div className="flex items-start gap-4">
+          <div className="capture-card-body">
             <div className="min-w-0 flex-1">
-              <h2 className="m-0 line-clamp-2 break-words text-base font-semibold leading-6 [overflow-wrap:anywhere]">
-                {copy.title}
-              </h2>
-              <p className="capture-card-summary mb-0 mt-1 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-muted [overflow-wrap:anywhere]">
-                {copy.summary}
-              </p>
+              <h2 className="capture-card-title">{copy.title}</h2>
+              <p className="capture-card-summary">{copy.summary}</p>
             </div>
             {imageId ? (
               <div
-                className="capture-media relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-hover text-muted"
+                className="capture-media"
                 data-testid="capture-media"
                 aria-busy={capture.previewStatus === 'pending'}
               >
@@ -189,25 +188,22 @@ export function CaptureCard({
           </div>
         </div>
       </a>
-      <footer className="capture-card-footer flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 text-[0.75rem] text-muted">
+      <footer className="capture-card-footer">
         {capture.trashedAt ? (
           <span className="rounded bg-hover px-2 py-1">回收站</span>
         ) : (
-          <span className={activeDocuments ? 'text-accent' : ''}>{organization}</span>
+          <span className="capture-card-state" data-organized={Boolean(activeDocuments)}>
+            {organization}
+          </span>
         )}
         {!capture.trashedAt ? (
-          <a
-            className="inline-flex min-h-11 items-center text-accent no-underline hover:underline"
-            href={href}
-            onClick={openDetail}
-            aria-label={`整理卡片：${copy.title}`}
-          >
+          <a className="capture-card-organize" href={href} onClick={openDetail} aria-label={`整理卡片：${copy.title}`}>
             整理
           </a>
         ) : null}
         {capture.sourceUrl ? (
           <a
-            className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1 text-muted no-underline hover:text-accent"
+            className="capture-card-source"
             href={capture.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -218,9 +214,6 @@ export function CaptureCard({
             <ArrowUpRightIcon size={14} aria-hidden="true" />
           </a>
         ) : null}
-        <time className="ml-auto shrink-0 tabular-nums" dateTime={capture.createdAt}>
-          {new Date(capture.createdAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-        </time>
       </footer>
     </article>
   );

@@ -1,0 +1,159 @@
+/* W03-C: structured content and contextual insert/reference menus. */
+.document-editor .callout {
+  border-radius: 12px;
+  padding: 16px;
+  border: 1px solid var(--callout-border);
+  box-shadow: var(--shadow-sm);
+}
+.document-editor .callout-tip {
+  --callout-accent: var(--accent);
+  --callout-surface: color-mix(in srgb, var(--accent-surface) 60%, var(--surface-raised));
+  --callout-border: var(--accent-border);
+}
+.document-editor .callout-warning {
+  --callout-accent: var(--status-warning);
+  --callout-surface: color-mix(in srgb, var(--status-warning) 6%, var(--surface-raised));
+  --callout-border: color-mix(in srgb, var(--status-warning) 20%, var(--border-subtle));
+}
+.document-editor .callout-toolbar {
+  gap: 12px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.document-editor .callout-icon-surface {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-contrast);
+  background: var(--callout-accent);
+  border-radius: 8px;
+}
+.document-editor .callout-warning .callout-icon-surface {
+  color: var(--accent-contrast);
+  background: var(--callout-accent);
+}
+.document-editor .callout-content {
+  margin: 8px 0 0 44px;
+  padding: 0;
+}
+.document-editor .callout-content p {
+  margin-block: 0.5em;
+}
+.document-editor .callout-toolbar > button {
+  margin-left: auto;
+}
+.document-editor .callout-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0 44px;
+}
+.document-editor .callout-presets button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.document-editor .callout-presets button[aria-pressed="true"] {
+  color: var(--accent-contrast);
+  background: var(--callout-accent);
+}
+.document-editor .columns-node {
+  border: 0;
+  background: transparent;
+}
+.document-editor .columns-controls {
+  border: 0;
+  background: transparent;
+}
+.document-editor .columns-content > [data-node-view-content-react] > .editor-column {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  margin-inline: 12px;
+  padding: 16px;
+  background: var(--surface-raised);
+}
+.document-editor .columns-content > [data-node-view-content-react] > .editor-column:first-child {
+  margin-inline-start: 0;
+}
+.document-editor .columns-content > [data-node-view-content-react] > .editor-column:last-child {
+  margin-inline-end: 0;
+}
+.document-editor :is(.slash-menu, .internal-link-menu) {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 0 6px 6px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(24 38 34 / 12%);
+}
+.editor-command-query {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+  z-index: 1;
+}
+.editor-command-query span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.editor-command-query kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-size: 10px;
+}
+.editor-command-hints {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.document-editor :is(.slash-menu-item, .internal-link-menu-item) {
+  border-radius: 6px;
+  min-height: 40px;
+}
+.document-editor :is(.slash-menu-item, .internal-link-menu-item)[aria-selected="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+}
+.document-editor-content [data-type="details"] {
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.document-editor-content [data-type="details"] summary {
+  font-weight: 600;
+  padding-block: 12px;
+}
+.document-editor-content .tableWrapper {
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+}
+.document-editor-content table th {
+  background: var(--surface-panel);
+}
+@media (max-width: 480px) {
+  .document-editor :is(.callout-content, .callout-presets) {
+    margin-left: 0;
+  }
+}
+@media (max-width: 700px) {
+  .document-editor .columns-content > [data-node-view-content-react] > .editor-column {
+    margin: 0 0 12px;
+  }
+}

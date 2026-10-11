@@ -9,6 +9,7 @@ import {
   ListBulletsIcon,
   ListChecksIcon,
   ListNumbersIcon,
+  MagnifyingGlassIcon,
   MinusIcon,
   QuotesIcon,
   TableIcon,
@@ -20,12 +21,14 @@ import {
 import { type ComponentType, Fragment } from 'react';
 
 import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from './slash-items';
+import './structure-fidelity.css';
 
 interface SlashMenuProps {
   items: SlashItem[];
   selectedIndex: number;
   position: { left: number; top: number };
   onSelect: (item: SlashItem, trigger?: HTMLElement) => void;
+  query?: string;
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
@@ -50,7 +53,7 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
   attachment: FileIcon,
 };
 
-export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMenuProps) {
+export function SlashMenu({ items, selectedIndex, position, onSelect, query = '' }: SlashMenuProps) {
   return (
     <div
       id="slash-menu"
@@ -60,6 +63,11 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
       aria-activedescendant={items[selectedIndex] === undefined ? undefined : `slash-item-${items[selectedIndex].id}`}
       style={{ left: position.left, top: position.top }}
     >
+      <div className="editor-command-query" aria-hidden="true">
+        <MagnifyingGlassIcon size={16} />
+        <span>{query ? `/${query}` : '搜索内容块…'}</span>
+        <kbd>Esc</kbd>
+      </div>
       {items.length === 0 ? (
         <div className="slash-menu-empty" role="status">
           没有找到匹配的内容块
@@ -93,6 +101,10 @@ export function SlashMenu({ items, selectedIndex, position, onSelect }: SlashMen
           );
         })
       )}
+      <div className="editor-command-hints" aria-hidden="true">
+        <span>↑ ↓ 选择</span>
+        <span>↵ 插入</span>
+      </div>
     </div>
   );
 }

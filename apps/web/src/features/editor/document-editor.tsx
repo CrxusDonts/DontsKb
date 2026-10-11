@@ -983,6 +983,7 @@ export function DocumentEditor({
         {!slashMenuOpen || slashSession === null ? null : (
           <SlashMenu
             items={filteredItems}
+            query={currentSlashQuery ?? ''}
             selectedIndex={safeSelectedIndex}
             position={menuPosition(editor, slashSession)}
             onSelect={selectSlashItem}
@@ -991,6 +992,7 @@ export function DocumentEditor({
         {!internalLinkMenuOpen || internalLinkSession === null ? null : (
           <InternalLinkMenu
             items={filteredInternalLinkItems}
+            query={currentInternalLinkQuery ?? ''}
             selectedIndex={safeInternalLinkSelectedIndex}
             position={menuPosition(editor, internalLinkSession)}
             onSelect={selectInternalLinkItem}

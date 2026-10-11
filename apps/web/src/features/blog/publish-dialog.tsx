@@ -351,7 +351,7 @@ export function PublishAction({
             setOpen(value);
           }
         }}
-        className="publish-dialog w-[min(52rem,calc(100vw-2rem))] overflow-hidden p-0 [&[open]]:flex [&[open]]:flex-col"
+        className="publish-dialog w-[min(72rem,calc(100vw-2rem))] overflow-hidden p-0 [&[open]]:flex [&[open]]:flex-col"
         aria-labelledby="publish-title"
         aria-describedby="publish-description"
       >
@@ -382,7 +382,7 @@ export function PublishAction({
           </div>
           {step !== 'complete' && (
             <nav className="mt-4" aria-label="发布步骤">
-              <ol className="m-0 grid list-none grid-cols-3 gap-1 p-0 sm:gap-2">
+              <ol className="publish-step-list">
                 {publishSteps.map((item, index) => {
                   const selected = step === item.value;
                   const completed = publishSteps.findIndex(value => value.value === step) > index;
@@ -390,7 +390,7 @@ export function PublishAction({
                     <li key={item.value} className="min-w-0">
                       <Button
                         variant="ghost"
-                        className={`w-full gap-1.5 rounded-lg px-1.5 text-xs sm:gap-2 sm:px-3 sm:text-sm ${selected ? 'bg-accent-soft text-accent' : 'text-muted'}`}
+                        className="publish-step"
                         aria-current={selected ? 'step' : undefined}
                         disabled={
                           busy ||
@@ -430,7 +430,7 @@ export function PublishAction({
         <div
           ref={scrollBody}
           data-publish-scroll
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
+          className="publish-workbench min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
         >
           {step === 'complete' && resultUrl ? (
             <section
@@ -473,7 +473,7 @@ export function PublishAction({
             )
           ) : (
             <>
-              <section hidden={step !== 'information'}>
+              <section hidden={step !== 'information'} className="publish-form-card">
                 <h3
                   ref={step === 'information' ? stepHeading : undefined}
                   tabIndex={-1}
@@ -481,7 +481,7 @@ export function PublishAction({
                 >
                   文章信息
                 </h3>
-                <section className="mb-5 rounded-lg border border-subtle bg-panel px-3 py-3" aria-label="AI 发布信息">
+                <section className="publish-assistant-card" aria-label="AI 发布信息">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-medium">
                       <SparkleIcon size={18} aria-hidden="true" />
@@ -551,7 +551,7 @@ export function PublishAction({
                   </Field>
                 </fieldset>
               </section>
-              <section hidden={step !== 'scope'}>
+              <section hidden={step !== 'scope'} className="publish-form-card">
                 <h3
                   ref={step === 'scope' ? stepHeading : undefined}
                   tabIndex={-1}
@@ -677,7 +677,7 @@ export function PublishAction({
                 </fieldset>
               </section>
               {preview && origin && step === 'preview' && (
-                <section className="grid min-w-0 gap-4">
+                <section className="publish-preview-pane grid min-w-0 gap-4">
                   <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
                     即将发布的版本
                   </h3>
@@ -699,6 +699,45 @@ export function PublishAction({
                 </section>
               )}
             </>
+          )}
+          {loaded && step !== 'complete' && (
+            <aside
+              className={`publish-context-card ${step === 'preview' ? 'publish-context-preview' : ''}`}
+              aria-label="公开快照说明"
+            >
+              <div className="publish-context-heading">
+                <GlobeIcon size={20} aria-hidden="true" />
+                <h3>{step === 'preview' ? '公开信息与许可' : '后台快照预览'}</h3>
+              </div>
+              {step === 'preview' ? (
+                <>
+                  <h4>{metadata.title}</h4>
+                  <p>{metadata.summary || '未填写摘要'}</p>
+                  <div className="publish-context-tags">
+                    {metadata.tags.map(tag => (
+                      <span key={tag.slug}>#{tag.name}</span>
+                    ))}
+                  </div>
+                  <dl>
+                    <dt>文章网址</dt>
+                    <dd>/blog/{metadata.slug}</dd>
+                    <dt>封面</dt>
+                    <dd>{metadata.coverAssetId ? '已选择封面' : '未设置封面'}</dd>
+                    <dt>允许下载的附件</dt>
+                    <dd>{metadata.downloadAssetIds.length} 项</dd>
+                  </dl>
+                </>
+              ) : (
+                <div className="publish-preview-placeholder">
+                  <GlobeIcon size={34} aria-hidden="true" />
+                  <strong>保存文章后生成实际预览</strong>
+                  <p>完成公开信息与媒体许可后，查看博客中的实际页面，再确认发布。</p>
+                </div>
+              )}
+              <p className="publish-snapshot-note">
+                发布会生成独立的公开只读快照。之后在知识库中继续编辑，需要再次预览并确认才会更新博客。
+              </p>
+            </aside>
           )}
         </div>
         <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-subtle bg-raised px-5 py-4 sm:px-6">

@@ -1,0 +1,255 @@
+/* W02 navigation and W04 inspector, using the shared warm/mineral tokens. */
+.page-tree .tree-section-label {
+  min-height: 28px;
+  margin-bottom: 4px;
+  padding-inline: 2px;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tree-section-count {
+  margin-inline-start: auto;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.page-tree .sortable-page-row {
+  --page-row-background: transparent;
+  min-height: 32px;
+  border-bottom: 0;
+  border-radius: 7px;
+}
+.page-tree .sortable-page-row:is(:hover, :focus-within) {
+  --page-row-background: var(--surface-hover);
+}
+.page-tree .sortable-page-row[aria-selected="true"] {
+  --page-row-background: var(--surface-selected);
+  color: var(--accent);
+}
+.page-tree .sortable-page-row-content,
+.page-tree .page-row-title,
+.page-tree .page-link,
+.page-tree .page-collapse-button {
+  min-height: 32px;
+}
+.page-tree .page-row-title {
+  padding-inline-start: calc(var(--page-depth, 0) * 16px);
+}
+.page-tree .page-row-title::before {
+  display: none;
+}
+.page-hierarchy-guides {
+  position: absolute;
+  inset: -1px 0;
+  pointer-events: none;
+}
+.page-hierarchy-guides > span {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--border-subtle);
+}
+.page-tree .page-collapse-button,
+.page-tree .page-collapse-spacer {
+  width: 16px;
+  height: 32px;
+}
+.page-tree .page-link {
+  padding-inline: 2px 8px;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.page-tree .page-link svg {
+  width: 14px;
+  height: 14px;
+}
+.page-tree .sortable-page-row[data-folder="true"] .page-link svg {
+  display: none;
+}
+.page-folder-icon {
+  margin-inline-end: 5px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.page-tree .sortable-page-row[aria-selected="true"] .page-link,
+.page-tree .sortable-page-row[aria-selected="true"] .page-folder-icon {
+  color: var(--accent);
+  font-weight: 600;
+}
+.page-tree .sortable-page-row[aria-selected="true"] .page-more-actions {
+  opacity: 1;
+  color: var(--accent);
+}
+.page-tree .page-row-edge {
+  width: 2px;
+  border-radius: 7px 0 0 7px;
+}
+.page-tree .page-row-actions {
+  width: 26px;
+  border-radius: 0 7px 7px 0;
+}
+.page-tree .page-more-actions {
+  height: 28px;
+}
+.context-panel .context-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.context-panel .context-panel-title svg {
+  color: var(--accent);
+}
+.context-panel .context-tabs.context-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  margin: 8px 16px 10px;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-hover);
+  scrollbar-width: thin;
+}
+.context-panel .context-tabs.context-tabs [role="tab"] {
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.context-panel .context-tabs.context-tabs [aria-selected="true"] {
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgb(30 25 20 / 6%);
+}
+.context-panel[data-tab="Outline"] .context-content {
+  padding-inline: 16px;
+  padding-bottom: 16px;
+  overflow: hidden;
+}
+.document-outline-panel {
+  position: relative;
+  padding-block: 0 8px;
+  scrollbar-width: thin;
+}
+.document-outline-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.document-outline-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.document-outline-heading h2 svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.document-outline-heading > span {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.document-outline-panel .document-outline-link {
+  display: flex;
+  gap: 8px;
+  min-height: 32px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+  max-width: 100%;
+  min-width: 0;
+}
+.document-outline-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.document-outline-list > li {
+  min-width: 0;
+}
+.document-outline-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-outline-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border-subtle);
+}
+.document-outline-list li[data-outline-level]:not([data-outline-level="0"]) .document-outline-link {
+  font-size: 12px;
+}
+.document-outline-list li[data-outline-level]:not([data-outline-level="0"]) .document-outline-dot {
+  width: 4px;
+  height: 4px;
+}
+.document-outline-panel .document-outline-link[aria-current="location"] {
+  background: var(--surface-selected);
+  color: var(--accent);
+  font-weight: 500;
+}
+.document-outline-link[aria-current="location"] .document-outline-dot {
+  background: var(--accent);
+}
+@media (pointer: coarse) {
+  .page-tree .sortable-page-row-content,
+  .page-tree .page-row-title,
+  .page-tree .page-link,
+  .page-tree .page-collapse-button,
+  .page-tree .page-more-actions,
+  .document-outline-panel .document-outline-link,
+  .context-panel .context-tabs.context-tabs [role="tab"] {
+    min-height: 44px;
+  }
+  .page-tree .page-collapse-button,
+  .page-tree .page-collapse-spacer {
+    width: 24px;
+    height: 44px;
+  }
+  .page-tree .page-row-actions {
+    width: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .page-hierarchy-guides > span,
+  .document-outline-dot {
+    background: GrayText;
+  }
+  .document-outline-link[aria-current="location"] {
+    outline: 1px solid Highlight;
+  }
+  .document-outline-link[aria-current="location"] .document-outline-dot {
+    background: Highlight;
+  }
+}

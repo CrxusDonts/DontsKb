@@ -1,5 +1,5 @@
 import { AgentApproval } from '@dontskb/ui/agent-approval';
-import { XIcon, CheckCircleIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { compareDocumentVersions } from '../documents/version-diff';
@@ -93,7 +93,7 @@ export function AgentReview(props: Props) {
       <header className="agent-review-heading">
         <div className="agent-review-heading-actions">
           <Button variant="ghost" onClick={props.onClose} aria-label="关闭预览">
-            <XIcon size={17} />
+            <ArrowLeftIcon size={17} />
             关闭预览
           </Button>
         </div>
@@ -108,6 +108,10 @@ export function AgentReview(props: Props) {
           </span>
         </div>
         <p>{proposal.summary}</p>
+        <div className="agent-review-baseline">
+          <span>目标：{preview?.title ?? '文章'}</span>
+          <span>基线：{proposal.baseRevision != null ? `v${proposal.baseRevision}` : '待核对'}</span>
+        </div>
       </header>
       <div
         ref={scroll}

@@ -14,6 +14,8 @@ import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/w
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
 import { editorTypographyContent } from './editor-typography-content';
+import { editorStructureContent } from './editor-structure-content';
+import { nodesFidelityContent, nodesFidelityAssets } from './nodes-fidelity-content';
 import { mermaidContent } from './mermaid-content';
 import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
@@ -122,9 +124,11 @@ const tagsApi: DocumentTagsApi = {
 const unusedApiMethod = async (): Promise<never> => {
   throw new Error('Not used by the layout fixture');
 };
-const fixtureTitle = new URLSearchParams(location.search).has('long-title')
-  ? '测试长一些的页面名字与连续英文abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'
-  : '交互检查';
+const fixtureTitle = new URLSearchParams(location.search).has('fidelity')
+  ? '块级编辑与知识结构'
+  : new URLSearchParams(location.search).has('long-title')
+    ? '测试长一些的页面名字与连续英文abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz'
+    : '交互检查';
 const treeApi: DocumentApi = {
   getDocument: unusedApiMethod,
   createDocument: unusedApiMethod,
@@ -171,28 +175,33 @@ function Fixture() {
   const [targetBlockId, setTargetBlockId] = useState<string>();
   const [navigationToken, setNavigationToken] = useState(0);
   const [content, setContent] = useState(
-    parameters.has('typography')
-      ? editorTypographyContent
-      : parameters.has('columns')
-        ? columnsContent
-        : parameters.has('code-reading')
-          ? codeReadingContent
-          : parameters.has('writing')
-            ? writingContent
-            : parameters.has('outline')
-              ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20))
-                  .content
-              : parameters.has('table')
-                ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content
-                : parameters.has('syntax')
-                  ? syntaxContent
-                  : parameters.has('mermaid')
-                    ? mermaidContent
-                    : parameters.has('blocks')
-                      ? blockStatesContent
-                      : parameters.has('empty')
-                        ? emptyContent
-                        : initialContent,
+    parameters.has('fidelity')
+      ? {
+          type: 'doc' as const,
+          content: [...(editorStructureContent.content ?? []), ...(nodesFidelityContent.content ?? [])],
+        }
+      : parameters.has('typography')
+        ? editorTypographyContent
+        : parameters.has('columns')
+          ? columnsContent
+          : parameters.has('code-reading')
+            ? codeReadingContent
+            : parameters.has('writing')
+              ? writingContent
+              : parameters.has('outline')
+                ? fromMarkdown('# 开始\n\n' + '正文内容\n\n'.repeat(35) + '## 目标章节\n\n' + '章节正文\n\n'.repeat(20))
+                    .content
+                : parameters.has('table')
+                  ? fromMarkdown('| Name | Value |\n| --- | --- |\n| MinIO | S3 |').content
+                  : parameters.has('syntax')
+                    ? syntaxContent
+                    : parameters.has('mermaid')
+                      ? mermaidContent
+                      : parameters.has('blocks')
+                        ? blockStatesContent
+                        : parameters.has('empty')
+                          ? emptyContent
+                          : initialContent,
   );
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
@@ -215,7 +224,7 @@ function Fixture() {
         api={treeApi}
         onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
         editor={
-          <AssetContentProvider value={fixtureAssetContent}>
+          <AssetContentProvider value={parameters.has('fidelity') ? nodesFidelityAssets : fixtureAssetContent}>
             {createdAt ? <output aria-label="创建位置">{createdAt}</output> : null}
             <DocumentEditor
               targetBlockId={targetBlockId}

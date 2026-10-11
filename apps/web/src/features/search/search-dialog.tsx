@@ -1,8 +1,4 @@
-import { Input } from '../../ui/input';
-import { pagePaths } from '../../ui/page-paths';
-import { DialogSurface } from '../../ui/dialog';
-import { PagePicker } from '../../ui/page-picker';
-import { Combobox } from '../../ui/combobox';
+import './search-dialog.css';
 import { CardsIcon, FileTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -15,10 +11,15 @@ import {
   useState,
 } from 'react';
 import { useApiClient } from '../../app/providers';
-import { Select } from '../../ui/select';
 import { Button } from '../../ui/button';
+import { Combobox } from '../../ui/combobox';
+import { DialogSurface } from '../../ui/dialog';
 import { EmptyState } from '../../ui/empty-state';
+import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { pagePaths } from '../../ui/page-paths';
+import { PagePicker } from '../../ui/page-picker';
+import { Select } from '../../ui/select';
 import { createDocumentApi, type DocumentApi } from '../documents/use-document';
 import { createDocumentTagsApi, type DocumentTagsApi, workspaceTagsQueryKey } from '../documents/use-document-tags';
 import { isUnnamedDocument, useDocumentDisplayTitle } from '../navigation/document-display-title';
@@ -277,7 +278,7 @@ export function SearchDialog({
     >
       <DialogSurface
         ref={dialogRef}
-        className="search-dialog flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-raised p-0 text-foreground shadow-[var(--shadow-overlay)] max-sm:max-h-[calc(100dvh-2rem)]"
+        className="search-dialog flex max-h-[82dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border surface-modal p-0 text-foreground max-sm:max-h-[calc(100dvh-2rem)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -313,6 +314,7 @@ export function SearchDialog({
             }}
           />
           <Button
+            variant="ghost"
             className="search-dialog-close min-h-10 shrink-0 gap-1 px-2"
             type="button"
             aria-label="关闭搜索"
@@ -520,6 +522,15 @@ export function SearchDialog({
                     {search.error !== null ? '更新失败，以下为上次结果' : '正在更新结果…'}
                   </p>
                 ) : null}
+                {hasQuery ? (
+                  <p className="search-result-group">
+                    搜索结果{' '}
+                    <span>
+                      {visibleItems.length}
+                      {search.hasMore ? '+' : ''}
+                    </span>
+                  </p>
+                ) : null}
                 <div
                   aria-busy={hasQuery && search.isUpdating}
                   className="search-results grid gap-1"
@@ -552,6 +563,11 @@ export function SearchDialog({
                         )}
                       </span>
                       <span className="search-result-copy grid min-w-0 flex-1 gap-1">
+                        {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
+                          <span className="search-result-path truncate text-[0.8125rem] leading-5 text-subtle">
+                            {pathsByDocumentId.get(item.documentId)}
+                          </span>
+                        ) : null}
                         <span className="search-result-title truncate text-sm font-medium leading-6 text-foreground">
                           <SearchSnippet
                             text={
@@ -568,11 +584,6 @@ export function SearchDialog({
                         <span className="search-result-snippet line-clamp-2 break-words text-[0.8125rem] leading-5 text-muted empty:hidden">
                           <SearchSnippet text={item.snippet} query={search.normalizedQuery} />
                         </span>
-                        {item.type === 'document' && pathsByDocumentId.get(item.documentId) ? (
-                          <span className="search-result-path truncate text-[0.8125rem] leading-5 text-subtle">
-                            {pathsByDocumentId.get(item.documentId)}
-                          </span>
-                        ) : null}
                       </span>
                       {hasQuery ? (
                         <span className="search-result-match self-start whitespace-nowrap pt-1 text-[0.8125rem] text-subtle">

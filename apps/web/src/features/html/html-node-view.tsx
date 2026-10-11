@@ -1,5 +1,3 @@
-import { DialogFrame } from '../../ui/dialog';
-import { Textarea } from '../../ui/textarea';
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import {
   ArrowsOutIcon,
@@ -8,6 +6,7 @@ import {
   PauseIcon,
   PencilSimpleIcon,
   PlayIcon,
+  ShieldCheckIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { closeHistory } from '@tiptap/pm/history';
@@ -16,7 +15,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
+import { DialogFrame } from '../../ui/dialog';
 import { Input } from '../../ui/input';
+import { Textarea } from '../../ui/textarea';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { formatAssetSize } from '../assets/asset-node-view';
@@ -27,6 +28,7 @@ import type { HtmlDraft } from './html-draft-store';
 import { decodeHtmlInput } from './html-input';
 import { HtmlPreview } from './html-preview';
 import { useHtmlServices } from './html-services';
+import '../editor/blocks-fidelity.css';
 
 interface LoadedHtml {
   assetId: string;
@@ -248,98 +250,108 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     }
   };
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2 border-0 border-b border-solid border-subtle bg-panel p-3">
-      <strong className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attrs.title}</strong>
+    <div className="html-block-toolbar flex flex-wrap items-center gap-2 border-0 border-b border-solid border-subtle bg-panel p-3">
+      <div className="html-block-identity">
+        <span className="html-sandbox-badge">
+          <ShieldCheckIcon size={14} aria-hidden="true" />
+          Sandboxed Iframe
+        </span>
+        <strong>{attrs.title}</strong>
+      </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="HTML 查看方式">
         <Button
           size="sm"
           className="max-sm:min-h-11"
           aria-pressed={mode === 'preview'}
+          aria-label="预览"
           onClick={() => setMode('preview')}
         >
-          预览
+          运行预览
         </Button>
         <Button
           size="sm"
           className="max-sm:min-h-11"
           aria-pressed={mode === 'source'}
+          aria-label="源码"
           onClick={() => setMode('source')}
         >
           <CodeIcon size={16} aria-hidden="true" />
-          源码
+          DOM 源码
         </Button>
       </div>
-      {mode === 'preview' && (
+      <div className="html-block-actions">
+        {mode === 'preview' && (
+          <Button
+            size="sm"
+            className="max-sm:min-h-11"
+            onClick={() => setPaused(value => !value)}
+            disabled={!ready}
+            aria-label={paused ? '重新运行预览' : '暂停预览'}
+          >
+            {paused ? <PlayIcon size={16} aria-hidden="true" /> : <PauseIcon size={16} aria-hidden="true" />}
+            {paused ? '重新运行' : '暂停'}
+          </Button>
+        )}
+        {mode === 'preview' && !paused && (
+          <Button
+            size="sm"
+            className="max-sm:min-h-11"
+            onClick={() => setRuntimeVersion(value => value + 1)}
+            disabled={!ready}
+          >
+            重启预览
+          </Button>
+        )}
+        {mode === 'source' && (
+          <Button
+            size="sm"
+            className="max-sm:min-h-11"
+            disabled={!ready}
+            onClick={() => {
+              if (current.source !== undefined)
+                void navigator.clipboard
+                  .writeText(current.source)
+                  .catch(() => setActionError('复制失败，请选择源码复制。'));
+            }}
+          >
+            复制源码
+          </Button>
+        )}
         <Button
           size="sm"
           className="max-sm:min-h-11"
-          onClick={() => setPaused(value => !value)}
+          onClick={() => void download()}
           disabled={!ready}
-          aria-label={paused ? '重新运行预览' : '暂停预览'}
+          aria-label={`下载 ${attrs.filename}`}
         >
-          {paused ? <PlayIcon size={16} aria-hidden="true" /> : <PauseIcon size={16} aria-hidden="true" />}
-          {paused ? '重新运行' : '暂停'}
+          <DownloadSimpleIcon size={16} aria-hidden="true" />
+          下载
         </Button>
-      )}
-      {mode === 'preview' && !paused && (
+        {editable && services && (
+          <Button
+            size="sm"
+            className="max-sm:min-h-11"
+            onClick={event => {
+              rememberHtmlDialogTrigger(event.currentTarget);
+              openEditor();
+            }}
+            disabled={!ready}
+          >
+            <PencilSimpleIcon size={16} aria-hidden="true" />
+            编辑 HTML
+          </Button>
+        )}
         <Button
           size="sm"
           className="max-sm:min-h-11"
-          onClick={() => setRuntimeVersion(value => value + 1)}
+          onClick={() => setExpanded(value => !value)}
           disabled={!ready}
+          aria-label={expanded ? '关闭展开 HTML' : '展开 HTML'}
         >
-          重启预览
+          {expanded ? <XIcon size={16} aria-hidden="true" /> : <ArrowsOutIcon size={16} aria-hidden="true" />}
+          {expanded ? '收起' : '展开'}
         </Button>
-      )}
-      {mode === 'source' && (
-        <Button
-          size="sm"
-          className="max-sm:min-h-11"
-          disabled={!ready}
-          onClick={() => {
-            if (current.source !== undefined)
-              void navigator.clipboard
-                .writeText(current.source)
-                .catch(() => setActionError('复制失败，请选择源码复制。'));
-          }}
-        >
-          复制源码
-        </Button>
-      )}
-      <Button
-        size="sm"
-        className="max-sm:min-h-11"
-        onClick={() => void download()}
-        disabled={!ready}
-        aria-label={`下载 ${attrs.filename}`}
-      >
-        <DownloadSimpleIcon size={16} aria-hidden="true" />
-        下载
-      </Button>
-      {editable && services && (
-        <Button
-          size="sm"
-          className="max-sm:min-h-11"
-          onClick={event => {
-            rememberHtmlDialogTrigger(event.currentTarget);
-            openEditor();
-          }}
-          disabled={!ready}
-        >
-          <PencilSimpleIcon size={16} aria-hidden="true" />
-          编辑 HTML
-        </Button>
-      )}
-      <Button
-        size="sm"
-        className="max-sm:min-h-11"
-        onClick={() => setExpanded(value => !value)}
-        disabled={!ready}
-        aria-label={expanded ? '关闭展开 HTML' : '展开 HTML'}
-      >
-        {expanded ? <XIcon size={16} aria-hidden="true" /> : <ArrowsOutIcon size={16} aria-hidden="true" />}
-        {expanded ? '收起' : '展开'}
-      </Button>
+      </div>
     </div>
   );
   const content =
@@ -383,7 +395,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper
       as="figure"
-      className="my-4 min-w-0 overflow-hidden rounded-xl border border-solid border-subtle bg-panel"
+      className="html-embed-block my-4 min-w-0 overflow-hidden rounded-xl border border-solid border-subtle bg-panel"
       data-blockid={attrs.blockId}
       data-asset-id={attrs.assetId}
       contentEditable={false}
@@ -401,7 +413,10 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             {actionError}
           </p>
         )}
-        <figcaption className="flex flex-wrap items-center gap-3 border-0 border-t border-solid border-subtle px-3 py-2 text-xs leading-5 text-muted">
+        <figcaption className="html-block-footer flex flex-wrap items-center gap-3 border-0 border-t border-solid border-subtle px-3 py-2 text-xs leading-5 text-muted">
+          <span className="html-sandbox-policy">
+            allow-scripts · 隔离同源访问 · {attrs.externalResources ? '允许经策略检查的外部资源' : '禁用外部网络资源'}
+          </span>
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
           </span>

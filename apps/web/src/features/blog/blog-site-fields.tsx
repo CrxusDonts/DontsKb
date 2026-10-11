@@ -1,4 +1,4 @@
-import { LinkIcon, PlusIcon, TrashIcon, UploadSimpleIcon, UserCircleIcon } from '@phosphor-icons/react';
+import { GlobeIcon, LinkIcon, PlusIcon, TrashIcon, UploadSimpleIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { type RefObject, useRef } from 'react';
 import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
@@ -33,18 +33,54 @@ export function BlogSiteFields({
 }) {
   const avatarInput = useRef<HTMLInputElement>(null);
   return (
-    <fieldset disabled={disabled} aria-busy={busy} className="m-0 min-w-0 border-0 p-0 disabled:opacity-80">
-      <section hidden={step !== 'basic'} className="py-5" aria-labelledby="blog-profile-heading">
+    <fieldset
+      disabled={disabled}
+      aria-busy={busy}
+      className="blog-site-fields m-0 min-w-0 border-0 p-0 disabled:opacity-80"
+    >
+      <section hidden={step !== 'basic'} className="blog-config-card blog-site-identity-card" aria-label="站点标识">
+        <h3 className="blog-card-heading">
+          <GlobeIcon size={20} aria-hidden="true" />
+          站点标识与介绍
+        </h3>
+        <p className="text-sm text-muted">名称和介绍用于博客首页与公开资料。</p>{' '}
+        <div className="blog-site-identity-fields">
+          <Field label="站点名称">
+            {props => (
+              <Input
+                {...props}
+                ref={nameRef}
+                value={draft.name}
+                maxLength={100}
+                placeholder="你的名字或博客名称"
+                onChange={e => onChange({ ...draft, name: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="一句话介绍">
+            {props => (
+              <Input
+                {...props}
+                value={draft.tagline}
+                maxLength={200}
+                placeholder="用一句话介绍这个博客"
+                onChange={e => onChange({ ...draft, tagline: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+      </section>
+      <section hidden={step !== 'basic'} className="blog-config-card" aria-labelledby="blog-profile-heading">
         <h3
           ref={step === 'basic' ? headingRef : undefined}
           tabIndex={-1}
           id="blog-profile-heading"
           className="mt-0 mb-2 text-base font-semibold tracking-tight"
         >
-          基本资料
+          站长资料
         </h3>
         <p className="mt-0 mb-1 text-sm leading-7 text-muted">名称、头像和介绍会显示在博客首页。</p>
-        <Field label="头像" layout="row" description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。">
+        <Field label="头像" description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。">
           {props => (
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-control bg-panel text-subtle">
@@ -80,30 +116,7 @@ export function BlogSiteFields({
             </div>
           )}
         </Field>
-        <Field label="站点名称" layout="row">
-          {props => (
-            <Input
-              {...props}
-              ref={nameRef}
-              value={draft.name}
-              maxLength={100}
-              placeholder="你的名字或博客名称"
-              onChange={e => onChange({ ...draft, name: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="一句话介绍" layout="row">
-          {props => (
-            <Input
-              {...props}
-              value={draft.tagline}
-              maxLength={200}
-              placeholder="用一句话介绍这个博客"
-              onChange={e => onChange({ ...draft, tagline: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="身份 / 角色" layout="row">
+        <Field label="身份 / 角色">
           {props => (
             <Input
               {...props}
@@ -114,7 +127,7 @@ export function BlogSiteFields({
             />
           )}
         </Field>
-        <Field label="首页 About 简介" layout="row" description="显示在首页的 About 区域。">
+        <Field label="首页 About 简介" description="显示在首页的 About 区域。">
           {props => (
             <Textarea
               {...props}
@@ -127,7 +140,7 @@ export function BlogSiteFields({
           )}
         </Field>
       </section>
-      <section hidden={step !== 'about'} className="border-b border-subtle py-5" aria-labelledby="blog-about-heading">
+      <section hidden={step !== 'about'} className="blog-config-card" aria-labelledby="blog-about-heading">
         <h3
           ref={step === 'about' ? headingRef : undefined}
           tabIndex={-1}
@@ -137,7 +150,7 @@ export function BlogSiteFields({
           关于页
         </h3>
         <p className="mt-0 mb-1 text-sm leading-7 text-muted">给愿意继续了解你的读者，多写一些。</p>
-        <Field label="关于页正文" layout="row">
+        <Field label="关于页正文">
           {props => (
             <Textarea
               {...props}
@@ -149,7 +162,7 @@ export function BlogSiteFields({
           )}
         </Field>
       </section>
-      <section hidden={step !== 'about'} className="py-5" aria-labelledby="blog-links-heading">
+      <section hidden={step !== 'about'} className="blog-config-card" aria-labelledby="blog-links-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 id="blog-links-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">

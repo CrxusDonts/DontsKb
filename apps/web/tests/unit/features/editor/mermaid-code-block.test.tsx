@@ -1,7 +1,7 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { Editor, EditorContent } from '@tiptap/react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
 
@@ -41,6 +41,16 @@ afterEach(() => {
 });
 
 describe('Mermaid code blocks', () => {
+  it('reveals Mermaid source after a collapsed long code block changes language', async () => {
+    mount(true, Array.from({ length: 20 }, (_, index) => `A${index} --> A${index + 1}`).join('\n'));
+    act(() => editor.commands.updateAttributes('codeBlock', { language: 'javascript' }));
+    await userEvent.click(await screen.findByRole('button', { name: '收起代码' }));
+    expect(document.querySelector('pre')).not.toBeVisible();
+    act(() => editor.commands.updateAttributes('codeBlock', { language: 'mermaid' }));
+    await userEvent.click(await screen.findByRole('button', { name: '查看源码' }));
+    expect(document.querySelector('pre')).toBeVisible();
+    expect(document.querySelector('pre')).toHaveTextContent('A19 --> A20');
+  });
   it('previews existing Mermaid source without changing document JSON, and keeps source editable', async () => {
     mount();
     const before = editor.getJSON();

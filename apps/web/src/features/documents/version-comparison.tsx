@@ -1,3 +1,4 @@
+import './document-review.css';
 import type { EditorBlock } from '@dontskb/editor';
 import { useMemo, useState } from 'react';
 import { DocumentEditor } from '../editor/document-editor';

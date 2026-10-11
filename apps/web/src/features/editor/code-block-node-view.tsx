@@ -1,13 +1,22 @@
-import { Combobox } from '../../ui/combobox';
-import { ArrowElbowDownLeftIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
+import {
+  ArrowElbowDownLeftIcon,
+  CaretRightIcon,
+  CheckIcon,
+  CodeIcon,
+  CopyIcon,
+  DownloadSimpleIcon,
+  GraphIcon,
+} from '@phosphor-icons/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
+import { Combobox } from '../../ui/combobox';
 import { SegmentedControl } from '../../ui/segmented-control';
 
 import { useEditorEditable } from './editability-context';
 import { MermaidPreview } from './mermaid-preview';
+import './blocks-fidelity.css';
 import {
   editorCodeHighlighter,
   normalizeSyntaxLanguage,
@@ -30,6 +39,8 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const isMermaid = language.toLowerCase() === 'mermaid';
   const [view, setView] = useState<'source' | 'diagram'>(() => (node.textContent.trim() ? 'diagram' : 'source'));
   const showDiagram = isMermaid && view === 'diagram';
+  const [svgUrl, setSvgUrl] = useState<string | null>(null);
+  const [sourceDrawer, setSourceDrawer] = useState(false);
   const focusSource = useRef(false);
 
   useLayoutEffect(() => {
@@ -55,7 +66,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         selection.from < position + node.nodeSize
       ) {
         setCollapsed(false);
-        if (isMermaid) setView('source');
+        if (isMermaid && !sourceDrawer) setView('source');
       }
     };
     editor.on('selectionUpdate', revealSelection);
@@ -64,10 +75,12 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       editor.off('selectionUpdate', revealSelection);
       editor.off('focus', revealSelection);
     };
-  }, [editor, getPos, isMermaid, node.nodeSize]);
+  }, [editor, getPos, isMermaid, node.nodeSize, sourceDrawer]);
 
   const changeView = (next: 'source' | 'diagram') => {
     focusSource.current = next === 'source';
+    if (next === 'source') setCollapsed(false);
+    setSourceDrawer(false);
     setView(next);
     const position = getPos();
     if (editor.isEditable && typeof position === 'number') {
@@ -103,7 +116,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
 
   return (
     <NodeViewWrapper
-      className="code-block"
+      className={`code-block${isMermaid ? ' mermaid-block' : ''}`}
       data-collapsed={isCollapsed}
       data-wrap={wrap}
       data-blockid={node.attrs.blockId}
@@ -129,20 +142,60 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               ))}
             </Combobox>
           </label>
-        ) : (
+        ) : !isMermaid ? (
           <span className="code-block-language">{syntaxLanguageLabel(language)}</span>
-        )}
+        ) : null}
         {isMermaid ? (
           <SegmentedControl
             label="Mermaid 显示方式"
             value={showDiagram ? 'diagram' : 'source'}
             className="code-block-view-switch bg-transparent p-0.5"
             items={[
-              { value: 'diagram', label: '图表', ariaLabel: '查看图表' },
-              { value: 'source', label: '源码', ariaLabel: '查看源码' },
+              {
+                value: 'diagram',
+                label: (
+                  <>
+                    <GraphIcon size={14} aria-hidden="true" />
+                    图表渲染
+                  </>
+                ),
+                ariaLabel: '查看图表',
+              },
+              {
+                value: 'source',
+                label: (
+                  <>
+                    <CodeIcon size={14} aria-hidden="true" />
+                    DSL 源码
+                  </>
+                ),
+                ariaLabel: '查看源码',
+              },
             ]}
             onChange={changeView}
           />
+        ) : null}
+        {isMermaid ? (
+          <span className="mermaid-source-kind">{node.textContent.trim().split('\n')[0] || 'Mermaid'}</span>
+        ) : null}
+        {showDiagram ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            className="mermaid-export-action"
+            disabled={!svgUrl}
+            onClick={() => {
+              if (!svgUrl) return;
+              const anchor = document.createElement('a');
+              anchor.href = svgUrl;
+              anchor.download = 'diagram.svg';
+              anchor.click();
+            }}
+          >
+            <DownloadSimpleIcon size={15} aria-hidden="true" />
+            导出 SVG
+          </Button>
         ) : null}
         {!showDiagram ? (
           <Button
@@ -195,21 +248,49 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           // stopEvent. Keep their mousedown out of ProseMirror's selection handling.
           onMouseDownCapture={event => event.stopPropagation()}
         >
-          <MermaidPreview source={node.textContent} active={showDiagram} />
+          <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
         </div>
       ) : null}
-      <pre className="state-switch-panel" hidden={showDiagram || isCollapsed}>
+      {isMermaid ? (
+        <div className="mermaid-source-footer" contentEditable={false}>
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            aria-expanded={showDiagram ? sourceDrawer : true}
+            onClick={() => {
+              if (!showDiagram) {
+                changeView('diagram');
+                return;
+              }
+              const position = getPos();
+              if (sourceDrawer && editor.isEditable && typeof position === 'number')
+                editor.commands.setNodeSelection(position);
+              setSourceDrawer(value => !value);
+            }}
+          >
+            <CaretRightIcon size={14} aria-hidden="true" />
+            {showDiagram ? (sourceDrawer ? '收起 Mermaid DSL 片段' : '查看嵌入式 Mermaid DSL 片段') : '返回图表预览'}
+          </Button>
+          <span>{lineCount} 行指令</span>
+        </div>
+      ) : null}
+      <pre className="state-switch-panel" hidden={(showDiagram && !sourceDrawer) || (!isMermaid && isCollapsed)}>
         <NodeViewContent<'code'>
           as="code"
           style={{ whiteSpace: wrap ? 'pre-wrap' : 'pre', overflowWrap: wrap ? 'anywhere' : 'normal' }}
         />
       </pre>
-      {!showDiagram && canCollapse ? (
+      {!isMermaid ? (
         <div className="code-block-footer" contentEditable={false}>
-          <span>{lineCount} 行代码</span>
-          <Button variant="ghost" size="sm" type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>
-            {isCollapsed ? '展开代码' : '收起代码'}
-          </Button>
+          <span>
+            {lineCount} 行代码 · {new TextEncoder().encode(node.textContent).length} 字节 · UTF-8
+          </span>
+          {canCollapse ? (
+            <Button variant="ghost" size="sm" type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>
+              {isCollapsed ? '展开代码' : '收起代码'}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </NodeViewWrapper>

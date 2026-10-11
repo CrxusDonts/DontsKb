@@ -1,5 +1,5 @@
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon, GlobeIcon } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
@@ -16,6 +16,7 @@ import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
+import './blog-management.css';
 
 const emptyDraft: BlogSiteDraft = {
   name: '',
@@ -255,8 +256,31 @@ export function BlogSettings() {
       moveTo('basic');
     }, '正在重新读取…');
   return (
-    <div className="relative min-w-0 max-w-3xl pb-2" data-blog-settings>
-      <div className="py-4">
+    <div className="blog-management" data-blog-settings>
+      <header className="blog-management-summary">
+        <span className="blog-management-mark">
+          <GlobeIcon size={26} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="blog-management-eyebrow">{tab === 'posts' ? '公开快照工作台' : '站点资料草稿'}</p>
+          <h3>{tab === 'posts' ? '博客发布管理与状态监控' : loaded ? draft.name || '个人博客' : '个人博客'}</h3>
+          <p className="blog-management-address">
+            {!loaded ? '读取站点配置后显示访问地址' : origin || '博客地址尚未配置'}
+          </p>
+        </div>
+        <span className="blog-management-state">
+          {loading
+            ? '正在读取'
+            : !loaded
+              ? '无法读取资料'
+              : dirty
+                ? '有未保存的更改'
+                : revision > 0
+                  ? '草稿已保存'
+                  : '尚未保存资料'}
+        </span>
+      </header>
+      <div className="blog-management-tabs">
         <p className="mt-0 mb-4 text-sm leading-7 text-muted">整理站点资料、文章和标签。草稿需预览并确认后才会公开。</p>
         <Tabs<ManagementTab>
           id="blog-management"
@@ -273,12 +297,12 @@ export function BlogSettings() {
       <div id="blog-management-panel" role="tabpanel" aria-labelledby={`blog-management-${tab}`}>
         <section hidden={tab !== 'site'} aria-label="站点资料管理">
           {step !== 'complete' && (
-            <nav aria-label="站点发布步骤" className="grid grid-cols-3 gap-1 border-b border-subtle pb-3">
+            <nav aria-label="站点发布步骤" className="blog-site-steps">
               {siteSteps.map((item, index) => (
                 <Button
                   key={item.value}
                   variant="ghost"
-                  className="min-w-0 gap-1 px-1 text-xs sm:text-sm"
+                  className="blog-site-step"
                   aria-current={step === item.value ? 'step' : undefined}
                   disabled={
                     busy ||
@@ -289,7 +313,9 @@ export function BlogSettings() {
                   }
                   onClick={() => moveTo(item.value)}
                 >
-                  <span aria-hidden="true">{index + 1}.</span>
+                  <span className="blog-site-step-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
                   {item.label}
                 </Button>
               ))}
@@ -382,10 +408,7 @@ export function BlogSettings() {
           <BlogTagManager posts={posts} onPostsChange={setPosts} blocked={busy || unknown} onBusyChange={setTagBusy} />
         </section>
       </div>
-      <div
-        className="sticky bottom-0 z-20 -mx-1 border-t border-subtle bg-surface px-1 py-3"
-        data-blog-settings-actions
-      >
+      <div className="blog-management-actions" data-blog-settings-actions>
         {notice && (
           <div className="mb-3" data-blog-settings-notice>
             <InlineNotice tone={noticeTone}>

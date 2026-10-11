@@ -1,3 +1,4 @@
+import { ArchiveIcon, CheckCircleIcon, TrayIcon } from '@phosphor-icons/react';
 import { Button } from '../../ui/button';
 import { Select } from '../../ui/select';
 import type { CaptureFilters } from './capture-api';
@@ -11,28 +12,32 @@ export function CaptureFiltersPanel({
   onChange: (value: CaptureFilters) => void;
 }) {
   return (
-    <nav
-      className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto bg-panel px-3 py-4 text-foreground"
-      aria-label="收集整理筛选"
-    >
+    <nav className="capture-filter-navigation" aria-label="收集整理筛选">
       <div className="pr-12">
         <a href="/" className="text-sm text-muted no-underline hover:text-accent">
           ← 返回知识库
         </a>
         <p className="mb-0 mt-5 px-3 text-[0.75rem] font-medium text-subtle">收集箱</p>
       </div>
-      <div className="flex flex-col gap-1" aria-label="整理状态">
+      <div className="capture-state-navigation" aria-label="整理状态">
         {Object.entries(captureStateLabels).map(([state, label]) => (
           <Button
             key={state}
             variant="ghost"
-            className="min-h-11 w-full justify-start aria-[pressed=true]:bg-selected aria-[pressed=true]:text-accent"
+            className="capture-state-link"
             aria-pressed={!filters.trashed && (filters.organizationState ?? 'pending') === state}
             onClick={() => {
               const { trashed: _trashed, unorganized: _unorganized, ...rest } = filters;
               onChange({ ...rest, organizationState: state as keyof typeof captureStateLabels });
             }}
           >
+            {state === 'pending' ? (
+              <TrayIcon size={19} aria-hidden="true" />
+            ) : state === 'organized' ? (
+              <CheckCircleIcon size={19} aria-hidden="true" />
+            ) : (
+              <ArchiveIcon size={19} aria-hidden="true" />
+            )}
             {label}
           </Button>
         ))}

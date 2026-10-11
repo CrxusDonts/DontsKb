@@ -266,6 +266,8 @@ const fixtureApi = createApiClient(location.origin, async (input, init) => {
     if (uploads++ === 0) return Response.json({ detail: '模拟上传失败' }, { status: 500 });
     return Response.json({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
   }
+  if (path === '/api/v1/navigation') return Response.json({ favorites: [], recent: [] });
+  if (path === '/api/v1/documents/tree') return Response.json({ items: [] });
   if (path === '/api/v1/settings')
     return Response.json({
       encryptionAvailable: true,

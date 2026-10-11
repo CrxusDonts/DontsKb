@@ -13,20 +13,41 @@ function nodeText(node: EditorBlock): string {
 function TextComparison({ before, after }: { before: string; after: string }) {
   const parts = useMemo(() => inlineChanges(before, after), [before, after]);
   return (
-    <div className="agent-inline-diff">
-      {parts.map((part, index) =>
-        part.kind === 'added' ? (
-          <ins key={index} aria-label={`新增：${part.text}`}>
-            {part.text}
-          </ins>
-        ) : part.kind === 'removed' ? (
-          <del key={index} aria-label={`删除：${part.text}`}>
-            {part.text}
-          </del>
-        ) : (
-          <span key={index}>{part.text}</span>
-        ),
-      )}
+    <div className="agent-diff-sides">
+      <section className="agent-diff-before" aria-label="基线原文">
+        <h5>基线原文</h5>
+        <div className="agent-inline-diff">
+          {parts
+            .filter(part => part.kind !== 'added')
+            .map((part, index) =>
+              part.kind === 'removed' ? (
+                <del key={index} aria-label={`删除：${part.text}`}>
+                  {part.text}
+                </del>
+              ) : (
+                <span key={index}>{part.text}</span>
+              ),
+            )}
+          {!before ? <p className="agent-diff-empty">此位置没有原文</p> : null}
+        </div>
+      </section>
+      <section className="agent-diff-after" aria-label="修改建议">
+        <h5>修改建议</h5>
+        <div className="agent-inline-diff">
+          {parts
+            .filter(part => part.kind !== 'removed')
+            .map((part, index) =>
+              part.kind === 'added' ? (
+                <ins key={index} aria-label={`新增：${part.text}`}>
+                  {part.text}
+                </ins>
+              ) : (
+                <span key={index}>{part.text}</span>
+              ),
+            )}
+          {!after ? <p className="agent-diff-empty">建议移除此内容</p> : null}
+        </div>
+      </section>
     </div>
   );
 }

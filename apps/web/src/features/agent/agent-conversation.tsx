@@ -6,18 +6,19 @@ import {
   GlobeIcon,
   MagnifyingGlassIcon,
   PencilLineIcon,
+  SparkleIcon,
   TextAlignLeftIcon,
 } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { Button } from '../../ui/button';
+import { responseIsCommentary } from './agent-activity-view';
+import { AgentBusinessResult, businessResultCopy } from './agent-business-result';
 import { ContextItem } from './agent-context-item';
 import { AgentMarkdown } from './agent-markdown';
-import { AgentTaskPlan } from './agent-task-summary';
-import { AgentRunActivity } from './agent-run-activity';
-import { responseIsCommentary } from './agent-activity-view';
-import { AgentTurnResult } from './agent-turn-result';
 import { AgentQuestion } from './agent-question';
-import { AgentBusinessResult, businessResultCopy } from './agent-business-result';
+import { AgentRunActivity } from './agent-run-activity';
+import { AgentTaskPlan } from './agent-task-summary';
+import { AgentTurnResult } from './agent-turn-result';
 import { agentMessageViews, answerStage } from './agent-view-model';
 import type { AgentPanelController } from './use-agent-panel-controller';
 export function AgentConversation({ controller: c }: { controller: AgentPanelController }) {
@@ -43,6 +44,10 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
           <p role="status">正在读取当前会话…</p>
         ) : !rows.length && !sendFeedback ? (
           <section className="agent-empty">
+            <span className="agent-empty-symbol" aria-hidden>
+              <SparkleIcon size={24} weight="duotone" />
+            </span>
+            <p className="agent-empty-eyebrow">知识 · 写作 · 研究</p>
             <h2 className="m-0 text-lg font-medium leading-7">
               {props.currentDocumentId ? '从这篇文章开始' : '想从哪里开始？'}
             </h2>
@@ -54,25 +59,58 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
             <div className="grid gap-1">
               {(props.currentDocumentId
                 ? [
-                    { label: '解释这篇文章', text: '解释这篇文章', mode: 'ask' as const, icon: TextAlignLeftIcon },
-                    { label: '精简文章', text: '帮我精简这篇文章', mode: 'edit' as const, icon: PencilLineIcon },
-                    { label: '查找补充资料', text: '检索并补充资料', mode: 'research' as const, icon: GlobeIcon },
+                    {
+                      label: '解释这篇文章',
+                      description: '理清重点与概念',
+                      text: '解释这篇文章',
+                      mode: 'ask' as const,
+                      icon: TextAlignLeftIcon,
+                    },
+                    {
+                      label: '精简文章',
+                      description: '生成可审阅的修改',
+                      text: '帮我精简这篇文章',
+                      mode: 'edit' as const,
+                      icon: PencilLineIcon,
+                    },
+                    {
+                      label: '查找补充资料',
+                      description: '带来源的延伸阅读',
+                      text: '检索并补充资料',
+                      mode: 'research' as const,
+                      icon: GlobeIcon,
+                    },
                   ]
                 : [
                     {
                       label: '搜索知识库',
+                      description: '从已有文章寻找答案',
                       text: '搜索知识库中的相关内容',
                       mode: 'ask' as const,
                       icon: MagnifyingGlassIcon,
                     },
-                    { label: '整理一个想法', text: '帮我整理一个新想法', mode: 'ask' as const, icon: PencilLineIcon },
-                    { label: '搜索网页资料', text: '搜索网页资料', mode: 'research' as const, icon: GlobeIcon },
+                    {
+                      label: '整理一个想法',
+                      description: '把零散想法写清楚',
+                      text: '帮我整理一个新想法',
+                      mode: 'ask' as const,
+                      icon: PencilLineIcon,
+                    },
+                    {
+                      label: '搜索网页资料',
+                      description: '检索并核对公开来源',
+                      text: '搜索网页资料',
+                      mode: 'research' as const,
+                      icon: GlobeIcon,
+                    },
                   ]
-              ).map(({ label, text, mode, icon: Icon }) => (
+              ).map(({ label, description, text, mode, icon: Icon }) => (
                 <Button
                   key={text}
+                  aria-label={label}
+                  aria-description={description}
                   variant="ghost"
-                  className="w-full justify-start gap-3 rounded-lg px-2 text-sm font-normal text-muted"
+                  className="agent-suggestion w-full justify-start gap-3 rounded-[10px] border-subtle bg-raised px-3 text-sm font-normal"
                   onClick={() => {
                     agent.updateDraft({
                       text,
@@ -85,7 +123,10 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                   }}
                 >
                   <Icon size={16} aria-hidden />
-                  <span>{label}</span>
+                  <span className="agent-suggestion-copy">
+                    <strong>{label}</strong>
+                    <small>{description}</small>
+                  </span>
                   <ArrowUpRightIcon size={14} className="ml-auto text-subtle" aria-hidden />
                 </Button>
               ))}
@@ -125,12 +166,19 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
               data-role={row.role}
               data-live={row.state !== 'final' || undefined}
             >
-              <MessageContent className="w-full min-w-0">
+              <MessageContent className="agent-message-content w-full min-w-0">
+                {row.role === 'assistant' && row.run ? (
+                  <AgentRunActivity
+                    run={row.run}
+                    events={agent.events}
+                    onOpenDocument={props.onOpenDocument}
+                    diagnostics={false}
+                    showCommentary={purpose === 'chat'}
+                  />
+                ) : null}
                 <MessageBubble variant={row.role === 'user' ? 'soft' : 'ghost'}>
                   <MessageBubbleContent
-                    className={
-                      row.role === 'user' ? 'agent-user-bubble max-w-full bg-panel text-left' : 'w-full min-w-0'
-                    }
+                    className={row.role === 'user' ? 'agent-user-bubble' : 'agent-answer-bubble w-full min-w-0'}
                   >
                     {row.role === 'user' ? (
                       purpose === 'chat' ? (
@@ -144,6 +192,8 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                       )
                     ) : (
                       <AgentResponse
+                        className={!toolCommentary && row.text ? 'agent-answer-card' : undefined}
+                        contentClassName="agent-answer-content"
                         actionsClassName="agent-response-actions"
                         status={
                           row.state === 'final' ? 'complete' : row.state === 'interrupted' ? 'error' : 'streaming'
@@ -152,6 +202,9 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                         copyText={copyText}
                         showActions={!!copyText}
                       >
+                        {!toolCommentary && row.text ? (
+                          <h3 className="agent-answer-title">{purpose === 'chat' ? '回答与依据' : '整理结果'}</h3>
+                        ) : null}
                         {!toolCommentary ? (
                           <AgentBusinessResult
                             purpose={purpose}
@@ -264,15 +317,6 @@ export function AgentConversation({ controller: c }: { controller: AgentPanelCon
                       }
                     />
                   </details>
-                ) : null}
-                {row.role === 'assistant' && row.run ? (
-                  <AgentRunActivity
-                    run={row.run}
-                    events={agent.events}
-                    onOpenDocument={props.onOpenDocument}
-                    diagnostics={false}
-                    showCommentary={purpose === 'chat'}
-                  />
                 ) : null}
               </MessageContent>
             </AgentMessage>
