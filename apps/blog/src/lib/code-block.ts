@@ -1,8 +1,19 @@
+/** Enhancements add chrome around the source; layout stays on the complete outer frame. */
+export function transferMediaPresentation(source: HTMLElement, target: HTMLElement) {
+  if (!source.hasAttribute('data-width-percent') && !source.hasAttribute('data-block-height')) return;
+  for (const name of ['data-width-percent', 'data-alignment', 'data-block-height', 'style']) {
+    const value = source.getAttribute(name);
+    if (value !== null) target.setAttribute(name, value);
+    source.removeAttribute(name);
+  }
+}
+
 /** The captured text remains authoritative even after syntax highlighting changes the DOM. */
 export function enhanceCodeBlock(code: HTMLElement, source: string, language?: string) {
   const pre = code.parentElement!;
   const block = document.createElement('div');
   block.className = 'code-block';
+  transferMediaPresentation(pre, block);
   const toolbar = document.createElement('div');
   toolbar.className = 'code-block-toolbar';
   const label = document.createElement('span');

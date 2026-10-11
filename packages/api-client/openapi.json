@@ -8513,9 +8513,10 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ],
-            "example": 9
+            "example": 10
           },
           "revision": {
             "type": "number",
@@ -9410,9 +9411,10 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ],
-            "example": 9
+            "example": 10
           },
           "parentId": {
             "type": "string",
@@ -9668,9 +9670,10 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ],
-            "example": 9
+            "example": 10
           }
         },
         "required": [
@@ -9755,9 +9758,10 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ],
-            "example": 9
+            "example": 10
           },
           "title": {
             "type": "string"
@@ -9851,9 +9855,10 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ],
-            "example": 9
+            "example": 10
           },
           "title": {
             "type": "string"

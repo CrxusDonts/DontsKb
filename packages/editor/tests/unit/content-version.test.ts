@@ -37,7 +37,7 @@ describe('versioned editor content', () => {
 
     expect(upgraded.content).toEqual(version1Fixture);
     expect(upgraded.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
-    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(9);
+    expect(CURRENT_CONTENT_SCHEMA_VERSION).toBe(10);
     expect(() => parseVersionedDocument(version2CalloutFixture, 1)).toThrow(/unknown node type.*callout/);
   });
 

@@ -199,6 +199,22 @@ describe('media blocks', () => {
 });
 
 const html = asset('0d3f4d1e-1000-4000-8000-000000000005', 'report.html', 'text/html', 100);
+describe('whole-block media height', () => {
+  it.each([null, 160, 640, 1600])('keeps whole-block height %s in image, diagram and HTML builders', blockHeight => {
+    const blocks = [
+      imageBlock({ asset: assetA, blockHeight }),
+      diagramBlock({ source, preview, blockHeight }),
+      htmlBlock({ asset: html, title: 'Report', widthPercent: 60, alignment: 'right', blockHeight }),
+    ];
+    for (const block of blocks) expect(block.attrs.blockHeight).toBe(blockHeight);
+    expect(blocks[2]?.attrs).toMatchObject({ height: 420, widthPercent: 60, alignment: 'right' });
+  });
+  it.each([159, 1601, 420.5, '420'])('rejects invalid whole-block height %s in all media builders', blockHeight => {
+    expect(() => imageBlock({ asset: assetA, blockHeight } as never)).toThrow(SdkError);
+    expect(() => diagramBlock({ source, preview, blockHeight } as never)).toThrow(SdkError);
+    expect(() => htmlBlock({ asset: html, title: 'Report', blockHeight } as never)).toThrow(SdkError);
+  });
+});
 describe('HTML block builders', () => {
   it('uses validated immutable metadata and explicit presentation defaults without a block identity', () => {
     expect(htmlBlock({ asset: html, title: 'Report' })).toEqual({

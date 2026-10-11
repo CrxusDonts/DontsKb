@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 describe('HTML creation recovery versions', () => {
-  it.each([8, 9] as const)('recovers format %s requests without rewriting their retry body', async version => {
+  it.each([8, 9, 10] as const)('recovers format %s requests without rewriting their retry body', async version => {
     const directory = await mkdtemp(join(tmpdir(), 'dontskb-html-recovery-'));
     directories.push(directory);
     const store = htmlCreationStore(resolveLayout(directory), 'test');
@@ -35,6 +35,7 @@ describe('HTML creation recovery versions', () => {
               height: 420,
               externalResources: false,
               ...(version >= 9 ? { widthPercent: 60, alignment: 'center' } : {}),
+              ...(version >= 10 ? { blockHeight: 640 } : {}),
             },
           },
         ],

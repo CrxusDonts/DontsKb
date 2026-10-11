@@ -35,7 +35,60 @@ const kinds = [
   ['drawio', '图表'],
   ['mermaid', 'Mermaid'],
   ['html', 'HTML'],
+  ['code', '代码块'],
 ] as const;
+
+for (const [id, label] of kinds) {
+  test(`${label}: sizing includes the whole card and moves the following content`, async ({ page }) => {
+    const block = page.locator(`[data-blockid="${id}"]`);
+    await block.hover();
+    await block.getByLabel(`${label}设置`, { exact: true }).click();
+    const settings = block.getByRole('group', { name: `${label}尺寸与对齐` });
+    await settings.getByRole('button', { name: '50%', exact: true }).click();
+    const height = settings.getByRole('spinbutton', { name: `${label}块高度`, exact: true });
+    await height.fill('320');
+    await height.press('Enter');
+    await block.locator('summary').press('Escape');
+    const frame = block.locator('.image-presentation-frame');
+    await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(320);
+    const fullWidth = (await block.locator('.image-presentation').boundingBox())!.width;
+    expect((await frame.boundingBox())!.width).toBeCloseTo(fullWidth / 2, 0);
+    // All visual chrome belongs to the resized rectangle, including image captions and Mermaid's toolbar.
+    for (const part of await block
+      .locator('.asset-image-caption, .diagram-block-toolbar, .code-block-toolbar, .html-embed-card')
+      .all()) {
+      const rect = (await part.boundingBox())!;
+      const outer = (await frame.boundingBox())!;
+      expect(rect.x).toBeGreaterThanOrEqual(outer.x - 1);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+    }
+    const before = await block.boundingBox();
+    const nextBlock = block.locator('xpath=../following-sibling::*[1]');
+    const followingTop = await nextBlock.evaluate(el => el.getBoundingClientRect().y + scrollY);
+    const bottom = block.getByRole('button', { name: `拖动调整${label}高度`, exact: true });
+    await bottom.focus();
+    await bottom.press('ArrowDown');
+    await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(340);
+    expect(Math.round((await block.boundingBox())!.height - before!.height)).toBe(20);
+    expect(Math.round((await nextBlock.evaluate(el => el.getBoundingClientRect().y + scrollY)) - followingTop)).toBe(
+      20,
+    );
+    await page.getByRole('button', { name: '重新加载文档' }).click();
+    await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(340);
+    await block.hover();
+    await block.getByLabel(`${label}设置`, { exact: true }).click();
+    await settings.getByRole('button', { name: '恢复自动高度', exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          JSON.parse((await page.getByLabel('文档数据').textContent())!).content.find(
+            (n: { attrs: { blockId: string } }) => n.attrs.blockId === id,
+          ).attrs.blockHeight,
+      )
+      .toBe(null);
+  });
+}
 
 for (const viewportWidth of [375, 1280]) {
   test(`small Mermaid keeps its layout settings clickable at ${viewportWidth}px`, async ({ page }) => {
@@ -188,13 +241,45 @@ test('HTML height drag persists once, undo restores and iframe stays interactive
       async () =>
         JSON.parse((await page.getByLabel('文档数据').textContent())!).content.find(
           (n: { type: string }) => n.type === 'htmlEmbed',
-        ).attrs.height,
+        ).attrs.blockHeight,
     )
     .toBeGreaterThan(280);
   await expect(frame.locator('output')).toHaveText(reading);
   await page.getByRole('button', { name: '撤销测试操作' }).click();
   await expect(page.getByLabel('文档数据')).toHaveText(before);
 });
+
+for (const [id, label] of kinds) {
+  test(`${label}: corner resizes both outer dimensions in one undo step`, async ({ page }) => {
+    const block = page.locator(`[data-blockid="${id}"]`);
+    const frame = block.locator('.image-presentation-frame');
+    const data = page.getByLabel('文档数据');
+    const handle = block.getByRole('button', { name: `拖动调整${label}块尺寸`, exact: true });
+    await handle.scrollIntoViewIfNeeded();
+    const initial = (await data.textContent())!;
+    const before = (await frame.boundingBox())!;
+    const grip = (await handle.boundingBox())!;
+    const direction = (await block.locator('.image-presentation').getAttribute('data-alignment')) === 'right' ? 1 : -1;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + 100 * direction, grip.y + grip.height / 2 + 100, { steps: 8 });
+    await expect(data).toHaveText(initial);
+    await page.mouse.up();
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(before.width - 80);
+    await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(before.height + 80);
+    await page.getByRole('button', { name: '撤销测试操作' }).click();
+    await expect(data).toHaveText(initial);
+    await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(Math.round(before.height));
+    await handle.scrollIntoViewIfNeeded();
+    const next = (await handle.boundingBox())!;
+    await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(next.x - 60, next.y + 80, { steps: 4 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(data).toHaveText(initial);
+  });
+}
 
 test('narrow layout stays inside the editor and readonly hides adjustment controls', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
@@ -340,9 +425,7 @@ test('minimum media width keeps headers inside the paper', async ({ page }) => {
           );
       });
     });
-    expect(await block.locator('.image-presentation-frame').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(
-      true,
-    );
+    expect(await block.locator('.media-block-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     expect(await block.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -352,7 +435,7 @@ test('HTML height accepts sequential typing and saves once on blur', async ({ pa
   const html = page.locator('[data-blockid="html"]');
   await html.hover();
   await html.locator('summary').click();
-  const input = html.getByRole('spinbutton', { name: 'HTML高度' });
+  const input = html.getByRole('spinbutton', { name: 'HTML块高度' });
   const before = (await page.getByLabel('文档数据').textContent())!;
   await input.focus();
   await page.keyboard.press('Meta+A');
@@ -360,9 +443,89 @@ test('HTML height accepts sequential typing and saves once on blur', async ({ pa
   await expect(input).toHaveValue('600');
   await expect(page.getByLabel('文档数据')).toHaveText(before);
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('文档数据')).toContainText('"height":600');
+  await expect(page.getByLabel('文档数据')).toContainText('"blockHeight":600');
   await page.getByRole('button', { name: '撤销测试操作' }).click();
   await expect(page.getByLabel('文档数据')).toHaveText(before);
+});
+
+for (const viewportWidth of [375, 1280]) {
+  test(`whole image frame resizing keeps its caption editable at ${viewportWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: viewportWidth, height: 800 });
+    const image = page.locator('[data-blockid="image"]');
+    await image.hover();
+    await image.getByLabel('图片设置', { exact: true }).click();
+    await image.getByRole('spinbutton', { name: '图片宽度百分比' }).fill('20');
+    const height = image.getByRole('spinbutton', { name: '图片块高度' });
+    await height.fill('160');
+    await height.press('Enter');
+    await image.locator('summary').press('Escape');
+    const caption = image.getByRole('textbox', { name: '图片说明' });
+    await caption.click();
+    await caption.press('ControlOrMeta+A');
+    await page.keyboard.type('图示 amended');
+    await expect(caption).toHaveValue('图示 amended');
+    await expect(page.getByLabel('文档数据')).toContainText(' amended');
+    expect(Math.round((await image.locator('.image-presentation-frame').boundingBox())!.height)).toBe(160);
+  });
+
+  test(`small fixed code and Mermaid remain editable at ${viewportWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: viewportWidth, height: 800 });
+    for (const [id, label] of [
+      ['code', '代码块'],
+      ['mermaid', 'Mermaid'],
+    ] as const) {
+      const block = page.locator(`[data-blockid="${id}"]`);
+      await block.hover();
+      await block.getByLabel(`${label}设置`, { exact: true }).click();
+      const panel = block.getByRole('group', { name: `${label}尺寸与对齐` });
+      await panel.getByRole('spinbutton', { name: `${label}宽度百分比` }).fill('20');
+      const height = panel.getByRole('spinbutton', { name: `${label}块高度` });
+      await height.fill('160');
+      await height.press('Enter');
+      await block.locator('summary').press('Escape');
+      if (id === 'mermaid') {
+        await block.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+        await page.getByRole('menuitem', { name: '查看 Mermaid 源码', exact: true }).click();
+      }
+      const pre = block.locator('pre');
+      await expect(pre).toBeVisible();
+      const dimensions = await pre.evaluate(el => ({ height: el.clientHeight, scroll: el.scrollHeight }));
+      expect(dimensions.height).toBeGreaterThan(24);
+      if (id === 'code') expect(dimensions.scroll).toBeGreaterThan(dimensions.height);
+      expect(await block.locator('.media-block-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(
+        true,
+      );
+      await pre.locator('code').click({ position: { x: 8, y: 8 } });
+      await page.keyboard.type('edited');
+      await expect(page.getByLabel('文档数据')).toContainText('edited');
+      if (id === 'mermaid') {
+        await block.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+        await page.getByRole('menuitem', { name: '查看 Mermaid 图表', exact: true }).click();
+        await expect(pre).toBeHidden();
+      }
+    }
+  });
+}
+
+test('a short Mermaid block keeps diagram and DSL visible together', async ({ page }) => {
+  const block = page.locator('[data-blockid="mermaid"]');
+  await block.hover();
+  await block.getByLabel('Mermaid设置', { exact: true }).click();
+  const height = block.getByRole('spinbutton', { name: 'Mermaid块高度' });
+  await height.fill('160');
+  await height.press('Enter');
+  await block.locator('summary').press('Escape');
+  await block.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '查看嵌入式 Mermaid DSL 片段', exact: true }).click();
+  await expect(block.locator('pre')).toBeVisible();
+  expect((await block.locator('img').boundingBox())!.height).toBeGreaterThan(8);
+  expect(await block.locator('pre').evaluate(el => el.clientHeight)).toBeGreaterThan(24);
+  expect(Math.round((await block.locator('.image-presentation-frame').boundingBox())!.height)).toBe(160);
+  const before = await page.getByLabel('文档数据').textContent();
+  await block.locator('pre code').click({ position: { x: 8, y: 8 } });
+  await page.keyboard.type('X');
+  await page.getByRole('button', { name: '撤销测试操作' }).click();
+  await expect(page.getByLabel('文档数据')).toHaveText(before!);
 });
 
 test('touch layouts keep compact actions visible with full touch targets', async ({ browser }) => {
@@ -389,6 +552,34 @@ test('touch layouts keep compact actions visible with full touch targets', async
     }
     await tools.locator('summary').tap();
     await expect(image.getByRole('group', { name: '图片尺寸与对齐' })).toBeVisible();
+    const panel = image.getByRole('group', { name: '图片尺寸与对齐' });
+    await panel.getByRole('spinbutton', { name: '图片宽度百分比' }).fill('20');
+    const height = panel.getByRole('spinbutton', { name: '图片块高度' });
+    await height.fill('160');
+    await height.press('Enter');
+    await panel.getByRole('combobox', { name: '图片对齐' }).click();
+    await page.getByRole('option', { name: '右对齐', exact: true }).click();
+    await image.locator('summary').press('Escape');
+    const caption = image.getByRole('textbox', { name: '图片说明' });
+    await caption.tap();
+    await caption.press('ControlOrMeta+A');
+    await page.keyboard.type('touch caption');
+    await expect(caption).toHaveValue('touch caption');
+    const diagram = page.locator('[data-blockid="drawio"]');
+    await diagram.scrollIntoViewIfNeeded();
+    await diagram.getByLabel('图表设置', { exact: true }).tap();
+    const diagramPanel = diagram.getByRole('group', { name: '图表尺寸与对齐' });
+    await diagramPanel.getByRole('spinbutton', { name: '图表宽度百分比' }).fill('20');
+    const diagramHeight = diagramPanel.getByRole('spinbutton', { name: '图表块高度' });
+    await diagramHeight.fill('160');
+    await diagramHeight.press('Enter');
+    await diagramPanel.getByRole('combobox', { name: '图表对齐' }).click();
+    await page.getByRole('option', { name: '右对齐', exact: true }).click();
+    await diagram.locator('summary').press('Escape');
+    await diagram.getByRole('button', { name: '在内嵌画板中编辑', exact: true }).tap();
+    const diagramEditor = page.getByRole('dialog', { name: '图表编辑器' });
+    await expect(diagramEditor).toBeVisible();
+    await diagramEditor.getByRole('button', { name: '关闭', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     await context.close();

@@ -27,7 +27,7 @@ describe('media layout format 9', () => {
   it('keeps format 8 unchanged, explicitly upgrades, and rejects new attributes on old versions', () => {
     const old = { type: 'doc', content: [html, mermaid] };
     expect(parseVersionedDocument(old, 8)).toEqual(old);
-    expect(migrateEditorDocument(old, 8)).toEqual({ content: old, contentSchemaVersion: 9 });
+    expect(migrateEditorDocument(old, 8)).toEqual({ content: old, contentSchemaVersion: 10 });
     for (const block of [html, mermaid]) {
       const attrs = { ...block.attrs, widthPercent: 55, alignment: 'center' };
       expect(validateContentAttributes(block.type, attrs, 9)).toEqual([]);

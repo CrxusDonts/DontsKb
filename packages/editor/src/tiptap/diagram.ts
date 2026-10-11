@@ -1,8 +1,10 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { z } from 'zod';
+import { blockHeightSchema } from './image-presentation';
 
 export const diagramAttributesSchema = z
   .object({
+    blockHeight: blockHeightSchema,
     widthPercent: z.number().int().min(20).max(100).optional(),
     alignment: z.enum(['left', 'center', 'right']).optional(),
     blockId: z.string().min(1),

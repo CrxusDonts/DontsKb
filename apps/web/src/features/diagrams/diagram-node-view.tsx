@@ -67,6 +67,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
     previewAssetId: string | null;
     widthPercent?: number;
     alignment?: 'left' | 'center' | 'right';
+    blockHeight?: number | null;
   };
   return (
     <NodeViewWrapper className="diagram-block my-4 min-w-0" data-blockid={attrs.blockId} contentEditable={false}>
@@ -85,6 +86,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
         label="图表"
         width={attrs.widthPercent ?? 100}
         alignment={attrs.alignment ?? 'left'}
+        height={attrs.blockHeight}
         editable={editable}
         onChange={values => {
           editor.view.dispatch(closeHistory(editor.state.tr));
@@ -100,18 +102,21 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           {editable && (
             <Button
               size="sm"
-              className="min-h-7 px-2 py-1"
+              className="diagram-edit-trigger min-h-7 px-2 py-1"
               variant="ghost"
               type="button"
               aria-label={attrs.sourceAssetId ? '在内嵌画板中编辑' : '创建图表'}
               onClick={() => setOpen(true)}
             >
               <PencilSimpleIcon size={16} aria-hidden="true" />
-              {attrs.sourceAssetId ? '编辑' : '创建'}
+              <span>{attrs.sourceAssetId ? '编辑' : '创建'}</span>
             </Button>
           )}
         </div>
-        <div className="diagram-block-canvas relative" onDoubleClick={editable ? () => setOpen(true) : undefined}>
+        <div
+          className="diagram-block-canvas media-block-viewport relative"
+          onDoubleClick={editable ? () => setOpen(true) : undefined}
+        >
           {attrs.previewAssetId ? (
             <Preview
               assetId={attrs.previewAssetId}

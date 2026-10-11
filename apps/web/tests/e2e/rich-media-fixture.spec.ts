@@ -5,7 +5,7 @@ const path = '/tests/e2e/fixtures/rich-media.html';
 test('image drag commits once, keyboard width and caption remain editable', async ({ page }) => {
   await page.goto(path);
   const frame = page.locator('.image-presentation-frame');
-  const handle = page.getByRole('button', { name: '拖动调整图片宽度' });
+  const handle = page.getByRole('button', { name: '拖动图片右边调整宽度' });
   await expect(page.getByRole('img', { name: '示例图片' })).toBeVisible();
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -86,6 +86,22 @@ ${Object.entries(diagramSources)
 <p>所有图表之后的完整结尾。</p>`,
 };
 
+export const blockFrameArticle = {
+  ...richArticle,
+  slug: 'block-sizing',
+  title: '块外框尺寸读取',
+  headings: [],
+  html: `<figure data-block-height="320" style="width:70%;height:320px"><img src="${publicMedia.image}" alt="完整图片"><figcaption>保留图片说明</figcaption></figure>
+<figure data-block-height="480" style="width:80%;height:480px"><img src="${publicMedia.drawio}" alt="完整图表"><figcaption>保留图表标题</figcaption></figure>
+<pre data-width-percent="80" data-alignment="center" data-block-height="640" style="width:80%;margin-inline:auto;height:640px"><code class="language-typescript">${Array.from({ length: 80 }, (_, i) => `const line${i} = ${i};`).join('\n')}</code></pre>
+<pre data-width-percent="80" data-alignment="center" data-block-height="400" style="width:80%;margin-inline:auto;height:400px"><code class="language-mermaid">${escapeHtml(diagramSources.flowchart)}</code></pre>
+<figure data-fixture-block="image-min" data-width-percent="20" data-block-height="160" style="width:20%;height:160px"><img src="${publicMedia.image}" alt="最小外框完整图片"><figcaption>保留图片说明</figcaption></figure>
+<figure data-fixture-block="drawio-min" data-width-percent="20" data-block-height="160" style="width:20%;height:160px"><img src="${publicMedia.drawio}" alt="最小外框完整图表"><figcaption>保留图表标题</figcaption></figure>
+<pre data-fixture-block="code-min" data-width-percent="20" data-alignment="left" data-block-height="160" style="width:20%;height:160px"><code class="language-typescript">${Array.from({ length: 80 }, (_, i) => `const line${i} = ${i};`).join('\n')}</code></pre>
+<pre data-fixture-block="mermaid-min" data-width-percent="20" data-alignment="left" data-block-height="160" style="width:20%;height:160px"><code class="language-mermaid">${escapeHtml(diagramSources.flowchart)}</code></pre>
+<p data-after-sized-blocks>后续正文保持完整。</p>`,
+};
+
 export const motionArticle = {
   ...summary,
   id: '66666666-6666-4666-8666-666666666666',

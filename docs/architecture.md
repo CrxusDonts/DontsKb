@@ -340,7 +340,7 @@ sequenceDiagram
 
 ## 内容与写入边界
 
-正文格式版本由 `packages/editor/src/content-schema-version.ts` 管理，目前支持版本 1–9。内容校验使用 `createContentExtensions`，浏览器行为由 `createEditorExtensions` 组装；正文投影从最终 snapshot 在持久化边界统一生成。编辑会话由 `useDocumentEditingSession` 协调正文、标题、草稿恢复与保存，页面组件负责布局和导航。
+正文格式版本由 `packages/editor/src/content-schema-version.ts` 管理，目前支持版本 1–10。内容校验使用 `createContentExtensions`，浏览器行为由 `createEditorExtensions` 组装；正文投影从最终 snapshot 在持久化边界统一生成。编辑会话由 `useDocumentEditingSession` 协调正文、标题、草稿恢复与保存，页面组件负责布局和导航。
 
 ### 页面树元数据与正文写入
 

@@ -1,6 +1,6 @@
 # 内容定义与分层校验
 
-正文仍是带版本的 ProseMirror JSON。当前写入版本为 9；版本 1–8 按各自 schema 解释，历史不批量重写。
+正文仍是带版本的 ProseMirror JSON。当前写入版本为 10；版本 1–9 按各自 schema 解释，历史不批量重写。
 
 ## 职责
 
@@ -57,6 +57,12 @@ Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资�
 ## 特殊块排版（版本 9）
 
 版本 9 为 `codeBlock`（包括 Mermaid）和 `htmlEmbed` 增加 `widthPercent`（整数 20–100，默认 100）和 `alignment`（left/center/right，默认 left），复用图片与 Draw.io 的排版规则。HTML 高度仍为 280–960；拖动只改变展示属性，不修改源码或资产字节。版本 8 及以前不接受这两个节点的新排版属性；历史按原版本读取，编辑写入显式升级，历史快照不批量重写。HTML 的 `dontskb-html` Markdown 指令保留这两个可选属性；普通代码/Mermaid 的 Markdown 导出保留源码并提示省略展示排版。
+
+## 特殊块外框高度（版本 10）
+
+`assetImage`、`diagram`、`codeBlock`（包括 Mermaid）和 `htmlEmbed` 新增可选 `blockHeight`：整数 160–1600 CSS px，`null` 或省略表示自动高度。固定高度包含整个外框的标题栏、预览、说明和边框；`widthPercent` 与 `alignment` 沿用原契约。版本 1–9 不接受 `blockHeight`（包括 `null`），其 schema 不新增该属性或默认值。读取与显式升级保留原正文、blockId 和投影，不批量补写历史。
+
+HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默认 420）；固定外框不改写该值。资源替换只更新资源元数据，保留宽度、对齐和 `blockHeight`。HTML 的 `dontskb-html` 指令往返可选 `blockHeight`；普通代码/Mermaid、图片与 Draw.io 交换表示保留源码或资源引用，并对无法保留的固定高度返回 `LOSSY_FORMAT` 告警。公开博客保留图片、Draw.io 和代码/Mermaid 的外框尺寸；图片完整适配，源码在内容区滚动，HTML 仍不能直接公开。
 
 ## 页面链接投影
 

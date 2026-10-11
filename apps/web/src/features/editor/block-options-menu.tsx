@@ -68,6 +68,12 @@ export function BlockOptionsMenu({ label, children }: { label: string; children:
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        contentEditable={false}
+        onMouseDown={event => {
+          // Preserve the editor selection instead of focusing a hidden contentDOM.
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onClick={() => setOpen(value => !value)}
       >
         <DotsThreeIcon size={18} aria-hidden="true" />

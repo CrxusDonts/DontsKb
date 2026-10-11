@@ -13,7 +13,7 @@ describe('image presentation controls', () => {
     );
     fireEvent.click(screen.getByText('50%'));
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 50 });
-    fireEvent.keyDown(screen.getByLabelText('拖动调整图片宽度'), { key: 'ArrowLeft' });
+    fireEvent.keyDown(screen.getByLabelText('拖动图片右边调整宽度'), { key: 'ArrowLeft' });
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 95 });
     await userEvent.click(screen.getByRole('combobox', { name: '图片对齐' }));
     await userEvent.click(screen.getByRole('option', { name: /^居中$/ }));
@@ -44,7 +44,7 @@ it('previews pointer movement, commits once on release and cancels with Escape',
   const frame = container.querySelector('.image-presentation-frame');
   const outer = container.querySelector('.image-presentation')!;
   vi.spyOn(outer, 'getBoundingClientRect').mockReturnValue({ width: 400 } as DOMRect);
-  const handle = screen.getByLabelText('拖动调整图片宽度');
+  const handle = screen.getByLabelText('拖动图片右边调整宽度');
   handle.setPointerCapture = vi.fn();
   handle.hasPointerCapture = () => true;
   handle.releasePointerCapture = vi.fn();

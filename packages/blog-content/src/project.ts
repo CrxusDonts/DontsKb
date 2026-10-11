@@ -30,12 +30,13 @@ function alignmentAttribute(value: unknown): string {
 }
 
 function mediaPresentation(attrs: Record<string, unknown>): string {
-  if (attrs.widthPercent === undefined && attrs.alignment === undefined) return '';
+  if (attrs.widthPercent === undefined && attrs.alignment === undefined && attrs.blockHeight == null) return '';
   const width = typeof attrs.widthPercent === 'number' ? attrs.widthPercent : 100;
   const alignment = attrs.alignment ?? 'left';
   const start = alignment === 'left' ? '0' : 'auto';
   const end = alignment === 'right' ? '0' : 'auto';
-  return ` data-width-percent="${width}" data-alignment="${alignment}" style="width:${width}%;margin-inline-start:${start};margin-inline-end:${end}"`;
+  const height = typeof attrs.blockHeight === 'number' ? attrs.blockHeight : null;
+  return ` data-width-percent="${width}" data-alignment="${alignment}"${height === null ? '' : ` data-block-height="${height}"`} style="width:${width}%;margin-inline-start:${start};margin-inline-end:${end}${height === null ? '' : `;height:${height}px`}"`;
 }
 
 function tableColumns(node: EditorBlock): string {
@@ -211,7 +212,7 @@ export function projectBlogContent(input: ProjectBlogInput): BlogProjection {
       case 'taskItem':
         return `<li${anchorAttr} class="task-item"><input type="checkbox" disabled${attrs.checked === true ? ' checked' : ''} aria-label="${attrs.checked === true ? '已完成' : '未完成'}">${children()}</li>`;
       case 'codeBlock':
-        return `<pre${anchorAttr}><code${typeof attrs.language === 'string' && /^[a-zA-Z0-9_+-]{1,40}$/.test(attrs.language) ? ` class="language-${escapeHtml(attrs.language)}"` : ''}>${children()}</code></pre>`;
+        return `<pre${anchorAttr}${mediaPresentation(attrs)}><code${typeof attrs.language === 'string' && /^[a-zA-Z0-9_+-]{1,40}$/.test(attrs.language) ? ` class="language-${escapeHtml(attrs.language)}"` : ''}>${children()}</code></pre>`;
       case 'callout':
         return wrap('aside', ` class="callout" data-callout-kind="${escapeHtml(String(attrs.kind))}"`);
       case 'columns': {

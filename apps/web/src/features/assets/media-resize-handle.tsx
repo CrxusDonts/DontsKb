@@ -43,6 +43,7 @@ export function MediaResizeHandle({
   return (
     <ToolbarButton
       type="button"
+      contentEditable={false}
       className={`image-resize-handle media-resize-${edge} absolute min-h-0 border-0 p-0 pointer-coarse:min-h-0`}
       aria-label={label}
       title={`${label}；方向键微调，Esc 取消`}

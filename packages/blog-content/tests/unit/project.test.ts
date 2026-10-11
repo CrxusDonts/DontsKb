@@ -297,6 +297,60 @@ describe('public blog projection', () => {
     expect(result.html).not.toContain(target);
     expect(result.resources).toEqual([publicResource]);
   });
+  it('retains format 10 height on the complete public media and source frames', () => {
+    const result = project(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'assetImage',
+            attrs: {
+              blockId: 'image',
+              assetId: asset,
+              filename: 'image.png',
+              mimeType: 'image/png',
+              size: 10,
+              blockHeight: 320,
+            },
+          },
+          {
+            type: 'diagram',
+            attrs: {
+              blockId: 'diagram',
+              title: '图表',
+              sourceAssetId: target,
+              previewAssetId: asset,
+              blockHeight: 480,
+            },
+          },
+          {
+            type: 'codeBlock',
+            attrs: { blockId: 'code', language: 'typescript', widthPercent: 60, alignment: 'right', blockHeight: 640 },
+            content: [{ type: 'text', text: 'const count = 1;' }],
+          },
+        ],
+      },
+      {
+        contentSchemaVersion: 10,
+        resolveAsset: () => ({
+          key: 'image',
+          path: '/media/post/1/image',
+          filename: 'image.png',
+          mimeType: 'image/png',
+          size: 10,
+        }),
+      },
+    );
+    expect(result.html).toContain('data-block-height="320"');
+    expect(result.html).toContain('height:320px');
+    expect(result.html).toContain('data-block-height="480"');
+    expect(result.html).toContain(
+      '<pre id="block-3" data-width-percent="60" data-alignment="right" data-block-height="640"',
+    );
+    expect(result.html).toContain('height:640px');
+    expect(result.html).toContain('const count = 1;');
+    expect(result.resources).toHaveLength(1);
+  });
   it('preserves resized table columns, merged cells and cell alignment', () => {
     const result = project({
       type: 'doc',

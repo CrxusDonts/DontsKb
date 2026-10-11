@@ -2087,10 +2087,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 9
+             * @example 10
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
             /** @example 1 */
             revision: number;
             /** @enum {string} */
@@ -2317,10 +2317,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 9
+             * @example 10
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
             /** Format: uuid */
             parentId?: string | null;
         };
@@ -2399,10 +2399,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @example 9
+             * @example 10
              * @enum {number}
              */
-            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            contentSchemaVersion?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
         };
         TagDto: {
             /** Format: uuid */
@@ -2424,10 +2424,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 9
+             * @example 10
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
             title: string;
             /** Format: uuid */
             actorId: string;
@@ -2450,10 +2450,10 @@ export interface components {
             documentId: string;
             revision: number;
             /**
-             * @example 9
+             * @example 10
              * @enum {number}
              */
-            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            contentSchemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
             title: string;
             /** Format: uuid */
             actorId: string;

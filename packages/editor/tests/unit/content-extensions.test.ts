@@ -107,6 +107,16 @@ const fixtures = [
       },
     ],
   },
+  {
+    type: 'doc',
+    content: [
+      {
+        type: 'codeBlock',
+        attrs: { blockId: 'sized-mermaid', language: 'mermaid', blockHeight: 640 },
+        content: [{ type: 'text', text: 'flowchart LR\nA-->B' }],
+      },
+    ],
+  },
 ];
 
 function schemaContract(schema: ReturnType<typeof getSchema>) {

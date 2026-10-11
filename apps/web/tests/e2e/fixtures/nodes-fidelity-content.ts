@@ -101,5 +101,23 @@ export const nodesFidelityContent: EditorDocument = {
         externalResources: false,
       },
     },
+    {
+      type: 'codeBlock',
+      attrs: { blockId: 'code', language: 'typescript' },
+      content: [
+        {
+          type: 'text',
+          text: Array.from(
+            { length: 24 },
+            (_, index) => `const step${index + 1} = "源码保持可编辑，长行在块内滚动，不改变正文占位";`,
+          ).join('\n'),
+        },
+      ],
+    },
+    {
+      type: 'paragraph',
+      attrs: { blockId: 'following-paragraph' },
+      content: [{ type: 'text', text: '后续正文紧跟块的外框，调整尺寸后自然重排。' }],
+    },
   ],
 };

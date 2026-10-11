@@ -14,7 +14,7 @@ test('image selection hugs media and resizing can be cancelled', async ({ page }
   await page.getByRole('button', { name: '50%', exact: true }).click();
   await expect(page.locator('.node-assetImage')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.keyboard.press('Escape');
-  const handle = page.getByRole('button', { name: '拖动调整图片宽度', exact: true });
+  const handle = page.getByRole('button', { name: '拖动图片右边调整宽度', exact: true });
   const before = await page.getByLabel('文档数据').textContent();
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -32,7 +32,7 @@ test('diagram resize persists and undo restores its width', async ({ page }) => 
   const diagram = page.locator('[data-blockid="diagram-fixture"]');
   await diagram.getByRole('button', { name: '选中图片：示例图表', exact: true }).click();
   const before = await page.getByLabel('文档数据').textContent();
-  const handle = diagram.getByRole('button', { name: '拖动调整图表宽度', exact: true });
+  const handle = diagram.getByRole('button', { name: '拖动图表右边调整宽度', exact: true });
   await expect(handle).toHaveCSS('position', 'absolute');
   await handle.scrollIntoViewIfNeeded();
   const box = (await handle.boundingBox())!;

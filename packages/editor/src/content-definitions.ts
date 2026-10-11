@@ -7,6 +7,7 @@ import { parseDiagramAttributes } from './tiptap/diagram';
 import { parseHtmlEmbedAttributes } from './tiptap/html-embed';
 import { parseInternalLinkAttributes } from './tiptap/internal-link';
 import { validateTableAttributes } from './tiptap/table';
+import { blockHeightSchema } from './tiptap/image-presentation';
 
 export type TextProjectionMode = 'document' | 'search';
 
@@ -50,6 +51,7 @@ export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefini
     ...textBlock(),
     validateAttributes: node => {
       z.object({
+        blockHeight: blockHeightSchema,
         widthPercent: z.number().int().min(20).max(100).optional(),
         alignment: z.enum(['left', 'center', 'right']).optional(),
       }).parse(node.attrs);

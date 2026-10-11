@@ -37,6 +37,7 @@ const content: EditorDocument = {
         alt: '示例图片',
         widthPercent: 100,
         alignment: 'left',
+        blockHeight: null,
       },
     },
     ...(location.search.includes('diagram')
@@ -50,6 +51,7 @@ const content: EditorDocument = {
               previewAssetId: id,
               widthPercent: 100,
               alignment: 'left',
+              blockHeight: null,
             },
           },
         ]

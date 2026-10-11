@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
+import { blockFrameAcceptance } from './block-frame.acceptance.mjs';
 import { codeControlsAcceptance } from './code-controls.acceptance.mjs';
 import {
   mobilePostRowsAcceptance,
@@ -11,7 +12,16 @@ import {
   motionDrawerRaceAcceptance,
   pureMotionAcceptance,
 } from './motion.acceptance.mjs';
-import { article, motionArticle, publicMedia, publicMediaPng, richArticle, site, summary } from './public-fixture.mjs';
+import {
+  article,
+  blockFrameArticle,
+  motionArticle,
+  publicMedia,
+  publicMediaPng,
+  richArticle,
+  site,
+  summary,
+} from './public-fixture.mjs';
 import { publishingWizardAcceptance, tagLookupAcceptance } from './publishing-wizard.acceptance.mjs';
 import {
   richPreviewAcceptance,
@@ -99,6 +109,7 @@ const api = createServer((request, response) => {
   else if (path === 'tags') response.end(JSON.stringify([{ name: '写作', slug: 'writing', count: 2 }]));
   else if (path === 'posts/quiet-writing') response.end(JSON.stringify(article));
   else if (path === 'posts/rich-content') response.end(JSON.stringify(richArticle));
+  else if (path === 'posts/block-sizing') response.end(JSON.stringify(blockFrameArticle));
   else if (path === 'posts/motion-reading') response.end(JSON.stringify(motionArticle));
   else response.writeHead(404).end('{}');
 });
@@ -148,7 +159,7 @@ server.stderr.on('data', value => {
 let browser;
 const output = new URL('../.data/acceptance/', import.meta.url);
 await mkdir(output, { recursive: true });
-try {
+acceptance: try {
   let ready = false;
   for (let count = 0; count < 100; count++) {
     try {
@@ -162,6 +173,8 @@ try {
   assert.ok(ready, logs);
   browser = await chromium.launch();
   const page = await browser.newPage();
+  await blockFrameAcceptance(page, base);
+  if (process.env.BLOG_ACCEPTANCE_FOCUS === 'block-frame') break acceptance;
   await codeControlsAcceptance(page, base, output);
   mode = 'icons';
   await socialLinksAcceptance(browser, base, output);

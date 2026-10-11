@@ -233,10 +233,12 @@ describe('HTML node view', () => {
     mount();
     await screen.findByTitle('HTML 预览夹具');
     await userEvent.click(screen.getByLabelText('HTML设置'));
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'HTML高度' }), { target: { value: '1200' } });
-    fireEvent.blur(screen.getByRole('spinbutton', { name: 'HTML高度' }));
-    expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(960);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'HTML块高度' }), { target: { value: '2000' } });
+    fireEvent.blur(screen.getByRole('spinbutton', { name: 'HTML块高度' }));
+    expect(editor?.getJSON().content?.[0]?.attrs?.blockHeight).toBe(1600);
+    expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(420);
     act(() => editor?.commands.undo());
     expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(420);
+    expect(editor?.getJSON().content?.[0]?.attrs?.blockHeight).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { Node } from '@tiptap/core';
 import { z } from 'zod';
+import { blockHeightSchema } from './image-presentation';
 
 export const assetBlockAttributesSchema = z
   .object({
@@ -13,6 +14,7 @@ export const assetBlockAttributesSchema = z
   .strict();
 
 export const imageAssetBlockAttributesSchema = assetBlockAttributesSchema.extend({
+  blockHeight: blockHeightSchema,
   widthPercent: z.number().int().min(20).max(100).optional(),
   alignment: z.enum(['left', 'center', 'right']).optional(),
 });

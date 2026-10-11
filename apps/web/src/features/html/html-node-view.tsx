@@ -352,7 +352,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
       </div>
     </div>
   );
-  const content = (shownHeight = attrs.height) =>
+  const content = (shownHeight: number | string = attrs.height) =>
     ready && current.source !== undefined ? (
       mode === 'source' ? (
         <Textarea
@@ -371,7 +371,11 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           externalResources={attrs.externalResources}
           active={!paused && !editTarget && (inView || expanded)}
           height={
-            expanded ? 720 : !editable && editor.state.doc.childCount === 1 ? 'clamp(420px, 70dvh, 960px)' : shownHeight
+            expanded
+              ? 720
+              : !editable && editor.state.doc.childCount === 1 && shownHeight !== '100%'
+                ? 'clamp(420px, 70dvh, 960px)'
+                : shownHeight
           }
           {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
         />
@@ -399,7 +403,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
         label="HTML"
         width={attrs.widthPercent ?? 100}
         alignment={attrs.alignment ?? 'left'}
-        height={attrs.height}
+        height={attrs.blockHeight}
         editable={editable && !expanded}
         editor={editor}
         getPos={getPos}
@@ -424,7 +428,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             {!expanded && (
               <>
                 {toolbar}
-                {content(shownHeight)}
+                <div className="media-block-viewport">{content(shownHeight !== undefined ? '100%' : attrs.height)}</div>
               </>
             )}
             {expanded && <p className="m-0 p-4 text-sm text-muted">HTML 已在展开画布中显示。</p>}

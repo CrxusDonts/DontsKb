@@ -3,7 +3,11 @@ import { SdkError } from './errors.js';
 
 /** Builders for media blocks used in intent edits. They emit data only; block IDs are
  * assigned server-side by the compile step and metadata validity is re-checked there. */
-export type ImagePresentation = { widthPercent?: number; alignment?: 'left' | 'center' | 'right' };
+export type ImagePresentation = {
+  widthPercent?: number;
+  alignment?: 'left' | 'center' | 'right';
+  blockHeight?: number | null;
+};
 export type MediaBlock = {
   type: 'assetImage' | 'diagram' | 'attachment' | 'htmlEmbed';
   attrs: Record<string, unknown>;
@@ -39,9 +43,16 @@ function presentation(options: ImagePresentation): Record<string, unknown> {
   if (options.alignment !== undefined && !ALIGNMENTS.has(options.alignment)) {
     throw new SdkError('invalid_input', 'alignment must be left, center or right.');
   }
+  if (
+    options.blockHeight != null &&
+    (!Number.isInteger(options.blockHeight) || options.blockHeight < 160 || options.blockHeight > 1600)
+  ) {
+    throw new SdkError('invalid_input', 'blockHeight must be null or an integer between 160 and 1600.');
+  }
   return {
     ...(options.widthPercent === undefined ? {} : { widthPercent: options.widthPercent }),
     ...(options.alignment === undefined ? {} : { alignment: options.alignment }),
+    ...(options.blockHeight === undefined ? {} : { blockHeight: options.blockHeight }),
   };
 }
 
@@ -89,7 +100,12 @@ export function attachmentAttributesPatch(
   return metadataFields(asset);
 }
 
-export type HtmlPresentation = { title: string; caption?: string | null; height?: number; externalResources?: boolean };
+export type HtmlPresentation = {
+  title: string;
+  caption?: string | null;
+  height?: number;
+  externalResources?: boolean;
+} & ImagePresentation;
 
 export function htmlBlock(input: { asset: AssetMetadata } & HtmlPresentation): MediaBlock {
   const metadata = metadataFields(input.asset);
@@ -106,5 +122,8 @@ export function htmlBlock(input: { asset: AssetMetadata } & HtmlPresentation): M
     throw new SdkError('invalid_input', 'HTML height must be an integer between 280 and 960.');
   if (typeof externalResources !== 'boolean')
     throw new SdkError('invalid_input', 'externalResources must be a boolean.');
-  return { type: 'htmlEmbed', attrs: { ...metadata, title: input.title, caption, height, externalResources } };
+  return {
+    type: 'htmlEmbed',
+    attrs: { ...metadata, title: input.title, caption, height, externalResources, ...presentation(input) },
+  };
 }

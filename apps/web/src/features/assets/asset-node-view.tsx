@@ -138,6 +138,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         }
         width={asset.widthPercent ?? 100}
         alignment={asset.alignment ?? 'left'}
+        height={asset.blockHeight}
         editable={
           editable && editor.extensionManager.extensions.some(extension => extension.name === 'imagePresentation')
         }
@@ -147,54 +148,58 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        {image.url === undefined ? (
-          image.error === undefined ? (
-            <p className="block-feedback" role="status">
-              正在加载图片…
-            </p>
+        <div className="media-block-viewport">
+          {image.url === undefined ? (
+            image.error === undefined ? (
+              <p className="block-feedback" role="status">
+                正在加载图片…
+              </p>
+            ) : (
+              <p className="block-feedback block-feedback-error" role="alert">
+                {image.error}{' '}
+                <Button size="sm" type="button" onClick={image.retry}>
+                  重试
+                </Button>
+              </p>
+            )
           ) : (
-            <p className="block-feedback block-feedback-error" role="alert">
-              {image.error}{' '}
-              <Button size="sm" type="button" onClick={image.retry}>
-                重试
-              </Button>
-            </p>
-          )
-        ) : (
-          <ZoomableImage
-            onSelect={
-              editable
-                ? () => {
-                    const pos = getPos();
-                    if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
-                  }
-                : undefined
-            }
-            key={image.version}
-            crossOrigin="anonymous"
-            referrerPolicy="no-referrer"
-            src={image.url}
-            onError={() => image.onError(image.version)}
-            alt={alt.length > 0 ? alt : asset.filename}
-          />
-        )}
-      </ImagePresentationFrame>
+            <ZoomableImage
+              onSelect={
+                editable
+                  ? () => {
+                      const pos = getPos();
+                      if (typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
+                    }
+                  : undefined
+              }
+              key={image.version}
+              crossOrigin="anonymous"
+              referrerPolicy="no-referrer"
+              src={image.url}
+              onError={() => image.onError(image.version)}
+              alt={alt.length > 0 ? alt : asset.filename}
+            />
+          )}
+        </div>
 
-      {editable ? (
-        <label className="asset-image-caption mt-1 block text-center text-sm text-muted">
-          <span className="sr-only">图片说明</span>
-          <Input
-            className="min-h-7 border-transparent bg-transparent py-1 text-center text-base sm:text-sm"
-            type="text"
-            aria-label="图片说明"
-            value={alt}
-            placeholder="添加图片说明…"
-            onChange={event => updateAttributes({ alt: event.currentTarget.value })}
-          />
-        </label>
-      ) : alt.length > 0 ? (
-        <figcaption className="mt-2 text-center text-sm leading-6 text-muted">{alt}</figcaption>
-      ) : null}
+        {editable ? (
+          <label className="asset-image-caption mt-1 block text-center text-sm text-muted">
+            <span className="sr-only">图片说明</span>
+            <Input
+              className="min-h-7 border-transparent bg-transparent py-1 text-center text-base sm:text-sm"
+              type="text"
+              aria-label="图片说明"
+              value={alt}
+              placeholder="添加图片说明…"
+              onChange={event => updateAttributes({ alt: event.currentTarget.value })}
+            />
+          </label>
+        ) : alt.length > 0 ? (
+          <figcaption title={alt} className="mt-2 text-center text-sm leading-6 text-muted">
+            {alt}
+          </figcaption>
+        ) : null}
+      </ImagePresentationFrame>
     </NodeViewWrapper>
   );
 }

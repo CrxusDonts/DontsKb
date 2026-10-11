@@ -81,6 +81,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
           options.columns ?? Columns,
           Column,
           ImagePresentation.configure({
+            blockHeight: contentSchemaVersion >= 10,
             types:
               contentSchemaVersion >= 9
                 ? ['assetImage', 'diagram', 'codeBlock', 'htmlEmbed']

@@ -103,7 +103,7 @@ test('standalone page recovers an unknown create acknowledgment with the same as
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: '保存 HTML 页面' }).click();
-  await expect(dialog.getByRole('combobox', { name: '保存到', exact: true })).toHaveText('项目笔记');
+  await expect(dialog.getByRole('combobox', { name: '保存到', exact: true })).toHaveValue('项目笔记');
   await dialog.getByRole('button', { name: '保存并打开' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('创建页面')).not.toHaveText('');

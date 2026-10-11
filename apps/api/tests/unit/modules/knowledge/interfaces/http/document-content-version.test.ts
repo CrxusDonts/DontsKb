@@ -25,7 +25,7 @@ const version2Callout = {
 };
 
 describe('document content version boundary', () => {
-  it('validates declared version 1 content before migrating the write to version 8', () => {
+  it('validates declared version 1 content before migrating the write to the current version', () => {
     const content = createEmptyDocument('legacy-input');
 
     expect(createDocumentInputSchema.parse({ title: 'Legacy import', content, contentSchemaVersion: 1 })).toEqual({
@@ -35,7 +35,7 @@ describe('document content version boundary', () => {
     });
   });
 
-  it('treats an absent incoming version as current version 8', () => {
+  it('treats an absent incoming version as the current version', () => {
     expect(updateDocumentInputSchema.parse({ baseRevision: 1, content: version2Callout })).toEqual({
       baseRevision: 1,
       content: version2Callout,
@@ -77,7 +77,7 @@ describe('document content version boundary', () => {
     expect(() => createDocumentInputSchema.parse({ title: 'Color', content, contentSchemaVersion: 3 })).toThrow();
   });
 
-  it('accepts explicit version 8 writes and migrates legacy version 5 without altering blocks', () => {
+  it('accepts explicit current writes and migrates legacy version 5 without altering blocks', () => {
     const content = createEmptyDocument('v6-http');
     expect(
       createDocumentInputSchema.parse({
@@ -95,7 +95,28 @@ describe('document content version boundary', () => {
     });
   });
 
-  it('preserves stored version 1 on title-only mutations and advances content writes to version 8', () => {
+  it('retains whole-block height at both HTTP write boundaries only for format 10', () => {
+    const content = {
+      type: 'doc',
+      content: [{ type: 'codeBlock', attrs: { blockId: 'code', language: 'typescript', blockHeight: 640 } }],
+    };
+    expect(createDocumentInputSchema.parse({ title: 'Sized block', content, contentSchemaVersion: 10 })).toMatchObject({
+      content,
+      contentSchemaVersion: 10,
+    });
+    expect(updateDocumentInputSchema.parse({ baseRevision: 1, content, contentSchemaVersion: 10 })).toMatchObject({
+      content,
+      contentSchemaVersion: 10,
+    });
+    expect(() => createDocumentInputSchema.parse({ title: 'Wrong version', content, contentSchemaVersion: 9 })).toThrow(
+      /unknown attribute.*blockHeight/,
+    );
+    expect(() => updateDocumentInputSchema.parse({ baseRevision: 1, content, contentSchemaVersion: 9 })).toThrow(
+      /unknown attribute.*blockHeight/,
+    );
+  });
+
+  it('preserves stored version 1 on title-only mutations and advances content writes to the current version', () => {
     const legacy = Document.hydrate({
       id: 'document-1' as never,
       workspaceId: 'workspace-1' as never,

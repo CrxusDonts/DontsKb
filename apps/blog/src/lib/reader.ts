@@ -1,4 +1,4 @@
-import { enhanceCodeBlock } from './code-block';
+import { enhanceCodeBlock, transferMediaPresentation } from './code-block';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -98,6 +98,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
       const pre = code.parentElement!;
       const figure = document.createElement('figure');
       figure.className = 'mermaid-figure';
+      transferMediaPresentation(pre, figure);
       pre.before(figure);
       const image = document.createElement('img');
       image.alt = 'Mermaid 图表';

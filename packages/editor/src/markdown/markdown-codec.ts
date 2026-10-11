@@ -227,9 +227,8 @@ export function toMarkdown(
       );
     }
     if (node.type === 'htmlEmbed') {
-      const { assetId, title, caption, height, externalResources, widthPercent, alignment } = parseHtmlEmbedAttributes(
-        node.attrs,
-      );
+      const { assetId, title, caption, height, externalResources, widthPercent, alignment, blockHeight } =
+        parseHtmlEmbedAttributes(node.attrs);
       const mapped = context.assetHref(assetId);
       // JSON keeps asset paths and metadata inert, even in ordinary Markdown readers.
       const source = safeExchangeHref(mapped) ?? (/^(?![/.])[^:\\\u0000-\u0020\u007f]+$/.test(mapped) ? mapped : '');
@@ -240,7 +239,16 @@ export function toMarkdown(
         content: [
           {
             type: 'text',
-            text: JSON.stringify({ source, title, caption, height, externalResources, widthPercent, alignment }),
+            text: JSON.stringify({
+              source,
+              title,
+              caption,
+              height,
+              externalResources,
+              widthPercent,
+              alignment,
+              blockHeight,
+            }),
           },
         ],
       };
@@ -248,11 +256,14 @@ export function toMarkdown(
     if (
       node.type === 'codeBlock' &&
       ((node.attrs?.widthPercent !== undefined && node.attrs.widthPercent !== 100) ||
-        (node.attrs?.alignment !== undefined && node.attrs.alignment !== 'left'))
+        (node.attrs?.alignment !== undefined && node.attrs.alignment !== 'left') ||
+        node.attrs?.blockHeight != null)
     )
-      warn(path, 'Code diagram width and alignment are omitted in Markdown; source is preserved.');
+      warn(path, 'Code diagram width, alignment and block height are omitted in Markdown; source is preserved.');
     if (node.type === 'diagram') {
       warn(path, 'Diagram editing is represented by its preview image and source attachment link.');
+      if (node.attrs?.blockHeight != null)
+        warn(path, 'Diagram block height is omitted in Markdown; its preview and source are preserved.');
       const title = String(node.attrs?.title ?? '图表');
       if (!node.attrs?.sourceAssetId || !node.attrs?.previewAssetId)
         return { type: 'paragraph', content: [{ type: 'text', text: title }] };
@@ -271,8 +282,16 @@ export function toMarkdown(
       };
     }
     if (node.type === 'assetImage' || node.type === 'attachment') {
-      if (node.type === 'assetImage' && (node.attrs?.widthPercent !== undefined || node.attrs?.alignment !== undefined))
-        warn(path, 'Image width and alignment are omitted in Markdown; its label and image are preserved.');
+      if (
+        node.type === 'assetImage' &&
+        (node.attrs?.widthPercent !== undefined ||
+          node.attrs?.alignment !== undefined ||
+          node.attrs?.blockHeight != null)
+      )
+        warn(
+          path,
+          'Image width, alignment and block height are omitted in Markdown; its label and image are preserved.',
+        );
       const label = String(node.type === 'assetImage' ? node.attrs?.alt || node.attrs?.filename : node.attrs?.filename);
       const mapped = link(label, context.assetHref(String(node.attrs?.assetId)), path);
       if (node.type === 'assetImage' && mapped.marks?.length) {

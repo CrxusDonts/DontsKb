@@ -1,14 +1,15 @@
 @layer theme, base, components, utilities;
 @layer components {
-  /* ProseMirror selection belongs to rendered media, not the full-width node wrapper. */
-  .document-editor-content .react-renderer.node-assetImage.ProseMirror-selectednode {
+  /* The visual selection encloses the complete card; the document row only positions it. */
+  .document-editor-content
+  .react-renderer:is(.node-assetImage, .node-codeBlock, .node-htmlEmbed).ProseMirror-selectednode {
     outline: none;
     background: transparent;
   }
-  .node-assetImage.ProseMirror-selectednode .image-presentation-frame,
+  .ProseMirror-selectednode .image-presentation-frame,
   .image-presentation-frame:focus-within {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 3px;
+    outline-offset: 0;
     border-radius: 12px;
   }
   .image-resize-handle {
@@ -27,12 +28,12 @@
   .image-resize-handle::after {
     content: "";
     display: block;
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     margin: auto;
     border-radius: 3px;
     background: var(--surface-raised);
-    border: 2px solid var(--focus-ring);
+    border: 1.5px solid var(--focus-ring);
   }
   .image-resize-handle.media-resize-left,
   .image-resize-handle.media-resize-right {
@@ -57,6 +58,10 @@
     width: 44px;
     height: 28px;
     cursor: ns-resize;
+    transform: translateY(50%);
+  }
+  .media-resize-corner {
+    transform: translate(50%, 50%);
   }
   .media-resize-left::after,
   .media-resize-right::after {
@@ -71,6 +76,7 @@
     right: auto;
     left: 0;
     cursor: nesw-resize;
+    transform: translate(-50%, 50%);
   }
   .image-presentation-frame:hover {
     outline: 1px solid var(--focus-ring);
@@ -87,11 +93,6 @@
   .media-block-dragging iframe {
     pointer-events: none;
   }
-  .asset-image > :is(.asset-image-caption, figcaption) {
-    width: var(--media-width, 100%);
-    margin-left: var(--media-margin-left, 0);
-    margin-right: var(--media-margin-right, auto);
-  }
   .image-presentation-frame :is(.image-resize-handle, .media-view-action) {
     transition: opacity var(--motion-fast) ease;
   }
@@ -104,13 +105,28 @@
   .image-presentation-frame {
     container-type: inline-size;
     container-name: media-frame;
+    box-sizing: border-box;
+    border-radius: 12px;
+    isolation: isolate;
+  }
+  .image-presentation-frame[data-resizing] {
+    outline: 1.5px dashed var(--focus-ring);
+    outline-offset: 0;
+  }
+  .image-presentation-frame[data-resizing] iframe {
+    pointer-events: none;
+  }
+  .media-size-feedback {
+    z-index: 5;
+    font-variant-numeric: tabular-nums;
   }
   /* The layout tools overlay the block instead of reserving a second toolbar row. */
   .image-presentation-tools {
     position: absolute;
+    bottom: auto;
     top: 4px;
     left: 8px;
-    z-index: 4;
+    z-index: 20;
     display: flex;
     gap: 2px;
     padding: 2px;
@@ -119,6 +135,18 @@
     background: var(--surface-raised);
     box-shadow: var(--shadow-sm);
     transition: opacity var(--motion-fast) ease;
+  }
+  .image-presentation-frame:has(details[open]) {
+    z-index: 12;
+  }
+  @container media-frame (max-width: 200px) {
+    .image-presentation-tools {
+      left: 0;
+    }
+    .image-presentation[data-alignment="right"] .image-presentation-tools {
+      left: auto;
+      right: 0;
+    }
   }
   .image-presentation-tools > button,
   .image-settings-trigger {
@@ -172,8 +200,83 @@
       width: 44px;
       height: 44px;
     }
+    .image-resize-handle.media-resize-left {
+      width: 44px;
+      transform: translateX(-50%);
+    }
+    .image-resize-handle.media-resize-right {
+      width: 44px;
+      transform: translateX(50%);
+    }
     .image-presentation-frame:not(:hover):not(:focus-within) :is(.image-resize-handle, .media-view-action) {
       opacity: 1;
     }
+  }
+}
+
+@layer utilities {
+  .media-block-content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-radius: inherit;
+    overflow: hidden;
+  }
+  .image-presentation-frame[data-fixed-height] .media-block-content,
+  .image-presentation-frame[data-fixed-height] :is(.code-block, .html-embed-card) {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .media-block-viewport {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  .image-presentation-frame[data-fixed-height] .media-block-viewport:not([hidden]) {
+    flex: 1 1 0;
+    overflow: auto;
+  }
+  .image-presentation-frame[data-fixed-height]
+    :is(
+      .asset-image-caption,
+      figcaption,
+      .code-block-toolbar,
+      .code-block-footer,
+      .diagram-block-toolbar,
+      .html-block-toolbar,
+      .mermaid-source-footer
+    ) {
+    flex-shrink: 0;
+  }
+  .image-presentation-frame[data-fixed-height] .media-block-viewport:has(.image-preview-trigger),
+  .image-presentation-frame[data-fixed-height] .mermaid-preview {
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .document-editor-content .image-presentation-frame[data-fixed-height] .image-preview-trigger {
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+  }
+  .document-editor-content .image-presentation-frame[data-fixed-height] .image-preview-trigger img {
+    height: 100%;
+    block-size: 100%;
+    width: 100%;
+    object-fit: contain;
+  }
+  .image-presentation-frame[data-fixed-height] .html-block-toolbar + .media-block-viewport > textarea {
+    min-height: 0;
+  }
+  .image-presentation-frame[data-fixed-height] figcaption {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

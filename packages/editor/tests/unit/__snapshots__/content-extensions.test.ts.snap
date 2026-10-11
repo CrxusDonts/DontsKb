@@ -926,3 +926,164 @@ exports[`content schema version 9 > retains the browser schema contract without 
   },
 }
 `;
+
+exports[`content schema version 10 > reads and migrates historical JSON without changing projections or identities 1`] = `
+{
+  "assets": [],
+  "links": [],
+  "search": [
+    {
+      "blockId": "sized-mermaid",
+      "text": "flowchart LR
+A-->B",
+    },
+  ],
+}
+`;
+
+exports[`content schema version 10 > retains the browser schema contract without loading editor-only extensions 1`] = `
+{
+  "marks": {},
+  "nodes": {
+    "assetImage": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "alt": {
+          "default": null,
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockHeight": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "filename": {
+          "default": null,
+        },
+        "mimeType": {
+          "default": null,
+        },
+        "size": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "codeBlock": {
+      "atom": undefined,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "blockHeight": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "language": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": "text*",
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": "",
+    },
+    "diagram": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "blockHeight": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "previewAssetId": {
+          "default": null,
+        },
+        "sourceAssetId": {
+          "default": null,
+        },
+        "title": {
+          "default": "图表",
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+    "htmlEmbed": {
+      "atom": true,
+      "attrs": {
+        "alignment": {
+          "default": "left",
+        },
+        "assetId": {
+          "default": null,
+        },
+        "blockHeight": {
+          "default": null,
+        },
+        "blockId": {
+          "default": null,
+        },
+        "caption": {
+          "default": null,
+        },
+        "externalResources": {
+          "default": true,
+        },
+        "filename": {
+          "default": null,
+        },
+        "height": {
+          "default": 420,
+        },
+        "mimeType": {
+          "default": "text/html",
+        },
+        "size": {
+          "default": null,
+        },
+        "title": {
+          "default": null,
+        },
+        "widthPercent": {
+          "default": 100,
+        },
+      },
+      "content": undefined,
+      "group": "block",
+      "inline": undefined,
+      "isolating": undefined,
+      "marks": undefined,
+    },
+  },
+}
+`;

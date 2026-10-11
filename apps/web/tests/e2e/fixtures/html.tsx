@@ -1,4 +1,4 @@
-import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProviders } from '../../../src/app/providers';
@@ -56,7 +56,7 @@ function Fixture() {
           workspaceId: '10000000-0000-4000-8000-000000000002',
           title: input.title,
           content: input.content,
-          contentSchemaVersion: 8 as const,
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           revision: 1,
           updatedAt: new Date().toISOString(),
         };

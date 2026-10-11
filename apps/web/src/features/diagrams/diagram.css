@@ -15,7 +15,7 @@
   }
   .node-diagram.ProseMirror-selectednode .image-presentation-frame {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 3px;
+    outline-offset: 0;
   }
   .diagram-block .media-view-action {
     top: auto;
@@ -67,7 +67,7 @@
       var(--surface-raised);
   }
   .diagram-block:has(.image-presentation-tools) .diagram-block-toolbar {
-    padding-inline-start: 76px;
+    padding-inline-start: 8px;
   }
   .diagram-block-toolbar > button {
     flex-shrink: 0;
@@ -85,7 +85,7 @@
       min-height: 44px;
     }
     .diagram-block:has(.image-presentation-tools) .diagram-block-toolbar {
-      padding-inline-start: 104px;
+      padding-inline-start: 8px;
     }
   }
 }

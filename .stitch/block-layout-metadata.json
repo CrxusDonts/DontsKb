@@ -1,0 +1,23 @@
+{
+  "projectId": "466346895814793227",
+  "screenId": "a275ea032f3944eba36618b0456b31a0",
+  "resource": "projects/466346895814793227/screens/a275ea032f3944eba36618b0456b31a0",
+  "title": "W03-D 编辑器块级外框尺寸与排版交互 (DontsKb)",
+  "designSystem": "assets/15402991766172683602",
+  "version": "2",
+  "html": "designs/block-layout/a275ea032f3944eba36618b0456b31a0.html",
+  "screenshot": "designs/block-layout/a275ea032f3944eba36618b0456b31a0.png",
+  "implementation": "apps/web/src/features/assets/image-controls.tsx",
+  "date": "2026-10-11",
+  "decisions": [
+    "整个外框包含标题、内容与说明",
+    "固定高度保存为 blockHeight，自动高度为 null",
+    "正文对齐下使用侧边、底边及角落手柄，角落同时改变宽高",
+    "保留原资源与 HTML sandbox；不使用设计稿中虚构的 OPFS 状态",
+    "拖动与尺寸按钮内嵌块边界，避免 WebKit 原生拖动误认前块",
+    "底边与角落热区以边线为中心，不遮挡图片说明输入"
+  ],
+  "refinedScreenId": "a4fc1e6bf8f74b12a5b7f3eef03f6d1c",
+  "refinedHtml": "designs/block-layout/a4fc1e6bf8f74b12a5b7f3eef03f6d1c.html",
+  "refinedScreenshot": "designs/block-layout/a4fc1e6bf8f74b12a5b7f3eef03f6d1c.png"
+}

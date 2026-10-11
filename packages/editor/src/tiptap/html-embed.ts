@@ -1,9 +1,11 @@
 import { Node } from '@tiptap/core';
 import { z } from 'zod';
+import { blockHeightSchema } from './image-presentation';
 
 /** Complete persisted attributes; defaults belong to new-node construction only. */
 export const htmlEmbedAttributesSchema = z
   .object({
+    blockHeight: blockHeightSchema,
     blockId: z.string().refine(value => value.trim().length > 0, 'blockId must not be blank'),
     assetId: z.uuid(),
     filename: z.string().refine(value => value.trim().length > 0, 'filename must not be blank'),
