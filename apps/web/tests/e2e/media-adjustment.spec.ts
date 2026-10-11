@@ -286,7 +286,14 @@ test('narrow layout stays inside the editor and readonly hides adjustment contro
   for (const id of ['image', 'drawio', 'mermaid', 'html']) {
     const block = page.locator(`[data-blockid="${id}"]`);
     await block.scrollIntoViewIfNeeded();
-    expect(await block.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    // Resize handles straddle the border; measure the visible card, not their intentional hit-area overhang.
+    const content = block.locator('.media-block-content');
+    expect(await content.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const row = (await block.boundingBox())!;
+    const frame = (await block.locator('.image-presentation-frame').boundingBox())!;
+    expect(frame.x).toBeGreaterThanOrEqual(row.x - 1);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(row.x + row.width + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.getByRole('button', { name: '切换只读' }).click();
   await expect(page.locator('.image-resize-handle')).toHaveCount(0);

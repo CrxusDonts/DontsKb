@@ -62,6 +62,8 @@ Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资�
 
 `assetImage`、`diagram`、`codeBlock`（包括 Mermaid）和 `htmlEmbed` 新增可选 `blockHeight`：整数 160–1600 CSS px，`null` 或省略表示自动高度。固定高度包含整个外框的标题栏、预览、说明和边框；`widthPercent` 与 `alignment` 沿用原契约。版本 1–9 不接受 `blockHeight`（包括 `null`），其 schema 不新增该属性或默认值。读取与显式升级保留原正文、blockId 和投影，不批量补写历史。
 
+Mermaid 在固定高度块中按可用内容区的宽高等比缩放，完整显示图表；调整外框尺寸会同步调整图表，编辑与浏览视图一致。自动高度仍采用有界预览，放大查看可单独切换缩放比例。
+
 HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默认 420）；固定外框不改写该值。资源替换只更新资源元数据，保留宽度、对齐和 `blockHeight`。HTML 的 `dontskb-html` 指令往返可选 `blockHeight`；普通代码/Mermaid、图片与 Draw.io 交换表示保留源码或资源引用，并对无法保留的固定高度返回 `LOSSY_FORMAT` 告警。公开博客保留图片、Draw.io 和代码/Mermaid 的外框尺寸；图片完整适配，源码在内容区滚动，HTML 仍不能直接公开。
 
 ## 页面链接投影

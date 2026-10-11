@@ -194,7 +194,9 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
   );
 
   const trigger = screen.getByRole('button', { name: '设置与帮助' });
-  expect(screen.getByRole('button', { name: '回收站' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '回收站' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /键盘快捷键/ })).not.toBeInTheDocument();
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole('menuitem', { name: '回收站' }));

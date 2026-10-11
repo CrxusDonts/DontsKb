@@ -4,9 +4,7 @@ import {
   CloudSlashIcon,
   DotsThreeIcon,
   HouseIcon,
-  GearSixIcon,
   ListBulletsIcon,
-  TrashIcon,
   SidebarSimpleIcon,
   SparkleIcon,
   SpinnerGapIcon,
@@ -775,12 +773,6 @@ export function WorkspaceShell({
             resizeHandle={pageTreeResize.handle}
             footer={
               <div className="workspace-navigation-footer mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-3">
-                <Button variant="ghost" className="workspace-nav-link" aria-label="设置" onClick={openSettings}>
-                  <GearSixIcon size={18} aria-hidden="true" /> 配置与 AI 模型
-                </Button>
-                <Button variant="ghost" className="workspace-nav-link" onClick={openTrash}>
-                  <TrashIcon size={18} aria-hidden="true" /> 回收站
-                </Button>
                 <AccountMenu {...utilityActions} />
               </div>
             }

@@ -271,6 +271,16 @@
     width: 100%;
     object-fit: contain;
   }
+  .image-presentation-frame[data-fixed-height] .mermaid-preview {
+    width: 100%;
+  }
+  .image-presentation-frame[data-fixed-height] .mermaid-preview .image-preview-trigger {
+    width: 100%;
+  }
+  .document-editor-content .image-presentation-frame[data-fixed-height] .mermaid-preview img {
+    /* Explicit block dimensions own the fit; the automatic preview cap must not shrink the graph. */
+    max-block-size: none;
+  }
   .image-presentation-frame[data-fixed-height] .html-block-toolbar + .media-block-viewport > textarea {
     min-height: 0;
   }

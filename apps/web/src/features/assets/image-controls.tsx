@@ -5,9 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { Select } from '../../ui/select';
+import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
-import { BlockResizeCorner } from './block-resize-corner';
 import './image-controls.css';
 
 export function clampImageWidth(value: number) {
@@ -217,6 +217,16 @@ export function ImagePresentationFrame({
             <details
               ref={settings}
               className="image-presentation-controls relative text-sm text-muted"
+              onMouseDown={event => {
+                // Summary/SVG descendants otherwise reach ProseMirror; Safari also leaves buttons unfocused.
+                event.stopPropagation();
+                const control =
+                  event.target instanceof Element ? event.target.closest<HTMLElement>('button, summary') : null;
+                if (event.button === 0 && control && !control.matches(':disabled')) {
+                  event.preventDefault();
+                  control.focus({ preventScroll: true });
+                }
+              }}
               onToggle={event => setSettingsOpen(event.currentTarget.open)}
               onKeyDown={event => {
                 if (event.key === 'Escape') {

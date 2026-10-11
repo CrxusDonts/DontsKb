@@ -62,6 +62,81 @@ test('read-only diagrams fit a narrow viewport and source remains available', as
   await expect(editor).toHaveAttribute('contenteditable', 'false');
 });
 
+for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
+  test(`${id} scales to the resized block in editing and reading views`, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid&view-mode');
+    const block = page.locator(`[data-blockid="${id}"]`);
+    const image = block.getByRole('img', { name: 'Mermaid 图表' });
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const sourceUrl = await image.getAttribute('src');
+    const fitSize = async () =>
+      image.evaluate(async (img: HTMLImageElement) => {
+        const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+        const viewBox = svg.documentElement
+          .getAttribute('viewBox')!
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+        const preview = img.closest('.mermaid-preview')!;
+        const viewport = preview.closest('.media-block-viewport')!;
+        const padding = getComputedStyle(preview);
+        const width = viewport.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+        const height = viewport.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+        const expectedScale = Math.min(width / viewBox[2]!, height / viewBox[3]!);
+        const rect = img.getBoundingClientRect();
+        // object-fit contains the entire graph inside the image's painted rectangle.
+        const actualScale = Math.min(rect.width / viewBox[2]!, rect.height / viewBox[3]!);
+        return {
+          width: viewBox[2]! * actualScale,
+          height: viewBox[3]! * actualScale,
+          fillsAvailableSpace: Math.abs(actualScale / expectedScale - 1) < 0.01,
+          contained: rect.width <= width + 1 && rect.height <= height + 1,
+        };
+      });
+    const resize = async (width: '25%' | '100%', height: number) => {
+      await block.hover();
+      await block.getByLabel('Mermaid设置', { exact: true }).click();
+      const settings = block.getByRole('group', { name: 'Mermaid尺寸与对齐' });
+      await settings.getByRole('button', { name: width, exact: true }).click();
+      await expect
+        .poll(async () => {
+          const frame = (await block.locator('.image-presentation-frame').boundingBox())!;
+          const row = (await block.locator('.image-presentation').boundingBox())!;
+          return Math.round((frame.width / row.width) * 100);
+        })
+        .toBe(parseInt(width, 10));
+      const input = settings.getByRole('spinbutton', { name: 'Mermaid块高度', exact: true });
+      await input.fill(String(height));
+      await input.press('Enter');
+      await block.locator('summary').press('Escape');
+      await expect(image).toBeVisible();
+      await expect
+        .poll(async () => Math.round((await block.locator('.image-presentation-frame').boundingBox())!.height))
+        .toBe(height);
+      await expect.poll(() => fitSize()).toMatchObject({ fillsAvailableSpace: true, contained: true });
+    };
+
+    await resize('25%', 360);
+    const small = await fitSize();
+    await resize('100%', 900);
+    const large = await fitSize();
+    expect(large.width).toBeGreaterThan(small.width * 2);
+    expect(large.height).toBeGreaterThan(small.height * 2);
+    await expect(image).toHaveAttribute('src', sourceUrl!);
+    await page.getByRole('button', { name: '浏览', exact: true }).click();
+    await expect.poll(() => fitSize()).toMatchObject({ fillsAvailableSpace: true, contained: true });
+    await expect(block.getByRole('button', { name: '拖动调整Mermaid高度' })).toHaveCount(0);
+    await block.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
+    await expect(viewer).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await block.getByRole('button', { name: '查看源码', exact: true }).click();
+    await expect(block.locator('pre code')).toBeVisible();
+  });
+}
+
 for (const viewport of [
   { width: 1280, height: 800, readonly: false },
   { width: 390, height: 844, readonly: true },

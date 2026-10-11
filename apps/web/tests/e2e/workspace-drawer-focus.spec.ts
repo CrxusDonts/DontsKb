@@ -92,6 +92,9 @@ for (const width of [1600, 375]) {
     if (width < 720) await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
     const trigger = page.getByRole('button', { name: '设置与帮助', exact: true });
     const menu = page.getByRole('menu', { name: '工作区工具' });
+    await expect(page.locator('.page-tree').getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
+    await expect(page.locator('.page-tree').getByRole('button', { name: '回收站', exact: true })).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
     await trigger.click();
     await expect(menu.getByRole('menuitem', { name: '设置', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
