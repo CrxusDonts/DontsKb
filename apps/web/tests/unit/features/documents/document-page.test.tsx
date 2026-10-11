@@ -503,6 +503,26 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('pauses a pending save during title composition and saves only the committed title', async () => {
+    const api = new RevisionCheckingDocumentApi();
+    const drafts = new MemoryDraftRepository();
+    renderPage({ api, drafts, saveDelayMs: 50 });
+    await waitForEditorText('Server content');
+    const title = screen.getByRole('textbox', { name: '页面标题' });
+    fireEvent.change(title, { target: { value: '选字前' } });
+    fireEvent.compositionStart(title);
+    fireEvent.change(title, { target: { value: "选字前ce'shi" } });
+    await waitFor(() => expect(drafts.get('doc-1')).resolves.toMatchObject({ title: '选字前' }));
+    await act(async () => new Promise(resolve => setTimeout(resolve, 100)));
+    expect(api.events).toEqual([]);
+    expect(title).toHaveValue("选字前ce'shi");
+    fireEvent.change(title, { target: { value: '选字前测试' } });
+    fireEvent.compositionEnd(title, { data: '测试' });
+    await waitFor(() => expect(api.document.title).toBe('选字前测试'));
+    expect(api.events).toEqual(['save:3']);
+    await expect(drafts.get('doc-1')).resolves.toBeUndefined();
+  });
+
   it.each(['offline', 'storage-error', 'conflict'] as const)(
     'blocks both server-backed actions with %s while preserving the local edit',
     async status => {

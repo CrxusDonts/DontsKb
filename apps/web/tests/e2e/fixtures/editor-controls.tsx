@@ -13,10 +13,10 @@ import { ExportDialog } from '../../../src/features/exports/export-dialog';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
-import { editorTypographyContent } from './editor-typography-content';
 import { editorStructureContent } from './editor-structure-content';
-import { nodesFidelityContent, nodesFidelityAssets } from './nodes-fidelity-content';
+import { editorTypographyContent } from './editor-typography-content';
 import { mermaidContent } from './mermaid-content';
+import { nodesFidelityAssets, nodesFidelityContent } from './nodes-fidelity-content';
 import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
@@ -212,7 +212,11 @@ function Fixture() {
     <>
       <Surface
         documentTitle={title}
-        onDocumentTitleChange={setTitle}
+        onDocumentTitleChange={value => {
+          const changes = JSON.parse(document.documentElement.dataset.titleChanges ?? '[]') as string[];
+          document.documentElement.dataset.titleChanges = JSON.stringify([...changes, value]);
+          setTitle(value);
+        }}
         viewMode={exposesViewMode ? viewMode : undefined}
         onViewModeChange={exposesViewMode ? setViewMode : undefined}
         onOpenDocument={(_documentId, blockId) => {

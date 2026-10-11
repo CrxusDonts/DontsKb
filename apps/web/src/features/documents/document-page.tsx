@@ -8,8 +8,8 @@ import { affectedDocumentIds } from '../agent/agent-application-policy';
 import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
-import { DocumentEditor } from '../editor/document-editor';
 import { startAgentSelectionCommand } from '../editor/agent-selection-command';
+import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
@@ -454,6 +454,7 @@ function LoadedDocumentPage({
         createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}
         onDocumentTitleChange={rename}
+        onDocumentTitleCompositionChange={handleCompositionChange}
         viewMode={viewMode}
         onViewModeChange={changeViewMode}
         viewModeChangeDisabledReason={viewModeLockedReason}

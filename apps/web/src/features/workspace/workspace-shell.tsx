@@ -29,7 +29,6 @@ import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { SegmentedControl } from '../../ui/segmented-control';
-import { Textarea } from '../../ui/textarea';
 import { AccountMenu } from '../auth/logout-button';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesSummary } from '../documents/references-summary';
@@ -51,6 +50,7 @@ import type { TrashApi } from '../trash/trash-api';
 import { TrashDialog } from '../trash/trash-dialog';
 import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { DocumentTitleInput } from './document-title-input';
 import { PageTree } from './page-tree';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { usePageTreeResize } from './use-page-tree-resize';
@@ -85,6 +85,7 @@ export interface WorkspaceShellProps {
   createPageBusy?: boolean | undefined;
   createPageError?: string | null | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
+  onDocumentTitleCompositionChange?: ((composing: boolean) => void) | undefined;
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
@@ -170,6 +171,7 @@ export function WorkspaceShell({
   createPageBusy = false,
   createPageError,
   onDocumentTitleChange,
+  onDocumentTitleCompositionChange,
   searchQuery,
   onSearchQueryChange,
   searchApi,
@@ -229,10 +231,6 @@ export function WorkspaceShell({
   const { agentOpen, agentMounted, mobilePanel, mediumContextOpen, searchMounted, searchOpen } = panels;
   const agentTrigger = useRef<HTMLButtonElement>(null);
   const [titleComposing, setTitleComposing] = useState(false);
-  const [titleTouched, setTitleTouched] = useState<{ id: string | undefined; touched: boolean }>({
-    id: undefined,
-    touched: false,
-  });
   useEffect(() => setTitleComposing(false), [currentDocumentId]);
   const viewModeSwitchLockedReason =
     viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
@@ -1140,31 +1138,20 @@ export function WorkspaceShell({
                 {documentTitle}
               </h1>
             ) : (
-              <Textarea
-                variant="plain"
-                className="document-title-input"
-                aria-label="页面标题"
-                rows={1}
-                placeholder="请输入标题"
-                value={
-                  documentTitle === '未命名页面' && !(titleTouched.id === currentDocumentId && titleTouched.touched)
-                    ? ''
-                    : documentTitle
-                }
+              <DocumentTitleInput
+                title={documentTitle}
+                documentId={currentDocumentId}
                 disabled={documentLoading || documentEditingDisabled}
-                onCompositionStart={() => setTitleComposing(true)}
-                onCompositionEnd={() => setTitleComposing(false)}
-                onKeyDown={event => {
-                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || titleComposing) return;
-                  event.preventDefault();
+                onCompositionChange={composing => {
+                  setTitleComposing(composing);
+                  onDocumentTitleCompositionChange?.(composing);
+                }}
+                onEnter={() => {
                   shellRef.current
                     ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
                     ?.focus();
                 }}
-                onChange={event => {
-                  setTitleTouched({ id: currentDocumentId, touched: true });
-                  onDocumentTitleChange?.(event.currentTarget.value.replace(/[\r\n]+/g, ' '));
-                }}
+                onChange={onDocumentTitleChange}
               />
             )}
             {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (

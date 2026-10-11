@@ -3,6 +3,42 @@ import type { Editor } from '@tiptap/react';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the isolated Vite fixture.');
 
+test('title keeps native preedit through rerenders and commits the candidate once without moving focus', async ({
+  page,
+}) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html');
+  const title = page.getByRole('textbox', { name: '页面标题', exact: true });
+  await title.fill('前后');
+  await title.evaluate(element => {
+    const input = element as HTMLTextAreaElement;
+    input.setSelectionRange(1, 1);
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  });
+  const committedBefore = await page.evaluate(() => document.documentElement.dataset.titleChanges);
+  await page.keyboard.insertText("ce'shi");
+  await expect(title).toHaveValue("前ce'shi后");
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => document.documentElement.dataset.titleChanges)).toBe(committedBefore);
+  await expect(title).toBeFocused();
+  await title.evaluate(element => {
+    (element as HTMLTextAreaElement).setSelectionRange(1, 7);
+  });
+  await page.keyboard.insertText('测试');
+  await title.evaluate(element => {
+    element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '测试' }));
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromComposition' }));
+    element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
+  });
+  await expect(title).toHaveValue('前测试后');
+  await expect(title).toBeFocused();
+  expect(await page.evaluate(() => JSON.parse(document.documentElement.dataset.titleChanges ?? '[]'))).toEqual([
+    '前后',
+    '前测试后',
+  ]);
+  await title.press('Enter');
+  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeFocused();
+});
+
 test('WebKit candidate commit preserves text, block identity, undo and normal Enter', async ({ page, browserName }) => {
   test.skip(browserName !== 'webkit', 'Replays a WebKit-specific native DOM mutation.');
   await page.goto('/tests/e2e/fixtures/editor-controls.html');

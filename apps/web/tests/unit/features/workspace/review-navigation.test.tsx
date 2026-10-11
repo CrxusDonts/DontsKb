@@ -44,3 +44,57 @@ it('cycles visible workspace regions with F6 without stealing composing input', 
   fireEvent.keyDown(window, { key: 'F6', shiftKey: true });
   expect(search).toHaveFocus();
 });
+
+it('keeps title preedit in the input and publishes only the committed candidate', () => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMediaStub(() => false) });
+  const rename = vi.fn();
+  const props = {
+    editor: <div contentEditable role="textbox" aria-label="正文编辑器" />,
+    currentDocumentId: 'fresh',
+    documentTitle: '未命名页面',
+    viewMode: 'edit' as const,
+    onDocumentTitleChange: rename,
+  };
+  const view = render(<WorkspaceShell {...props} />);
+  const title = screen.getByRole('textbox', { name: '页面标题' });
+  title.focus();
+  fireEvent.compositionStart(title);
+  fireEvent.change(title, { target: { value: 'ce' } });
+  fireEvent.change(title, { target: { value: "ce'shi" } });
+  expect(rename).not.toHaveBeenCalled();
+  view.rerender(<WorkspaceShell {...props} saveStatus="saving" />);
+  expect(title).toHaveValue("ce'shi");
+  expect(title).toHaveFocus();
+  fireEvent.keyDown(title, { key: 'Enter', isComposing: true });
+  expect(title).toHaveFocus();
+  fireEvent.change(title, { target: { value: '测试' } });
+  fireEvent.compositionEnd(title, { data: '测试' });
+  expect(rename).toHaveBeenCalledTimes(1);
+  expect(rename).toHaveBeenLastCalledWith('测试');
+  fireEvent.input(title, { inputType: 'insertFromComposition', isComposing: false });
+  expect(rename).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(title, { key: 'Enter' });
+  expect(title).toHaveFocus();
+});
+
+it('reuses the title input safely when the document is replaced during composition', () => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMediaStub(() => false) });
+  const rename = vi.fn();
+  const props = {
+    editor: <div contentEditable role="textbox" aria-label="正文编辑器" />,
+    currentDocumentId: 'first',
+    documentTitle: '原页面',
+    viewMode: 'edit' as const,
+    onDocumentTitleChange: rename,
+  };
+  const view = render(<WorkspaceShell {...props} />);
+  const title = screen.getByRole('textbox', { name: '页面标题' });
+  fireEvent.compositionStart(title);
+  fireEvent.change(title, { target: { value: '原页面ce' } });
+  view.rerender(<WorkspaceShell {...props} currentDocumentId="second" documentTitle="目标页面" />);
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
+  expect(title).toHaveValue('目标页面');
+  expect(rename).not.toHaveBeenCalled();
+  fireEvent.change(title, { target: { value: '编辑目标页面' } });
+  expect(rename).toHaveBeenLastCalledWith('编辑目标页面');
+});

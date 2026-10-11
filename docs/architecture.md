@@ -342,6 +342,8 @@ sequenceDiagram
 
 正文格式版本由 `packages/editor/src/content-schema-version.ts` 管理，目前支持版本 1–10。内容校验使用 `createContentExtensions`，浏览器行为由 `createEditorExtensions` 组装；正文投影从最终 snapshot 在持久化边界统一生成。编辑会话由 `useDocumentEditingSession` 协调正文、标题、草稿恢复与保存，页面组件负责布局和导航。
 
+标题输入框在中文组合输入期间由浏览器保留原生待选文字，React 不回写 value，也不把拼音中间态提交给编辑会话。标题和正文的组合输入均暂停自动保存；选字结束后，标题最终值沿用本地草稿与服务器确认流程。候选字的确认回车不移走焦点，之后的普通回车才进入正文。浏览器事件回归覆盖 Chromium 和 WebKit，物理输入法行为仍需在实际输入法中验证。
+
 ### 页面树元数据与正文写入
 
 页面树列表与回收站查询树元数据，并为未命名页面附带 `previewText`：从现有 `document_search.body_text` 按文档 ID 与工作区读取最多 512 个字符，不读取或解析 JSON 正文。最近访问和收藏返回同一摘要投影；正式 title 与排序保持不变。移动/排序/回收/恢复事务只查询树元数据，不解析无关页面正文。树事务保留工作区锁及 revision CAS，仅更新树字段、revision、updatedAt 和搜索时间戳；不重建正文、链接、附件投影或内容历史。响应需要正文时，只读取本次操作的目标页面。新建、导入与收集整理的排序修复复用此路径，新正文仍走完整投影写入。
