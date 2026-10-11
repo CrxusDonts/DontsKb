@@ -28,7 +28,7 @@ RUN corepack pnpm --filter @dontskb/web build
 FROM caddy:2.10.2-alpine
 RUN addgroup -S caddy && adduser -S -D -H -G caddy caddy \
   && chown -R caddy:caddy /config /data
-COPY apps/web/Caddyfile /etc/caddy/Caddyfile
+COPY --chmod=644 apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
 RUN chmod -R a+rX /srv
 USER caddy

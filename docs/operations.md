@@ -230,6 +230,8 @@ checks skip this cleanup. The separate `compose run --rm` migration command
 still removes its temporary container; its output remains in the deployment log.
 The next `compose up` recreates the migration service as needed.
 
+部署脚本使用 `umask 077` 保护环境与凭据文件。Web 和入口 Caddy 镜像复制公开配置时显式设置 `--chmod=644`，使非 root 用户能读取配置，不依赖服务器 checkout 的文件权限；不要放宽部署脚本的 umask。远端 Web 服务测试以 600 权限的源配置构建实际运行阶段，验证非 root 启动与缓存策略。
+
 成功记录 `deployed-commit` 后，脚本在同一部署锁内执行 `docker image prune --force`
 清理悬空旧镜像，再执行 `docker builder prune --keep-storage 4GB --force`，
 将可回收构建缓存压至约 4GB。保留带标签的镜像、所有容器和数据卷，
