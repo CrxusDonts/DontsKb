@@ -28,8 +28,12 @@ let content: EditorDocument = {
   type: 'doc',
   content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '初始正文' }] }],
 };
-if (params.get('attachments') === '1') {
-  for (let index = 1; index <= 16; index++)
+const attachmentCount = Math.min(
+  16,
+  Math.max(0, Number(params.get('attachment-count') ?? (params.get('attachments') === '1' ? 16 : 0))),
+);
+if (attachmentCount > 0) {
+  for (let index = 1; index <= attachmentCount; index++)
     content.content?.push({
       type: 'attachment',
       attrs: {
@@ -231,7 +235,7 @@ const client = createApiClient(location.origin, async (input, init) => {
       revision: 3,
       version: 1,
       status: 'published',
-      url: `${origin}/blog/fixture`,
+      url: `${origin}/blog/${params.has('long-url') ? 'chord-plugin-facets-services-cross-runtime-state-b6da974904654418bfe5191541f83095' : 'fixture'}`,
       publishedAt: new Date().toISOString(),
     });
   }

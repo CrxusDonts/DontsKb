@@ -5,14 +5,17 @@ export function PreviewFrame({
   origin,
   preview,
   onReady,
+  onError,
 }: {
   origin: string;
   preview: BlogPreview;
   onReady: (ready: boolean) => void;
+  onError?: (message: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [nonce] = useState(() => crypto.randomUUID());
   const [error, setError] = useState('');
+  useEffect(() => onError?.(error), [error, onError]);
   useEffect(() => {
     const abort = new AbortController();
     let sending = false;

@@ -9,6 +9,7 @@
     "check": "astro check",
     "test": "vitest run tests",
     "test:browser": "node tests/browser.acceptance.mjs",
+    "test:publishing": "node tests/publishing.acceptance.mjs",
     "preview:sample": "node scripts/preview-sample.mjs"
   },
   "dependencies": {

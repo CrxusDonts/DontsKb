@@ -81,11 +81,14 @@ corepack pnpm --filter @dontskb/blog-content test
 corepack pnpm --filter @dontskb/blog check
 corepack pnpm --filter @dontskb/blog build
 corepack pnpm --filter @dontskb/blog test:browser
+corepack pnpm --filter @dontskb/blog test:publishing
 corepack pnpm --filter @dontskb/web test tests/unit/features/blog
 TEST_DATABASE_URL=专用测试库 corepack pnpm test:integration tests/integration/modules/publishing --maxWorkers=1
 ```
 
 博客浏览器验收脚本创建本地公共 API 夹具和独立 SSR 进程，覆盖 320 / 390 / 768 / 1440px、浅深色、阅读路由、空站、404、503、RSS / sitemap，以及多图并发、Mermaid 失败与限额降级、主题重绘、恶意图表输入、图片与 Draw.io 放大及焦点、无脚本阅读和发布预览完成时机。示例姓名、头像字母与文章只存在于测试夹具，不会成为生产站点资料。
+
+`test:publishing` 聚焦应用内文章发布向导，独立运行 Chromium / WebKit，验证真实保存与预览确认顺序、附件许可、封面重试、更新固定网址、原请求恢复和成功回执。截图在 `apps/blog/.data/publishing/`；设计与实现说明见[博客文章发布流程改版](design/blog-publishing-redesign.md)。
 
 视觉借鉴 [Astro Theme Pure v4.1.6](https://github.com/cworld1/astro-theme-pure/tree/394834030faf2e707ac9e3c3c79022418c539868)，上游采用 Apache-2.0。本站组件和样式为独立实现，借鉴其居中个人资料、About 分栏和文章行布局。技术依赖固定为 Astro 6.4.8、官方 Node adapter 10.1.4；没有复制上游示例作者资料或文章。
 

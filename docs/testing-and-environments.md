@@ -361,6 +361,8 @@ CLI 单元测试覆盖资源缓存、准备变更、替换保留展示、独立�
 
 发布集成测试只运行在显式专用 TEST_DATABASE_URL 中。博客浏览器脚本自行启动公共 API 夹具与 SSR 进程，产物在 apps/blog/.data/acceptance；知识库发布入口需核对真实保存确认顺序。执行命令见[个人博客](personal-blog.md#验证与主题来源)。
 
+仅验证文章发布向导时，先构建 Blog，再执行 `corepack pnpm --filter @dontskb/blog test:publishing`。此入口自行启动独立 Web、Blog SSR 和 Chromium/WebKit，复用内存发布 API 与真实 SaveController / iframe；不连接日常、测试或生产数据库。截图保存在 `apps/blog/.data/publishing/<browser>/`，覆盖三步、首次发布/更新、待确认恢复、长标题/网址、预览失败、窄屏、短屏和深色。`E2E_BROWSER=chromium` 或 `webkit` 可聚焦单个引擎。脚本只关闭自己启动的进程，不复用或重启日常开发服务。
+
 ### 收集卡片 AI 处理验证
 
 `capture-enrichment-service.test.ts` 覆盖文字直达、正文提取/截断、配置缺失、会话撤销、失败保留正文、任务归属与 JSON 交付、丢失绑定恢复和重试续跑；Agent service 用例验证工具范围及续跑边界。`capture-enrichment.integration.test.ts` 创建独立临时库并迁移，验证同事务入队、幂等、过期租约/新操作栅栏、所有者隔离、用户修订保留与正文不进入列表；需要显式 `TEST_DATABASE_URL`。
