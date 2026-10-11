@@ -88,3 +88,21 @@ corepack pnpm --filter @dontskb/web exec playwright test \
 用户进一步要求每份页面逐一核对后，完整枚举并审阅 21 份 Stitch 原稿，追加全文 HTML / 截图对照与编辑器节点近景。最新修正、逐页取舍、桌面详情并排和收集入口焦点验证，统一记录在[设计稿逐页对照](page-by-page-audit.md)。这份记录覆盖应用内博客管理与发布，公开博客站点不在范围内。
 
 提交前再次运行完整 Web 单元测试，154 个文件、1,086 项全部通过；仓库 lint、格式检查、Web/UI 类型检查和 Web 弃用 API 检查通过。
+
+## 2026-10-11 博客文章发布流程重设计
+
+本轮重新调用 Stitch，在同一项目及暖纸面 / 矿物青设计系统中生成 B02 文章信息、B03 发布范围、B04 预览确认、B05 独立结果面板。四份 HTML 和原始截图均已导出，并在 1280 × 900 重新渲染，与相同视口的真实实现逐页对照。规格见[博客文章发布流程改版](blog-publishing-redesign.md)，对照页为 `.stitch/publishing-comparison.html`，来源见 `.stitch/publishing-metadata.json`。
+
+信息与范围采用 940px 双栏、固定标题/步骤和行动区；预览扩大为 1080px，左侧真实 iframe、右侧公开范围核对；成功与待确认均采用最大 520px、内容决定高度的独立面板。标题、摘要、标签、封面及附件权限复用现有共享控件。真实回执网址保持单行，可选中完整值并复制；剪贴板拒绝不会改变发布成功。公开博客站点本身保持现有实现，Stitch 中虚构的保存状态、版本号、文件大小和性能数字均不进入产品。
+
+本次实际执行：
+
+- 发布表单、PublishFlow 和博客设置相关单元测试：3 文件、39 项通过。
+- Web 类型检查及生产构建通过；Blog 生产构建通过。构建保留已有大 chunk 提示。
+- `corepack pnpm --filter @dontskb/blog test:publishing` 在 Chromium 与 WebKit 完整通过，覆盖首次发布、再次更新固定网址、真实 SaveController 保存顺序、iframe 渲染确认、封面失败重试、逐项附件许可、待确认关闭/离开保护和刷新后原 operationId 恢复、完成及入口焦点回归、标签规范化。
+- 同一套浏览器验收覆盖 320/390/1440px、560px 短屏、深色、200 字长标题、长摘要、长网址和真实 iframe 加载失败；确认按钮不会在预览失败时启用。
+- 验证过程中修复了原生 dialog 在手机终态撑满视口的问题，以及 WebKit 点击后重置网址选区的问题。最终双引擎复验通过。
+- 独立 reviewer 未发现阻断问题；收尾发现长标签可能压缩移除按钮，补上不可收缩约束，并在 Chromium/WebKit 的 320px 触屏夹具中验证长标签按钮保持 44 × 44px、无横向溢出。
+- 本次代码的 Biome lint、格式检查及 `git diff --check` 通过。
+
+浏览器截图先保存在 `apps/blog/.data/publishing/<browser>/`，对照用实图保存到 `.stitch/designs/publishing/implemented/`。测试只运行内存 API、真实 Web 控件和隔离 Blog SSR，不连接数据库、不发布真实文章。上述为提交前的本地验收；生产交付另行核对 Actions、部署 SHA 和健康状态。

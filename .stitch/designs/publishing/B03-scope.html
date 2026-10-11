@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B03 发布到博客 · 步骤2 发布范围 (DontsKb)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#0f766e',
+              hover: '#115e59',
+              light: '#e5f3f0',
+              lighter: '#f0f9f7',
+              border: '#99f6e4',
+              dark: '#00504a'
+            },
+            surface: {
+              bg: '#f8f8f6',
+              card: '#ffffff',
+              muted: '#f3f3ef',
+              subtle: '#f5f5f2'
+            },
+            border: {
+              DEFAULT: '#e7e6e2',
+              light: '#f0efe9'
+            },
+            ink: {
+              main: '#242927',
+              muted: '#626a65',
+              subtle: '#8b948e'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Menlo', 'Monaco', 'Courier New', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar matching DontsKb Warm Paper palette */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f8f8f6;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #dcdad4;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #c3c0b8;
+    }
+  </style>
+</head>
+<body class="bg-[#f0f0ed] min-h-screen flex items-center justify-center p-4 font-sans text-ink-main antialiased selection:bg-brand-light selection:text-brand-dark">
+
+  <!-- Background App Mockup Overlay Context -->
+  <div class="fixed inset-0 bg-[#1e2321]/30 backdrop-blur-[2px] z-0 pointer-events-none"></div>
+
+  <!-- Modal Container (940px wide, max 670px tall, compact 58/42 centered wizard) -->
+  <div class="relative z-10 w-full max-w-[940px] max-h-[670px] h-[670px] bg-white rounded-2xl shadow-[0_20px_50px_rgba(27,33,31,0.18)] border border-border flex flex-col overflow-hidden">
+
+    <!-- 1. Header (Fixed Compact 64px) -->
+    <header class="h-16 px-7 border-b border-border flex items-center justify-between shrink-0 bg-white">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-brand-light text-brand flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]">public</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-[15px] font-semibold text-ink-main leading-none">发布到博客</h1>
+            <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-brand-lighter text-brand border border-brand/20">公开流转</span>
+          </div>
+          <p class="text-[12px] text-ink-muted mt-1 leading-none">检查封面与可下载附件</p>
+        </div>
+      </div>
+
+      <!-- Close Button -->
+      <button class="w-8 h-8 rounded-lg flex items-center justify-center text-ink-subtle hover:text-ink-main hover:bg-surface-muted transition-colors" title="关闭弹窗" aria-label="关闭">
+        <span class="material-symbols-outlined text-[19px]">close</span>
+      </button>
+    </header>
+
+    <!-- Step Indicator Progress Bar (Sub-header) -->
+    <div class="px-8 py-3 bg-[#fafaf8] border-b border-border/80 flex items-center justify-between shrink-0 text-[12px]">
+      <div class="flex items-center gap-6 w-full max-w-xl">
+        <!-- Step 1: Completed -->
+        <div class="flex items-center gap-2 text-ink-muted">
+          <span class="w-5 h-5 rounded-full bg-brand-light text-brand font-semibold text-[11px] flex items-center justify-center">
+            <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+          </span>
+          <span class="font-medium">1 文章信息</span>
+        </div>
+
+        <div class="h-px bg-border flex-1"></div>
+
+        <!-- Step 2: Active / Current -->
+        <div class="flex items-center gap-2 text-brand">
+          <span class="w-5 h-5 rounded-full bg-brand text-white font-semibold text-[11px] flex items-center justify-center shadow-xs">2</span>
+          <span class="font-semibold text-ink-main">2 发布范围</span>
+        </div>
+
+        <div class="h-px bg-border flex-1"></div>
+
+        <!-- Step 3: Disabled -->
+        <div class="flex items-center gap-2 text-ink-subtle">
+          <span class="w-5 h-5 rounded-full bg-surface-muted text-ink-subtle font-medium text-[11px] flex items-center justify-center border border-border">3</span>
+          <span>3 预览确认</span>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-ink-muted flex items-center gap-1.5 hidden sm:flex">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        <span>草稿源文已暂存</span>
+      </div>
+    </div>
+
+    <!-- 2. Scrollable Body (58% Left / 42% Right layout) -->
+    <main class="flex-1 overflow-y-auto px-7 py-5">
+      <div class="grid grid-cols-12 gap-6 h-full">
+
+        <!-- Left Larger Column (58% approx 7 cols) -->
+        <div class="col-span-12 lg:col-span-7 flex flex-col gap-5 pr-1">
+
+          <!-- Section Title & Note -->
+          <div>
+            <div class="flex items-center justify-between">
+              <h2 class="text-[14px] font-semibold text-ink-main flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-brand text-[17px]">tune</span>
+                发布范围
+              </h2>
+              <span class="text-[11px] text-ink-muted bg-surface-muted px-2 py-0.5 rounded border border-border/60">步骤 2 / 3</span>
+            </div>
+            <p class="text-[12px] text-ink-muted mt-1 leading-relaxed">正文中的图片与图表会公开，附件下载由你选择。</p>
+          </div>
+
+          <!-- Cover Area: 封面（可选） -->
+          <div class="bg-surface-card rounded-xl border border-border p-3.5 flex flex-col gap-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+            <div class="flex items-center justify-between">
+              <label class="text-[12.5px] font-medium text-ink-main flex items-center gap-1.5">
+                <span>封面（可选）</span>
+                <span class="text-[11px] text-ink-subtle font-normal">建议 16:9 或 2:1 横图</span>
+              </label>
+              <button type="button" class="text-[11.5px] font-medium text-brand hover:text-brand-hover hover:underline flex items-center gap-1">
+                <span class="material-symbols-outlined text-[14px]">upload</span>
+                上传封面
+              </button>
+            </div>
+
+            <!-- Proportionate Media Placeholder -->
+            <div class="w-full h-24 rounded-lg border border-dashed border-border hover:border-brand/50 bg-[#fafaf7] flex items-center justify-center gap-3 px-4 transition-colors cursor-pointer group">
+              <div class="w-9 h-9 rounded-lg bg-surface-muted group-hover:bg-brand-light text-ink-subtle group-hover:text-brand flex items-center justify-center transition-colors shrink-0">
+                <span class="material-symbols-outlined text-[20px]">add_photo_alternate</span>
+              </div>
+              <div class="text-left">
+                <p class="text-[12px] font-medium text-ink-muted group-hover:text-ink-main transition-colors">拖拽图片至此，或点击本地选择</p>
+                <p class="text-[11px] text-ink-subtle mt-0.5">未设置时，博客将以克制纯文本卡片呈现</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Attachments Area: 附件下载 -->
+          <div class="bg-surface-card rounded-xl border border-border p-3.5 flex flex-col gap-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <label class="text-[12.5px] font-medium text-ink-main">附件下载</label>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface-muted text-ink-muted border border-border/60">默认私有保护</span>
+              </div>
+              <span class="text-[11px] font-medium text-ink-muted">已允许 <strong class="text-brand font-semibold">0</strong> / 3 项</span>
+            </div>
+
+            <p class="text-[11.5px] text-ink-muted leading-tight">
+              未勾选的附件不会提供公开下载，仅保留在个人知识库中。
+            </p>
+
+            <!-- Attachments Compact List -->
+            <div class="divide-y divide-border border border-border rounded-lg overflow-hidden bg-white mt-0.5">
+
+              <!-- File Row 1 -->
+              <label class="flex items-center justify-between p-2.5 hover:bg-surface-muted/60 transition-colors cursor-pointer group">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <input type="checkbox" class="w-4 h-4 rounded text-brand focus:ring-brand/30 border-border text-brand focus:ring-offset-0 transition-colors cursor-pointer">
+                  <div class="w-7 h-7 rounded bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[15px]">picture_as_pdf</span>
+                  </div>
+                  <div class="truncate min-w-0">
+                    <div class="text-[12.5px] font-medium text-ink-main group-hover:text-brand transition-colors truncate">研究笔记.pdf</div>
+                    <div class="text-[11px] text-ink-subtle">2.4 MB · 包含文中引用的完整阅读批注</div>
+                  </div>
+                </div>
+                <div class="text-[11px] text-ink-subtle shrink-0 ml-2">私有</div>
+              </label>
+
+              <!-- File Row 2 -->
+              <label class="flex items-center justify-between p-2.5 hover:bg-surface-muted/60 transition-colors cursor-pointer group">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <input type="checkbox" class="w-4 h-4 rounded text-brand focus:ring-brand/30 border-border text-brand focus:ring-offset-0 transition-colors cursor-pointer">
+                  <div class="w-7 h-7 rounded bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[15px]">table_chart</span>
+                  </div>
+                  <div class="truncate min-w-0">
+                    <div class="text-[12.5px] font-medium text-ink-main group-hover:text-brand transition-colors truncate">数据清单.csv</div>
+                    <div class="text-[11px] text-ink-subtle">184 KB · 72 条结构化评测指标源表</div>
+                  </div>
+                </div>
+                <div class="text-[11px] text-ink-subtle shrink-0 ml-2">私有</div>
+              </label>
+
+              <!-- File Row 3 -->
+              <label class="flex items-center justify-between p-2.5 hover:bg-surface-muted/60 transition-colors cursor-pointer group">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <input type="checkbox" class="w-4 h-4 rounded text-brand focus:ring-brand/30 border-border text-brand focus:ring-offset-0 transition-colors cursor-pointer">
+                  <div class="w-7 h-7 rounded bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[15px]">folder_zip</span>
+                  </div>
+                  <div class="truncate min-w-0">
+                    <div class="text-[12.5px] font-medium text-ink-main group-hover:text-brand transition-colors truncate">模板.zip</div>
+                    <div class="text-[11px] text-ink-subtle">4.1 MB · 可复用的本地工作流脚手架</div>
+                  </div>
+                </div>
+                <div class="text-[11px] text-ink-subtle shrink-0 ml-2">私有</div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Secondary Options: 更多选项 (Collapsed Disclosure) -->
+          <div class="bg-surface-muted/50 rounded-xl border border-border p-3">
+            <details class="group select-none">
+              <summary class="flex items-center justify-between cursor-pointer list-none text-[12px] font-medium text-ink-muted hover:text-ink-main">
+                <span class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-ink-subtle group-open:rotate-90 transition-transform">chevron_right</span>
+                  更多选项（固定链接与置顶）
+                </span>
+                <span class="text-[11px] text-ink-subtle font-normal group-open:hidden">slug: thinking-garden</span>
+              </summary>
+
+              <!-- Collapsible Content -->
+              <div class="pt-3 mt-2 border-t border-border flex flex-col gap-3 select-text">
+                <!-- Slug URL -->
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <label class="text-[11.5px] font-medium text-ink-main">文章网址 (Slug)</label>
+                    <span class="text-[10.5px] text-ink-subtle">网址在首次发布后固定</span>
+                  </div>
+                  <div class="flex items-center rounded-lg border border-border bg-white px-2.5 py-1.5 focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+                    <span class="text-[11.5px] text-ink-subtle font-mono select-none">https://example.com/posts/</span>
+                    <input type="text" value="thinking-garden" class="flex-1 border-0 p-0 text-[11.5px] font-mono text-ink-main focus:ring-0 focus:outline-none">
+                  </div>
+                  <p class="text-[10.5px] text-ink-subtle leading-tight">后续再次同步发布仅更新正文，不改变此路径，保护已有外链。</p>
+                </div>
+
+                <!-- Sticky to Homepage Checkbox -->
+                <label class="flex items-center gap-2 cursor-pointer pt-0.5">
+                  <input type="checkbox" class="w-3.5 h-3.5 rounded text-brand focus:ring-brand/30 border-border text-brand focus:ring-offset-0 cursor-pointer">
+                  <span class="text-[12px] font-medium text-ink-main">首页置顶显示</span>
+                  <span class="text-[11px] text-ink-subtle">在博客首页置顶展示此篇精选文章</span>
+                </label>
+              </div>
+            </details>
+          </div>
+
+        </div>
+
+        <!-- Right Smaller Column (42% approx 5 cols) -->
+        <div class="col-span-12 lg:col-span-5 flex flex-col gap-4 border-l border-border/80 lg:pl-6">
+
+          <!-- Article Representation Card Header -->
+          <div class="flex items-center justify-between">
+            <span class="text-[12px] font-semibold text-ink-main flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-ink-subtle">feed</span>
+              文章卡片呈现
+            </span>
+            <span class="text-[11px] text-ink-subtle">元数据信息预览</span>
+          </div>
+
+          <!-- Metadata Preview Card (Warm Paper styling) -->
+          <div class="bg-surface-card rounded-xl border border-border p-4 shadow-[0_2px_8px_rgba(0,0,0,0.03)] flex flex-col gap-3">
+            <div class="flex items-center justify-between text-[11px] text-ink-subtle">
+              <span class="inline-flex items-center gap-1.5 text-brand font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-brand"></span>
+                ARTICLE #2025
+              </span>
+              <span>博客列表样式</span>
+            </div>
+
+            <!-- Title & Summary from B02 -->
+            <div>
+              <h3 class="text-[14px] font-bold text-ink-main leading-snug">
+                为知识留一片生长的空间
+              </h3>
+              <p class="text-[11.5px] text-ink-muted mt-1.5 leading-relaxed line-clamp-3">
+                在信息洪流中搭建个人知识花园，关注沉淀而非囤积。通过轻量的块级节点与双向链接，让碎片思考随时间沉淀为可持续调用的长期结构。
+              </p>
+            </div>
+
+            <!-- Tags -->
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-surface-muted text-ink-muted border border-border/60">#知识管理</span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-surface-muted text-ink-muted border border-border/60">#写作</span>
+            </div>
+
+            <!-- Destination & Source Status Bar -->
+            <div class="pt-2.5 mt-1 border-t border-border flex items-center justify-between text-[11px]">
+              <span class="text-ink-subtle">发布站点</span>
+              <a href="#" class="text-brand font-medium hover:underline flex items-center gap-1" onclick="event.preventDefault()">
+                <span>example.com</span>
+                <span class="material-symbols-outlined text-[13px]">open_in_new</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Publication Scope Checklist -->
+          <div class="bg-[#fafaf7] rounded-xl border border-border p-3.5 flex flex-col gap-2">
+            <div class="text-[11.5px] font-semibold text-ink-main flex items-center justify-between">
+              <span>本次发布生效范围</span>
+              <span class="text-[10.5px] text-ink-subtle">只读快照核对</span>
+            </div>
+
+            <ul class="text-[11.5px] space-y-1.5 text-ink-muted">
+              <li class="flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-emerald-600 text-[15px]">check_circle</span>
+                  <span>正文及图片</span>
+                </span>
+                <span class="text-emerald-700 font-medium text-[11px] bg-emerald-50 px-1.5 py-0.2 rounded">公开</span>
+              </li>
+
+              <li class="flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-ink-subtle text-[15px]">radio_button_unchecked</span>
+                  <span>文章封面</span>
+                </span>
+                <span class="text-ink-subtle text-[11px]">未设置 (纯文字)</span>
+              </li>
+
+              <li class="flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-ink-subtle text-[15px]">lock</span>
+                  <span>可下载附件</span>
+                </span>
+                <span class="text-ink-subtle text-[11px] bg-surface-muted px-1.5 py-0.2 rounded border border-border/60">已选 0 项 (私有)</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Safe Local-First Note -->
+          <div class="p-3 rounded-lg bg-surface-muted/60 border border-border text-[11px] text-ink-muted leading-relaxed flex items-start gap-2">
+            <span class="material-symbols-outlined text-brand text-[15px] shrink-0 mt-0.5">verified_user</span>
+            <span>知识库中的后续修改不会自动更新博客。点击发布后将生成独立只读 HTML 镜像。</span>
+          </div>
+
+        </div>
+
+      </div>
+    </main>
+
+    <!-- 3. Fixed Footer (Compact 60px) -->
+    <footer class="h-15 py-3 px-7 border-t border-border bg-white flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-3">
+        <!-- Secondary Action: Back to Step 1 -->
+        <button type="button" class="px-4 py-2 rounded-lg border border-border text-[12.5px] font-medium text-ink-main hover:bg-surface-muted transition-colors flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[15px]">arrow_back</span>
+          上一步
+        </button>
+
+        <span class="text-[11.5px] text-ink-subtle hidden sm:inline">
+          草稿已暂存，不会丢失已填信息
+        </span>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <span class="text-[11px] text-ink-subtle hidden md:inline">
+          下一步检查真实页面，尚未公开
+        </span>
+
+        <!-- Primary Action: Proceed to Preview (Step 3) -->
+        <button type="button" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-[12.5px] font-medium transition-colors shadow-sm flex items-center gap-1.5">
+          <span>保存文章并预览</span>
+          <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+
+</body>
+</html>

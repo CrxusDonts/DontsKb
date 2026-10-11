@@ -1880,8 +1880,15 @@ it('preserves a recovery draft when the server advances during the recovery prom
   const api = new TestDocumentApi();
   const drafts = createDraftStore();
   await seedDraft(drafts, { baseRevision: api.document.revision });
+  const listDrafts = drafts.list.bind(drafts);
+  vi.spyOn(drafts, 'list').mockImplementationOnce(async documentId => {
+    await new Promise(resolve => setTimeout(resolve, 1_500));
+    return listDrafts(documentId);
+  });
   const { queryClient } = renderPage({ api, drafts });
-  await screen.findByRole('button', { name: '继续编辑本机草稿' });
+  // Wait for IndexedDB recovery before introducing the newer server snapshot.
+  const recovery = await screen.findByRole('dialog', { name: '发现本地草稿' }, { timeout: 5_000 });
+  expect(within(recovery).getByRole('button', { name: '继续编辑本机草稿' })).toBeVisible();
   api.document = documentSnapshot({ revision: 40, content: documentWithText('remote', 'Newest content') });
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] });

@@ -230,6 +230,34 @@ it('does not mask an accepted publication if reading source information afterwar
   expect(screen.queryByText('刷新失败')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '完成' })).toBeEnabled();
 });
+it('copies the authoritative receipt URL without publishing again', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const { api } = fixture();
+  await readyPreview();
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('heading', { name: '文章已发布' });
+  expect(screen.getByLabelText('已发布文章网址')).toHaveValue('https://blog.example.test/blog/confirmed');
+  fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
+  await screen.findByText('链接已复制');
+  expect(writeText).toHaveBeenCalledWith('https://blog.example.test/blog/confirmed');
+  expect(api.publish).toHaveBeenCalledOnce();
+});
+it('keeps publication successful and the URL selectable when clipboard permission is denied', async () => {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn().mockRejectedValue(new Error('Permission denied')) },
+  });
+  fixture();
+  await readyPreview();
+  fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
+  await screen.findByRole('heading', { name: '文章已发布' });
+  fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
+  await screen.findByText('无法复制，请选中网址手动复制。');
+  expect(screen.getByLabelText('已发布文章网址')).toHaveAttribute('readonly');
+  expect(screen.getByRole('button', { name: '完成' })).toBeEnabled();
+  expect(screen.getByRole('heading', { name: '文章已发布' })).toBeInTheDocument();
+});
 it('keeps an unknown result guarded and retries the same publication operation', async () => {
   const { api } = fixture();
   api.publish.mockRejectedValueOnce(new Error('模拟响应丢失'));

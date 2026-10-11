@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>B05 博客发布 · 独立结果面板 - DontsKb</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface-base": "#f8f8f6",
+            "surface-card": "#ffffff",
+            "surface-panel": "#f3f3ef",
+            "surface-panel-dim": "#eae9e3",
+            "border-subtle": "#e7e6e2",
+            "border-focus": "#0f766e",
+            "text-main": "#242927",
+            "text-secondary": "#626a65",
+            "text-muted": "#8a928d",
+            "brand-teal": "#0f766e",
+            "brand-teal-hover": "#0d655e",
+            "brand-teal-light": "#e5f3f0",
+            "brand-teal-border": "#b9e2db",
+            "amber-neutral": "#d97706",
+            "amber-light": "#fef3c7",
+            "amber-border": "#fde68a"
+          },
+          fontFamily: {
+            sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-family: 'Material Symbols Outlined';
+      font-weight: normal;
+      font-style: normal;
+      font-size: 20px;
+      line-height: 1;
+      letter-spacing: normal;
+      text-transform: none;
+      display: inline-block;
+      white-space: nowrap;
+      word-wrap: normal;
+      direction: ltr;
+      -webkit-font-feature-settings: 'liga';
+      -webkit-font-smoothing: antialiased;
+    }
+    /* Elegant subtle dot grid for design board */
+    .board-bg {
+      background-color: #f0efe9;
+      background-image: radial-gradient(#dbd9d0 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="board-bg text-text-main font-sans antialiased min-h-screen flex flex-col justify-between p-6 select-none">
+
+  <!-- Board Header / Context Meta -->
+  <header class="w-full max-w-[1240px] mx-auto mb-5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle flex items-center justify-center text-brand-teal shadow-xs">
+        <span class="material-symbols-outlined text-[19px]">public</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold text-text-main">B05 博客发布 · 独立结果面板</h1>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-brand-teal-light text-brand-teal border border-brand-teal-border">B02–B04 后续流程</span>
+          <span class="text-[11px] text-text-muted">| 对比看板 (非多弹窗同时弹出)</span>
+        </div>
+        <p class="text-xs text-text-secondary mt-0.5">无向导栏、无多列配置项，专注呈现操作确定性与网络中断幂等重试保护</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4 text-xs text-text-secondary">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-brand-teal"></span>
+        <span>DontsKb Warm Paper & Mineral Teal</span>
+      </div>
+      <span class="text-border-subtle">|</span>
+      <span class="text-text-muted">标准对话框规格：500 × ~410 px</span>
+    </div>
+  </header>
+
+  <!-- Main Board Area: Two Dialogs Side by Side -->
+  <main class="w-full max-w-[1240px] mx-auto flex-1 flex items-center justify-center">
+    <div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-8 items-start justify-items-center">
+
+      <!-- ==================== LEFT MODAL: SUCCESSFUL PUBLICATION ==================== -->
+      <div class="w-full max-w-[500px] flex flex-col">
+        <!-- Variant Tag -->
+        <div class="flex items-center justify-between mb-2 px-1">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-brand-teal">
+            <span class="material-symbols-outlined text-[16px]">check_circle</span>
+            <span>状态 A：发布成功 (Successful Publication)</span>
+          </div>
+          <span class="text-[11px] text-text-muted">附带已更新状态与复制反馈交互</span>
+        </div>
+
+        <!-- Dialog Container -->
+        <div class="w-full bg-surface-card rounded-2xl border border-border-subtle shadow-xl overflow-hidden flex flex-col transition-all">
+
+          <!-- Compact Dialog Header -->
+          <div class="h-[52px] px-5 border-b border-border-subtle flex items-center justify-between bg-surface-card">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-md bg-brand-teal-light text-brand-teal flex items-center justify-center">
+                <span class="material-symbols-outlined text-[15px]">public</span>
+              </div>
+              <span class="text-xs font-semibold text-text-main">发布到博客</span>
+              <span class="text-[11px] text-text-muted ml-1">· 结果</span>
+            </div>
+            <button type="button" class="w-7 h-7 rounded-md flex items-center justify-center text-text-secondary hover:text-text-main hover:bg-surface-panel transition-colors" title="关闭">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+
+          <!-- Dialog Body Content (~290px content-driven) -->
+          <div class="p-6 flex flex-col items-center text-center">
+
+            <!-- Central Icon -->
+            <div class="w-12 h-12 rounded-full bg-brand-teal-light border border-brand-teal-border text-brand-teal flex items-center justify-center mb-3.5 shadow-xs">
+              <span class="material-symbols-outlined text-[26px]">check</span>
+            </div>
+
+            <!-- Headings (Primary + Update Variation Pill) -->
+            <div class="flex items-center gap-2 mb-1.5">
+              <h2 class="text-base font-bold text-text-main tracking-tight">文章已发布</h2>
+              <span class="text-[11px] px-1.5 py-0.5 rounded bg-surface-panel text-text-secondary border border-border-subtle" title="再次发布时呈现">更新态: 博客文章已更新</span>
+            </div>
+
+            <!-- Explanatory text -->
+            <p class="text-xs text-text-secondary max-w-[390px] leading-relaxed mb-5">
+              读者现在可以看到这个版本。之后的修改需要再次确认发布。
+            </p>
+
+            <!-- Actions & Single-line URL Box -->
+            <div class="w-full bg-surface-panel rounded-xl p-3 border border-border-subtle flex flex-col gap-2.5 text-left mb-2">
+
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-text-secondary">公开访问网址</span>
+                <!-- Primary Action Link -->
+                <a href="https://example.com/blog/chord-plugin-facets-services-cross-runtime-state-b6da974904654418bfe5191541f83095" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-teal hover:text-brand-teal-hover transition-colors">
+                  <span>查看博客文章</span>
+                  <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+                </a>
+              </div>
+
+              <!-- Read-only single-line truncated URL field with integrated compact copy button -->
+              <div class="relative flex items-center bg-surface-card rounded-lg border border-border-subtle hover:border-brand-teal/50 focus-within:border-brand-teal focus-within:ring-1 focus-within:ring-brand-teal/20 transition-all p-1">
+                <input
+                  id="published-url-input"
+                  type="text"
+                  readonly
+                  value="https://example.com/blog/chord-plugin-facets-services-cross-runtime-state-b6da974904654418bfe5191541f83095"
+                  class="flex-1 bg-transparent border-0 text-xs font-mono text-text-main px-2 py-1 truncate focus:ring-0 select-all cursor-text outline-none"
+                  title="可选中并复制完整链接"
+                />
+
+                <button
+                  id="copy-btn"
+                  type="button"
+                  onclick="triggerCopy()"
+                  class="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-md bg-surface-panel hover:bg-brand-teal-light text-text-secondary hover:text-brand-teal text-xs font-medium border border-border-subtle transition-colors"
+                  title="复制链接"
+                >
+                  <span class="material-symbols-outlined text-[14px]" id="copy-icon">content_copy</span>
+                  <span id="copy-text">复制链接</span>
+                </button>
+              </div>
+
+              <!-- Inline feedback / fallback feedback display -->
+              <div class="flex items-center justify-between text-[11px] pt-0.5">
+                <span id="copy-status" class="inline-flex items-center gap-1 text-brand-teal font-medium">
+                  <span class="material-symbols-outlined text-[13px]">task_alt</span>
+                  <span>链接已复制</span>
+                </span>
+
+                <span class="text-text-muted text-[10px]" title="降级容错说明">
+                  若剪贴板受限：请直接选中上方网址手动复制
+                </span>
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Compact Dialog Footer -->
+          <div class="h-[56px] px-5 bg-surface-card border-t border-border-subtle flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-xs text-text-secondary">
+              <span class="w-1.5 h-1.5 rounded-full bg-brand-teal"></span>
+              <span>发布完成</span>
+            </div>
+            <button type="button" class="px-5 py-2 rounded-lg bg-brand-teal hover:bg-brand-teal-hover text-white text-xs font-semibold tracking-wide shadow-xs transition-colors">
+              完成
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ==================== RIGHT MODAL: RESULT UNKNOWN ==================== -->
+      <div class="w-full max-w-[500px] flex flex-col">
+        <!-- Variant Tag -->
+        <div class="flex items-center justify-between mb-2 px-1">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-text-secondary">
+            <span class="material-symbols-outlined text-[16px]">schedule</span>
+            <span>状态 B：发布结果待确认 (Result Unknown)</span>
+          </div>
+          <span class="text-[11px] text-text-muted">含幂等重试 & 执行中状态切换</span>
+        </div>
+
+        <!-- Dialog Container -->
+        <div class="w-full bg-surface-card rounded-2xl border border-border-subtle shadow-xl overflow-hidden flex flex-col transition-all">
+
+          <!-- Compact Dialog Header (Close disabled) -->
+          <div class="h-[52px] px-5 border-b border-border-subtle flex items-center justify-between bg-surface-card">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-md bg-surface-panel text-text-secondary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[15px]">public</span>
+              </div>
+              <span class="text-xs font-semibold text-text-main">发布到博客</span>
+              <span class="text-[11px] text-text-muted ml-1">· 等待回执</span>
+            </div>
+            <!-- Header close disabled to prevent abandoning unclear state -->
+            <button type="button" disabled aria-disabled="true" class="w-7 h-7 rounded-md flex items-center justify-center text-text-muted opacity-40 cursor-not-allowed" title="结果确认前暂不可关闭">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+
+          <!-- Dialog Body Content (~290px content-driven) -->
+          <div class="p-6 flex flex-col items-center text-center">
+
+            <!-- Central Neutral Clock Icon (Strictly no checkmark / no success green) -->
+            <div id="unknown-icon-container" class="w-12 h-12 rounded-full bg-surface-panel border border-border-subtle text-text-secondary flex items-center justify-center mb-3.5 shadow-xs">
+              <span class="material-symbols-outlined text-[26px]" id="unknown-icon">schedule</span>
+            </div>
+
+            <!-- Heading -->
+            <h2 id="unknown-heading" class="text-base font-bold text-text-main tracking-tight mb-1.5">
+              发布结果待确认
+            </h2>
+
+            <!-- Compact Idempotency Guarantee Message -->
+            <p class="text-xs text-text-secondary max-w-[390px] leading-relaxed mb-4">
+              请求已发出，但尚未收到确定结果。重试会确认同一次发布，不会重复创建文章。
+            </p>
+
+            <!-- Quiet Error Notice Card -->
+            <div class="w-full bg-surface-panel rounded-xl p-3.5 border border-border-subtle flex flex-col gap-2 text-left mb-2">
+              <div class="flex items-start gap-2">
+                <span class="material-symbols-outlined text-text-secondary text-[16px] shrink-0 mt-0.5">wifi_off</span>
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-medium text-text-main">网络连接中断，尚未收到回执</div>
+                  <div class="text-[11px] text-text-secondary mt-0.5 leading-normal">
+                    本次快照已本地暂存，服务端正在尝试校验幂等凭据，请点击下方按钮重新拉取结果。
+                  </div>
+                </div>
+              </div>
+
+              <!-- Idempotency explanation note -->
+              <div class="pt-2 border-t border-border-subtle/80 flex items-center justify-between text-[11px] text-text-muted">
+                <span class="flex items-center gap-1 font-mono">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-neutral"></span>
+                  <span>等待确认</span>
+                </span>
+                <span>保持原文章唯一快照</span>
+              </div>
+            </div>
+
+            <!-- Interactive Toggle to Simulate "In-flight" variant -->
+            <div class="w-full flex items-center justify-end px-1 mt-1">
+              <button
+                type="button"
+                onclick="toggleInFlight()"
+                id="toggle-inflight-btn"
+                class="text-[11px] text-text-muted hover:text-text-main underline decoration-dotted transition-colors"
+              >
+                切换查看「正在确认发布…」执行中态
+              </button>
+            </div>
+
+          </div>
+
+          <!-- Compact Dialog Footer -->
+          <div class="h-[56px] px-5 bg-surface-card border-t border-border-subtle flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-xs text-text-muted">
+              <span id="footer-status-indicator" class="w-1.5 h-1.5 rounded-full bg-amber-neutral"></span>
+              <span id="footer-status-text">未完成回执</span>
+            </div>
+
+            <!-- Footer Action Button (Normal & In-flight) -->
+            <button
+              id="retry-btn"
+              type="button"
+              onclick="simulateRetry()"
+              class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-panel hover:bg-surface-panel-dim text-text-main text-xs font-semibold border border-border-subtle transition-colors shadow-xs active:scale-[0.99]"
+            >
+              <span class="material-symbols-outlined text-[15px]" id="retry-icon">refresh</span>
+              <span id="retry-text">重试并确认发布结果</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Board Footer Specifications -->
+  <footer class="w-full max-w-[1240px] mx-auto mt-6 pt-4 border-t border-border-subtle/70 flex flex-wrap items-center justify-between gap-3 text-xs text-text-secondary">
+    <div class="flex items-center gap-6">
+      <span><strong>设计规范：</strong> 宽度固定最大 500px，内容自适应无巨幅留白</span>
+      <span><strong>交互保障：</strong> 链接单行截断并支持整行全选与复制，剪贴板受限不破坏成功结果</span>
+      <span><strong>系统安全：</strong> 结果待确认下禁用关闭、明确幂等保护，彻底消除重复发布顾虑</span>
+    </div>
+    <div class="text-text-muted">DontsKb v2.4 · B05 博客发布组件</div>
+  </footer>
+
+  <!-- Script for lightweight UI demonstration of copy & in-flight state -->
+  <script>
+    // Copy interaction
+    function triggerCopy() {
+      const copyInput = document.getElementById('published-url-input');
+      const copyBtn = document.getElementById('copy-btn');
+      const copyText = document.getElementById('copy-text');
+      const copyIcon = document.getElementById('copy-icon');
+      const copyStatus = document.getElementById('copy-status');
+
+      copyInput.select();
+      try {
+        navigator.clipboard.writeText(copyInput.value).then(() => {
+          showSuccessCopy();
+        }).catch(() => {
+          showFallbackCopy();
+        });
+      } catch (err) {
+        showFallbackCopy();
+      }
+
+      function showSuccessCopy() {
+        copyText.innerText = "已复制";
+        copyIcon.innerText = "check";
+        copyBtn.classList.add("bg-brand-teal-light", "text-brand-teal");
+        copyStatus.innerHTML = '<span class="material-symbols-outlined text-[13px]">task_alt</span><span>链接已复制</span>';
+        copyStatus.className = "inline-flex items-center gap-1 text-brand-teal font-medium";
+        setTimeout(() => {
+          copyText.innerText = "复制链接";
+          copyIcon.innerText = "content_copy";
+          copyBtn.classList.remove("bg-brand-teal-light", "text-brand-teal");
+        }, 2200);
+      }
+
+      function showFallbackCopy() {
+        copyStatus.innerHTML = '<span class="material-symbols-outlined text-[13px] text-amber-neutral">info</span><span class="text-amber-neutral font-medium">无法复制，请选中网址手动复制</span>';
+      }
+    }
+
+    // In-flight state demonstration toggle
+    let isInFlight = false;
+    function toggleInFlight() {
+      isInFlight = !isInFlight;
+      applyInFlightState(isInFlight);
+    }
+
+    function simulateRetry() {
+      if (isInFlight) return;
+      applyInFlightState(true);
+      setTimeout(() => {
+        applyInFlightState(false);
+      }, 2500);
+    }
+
+    function applyInFlightState(active) {
+      const icon = document.getElementById('unknown-icon');
+      const iconContainer = document.getElementById('unknown-icon-container');
+      const heading = document.getElementById('unknown-heading');
+      const retryBtn = document.getElementById('retry-btn');
+      const retryText = document.getElementById('retry-text');
+      const retryIcon = document.getElementById('retry-icon');
+      const footerStatus = document.getElementById('footer-status-text');
+      const footerIndicator = document.getElementById('footer-status-indicator');
+      const toggleBtn = document.getElementById('toggle-inflight-btn');
+
+      if (active) {
+        icon.innerText = "progress_activity";
+        icon.classList.add("animate-spin");
+        iconContainer.classList.add("text-brand-teal", "bg-brand-teal-light", "border-brand-teal-border");
+        heading.innerText = "正在确认发布…";
+        retryBtn.disabled = true;
+        retryBtn.classList.add("opacity-50", "cursor-not-allowed");
+        retryIcon.innerText = "sync";
+        retryIcon.classList.add("animate-spin");
+        retryText.innerText = "正在确认…";
+        footerStatus.innerText = "正在连接服务端…";
+        footerIndicator.className = "w-1.5 h-1.5 rounded-full bg-brand-teal animate-pulse";
+        toggleBtn.innerText = "还原为「结果待确认」静止态";
+      } else {
+        icon.innerText = "schedule";
+        icon.classList.remove("animate-spin");
+        iconContainer.classList.remove("text-brand-teal", "bg-brand-teal-light", "border-brand-teal-border");
+        heading.innerText = "发布结果待确认";
+        retryBtn.disabled = false;
+        retryBtn.classList.remove("opacity-50", "cursor-not-allowed");
+        retryIcon.innerText = "refresh";
+        retryIcon.classList.remove("animate-spin");
+        retryText.innerText = "重试并确认发布结果";
+        footerStatus.innerText = "未完成回执";
+        footerIndicator.className = "w-1.5 h-1.5 rounded-full bg-amber-neutral";
+        toggleBtn.innerText = "切换查看「正在确认发布…」执行中态";
+      }
+    }
+  </script>
+</body>
+</html>

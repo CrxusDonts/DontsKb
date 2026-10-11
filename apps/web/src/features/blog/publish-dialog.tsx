@@ -3,6 +3,8 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
+  ClockIcon,
+  FileIcon,
   GlobeIcon,
   ImageIcon,
   PlusIcon,
@@ -13,7 +15,7 @@ import {
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
-import { Button, buttonClassName } from '../../ui/button';
+import { Button } from '../../ui/button';
 import { InlineNotice } from '../../ui/inline-notice';
 import './publish-dialog.css';
 import { Checkbox } from '../../ui/checkbox';
@@ -23,20 +25,21 @@ import { Input } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { Textarea } from '../../ui/textarea';
 import { createAssetApi } from '../assets/asset-api';
-import { useProtectedImage } from '../assets/asset-content';
 import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
 import { BlogMetadataAssistant } from './blog-metadata-assistant';
 import { canonicalBlogTags } from './blog-tags';
 import { PreviewFrame } from './preview-frame';
+import { PublicationResult } from './publication-result';
 import { publicationStorage } from './publication-storage';
+import { PublicationCover, PublicationSummary } from './publication-summary';
 import { PublishFlow } from './publish-flow';
 
 type PublishStep = 'information' | 'scope' | 'preview' | 'complete';
 const publishSteps = [
   { value: 'information', label: '文章信息' },
   { value: 'scope', label: '发布范围' },
-  { value: 'preview', label: '预览发布' },
+  { value: 'preview', label: '预览确认' },
 ] as const;
 
 export function PublishAction({
@@ -86,6 +89,7 @@ export function PublishAction({
   const titleInput = useRef<HTMLInputElement>(null);
   const slugInput = useRef<HTMLInputElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
+  const [previewError, setPreviewError] = useState('');
   const [preview, setPreview] = useState<BlogPreview | null>(null);
   const [unknown, setUnknown] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
@@ -314,10 +318,13 @@ export function PublishAction({
     void run(async () => {
       const value = await flow.prepare(() => inputs.current.beforePublish());
       setPreviewReady(false);
+      setPreviewError('');
       setPreview(value);
       moveTo('preview');
     }, '正在保存并生成预览…');
   };
+  const uniqueAttachments = [...new Map(attachments.map(value => [value.id, value])).values()];
+  const terminal = step === 'complete' || unknown;
   const confirm = () =>
     void run(async () => {
       setUnknown(true);
@@ -327,7 +334,7 @@ export function PublishAction({
       setResultUrl(receipt.url);
       // The publication receipt is authoritative. A later source read must not turn success into failure.
       moveTo('complete');
-    });
+    }, '正在确认发布…');
   return (
     <>
       {unknown && <PendingPublicationGuard />}
@@ -351,24 +358,34 @@ export function PublishAction({
             setOpen(value);
           }
         }}
-        className="publish-dialog w-[min(72rem,calc(100vw-2rem))] overflow-hidden p-0 [&[open]]:flex [&[open]]:flex-col"
+        className="publish-dialog overflow-hidden p-0 [&[open]]:flex [&[open]]:flex-col"
+        data-layout={terminal ? 'result' : step === 'preview' ? 'preview' : 'form'}
         aria-labelledby="publish-title"
         aria-describedby="publish-description"
       >
-        <header className="shrink-0 border-b border-subtle px-5 pt-5 pb-4 sm:px-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="publish-title" className="m-0 text-xl font-semibold tracking-tight">
-                {isUpdate ? '更新博客文章' : '发布到博客'}
-              </h2>
-              <p id="publish-description" className="mt-1.5 mb-0 text-sm leading-6 text-muted">
-                {step === 'complete' ? '本次确认的版本已公开。' : '整理信息、检查范围，再预览并确认公开。'}
+        <header className="publish-header">
+          <div className="publish-title-row">
+            <span className="publish-header-icon">
+              <GlobeIcon size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 id="publish-title">{isUpdate ? '更新博客文章' : '发布到博客'}</h2>
+              <p id="publish-description">
+                {step === 'complete'
+                  ? '本次确认的版本已公开。'
+                  : unknown
+                    ? '确认本次发布请求的结果。'
+                    : step === 'preview'
+                      ? '检查真实页面，再确认公开。'
+                      : step === 'scope'
+                        ? '检查封面与可下载附件。'
+                        : '整理对外展示的信息，私人正文保持不变。'}
               </p>
             </div>
             <Button
               variant="ghost"
               size="icon"
-              className="shrink-0 rounded-full border border-subtle"
+              className="publish-close"
               aria-label="关闭"
               title={unknown ? '请先确认本次发布结果' : busy ? '正在处理，请稍候' : '关闭'}
               disabled={busy || unknown}
@@ -380,8 +397,8 @@ export function PublishAction({
               <XIcon size={18} aria-hidden="true" />
             </Button>
           </div>
-          {step !== 'complete' && (
-            <nav className="mt-4" aria-label="发布步骤">
+          {!terminal && (
+            <nav className="publish-step-nav" aria-label="发布步骤">
               <ol className="publish-step-list">
                 {publishSteps.map((item, index) => {
                   const selected = step === item.value;
@@ -404,10 +421,7 @@ export function PublishAction({
                           moveTo(item.value, false);
                         }}
                       >
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs ${selected ? 'border-accent' : 'border-subtle'}`}
-                          aria-hidden="true"
-                        >
+                        <span className="publish-step-number" aria-hidden="true">
                           {completed ? <CheckIcon size={12} /> : index + 1}
                         </span>
                         {item.label}
@@ -427,42 +441,21 @@ export function PublishAction({
             </InlineNotice>
           </div>
         )}
-        <div
-          ref={scrollBody}
-          data-publish-scroll
-          className="publish-workbench min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
-        >
+        <div ref={scrollBody} data-publish-scroll className="publish-workbench">
           {step === 'complete' && resultUrl ? (
-            <section
-              className="flex min-h-52 flex-col items-center justify-center py-5 text-center"
-              aria-label="发布结果"
-            >
-              <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-subtle bg-panel text-success">
-                <CheckIcon size={26} aria-hidden="true" />
+            <PublicationResult url={resultUrl} isUpdate={isUpdate} headingRef={stepHeading} />
+          ) : unknown ? (
+            <section className="publish-result publish-pending" aria-label="发布结果待确认">
+              <span className="publish-result-icon">
+                <ClockIcon size={26} aria-hidden="true" />
               </span>
-              <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-xl font-semibold outline-none">
-                {isUpdate ? '博客文章已更新' : '文章已发布'}
+              <h3 ref={stepHeading} tabIndex={-1}>
+                {busy ? '正在确认发布…' : '发布结果待确认'}
               </h3>
-              <p role="status" className="mt-2 mb-5 text-sm leading-6 text-muted">
-                读者现在可以看到这个版本。之后的修改需要再次确认发布。
-              </p>
-              <a
-                href={resultUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonClassName({ variant: 'primary' })}
-              >
-                查看博客文章 ↗
-              </a>
-              <p className="mt-3 mb-0 max-w-full break-all text-xs leading-6 text-muted">{resultUrl}</p>
-            </section>
-          ) : unknown && !preview ? (
-            <section className="grid gap-3 py-3">
-              <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
-                确认上次发布结果
-              </h3>
-              <p className="m-0 text-sm leading-7 text-muted">
-                请求已发出，但尚未收到确定结果。重试会确认同一次发布，不会重复创建文章。
+              <p role="status">
+                {busy
+                  ? '正在核实这个版本是否已公开，请稍候。'
+                  : '请求已发出，但尚未收到确定结果。重试会确认同一次发布，不会重复创建文章。'}
               </p>
             </section>
           ) : !loaded ? (
@@ -474,48 +467,40 @@ export function PublishAction({
           ) : (
             <>
               <section hidden={step !== 'information'} className="publish-form-card">
-                <h3
-                  ref={step === 'information' ? stepHeading : undefined}
-                  tabIndex={-1}
-                  className="m-0 mb-4 text-base font-semibold outline-none"
-                >
-                  文章信息
-                </h3>
-                <section className="publish-assistant-card" aria-label="AI 发布信息">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-sm font-medium">
-                      <SparkleIcon size={18} aria-hidden="true" />
-                      AI 整理发布信息
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {generating && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            stopAssistant();
-                            setAiNotice('已停止 AI 整理，仍可使用当前信息继续预览。');
-                          }}
-                        >
-                          停止整理
-                        </Button>
-                      )}
+                <section className="publish-information-heading" aria-label="AI 发布信息">
+                  <h3 ref={step === 'information' ? stepHeading : undefined} tabIndex={-1}>
+                    文章信息
+                  </h3>
+                  <div className="flex items-center gap-1">
+                    {generating && (
                       <Button
                         size="sm"
-                        busy={generating}
-                        disabled={busy || unknown}
-                        onClick={() => void generateMetadata()}
+                        variant="ghost"
+                        onClick={() => {
+                          stopAssistant();
+                          setAiNotice('已停止 AI 整理，仍可使用当前信息继续预览。');
+                        }}
                       >
-                        AI 整理
+                        停止整理
                       </Button>
-                    </div>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={generating}
+                      disabled={busy || unknown}
+                      onClick={() => void generateMetadata()}
+                    >
+                      <SparkleIcon size={15} aria-hidden="true" />
+                      AI 整理
+                    </Button>
                   </div>
-                  <p className="mt-2 mb-0 text-xs leading-6 text-muted" role="status">
-                    {aiNotice || '自动整理标题、摘要和标签，你可以直接修改。'}
-                  </p>
                 </section>
-                <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-5 border-0 p-0">
-                  <Field label="公开标题">
+                <p className="publish-ai-status" role="status">
+                  {aiNotice || '已从正文填写默认信息，可直接修改；AI 整理会保留手动编辑。'}
+                </p>
+                <fieldset disabled={busy || unknown} className="publish-fields m-0 grid min-w-0 gap-3 border-0 p-0">
+                  <Field label="公开标题" className="publish-field">
                     {props => (
                       <Input
                         {...props}
@@ -526,19 +511,19 @@ export function PublishAction({
                       />
                     )}
                   </Field>
-                  <Field label="摘要" description="已从正文填写，可直接使用，也可让 AI 重新整理。">
+                  <Field label="摘要" className="publish-field" description="可选，用于文章列表。">
                     {props => (
                       <Textarea
                         {...props}
                         value={metadata.summary}
-                        rows={4}
-                        className="resize-none"
+                        rows={3}
+                        className="min-h-20 resize-none text-sm leading-5 max-sm:text-base"
                         maxLength={1000}
                         onChange={e => setMetadata({ ...metadata, summary: e.target.value })}
                       />
                     )}
                   </Field>
-                  <Field label="标签" description="填写名称即可，标签网址会自动生成。">
+                  <Field label="标签" className="publish-field">
                     {props => (
                       <PublishTags
                         {...props}
@@ -551,26 +536,30 @@ export function PublishAction({
                   </Field>
                 </fieldset>
               </section>
-              <section hidden={step !== 'scope'} className="publish-form-card">
+              <section hidden={step !== 'scope'} className="publish-form-card publish-scope-card">
                 <h3
                   ref={step === 'scope' ? stepHeading : undefined}
                   tabIndex={-1}
-                  className="m-0 mb-2 text-base font-semibold outline-none"
+                  className="m-0 mb-1 text-sm font-semibold outline-none"
                 >
                   发布范围
                 </h3>
-                <p className="mt-0 mb-5 text-sm leading-6 text-muted">
-                  检查封面和可下载附件。正文会以本次预览的版本公开。
+                <p className="mt-0 mb-3 text-sm leading-5 text-muted">
+                  检查封面和可下载附件。正文中的图片与图表会公开，附件下载由你选择。
                 </p>
                 {!origin && <InlineNotice tone="error">博客地址尚未配置，请到设置 → 博客中完成站点设置。</InlineNotice>}
-                <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-5 border-0 p-0">
-                  <Field label="封面（可选）" description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。">
+                <fieldset disabled={busy || unknown} className="publish-fields m-0 grid min-w-0 gap-3 border-0 p-0">
+                  <Field
+                    label="封面（可选）"
+                    className="publish-field"
+                    description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
+                  >
                     {props => (
-                      <div className="flex flex-wrap items-center gap-4">
+                      <div className="publish-cover-picker">
                         {metadata.coverAssetId ? (
-                          <PublishCover assetId={metadata.coverAssetId} />
+                          <PublicationCover assetId={metadata.coverAssetId} />
                         ) : (
-                          <div className="flex h-20 w-32 items-center justify-center rounded-lg border border-subtle bg-panel text-subtle">
+                          <div className="publish-cover-placeholder">
                             <ImageIcon size={26} aria-hidden="true" />
                           </div>
                         )}
@@ -607,6 +596,42 @@ export function PublishAction({
                       </div>
                     )}
                   </Field>
+                  {uniqueAttachments.length > 0 && (
+                    <section className="publish-attachments" aria-label="附件下载权限">
+                      <div className="publish-section-heading">
+                        <h4>附件下载</h4>
+                        <span>
+                          已允许 {metadata.downloadAssetIds.length} / {uniqueAttachments.length} 项
+                        </span>
+                      </div>
+                      <p>未勾选的附件不提供公开下载。</p>
+                      <div className="publish-attachment-list">
+                        {uniqueAttachments.map(asset => (
+                          <label key={asset.id} className="publish-attachment-row">
+                            <Checkbox
+                              aria-label={asset.filename}
+                              checked={metadata.downloadAssetIds.includes(asset.id)}
+                              onChange={e =>
+                                setMetadata({
+                                  ...metadata,
+                                  downloadAssetIds: e.target.checked
+                                    ? [...metadata.downloadAssetIds, asset.id]
+                                    : metadata.downloadAssetIds.filter(id => id !== asset.id),
+                                })
+                              }
+                            />
+                            <FileIcon size={18} className="shrink-0 text-muted" aria-hidden="true" />
+                            <span className="publish-attachment-name" title={asset.filename}>
+                              {asset.filename}
+                            </span>
+                            <span className="publish-attachment-permission">
+                              {metadata.downloadAssetIds.includes(asset.id) ? '允许下载' : '私有'}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   <details className="rounded-lg border border-subtle px-4 py-3">
                     <summary className="cursor-pointer text-sm font-medium">更多选项</summary>
                     <div className="mt-4 grid gap-4">
@@ -626,7 +651,7 @@ export function PublishAction({
                               readOnly={Boolean(post?.slug)}
                               onChange={e => setMetadata({ ...metadata, slug: e.target.value })}
                             />
-                            <span className="break-all text-xs leading-6 text-muted">
+                            <span className="publish-url">
                               {origin ?? '博客域名'}/blog/{metadata.slug}
                             </span>
                             {!post?.slug && (
@@ -653,41 +678,34 @@ export function PublishAction({
                       </label>
                     </div>
                   </details>
-                  {attachments.length > 0 && (
-                    <section className="grid gap-3 border-t border-subtle pt-4" aria-label="附件下载权限">
-                      <p className="m-0 text-sm leading-7 text-muted">选择允许读者下载的附件。</p>
-                      {[...new Map(attachments.map(value => [value.id, value])).values()].map(asset => (
-                        <label key={asset.id} className="flex min-w-0 items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={metadata.downloadAssetIds.includes(asset.id)}
-                            onChange={e =>
-                              setMetadata({
-                                ...metadata,
-                                downloadAssetIds: e.target.checked
-                                  ? [...metadata.downloadAssetIds, asset.id]
-                                  : metadata.downloadAssetIds.filter(id => id !== asset.id),
-                              })
-                            }
-                          />
-                          <span className="break-words">{asset.filename}</span>
-                        </label>
-                      ))}
-                    </section>
-                  )}
                 </fieldset>
               </section>
               {preview && origin && step === 'preview' && (
-                <section className="publish-preview-pane grid min-w-0 gap-4">
+                <section className="publish-preview-pane">
                   <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
-                    即将发布的版本
+                    博客发布预览
                   </h3>
-                  <p className="m-0 text-sm leading-6 text-muted">检查文章效果。点击确认后，读者才能看到这个版本。</p>
+                  <p className="publish-preview-status" role="status">
+                    {previewError
+                      ? '预览加载失败，请返回修改并重新预览。'
+                      : previewReady
+                        ? '预览已加载，可以确认发布。'
+                        : '正在加载真实预览，完成后才能确认发布。'}
+                  </p>
                   {preview.warnings.map((warning, index) => (
                     <InlineNotice key={`${warning.blockId}-${index}`} tone="info">
                       {warning.message}
                     </InlineNotice>
                   ))}
-                  <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
+                  <div className="publish-preview-frame">
+                    <PreviewFrame
+                      key={preview.id}
+                      origin={origin}
+                      preview={preview}
+                      onReady={setPreviewReady}
+                      onError={setPreviewError}
+                    />
+                  </div>
                   {preview.previousHtml && (
                     <details>
                       <summary>查看当前公开版本</summary>
@@ -700,47 +718,16 @@ export function PublishAction({
               )}
             </>
           )}
-          {loaded && step !== 'complete' && (
-            <aside
-              className={`publish-context-card ${step === 'preview' ? 'publish-context-preview' : ''}`}
-              aria-label="公开快照说明"
-            >
-              <div className="publish-context-heading">
-                <GlobeIcon size={20} aria-hidden="true" />
-                <h3>{step === 'preview' ? '公开信息与许可' : '后台快照预览'}</h3>
-              </div>
-              {step === 'preview' ? (
-                <>
-                  <h4>{metadata.title}</h4>
-                  <p>{metadata.summary || '未填写摘要'}</p>
-                  <div className="publish-context-tags">
-                    {metadata.tags.map(tag => (
-                      <span key={tag.slug}>#{tag.name}</span>
-                    ))}
-                  </div>
-                  <dl>
-                    <dt>文章网址</dt>
-                    <dd>/blog/{metadata.slug}</dd>
-                    <dt>封面</dt>
-                    <dd>{metadata.coverAssetId ? '已选择封面' : '未设置封面'}</dd>
-                    <dt>允许下载的附件</dt>
-                    <dd>{metadata.downloadAssetIds.length} 项</dd>
-                  </dl>
-                </>
-              ) : (
-                <div className="publish-preview-placeholder">
-                  <GlobeIcon size={34} aria-hidden="true" />
-                  <strong>保存文章后生成实际预览</strong>
-                  <p>完成公开信息与媒体许可后，查看博客中的实际页面，再确认发布。</p>
-                </div>
-              )}
-              <p className="publish-snapshot-note">
-                发布会生成独立的公开只读快照。之后在知识库中继续编辑，需要再次预览并确认才会更新博客。
-              </p>
-            </aside>
+          {loaded && !terminal && (
+            <PublicationSummary
+              metadata={metadata}
+              origin={origin}
+              attachments={uniqueAttachments.length}
+              confirmation={step === 'preview'}
+            />
           )}
         </div>
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-subtle bg-raised px-5 py-4 sm:px-6">
+        <footer className="publish-footer">
           {step === 'complete' ? (
             <>
               <span className="text-xs text-muted">发布完成</span>
@@ -757,7 +744,7 @@ export function PublishAction({
             </>
           ) : step === 'information' ? (
             <>
-              <span className="text-xs leading-5 text-muted">1 / 3 · 文章信息</span>
+              <span className="publish-footer-note">下一步检查范围，尚未公开</span>
               <Button variant="primary" disabled={!loaded || busy} onClick={next}>
                 下一步
                 <ArrowRightIcon size={16} aria-hidden="true" />
@@ -868,18 +855,19 @@ function PublishTags({
     setError('');
   };
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
       {tags.length > 0 && (
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="文章标签">
           {tags.map(tag => (
             <li
               key={tag.slug}
-              className="flex min-w-0 items-center rounded-lg border border-subtle bg-panel pl-3 text-sm"
+              className="flex min-w-0 items-center rounded-md border border-subtle bg-panel pl-2 text-xs"
             >
-              <span className="break-words">{tag.name}</span>
+              <span className="min-w-0 break-words">{tag.name}</span>
               <Button
                 variant="ghost"
-                size="icon"
+                size="sm"
+                className="min-h-7 w-7 shrink-0 px-0 py-0 pointer-coarse:min-h-11 pointer-coarse:w-11"
                 aria-label={`移除标签 ${tag.name}`}
                 onClick={() => onChange(tags.filter(value => value.slug !== tag.slug))}
               >
@@ -947,25 +935,6 @@ function PublishTags({
           {error}
         </p>
       )}
-    </div>
-  );
-}
-function PublishCover({ assetId }: { assetId: string }) {
-  const image = useProtectedImage(assetId);
-  return image.url ? (
-    <img
-      src={image.url}
-      alt="当前封面"
-      className="h-20 w-32 rounded-lg border border-subtle object-cover"
-      onError={() => image.onError(image.version)}
-    />
-  ) : (
-    <div
-      role="img"
-      aria-label="封面正在加载"
-      className="flex h-20 w-32 items-center justify-center rounded-lg border border-subtle bg-panel text-subtle"
-    >
-      <ImageIcon size={26} aria-hidden="true" />
     </div>
   );
 }
