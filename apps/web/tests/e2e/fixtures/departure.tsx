@@ -7,9 +7,13 @@ import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
-import { installPreloadRecovery } from '../../../src/platform/preload-recovery';
 import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
-import { configureDesktopDeparture, createDesktopLifecycle } from '../../../src/platform/desktop-lifecycle';
+import {
+  configureDesktopDeparture,
+  configureDesktopNavigationGuards,
+  createDesktopLifecycle,
+} from '../../../src/platform/desktop-lifecycle';
+import { installPreloadRecovery } from '../../../src/platform/preload-recovery';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -47,6 +51,7 @@ const desktop = createDesktopLifecycle({
   freeze: freezeDesktopEditing,
 });
 configureDesktopDeparture(desktop.register);
+configureDesktopNavigationGuards(desktop.registerNavigationGuard);
 installPreloadRecovery({ requestReload: desktop.reload });
 for (const [label, action] of [
   ['模拟资源失效', () => window.dispatchEvent(new Event('vite:preloadError'))],
@@ -196,6 +201,30 @@ const router = createAppRouter({
   documentApi: api,
   versionApi: versions,
 });
+let blockPopupNavigation = false;
+let blockedPopups = 0;
+router.history.block({
+  enableBeforeUnload: false,
+  blockerFn: () => {
+    if (!blockPopupNavigation) return false;
+    desktopClosed.textContent = `路由跳转已阻止 ${++blockedPopups} 次`;
+    return true;
+  },
+});
+const blockPopup = document.createElement('button');
+blockPopup.textContent = '阻止路由跳转';
+blockPopup.onclick = () => {
+  blockPopupNavigation = true;
+};
+controls.append(blockPopup);
+const popup = document.createElement('button');
+popup.textContent = '模拟内部新窗口链接';
+popup.onclick = () => {
+  void desktop.navigate(async () => {
+    void router.navigate({ href: '/documents/fixture-other?block=other-block' });
+  });
+};
+controls.append(popup);
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <RouterProvider router={router} />

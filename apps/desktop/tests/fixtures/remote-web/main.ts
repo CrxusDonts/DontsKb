@@ -22,6 +22,11 @@ async function start() {
   }
   const config = await invoke<{ bridgeVersion: number; apiOrigin: string }>('desktop_config');
   if (config.bridgeVersion !== 1 || config.apiOrigin !== 'http://127.0.0.1:3000') throw new Error('config mismatch');
+  await listen<string>('desktop:open-url', event => {
+    history.pushState(null, '', event.payload);
+    document.querySelector('h1')!.textContent = '内部页面跳转成功';
+    void record('internal popup handled in workspace');
+  });
   await listen('desktop:close-requested', () => {
     void invoke('complete_close');
   });
@@ -30,6 +35,7 @@ async function start() {
   });
   await invoke('desktop_ready');
   await record(`native ready ${__FIXTURE_VERSION__}`);
+  if (location.pathname === '/documents/native-target') document.querySelector('h1')!.textContent = '内部页面跳转成功';
   document.getElementById('redirect')!.onclick = () => {
     location.href = '/redirect';
   };
@@ -58,6 +64,41 @@ async function start() {
         void record(String(event.data));
     });
   };
+  const { configurePlatform } = await import('../../../../web/src/platform/runtime');
+  configurePlatform({
+    kind: 'desktop',
+    apiOrigin: config.apiOrigin,
+    fetch: async () => {
+      throw new Error('No business API in fixture');
+    },
+    storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  });
+  const { DocumentEditor } = await import('../../../../web/src/features/editor/document-editor');
+  const { createRoot } = await import('react-dom/client');
+  const { createElement } = await import('react');
+  const links = [
+    { text: '正文内部链接', href: `${config.apiOrigin}/documents/native-target?block=target-block` },
+    { text: '正文外部链接', href: 'http://127.0.0.1:5174/external' },
+  ];
+  createRoot(document.getElementById('editor-fixture')!).render(
+    createElement(DocumentEditor, {
+      editable: false,
+      onChange: () => {},
+      content: {
+        type: 'doc',
+        content: links.map((link, index) => ({
+          type: 'paragraph',
+          attrs: { blockId: `link-${index}` },
+          content: [{ type: 'text', text: link.text, marks: [{ type: 'link', attrs: { href: link.href } }] }],
+        })),
+      },
+      onOpenInternalLink: (documentId, block) => {
+        history.pushState(null, '', `/documents/${documentId}?block=${block}`);
+        document.querySelector('h1')!.textContent = '正文内部链接跳转成功';
+        void record('document hyperlink handled in workspace');
+      },
+    }),
+  );
   document.getElementById('html')!.onclick = () => {
     const instanceId = crypto.randomUUID();
     const host = document.createElement('iframe');

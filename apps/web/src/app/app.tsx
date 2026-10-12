@@ -38,6 +38,7 @@ import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/use-document-tree';
 import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
+import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
 import { Button } from '../ui/button';
 import { PreferencesBoundary } from './preferences-boundary';
 
@@ -374,6 +375,7 @@ function DocumentRoute() {
   const navigate = useNavigate();
   const departureGuardRef = useRef<DocumentDepartureGuard | undefined>(undefined);
   const getDepartureGuard = useCallback(() => departureGuardRef.current, []);
+  useEffect(() => registerDesktopNavigationGuard(() => departureGuardRef.current?.() ?? Promise.resolve(true)), []);
   const registerLogoutDeparture = useLogoutDeparture();
   useEffect(
     () =>

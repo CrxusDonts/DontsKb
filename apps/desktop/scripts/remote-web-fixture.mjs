@@ -16,6 +16,12 @@ for (const value of ['A', 'B'])
     configFile: false,
     root,
     define: { __FIXTURE_VERSION__: JSON.stringify(value) },
+    resolve: {
+      alias: {
+        react: fileURLToPath(new URL('../../web/node_modules/react', import.meta.url)),
+        'react-dom': fileURLToPath(new URL('../../web/node_modules/react-dom', import.meta.url)),
+      },
+    },
     build: { target: 'safari17.4', outDir: join(taskRoot, value), emptyOutDir: true },
   });
 const receipts = [];
@@ -48,6 +54,7 @@ const handler = async (request, response) => {
     response.end(await readFile(new URL('../../web/public/html-runtime-host.html', import.meta.url)));
     return;
   }
+  if (path === '/external' || path === '/documents/native-target') console.log(`REQUEST ${path}`);
   const filename = path.startsWith('/assets/') ? path.slice(1) : 'index.html';
   if (filename.includes('..')) {
     response.writeHead(404);
@@ -58,7 +65,10 @@ const handler = async (request, response) => {
     const content = await readFile(resolve(taskRoot, version, filename));
     response.setHeader('Access-Control-Allow-Origin', '*');
     response.setHeader('Cache-Control', filename === 'index.html' ? 'no-cache' : 'public, max-age=31536000, immutable');
-    response.setHeader('Content-Type', filename.endsWith('.js') ? 'text/javascript' : 'text/html');
+    response.setHeader(
+      'Content-Type',
+      filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html',
+    );
     response.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self' http://127.0.0.1:5173 http://127.0.0.1:5174; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' http://127.0.0.1:5174",

@@ -392,6 +392,12 @@ fn focus_main(app: &tauri::AppHandle) {
     }
 }
 
+fn desktop_opener() -> impl tauri::plugin::Plugin<tauri::Wry> {
+    tauri_plugin_opener::Builder::new()
+        .open_js_links_on_click(false)
+        .build()
+}
+
 fn main() {
     let origin = policy::api_origin(
         option_env!("DONTSKB_DESKTOP_API_ORIGIN").unwrap_or("https://kb.ddonts.com"),
@@ -415,7 +421,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(desktop_opener())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -479,7 +485,11 @@ fn main() {
                     arm_load_timeout(window.clone(), load_handle.clone(), generation);
                 })
                 .on_new_window(move |url, _| {
-                    if let Ok(url) = policy::external_url(url.as_str()) {
+                    let state = open_handle.state::<DesktopState>();
+                    if remote_web::trusted_page(&url, &state.remote) {
+                        // Let the workspace persist drafts and run departure guards.
+                        let _ = open_handle.emit_to("main", "desktop:open-url", url.as_str());
+                    } else if let Ok(url) = policy::external_url(url.as_str()) {
                         let _ = open_handle.opener().open_url(url.as_str(), None::<&str>);
                     }
                     tauri::webview::NewWindowResponse::Deny
@@ -592,6 +602,12 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn remote_links_are_not_intercepted_by_ungranted_plugin_commands() {
+        use tauri::plugin::Plugin;
+        assert!(super::desktop_opener().initialization_script().is_none());
+    }
+
     #[test]
     fn disabled_updater_has_a_valid_plugin_configuration() {
         let config: serde_json::Value =

@@ -1,17 +1,18 @@
 import { invoke } from '@tauri-apps/api/core';
-import { assertCompatibleBridge } from './desktop-bridge';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { refreshStorageKey } from '../features/auth/auth-storage';
+import { assertCompatibleBridge } from './desktop-bridge';
 import { freezeDesktopEditing } from './desktop-freeze';
 import {
   configureDesktopDeparture,
+  configureDesktopNavigationGuards,
   configureDesktopReload,
-  requestDesktopReload,
   createDesktopLifecycle,
+  requestDesktopReload,
 } from './desktop-lifecycle';
-import { installPreloadRecovery } from './preload-recovery';
 import { createDesktopTransport } from './desktop-transport';
+import { installPreloadRecovery } from './preload-recovery';
 import { configurePlatform } from './runtime';
 
 function report(message: string | null) {
@@ -59,8 +60,33 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
     freeze: freezeDesktopEditing,
   });
   configureDesktopDeparture(lifecycle.register);
+  configureDesktopNavigationGuards(lifecycle.registerNavigationGuard);
   configureDesktopReload(lifecycle.reload);
   installPreloadRecovery({ requestReload: requestDesktopReload });
+  await listen<string>('desktop:open-url', event => {
+    let url: URL;
+    try {
+      url = new URL(event.payload);
+      if (
+        url.origin !== location.origin ||
+        url.pathname.startsWith('//') ||
+        url.username ||
+        url.password ||
+        !['http:', 'https:'].includes(url.protocol)
+      )
+        return;
+    } catch {
+      return;
+    }
+    void lifecycle.navigate(async () => {
+      const { router } = await import('../app/app');
+      // A cancelled history blocker leaves TanStack's navigation promise pending.
+      // Route blockers own their dialogs; do not keep native input/exit frozen.
+      void router
+        .navigate({ href: `${url.pathname}${url.search}${url.hash}` })
+        .catch(() => report('无法跳转，请稍后重试。'));
+    });
+  });
   await listen('desktop:close-requested', () => {
     void lifecycle.close();
   });

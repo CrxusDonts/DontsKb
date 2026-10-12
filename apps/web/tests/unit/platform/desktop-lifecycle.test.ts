@@ -132,3 +132,52 @@ describe('desktop safe reload', () => {
     expect(release).toHaveBeenCalledTimes(2);
   });
 });
+
+it('keeps internal popup navigation behind the same persistence guards as exit', async () => {
+  const events: string[] = [];
+  let accepted = false;
+  const lifecycle = createDesktopLifecycle({
+    complete: async () => {
+      events.push('close');
+    },
+    report: () => {},
+    freeze: async () => {
+      events.push('freeze');
+      return () => {
+        events.push('release');
+      };
+    },
+  });
+  lifecycle.registerNavigationGuard(async () => {
+    events.push('persist');
+    return accepted;
+  });
+  expect(typeof lifecycle.navigate).toBe('function');
+  await lifecycle.navigate(async () => {
+    events.push('navigate');
+  });
+  expect(events).toEqual(['freeze', 'persist', 'release']);
+  events.length = 0;
+  accepted = true;
+  await lifecycle.navigate(async () => {
+    events.push('navigate');
+  });
+  expect(events).toEqual(['freeze', 'persist', 'navigate', 'release']);
+});
+
+it('runs document navigation guards once and leaves route-specific blockers to the router', async () => {
+  const events: string[] = [];
+  const lifecycle = createDesktopLifecycle({ complete: async () => {}, report: () => {} });
+  lifecycle.register(async () => {
+    events.push('exit guard');
+    return true;
+  });
+  lifecycle.registerNavigationGuard(async () => {
+    events.push('document guard');
+    return true;
+  });
+  await lifecycle.navigate(async () => {
+    events.push('route request');
+  });
+  expect(events).toEqual(['document guard', 'route request']);
+});

@@ -1,10 +1,22 @@
 // @vitest-environment jsdom
+import { waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+
+const { invoke, listen, navigate } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  listen: vi.fn<(name: string, callback: (event: { payload: string }) => void) => Promise<() => void>>(
+    async () => () => {},
+  ),
+  navigate: vi.fn(async () => {}),
+}));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock('@tauri-apps/api/event', () => ({ listen }));
+vi.mock('../../../src/app/app', () => ({ router: { navigate } }));
+
 import { initializeDesktop } from '../../../src/platform/desktop';
+import { registerDesktopNavigationGuard } from '../../../src/platform/desktop-lifecycle';
 import { configurePlatform, getPlatform } from '../../../src/platform/runtime';
+
 const browser = getPlatform();
 const config = { bridgeVersion: 1, apiOrigin: 'https://kb.ddonts.com', updatesEnabled: false, allowLocalHttp: false };
 afterEach(() => {
@@ -45,4 +57,73 @@ it('configures native transport before readiness without touching browser creden
   expect(invoke.mock.calls.map(call => call[0])).toEqual(['desktop_config', 'read_refresh', 'desktop_ready']);
   expect(storage).not.toHaveBeenCalled();
   storage.mockRestore();
+});
+
+it('routes a native internal popup inside the workspace after persistence, without reloading the page', async () => {
+  const listeners = new Map<string, (event: { payload: string }) => void>();
+  listen.mockImplementation(async (name, handler) => {
+    listeners.set(name, handler);
+    return () => {};
+  });
+  invoke.mockImplementation(async command => (command === 'desktop_config' ? config : null));
+  await initializeDesktop();
+  const events: string[] = [];
+  let accepted = false;
+  const unregister = registerDesktopNavigationGuard(async () => {
+    events.push('persist');
+    return accepted;
+  });
+  const open = listeners.get('desktop:open-url')!;
+  expect(typeof open).toBe('function');
+  open({ payload: `${location.origin}/documents/next?block=target` });
+  await waitFor(() => expect(events).toEqual(['persist']));
+  expect(navigate).not.toHaveBeenCalled();
+  // Let the cancellation transaction finish before sending the next popup.
+  await waitFor(() => expect(document.getElementById('desktop-status')).toBeNull());
+  accepted = true;
+  open({ payload: `${location.origin}/documents/next?block=target` });
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/documents/next?block=target' }));
+  expect(events).toEqual(['persist', 'persist']);
+  unregister();
+});
+
+it('ignores foreign, credentialed and ambiguous native popup payloads', async () => {
+  const listeners = new Map<string, (event: { payload: string }) => void>();
+  listen.mockImplementation(async (name, handler) => {
+    listeners.set(name, handler);
+    return () => {};
+  });
+  invoke.mockImplementation(async command => (command === 'desktop_config' ? config : null));
+  await initializeDesktop();
+  const open = listeners.get('desktop:open-url')!;
+  for (const payload of [
+    'https://other.test/documents/a',
+    'javascript:alert(1)',
+    `${location.origin}//other.test/`,
+    `${location.origin.replace('://', '://user@')}/documents/a`,
+  ])
+    open({ payload });
+  await waitFor(() => expect(document.getElementById('desktop-status')).toBeNull());
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it('releases native input and allows exit when a router blocker leaves navigation pending', async () => {
+  const root = document.createElement('div');
+  root.id = 'root';
+  document.body.append(root);
+  const listeners = new Map<string, (event: { payload: string }) => void>();
+  listen.mockImplementation(async (name, handler) => {
+    listeners.set(name, handler);
+    return () => {};
+  });
+  invoke.mockImplementation(async command => (command === 'desktop_config' ? config : null));
+  navigate.mockImplementation(() => new Promise<void>(() => {}));
+  await initializeDesktop();
+  listeners.get('desktop:open-url')!({ payload: `${location.origin}/documents/next` });
+  await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+  await waitFor(() => expect(root.inert).toBe(false));
+  listeners.get('desktop:close-requested')!({ payload: '' });
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('complete_close'));
+  await waitFor(() => expect(root.inert).toBe(false));
+  root.remove();
 });

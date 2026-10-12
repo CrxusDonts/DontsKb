@@ -7,26 +7,30 @@ export function createDesktopLifecycle(deps: {
   report: (message: string | null) => void;
 }) {
   const guards = new Map<symbol, () => Promise<boolean>>();
+  const navigationGuards = new Map<symbol, () => Promise<boolean>>();
   let pending: Promise<void> | undefined;
-  const close = (action: 'close' | 'restart' | 'reload' = 'close') => {
+  const close = (action: 'close' | 'restart' | 'reload' | 'navigate' = 'close', navigate?: () => Promise<void>) => {
     if (pending !== undefined) return pending;
     const run = async () => {
       deps.report('正在确认本地保存状态…');
       let release: (() => void) | undefined;
       try {
         if (deps.freeze !== undefined) release = await deps.freeze();
-        const snapshot = [...guards.entries()].reverse();
+        const activeGuards = action === 'navigate' ? navigationGuards : guards;
+        const snapshot = [...activeGuards.entries()].reverse();
         for (const [key, guard] of snapshot) {
-          if (guards.has(key) && !(await guard())) {
+          if (activeGuards.has(key) && !(await guard())) {
             deps.report(null);
             return;
           }
         }
-        if ([...guards.keys()].some(key => !snapshot.some(([checked]) => checked === key))) {
+        if ([...activeGuards.keys()].some(key => !snapshot.some(([checked]) => checked === key))) {
           deps.report('界面状态已改变，请再次退出。');
           return;
         }
-        if (action === 'reload') {
+        if (action === 'navigate') {
+          await navigate?.();
+        } else if (action === 'reload') {
           if (!deps.reload) throw new Error('Reload is unavailable');
           await deps.reload();
         } else if (action === 'restart') {
@@ -38,9 +42,11 @@ export function createDesktopLifecycle(deps: {
         deps.report(null);
       } catch {
         deps.report(
-          action === 'reload'
-            ? '无法安全重新加载，请检查本地草稿或正在上传的文件后重试。'
-            : '无法安全退出，请检查本地草稿或正在上传的文件后重试。',
+          action === 'navigate'
+            ? '无法安全跳转，请检查本地草稿或正在上传的文件后重试。'
+            : action === 'reload'
+              ? '无法安全重新加载，请检查本地草稿或正在上传的文件后重试。'
+              : '无法安全退出，请检查本地草稿或正在上传的文件后重试。',
         );
       } finally {
         release?.();
@@ -55,6 +61,14 @@ export function createDesktopLifecycle(deps: {
     close: () => close(),
     restart: () => close('restart'),
     reload: () => close('reload'),
+    navigate: (navigate: () => Promise<void>) => close('navigate', navigate),
+    registerNavigationGuard(guard: () => Promise<boolean>) {
+      const key = Symbol('desktop document navigation');
+      navigationGuards.set(key, guard);
+      return () => {
+        navigationGuards.delete(key);
+      };
+    },
     register(guard: () => Promise<boolean>) {
       const key = Symbol('desktop departure');
       guards.set(key, guard);
@@ -80,4 +94,13 @@ export function configureDesktopReload(reload: typeof reloadDesktop) {
 export function requestDesktopReload(): Promise<void> {
   if (!reloadDesktop) return Promise.reject(new Error('桌面保存保护尚未就绪，请稍后重试。'));
   return reloadDesktop();
+}
+
+let registerNavigationGuard: ((guard: () => Promise<boolean>) => () => void) | undefined;
+export function configureDesktopNavigationGuards(register: typeof registerNavigationGuard) {
+  registerNavigationGuard = register;
+}
+/** Document pushes need their existing departure guard; other routes use router blockers. */
+export function registerDesktopNavigationGuard(guard: () => Promise<boolean>): () => void {
+  return registerNavigationGuard?.(guard) ?? (() => {});
 }
