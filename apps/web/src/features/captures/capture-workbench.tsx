@@ -7,6 +7,7 @@ import {
   PlusCircleIcon,
   SparkleIcon,
   StackIcon,
+  TrayIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,15 +15,19 @@ import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
+import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
 import { InlineNotice } from '../../ui/inline-notice';
 import { Input } from '../../ui/input';
 import { PagePicker } from '../../ui/page-picker';
 import { Select } from '../../ui/select';
+import { attachSelectionToAgent } from '../agent/agent-provider';
+import { authSession } from '../auth/auth-client';
 import { useLogoutDeparture } from '../auth/logout-button';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
 import { captureCardCopy, captureKindLabels, captureSourceLabels } from './capture-card';
+import { CaptureComposerHost, CaptureMobileCollectButton } from './capture-compose-surface';
 import { CaptureDetail } from './capture-detail';
 import { CaptureDocumentContent } from './capture-document-dialog';
 import { captureStateLabels } from './capture-filters';
@@ -51,6 +56,7 @@ export function CaptureWorkbench({
   workflowApi?: CaptureWorkflowApi | undefined;
   initialId?: string | undefined;
 }) {
+  const nativeMobile = getPlatform().kind === 'mobile';
   const filters = useMemo(
     () =>
       rawFilters.trashed
@@ -402,46 +408,81 @@ export function CaptureWorkbench({
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
     if (initialId && router) await router.navigate({ to: '/captures', search: filters, resetScroll: false });
   };
+  const handToAgent = async () => {
+    const capture = current.data;
+    const isCurrentAccount = authSession.createSessionGuard();
+    if (!capture || !(await guard()) || !alive.current || !isCurrentAccount()) return;
+    // Source material stays distinct from link previews and AI enrichment.
+    const text = [
+      `原始输入\n${capture.rawText || '（此卡片没有文字输入）'}`,
+      ...(capture.sourceUrl ? [`来源网址\n${capture.sourceUrl}`] : []),
+      ...(capture.note ? [`我的备注\n${capture.note}`] : []),
+      `收集卡片\n${getPlatform().apiOrigin}/captures/${capture.id}`,
+    ].join('\n\n');
+    if (text.length > 100_000) {
+      setError('原始内容超过 Agent 单份材料长度上限，请先选择需要处理的部分。');
+      return;
+    }
+    attachSelectionToAgent({ title: capture.displayTitle.slice(0, 300), text });
+  };
   return (
     <div
       className="capture-workbench-container min-w-0 text-foreground"
+      data-native-mobile={nativeMobile}
       data-batch-panel-open={mobileInspector && !activeId}
       data-detail-open={Boolean(activeId)}
       data-testid="capture-workbench"
     >
+      <CaptureComposerHost />
+      {nativeMobile && !filters.trashed && !checked.length ? <CaptureMobileCollectButton disabled={frozen} /> : null}
       <div className="capture-workbench-heading">
         <div>
-          <h2 className="capture-workbench-title">{filters.trashed ? '收集回收站' : '收集整理工作台'}</h2>
+          <h2 className="capture-workbench-title">
+            {filters.trashed ? '收集回收站' : nativeMobile ? '收集箱' : '收集整理工作台'}
+          </h2>
           <p className="capture-workbench-description">
             {checked.length
               ? `已选择 ${checked.length} 张 · 最多 50 张`
-              : `${captureStateLabels[filters.organizationState ?? 'pending']} · 查看原文，再把零散素材整理成页`}
+              : nativeMobile
+                ? captureStateLabels[filters.organizationState ?? 'pending']
+                : `${captureStateLabels[filters.organizationState ?? 'pending']} · 查看原文，再把零散素材整理成页`}
           </p>
         </div>
         <div className="capture-heading-actions">
-          {getPlatform().kind === 'mobile' && (
-            <Button variant="ghost" onClick={() => window.dispatchEvent(new Event('dontskb:mobile-shares-open'))}>
-              待提交分享
+          {nativeMobile && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="待提交分享"
+              title="待提交分享"
+              onClick={() => window.dispatchEvent(new Event('dontskb:mobile-shares-open'))}
+            >
+              <TrayIcon size={20} aria-hidden="true" />
+            </Button>
+          )}
+          {!nativeMobile && (
+            <Button
+              variant="primary"
+              aria-label="新建收集"
+              onClick={event => {
+                // Safari does not focus buttons on pointer clicks; restore this opener on close.
+                event.currentTarget.focus({ preventScroll: true });
+                window.dispatchEvent(new Event('dontskb:capture-compose'));
+              }}
+            >
+              <PlusCircleIcon size={18} aria-hidden="true" />
+              快捷收集
             </Button>
           )}
           <Button
-            variant="primary"
-            aria-label="新建收集"
-            onClick={event => {
-              // Safari does not focus buttons on pointer clicks; restore this opener on close.
-              event.currentTarget.focus({ preventScroll: true });
-              window.dispatchEvent(new Event('dontskb:capture-compose'));
-            }}
-          >
-            <PlusCircleIcon size={18} aria-hidden="true" />
-            快捷收集
-          </Button>
-          <Button
             variant="ghost"
+            size={nativeMobile ? 'icon' : 'md'}
+            aria-label="选择已加载卡片"
+            title="选择已加载卡片"
             disabled={frozen || !items.length || Boolean(filters.trashed)}
             onClick={() => void selectLoaded()}
           >
-            选择已加载卡片
+            {nativeMobile ? <CheckCircleIcon size={20} aria-hidden="true" /> : '选择已加载卡片'}
           </Button>
         </div>
       </div>
@@ -931,6 +972,17 @@ export function CaptureWorkbench({
                   </span>
                   {current.data && !current.data.trashedAt ? (
                     <>
+                      {nativeMobile && (
+                        <Button
+                          className="capture-agent-handoff"
+                          size="sm"
+                          disabled={frozen}
+                          onClick={() => void handToAgent()}
+                        >
+                          <SparkleIcon size={18} aria-hidden="true" />
+                          交给 Agent
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         disabled={frozen}
@@ -1008,5 +1060,3 @@ export function CaptureWorkbench({
     </div>
   );
 }
-
-import { getPlatform } from '../../platform/runtime';

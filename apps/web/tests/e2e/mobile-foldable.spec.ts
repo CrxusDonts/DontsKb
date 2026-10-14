@@ -14,7 +14,7 @@ test('folding preserves the editor, text and selection while changing navigation
   const selectionOffset = await page.evaluate(() => window.getSelection()?.anchorOffset);
   const original = await editor.elementHandle();
   await page.setViewportSize({ width: 840, height: 850 });
-  await expect(page.getByRole('navigation', { name: '手机导航' })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: '手机导航' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '页面列表' })).toBeVisible();
   await expect(editor).toContainText('foldable draft');
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);
@@ -38,6 +38,7 @@ test('compact navigation opens search with reachable touch targets', async ({ pa
   for (const button of await navigation.getByRole('button').all()) {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   }
-  await navigation.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(navigation.getByRole('button')).toHaveText(['收集箱', 'Agent', '知识库']);
+  await page.getByRole('button', { name: '搜索页面', exact: true }).last().click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });

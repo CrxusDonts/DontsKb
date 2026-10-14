@@ -39,6 +39,7 @@ import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/use-document-tree';
 import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
+import { getPlatform } from '../platform/runtime';
 import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
 import { Button } from '../ui/button';
 import { PreferencesBoundary } from './preferences-boundary';
@@ -194,9 +195,14 @@ const settingsRoute = createRoute({
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: requireSession,
+  beforeLoad: args => {
+    requireSession(args);
+    if (getPlatform().kind === 'mobile' && args.search.home !== 'knowledge' && !args.search.q)
+      throw redirect({ to: '/captures', replace: true });
+  },
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
+    ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),
   }),
   component: WorkspaceRoute,
 });
@@ -313,7 +319,7 @@ function CapturesRoute() {
   return (
     <WorkspaceShell
       contentLayout="collection"
-      documentTitle="整理工作台"
+      documentTitle={getPlatform().kind === 'mobile' ? '收集箱' : '整理工作台'}
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
@@ -338,7 +344,7 @@ function CaptureDetailRoute() {
   return (
     <WorkspaceShell
       contentLayout="collection"
-      documentTitle="整理工作台"
+      documentTitle={getPlatform().kind === 'mobile' ? '收集箱' : '整理工作台'}
       api={api}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}

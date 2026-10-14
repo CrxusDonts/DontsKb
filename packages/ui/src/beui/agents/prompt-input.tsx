@@ -10,6 +10,7 @@ export interface PromptInputProps
   textareaRef: Ref<HTMLTextAreaElement>;
   onSubmit: () => void;
   sending: boolean;
+  submitOnEnter?: boolean;
   canSend: boolean;
   onStop?: (() => void) | undefined;
   context?: ReactNode;
@@ -22,6 +23,7 @@ export function PromptInput({
   textareaRef,
   onSubmit,
   sending,
+  submitOnEnter = true,
   canSend,
   onStop,
   context,
@@ -92,6 +94,7 @@ export function PromptInput({
             onKeyDown={event => {
               onKeyDown?.(event);
               if (
+                !submitOnEnter ||
                 event.defaultPrevented ||
                 event.key !== 'Enter' ||
                 event.shiftKey ||

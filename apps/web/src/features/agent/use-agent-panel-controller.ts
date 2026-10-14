@@ -40,7 +40,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [present, setPresent] = useState(props.open);
   const [closing, setClosing] = useState(false);
-  const overlay = viewportWidth < 768;
+  const overlay = props.presentation !== 'mobile-main' && viewportWidth < 768;
   const widthLimit = viewportWidth < 1440 ? Math.floor(viewportWidth * 0.44) : 480;
   const minimumWidth = Math.min(320, widthLimit);
   const visibleWidth = Math.max(minimumWidth, Math.min(width, widthLimit));
@@ -168,7 +168,7 @@ export function useAgentPanelController(props: AgentPanelProps) {
       setClosing(false);
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [present, props.open]);
+  }, [present, props.open, props.presentation]);
   useEffect(() => {
     if (!props.open) {
       // WebKit blurs native buttons on mousedown, before the click opens this panel.
@@ -202,8 +202,8 @@ export function useAgentPanelController(props: AgentPanelProps) {
     };
   }, [props.open]);
   useEffect(() => {
-    if (props.open && present) input.current?.focus({ preventScroll: true });
-  }, [present, props.open]);
+    if (props.presentation !== 'mobile-main' && props.open && present) input.current?.focus({ preventScroll: true });
+  }, [present, props.open, props.presentation]);
 
   useEffect(() => {
     if (!props.open) return;
@@ -557,6 +557,17 @@ export function useAgentPanelController(props: AgentPanelProps) {
       for (const [element, inert] of previous) element.inert = inert;
     };
   }, [props.open, overlay, expanded, !!proposal]);
+  useEffect(() => {
+    if (!props.open || props.presentation !== 'mobile-main') return;
+    const back = (event: Event) => {
+      event.preventDefault();
+      if (history) setHistory(false);
+      else if (previewId) setPreviewId(null);
+      else props.onClose();
+    };
+    window.addEventListener('dontskb:mobile-back-action', back);
+    return () => window.removeEventListener('dontskb:mobile-back-action', back);
+  }, [props.open, props.presentation, props.onClose, history, previewId]);
   function closeTop() {
     if (history) setHistory(false);
     else if (previewId) setPreviewId(null);

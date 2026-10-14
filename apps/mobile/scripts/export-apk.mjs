@@ -4,6 +4,10 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
+const sourceResult = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+const sourceCommit = sourceResult.stdout?.trim();
+if (sourceResult.status !== 0 || !/^[0-9a-f]{40}$/.test(sourceCommit ?? ''))
+  throw new Error('Cannot identify the Android source commit.');
 const build = path.join(root, 'src-tauri/gen/android/app/build/outputs/apk/universal/release');
 const metadata = JSON.parse(readFileSync(path.join(build, 'output-metadata.json'), 'utf8'));
 if (metadata.applicationId !== 'com.ddonts.dontskb.mobile' || metadata.variantName !== 'universalRelease') {
@@ -53,6 +57,7 @@ writeFileSync(
   JSON.stringify(
     {
       applicationId: metadata.applicationId,
+      sourceCommit,
       versionName,
       versionCode,
       architecture: 'arm64-v8a',

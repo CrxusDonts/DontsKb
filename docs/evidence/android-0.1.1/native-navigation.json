@@ -1,0 +1,187 @@
+{
+  "serial": "emulator-5580",
+  "packageName": "com.ddonts.dontskb.mobile.debug",
+  "assertions": [
+    "authenticated default entry is the complete capture inbox",
+    "initial native ready delivers all four safe-area insets to the Web document",
+    "capture inbox, Agent, and knowledge base navigate as complete mobile pages",
+    "Agent Enter inserts a newline for native touch and simulated fine pointers without submission",
+    "saved Agent text and document context survive force-stop and relaunch",
+    "actual Android 0/90/180/270 rotations match native profiles and DOM within one process",
+    "system rotation lock holds the window while emulator acceleration changes",
+    "unlocked Android automatically rotates landscape and portrait in response to emulator acceleration",
+    "keyboard reduces the usable Agent area without obscuring input or changing native window dimensions and orientation",
+    "expanded and narrow Android windows preserve Agent text, context, DOM, and process"
+  ],
+  "initialInsets": {
+    "insets": {
+      "top": 52,
+      "left": 0,
+      "right": 0,
+      "bottom": 24,
+      "keyboard": false,
+      "keyboardHeight": 0
+    },
+    "css": {
+      "top": 52,
+      "bottom": 24,
+      "left": 0,
+      "right": 0
+    }
+  },
+  "pointerFineObservedNative": false,
+  "pointerFineEvidence": "simulated-media-query",
+  "rotations": [
+    {
+      "profile": {
+        "width": 426.6666666666667,
+        "height": 952,
+        "orientation": "portrait",
+        "rotation": 0,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 426,
+      "height": 952,
+      "scale": 3,
+      "orientation": "portrait",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 952
+    },
+    {
+      "profile": {
+        "width": 952,
+        "height": 426.6666666666667,
+        "orientation": "landscape",
+        "rotation": 90,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 952,
+      "height": 426,
+      "scale": 3,
+      "orientation": "landscape",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 426.6666564941406
+    },
+    {
+      "profile": {
+        "width": 426.6666666666667,
+        "height": 952,
+        "orientation": "portrait",
+        "rotation": 180,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 426,
+      "height": 952,
+      "scale": 3,
+      "orientation": "portrait",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 952
+    },
+    {
+      "profile": {
+        "width": 952,
+        "height": 426.6666666666667,
+        "orientation": "landscape",
+        "rotation": 270,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 952,
+      "height": 426,
+      "scale": 3,
+      "orientation": "landscape",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 426.6666564941406
+    }
+  ],
+  "automaticRotation": {
+    "evidence": "emulator-acceleration-with-system-rotation-unlocked",
+    "automaticLandscape": {
+      "width": 952,
+      "height": 426.6666666666667,
+      "orientation": "landscape",
+      "rotation": 90,
+      "fold": null
+    },
+    "automaticPortrait": {
+      "width": 426.6666666666667,
+      "height": 952,
+      "orientation": "portrait",
+      "rotation": 0,
+      "fold": null
+    }
+  },
+  "automaticRotationObserved": true,
+  "keyboard": {
+    "layoutHeight": 952,
+    "visualHeight": 952,
+    "imeHeight": 336,
+    "usableBottom": 616,
+    "promptBounds": {
+      "x": 21,
+      "y": 476,
+      "width": 384.66668701171875,
+      "height": 72
+    },
+    "agentBounds": {
+      "x": 0,
+      "y": 52,
+      "width": 426.66668701171875,
+      "height": 564
+    },
+    "profile": {
+      "width": 426.6666666666667,
+      "height": 952,
+      "orientation": "portrait",
+      "rotation": 0,
+      "fold": null
+    }
+  },
+  "resize": [
+    {
+      "size": "2520x2520",
+      "profile": {
+        "width": 840,
+        "height": 840,
+        "orientation": "portrait",
+        "rotation": 0,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 840,
+      "height": 840,
+      "scale": 3,
+      "orientation": "portrait",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 840
+    },
+    {
+      "size": "1080x2400",
+      "profile": {
+        "width": 360,
+        "height": 800,
+        "orientation": "portrait",
+        "rotation": 0,
+        "fold": null
+      },
+      "marker": "e81918b6-94b6-4b4f-89a5-21b011a6f48b",
+      "width": 360,
+      "height": 800,
+      "scale": 3,
+      "orientation": "portrait",
+      "keyboard": "closed",
+      "keyboardHeight": 0,
+      "visualHeight": 800
+    }
+  ],
+  "status": "passed",
+  "restoredSettings": true
+}

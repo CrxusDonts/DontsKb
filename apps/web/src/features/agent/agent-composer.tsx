@@ -65,8 +65,22 @@ export function AgentComposer({ controller: c }: { controller: AgentPanelControl
   }
   return (
     <section className="agent-composer-dock" aria-label="助手输入">
+      {props.presentation === 'mobile-main' && (
+        <p className="mobile-agent-draft-status" role="status">
+          {
+            {
+              memory: '',
+              restoring: '正在恢复草稿…',
+              saving: '正在保存到本机…',
+              saved: '草稿已保存在本机',
+              error: '草稿尚未保存在本机，请查看重试提示',
+            }[agent.draftProtection]
+          }
+        </p>
+      )}
       <AgentPrompt
         className="agent-input-box"
+        submitOnEnter={props.presentation !== 'mobile-main'}
         value={draft.text}
         textareaRef={input}
         onChange={event => agent.updateDraft({ text: event.target.value })}

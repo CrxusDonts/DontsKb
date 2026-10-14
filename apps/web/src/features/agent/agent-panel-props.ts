@@ -2,6 +2,7 @@ import type { EditorDocument } from '@dontskb/editor';
 import type { SaveStatus } from '../documents/save-controller';
 export interface AgentPanelProps {
   open: boolean;
+  presentation?: 'mobile-main' | undefined;
   onClose: () => void;
   currentDocumentId?: string | undefined;
   documentTitle?: string | undefined;

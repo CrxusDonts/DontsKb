@@ -16,7 +16,9 @@ export function ContextItem({
           : context.kind === 'asset'
             ? '附件'
             : context.kind === 'selection'
-              ? '选区'
+              ? context.documentId
+                ? '选区'
+                : '材料'
               : context.kind === 'draft'
                 ? '未保存草稿'
                 : '文章'}{' '}

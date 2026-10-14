@@ -148,7 +148,7 @@ try {
     throw new Error('Android login form could not be filled.');
   }
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('button', { name: '新建文章', exact: true }).first()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('heading', { name: '收集箱', exact: true })).toBeVisible({ timeout: 30000 });
   expectRefreshStorageValueCleared(await page.evaluate(() => localStorage.getItem('dontskb:auth:refresh:v1')));
   await page.goto(`http://tauri.localhost/documents/${document.id}`);
   await expect(page.getByRole('heading', { name: `Android 折叠屏验收 ${id}`, exact: true })).toBeVisible();
@@ -159,7 +159,7 @@ try {
   const original = await page.locator('.document-editor-content').elementHandle();
   adb('shell', 'wm', 'size', '2520x2520');
   await expect.poll(() => page.evaluate(() => innerWidth)).toBeGreaterThanOrEqual(800);
-  await expect(page.getByRole('navigation', { name: '手机导航' })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: '手机导航' })).toBeVisible();
   expectSafe(await original!.evaluate(node => node.isConnected), 'Fold resizing must retain the document instance.');
   await expect
     .poll(async () => Math.abs((await page.getByText('阅读章节 12', { exact: true }).boundingBox())!.y - anchor!.y))
@@ -182,7 +182,7 @@ try {
   await expect(htmlFrame.getByText('Android HTML 预览成功')).toBeVisible({ timeout: 30000 });
   await page.screenshot({ path: `${evidence}/android-html-preview.png` });
 
-  await page.getByRole('navigation', { name: '手机导航' }).getByRole('button', { name: '搜索', exact: true }).click();
+  await page.getByRole('button', { name: '搜索页面', exact: true }).last().click();
   const search = page.getByRole('dialog', { name: '搜索知识库', exact: true });
   await search.getByRole('combobox', { name: '搜索页面和卡片', exact: true }).fill(`Android 链接目标 ${id}`);
   await search
@@ -216,6 +216,47 @@ try {
       return (await response.json<{ items: { rawText: string }[] }>()).items.some(item => item.rawText === sharedText);
     })
     .toBe(true);
+
+  const sharedCards = await api.get(`/api/v1/captures?limit=20&query=${encodeURIComponent(sharedText)}`);
+  const sharedCard = (await sharedCards.json<{ items: { id: string; rawText: string }[] }>()).items.find(
+    item => item.rawText === sharedText,
+  );
+  expectSafe(Boolean(sharedCard), 'System sharing must create a readable collection card.');
+  await page.goto(`http://tauri.localhost/captures/${sharedCard!.id}`);
+  await expect(page.getByRole('button', { name: '交给 Agent', exact: true })).toBeVisible();
+  await expect(page.locator('.capture-workbench-filters')).toBeHidden();
+  const captureRoot = await page.locator('[data-testid="capture-workbench"]').elementHandle();
+  adb('shell', 'wm', 'size', '2520x2520');
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBeGreaterThanOrEqual(800);
+  await expect(page.locator('.capture-workbench-stream')).toBeVisible();
+  await expect(page.locator('.capture-workbench-inspector')).toBeVisible();
+  await expect(page.locator('.capture-workbench-filters')).toBeVisible();
+  const stream = await page.locator('.capture-workbench-stream').boundingBox();
+  const inspector = await page.locator('.capture-workbench-inspector').boundingBox();
+  expectSafe(stream!.x + stream!.width <= inspector!.x, 'Expanded inbox must display separate list and detail panes.');
+  expectSafe(
+    await captureRoot!.evaluate(node => node.isConnected),
+    'Collection resizing must preserve its mounted state.',
+  );
+  await page.screenshot({ path: `${evidence}/android-expanded-inbox.png` });
+  adb('shell', 'wm', 'size', 'reset');
+  await expect(page.locator('.capture-workbench-filters')).toBeHidden();
+  await expect(page.getByRole('button', { name: '交给 Agent', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '交给 Agent', exact: true }).click();
+  const agentPage = page.getByRole('region', { name: 'Agent', exact: true });
+  await expect(agentPage).toBeVisible();
+  await expect(agentPage.locator('.agent-context-text').filter({ hasText: sharedText })).toHaveCount(1);
+  await page.screenshot({ path: `${evidence}/android-capture-agent-handoff.png` });
+  await page.getByRole('navigation', { name: '手机导航' }).getByRole('button', { name: '收集箱', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/captures/${sharedCard!.id}`));
+  await expect(page.getByRole('button', { name: '交给 Agent', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '新建收集', exact: true }).click();
+  const composer = page.getByRole('dialog', { name: '收集', exact: true });
+  await expect(composer).toBeVisible();
+  await composer.getByRole('button', { name: '关闭收集', exact: true }).click();
+  await expect(composer).toBeHidden();
+  await expect(page.getByRole('button', { name: '新建收集', exact: true })).toBeFocused();
+  await page.screenshot({ path: `${evidence}/android-inbox-detail.png` });
 
   const imageShareText = `Android-image-share-${id}`;
   adb(
@@ -260,7 +301,10 @@ try {
   const chineseText = `安卓中文正文验证 ${id}`;
   await page.keyboard.insertText(chineseText);
   await expect(editor).toContainText(chineseText);
-  writeFileSync(`${evidence}/android-keyboard.png`, execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p']));
+  writeFileSync(
+    `${evidence}/android-keyboard.png`,
+    execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 32 * 1024 * 1024 }),
+  );
   execFileSync('adb', ['-s', serial, 'shell', 'input', 'text', 'keyboard_marker']);
   await expect(editor).toContainText('keyboard_marker');
   adb('shell', 'input', 'keyevent', '4');
@@ -298,7 +342,7 @@ try {
     'Recovered Chinese body and native keyboard input must reach the dedicated server.',
   );
   console.log(
-    'Android native login, credential isolation, fold resizing, reading anchor, internal links, back navigation, private image, HTML preview, search, system text/image sharing, keyboard layout, Chinese text insertion and offline draft recovery passed.',
+    'Android native login, credential isolation, fold resizing, reading anchor, internal links, back navigation, private image, HTML preview, search, system text/image sharing, capture-to-Agent handoff, expanded inbox panes, quick collection focus recovery, keyboard layout, Chinese text insertion and offline draft recovery passed.',
   );
 } finally {
   adb('shell', 'wm', 'size', 'reset');

@@ -111,3 +111,164 @@ html[data-platform="mobile"]::before {
     display: none;
   }
 }
+
+/* Main destinations share the mounted workspace, including the reading anchor. */
+.mobile-workspace {
+  --mobile-nav-height: 64px;
+}
+.mobile-workspace.workspace-shell[data-content-layout="collection"],
+.mobile-workspace.workspace-shell.agent-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mobile-workspace[data-content-layout="collection"] > .navigation-slot,
+.mobile-workspace.agent-open > .navigation-slot {
+  display: none;
+}
+.mobile-workspace.agent-open > .workspace-main {
+  visibility: hidden;
+}
+.mobile-workspace .workspace-main {
+  padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-safe-bottom, 0px) + 20px);
+}
+.mobile-workspace .mobile-bottom-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  position: fixed;
+  inset: auto var(--mobile-safe-right, 0px) 0 var(--mobile-safe-left, 0px);
+  z-index: 51;
+  padding: 4px 12px calc(4px + var(--mobile-safe-bottom, 0px));
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border-subtle);
+}
+.mobile-bottom-nav button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 56px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+.mobile-bottom-nav button[aria-current="page"] {
+  color: var(--accent);
+  background: var(--surface-selected);
+}
+.mobile-bottom-nav button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+html[data-keyboard="open"] .mobile-bottom-nav {
+  display: none;
+}
+html[data-platform="mobile"] body {
+  padding-inline: var(--mobile-safe-left, 0px) var(--mobile-safe-right, 0px);
+}
+.mobile-workspace .agent-panel.agent-panel-mobile-main {
+  position: fixed;
+  inset: var(--mobile-safe-top, 0px) var(--mobile-safe-right, 0px) auto var(--mobile-safe-left, 0px);
+  width: auto;
+  max-width: none;
+  height: calc(100dvh - var(--mobile-safe-top, 0px) - var(--mobile-nav-height) - var(--mobile-safe-bottom, 0px));
+  border: 0;
+  box-shadow: none;
+}
+html[data-keyboard="open"] .agent-panel.agent-panel-mobile-main {
+  height: calc(100dvh - var(--mobile-safe-top, 0px) - var(--mobile-keyboard-overlap, 0px));
+}
+.agent-panel-mobile-main .agent-header {
+  padding-top: 8px;
+}
+.agent-panel-mobile-main .agent-header > button {
+  min-width: 48px;
+  min-height: 48px;
+}
+.mobile-agent-draft-status {
+  margin: 0 16px 4px;
+  min-height: 16px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.mobile-workspace .agent-panel-reviewing ~ .mobile-bottom-nav {
+  visibility: hidden;
+}
+/* Keep a separating hinge outside the two content panes. */
+
+@media (max-height: 500px) {
+  .mobile-workspace {
+    --mobile-nav-height: 56px;
+  }
+  .mobile-workspace .mobile-bottom-nav button {
+    min-height: 48px;
+    gap: 2px;
+  }
+  .agent-panel-mobile-main .agent-header {
+    min-height: 48px;
+    padding-block: 0;
+  }
+  .agent-panel-mobile-main .agent-composer {
+    max-height: 46dvh;
+  }
+  .agent-panel-mobile-main .agent-empty-symbol {
+    display: none;
+  }
+}
+
+/* A separating vertical hinge uses one continuous pane; flat windows retain full width. */
+html[data-platform="mobile"] body {
+  padding-inline: calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px))
+    calc(var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
+}
+.mobile-workspace .mobile-bottom-nav,
+.mobile-workspace .agent-panel.agent-panel-mobile-main {
+  left: calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px));
+  right: calc(var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
+}
+html[data-mobile-fold-separating="true"] .mobile-workspace.workspace-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-mobile-fold-separating="true"] .mobile-workspace > .navigation-slot:not([data-open="true"]) {
+  display: none;
+}
+html[data-platform="mobile"] .capture-mobile-collect {
+  right: calc(16px + var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
+}
+/* Tabletop: scroll the conversation above the fold and keep its composer below. */
+.agent-panel-mobile-main[data-tabletop="true"]:not(.agent-panel-reviewing) .agent-thread {
+  display: grid;
+  grid-template-rows: var(--mobile-thread-height) var(--mobile-hinge-height, 0px) minmax(0, 1fr);
+}
+.agent-panel-mobile-main[data-tabletop="true"]:not(.agent-panel-reviewing) .agent-messages {
+  grid-row: 1;
+  min-height: 0;
+}
+.agent-panel-mobile-main[data-tabletop="true"]:not(.agent-panel-reviewing) .agent-composer-dock {
+  grid-row: 3;
+  min-height: 0;
+  overflow: auto;
+}
+html[data-mobile-fold-separating="true"] .mobile-workspace > .navigation-slot[data-open="true"] {
+  position: fixed;
+  inset: var(--mobile-safe-top, 0px) auto 0 calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px));
+  z-index: 52;
+  width: min(220px, calc(100vw - var(--mobile-pane-left, 0px) - var(--mobile-pane-right, 0px)));
+}
+
+html[data-platform="mobile"][data-keyboard="open"] dialog.ui-dialog {
+  inset-block-start: calc(var(--mobile-safe-top, 0px) + 12px);
+  inset-block-end: calc(var(--mobile-keyboard-overlap, 0px) + 12px);
+  margin-block: auto;
+  max-height: calc(100dvh - var(--mobile-safe-top, 0px) - var(--mobile-keyboard-overlap, 0px) - 24px);
+}
+html[data-platform="mobile"][data-keyboard="open"] .capture-mobile-collect {
+  bottom: calc(var(--mobile-keyboard-overlap, 0px) + 12px);
+}
+html[data-platform="mobile"][data-keyboard="open"] .agent-panel-mobile-main .agent-composer-dock {
+  flex-shrink: 1;
+  min-height: 0;
+  max-height: max(64px, calc(100dvh - var(--mobile-safe-top, 0px) - var(--mobile-keyboard-overlap, 0px) - 72px));
+  overflow: auto;
+}

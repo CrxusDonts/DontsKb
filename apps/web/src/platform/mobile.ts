@@ -9,6 +9,8 @@ import {
 } from './desktop-lifecycle';
 import { createDesktopTransport } from './desktop-transport';
 import { assertMobileConfig, mobileLinkTarget } from './mobile-bridge';
+import { mobileKeyboardOverlap } from './mobile-keyboard';
+import { getMobileWindowInfo, subscribeMobileWindow, initializeMobileWindow } from './mobile-window';
 import { configurePlatform } from './runtime';
 
 export async function initializeMobile(): Promise<() => Promise<void>> {
@@ -35,11 +37,32 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
     persistRefresh: value => invoke('mobile_write_refresh', { value }),
   });
   document.documentElement.dataset.platform = 'mobile';
+  initializeMobileWindow();
+  let keyboardHeight = 0;
+  const updateKeyboard = () => {
+    const overlap = mobileKeyboardOverlap(keyboardHeight, getMobileWindowInfo()?.height ?? innerHeight, innerHeight);
+    document.documentElement.style.setProperty('--mobile-keyboard-overlap', `${overlap}px`);
+  };
+  window.addEventListener('resize', updateKeyboard);
+  subscribeMobileWindow(updateKeyboard);
   window.addEventListener('dontskb:mobile-insets', event => {
-    const detail = (event as CustomEvent<{ top: number; bottom: number; keyboard: boolean }>).detail;
+    const detail = (
+      event as CustomEvent<{
+        top: number;
+        bottom: number;
+        left?: number;
+        right?: number;
+        keyboard: boolean;
+        keyboardHeight?: number;
+      }>
+    ).detail;
     document.documentElement.style.setProperty('--mobile-safe-top', `${detail.top}px`);
     document.documentElement.style.setProperty('--mobile-safe-bottom', `${detail.bottom}px`);
+    document.documentElement.style.setProperty('--mobile-safe-left', `${detail.left ?? 0}px`);
+    document.documentElement.style.setProperty('--mobile-safe-right', `${detail.right ?? 0}px`);
+    keyboardHeight = detail.keyboard ? (detail.keyboardHeight ?? 0) : 0;
     document.documentElement.dataset.keyboard = detail.keyboard ? 'open' : 'closed';
+    updateKeyboard();
   });
   window.addEventListener('dontskb:mobile-status', event => {
     void import('../ui/notifications').then(({ notify }) => {
@@ -87,6 +110,7 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
       if (dialog.dispatchEvent(cancel)) dialog.close();
       return;
     }
+    if (!window.dispatchEvent(new Event('dontskb:mobile-back-action', { cancelable: true }))) return;
     void import('../app/app').then(({ router }) => {
       if (router.history.canGoBack()) router.history.back();
       else void lifecycle.close();

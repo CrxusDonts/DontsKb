@@ -24,18 +24,22 @@ class MobilePlugin(private val activity: Activity) : Plugin(activity) {
     private val shares = ShareQueue(activity)
     private var web: WebView? = null
     private var pendingSave: ByteArray? = null
-    private var ready = false
+    @Volatile private var ready = false
+    private var windowMonitor: MobileWindowMonitor? = null
+    private var latestInsets: WindowInsetsCompat? = null
 
     override fun load(webView: WebView) {
         web = webView
+        windowMonitor = MobileWindowMonitor(activity as AppCompatActivity) { profile ->
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('dontskb:mobile-window',{detail:$profile}))", null)
+        }
         try { shares.receive(activity.intent) } catch (_: Exception) {
             android.widget.Toast.makeText(activity, "无法接收分享，请检查文件大小后重试。", android.widget.Toast.LENGTH_LONG).show()
         }
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val density = activity.resources.displayMetrics.density
-            if (ready) webView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('dontskb:mobile-insets',{detail:{top:${bars.top / density},bottom:${bars.bottom / density},keyboard:${insets.isVisible(WindowInsetsCompat.Type.ime())}}}))", null)
+            latestInsets = insets
+            if (ready) emitInsets(webView, insets)
             insets
         }
         (activity as AppCompatActivity).onBackPressedDispatcher.addCallback(activity, object : OnBackPressedCallback(true) {
@@ -43,6 +47,19 @@ class MobilePlugin(private val activity: Activity) : Plugin(activity) {
                 event("dontskb:mobile-back")
             }
         })
+    }
+
+    private fun emitInsets(webView: WebView, insets: WindowInsetsCompat) {
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val density = activity.resources.displayMetrics.density
+        val keyboard = insets.isVisible(WindowInsetsCompat.Type.ime())
+        val detail = JSONObject()
+            .put("top", bars.top / density).put("left", bars.left / density).put("right", bars.right / density)
+            // IME includes the bottom navigation area; do not apply that system inset twice.
+            .put("bottom", if (keyboard) 0f else bars.bottom / density)
+            .put("keyboard", keyboard)
+            .put("keyboardHeight", if (keyboard) insets.getInsets(WindowInsetsCompat.Type.ime()).bottom / density else 0f)
+        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('dontskb:mobile-insets',{detail:$detail}))", null)
     }
 
     private fun event(name: String) {
@@ -75,7 +92,13 @@ class MobilePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command fun ready(invoke: Invoke) {
         ready = true
-        web?.let { ViewCompat.requestApplyInsets(it) }
+        web?.post {
+            windowMonitor?.onReady()
+            web?.let { view ->
+                (ViewCompat.getRootWindowInsets(view) ?: latestInsets)?.let { emitInsets(view, it) }
+                ViewCompat.requestApplyInsets(view)
+            }
+        }
         event("dontskb:mobile-shares")
         invoke.resolve(JSObject())
     }

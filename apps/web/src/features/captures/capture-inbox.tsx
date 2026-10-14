@@ -1,6 +1,7 @@
 import { FunnelSimpleIcon, MagnifyingGlassIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
 import { Input } from '../../ui/input';
@@ -17,7 +18,7 @@ import {
 } from './capture-api';
 import { CaptureCard, captureKindLabels, captureSourceLabels } from './capture-card';
 import './capture-workbench.css';
-import { CaptureComposer } from './capture-composer';
+import { CaptureComposerHost, CaptureMobileCollectButton } from './capture-compose-surface';
 import { CaptureUndoNotice } from './capture-undo';
 import { useCaptureListMotion } from './use-capture-list-motion';
 
@@ -46,16 +47,11 @@ export function CaptureInbox({
   onCollect,
   restorePosition = true,
 }: CaptureInboxProps) {
-  const [composing, setComposing] = useState(false);
-  useEffect(() => {
-    const open = () => setComposing(true);
-    window.addEventListener('dontskb:capture-compose', open);
-    return () => window.removeEventListener('dontskb:capture-compose', open);
-  }, []);
+  const nativeMobile = getPlatform().kind === 'mobile';
   const collect = (event: MouseEvent<HTMLButtonElement>) => {
     // Safari does not focus buttons on pointer clicks; preserve the actual opener.
     event.currentTarget.focus({ preventScroll: true });
-    setComposing(true);
+    if (!workbench) window.dispatchEvent(new Event('dontskb:capture-compose'));
     onCollect();
   };
   const api = useCaptureApi(override);
@@ -297,9 +293,18 @@ export function CaptureInbox({
     onFiltersChange(next);
   };
   return (
-    <section className="capture-inbox min-w-0" aria-label="收集箱列表">
+    <section
+      className="capture-inbox min-w-0"
+      data-native-mobile={nativeMobile}
+      data-workbench={Boolean(workbench)}
+      aria-label="收集箱列表"
+    >
+      {nativeMobile && !workbench ? (
+        <h2 className="capture-workbench-title mb-4">{filters.trashed ? '收集回收站' : '收集箱'}</h2>
+      ) : null}
+      {nativeMobile && !filters.trashed && !workbench ? <CaptureMobileCollectButton onCollect={onCollect} /> : null}
       {restorePosition ? <CaptureUndoNotice /> : null}
-      <CaptureComposer open={composing} onClose={() => setComposing(false)} />
+      {!workbench ? <CaptureComposerHost /> : null}
       <div
         className="capture-list-heading"
         data-workbench={Boolean(workbench)}
@@ -421,7 +426,7 @@ export function CaptureInbox({
           ) : null}
         </div>
         <Button
-          hidden={Boolean(workbench)}
+          hidden={Boolean(workbench) || nativeMobile}
           className="min-h-11 leading-normal"
           type="button"
           variant="primary"

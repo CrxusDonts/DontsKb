@@ -24,9 +24,11 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useApiClient } from '../../app/providers';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
+import { getMobileWindowInfo, subscribeMobileWindow } from '../../platform/mobile-window';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
@@ -205,7 +207,7 @@ export function WorkspaceShell({
     workspaceNavigationPending.current = true;
     try {
       if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-      await router.navigate({ to: '/', search: {} });
+      await router.navigate({ to: '/', search: getPlatform().kind === 'mobile' ? { home: 'knowledge' } : {} });
       dispatchPanels({ type: 'overlay/dismiss' });
     } catch {
       // Keep the current document mounted if its departure checkpoint fails.
@@ -237,12 +239,16 @@ export function WorkspaceShell({
   useEffect(() => setTitleComposing(false), [currentDocumentId]);
   const viewModeSwitchLockedReason =
     viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
+  const mobileScroll = useRef(0);
   const openAgent = () => {
+    if (getPlatform().kind === 'mobile' && !agentOpen) mobileScroll.current = window.scrollY;
     dispatchPanels({ type: 'agent/open' });
   };
   const closeAgent = () => {
+    if (!agentOpen) return;
     dispatchPanels({ type: 'agent/close' });
     requestAnimationFrame(() => {
+      if (getPlatform().kind === 'mobile') window.scrollTo({ top: mobileScroll.current });
       if (isNarrowViewport) mobileActions.current?.querySelector('summary')?.focus({ preventScroll: true });
       else agentTrigger.current?.focus({ preventScroll: true });
     });
@@ -250,6 +256,7 @@ export function WorkspaceShell({
   useEffect(() => {
     const open = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.settled) return;
+      if (getPlatform().kind === 'mobile') mobileScroll.current = window.scrollY;
       dispatchPanels({ type: 'agent/open' });
     };
     window.addEventListener('dontskb:agent-context', open);
@@ -291,8 +298,23 @@ export function WorkspaceShell({
     return () => document.removeEventListener('pointerdown', close);
   }, []);
   const nativeMobile = getPlatform().kind === 'mobile';
-  const isNarrowViewport = useMediaQuery(nativeMobile ? '(max-width: 599px)' : narrowViewportQuery);
-  const isMediumViewport = useMediaQuery(nativeMobile ? '(min-width: 600px)' : mediumViewportQuery);
+  const mobileWindow = useSyncExternalStore(subscribeMobileWindow, getMobileWindowInfo, () => null);
+  const nativeWidth =
+    mobileWindow?.fold?.orientation === 'vertical' && (mobileWindow.fold.separating || mobileWindow.fold.occluding)
+      ? Math.max(mobileWindow.fold.x, mobileWindow.width - mobileWindow.fold.x - mobileWindow.fold.width)
+      : mobileWindow?.width;
+  const narrowQuery = useMediaQuery(nativeMobile ? '(max-width: 599px)' : narrowViewportQuery);
+  const mediumQuery = useMediaQuery(nativeMobile ? '(min-width: 600px)' : mediumViewportQuery);
+  const isNarrowViewport = nativeMobile && nativeWidth ? nativeWidth < 600 : narrowQuery;
+  const isMediumViewport = nativeMobile && nativeWidth ? nativeWidth >= 600 : mediumQuery;
+  useEffect(() => {
+    if (!nativeMobile || !agentOpen) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, [nativeMobile, agentOpen]);
   const assistantNeedsNavigationSpace = useMediaQuery('(max-width: 1179px)');
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -525,9 +547,12 @@ export function WorkspaceShell({
     return () => window.removeEventListener('keydown', openSearch);
   }, []);
 
-  const pagesOpen = isNarrowViewport
-    ? mobilePanel === 'pages'
-    : !pagesCollapsed && !(agentOpen && assistantNeedsNavigationSpace);
+  const pagesOpen =
+    nativeMobile && (contentLayout === 'collection' || agentOpen)
+      ? false
+      : isNarrowViewport
+        ? mobilePanel === 'pages'
+        : !pagesCollapsed && !(agentOpen && assistantNeedsNavigationSpace);
   const contextOpen =
     contentLayout === 'document' &&
     !agentOpen &&
@@ -858,7 +883,11 @@ export function WorkspaceShell({
             }}
           />
         ) : null}
-        <main className="workspace-main isolate min-w-0 bg-surface [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]">
+        <main
+          inert={(nativeMobile && agentOpen) || undefined}
+          aria-hidden={(nativeMobile && agentOpen) || undefined}
+          className="workspace-main isolate min-w-0 bg-surface [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]"
+        >
           {htmlOpenError ? (
             <p role="alert" className="text-sm text-danger">
               {htmlOpenError}
@@ -869,7 +898,17 @@ export function WorkspaceShell({
             data-view-mode={viewMode}
           >
             <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[0.8125rem] text-muted max-[720px]:gap-2">
-              {!pagesOpen && (
+              {nativeMobile && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="搜索页面"
+                  onClick={() => dispatchPanels({ type: 'search/open' })}
+                >
+                  <MagnifyingGlassIcon size={22} />
+                </Button>
+              )}
+              {!pagesOpen && contentLayout !== 'collection' && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1206,6 +1245,7 @@ export function WorkspaceShell({
         {agentMounted ? (
           <AgentPanel
             open={agentOpen}
+            presentation={nativeMobile ? 'mobile-main' : undefined}
             onClose={closeAgent}
             currentDocumentId={currentDocumentId}
             documentTitle={documentTitle}
@@ -1242,25 +1282,29 @@ export function WorkspaceShell({
           <nav className="mobile-bottom-nav" aria-label="手机导航">
             <button
               type="button"
-              aria-current={contentLayout === 'document' || contentLayout === 'home' ? 'page' : undefined}
-              onClick={() => void openWorkspaceHome()}
-            >
-              <HouseIcon size={22} aria-hidden="true" />
-              <span>知识库</span>
-            </button>
-            <button type="button" onClick={() => dispatchPanels({ type: 'search/open' })}>
-              <MagnifyingGlassIcon size={22} aria-hidden="true" />
-              <span>搜索</span>
-            </button>
-            <button
-              type="button"
-              aria-current={contentLayout === 'collection' ? 'page' : undefined}
+              aria-current={!agentOpen && contentLayout === 'collection' ? 'page' : undefined}
               onClick={() => {
-                void openCaptures();
+                closeAgent();
+                if (contentLayout !== 'collection') void openCaptures();
               }}
             >
               <TrayIcon size={22} aria-hidden="true" />
-              <span>收集</span>
+              <span>收集箱</span>
+            </button>
+            <button type="button" aria-current={agentOpen ? 'page' : undefined} onClick={openAgent}>
+              <SparkleIcon size={22} aria-hidden="true" />
+              <span>Agent</span>
+            </button>
+            <button
+              type="button"
+              aria-current={!agentOpen && contentLayout !== 'collection' ? 'page' : undefined}
+              onClick={() => {
+                closeAgent();
+                if (contentLayout === 'collection') void openWorkspaceHome();
+              }}
+            >
+              <HouseIcon size={22} aria-hidden="true" />
+              <span>知识库</span>
             </button>
           </nav>
         )}

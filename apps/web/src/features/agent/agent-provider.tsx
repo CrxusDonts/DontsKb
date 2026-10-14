@@ -4,6 +4,7 @@ import { createAssetApi } from '../assets/asset-api';
 import { AssetUploadController } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
 import type { AgentContext, AgentMode, AgentProposal } from './agent-types';
+import { useDurableAgentDrafts } from './use-durable-agent-drafts';
 export interface AgentApplication {
   proposal: AgentProposal;
   conversationId: string;
@@ -53,7 +54,7 @@ function useAgentSession() {
   );
   const api = useApiClient();
   const uploadController = useMemo(() => new AssetUploadController(createAssetApi(api)), [api]);
-  const [conversationId, selectConversation] = useState<string | null>(null);
+  const { conversationId, selectConversation, drafts, setDrafts, draftProtection, mobile } = useDurableAgentDrafts(api);
   const selectionVersion = useRef(0);
   const interactionVersion = useRef(0);
   const pendingSends = useRef(new Map<string, { operationId: string; conversationId: string }>());
@@ -80,7 +81,6 @@ function useAgentSession() {
     setSending(false);
     setSendFeedback(null);
   }
-  const [drafts, setDrafts] = useState<Record<string, AgentDraft>>({});
   const [, refreshUploads] = useState(0);
   const uploadOwners = useRef<Record<string, string>>({});
   const key = conversationId ?? 'new';
@@ -98,14 +98,17 @@ function useAgentSession() {
       authSession.subscribe(event => {
         if (event === 'signed-out') {
           for (const upload of uploadController.all()) uploadController.remove(upload.id);
-          setConversationId(null);
-          setDrafts({});
+          if (mobile) selectionVersion.current++;
+          else {
+            setConversationId(null);
+            setDrafts({});
+          }
           pendingSends.current.clear();
           pendingResumes.current.clear();
           endSend();
         }
       }),
-    [uploadController],
+    [uploadController, mobile],
   );
   useEffect(() => {
     const attach = (event: Event) => {
@@ -221,6 +224,25 @@ function useAgentSession() {
   function clearSubmitted(submitted: AgentDraft) {
     setDrafts(previous => {
       const current = previous[key] ?? emptyDraft;
+      // A mobile send receipt acknowledges one immutable input snapshot, never later edits.
+      if (mobile) {
+        if (current !== submitted) return previous;
+        return {
+          ...previous,
+          [key]: {
+            ...current,
+            text: '',
+            contexts: [],
+            mode: 'auto',
+            editTargetDocumentId: undefined,
+            refineProposalId: undefined,
+            replyToTaskId: undefined,
+            selectionOperationId: undefined,
+            selectionPreparing: false,
+            selectionError: '',
+          },
+        };
+      }
       return {
         ...previous,
         [key]: {
@@ -252,8 +274,10 @@ function useAgentSession() {
     setConversationId(id);
   }
   function uploadFile(file: File) {
+    const isCurrentAccount = mobile ? authSession.createSessionGuard() : () => true;
     const owner = key;
     const id = uploadController.start(file, 'attachment', (uploadId, asset) => {
+      if (!isCurrentAccount()) return;
       const target = uploadOwners.current[uploadId] ?? owner;
       setDrafts(previous => {
         const current = previous[target] ?? emptyDraft;
@@ -291,6 +315,7 @@ function useAgentSession() {
     endSend,
     promoteConversation,
     draft,
+    draftProtection,
     updateDraft,
     addContext,
     clearSubmitted,

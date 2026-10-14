@@ -16,6 +16,8 @@ import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell'
 import { editorTypographyContent } from './editor-typography-content';
 import { nodesFidelityAssets, nodesFidelityContent } from './nodes-fidelity-content';
 import '../../../src/features/editor/editor.css';
+import { configurePlatform, getPlatform } from '../../../src/platform/runtime';
+import { initializeMobileWindow } from '../../../src/platform/mobile-window';
 import { authSession } from '../../../src/features/auth/auth-client';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
@@ -260,6 +262,11 @@ declare global {
 }
 window.agentFixture = { command, posts: 0, pages: 0, after: [], submissions: [] };
 const fixtureQuery = new URLSearchParams(location.search);
+if (fixtureQuery.has('mobile')) {
+  configurePlatform({ ...getPlatform(), kind: 'mobile' });
+  document.documentElement.dataset.platform = 'mobile';
+  initializeMobileWindow();
+}
 if (fixtureQuery.has('stitch-preview')) {
   snapshot.messages[0]!.text = '结合这篇文章和我之前的笔记，总结工具调用应该怎样向用户展示。';
   run.timeline = [
@@ -333,6 +340,8 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
   const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
   const signal = input instanceof Request ? input.signal : init?.signal;
+  if (url.pathname === '/api/v1/auth/me')
+    return Response.json({ userId: 'mobile-fixture-user', workspaceId: 'mobile-fixture-workspace' });
   if (url.pathname === '/api/v1/auth/login')
     return Response.json({
       tokenType: 'Bearer',

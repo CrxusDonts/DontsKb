@@ -7,6 +7,8 @@ import {
   LockKeyIcon,
   XIcon,
 } from '@phosphor-icons/react';
+import { useLayoutEffect } from 'react';
+import { getMobileWindowInfo, subscribeMobileWindow } from '../../platform/mobile-window';
 import { Button } from '../../ui/button';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { affectedDocumentIds } from './agent-application-policy';
@@ -54,8 +56,41 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
     verifyReceipt,
     closeTop,
   } = c;
+  useLayoutEffect(() => {
+    if (!present || props.presentation !== 'mobile-main') return;
+    const node = root.current;
+    if (!node) return;
+    const update = () => {
+      const fold = getMobileWindowInfo()?.fold;
+      const body = node.querySelector<HTMLElement>('.agent-body');
+      const upper = fold && body ? fold.y - body.getBoundingClientRect().top : 0;
+      const lower = fold ? node.getBoundingClientRect().bottom - fold.y - fold.height : 0;
+      const tabletop =
+        fold?.orientation === 'horizontal' &&
+        (fold.separating || fold.occluding) &&
+        upper >= 160 &&
+        lower >= 200 &&
+        document.documentElement.dataset.keyboard !== 'open';
+      node.dataset.tabletop = String(Boolean(tabletop));
+      node.style.setProperty('--mobile-thread-height', `${Math.max(0, upper)}px`);
+    };
+    update();
+    const unsubscribe = subscribeMobileWindow(update);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    const body = node.querySelector<HTMLElement>('.agent-body');
+    if (body) observer?.observe(body);
+    const mutation = new MutationObserver(update);
+    mutation.observe(document.documentElement, { attributes: true, attributeFilter: ['data-keyboard'] });
+    return () => {
+      unsubscribe();
+      observer?.disconnect();
+      mutation.disconnect();
+    };
+  }, [present, props.presentation, root]);
   if (!present) return null;
-  const modal = overlay || expanded || !!proposal;
+  const mobileMain = props.presentation === 'mobile-main';
+  const modal = overlay || (!mobileMain && expanded) || !!proposal;
   const currentIncluded = Boolean(
     props.currentDocumentId && c.contexts.some(context => context.documentId === props.currentDocumentId),
   );
@@ -78,11 +113,11 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
       ) : null}
       <aside
         ref={root}
-        className={`agent-panel surface-chrome${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
+        className={`agent-panel surface-chrome${mobileMain ? ' agent-panel-mobile-main' : ''}${modal ? ' agent-panel-overlay' : ''}${expanded || proposal ? ' agent-panel-expanded' : ''}${proposal ? ' agent-panel-reviewing' : ''}${closing ? ' agent-panel-closing' : ''}`}
         style={{ '--agent-width': `${visibleWidth}px` } as React.CSSProperties}
-        role={modal ? 'dialog' : 'complementary'}
+        role={modal ? 'dialog' : mobileMain ? 'region' : 'complementary'}
         aria-modal={modal || undefined}
-        aria-label="助手"
+        aria-label={mobileMain ? 'Agent' : '助手'}
         aria-hidden={closing || undefined}
         inert={closing || undefined}
         onKeyDown={event => {
@@ -108,7 +143,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
           }
         }}
       >
-        {!modal ? (
+        {!modal && !mobileMain ? (
           <div
             className="agent-resize focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
             role="separator"
@@ -152,7 +187,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
                 className="m-0 truncate text-sm leading-5 font-semibold"
                 title={snapshot?.conversation.title ?? '新对话'}
               >
-                智能助手
+                {mobileMain ? 'Agent' : '智能助手'}
               </h2>
               <span
                 className="agent-source-binding"
@@ -190,15 +225,17 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
           >
             <PlusIcon size={19} />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
-            aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'}
-            onClick={() => setExpanded(value => !value)}
-          >
-            {expanded ? <ArrowsInIcon size={19} /> : <ArrowsOutIcon size={19} />}
-          </Button>
+          {!mobileMain && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-[36px] shrink-0 p-[8px] pointer-coarse:size-[44px]"
+              aria-label={expanded ? '收起宽阅读模式' : '展开宽阅读模式'}
+              onClick={() => setExpanded(value => !value)}
+            >
+              {expanded ? <ArrowsInIcon size={19} /> : <ArrowsOutIcon size={19} />}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -223,7 +260,7 @@ export function AgentChatShell({ controller: c }: { controller: AgentPanelContro
             />
           </div>
         )}
-        {c.contexts.some(context => context.kind === 'selection') ? (
+        {c.contexts.some(context => context.kind === 'selection' && context.documentId) ? (
           <div className="agent-selection-binding">
             <LockKeyIcon size={13} aria-hidden />
             <span>选区锁定：{c.contexts.find(context => context.kind === 'selection')?.text ?? '已冻结选中文字'}</span>
