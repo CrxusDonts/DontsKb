@@ -3,6 +3,7 @@ package com.ddonts.dontskb.mobile
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.util.Base64
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -22,6 +23,7 @@ import org.json.JSONObject
 class MobilePlugin(private val activity: Activity) : Plugin(activity) {
     private val credentials = CredentialStore(activity)
     private val shares = ShareQueue(activity)
+    private val updater = MobileUpdater(activity)
     private var web: WebView? = null
     private var pendingSave: ByteArray? = null
     @Volatile private var ready = false
@@ -166,5 +168,20 @@ class MobilePlugin(private val activity: Activity) : Plugin(activity) {
     @Command fun completeShare(invoke: Invoke) = execute(invoke) {
         shares.complete(invoke.getArgs())
         JSObject()
+    }
+
+    @Command fun updateStatus(invoke: Invoke) = execute(invoke) { JSObject(updater.status().toString()) }
+    @Command fun checkUpdate(invoke: Invoke) = execute(invoke) { JSObject(updater.check().toString()) }
+    @Command fun downloadUpdate(invoke: Invoke) = execute(invoke) { JSObject(updater.download().toString()) }
+    @Command fun cancelUpdate(invoke: Invoke) = execute(invoke) { JSObject(updater.cancel().toString()) }
+    @Command fun installUpdate(invoke: Invoke) = execute(invoke) {
+        val intent = updater.installIntent()
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
+            JSObject().put("result", "permission") as JSObject
+        } else {
+            activity.startActivity(intent)
+            JSObject().put("result", "installer") as JSObject
+        }
     }
 }

@@ -183,3 +183,28 @@ pub async fn mobile_complete_share(
         .await?;
     Ok(())
 }
+
+#[tauri::command]
+pub async fn mobile_update_status(bridge: State<'_, MobileBridge>) -> Result<Value, String> {
+    bridge.call("updateStatus", json!({})).await
+}
+
+#[tauri::command]
+pub async fn mobile_check_update(bridge: State<'_, MobileBridge>) -> Result<Value, String> {
+    bridge.call("checkUpdate", json!({})).await
+}
+
+#[tauri::command]
+pub async fn mobile_download_update(bridge: State<'_, MobileBridge>) -> Result<Value, String> {
+    bridge.call("downloadUpdate", json!({})).await
+}
+
+#[tauri::command]
+pub async fn mobile_cancel_update(bridge: State<'_, MobileBridge>) -> Result<Value, String> {
+    bridge.call("cancelUpdate", json!({})).await
+}
+
+#[tauri::command]
+pub async fn mobile_install_update(bridge: State<'_, MobileBridge>) -> Result<Value, String> {
+    bridge.call("installUpdate", json!({})).await
+}

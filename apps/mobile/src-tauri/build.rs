@@ -17,6 +17,11 @@ fn main() {
             "mobile_read_share_file",
             "mobile_update_share",
             "mobile_complete_share",
+            "mobile_update_status",
+            "mobile_check_update",
+            "mobile_download_update",
+            "mobile_cancel_update",
+            "mobile_install_update",
         ]),
     ))
     .expect("Unable to build mobile permissions");

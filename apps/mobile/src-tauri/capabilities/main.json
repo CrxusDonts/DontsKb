@@ -16,6 +16,11 @@
     "allow-mobile-read-share-file",
     "allow-mobile-update-share",
     "allow-mobile-complete-share",
+    "allow-mobile-update-status",
+    "allow-mobile-check-update",
+    "allow-mobile-download-update",
+    "allow-mobile-cancel-update",
+    "allow-mobile-install-update",
     { "identifier": "http:default", "allow": [{ "url": "https://**" }] }
   ]
 }

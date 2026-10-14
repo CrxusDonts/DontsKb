@@ -1,8 +1,10 @@
 import { ArrowsOutLineHorizontalIcon, CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { useAccountPreferences } from '../../app/preference-context';
 import { useThemePreference } from '../../app/theme';
+import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
+import { MobileUpdate } from './mobile-update';
 
 export function SettingsPreferences() {
   const [theme, setTheme] = useThemePreference();
@@ -12,6 +14,7 @@ export function SettingsPreferences() {
   const disabled = account !== null && !account.ready;
   return (
     <div className="settings-preferences">
+      {getPlatform().kind === 'mobile' && <MobileUpdate />}
       <section className="settings-card" aria-labelledby="theme-heading">
         <div className="settings-card-heading">
           <h3 id="theme-heading">主题</h3>

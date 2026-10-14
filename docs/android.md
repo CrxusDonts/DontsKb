@@ -4,7 +4,17 @@
 
 Android 客户端位于 `apps/mobile`，使用 Tauri 2、Android WebView 和 Kotlin 原生桥接。首版随 APK 打包 React 工作区和 Tiptap 编辑器，通过原生网络层连接构建时指定的 HTTPS 知识库，默认 `https://kb.ddonts.com`。与 macOS 的远端页面加载方式不同，Android 界面更新需要安装新 APK。
 
-当前源码版本为 `0.1.1`，Android `versionCode` 为 `1001`。源码版本与公开下载版本分别核实；更新源码不代表新 APK 已构建、安装或发布。
+当前源码版本为 `0.1.2`，Android `versionCode` 为 `1002`。源码版本与公开下载版本分别核实；更新源码不代表新 APK 已构建、安装或发布。
+
+## 检查更新
+
+0.1.2 起在「设置 → 通用 → 应用更新」手动检查更新，当前版本来自 Android 已安装包的信息。原生层读取 `CrxusDonts/DontsKb-desktop-releases` 的公开 Releases，筛选正式、非草稿的 `android-vX.Y.Z`，按版本码选择最新版本；不使用 macOS 的 Latest。没有有效 Android 发布、网络失败、限流或清单无效时显示错误，不能显示已是最新版本。Release 的说明按纯文本展示。
+
+下载在原生线程完成，显示进度，可取消和重试；切换设置页面后仍可读取本进程的状态。下载上限 100 MB，清单与列表也有大小及分页限制。网络层只请求固定产物仓库及 GitHub 的 HTTPS 下载跳转，不附带知识库登录凭据。下载后验证 SHA-256、包名、版本名、递增的 versionCode，以及 APK 证书与已安装应用和发布清单一致；失败不会打开安装器。
+
+「安装更新」通过私有缓存内的 APK 和 FileProvider 临时读取授权打开 Android 系统安装器。首次需要在系统设置允许本应用安装未知应用，返回后再次点击安装；最终由系统校验安装包并要求用户确认。参考 [Android 安装来源授权](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()) 和 [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider)。取消系统安装后可再次点击安装；进程被系统结束后需重新检查和下载。安装前再次校验文件，禁止降级或换签名覆盖。
+
+0.1.1 及更早客户端没有此入口，需要手动安装一次 0.1.2 APK，之后使用应用内更新。
 
 ## 折叠屏与日常使用
 
@@ -70,6 +80,18 @@ E2E_BASE_URL=http://127.0.0.1:5183 E2E_BROWSER=all corepack pnpm --filter @donts
 ```
 
 Android 原生 instrumentation 测试位于 `apps/mobile/src-tauri/gen/android/app/src/androidTest/`，验证真实 Keystore、分享重复接收、账号归属和 URI 失效后的文件副本。完整业务验收使用专用 `TEST_DATABASE_URL` 和独立测试账号；不能读取或清空日常数据库。调试测试仅通过 `adb reverse` 访问 `127.0.0.1:30380`，需显式使用 `tauri.local.conf.json`；Release 二进制拒绝 HTTP 服务地址。
+
+`MobileUpdateTest` 验证 Android 发布筛选、清单/损坏文件/签名/降级拒绝、下载取消与错误状态，并实际交给系统安装器。调试包包含原生符号而超过 100 MB，测试使用 `node apps/mobile/scripts/updater-test-fixture.mjs` 输出的精简调试 APK；该脚本保留可执行内容，只移除调试符号并使用本机默认 debug key 重新签名，不接触正式签名材料。先构建并安装 `.debug` 和 AndroidTest APK，再将测试包推入专用模拟器：
+
+```bash
+fixture=$(node apps/mobile/scripts/updater-test-fixture.mjs)
+adb -s emulator-5580 push "$fixture" /data/local/tmp/dontskb-update-fixture.apk
+adb -s emulator-5580 shell appops set com.ddonts.dontskb.mobile.debug REQUEST_INSTALL_PACKAGES allow
+adb -s emulator-5580 shell am instrument -w -e updateFixture /data/local/tmp/dontskb-update-fixture.apk -e class com.ddonts.dontskb.mobile.MobileUpdateTest com.ddonts.dontskb.mobile.debug.test/androidx.test.runner.AndroidJUnitRunner
+ANDROID_TEST_CONFIG=/private/path/android-test.json corepack pnpm --filter @dontskb/api exec tsx ../web/tests/android/android-update.ts
+```
+
+原生 instrumentation 与 WebView 验收应串行执行，前者结束会关闭目标进程。`android-update.ts` 通过真实 WebView 设置按钮请求公开更新仓库并保存当前版本证据，不模拟 GitHub 响应；合成的更高版本、下载和安装器校验属于独立原生测试证据。
 
 业务验收脚本位于 `apps/web/tests/android/android-smoke.ts`。`ANDROID_TEST_CONFIG` 指向仓库外、权限为 600 的 JSON 文件，包含专用 `TEST_DATABASE_URL`、固定测试 `APP_ORIGIN=http://127.0.0.1:30380` 及测试账号 `E2E_EMAIL` / `E2E_PASSWORD`。先初始化专用数据库和账号、启动对应 API，准备 API 37 的 arm64 模拟器并安装本地调试 APK 和 AndroidTest APK。AndroidTest 中独立的分享发送 Activity 只用于真实跨应用图片授权验证，不进入交付 APK。
 

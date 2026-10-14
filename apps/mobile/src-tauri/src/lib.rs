@@ -115,7 +115,12 @@ pub fn run() {
             bridge::mobile_list_shares,
             bridge::mobile_read_share_file,
             bridge::mobile_update_share,
-            bridge::mobile_complete_share
+            bridge::mobile_complete_share,
+            bridge::mobile_update_status,
+            bridge::mobile_check_update,
+            bridge::mobile_download_update,
+            bridge::mobile_cancel_update,
+            bridge::mobile_install_update
         ])
         .run(tauri::generate_context!())
         .expect("Unable to run DontsKb mobile");
