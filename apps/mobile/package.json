@@ -1,0 +1,17 @@
+{
+  "name": "@dontskb/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mobile:init": "node scripts/build.mjs --init",
+    "mobile:dev": "tauri android dev",
+    "mobile:build": "node scripts/build.mjs",
+    "mobile:build:debug": "node scripts/build.mjs --debug",
+    "mobile:check": "cargo check --manifest-path src-tauri/Cargo.toml --locked",
+    "mobile:test": "cargo test --manifest-path src-tauri/Cargo.toml --locked"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.4"
+  }
+}

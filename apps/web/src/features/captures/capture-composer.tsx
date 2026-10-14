@@ -11,6 +11,7 @@ import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
+import { getPlatform } from '../../platform/runtime';
 import { platformStorageName } from '../../platform/storage-scope';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
@@ -275,9 +276,12 @@ function OwnedCaptureComposer({
     const next = { ...active.current, ...patch };
     display(next);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
+    const save = () => {
       void persist(next).catch(() => setError('本机草稿保存失败，请保持窗口打开并重试。'));
-    }, 300);
+    };
+    // Mobile can be terminated immediately after going into the background.
+    if (getPlatform().kind === 'mobile') save();
+    else timer.current = setTimeout(save, 300);
   }
   function motion(close: boolean) {
     animation.current?.cancel();

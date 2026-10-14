@@ -207,10 +207,10 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     const downloadedGeneration = generation.current;
     const blob = new Blob([current.bytes], { type: 'text/html' });
     try {
-      if (getPlatform().kind === 'desktop') {
-        const { saveDesktopFile } = await import('../../platform/desktop');
+      if (getPlatform().kind !== 'web') {
+        const { saveNativeFile } = await import('../../platform/save-file');
         if (downloadedGeneration !== generation.current) return;
-        await saveDesktopFile(blob, attrs.filename);
+        await saveNativeFile(blob, attrs.filename);
         return;
       }
       const url = URL.createObjectURL(blob);

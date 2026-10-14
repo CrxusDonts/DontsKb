@@ -8,6 +8,8 @@ export function createDesktopTransport(
   apiOrigin: string,
   nativeFetch: NativeFetch,
   allowLocalHttp = false,
+  clientLabel = '桌面端',
+  localPorts = ['3000', '59020'],
 ): typeof fetch {
   return async (input, init) => {
     const source = input instanceof Request ? input : new URL(String(input), apiOrigin).href;
@@ -17,9 +19,9 @@ export function createDesktopTransport(
       allowLocalHttp &&
       url.protocol === 'http:' &&
       ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-      ['3000', '59020'].includes(url.port);
+      localPorts.includes(url.port);
     if ((!localHttp && url.protocol !== 'https:') || url.username || url.password)
-      throw new Error('桌面端仅允许安全的 HTTPS 请求。');
+      throw new Error(`${clientLabel}仅允许安全的 HTTPS 请求。`);
     const headers = new Headers(request.headers);
     headers.delete('Cookie');
     if (url.origin !== apiOrigin || !url.pathname.startsWith('/api/v1/')) headers.delete('Authorization');
@@ -31,7 +33,7 @@ export function createDesktopTransport(
     });
     if (response.status >= 300 && response.status < 400) {
       void response.body?.cancel().catch(() => {});
-      throw new Error('桌面端拒绝重定向请求，请检查服务器地址。');
+      throw new Error(`${clientLabel}拒绝重定向请求，请检查服务器地址。`);
     }
     return response;
   };

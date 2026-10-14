@@ -1,0 +1,141 @@
+name: Build and release Android client
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Build a release APK with the existing personal Android signing key'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish the signed APK to the shared client release repository'
+        type: boolean
+        default: false
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.97.1'
+      DONTSKB_MOBILE_API_ORIGIN: ${{ vars.DONTSKB_MOBILE_API_ORIGIN || 'https://kb.ddonts.com' }}
+      MOBILE_RELEASE_REPOSITORY: ${{ vars.MOBILE_RELEASE_REPOSITORY || vars.DESKTOP_RELEASE_REPOSITORY || 'CrxusDonts/DontsKb-desktop-releases' }}
+      DONTSKB_ANDROID_CERTIFICATE_SHA256: ${{ vars.DONTSKB_ANDROID_CERTIFICATE_SHA256 || '0e242918247006b5701c2f91ef93305d9ee7d8ae00e195ef05d937ab36a3b501' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate release request and version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          SIGNED: ${{ inputs.signed }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          if (process.env.PUBLISH === 'true' && process.env.SIGNED !== 'true') throw new Error('Publishing requires a signed release build.');
+          const version = JSON.parse(readFileSync('apps/mobile/package.json')).version;
+          const config = JSON.parse(readFileSync('apps/mobile/src-tauri/tauri.conf.json'));
+          const cargo = readFileSync('apps/mobile/src-tauri/Cargo.toml', 'utf8');
+          if (!/^\d+\.\d+\.\d+$/.test(version) || config.version !== version || !cargo.includes(`version = "${version}"`)) throw new Error('Android release versions must match.');
+          JS
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - name: Install pinned Android and Rust tools
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android
+      - name: Verify shared workspace and Android bridge
+        run: |
+          corepack pnpm --filter @dontskb/web check
+          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth tests/unit/features/captures/capture-composer.test.tsx
+      - name: Prepare existing signing key
+        if: ${{ inputs.signed }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.DONTSKB_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.DONTSKB_ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.DONTSKB_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.DONTSKB_ANDROID_KEY_PASSWORD }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          for (const key of ['ANDROID_KEYSTORE_BASE64','ANDROID_KEY_ALIAS','ANDROID_STORE_PASSWORD','ANDROID_KEY_PASSWORD']) {
+            if (!process.env[key]) throw new Error('Missing required Android signing secret: ' + key);
+          }
+          writeFileSync(process.env.RUNNER_TEMP + '/android-release.jks', Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, 'base64'), { mode: 0o600 });
+          JS
+      - name: Build signed APK
+        if: ${{ inputs.signed }}
+        env:
+          DONTSKB_ANDROID_KEYSTORE: ${{ runner.temp }}/android-release.jks
+          DONTSKB_ANDROID_KEY_ALIAS: ${{ secrets.DONTSKB_ANDROID_KEY_ALIAS }}
+          DONTSKB_ANDROID_STORE_PASSWORD: ${{ secrets.DONTSKB_ANDROID_STORE_PASSWORD }}
+          DONTSKB_ANDROID_KEY_PASSWORD: ${{ secrets.DONTSKB_ANDROID_KEY_PASSWORD }}
+        run: corepack pnpm --filter @dontskb/mobile mobile:build
+      - name: Build isolated debug APK
+        if: ${{ !inputs.signed }}
+        run: corepack pnpm --filter @dontskb/mobile mobile:build:debug
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dontskb-android-${{ github.sha }}
+          path: |
+            apps/mobile/releases/**
+            apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Publish complete Android release
+        if: ${{ inputs.publish && inputs.signed }}
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test "$(gh repo view "$MOBILE_RELEASE_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
+          version=$(node -p "require('./apps/mobile/package.json').version")
+          release_ref="android-v$version"
+          release_dir="apps/mobile/releases/$version"
+          apk="DontsKb_${version}_arm64.apk"
+          (cd "$release_dir" && sha256sum -c SHA256SUMS)
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const version = JSON.parse(readFileSync('apps/mobile/package.json')).version;
+          const manifest = JSON.parse(readFileSync(`apps/mobile/releases/${version}/manifest.json`));
+          if (manifest.versionName !== version || manifest.applicationId !== 'com.ddonts.dontskb.mobile' || manifest.filename !== `DontsKb_${version}_arm64.apk`) throw new Error('Unexpected Android release artifact.');
+          if (manifest.certificateSha256 !== process.env.DONTSKB_ANDROID_CERTIFICATE_SHA256) throw new Error('Android signing identity differs from the installed client.');
+          JS
+          if gh release view "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          else
+            printf 'Android arm64 自用版。请下载 APK 安装；后续使用相同签名覆盖升级。\n\n本次为 CI 签名构建；真机验收需另行执行。\n' > "$RUNNER_TEMP/android-release-notes.md"
+            gh release create "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --draft --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
+          fi
+          gh release upload "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"
+          mkdir -p "$RUNNER_TEMP/android-release-check"
+          gh release download "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --dir "$RUNNER_TEMP/android-release-check"
+          (cd "$RUNNER_TEMP/android-release-check" && sha256sum -c SHA256SUMS)
+          cmp "$release_dir/$apk" "$RUNNER_TEMP/android-release-check/$apk"
+          cmp "$release_dir/manifest.json" "$RUNNER_TEMP/android-release-check/manifest.json"
+          cmp "$release_dir/SHA256SUMS" "$RUNNER_TEMP/android-release-check/SHA256SUMS"
+          # macOS resolves /releases/latest/download/latest.json in this repository.
+          gh release edit "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --draft=false --latest=false
+          latest_ref=$(gh api "repos/$MOBILE_RELEASE_REPOSITORY/releases/latest" --jq .tag_name)
+          test "${latest_ref#desktop-v}" != "$latest_ref"
+      - name: Remove temporary signing copy
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/android-release.jks"

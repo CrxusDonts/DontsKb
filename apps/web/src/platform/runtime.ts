@@ -1,7 +1,7 @@
 import type { AuthStorage } from '../features/auth/auth-storage';
 
 export interface RuntimePlatform {
-  kind: 'web' | 'desktop';
+  kind: 'web' | 'desktop' | 'mobile';
   apiOrigin: string;
   fetch: typeof fetch;
   storage: AuthStorage;

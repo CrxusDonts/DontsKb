@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+  <title>M02 折叠屏展开宽屏阅读 - DontsKb</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#f8f8f6',
+            surface: '#ffffff',
+            mutedSurface: '#f3f3ef',
+            borderLine: '#e7e6e2',
+            textMain: '#242927',
+            textMuted: '#626a65',
+            tealAccent: '#0f766e',
+            tealLight: '#e5f3f0',
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Noto Sans SC', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .material-symbols-outlined.fill-1 {
+      font-variation-settings: 'FILL' 1;
+    }
+    body {
+      background-color: #f8f8f6;
+      color: #242927;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* 自定义沉静滚动条 */
+    .clean-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .clean-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .clean-scroll::-webkit-scrollbar-thumb {
+      background: #e7e6e2;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="flex justify-center min-h-screen bg-[#edece8] p-0 sm:py-6">
+  <!-- Android 17 Foldable Inner Screen Container (约 840dp 近方形展开态标准视口，840 x 780 比例) -->
+  <div class="relative w-full max-w-[840px] h-[100vh] sm:h-[780px] bg-paper flex flex-col overflow-hidden shadow-2xl sm:rounded-[24px] border border-borderLine">
+
+    <!-- Android 17 展开态顶部系统状态栏 (40px) -->
+    <header class="w-full shrink-0 pt-3 px-6 pb-2 flex items-center justify-between text-xs text-textMuted select-none border-b border-borderLine/60 bg-paper">
+      <div class="flex items-center gap-2">
+        <span class="tracking-tight text-textMain font-semibold">14:30</span>
+        <span class="text-[11px] text-textMuted px-1.5 py-0.2 bg-mutedSurface rounded border border-borderLine/80">折叠展开态</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-[16px]">wifi</span>
+        <span class="material-symbols-outlined text-[16px]">signal_cellular_alt</span>
+        <span class="material-symbols-outlined text-[18px]">battery_5_bar</span>
+      </div>
+    </header>
+
+    <!-- 展开双栏主内容区 (左侧导航 + 目录 276dp，右侧正文 ~564dp) -->
+    <div class="flex-1 flex overflow-hidden">
+
+      <!-- ================= LEFT AREA: 紧凑主入口 + 约 220dp 目录树 (不重复底部导航) ================= -->
+      <aside class="w-[276px] shrink-0 border-r border-borderLine bg-[#fbfbf9] flex flex-col select-none">
+        <!-- 顶部工作区品牌与快速状态 -->
+        <div class="h-[48px] shrink-0 px-3.5 border-b border-borderLine flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-md bg-tealAccent text-white flex items-center justify-center font-bold text-xs">
+              D
+            </div>
+            <span class="text-sm font-bold text-textMain tracking-tight">DontsKb</span>
+          </div>
+          <!-- 展开态收起目录把手 -->
+          <button class="w-8 h-8 rounded flex items-center justify-center text-textMuted hover:bg-mutedSurface text-xs" title="收起目录">
+            <span class="material-symbols-outlined text-[19px]">left_panel_close</span>
+          </button>
+        </div>
+
+        <!-- 紧凑入口栏 (知识库、搜索、收集，从底部移至左侧整合) -->
+        <div class="p-2 border-b border-borderLine bg-surface/50 space-y-0.5">
+          <button class="w-full h-9 px-2.5 flex items-center gap-2.5 rounded-lg bg-tealLight text-tealAccent font-medium text-xs">
+            <span class="material-symbols-outlined text-[18px] fill-1">menu_book</span>
+            <span>知识库</span>
+          </button>
+          <button class="w-full h-9 px-2.5 flex items-center gap-2.5 rounded-lg text-textMuted hover:text-textMain hover:bg-mutedSurface font-medium text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]">search</span>
+            <span>全文搜索</span>
+          </button>
+          <button class="w-full h-9 px-2.5 flex items-center justify-between rounded-lg text-textMuted hover:text-textMain hover:bg-mutedSurface font-medium text-xs transition-colors">
+            <div class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px]">inbox</span>
+              <span>收集箱</span>
+            </div>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-borderLine/80 text-textMuted font-mono">3</span>
+          </button>
+        </div>
+
+        <!-- 目录列表分组：工程、读书、想法 (约 220dp 实际内容宽) -->
+        <div class="flex-1 overflow-y-auto clean-scroll p-2 text-xs">
+          <!-- 分组 1: 工程 (展开状态) -->
+          <div class="mb-3">
+            <div class="px-2 py-1.5 flex items-center justify-between text-[11px] font-semibold text-textMuted tracking-wider uppercase">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px]">expand_more</span>
+                <span>工程</span>
+              </div>
+              <span class="text-[10px] text-textMuted">4</span>
+            </div>
+            <div class="mt-0.5 space-y-0.5 pl-3 border-l border-borderLine/80 ml-3">
+              <!-- 当前选中文章 -->
+              <div class="px-2.5 py-2 rounded-lg bg-tealLight border border-tealAccent/20 text-tealAccent font-medium flex items-center justify-between">
+                <span class="truncate">小屏幕上的知识工作区</span>
+                <span class="w-1.5 h-1.5 rounded-full bg-tealAccent shrink-0"></span>
+              </div>
+              <a href="#" class="block px-2.5 py-2 rounded-lg text-textMain hover:bg-mutedSurface transition-colors truncate">
+                Local-First 数据层同步机制
+              </a>
+              <a href="#" class="block px-2.5 py-2 rounded-lg text-textMain hover:bg-mutedSurface transition-colors truncate">
+                ProseMirror 节点在窄屏渲染
+              </a>
+              <a href="#" class="block px-2.5 py-2 rounded-lg text-textMain hover:bg-mutedSurface transition-colors truncate">
+                Android 17 折叠屏状态适配
+              </a>
+            </div>
+          </div>
+
+          <!-- 分组 2: 读书 -->
+          <div class="mb-3">
+            <div class="px-2 py-1.5 flex items-center justify-between text-[11px] font-semibold text-textMuted tracking-wider uppercase">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+                <span>读书</span>
+              </div>
+              <span class="text-[10px] text-textMuted">8</span>
+            </div>
+          </div>
+
+          <!-- 分组 3: 想法 -->
+          <div class="mb-3">
+            <div class="px-2 py-1.5 flex items-center justify-between text-[11px] font-semibold text-textMuted tracking-wider uppercase">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+                <span>想法</span>
+              </div>
+              <span class="text-[10px] text-textMuted">12</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 目录底部状态 (保持真实，克制) -->
+        <div class="p-2.5 border-t border-borderLine text-[11px] text-textMuted flex items-center justify-between bg-surface/50">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-tealAccent"></span>
+            <span>已保存</span>
+          </div>
+          <button class="p-1 rounded text-textMuted hover:text-textMain hover:bg-mutedSurface" title="设置">
+            <span class="material-symbols-outlined text-[17px]">settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- ================= RIGHT AREA: 展开态主阅读器 (~564dp 舒适正文排版) ================= -->
+      <section class="flex-1 flex flex-col bg-paper overflow-hidden">
+
+        <!-- 顶部紧凑工具条 (路径、保存状态、编辑操作) -->
+        <header class="h-[48px] shrink-0 px-6 border-b border-borderLine flex items-center justify-between bg-paper/95 backdrop-blur z-10">
+          <div class="flex items-center gap-1.5 text-xs text-textMuted">
+            <span>工程</span>
+            <span class="text-borderLine">/</span>
+            <span class="text-textMain font-medium">小屏幕上的知识工作区</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <!-- 真实草稿/保存状态 -->
+            <span class="text-[11px] text-tealAccent font-medium hidden sm:inline">已保存</span>
+
+            <!-- 编辑操作 -->
+            <button class="flex items-center gap-1 px-3 py-1 text-xs font-semibold text-tealAccent bg-tealLight hover:bg-[#d9ede8] rounded-md transition-colors">
+              <span class="material-symbols-outlined text-[16px]">edit</span>
+              <span>编辑文章</span>
+            </button>
+
+            <!-- 更多操作 (收藏、附件、大纲等收纳) -->
+            <button class="w-8 h-8 flex items-center justify-center rounded-md text-textMuted hover:text-textMain hover:bg-mutedSurface transition-colors" title="更多">
+              <span class="material-symbols-outlined text-[20px]">more_horiz</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- 展开态正文滚动区域 (最大宽度 560px 居中排版，留白呼吸自然，杜绝拉伸过宽) -->
+        <main class="flex-1 overflow-y-auto clean-scroll px-8 py-6 select-text">
+          <div class="max-w-[560px] mx-auto space-y-5 text-[15px] leading-[1.8]">
+
+            <!-- 标题区 -->
+            <div class="border-b border-borderLine pb-4 mb-4">
+              <h1 class="text-[25px] font-bold text-textMain tracking-tight leading-[1.3] mb-2">
+                小屏幕上的知识工作区
+              </h1>
+              <div class="flex items-center gap-3 text-xs text-textMuted">
+                <span>更新于 2025-05-18 10:24</span>
+                <span class="text-borderLine">·</span>
+                <span>工程 / Android</span>
+                <span class="text-borderLine">·</span>
+                <span>约 1,240 字</span>
+              </div>
+            </div>
+
+            <!-- 正文段落 -->
+            <p>
+              在移动设备尤其是折叠屏的外屏上，屏幕宽度通常处于 380dp 到 410dp 之间。阅读的焦点是视线的顺畅流动，而不是被各种抽屉、浮动按钮或工具栏所割裂。
+            </p>
+
+            <p>
+              对于个人知识库而言，碎片化时间里的高频动作绝大多数发生在「检索已沉淀的事实」和「捕捉瞬时灵感」。复杂的样式排版和富文本节点应该保持安静克制，仅在展开大屏或进入完整编辑状态时显现。
+            </p>
+
+            <!-- 二级标题 -->
+            <h2 class="text-[18px] font-bold text-textMain tracking-tight pt-3 border-l-3 border-tealAccent pl-3">
+              物理隔离与就地渲染
+            </h2>
+
+            <p>
+              DontsKb 坚持本地优先的离线自治机制。所有的文章内容以严谨的本地关系表存储，即使在弱网或飞行模式下，阅读器也能瞬间装载并完成文本流的重排。
+            </p>
+
+            <!-- 代码块 (展开态更宽裕的横向阅读宽度) -->
+            <div class="my-4 rounded-lg border border-borderLine bg-mutedSurface overflow-hidden text-xs">
+              <div class="px-4 py-2 border-b border-borderLine flex items-center justify-between text-textMuted font-mono text-[11px] bg-paper/60">
+                <span>foldable_layout.kt</span>
+                <div class="flex items-center gap-3">
+                  <span>Kotlin</span>
+                  <button class="hover:text-textMain" title="复制代码">复制</button>
+                </div>
+              </div>
+              <pre class="p-4 font-mono text-[12.5px] leading-relaxed overflow-x-auto text-textMain"><code>val isUnfolded = windowSizeClass.widthSizeClass == WindowWidthSizeClass.EXPANDED
+if (isUnfolded) {
+    TwoPaneWorkspace(catalog = catalogTree, document = activeDoc)
+} else {
+    SinglePaneReader(document = activeDoc)
+}</code></pre>
+            </div>
+
+            <p>
+              当手机由折叠态展开至平板宽度时，底部的导航会自动收归为侧边导航栏，目录列表平滑滑入左侧，而当前阅读的滚动位置和未提交的草稿状态将被毫无损耗地延续。
+            </p>
+
+            <p>
+              避免使用任何拟物的折痕分界线破坏正文流。物理铰链的存在应该被界面的排版自适应消化，而不是在屏幕中间生硬地绘制一道虚线。
+            </p>
+
+            <!-- 底部相关双链 -->
+            <section class="mt-8 pt-5 border-t border-borderLine">
+              <div class="text-xs font-semibold text-textMuted uppercase tracking-wider mb-3">
+                相关文档与双链 (2)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <a href="#" class="p-3 rounded-lg bg-surface border border-borderLine hover:border-tealAccent/40 transition-colors text-xs text-textMain flex flex-col gap-1">
+                  <div class="flex items-center gap-1.5 font-medium text-tealAccent">
+                    <span class="material-symbols-outlined text-[16px]">article</span>
+                    <span class="truncate">Local-First 架构移动端同步</span>
+                  </div>
+                  <span class="text-[11px] text-textMuted truncate">工程 / 离线自治与数据一致性</span>
+                </a>
+                <a href="#" class="p-3 rounded-lg bg-surface border border-borderLine hover:border-tealAccent/40 transition-colors text-xs text-textMain flex flex-col gap-1">
+                  <div class="flex items-center gap-1.5 font-medium text-tealAccent">
+                    <span class="material-symbols-outlined text-[16px]">article</span>
+                    <span class="truncate">ProseMirror 节点窄屏约束</span>
+                  </div>
+                  <span class="text-[11px] text-textMuted truncate">工程 / 块级排版尺寸与边界</span>
+                </a>
+              </div>
+            </section>
+          </div>
+        </main>
+      </section>
+    </div>
+
+    <!-- Android 底部手势指示条安全区 -->
+    <div class="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-36 h-1 bg-[#242927]/20 rounded-full pointer-events-none z-30"></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,113 @@
+/* M01/M02: same editor tree, width-driven navigation, no view replacement. */
+.mobile-workspace.workspace-shell {
+  min-block-size: calc(100dvh - var(--mobile-safe-top, 0px));
+  grid-template-columns: var(--page-tree-width) minmax(0, 1fr);
+}
+.mobile-workspace.workspace-shell.pages-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.mobile-workspace .mobile-bottom-nav {
+  display: none;
+}
+.mobile-workspace .workspace-topbar {
+  top: var(--mobile-safe-top, 0px);
+}
+.mobile-workspace :is(.icon-button, .panel-reveal, .workspace-nav-link, .view-mode-option) {
+  min-height: 48px;
+  min-width: 48px;
+}
+.mobile-workspace .navigation-slot > .page-tree {
+  width: var(--page-tree-width);
+}
+.mobile-share-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px - var(--mobile-safe-top, 0px) - var(--mobile-safe-bottom, 0px));
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.mobile-share-text {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40dvh;
+  overflow: auto;
+}
+html[data-platform="mobile"] body {
+  padding-top: var(--mobile-safe-top, 0px);
+  padding-bottom: var(--mobile-safe-bottom, 0px);
+}
+html[data-platform="mobile"]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--mobile-safe-top, 0px);
+  background: var(--surface-base);
+  z-index: 20;
+  pointer-events: none;
+}
+@media (min-width: 600px) {
+  .mobile-workspace .navigation-slot {
+    position: relative;
+    inset: auto;
+    z-index: 3;
+  }
+  .mobile-workspace .workspace-main {
+    --workspace-gutter: 20px;
+  }
+  .mobile-workspace .writing-canvas {
+    padding: 24px 20px 56px;
+  }
+}
+@media (max-width: 599px) {
+  .mobile-workspace.workspace-shell,
+  .mobile-workspace.workspace-shell.pages-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mobile-workspace .workspace-main {
+    --workspace-gutter: 16px;
+    padding-bottom: calc(72px + var(--mobile-safe-bottom, 0px));
+  }
+  .mobile-workspace .writing-canvas {
+    padding: 8px 0 40px;
+    margin-top: 16px;
+  }
+  .mobile-workspace .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 4;
+    padding: 4px 12px calc(4px + var(--mobile-safe-bottom, 0px));
+    background: var(--surface-raised);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .mobile-bottom-nav button {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 4px;
+    min-height: 56px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+  }
+  .mobile-bottom-nav button[aria-current="page"] {
+    color: var(--accent);
+    background: var(--surface-selected);
+  }
+  .mobile-bottom-nav button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+  html[data-keyboard="open"] .mobile-bottom-nav {
+    display: none;
+  }
+}

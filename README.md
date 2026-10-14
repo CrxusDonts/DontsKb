@@ -30,7 +30,7 @@
 
 DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编辑器。你可以把收集的资料整理成页面，通过引用和搜索查找相关内容，也可以请内置助手阅读、检索或准备修改。选定的文章经预览、确认后，可发布到独立的个人博客。
 
-Web 和 macOS 客户端共用同一工作区，Chromium 扩展和 `dontskb` CLI 提供其他收集入口。正文、附件、历史版本和助手任务保存在自己的服务上，支持 Docker Compose 部署。当前采用单用户、单工作区模式，由部署者初始化账号。
+Web、macOS 和 Android 客户端共用同一工作区，Chromium 扩展和 `dontskb` CLI 提供其他收集入口。正文、附件、历史版本和助手任务保存在自己的服务上，支持 Docker Compose 部署。当前采用单用户、单工作区模式，由部署者初始化账号。
 
 ## 你可以用它做什么
 
@@ -52,6 +52,7 @@ Web 和 macOS 客户端共用同一工作区，Chromium 扩展和 `dontskb` CLI 
 | --- | --- | --- |
 | Web 工作区 | 写作、管理页面、整理收集箱、使用助手与发布博客 | [快速开始](#快速开始) · [使用指南](docs/user-guide.md) |
 | macOS 客户端 | 使用同一工作区，快捷键唤起收集、原生下载与钥匙串登录 | [安装、开发与更新](docs/desktop.md) |
+| Android 客户端 | 折叠屏阅读、搜索、系统分享收集与本机草稿恢复 | [APK、构建与验证](docs/android.md) |
 | Chromium 扩展 | 收藏当前网页、附加备注或收集选中文字 | [安装与设备授权](apps/browser-extension/README.md) |
 | CLI + AI Skill | 让外部 Agent 搜索、阅读、收集、预览并提交页面变更 | [CLI 指南](docs/cli.md) · [收集 Skill](apps/cli/skills/dontskb-capture/SKILL.md) |
 | Node.js SDK | 在脚本中复用认证、可恢复变更与附件流程 | [@dontskb/sdk](packages/sdk/README.md) |
@@ -109,7 +110,7 @@ corepack pnpm dev
 
 ```mermaid
 flowchart LR
-    Workspace["Web · macOS<br/>React · Tiptap"] --> Entry["Caddy<br/>按域名路由"]
+    Workspace["Web · macOS · Android<br/>React · Tiptap"] --> Entry["Caddy<br/>按域名路由"]
     Tools["CLI · Chromium 扩展"] --> Entry
     Reader["博客读者"] --> Entry
     Entry --> Web["Web 静态资源"]
@@ -128,6 +129,7 @@ flowchart LR
 apps/web/                React 工作区、编辑器界面与助手
 apps/api/                业务模块、公开 API 与数据库迁移
 apps/desktop/            Tauri macOS 客户端
+apps/mobile/             Tauri Android 折叠屏客户端
 apps/browser-extension/  Chromium 收集扩展
 apps/cli/                dontskb CLI 与收集 Skill
 apps/blog/               Astro 个人博客

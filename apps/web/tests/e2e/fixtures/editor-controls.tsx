@@ -12,6 +12,7 @@ import type { WorkspaceExportApi } from '../../../src/features/exports/export-ap
 import { ExportDialog } from '../../../src/features/exports/export-dialog';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../../../src/features/workspace/workspace-content';
 import { WorkspaceShell } from '../../../src/features/workspace/workspace-shell';
+import { configurePlatform, getPlatform } from '../../../src/platform/runtime';
 import { blockStatesContent, fixtureAssetContent } from './editor-blocks';
 import { editorStructureContent } from './editor-structure-content';
 import { editorTypographyContent } from './editor-typography-content';
@@ -22,6 +23,11 @@ import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
+
+if (new URLSearchParams(location.search).has('mobile')) {
+  configurePlatform({ ...getPlatform(), kind: 'mobile', apiOrigin: 'https://kb.example.test' });
+  document.documentElement.dataset.platform = 'mobile';
+}
 
 const initialContent: EditorDocument = {
   type: 'doc',

@@ -419,6 +419,11 @@ export function CaptureWorkbench({
           </p>
         </div>
         <div className="capture-heading-actions">
+          {getPlatform().kind === 'mobile' && (
+            <Button variant="ghost" onClick={() => window.dispatchEvent(new Event('dontskb:mobile-shares-open'))}>
+              待提交分享
+            </Button>
+          )}
           <Button
             variant="primary"
             aria-label="新建收集"
@@ -1003,3 +1008,5 @@ export function CaptureWorkbench({
     </div>
   );
 }
+
+import { getPlatform } from '../../platform/runtime';

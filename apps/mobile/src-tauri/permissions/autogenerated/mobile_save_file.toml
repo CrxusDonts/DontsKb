@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mobile-save-file"
+description = "Enables the mobile_save_file command without any pre-configured scope."
+commands.allow = ["mobile_save_file"]
+
+[[permission]]
+identifier = "deny-mobile-save-file"
+description = "Denies the mobile_save_file command without any pre-configured scope."
+commands.deny = ["mobile_save_file"]

@@ -1,14 +1,13 @@
-import { Input } from '../../ui/input';
-import { DialogSurface } from '../../ui/dialog';
-import { Checkbox } from '../../ui/checkbox';
 import { FileArrowDownIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
+import { Checkbox } from '../../ui/checkbox';
+import { DialogSurface } from '../../ui/dialog';
 import { EmptyState } from '../../ui/empty-state';
-import { inputClassName } from '../../ui/input';
+import { Input, inputClassName } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
@@ -235,9 +234,9 @@ export function ExportDialog({
       preparedArchive.current = { ...result, selectionKey, count: exportedCount, delivered: false };
       controller.signal.throwIfAborted();
       if (!mounted.current) return;
-      if (getPlatform().kind === 'desktop') {
-        const { saveDesktopFile } = await import('../../platform/desktop');
-        const saved = await saveDesktopFile(result.blob, result.filename);
+      if (getPlatform().kind !== 'web') {
+        const { saveNativeFile } = await import('../../platform/save-file');
+        const saved = await saveNativeFile(result.blob, result.filename);
         if (saved && !controller.signal.aborted && mounted.current) {
           preparedArchive.current.delivered = true;
           notify({ topic: 'workspace-export', tone: 'success', message: `已保存 ${exportedCount} 个页面的 ZIP。` });

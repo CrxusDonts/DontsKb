@@ -234,14 +234,14 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
         resource.release();
         return;
       }
-      if (getPlatform().kind === 'desktop') {
+      if (getPlatform().kind !== 'web') {
         try {
-          const { saveDesktopFile } = await import('../../platform/desktop');
+          const { saveNativeFile } = await import('../../platform/save-file');
           const blob = await globalThis
             .fetch(resource.url, { signal: controller.signal })
             .then(response => response.blob());
           controller.signal.throwIfAborted();
-          await saveDesktopFile(blob, asset.filename);
+          await saveNativeFile(blob, asset.filename);
         } finally {
           resource.release();
         }

@@ -1,0 +1,189 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useRef, useState } from 'react';
+import { useApiClient } from '../../app/providers';
+import { type MobileShare, type MobileShareCheckpoint, submitMobileShare } from '../../platform/mobile-share';
+import { getPlatform } from '../../platform/runtime';
+import { Button } from '../../ui/button';
+import { DialogFrame } from '../../ui/dialog';
+import { notify } from '../../ui/notifications';
+import { createAssetApi } from '../assets/asset-api';
+import { authSession } from '../auth/auth-client';
+import { createCaptureWriterApi, notifyCaptureCreated } from './capture-api';
+
+/** Native inbox stays durable before login; nothing is sent without confirmation. */
+export function MobileShareInbox() {
+  const client = useApiClient();
+  const [share, setShare] = useState<MobileShare | null>(null);
+  const [identity, setIdentity] = useState<{ owner: string; label: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pending = useRef(false);
+  const dismissed = useRef(new Set<string>());
+  const activeGuard = useRef<() => boolean>(() => false);
+
+  useEffect(() => {
+    if (getPlatform().kind !== 'mobile') return;
+    let disposed = false;
+    let loading = false;
+    let reread = false;
+    const read = async () => {
+      if (loading || pending.current || disposed) return;
+      loading = true;
+      const current = authSession.createSessionGuard();
+      let accountConfirmed = false;
+      try {
+        const { data } = await client.GET('/api/v1/auth/me', {});
+        if (!data?.userId || !data.workspaceId || disposed || !current()) return;
+        const owner = `${data.userId}:${data.workspaceId}`;
+        accountConfirmed = true;
+        const result = await invoke<{ shares: MobileShare[] }>('mobile_list_shares', { owner });
+        if (disposed || !current()) return;
+        const next = result.shares.find(
+          item => !dismissed.current.has(item.id) && (item.owner === null || item.owner === owner),
+        );
+        activeGuard.current = current;
+        setIdentity({ owner, label: getPlatform().apiOrigin });
+        setShare(next ?? null);
+      } catch {
+        if (accountConfirmed && !disposed && current()) {
+          notify({
+            topic: 'mobile-share-read',
+            message: '无法读取待提交分享，本机内容仍保留。',
+            tone: 'error',
+            onRetry: () => {
+              void read();
+            },
+          });
+        }
+      } finally {
+        loading = false;
+        if (reread && !disposed) {
+          reread = false;
+          void read();
+        }
+      }
+    };
+    const refresh = () => {
+      if (loading) {
+        reread = true;
+        return;
+      }
+      void read();
+    };
+    const reopen = () => {
+      dismissed.current.clear();
+      refresh();
+    };
+    window.addEventListener('dontskb:mobile-shares', refresh);
+    window.addEventListener('dontskb:mobile-shares-open', reopen);
+    const unsubscribe = authSession.subscribe(event => {
+      if (event === 'signed-out') {
+        dismissed.current.clear();
+        activeGuard.current = () => false;
+        setShare(null);
+        setIdentity(null);
+      } else refresh();
+    });
+    refresh();
+    return () => {
+      disposed = true;
+      unsubscribe();
+      window.removeEventListener('dontskb:mobile-shares', refresh);
+      window.removeEventListener('dontskb:mobile-shares-open', reopen);
+    };
+  }, [client]);
+
+  useEffect(() => {
+    if (!share) return;
+    dialog.current?.showModal();
+  }, [share?.id]);
+
+  if (!share || !identity || getPlatform().kind !== 'mobile') return null;
+  const close = () => {
+    if (busy) return;
+    dismissed.current.add(share.id);
+    setShare(null);
+  };
+  const save = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    const ownedShare = share;
+    const current = activeGuard.current;
+    try {
+      const assets = createAssetApi(client);
+      const writer = createCaptureWriterApi(client);
+      await submitMobileShare(ownedShare, {
+        owner: identity.owner,
+        isCurrent: current,
+        persist: (id, owner, submission: MobileShareCheckpoint) =>
+          invoke('mobile_update_share', { id, owner, submission }),
+        complete: (id, owner) => invoke('mobile_complete_share', { id, owner }),
+        readFile: async (id, fileId) => {
+          const result = await invoke<{ base64: string }>('mobile_read_share_file', {
+            id,
+            fileId,
+            owner: identity.owner,
+          });
+          const item = ownedShare.files.find(file => file.id === fileId)!;
+          const binary = atob(result.base64);
+          const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+          return new File([bytes], item.name, { type: item.mimeType });
+        },
+        upload: assets.upload,
+        create: writer.create,
+      });
+      if (current()) {
+        setShare(null);
+        notifyCaptureCreated();
+        notify({ topic: 'mobile-share', message: '已保存到收集箱。', tone: 'success' });
+      }
+    } catch (caught) {
+      if (current()) setError(caught instanceof Error ? caught.message : '提交失败，分享内容已保留。');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+      // Reload the native checkpoint before any retry, including unknown receipt results.
+      window.dispatchEvent(new Event('dontskb:mobile-shares'));
+    }
+  };
+  return (
+    <DialogFrame
+      ref={dialog}
+      className="mobile-share-dialog"
+      aria-labelledby="mobile-share-title"
+      onCancel={event => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <h2 id="mobile-share-title">收集分享内容</h2>
+      <p className="text-sm text-muted">保存到当前知识库：{identity.label}</p>
+      {share.title && <p className="font-semibold">{share.title}</p>}
+      <pre className="mobile-share-text">{share.text}</pre>
+      {share.files.length > 0 && (
+        <ul>
+          {share.files.map(file => (
+            <li key={file.id}>{file.name}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-muted">内容已保留在本机，确认后提交。</p>
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-3">
+        <Button variant="primary" disabled={busy} onClick={() => void save()}>
+          {busy ? '正在保存…' : '保存到收集箱'}
+        </Button>
+        <Button disabled={busy} onClick={close}>
+          稍后
+        </Button>
+      </div>
+    </DialogFrame>
+  );
+}

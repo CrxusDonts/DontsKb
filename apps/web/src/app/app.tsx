@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
+import { MobileShareInbox } from '../features/captures/mobile-share-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
 import { ImportDialog } from '../features/imports/import-dialog';
@@ -138,6 +139,7 @@ function SessionRoot() {
         <AgentProvider>
           <Outlet />
           <NotificationViewport />
+          <MobileShareInbox />
           <FavoriteUndoNotice />
         </AgentProvider>
       </PreferencesBoundary>

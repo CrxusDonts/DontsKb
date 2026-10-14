@@ -95,7 +95,7 @@ export function LoginPage({
             <p className="m-0 mt-0.5 text-xs text-muted">个人知识工作区</p>
           </div>
         </div>
-        {getPlatform().kind === 'desktop' ? (
+        {getPlatform().kind !== 'web' ? (
           <p className="login-server mb-4 break-all text-xs text-muted">连接 {getPlatform().apiOrigin}</p>
         ) : null}
         <h1 id="login-title" className="m-0 text-[clamp(1.625rem,2.5vw,2rem)] font-semibold tracking-tight">

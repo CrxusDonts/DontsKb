@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "main",
+  "description": "Bundled Android workspace only; remote pages receive no native permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-mobile-config",
+    "allow-mobile-read-refresh",
+    "allow-mobile-write-refresh",
+    "allow-mobile-ready",
+    "allow-mobile-background",
+    "allow-mobile-open-external",
+    "allow-mobile-save-file",
+    "allow-mobile-list-shares",
+    "allow-mobile-read-share-file",
+    "allow-mobile-update-share",
+    "allow-mobile-complete-share",
+    { "identifier": "http:default", "allow": [{ "url": "https://**" }] }
+  ]
+}

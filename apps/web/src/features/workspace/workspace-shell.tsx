@@ -5,6 +5,7 @@ import {
   DotsThreeIcon,
   HouseIcon,
   ListBulletsIcon,
+  MagnifyingGlassIcon,
   SidebarSimpleIcon,
   SparkleIcon,
   SpinnerGapIcon,
@@ -26,6 +27,7 @@ import {
 } from 'react';
 import { useApiClient } from '../../app/providers';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
+import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { SegmentedControl } from '../../ui/segmented-control';
@@ -61,6 +63,7 @@ import {
 } from './workspace-content-regions';
 import { createWorkspacePanelState, workspacePanelReducer } from './workspace-panel-state';
 import './workspace-redesign.css';
+import './mobile-workspace.css';
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
@@ -287,8 +290,9 @@ export function WorkspaceShell({
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
   }, []);
-  const isNarrowViewport = useMediaQuery(narrowViewportQuery);
-  const isMediumViewport = useMediaQuery(mediumViewportQuery);
+  const nativeMobile = getPlatform().kind === 'mobile';
+  const isNarrowViewport = useMediaQuery(nativeMobile ? '(max-width: 599px)' : narrowViewportQuery);
+  const isMediumViewport = useMediaQuery(nativeMobile ? '(min-width: 600px)' : mediumViewportQuery);
   const assistantNeedsNavigationSpace = useMediaQuery('(max-width: 1179px)');
   const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -344,6 +348,30 @@ export function WorkspaceShell({
     window.addEventListener(readingWidthWillChangeEvent, remember);
     return () => window.removeEventListener(readingWidthWillChangeEvent, remember);
   }, [captureReadingAnchor]);
+
+  useEffect(() => {
+    if (!nativeMobile || viewMode === 'edit') return;
+    let anchor = captureReadingAnchor();
+    let frame = 0;
+    const remember = () => {
+      if (!frame) anchor = captureReadingAnchor();
+    };
+    const resize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        restoreReadingAnchor(anchor);
+        frame = 0;
+        anchor = captureReadingAnchor();
+      });
+    };
+    window.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('resize', resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', remember);
+      window.removeEventListener('resize', resize);
+    };
+  }, [nativeMobile, viewMode, captureReadingAnchor, restoreReadingAnchor]);
 
   useLayoutEffect(() => {
     const anchor = pendingWidthAnchor.current;
@@ -698,11 +726,11 @@ export function WorkspaceShell({
     <EditorToolbarHost.Provider value={setToolbarBinding}>
       <div
         ref={shellRef}
-        className={`workspace-shell stitch-workspace${pagesCollapsed ? ' pages-collapsed' : ''}${(contextCollapsed || contentLayout !== 'document') && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
+        className={`workspace-shell stitch-workspace${nativeMobile ? ' mobile-workspace' : ''}${pagesCollapsed ? ' pages-collapsed' : ''}${(contextCollapsed || contentLayout !== 'document') && !agentOpen ? ' context-collapsed' : ''}${agentOpen ? ' agent-open' : ''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
         data-content-layout={contentLayout}
         style={
           {
-            '--page-tree-width': `${pageTreeResize.width}px`,
+            '--page-tree-width': nativeMobile ? '220px' : `${pageTreeResize.width}px`,
             '--context-panel-width': '340px',
           } as CSSProperties
         }
@@ -768,7 +796,7 @@ export function WorkspaceShell({
               </div>
             }
             hidden={!pagesOpen}
-            resizeHandle={pageTreeResize.handle}
+            resizeHandle={nativeMobile ? undefined : pageTreeResize.handle}
             footer={
               <div className="workspace-navigation-footer mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-3">
                 <AccountMenu {...utilityActions} />
@@ -1209,6 +1237,33 @@ export function WorkspaceShell({
           activeTab={selectedContextTab}
           onActiveTabChange={selectContextTab}
         />
+
+        {nativeMobile && (
+          <nav className="mobile-bottom-nav" aria-label="手机导航">
+            <button
+              type="button"
+              aria-current={contentLayout === 'document' || contentLayout === 'home' ? 'page' : undefined}
+              onClick={() => void openWorkspaceHome()}
+            >
+              <HouseIcon size={22} aria-hidden="true" />
+              <span>知识库</span>
+            </button>
+            <button type="button" onClick={() => dispatchPanels({ type: 'search/open' })}>
+              <MagnifyingGlassIcon size={22} aria-hidden="true" />
+              <span>搜索</span>
+            </button>
+            <button
+              type="button"
+              aria-current={contentLayout === 'collection' ? 'page' : undefined}
+              onClick={() => {
+                void openCaptures();
+              }}
+            >
+              <TrayIcon size={22} aria-hidden="true" />
+              <span>收集</span>
+            </button>
+          </nav>
+        )}
 
         {shortcutsOpen && (
           <KeyboardShortcutsDialog

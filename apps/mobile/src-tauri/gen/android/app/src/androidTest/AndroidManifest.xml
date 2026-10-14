@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="com.ddonts.dontskb.mobile.ShareSenderActivity" android:exported="true" />
+        <provider android:name="com.ddonts.dontskb.mobile.ShareSenderActivity$Images" android:authorities="${applicationId}.sender" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

@@ -1,0 +1,11 @@
+{
+  "identifier": "local-network",
+  "description": "Explicit isolated Android debug testing via adb reverse, never used by production builds.",
+  "windows": ["main"],
+  "permissions": [
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "http://127.0.0.1:30380/**" }, { "url": "http://localhost:30380/**" }]
+    }
+  ]
+}

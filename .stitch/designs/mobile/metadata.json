@@ -1,0 +1,20 @@
+{
+  "projectId": "466346895814793227",
+  "updatedAt": "2026-10-14",
+  "designSystem": "assets/15402991766172683602",
+  "screens": [
+    {
+      "id": "199501825ad14189994c5869d1f05054",
+      "name": "M01 folded reading",
+      "html": "m01-reading.html",
+      "screenshot": "m01-reading.png"
+    },
+    {
+      "id": "cf6da8cd44fe4b69b8465bd65aa174da",
+      "name": "M02 expanded reading",
+      "html": "m02-reading.html",
+      "screenshot": "m02-reading.png"
+    }
+  ],
+  "implementation": "Reuse current warm paper and mineral teal tokens; one editor tree, width-driven one/two-pane layout, 48px controls and Android safe-area insets."
+}

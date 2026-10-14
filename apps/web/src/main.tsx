@@ -4,9 +4,10 @@ import './styles/workspace.css';
 import './styles/desktop.css';
 import './styles/html.css';
 
-import { isTauri, invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { bootstrapPlatform } from './platform/bootstrap';
 import { UnsupportedDesktopBridgeError } from './platform/desktop-bridge';
+import { isAndroidRuntime } from './platform/mobile-bridge';
 
 async function start() {
   const ready = await bootstrapPlatform();
@@ -37,7 +38,9 @@ void start().catch(async error => {
     error instanceof UnsupportedDesktopBridgeError
       ? error.message
       : isTauri()
-        ? '页面或桌面服务初始化失败，请检查网络连接及 macOS 钥匙串访问权限后重试。'
+        ? isAndroidRuntime()
+          ? 'Android 服务初始化失败，请检查客户端版本及安全存储后重试。'
+          : '页面或桌面服务初始化失败，请检查网络连接及 macOS 钥匙串访问权限后重试。'
         : '页面加载失败，请检查网络连接后重试。';
   const retry = document.createElement('button');
   retry.className =
@@ -48,7 +51,7 @@ void start().catch(async error => {
   panel.append(title, message, retry);
   main.append(panel);
   root.append(main);
-  if (isTauri()) {
+  if (isTauri() && !isAndroidRuntime()) {
     void import('@tauri-apps/api/event')
       .then(({ listen }) =>
         listen('desktop:restart-requested', () => {

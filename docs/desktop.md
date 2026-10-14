@@ -121,6 +121,8 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corep
 
 当前发布目标是公开的 [DontsKb-desktop-releases](https://github.com/CrxusDonts/DontsKb-desktop-releases)，只放安装包、签名、校验和与更新清单，源码留在原仓库。
 
+Android APK 也发布到同一产物仓库，使用独立的 `android-vX.Y.Z` 标签。Android Release 必须设置 `latest=false`，保留 macOS 的 Latest 和上述 `latest.json` 下载入口。
+
 - `.github/workflows/build-desktop.yml` 的 `updates=true, signed=false` 构建 ad-hoc Universal 应用和 Tauri 签名更新包，不要求 Apple 凭据。
 - `.github/workflows/release-desktop.yml` 由匹配版本的 `desktop-vX.Y.Z` 标签触发；手动触发也必须选择同一标签。构建并验证后先上传草稿 Release，全部资源上传成功才公开。已经公开的版本禁止覆盖；失败的草稿可重跑补齐。
 - 原仓库 Variables：`DESKTOP_RELEASE_REPOSITORY`、`DONTSKB_DESKTOP_UPDATE_URL`、`DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY`。默认清单地址为上述公开仓库的 `releases/latest/download/latest.json`；改仓库时必须同步修改地址。

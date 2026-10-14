@@ -295,6 +295,12 @@ importers:
         specifier: 8.2.2
         version: 8.2.2(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.20.5)(yaml@2.9.0)
 
+  apps/mobile:
+    devDependencies:
+      '@tauri-apps/cli':
+        specifier: 2.11.4
+        version: 2.11.4
+
   apps/web:
     dependencies:
       '@dnd-kit/core':
