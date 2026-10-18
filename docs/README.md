@@ -21,6 +21,7 @@
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
 | [收集卡片](capture-cards.md) | 多端收集、后台 AI 处理、卡片恢复与整理工作台 |
 | [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
+| [DontsTool 知识库插件](tool-plugin.md) | 紧凑文章编辑、收集箱、快速收集与 WKWebView bridge |
 | [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
 | [Android 客户端](android.md) | 折叠屏布局、系统分享、本地草稿、Keystore 与签名 APK |
 | [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |

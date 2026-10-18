@@ -46,12 +46,13 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().mockResolvedValue(false) }));
 
-function setup(detail = false, capture = captureFixture()) {
+function setup(detail = false, capture = captureFixture(), inlineNavigation = false) {
   api.GET.mockResolvedValue({ data: capture, response: new Response() });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <CaptureWorkbench
+        inlineNavigation={inlineNavigation}
         filters={{}}
         onFiltersChange={vi.fn()}
         initialId={detail ? capture.id : undefined}
@@ -227,4 +228,11 @@ it.each([false, true])('keeps quick collection reachable outside hidden list str
   } finally {
     style.remove();
   }
+});
+
+it('keeps unsupported Agent handoff out of the compact plugin inspector', async () => {
+  setup(true, captureFixture(), true);
+  await screen.findByRole('button', { name: '返回收集箱' });
+  await screen.findByRole('heading', { level: 1, name: '站点标题' });
+  expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument();
 });

@@ -22,7 +22,9 @@ export function useLogoutDeparture() {
 export function SessionBoundary({
   children,
   session,
+  loginRedirectTo,
 }: {
+  loginRedirectTo?: string | undefined;
   children: ReactNode;
   session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 }) {
@@ -132,7 +134,7 @@ export function SessionBoundary({
           {busy ? '正在退出…' : '重试退出'}
         </Button>
       ) : null}
-      {signedOut ? <LoginPage /> : children}
+      {signedOut ? <LoginPage {...(loginRedirectTo === undefined ? {} : { redirectTo: loginRedirectTo })} /> : children}
     </LogoutContext.Provider>
   );
 }

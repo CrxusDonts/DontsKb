@@ -33,6 +33,7 @@ import './capture-composer.css';
 
 export interface CaptureComposerProps {
   open: boolean;
+  pendingText?: { text: string; onApplied: () => void } | undefined;
   onClose: () => void;
   store?: CaptureStore;
   session?: AuthSession;
@@ -192,6 +193,7 @@ function AuthenticatedCaptureComposer(props: CaptureComposerProps & ComposerSurf
 
 function OwnedCaptureComposer({
   open,
+  pendingText,
   onClose,
   store,
   session = authSession,
@@ -605,6 +607,24 @@ function OwnedCaptureComposer({
             </span>
             <span>草稿保存在本机</span>
           </div>
+          {pendingText ? (
+            <aside className="mb-3 rounded-lg border border-subtle p-3">
+              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-muted">
+                {pendingText.text}
+              </p>
+              <Button
+                type="button"
+                disabled={locked || draft.rawText.length + pendingText.text.length + 2 > 20000}
+                onClick={() => {
+                  edit({ rawText: [draft.rawText, pendingText.text].filter(Boolean).join('\n\n') });
+                  pendingText.onApplied();
+                  input.current?.focus();
+                }}
+              >
+                追加到收集内容
+              </Button>
+            </aside>
+          ) : null}
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <label htmlFor="capture-input" className="sr-only">
               收集内容

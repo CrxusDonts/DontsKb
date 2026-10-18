@@ -1,5 +1,6 @@
 import {
   createContext,
+  createElement,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -16,13 +17,20 @@ type ChromeProps = Omit<WorkspaceShellProps, 'editor'>;
 const WorkspaceChrome = createContext<Dispatch<SetStateAction<ChromeProps>> | null>(null);
 
 /** The document controller can remount without replacing the workspace chrome. */
+export const DocumentChromeRenderer = createContext<((props: WorkspaceShellProps) => ReactNode) | null>(null);
+
 export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
+  const renderChrome = useContext(DocumentChromeRenderer);
   const [chrome, setChrome] = useState<ChromeProps>({});
   const [live] = useState(createWorkspaceLiveContent);
   return (
     <WorkspaceChrome.Provider value={setChrome}>
       <WorkspaceLiveContext.Provider value={live}>
-        <WorkspaceShell {...chrome} editor={children} />
+        {renderChrome ? (
+          createElement(renderChrome, { ...chrome, editor: children })
+        ) : (
+          <WorkspaceShell {...chrome} editor={children} />
+        )}
       </WorkspaceLiveContext.Provider>
     </WorkspaceChrome.Provider>
   );

@@ -38,7 +38,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 function setup(
-  options: { create?: CaptureWriterApi['create']; upload?: AssetApi['upload']; store?: CaptureStore } = {},
+  options: {
+    create?: CaptureWriterApi['create'];
+    upload?: AssetApi['upload'];
+    store?: CaptureStore;
+    pendingText?: { text: string; onApplied: () => void };
+  } = {},
 ) {
   const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
@@ -48,6 +53,7 @@ function setup(
   const view = render(
     <CaptureComposer
       open
+      pendingText={options.pendingText}
       onClose={onClose}
       store={store}
       api={{
@@ -742,4 +748,17 @@ it('does not close a new owner dialog when the old owner draft checkpoint settle
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog', { name: '收集' })).toHaveAttribute('open');
   expect(screen.getByRole('textbox', { name: '收集内容' })).toHaveValue('新账号内容');
+});
+
+it('keeps existing draft until the user explicitly appends native capture text', async () => {
+  const applied = vi.fn();
+  const view = setup({ pendingText: { text: 'Native selection', onApplied: applied } });
+  const input = await screen.findByRole('textbox', { name: '收集内容' });
+  fireEvent.change(input, { target: { value: 'Existing draft' } });
+  expect(input).toHaveValue('Existing draft');
+  expect(view.create).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '追加到收集内容' }));
+  expect(input).toHaveValue('Existing draft\n\nNative selection');
+  expect(applied).toHaveBeenCalledOnce();
+  expect(view.create).not.toHaveBeenCalled();
 });

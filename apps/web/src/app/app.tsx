@@ -1,3 +1,6 @@
+import { ToolPage } from '../features/tool-plugin/tool-page';
+import { ToolBridge } from '../features/tool-plugin/tool-bridge';
+import { parseToolSearch } from '../features/tool-plugin/protocol';
 import {
   createBrowserHistory,
   createRootRouteWithContext,
@@ -134,8 +137,16 @@ function SessionRoot() {
       }),
     [sessionAuth],
   );
-  return (
-    <SessionBoundary session={sessionAuth}>
+  const location = useLocation();
+  const tool =
+    location.pathname === '/tool' ||
+    (location.pathname === '/login' &&
+      new URLSearchParams(window.location.search).get('redirect')?.startsWith('/tool'));
+  const content = (
+    <SessionBoundary
+      session={sessionAuth}
+      loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : undefined}
+    >
       <PreferencesBoundary session={sessionAuth}>
         <AgentProvider>
           <Outlet />
@@ -146,6 +157,7 @@ function SessionRoot() {
       </PreferencesBoundary>
     </SessionBoundary>
   );
+  return tool ? <ToolBridge session={sessionAuth}>{content}</ToolBridge> : content;
 }
 
 function SessionError({ error }: { error: Error }) {
@@ -183,6 +195,29 @@ function requireSession({ context, location }: { context: RouterContext; locatio
       });
     }
   });
+}
+
+const toolRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tool',
+  validateSearch: parseToolSearch,
+  component: ToolRoute,
+});
+function ToolRoute() {
+  const { sessionAuth, documentApi, captureApi, assetApi, versionApi } = toolRoute.useRouteContext();
+  const search = toolRoute.useSearch();
+  const navigate = useNavigate();
+  return (
+    <ToolPage
+      search={search}
+      session={sessionAuth}
+      documentApi={documentApi}
+      captureApi={captureApi}
+      assetApi={assetApi}
+      versionApi={versionApi}
+      onNavigate={search => navigate({ to: '/tool', search, replace: true })}
+    />
+  );
 }
 
 const settingsRoute = createRoute({
@@ -503,6 +538,7 @@ function AuthorizeDeviceRoute() {
 }
 
 const routeTree = rootRoute.addChildren([
+  toolRoute,
   settingsRoute,
   workspaceRoute,
   capturesRoute,

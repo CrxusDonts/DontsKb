@@ -49,12 +49,14 @@ export function CaptureWorkbench({
   api: captureApi,
   workflowApi: override,
   initialId,
+  inlineNavigation = false,
 }: {
   filters: CaptureFilters;
   onFiltersChange: (value: CaptureFilters) => void;
   api?: CaptureApi | undefined;
   workflowApi?: CaptureWorkflowApi | undefined;
   initialId?: string | undefined;
+  inlineNavigation?: boolean | undefined;
 }) {
   const nativeMobile = getPlatform().kind === 'mobile';
   const filters = useMemo(
@@ -189,7 +191,7 @@ export function CaptureWorkbench({
       scrollTop: window.scrollY,
       activeCaptureId: capture.id,
     });
-    if (router)
+    if (router && !inlineNavigation)
       await router.navigate({
         to: '/captures/$captureId',
         params: { captureId: capture.id },
@@ -972,7 +974,7 @@ export function CaptureWorkbench({
                   </span>
                   {current.data && !current.data.trashedAt ? (
                     <>
-                      {nativeMobile && (
+                      {nativeMobile && !inlineNavigation && (
                         <Button
                           className="capture-agent-handoff"
                           size="sm"
