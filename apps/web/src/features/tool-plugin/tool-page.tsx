@@ -174,6 +174,7 @@ function AuthenticatedToolPage({
   const cache = useQueryClient();
   const router = useRouter();
   const guard = useRef<DocumentDepartureGuard | undefined>(undefined);
+  const documentDepartureAccepted = useRef(false);
   const setGuard = useCallback((value: DocumentDepartureGuard | undefined) => {
     guard.current = value;
   }, []);
@@ -187,7 +188,20 @@ function AuthenticatedToolPage({
     () =>
       router.history.block({
         enableBeforeUnload: false,
-        blockerFn: async () => !(await (guard.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true))),
+        blockerFn: async ({ currentLocation, nextLocation }) => {
+          if (
+            !documentDepartureAccepted.current &&
+            !(await (guard.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true)))
+          )
+            return true;
+          const current = new URLSearchParams(currentLocation.search);
+          const next = new URLSearchParams(nextLocation.search);
+          const leavesSurface =
+            currentLocation.pathname !== nextLocation.pathname ||
+            (current.get('mode') ?? 'search') !== (next.get('mode') ?? 'search') ||
+            current.get('documentId') !== next.get('documentId');
+          return leavesSurface && !(await confirmCaptureQueueDeparture());
+        },
       }),
     [router],
   );
@@ -216,17 +230,35 @@ function AuthenticatedToolPage({
         title: search.mode === 'inbox' ? '收集箱' : search.mode === 'capture' ? '快速收集' : '搜索知识库',
       });
   }, [search.mode]);
-  const openDocument = (documentId: string, title?: string, blockId?: string) => {
+  const openDocument = (documentId: string, blockId?: string) =>
+    onNavigate({ mode: 'editor', documentId, ...(search.q ? { q: search.q } : {}), ...(blockId ? { blockId } : {}) });
+  // DocumentPage already obtained permission for its links (including explicit
+  // discard). Do not ask for the same unprotected draft a second time in history.
+  const openAcceptedDocument = async (documentId: string, blockId?: string) => {
+    documentDepartureAccepted.current = true;
+    try {
+      await openDocument(documentId, blockId);
+    } finally {
+      documentDepartureAccepted.current = false;
+    }
+  };
+  const openDocumentWindow = (documentId: string, title?: string, blockId?: string) => {
     if (
-      !postToolMessage({
+      postToolMessage({
         type: 'openDocument',
         documentId,
         ...(title ? { title } : {}),
         ...(blockId ? { blockId } : {}),
       })
     )
-      void onNavigate({ mode: 'editor', documentId, ...(blockId ? { blockId } : {}) });
+      return;
+    const target = new URL('/tool', window.location.origin);
+    target.searchParams.set('mode', 'editor');
+    target.searchParams.set('documentId', documentId);
+    if (blockId) target.searchParams.set('blockId', blockId);
+    window.open(target.href, '_blank', 'noopener,noreferrer');
   };
+  const returnToSearch = () => onNavigate({ mode: 'search', ...(search.q ? { q: search.q } : {}) });
   const create = async () => {
     if (creating) return;
     setCreating(true);
@@ -239,7 +271,7 @@ function AuthenticatedToolPage({
         parentId: null,
         intent: intent.current,
         navigate: async documentId => {
-          await onNavigate({ mode: 'editor', documentId });
+          await openDocument(documentId);
         },
       });
     } catch {
@@ -272,28 +304,42 @@ function AuthenticatedToolPage({
         if (!target) return;
         event.preventDefault();
         event.stopPropagation();
-        void window.dontsToolPlugin?.request({ type: 'prepareClose' }).then(result => {
-          if ('canClose' in result && result.canClose)
-            openDocument(target.documentId, anchor.textContent ?? undefined, target.block);
-        });
+        void openDocument(target.documentId, target.block);
       }}
     >
-      <nav className="tool-navigation" aria-label="知识库工具">
-        <strong>DontsKb</strong>
-        <Button variant="ghost" type="button" onClick={() => void onNavigate({ mode: 'search' })}>
-          文章
-        </Button>
-        <Button variant="ghost" type="button" onClick={() => void onNavigate({ mode: 'inbox' })}>
-          收集箱
-        </Button>
-        <Button variant="ghost" type="button" onClick={() => setComposer(true)}>
-          快速收集
-        </Button>
-        <Button type="button" disabled={creating} onClick={() => void create()}>
-          {creating ? '正在创建…' : '新建文章'}
-        </Button>
-        <LogoutButton />
-      </nav>
+      {search.mode === 'editor' ? (
+        <div className="tool-document-navigation" aria-label="文章操作">
+          <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
+            返回搜索
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            disabled={!search.documentId}
+            onClick={() => {
+              if (search.documentId) openDocumentWindow(search.documentId, undefined, search.blockId);
+            }}
+          >
+            新窗口打开
+          </Button>
+        </div>
+      ) : (
+        <nav className="tool-navigation" aria-label="知识库工具">
+          <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
+            文章
+          </Button>
+          <Button variant="ghost" type="button" onClick={() => void onNavigate({ mode: 'inbox' })}>
+            收集箱
+          </Button>
+          <Button variant="ghost" type="button" onClick={() => setComposer(true)}>
+            快速收集
+          </Button>
+          <Button type="button" disabled={creating} onClick={() => void create()}>
+            {creating ? '正在创建…' : '新建文章'}
+          </Button>
+          <LogoutButton />
+        </nav>
+      )}
       {error ? <p role="alert">{error}</p> : null}
       {search.mode === 'editor' && search.documentId ? (
         <DocumentChromeRenderer.Provider value={CompactDocumentChrome}>
@@ -306,9 +352,9 @@ function AuthenticatedToolPage({
             targetBlockId={search.blockId}
             blockNavigationToken={search.blockId}
             onDepartureGuardChange={setGuard}
-            onOpenDocument={(id, block) => openDocument(id, undefined, block)}
+            onOpenDocument={openAcceptedDocument}
             onCreatePage={() => void create()}
-            onTrashed={() => void onNavigate({ mode: 'search' })}
+            onTrashed={() => void returnToSearch()}
           />
         </DocumentChromeRenderer.Provider>
       ) : search.mode === 'inbox' ? (
@@ -334,10 +380,26 @@ function AuthenticatedToolPage({
           <ul>
             {items.map(item => (
               <li key={item.id}>
-                <button type="button" onClick={() => openDocument(item.id, item.title)}>
+                <button
+                  className="tool-result-open"
+                  type="button"
+                  onClick={event => {
+                    if (event.metaKey || event.ctrlKey) openDocumentWindow(item.id, item.title);
+                    else void openDocument(item.id);
+                  }}
+                >
                   <span>{item.title || '未命名页面'}</span>
                   {item.excerpt ? <small>{item.excerpt}</small> : null}
                 </button>
+                <Button
+                  className="tool-result-window"
+                  variant="ghost"
+                  type="button"
+                  aria-label={`在新窗口打开：${item.title || '未命名页面'}`}
+                  onClick={() => openDocumentWindow(item.id, item.title)}
+                >
+                  新窗口打开
+                </Button>
               </li>
             ))}
           </ul>

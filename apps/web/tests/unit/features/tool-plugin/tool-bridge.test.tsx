@@ -10,6 +10,8 @@ const client = createApiClient('http://localhost', async () => new Response('{}'
 const session = { hasSession: async () => false };
 afterEach(() => {
   vi.restoreAllMocks();
+  delete (window as unknown as { webkit?: unknown }).webkit;
+  document.documentElement.removeAttribute('data-theme');
 });
 
 it('keeps native close guards registered through StrictMode replay and waits for their veto', async () => {
@@ -64,7 +66,11 @@ it('returns ready and credential-free authChanged events on the host handler', a
   await waitFor(() => expect(messages).toContainEqual({ type: 'ready', version: 1 }));
   event?.('signed-in');
   event?.('signed-out');
-  expect(messages).toEqual([{ type: 'ready', version: 1 }, { type: 'authChanged' }, { type: 'authChanged' }]);
+  expect(messages.filter(message => (message as { type: string }).type !== 'appearance')).toEqual([
+    { type: 'ready', version: 1 },
+    { type: 'authChanged' },
+    { type: 'authChanged' },
+  ]);
   delete (window as unknown as { webkit?: unknown }).webkit;
 });
 
@@ -110,4 +116,33 @@ it('resume invalidates a held close so its late result cannot lock or thaw a new
   expect(document.documentElement).toHaveAttribute('inert');
   await window.dontsToolPlugin!.request({ type: 'resumeInteraction' });
   expect(document.documentElement).not.toHaveAttribute('inert');
+});
+
+it('reports the actual document appearance after ready and when the theme token changes', async () => {
+  const messages: unknown[] = [];
+  document.documentElement.dataset.theme = 'dark';
+  Object.assign(window, {
+    webkit: { messageHandlers: { dontsTool: { postMessage: (message: unknown) => messages.push(message) } } },
+  });
+  const view = render(
+    <ToolBridge session={session}>
+      <p>Tool</p>
+    </ToolBridge>,
+  );
+  await waitFor(() =>
+    expect(messages).toEqual([
+      { type: 'ready', version: 1 },
+      { type: 'appearance', scheme: 'dark' },
+    ]),
+  );
+  document.documentElement.dataset.theme = 'light';
+  await waitFor(() => expect(messages).toContainEqual({ type: 'appearance', scheme: 'light' }));
+  const count = messages.length;
+  document.documentElement.dataset.theme = 'light';
+  await act(async () => {});
+  expect(messages).toHaveLength(count);
+  view.unmount();
+  document.documentElement.dataset.theme = 'dark';
+  await act(async () => {});
+  expect(messages).toHaveLength(count);
 });

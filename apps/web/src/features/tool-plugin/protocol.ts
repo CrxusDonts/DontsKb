@@ -55,6 +55,7 @@ type NativeMessage =
   | { type: 'authChanged' }
   | { type: 'ready'; version: 1 }
   | { type: 'title'; title: string }
+  | { type: 'appearance'; scheme: 'light' | 'dark' }
   | { type: 'openDocument'; documentId: string; title?: string; blockId?: string };
 declare global {
   interface Window {

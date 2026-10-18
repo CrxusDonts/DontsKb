@@ -154,7 +154,19 @@ export function ToolBridge({ children, session = authSession }: { children: Reac
     });
     window.dontsToolPlugin = { request };
     postToolMessage({ type: 'ready', version: 1 });
+    let lastScheme: string | undefined;
+    const reportAppearance = () => {
+      const scheme = document.documentElement.dataset.theme;
+      if ((scheme === 'light' || scheme === 'dark') && scheme !== lastScheme) {
+        lastScheme = scheme;
+        postToolMessage({ type: 'appearance', scheme });
+      }
+    };
+    const appearance = new MutationObserver(reportAppearance);
+    appearance.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    reportAppearance();
     return () => {
+      appearance.disconnect();
       unsubscribe?.();
       if (window.dontsToolPlugin?.request === request) delete window.dontsToolPlugin;
       resumeInteraction();
