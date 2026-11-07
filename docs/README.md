@@ -2,13 +2,13 @@
 
 [项目首页](../README.md) · [编码 Agent 约定](../AGENTS.md)
 
-当前为 Maven 七模块、单应用部署：common、identity、asset、knowledge、capture、blog、backend-app。导入导出归知识库，账号偏好归身份，全局搜索归应用编排，见[模块边界决策](decisions/0013-consolidate-business-modules.md)。现有客户端的非Agent基本链路已完成本地验收，状态见[本次迁移](plans/2026-11-07-non-agent-migration.md)。旧数据和协议兼容不在范围内，Agent 延后。实际功能见代码、契约与本次测试，设计草案中的后续能力不代表已完成。
+当前为 Maven 八模块、单应用部署：common、identity、asset、knowledge、capture、blog、agent、backend-app。导入导出归知识库，账号偏好归身份，全局搜索归应用编排，见[模块边界决策](decisions/0013-consolidate-business-modules.md)。现有客户端的非Agent基本链路已完成本地验收，状态见[本次迁移](plans/2026-11-07-non-agent-migration.md)。旧数据和协议兼容不在范围内，Agent 已有问答、研究与文章审批的纵向切片，生产开关仍关闭。实际功能见代码、契约与本次测试，设计草案中的后续能力不代表已完成。
 
 | 任务 | 入口 |
 | --- | --- |
 | 环境、启动、调试与命令 | [开发指南](development.md) |
 | Mockito 功能回归、Testcontainers 真实验收与隔离 | [测试说明](testing.md) |
-| 方法粒度、导入、排版、枚举与工具库约定 | [开发规范（第一版草案）](coding-conventions.md) |
+| 方法粒度、导入、排版、枚举、工具库与并发约定 | [开发规范（第一版草案）](coding-conventions.md) |
 | 组件如何用、去哪里查 | [依赖与官方资料](dependencies.md) |
 | 共用 DTO、统一 JSON 工具与依赖方向 | [ADR 0007](decisions/0007-common-json-and-dto.md) |
 | 正文节点类型化、自身规则与JSON边界 | [ADR 0011](decisions/0011-content-node-objects.md)、[重构设计](superpowers/specs/2026-11-07-content-node-objects.md) |
@@ -34,7 +34,8 @@
 | 原始收集、整理预览与批量操作 | [收集箱](features/captures.md)、[收集整理](features/capture-workflows.md) |
 | 私有草稿、不可变公开快照、媒体授权与撤回 | [发布](features/publishing.md) |
 | 多文件与ZIP预览、原子导入、原生往返导出 | [工作区交换](features/exchange.md) |
-| 独立个人 Agent 的长期方向（延后） | [Agent 运行边界](agent-runtime.md) |
+| 通用个人 Agent 阶段1与后续边界 | [Agent 运行边界](agent-runtime.md) |
+| Agent 分包、职责与字段/流程注释 | [工程规范整理](verification/2026-11-08-agent-code-organization.md) |
 | JAR、镜像、资源与生产边界 | [操作说明](operations.md) |
 | 开发协作与提交 | [贡献说明](../CONTRIBUTING.md) |
 | 对外内容API、CLI与真实事务验收 | [内容操作验收](verification/2026-11-07-content-operations.md) |
@@ -42,6 +43,7 @@
 | 全工程封装、领域不变量与模块边界检查 | [本轮审查记录](verification/2026-11-07-encapsulation-audit.md) |
 | 圈复杂度、重复字面量与持续门禁 | [治理与验证记录](verification/2026-11-07-complexity-and-literals.md) |
 | 嵌套类型、DTO 归属与正文读取职责整理 | [整理与验证记录](verification/2026-11-07-nested-types.md) |
+| Sonar逐项核实、修复与保留依据 | [本轮整改记录](verification/2026-11-07-sonar-remediation.md) |
 | 本次初始化的范围与记录 | [初始化计划](plans/2026-11-07-bootstrap.md) |
 
 ## 资料可信度与状态
@@ -49,3 +51,13 @@
 代码、公开契约及测试说明当前实现。accepted ADR 描述应遵守的决定；发现不一致要明确记录并修复或更新决定。proposed ADR 是候选方案。计划和报告只证明其指定版本、环境和时间下的情况。
 
 外部资料优先匹配项目实际版本的官方文档、Javadoc、源码和 Release Notes。依赖升级时同步检查 API、行为和兼容性，不以旧博客或主分支示例直接替换当前实现。
+
+虚拟线程当前接入边界及本次实际验证见[执行记录](verification/2026-11-07-virtual-threads.md)。
+
+Agent当前验证：[阶段3文章审批切片](verification/2026-11-07-agent-stage-three-articles.md)。研究、文章与收集审批已有本地验收；阶段4只读连接/记忆共享客户端切片见下，受控远程写入见后续报告，真实外部服务与真机验收仍待完成。
+
+新增 Agent 验证：[收集、只读 MCP、个人记忆与共享客户端](verification/2026-11-07-agent-stage-four.md)。生产开关保持关闭，真实模型、外部服务与原生设备需独立验收。
+
+新增 Agent 验证：[受控MCP写入、未知结果核实与并发审查](verification/2026-11-07-agent-mcp-writes.md)。
+
+Agent会话状态与当前前端落实：[本次验证](verification/2026-11-07-agent-design-completion.md)。

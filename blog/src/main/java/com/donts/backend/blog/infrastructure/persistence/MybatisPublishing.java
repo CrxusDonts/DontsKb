@@ -55,7 +55,7 @@ public class MybatisPublishing implements PublishingRepository {
           site.revision(),
           JsonUtils.toJson(site.draft()),
           site.currentVersionId());
-    } catch (DataIntegrityViolationException conflict) {
+    } catch (DataIntegrityViolationException _) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
   }
@@ -74,16 +74,17 @@ public class MybatisPublishing implements PublishingRepository {
   public void savePost(PostRecord post) {
     try {
       mapper.savePost(
-          post.id(),
-          post.ownerId(),
-          post.siteId(),
-          post.sourceDocumentId(),
-          post.revision(),
-          JsonUtils.toJson(post.metadata()),
-          post.currentVersionId(),
-          post.fixedSlug(),
-          post.publishedAt());
-    } catch (DataIntegrityViolationException conflict) {
+          new PostRow(
+              post.id(),
+              post.ownerId(),
+              post.siteId(),
+              post.sourceDocumentId(),
+              post.revision(),
+              JsonUtils.toJson(post.metadata()),
+              post.currentVersionId(),
+              post.fixedSlug(),
+              post.publishedAt()));
+    } catch (DataIntegrityViolationException _) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
   }
@@ -127,15 +128,7 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public void saveVersion(PublicationSnapshot snapshot, Instant published) {
-    mapper.version(
-        snapshot.id(),
-        snapshot.ownerId(),
-        snapshot.siteId(),
-        snapshot.postId(),
-        snapshot.version(),
-        JsonUtils.toJson(snapshot),
-        snapshot.projection().text(),
-        published);
+    mapper.version(snapshot, JsonUtils.toJson(snapshot), published);
     if (!snapshot.resources().isEmpty()) {
       mapper.versionAssets(snapshot.id(), snapshot.ownerId(), snapshot.resources());
     }

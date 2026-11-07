@@ -13,11 +13,34 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def create_private_config(path: Path, values: dict[str, str]) -> None:
+    """Create once with private permissions; preserve any existing path unchanged."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as output:
+        output.write(''.join(f'{key}={value}\n' for key, value in values.items()))
+
+
+def read_private_config(path: Path, required: set[str], missing: str, incomplete: str) -> dict[str, str]:
+    if not path.is_file() or path.is_symlink():
+        raise RuntimeError(missing)
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line:
+            key, value = line.split('=', 1)
+            values[key] = value
+    if set(values) != required or any(not value for value in values.values()):
+        raise RuntimeError(incomplete)
+    return values
+
+
 def load_config(root: Path, create: bool = False) -> dict[str, str]:
     path = root / '.local/development.env'
     if create:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        values = {
+        create_private_config(path, {
             'BACKEND_COMPOSE_PROJECT': 'donts-backend-dev-' + secrets.token_hex(4),
             'BACKEND_DATABASE_URL': 'jdbc:postgresql://127.0.0.1:15432/donts_backend',
             'BACKEND_DATABASE_USER': 'donts',
@@ -25,47 +48,32 @@ def load_config(root: Path, create: bool = False) -> dict[str, str]:
             'BACKEND_REDIS_HOST': '127.0.0.1',
             'BACKEND_REDIS_PORT': '16379',
             'BACKEND_REDIS_PASSWORD': secrets.token_hex(24),
-        }
-        try:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            pass
-        else:
-            with os.fdopen(descriptor, 'w', encoding='utf-8') as output:
-                output.write(''.join(f'{key}={value}\n' for key, value in values.items()))
-    if not path.is_file() or path.is_symlink():
-        raise RuntimeError('Local config missing or not a regular file; run python3 scripts/dev.py up first.')
-    values = dict(line.split('=', 1) for line in path.read_text(encoding='utf-8').splitlines() if line)
+        })
     required = {'BACKEND_COMPOSE_PROJECT', 'BACKEND_DATABASE_URL', 'BACKEND_DATABASE_USER',
                 'BACKEND_DATABASE_PASSWORD', 'BACKEND_REDIS_HOST', 'BACKEND_REDIS_PORT', 'BACKEND_REDIS_PASSWORD'}
-    if set(values) != required or any(not value for value in values.values()):
-        raise RuntimeError('Local config is incomplete; fix .local/development.env without printing credentials.')
+    values = read_private_config(
+        path, required,
+        'Local config missing or not a regular file; run python3 scripts/dev.py up first.',
+        'Local config is incomplete; fix .local/development.env without printing credentials.',
+    )
     # 对象存储配置单独创建，升级时不改写原有数据库/Redis凭据文件。
     storage_path = root / '.local/assets.env'
     if create:
-        storage_values = {
+        create_private_config(storage_path, {
             'BACKEND_ASSET_ENABLED': 'true',
             'BACKEND_ASSET_ENDPOINT': 'http://127.0.0.1:19000',
             'BACKEND_ASSET_REGION': 'us-east-1',
             'BACKEND_ASSET_BUCKET': 'donts-backend-dev',
             'BACKEND_ASSET_ACCESS_KEY': 'donts-' + secrets.token_hex(12),
             'BACKEND_ASSET_SECRET_KEY': secrets.token_hex(24),
-        }
-        try:
-            descriptor = os.open(storage_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            pass
-        else:
-            with os.fdopen(descriptor, 'w', encoding='utf-8') as output:
-                output.write(''.join(f'{key}={value}\n' for key, value in storage_values.items()))
-    if not storage_path.is_file() or storage_path.is_symlink():
-        raise RuntimeError('Object storage config missing; run python3 scripts/dev.py up to add it without rewriting existing credentials.')
-    storage = dict(line.split('=', 1) for line in storage_path.read_text(encoding='utf-8').splitlines() if line)
+        })
     required_storage = {'BACKEND_ASSET_ENABLED', 'BACKEND_ASSET_ENDPOINT', 'BACKEND_ASSET_REGION',
                         'BACKEND_ASSET_BUCKET', 'BACKEND_ASSET_ACCESS_KEY', 'BACKEND_ASSET_SECRET_KEY'}
-    if set(storage) != required_storage or any(not value for value in storage.values()):
-        raise RuntimeError('Object storage config is incomplete; fix .local/assets.env without printing credentials.')
-    values.update(storage)
+    values.update(read_private_config(
+        storage_path, required_storage,
+        'Object storage config missing; run python3 scripts/dev.py up to add it without rewriting existing credentials.',
+        'Object storage config is incomplete; fix .local/assets.env without printing credentials.',
+    ))
     return values
 
 

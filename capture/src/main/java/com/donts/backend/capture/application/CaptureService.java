@@ -221,62 +221,68 @@ public class CaptureService {
       }
     }
     return items.stream()
-        .map(
-            capture -> {
-              CapturePreview preview = metadata.get(capture.id());
-              WebMetadata parsed = preview == null ? null : preview.metadata();
-              String displayTitle = capture.userTitle();
-              if (displayTitle == null && capture.kind() == CaptureKind.LINK && parsed != null) {
-                displayTitle = parsed.title();
-              }
-              if (displayTitle == null) {
-                if (capture.kind() == CaptureKind.LINK && capture.sourceUrl() != null) {
-                  URI url = URI.create(capture.sourceUrl());
-                  displayTitle = url.getScheme() + "://" + url.getRawAuthority() + url.getRawPath();
-                } else {
-                  displayTitle =
-                      capture
-                          .rawText()
-                          .lines()
-                          .map(String::strip)
-                          .filter(line -> !line.isEmpty())
-                          .findFirst()
-                          .orElse("无标题卡片");
-                }
-                if (displayTitle.codePointCount(0, displayTitle.length()) > 300) {
-                  displayTitle = displayTitle.substring(0, displayTitle.offsetByCodePoints(0, 300));
-                }
-              }
-              List<DocumentReference> links =
-                  capture.documentIds().stream()
-                      .filter(references::containsKey)
-                      .map(references::get)
-                      .toList();
-              return new CaptureView(
-                  capture.id(),
-                  capture.kind().getCode(),
-                  capture.source().getCode(),
-                  capture.rawText(),
-                  capture.sourceUrl(),
-                  capture.userTitle(),
-                  capture.note(),
-                  displayTitle,
-                  capture.assetIds(),
-                  capture.organizationState().getCode(),
-                  capture.archivedFrom() == null ? null : capture.archivedFrom().getCode(),
-                  capture.revision(),
-                  capture.trashedAt(),
-                  capture.createdAt(),
-                  capture.updatedAt(),
-                  links,
-                  parsed == null ? null : parsed.title(),
-                  parsed == null ? null : parsed.description(),
-                  parsed == null ? null : parsed.siteName(),
-                  null,
-                  preview == null ? null : preview.status(),
-                  capture.sourceUrl() == null ? null : 1L);
-            })
+        .map(capture -> view(capture, metadata.get(capture.id()), references))
         .toList();
+  }
+
+  private CaptureView view(
+      Capture capture, CapturePreview preview, Map<String, DocumentReference> references) {
+    WebMetadata parsed = preview == null ? null : preview.metadata();
+    String displayTitle = displayTitle(capture, parsed);
+    List<DocumentReference> links =
+        capture.documentIds().stream()
+            .filter(references::containsKey)
+            .map(references::get)
+            .toList();
+    return new CaptureView(
+        capture.id(),
+        capture.kind().getCode(),
+        capture.source().getCode(),
+        capture.rawText(),
+        capture.sourceUrl(),
+        capture.userTitle(),
+        capture.note(),
+        displayTitle,
+        capture.assetIds(),
+        capture.organizationState().getCode(),
+        capture.archivedFrom() == null ? null : capture.archivedFrom().getCode(),
+        capture.revision(),
+        capture.trashedAt(),
+        capture.createdAt(),
+        capture.updatedAt(),
+        links,
+        parsed == null ? null : parsed.title(),
+        parsed == null ? null : parsed.description(),
+        parsed == null ? null : parsed.siteName(),
+        null,
+        preview == null ? null : preview.status(),
+        capture.sourceUrl() == null ? null : 1L);
+  }
+
+  private String displayTitle(Capture capture, WebMetadata parsed) {
+    String displayTitle = capture.userTitle();
+    if (displayTitle == null && capture.kind() == CaptureKind.LINK && parsed != null) {
+      displayTitle = parsed.title();
+    }
+    if (displayTitle == null) {
+      if (capture.kind() == CaptureKind.LINK && capture.sourceUrl() != null) {
+        URI url = URI.create(capture.sourceUrl());
+        displayTitle = url.getScheme() + "://" + url.getRawAuthority() + url.getRawPath();
+      } else {
+        displayTitle =
+            capture
+                .rawText()
+                .lines()
+                .map(String::strip)
+                .filter(line -> !line.isEmpty())
+                .findFirst()
+                .orElse("无标题卡片");
+      }
+      if (displayTitle.codePointCount(0, displayTitle.length()) > 300) {
+        displayTitle = displayTitle.substring(0, displayTitle.offsetByCodePoints(0, 300));
+      }
+    }
+    return displayTitle;
   }
 
   private static String inputHash(CaptureInput input) {

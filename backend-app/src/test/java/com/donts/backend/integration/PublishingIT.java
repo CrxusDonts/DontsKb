@@ -25,7 +25,7 @@ class PublishingIT extends BackendTestSupport {
     String token = login("alice");
     String other = login("bob");
     String key = "site-" + UUID.randomUUID().toString().substring(0, 8);
-    byte[] imageBytes = new byte[] {1, 2, 3};
+    byte[] imageBytes = {1, 2, 3};
     byte[] htmlBytes = "<script>not-inline</script>".getBytes(StandardCharsets.UTF_8);
     JsonNode image = uploadAsset(token, "image.png", "image/png", imageBytes);
     JsonNode html = uploadAsset(token, "work.html", "text/html", htmlBytes);

@@ -33,6 +33,7 @@ import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -256,6 +257,13 @@ public class PublishingService {
 
   @Transactional(readOnly = true)
   public PublicationSnapshot preview(String owner, String id) {
+    return requiredPreview(owner, id);
+  }
+
+  /**
+   * 在调用方既定事务中加载归属正确且尚未过期的预览，不改变读写事务边界。
+   */
+  private PublicationSnapshot requiredPreview(String owner, String id) {
     PublicationSnapshot preview =
         store.preview(owner, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!preview.expiresAt().isAfter(clock.instant())) {
@@ -276,7 +284,7 @@ public class PublishingService {
       }
       return previous.get().receipt();
     }
-    PublicationSnapshot preview = preview(owner, previewId);
+    PublicationSnapshot preview = requiredPreview(owner, previewId);
     SiteRecord site = requiredSite(owner);
     PostRecord post = null;
     if (site.revision() != preview.siteRevision()) {
@@ -505,7 +513,7 @@ public class PublishingService {
   }
 
   public PublicMedia previewMedia(String owner, String previewId, String key) {
-    return readMedia(preview(owner, previewId), key);
+    return readMedia(requiredPreview(owner, previewId), key);
   }
 
   private PublicMedia readMedia(PublicationSnapshot snapshot, String publicKey) {
@@ -544,33 +552,39 @@ public class PublishingService {
     Map<String, AssetView> metadata = ownedMetadata(owner, List.copyOf(requested.keySet()));
     List<MediaBinding> bindings = new ArrayList<>();
     for (Map.Entry<String, Boolean> entry : requested.entrySet()) {
-      AssetView asset = metadata.get(entry.getKey());
-      boolean image = entry.getValue();
-      if (image && !PublishingRules.IMAGE_TYPES.contains(asset.contentType())) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      boolean downloadable = downloads.contains(asset.id());
-      String role;
-      if (asset.id().equals(cover)) {
-        role = avatar ? MediaBinding.ROLE_AVATAR : MediaBinding.ROLE_COVER;
-      } else if (image) {
-        role = MediaBinding.ROLE_IMAGE;
-      } else {
-        role = downloadable ? MediaBinding.ROLE_DOWNLOAD : MediaBinding.ROLE_RETAINED;
-      }
-      String publicKey = image || downloadable ? UUID.randomUUID().toString() : null;
       bindings.add(
-          new MediaBinding(
-              publicKey,
-              asset.id(),
-              asset.fileName(),
-              asset.contentType(),
-              asset.size(),
-              !image && downloadable,
-              downloadable,
-              role));
+          mediaBinding(metadata.get(entry.getKey()), entry.getValue(), cover, downloads, avatar));
     }
     return List.copyOf(bindings);
+  }
+
+  /**
+   * 将已验证归属的附件元数据转换为显式公开权限；图片展示和附件下载独立授权。
+   */
+  private MediaBinding mediaBinding(
+      AssetView asset, boolean image, String cover, List<String> downloads, boolean avatar) {
+    if (image && !PublishingRules.IMAGE_TYPES.contains(asset.contentType())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    boolean downloadable = downloads.contains(asset.id());
+    String role;
+    if (asset.id().equals(cover)) {
+      role = avatar ? MediaBinding.ROLE_AVATAR : MediaBinding.ROLE_COVER;
+    } else if (image) {
+      role = MediaBinding.ROLE_IMAGE;
+    } else {
+      role = downloadable ? MediaBinding.ROLE_DOWNLOAD : MediaBinding.ROLE_RETAINED;
+    }
+    String publicKey = image || downloadable ? UUID.randomUUID().toString() : null;
+    return new MediaBinding(
+        publicKey,
+        asset.id(),
+        asset.fileName(),
+        asset.contentType(),
+        asset.size(),
+        !image && downloadable,
+        downloadable,
+        role);
   }
 
   private void validateManifest(String owner, List<MediaBinding> resources) {
@@ -670,7 +684,7 @@ public class PublishingService {
           .formatHex(
               MessageDigest.getInstance("SHA-256")
                   .digest(JsonUtils.toJson(List.of(values)).getBytes(StandardCharsets.UTF_8)));
-    } catch (Exception unavailable) {
+    } catch (NoSuchAlgorithmException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }

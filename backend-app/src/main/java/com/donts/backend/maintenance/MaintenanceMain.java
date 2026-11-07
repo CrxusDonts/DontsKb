@@ -1,9 +1,11 @@
 package com.donts.backend.maintenance;
 
 import com.donts.backend.maintenance.archive.model.ExpectedBackupObject;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
@@ -68,7 +70,8 @@ public final class MaintenanceMain {
     }
   }
 
-  static void execute(String[] arguments, Map<String, String> environment) throws Exception {
+  static void execute(String[] arguments, Map<String, String> environment)
+      throws IOException, SQLException {
     if (arguments.length != 2) throw new IllegalStateException(INVALID_COMMAND);
     String action = arguments[0];
     Path directory = Path.of(arguments[1]);

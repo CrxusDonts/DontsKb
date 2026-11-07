@@ -2,7 +2,6 @@ package com.donts.backend.capture.infrastructure.persistence.workflow;
 
 import java.time.Instant;
 import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -15,10 +14,8 @@ public interface CaptureWorkflowMapper {
       SELECT request_hash, payload::text AS payload_json
       FROM capture_document_previews WHERE owner_id = #{ownerId} AND operation_id = #{operationId}
       """)
-  @ConstructorArgs({
-    @Arg(column = "request_hash", javaType = String.class),
-    @Arg(column = "payload_json", javaType = String.class)
-  })
+  @Arg(column = "request_hash", javaType = String.class)
+  @Arg(column = "payload_json", javaType = String.class)
   CaptureWorkflowRow findPreview(
       @Param("ownerId") String ownerId, @Param("operationId") String operationId);
 
@@ -40,10 +37,8 @@ public interface CaptureWorkflowMapper {
       FROM capture_workflow_receipts
       WHERE owner_id = #{ownerId} AND operation_id = #{operationId} AND kind = #{kind}
       """)
-  @ConstructorArgs({
-    @Arg(column = "request_hash", javaType = String.class),
-    @Arg(column = "payload_json", javaType = String.class)
-  })
+  @Arg(column = "request_hash", javaType = String.class)
+  @Arg(column = "payload_json", javaType = String.class)
   CaptureWorkflowRow findReceipt(
       @Param("ownerId") String ownerId,
       @Param("operationId") String operationId,

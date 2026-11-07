@@ -2,6 +2,7 @@ package com.donts.backend.http.search;
 
 import com.donts.backend.application.search.GlobalSearchService;
 import com.donts.backend.application.search.dto.SearchPage;
+import com.donts.backend.application.search.dto.SearchQuery;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.CurrentActor;
 import java.time.Instant;
@@ -36,6 +37,7 @@ public class GlobalSearchController {
       @RequestParam(required = false) String cursor) {
     return ApiResponse.success(
         search.search(
-            actor.requireUserId(), q, scope, tag, rootDocumentId, updatedAfter, limit, cursor));
+            actor.requireUserId(),
+            new SearchQuery(q, scope, tag, rootDocumentId, updatedAfter, limit, cursor)));
   }
 }

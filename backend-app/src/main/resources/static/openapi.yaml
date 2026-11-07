@@ -1633,7 +1633,7 @@ paths:
           "$ref": "#/components/responses/NotFound"
         default:
           "$ref": "#/components/responses/Failure"
-  "/api/v1/captures":
+  /api/v1/captures:
     post:
       tags:
       - Captures
@@ -1741,6 +1741,7 @@ paths:
           - web
           - cli
           - extension
+          - agent
       - name: q
         in: query
         required: false
@@ -4705,6 +4706,875 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ContentEditCommitRequest"
+  /api/v1/agent/models:
+    get:
+      tags:
+      - Agent
+      operationId: listAgentModels
+      summary: 服务端非秘密模型绑定；available仅表示配置可受理
+      responses:
+        '200':
+          description: 服务端非秘密模型绑定；available仅表示配置可受理
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModelListResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations:
+    get:
+      tags:
+      - Agent
+      operationId: listAgentConversations
+      summary: 最近50个本人会话
+      responses:
+        '200':
+          description: 最近50个本人会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationListResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      tags:
+      - Agent
+      operationId: createAgentConversation
+      summary: 幂等创建会话
+      responses:
+        '201':
+          description: 幂等创建会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCreateConversation'
+  /api/v1/agent/conversations/{id}/snapshot:
+    get:
+      tags:
+      - Agent
+      operationId: getAgentSnapshot
+      summary: 一致快照内的任务、流式片段、结果和sequence；每会话最多100任务
+      responses:
+        '200':
+          description: 一致快照内的任务、流式片段、结果和sequence；每会话最多100任务
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSnapshotResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+  /api/v1/agent/conversations/{id}/tasks:
+    post:
+      tags:
+      - Agent
+      operationId: createAgentTask
+      summary: 幂等受理有界文字问答；默认排队，不改变当前目标
+      responses:
+        '202':
+          description: 幂等受理有界文字问答；默认排队，不改变当前目标
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCreateTask'
+  /api/v1/agent/tasks/{id}/cancel:
+    post:
+      tags:
+      - Agent
+      operationId: cancelAgentTask
+      summary: 运行任务先stopping，框架停止后cancelled
+      responses:
+        '200':
+          description: 运行任务先stopping，框架停止后cancelled
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+  /api/v1/agent/conversations/{id}/events:
+    get:
+      tags:
+      - Agent
+      operationId: observeAgentEvents
+      summary: authenticated fetch SSE；断开只停止观察
+      description: Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察最长25秒。增量保留至少7天；最终任务与结果随会话保留。
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: after
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: 按sequence去重；heartbeat不推进sequence
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/context-documents:
+    get:
+      operationId: agentContextDocuments
+      tags:
+      - agent
+      summary: agentContextDocuments
+      parameters:
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDocumentCandidateListResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/materials/{materialId}:
+    get:
+      operationId: agentMaterial
+      tags:
+      - agent
+      summary: agentMaterial
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: materialId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMaterialPageResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/steer:
+    post:
+      operationId: agentSteer
+      tags:
+      - agent
+      summary: agentSteer
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentSteer'
+  /api/v1/agent/tasks/{id}/resume:
+    post:
+      operationId: agentResume
+      tags:
+      - agent
+      summary: agentResume
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentResume'
+  /api/v1/agent/tasks/{id}:
+    patch:
+      operationId: agentEditQueuedTask
+      tags:
+      - agent
+      summary: agentEditQueuedTask
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentSteer'
+  /api/v1/agent/proposals/{id}:
+    get:
+      operationId: agentProposal
+      tags:
+      - agent
+      summary: agentProposal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalDetailResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/proposals/{id}/confirm:
+    post:
+      operationId: agentConfirmProposal
+      tags:
+      - agent
+      summary: agentConfirmProposal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentProposalDecision'
+  /api/v1/agent/proposals/{id}/reject:
+    post:
+      operationId: agentRejectProposal
+      tags:
+      - agent
+      summary: agentRejectProposal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentProposalDecision'
+  /api/v1/agent/operations/{operationId}:
+    get:
+      operationId: agentOperation
+      tags:
+      - agent
+      summary: agentOperation
+      parameters:
+      - in: path
+        name: operationId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/capture-grants:
+    get:
+      operationId: listAgentCaptureGrants
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCaptureGrantListResponse'
+    post:
+      operationId: grantAgentCaptureNotes
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCaptureGrantResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCaptureGrantRequest'
+  /api/v1/agent/capture-grants/{id}:
+    delete:
+      operationId: revokeAgentCaptureGrant
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - desc
+                - data
+                properties:
+                  code:
+                    const: success
+                  desc:
+                    const: 成功
+                  data:
+                    type: 'null'
+  /api/v1/agent/memories:
+    get:
+      operationId: listAgentMemories
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryListResponse'
+    post:
+      operationId: createAgentMemory
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryMutation'
+    delete:
+      operationId: clearAgentMemories
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryClearResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryMutation'
+  /api/v1/agent/memories/{id}:
+    patch:
+      operationId: correctAgentMemory
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryMutation'
+    delete:
+      operationId: revokeAgentMemory
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryMutation'
+  /api/v1/agent/memory-settings:
+    get:
+      operationId: getAgentMemorySettings
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemorySettingsResponse'
+    put:
+      operationId: updateAgentMemorySettings
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemorySettingsResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemorySettingsMutation'
+  /api/v1/agent/connection-profiles:
+    get:
+      operationId: listAgentMcpProfiles
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpProfilesResponse'
+  /api/v1/agent/connections:
+    get:
+      operationId: listAgentMcpConnections
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpConnectionListResponse'
+    post:
+      operationId: createAgentMcpConnection
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpConnectionResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMcpCreate'
+  /api/v1/agent/connections/{id}/probe:
+    post:
+      operationId: probeAgentMcpConnection
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpConnectionResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/agent/connections/{id}:
+    delete:
+      operationId: revokeAgentMcpConnection
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentNullResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/agent/connections/{id}/grants:
+    get:
+      operationId: listAgentMcpGrants
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpGrantListResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: grantAgentMcpTool
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpGrantResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMcpGrantRequest'
+  /api/v1/agent/connection-grants/{id}:
+    delete:
+      operationId: revokeAgentMcpGrant
+      tags:
+      - Agent
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentNullResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/agent/proposals/{id}/reconcile:
+    post:
+      operationId: reconcileAgentProposal
+      tags:
+      - agent
+      summary: 核实原外部操作的权威回执（不重发写入）
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentProposalDecision'
 components:
   securitySchemes:
     bearerAuth:
@@ -5068,6 +5938,10 @@ components:
           - dependency_unavailable
           - internal_error
           - preview_mismatch
+          - agent_model_unavailable
+          - agent_budget_exhausted
+          - agent_lease_lost
+          - agent_resync_required
         desc:
           type: string
           description: 中文错误含义，不用作客户端分支判断
@@ -7447,6 +8321,7 @@ components:
           - web
           - cli
           - extension
+          - agent
         rawText:
           type: string
           maxLength: 20000
@@ -9782,3 +10657,1149 @@ components:
           const: 成功
         data:
           "$ref": "#/components/schemas/ContentEditResult"
+    AgentConversation:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - sequence
+      - createdAt
+      - updatedAt
+      - activeTasks
+      - pendingApprovals
+      - completedTasks
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        sequence:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        activeTasks:
+          type: integer
+          format: int64
+          minimum: 0
+        pendingApprovals:
+          type: integer
+          format: int64
+          minimum: 0
+        completedTasks:
+          type: integer
+          format: int64
+          minimum: 0
+    AgentModel:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - version
+      - available
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        available:
+          type: boolean
+    AgentTask:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - conversationId
+      - goal
+      - goalRevision
+      - status
+      - modelId
+      - partialText
+      - modelRequests
+      - activeMillis
+      - historyTurns
+      - historyOmitted
+      - createdAt
+      - updatedAt
+      - kind
+      - plan
+      - toolCalls
+      - authorization
+      - materials
+      - proposals
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        goal:
+          type: string
+        goalRevision:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - stopping
+          - waiting_confirmation
+          - completed
+          - blocked
+          - cancelled
+        modelId:
+          type: string
+        answer:
+          type: string
+        partialText:
+          type: string
+        blocker:
+          type: string
+        modelRequests:
+          type: integer
+        activeMillis:
+          type: integer
+          format: int64
+        historyTurns:
+          type: integer
+        historyOmitted:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+          - answer
+          - research
+          - edit
+          - collect
+          - action
+        plan:
+          type: string
+        currentAction:
+          type: string
+        toolCalls:
+          type: integer
+        authorization:
+          type: integer
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMaterial'
+        rubric:
+          $ref: '#/components/schemas/AgentRubric'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
+    AgentSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - conversation
+      - tasks
+      - sequence
+      properties:
+        conversation:
+          $ref: '#/components/schemas/AgentConversation'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentTask'
+        sequence:
+          type: integer
+          format: int64
+    AgentEventPayload:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        task:
+          $ref: '#/components/schemas/AgentTask'
+        text:
+          type: string
+        code:
+          type: string
+    AgentEvent:
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - eventId
+      - conversationId
+      - taskId
+      - sequence
+      - occurredAt
+      - kind
+      - payload
+      properties:
+        schemaVersion:
+          type: integer
+          const: 1
+        eventId:
+          type: string
+        conversationId:
+          type: string
+        taskId:
+          type: string
+        sequence:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+          - task
+          - message_delta
+          - result
+          - error
+          - activity
+          - approval
+        payload:
+          $ref: '#/components/schemas/AgentEventPayload'
+    AgentCreateConversation:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      properties:
+        operationId:
+          type: string
+          format: uuid
+    AgentCreateTask:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - goal
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        goal:
+          type: string
+          minLength: 1
+          maxLength: 18000
+        kind:
+          type: string
+          enum:
+          - answer
+          - research
+          - edit
+          - collect
+          - action
+          default: answer
+        contextDocumentIds:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+          description: 显式选择；研究任务受理时冻结，问答任务必须为空
+        contextCaptureIds:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            format: uuid
+    AgentConversationResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentConversation'
+    AgentConversationListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentConversation'
+    AgentModelListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentModel'
+    AgentTaskResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentTask'
+    AgentSnapshotResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentSnapshot'
+    AgentMaterial:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - documentId
+      - title
+      - revision
+      - sha256
+      - characters
+      - readCharacters
+      - byteSize
+      - captureId
+      - externalSource
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        characters:
+          type: integer
+        readCharacters:
+          type: integer
+        byteSize:
+          type: integer
+          maximum: 65536
+        captureId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        externalSource:
+          type:
+          - string
+          - 'null'
+    AgentRubric:
+      type: object
+      additionalProperties: false
+      required:
+      - covered
+      - grounded
+      - limitations
+      - missing
+      properties:
+        covered:
+          type: boolean
+        grounded:
+          type: boolean
+        limitations:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: string
+    AgentMaterialPage:
+      type: object
+      additionalProperties: false
+      required:
+      - material
+      - offset
+      - text
+      properties:
+        material:
+          $ref: '#/components/schemas/AgentMaterial'
+        offset:
+          type: integer
+        text:
+          type: string
+        nextOffset:
+          type: integer
+    AgentDocumentCandidate:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - snippet
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        snippet:
+          type: string
+    AgentSteer:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - baseRevision
+      - instruction
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 18000
+    AgentResume:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - baseRevision
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+    AgentMaterialPageResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMaterialPage'
+    AgentDocumentCandidateListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentDocumentCandidate'
+    AgentOperationReceipt:
+      type: object
+      additionalProperties: false
+      required:
+      - action
+      - targetId
+      - operationId
+      - revision
+      - resultHash
+      - changedBlockIds
+      properties:
+        action:
+          type: string
+          enum:
+          - document_edit
+          - capture_note
+          - mcp_action
+        targetId:
+          type: string
+        operationId:
+          type: string
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        resultHash:
+          type: string
+        changedBlockIds:
+          type: array
+          items:
+            type: string
+    AgentProposal:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - taskId
+      - kind
+      - targetId
+      - baseRevision
+      - goalRevision
+      - summary
+      - digest
+      - status
+      - expiresAt
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        kind:
+          type: string
+          enum:
+          - document_edit
+          - capture_note
+          - mcp_action
+        targetId:
+          type: string
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        goalRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        summary:
+          type: string
+        digest:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - applied
+          - rejected
+          - conflicted
+          - expired
+          - cancelled
+          - executing
+          - unknown
+        expiresAt:
+          type: string
+          format: date-time
+        receipt:
+          $ref: '#/components/schemas/AgentOperationReceipt'
+    AgentProposalDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - proposal
+      - beforeTitle
+      - beforeMarkdown
+      - afterTitle
+      - afterMarkdown
+      - beforeContent
+      - afterContent
+      - changedBlockIds
+      - warnings
+      properties:
+        proposal:
+          $ref: '#/components/schemas/AgentProposal'
+        beforeTitle:
+          type: string
+        beforeMarkdown:
+          type: string
+        afterTitle:
+          type:
+          - string
+          - 'null'
+        afterMarkdown:
+          type: string
+        beforeContent:
+          oneOf:
+          - $ref: '#/components/schemas/DocumentContent'
+          - type: 'null'
+        afterContent:
+          oneOf:
+          - $ref: '#/components/schemas/DocumentContent'
+          - type: 'null'
+        changedBlockIds:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkdownWarning'
+    AgentProposalDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - digest
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        digest:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    AgentProposalResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentProposal'
+    AgentProposalDetailResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentProposalDetail'
+    AgentCaptureGrant:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - conversationId
+      - action
+      - resourceScope
+      - createdAt
+      - expiresAt
+      - revokedAt
+      - currentDevice
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum:
+          - create_capture_note
+        resourceScope:
+          type: string
+          enum:
+          - new-inbox-text
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        currentDevice:
+          type: boolean
+    AgentCaptureGrantRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - seconds
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        seconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+    AgentCaptureGrantResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentCaptureGrant'
+    AgentCaptureGrantListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCaptureGrant'
+    AgentMemory:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - content
+      - sourceConversationId
+      - revision
+      - createdAt
+      - updatedAt
+      - revokedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        content:
+          type: string
+        sourceConversationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AgentMemorySettings:
+      type: object
+      additionalProperties: false
+      required:
+      - enabled
+      - revision
+      properties:
+        enabled:
+          type: boolean
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+    AgentMemoryMutation:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        content:
+          type: string
+          maxLength: 1024
+        sourceConversationId:
+          type: string
+          format: uuid
+    AgentMemorySettingsMutation:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - baseRevision
+      - enabled
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        enabled:
+          type: boolean
+    AgentMemoryResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMemory'
+    AgentMemoryListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemory'
+    AgentMemorySettingsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMemorySettings'
+    AgentMcpTool:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - description
+      - risk
+      - readOnlyHint
+      - inputSchema
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        risk:
+          type: string
+          enum:
+          - read
+          - low
+          - content
+          - high
+          - denied
+        readOnlyHint:
+          type: boolean
+        inputSchema:
+          type: object
+          additionalProperties: true
+    AgentMcpConnection:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - profile
+      - endpoint
+      - credentialConfigured
+      - tools
+      - testedAt
+      - errorCode
+      - revokedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        profile:
+          type: string
+        endpoint:
+          type: string
+        credentialConfigured:
+          type: boolean
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMcpTool'
+        testedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        errorCode:
+          type:
+          - string
+          - 'null'
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AgentMcpGrant:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - connectionId
+      - toolName
+      - resourceScope
+      - createdAt
+      - expiresAt
+      - revokedAt
+      - currentDevice
+      properties:
+        id:
+          type: string
+          format: uuid
+        connectionId:
+          type: string
+          format: uuid
+        toolName:
+          type: string
+        resourceScope:
+          type: string
+          enum:
+          - read-only-connection
+          - proposal-only-connection
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        currentDevice:
+          type: boolean
+    AgentMcpCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - name
+      - profile
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        profile:
+          type: string
+        credential:
+          type: string
+          maxLength: 4096
+          writeOnly: true
+    AgentMcpGrantRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - tool
+      - seconds
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        tool:
+          type: string
+        seconds:
+          type: integer
+          minimum: 60
+          maximum: 3600
+    AgentMcpConnectionResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMcpConnection'
+    AgentMcpConnectionListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMcpConnection'
+    AgentMcpGrantResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMcpGrant'
+    AgentMcpGrantListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMcpGrant'
+    AgentMcpProfilesResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: array
+          items:
+            type: string
+    AgentNullResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: 'null'
+    AgentMemoryClearResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          type: integer
+          minimum: 0

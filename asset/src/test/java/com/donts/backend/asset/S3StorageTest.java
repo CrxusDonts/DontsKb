@@ -27,7 +27,7 @@ class S3StorageTest {
   void objectUploadUsesConfiguredBucketAndConditionalCreation() throws Exception {
     S3Client client = mock(S3Client.class);
     S3ObjectStorage storage = new S3ObjectStorage(client, "private-assets");
-    byte[] bytes = new byte[] {1, 2, 3};
+    byte[] bytes = {1, 2, 3};
     storage.putNew("objects/server-selected-id", "application/octet-stream", bytes);
     ArgumentCaptor<PutObjectRequest> request = ArgumentCaptor.forClass(PutObjectRequest.class);
     ArgumentCaptor<RequestBody> body = ArgumentCaptor.forClass(RequestBody.class);

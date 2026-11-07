@@ -2,13 +2,13 @@ package com.donts.backend.knowledge.application.contentread;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.contentread.cursor.ContentReadCursor;
 import com.donts.backend.knowledge.application.contentread.cursor.ContentReadCursorCodec;
 import com.donts.backend.knowledge.application.contentread.dto.ContentBlockResult;
 import com.donts.backend.knowledge.application.contentread.dto.ContentReadResult;
 import com.donts.backend.knowledge.application.exchange.MarkdownCodec;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
-import com.donts.backend.knowledge.application.exchange.dto.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.editor.model.BlockNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;

@@ -122,15 +122,15 @@ class DeviceAuthorizationFlowTest {
     String userCode = "ABCD-EFGH";
     DeviceTokenRequest token = new DeviceTokenRequest(deviceCode);
     assertThat(JsonUtils.toJson(token)).isEqualTo("{\"deviceCode\":\"" + deviceCode + "\"}");
-    for (Object request :
+    for (Object payload :
         List.of(
             new DeviceAuthorizationRequest("CLI"),
             token,
             new DeviceInspectionRequest(userCode),
             new DeviceDecisionRequest(userCode, "allow"))) {
-      String json = JsonUtils.toJson(request);
-      assertThat(JsonUtils.fromJson(json, request.getClass())).isEqualTo(request);
-      assertThat(request.toString()).doesNotContain(deviceCode, userCode);
+      String json = JsonUtils.toJson(payload);
+      assertThat(JsonUtils.fromJson(json, payload.getClass())).isEqualTo(payload);
+      assertThat(payload.toString()).doesNotContain(deviceCode, userCode);
     }
   }
 
@@ -240,7 +240,8 @@ class DeviceAuthorizationFlowTest {
     doThrow(new IllegalStateException("test-only metadata failure"))
         .when(store)
         .insertSession(any());
-    assertThatThrownBy(() -> service.poll(grant.deviceCode(), "127.0.0.1"))
+    String deviceCode = grant.deviceCode();
+    assertThatThrownBy(() -> service.poll(deviceCode, "127.0.0.1"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("test-only metadata failure");
     ArgumentCaptor<String> id = ArgumentCaptor.forClass(String.class);

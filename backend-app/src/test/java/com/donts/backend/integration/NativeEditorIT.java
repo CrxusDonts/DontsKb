@@ -107,14 +107,12 @@ class NativeEditorIT extends BackendTestSupport {
           INSERT INTO knowledge_document_versions(document_id,owner_id,revision,title,content,saved_at)
           SELECT id,owner_id,revision,title,content,updated_at FROM knowledge_documents;
           """);
-      assertThatThrownBy(
-              () ->
-                  Flyway.configure()
-                      .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
-                      .locations("classpath:db/migration")
-                      .load()
-                      .migrate())
-          .isInstanceOf(FlywayException.class);
+      Flyway migration =
+          Flyway.configure()
+              .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
+              .locations("classpath:db/migration")
+              .load();
+      assertThatThrownBy(migration::migrate).isInstanceOf(FlywayException.class);
       try (ResultSet rows =
           sql.executeQuery(
               """

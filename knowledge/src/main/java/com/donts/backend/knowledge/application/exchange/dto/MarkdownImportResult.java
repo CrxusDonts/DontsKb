@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.application.exchange.dto;
 
+import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.List;
 

@@ -89,41 +89,28 @@ class PublishingTagFlowTest {
         .thenReturn(Optional.of(post(first, List.of(new BlogTag("旧", "old")))));
     when(posts.post("owner", second))
         .thenReturn(Optional.of(post(second, List.of(new BlogTag("旧", "old")))));
-    assertThatThrownBy(
-            () ->
-                service.change(
-                    "owner",
-                    new TagChange(
-                        "old",
-                        null,
-                        List.of(new PostRevision(first, 4), new PostRevision(second, 3)))))
-        .isInstanceOf(BusinessException.class);
+    TagChange stale =
+        new TagChange(
+            "old", null, List.of(new PostRevision(first, 4), new PostRevision(second, 3)));
+    assertThatThrownBy(() -> service.change("owner", stale)).isInstanceOf(BusinessException.class);
     verify(posts, never()).savePost(any());
     when(posts.post("owner", second)).thenReturn(Optional.empty());
-    assertThatThrownBy(
-            () ->
-                service.change(
-                    "owner",
-                    new TagChange(
-                        "old",
-                        null,
-                        List.of(new PostRevision(first, 4), new PostRevision(second, 4)))))
+    TagChange foreign =
+        new TagChange(
+            "old", null, List.of(new PostRevision(first, 4), new PostRevision(second, 4)));
+    assertThatThrownBy(() -> service.change("owner", foreign))
         .isInstanceOf(BusinessException.class);
     verify(posts, never()).savePost(any());
-    assertThatThrownBy(
-            () ->
-                service.change(
-                    "owner", new TagChange("missing", null, List.of(new PostRevision(first, 4)))))
+    TagChange missing = new TagChange("missing", null, List.of(new PostRevision(first, 4)));
+    assertThatThrownBy(() -> service.change("owner", missing))
         .isInstanceOf(BusinessException.class);
   }
 
   @Test
   void rejectsDuplicateTargetsAndInvalidPaging() {
     String id = UUID.randomUUID().toString();
-    assertThatThrownBy(
-            () ->
-                new TagChange(
-                    "old", null, List.of(new PostRevision(id, 4), new PostRevision(id, 4))))
+    List<PostRevision> duplicates = List.of(new PostRevision(id, 4), new PostRevision(id, 4));
+    assertThatThrownBy(() -> new TagChange("old", null, duplicates))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> service.list("owner", "", 0, 50))
         .isInstanceOf(BusinessException.class);

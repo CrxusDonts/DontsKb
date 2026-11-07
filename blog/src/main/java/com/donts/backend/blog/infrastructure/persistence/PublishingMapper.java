@@ -1,6 +1,7 @@
 package com.donts.backend.blog.infrastructure.persistence;
 
 import com.donts.backend.blog.domain.model.MediaBinding;
+import com.donts.backend.blog.domain.model.PublicationSnapshot;
 import com.donts.backend.blog.domain.repository.PublishingRepository.TagCount;
 import java.time.Instant;
 import java.util.List;
@@ -55,21 +56,12 @@ public interface PublishingMapper {
   @Insert(
       """
       INSERT INTO publishing_posts(id,owner_id,site_id,source_document_id,revision,metadata,current_version_id,fixed_slug,published_at)
-      VALUES(#{id},#{owner},#{site},#{source},#{revision},CAST(#{metadata} AS jsonb),#{current,jdbcType=VARCHAR},#{slug,jdbcType=VARCHAR},#{published,jdbcType=TIMESTAMP})
+      VALUES(#{post.id},#{post.ownerId},#{post.siteId},#{post.sourceDocumentId},#{post.revision},CAST(#{post.metadata} AS jsonb),#{post.currentVersionId,jdbcType=VARCHAR},#{post.fixedSlug,jdbcType=VARCHAR},#{post.publishedAt,jdbcType=TIMESTAMP})
       ON CONFLICT(id) DO UPDATE SET revision=EXCLUDED.revision, metadata=EXCLUDED.metadata,
         current_version_id=EXCLUDED.current_version_id, fixed_slug=EXCLUDED.fixed_slug, published_at=EXCLUDED.published_at
       WHERE publishing_posts.owner_id=EXCLUDED.owner_id
       """)
-  int savePost(
-      @Param("id") String id,
-      @Param("owner") String owner,
-      @Param("site") String site,
-      @Param("source") String source,
-      @Param("revision") long revision,
-      @Param("metadata") String metadata,
-      @Param("current") String current,
-      @Param("slug") String slug,
-      @Param("published") Instant published);
+  int savePost(@Param("post") PostRow post);
 
   /**
    * 私有管理列表始终限定owner；过滤在SQL中完成后再分页，不截断后内存筛选。
@@ -141,16 +133,11 @@ public interface PublishingMapper {
   @Insert(
       "INSERT INTO"
           + " publishing_versions(id,owner_id,site_id,post_id,version,snapshot,search_text,published_at)"
-          + " VALUES(#{id},#{owner},#{site},#{post,jdbcType=VARCHAR},#{version},CAST(#{snapshot} AS"
-          + " jsonb),#{text},#{published})")
+          + " VALUES(#{snapshot.id},#{snapshot.ownerId},#{snapshot.siteId},#{snapshot.postId,jdbcType=VARCHAR},#{snapshot.version},CAST(#{json} AS"
+          + " jsonb),#{snapshot.projection.text},#{published})")
   int version(
-      @Param("id") String id,
-      @Param("owner") String owner,
-      @Param("site") String site,
-      @Param("post") String post,
-      @Param("version") long version,
-      @Param("snapshot") String snapshot,
-      @Param("text") String text,
+      @Param("snapshot") PublicationSnapshot snapshot,
+      @Param("json") String json,
       @Param("published") Instant published);
 
   @Insert(

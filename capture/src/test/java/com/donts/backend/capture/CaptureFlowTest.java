@@ -211,7 +211,9 @@ class CaptureFlowTest {
   void failedCasDoesNotReplaceLinksAndMissingCaptureNeverExposesForeignData() {
     Capture capture = prepare("材料");
     when(repository.update(any(Capture.class), anyLong())).thenReturn(false);
-    assertThatThrownBy(() -> service.replaceLinks("alice", capture.id(), 1, List.of()))
+    String captureId = capture.id();
+    List<String> noDocuments = List.of();
+    assertThatThrownBy(() -> service.replaceLinks("alice", captureId, 1, noDocuments))
         .isInstanceOf(BusinessException.class);
     verify(repository, never()).replaceDocumentLinks(anyString(), anyString(), any());
     when(repository.findOwned("bob", capture.id())).thenReturn(Optional.empty());
@@ -244,12 +246,15 @@ class CaptureFlowTest {
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> input("材料", "https://user:secret@example.com", List.of()))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> input("x".repeat(20_001), null, List.of()))
+    String oversized = "x".repeat(20_001);
+    List<String> noAssets = List.of();
+    assertThatThrownBy(() -> input(oversized, null, noAssets))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> input("\ud800", null, List.of()))
         .isInstanceOf(BusinessException.class);
     String asset = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
-    assertThatThrownBy(() -> input("材料", null, List.of(asset, asset)))
+    List<String> duplicateAssets = List.of(asset, asset);
+    assertThatThrownBy(() -> input("材料", null, duplicateAssets))
         .isInstanceOf(BusinessException.class);
   }
 

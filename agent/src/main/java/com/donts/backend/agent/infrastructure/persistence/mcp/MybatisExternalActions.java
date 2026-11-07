@@ -1,0 +1,456 @@
+package com.donts.backend.agent.infrastructure.persistence.mcp;
+
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
+import com.donts.backend.agent.application.mcp.dto.McpActionContent;
+import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
+import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
+import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
+import com.donts.backend.agent.infrastructure.mcp.McpGateway;
+import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
+import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.ExecutionIdentity;
+import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@RequiredArgsConstructor
+public class MybatisExternalActions implements ExternalActionStore {
+  /**
+   * 审批状态变化事件的稳定类型编码。
+   */
+  private static final String APPROVAL_EVENT = "approval";
+
+  /**
+   * 受控 MCP 写入提案的类型编码。
+   */
+  private static final String VALUE_MCP_ACTION = "mcp_action";
+
+  /**
+   * 任务等待用户确认提案的状态编码。
+   */
+  private static final String VALUE_WAITING_CONFIRMATION = "waiting_confirmation";
+
+  /**
+   * 外部操作执行中的状态编码。
+   */
+  private static final String VALUE_EXECUTING = "executing";
+
+  /**
+   * 外部操作可能已派发、仍待核实的状态编码。
+   */
+  private static final String VALUE_UNKNOWN = "unknown";
+
+  /**
+   * 外部操作已确认成功的状态编码。
+   */
+  private static final String VALUE_APPLIED = "applied";
+
+  /**
+   * 提案或外部操作被拒绝的状态编码。
+   */
+  private static final String REJECTED = "rejected";
+
+  /**
+   * 外部操作实际写入模式的编码。
+   */
+  private static final String WRITE = "write";
+
+  /**
+   * 外部操作队列、隔离令牌与核实预算的持久化入口。
+   */
+  private final ExternalActionMapper external;
+
+  /**
+   * 审批提案持久化入口，用于任务终态与待确认状态协作。
+   */
+  private final ApprovalMapper approvals;
+
+  /**
+   * 权威任务与会话持久化入口，用于归属、状态与锁校验。
+   */
+  private final AgentMapper agents;
+
+  /**
+   * 与业务修改共同提交的会话事件追加器。
+   */
+  private final ConversationEvents events;
+
+  /**
+   * MCP 连接、授权及调用快照的持久化入口。
+   */
+  private final McpMapper mcp;
+
+  /**
+   * 权威任务存储与执行租约校验入口。
+   */
+  private final TaskStore tasks;
+
+  /**
+   * MCP 连接与授权快照访问入口。
+   */
+  private final McpConnectionStore connections;
+
+  /**
+   * 执行 MCP 协议调用与受控工具定义校验的入口。
+   */
+  private final McpGateway gateway;
+
+  /**
+   * 可信设备会话身份与撤销状态查询入口。
+   */
+  private final ExecutionIdentity identity;
+
+  @Override
+  @Transactional
+  public ProposalSummary prepare(ExecutionLease l, String call, McpActionContent content) {
+    if (!l.kind().equals("action") || call == null || call.isBlank() || call.length() > 200) {
+      invalid();
+    }
+    // 在任务租约覆盖的事务内冻结受控写入定义，准备阶段不派发远程请求。
+    return tasks.fenced(
+        l,
+        () -> {
+          McpConnectionData c =
+              connections.resolveAction(l, content.connectionId(), content.tool());
+          if (!content.equals(gateway.actionContent(c, content.tool(), content.arguments()))) {
+            invalid();
+          }
+          // 规范化后的提案摘要绑定完整输入，同一调用或相同写入输入不得创建第二次操作。
+          String body = JsonUtils.toCanonicalJson(content),
+              digest = MybatisMcpConnections.hash(body);
+          ProposalRow old = approvals.byCall(l.taskId(), l.goalRevision(), call);
+          if (old != null) {
+            if (!old.getDigest().equals(digest) || !old.getKind().equals(VALUE_MCP_ACTION)) {
+              invalid();
+            }
+            return old.view();
+          }
+          for (ProposalRow existing : approvals.list(l.taskId())) {
+            if (existing.getKind().equals(VALUE_MCP_ACTION)
+                && existing.getGoalRevision() == l.goalRevision()
+                && content(l.ownerId(), existing.getId()).inputHash().equals(content.inputHash())) {
+              invalid();
+            }
+          }
+          if (approvals.list(l.taskId()).size() >= 10) {
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+          }
+          // 只保存待确认提案；真实派发由持久队列领取后执行。
+          ProposalRow p = new ProposalRow();
+          p.setId(UUID.randomUUID().toString());
+          p.setTaskId(l.taskId());
+          p.setOwnerId(l.ownerId());
+          p.setRunId(l.runId());
+          p.setGoalRevision(l.goalRevision());
+          p.setCallId(call);
+          p.setKind(VALUE_MCP_ACTION);
+          p.setTargetId(c.id());
+          p.setBaseRevision(content.baseRevision());
+          p.setSummary("服务操作：" + c.name() + " / " + content.tool());
+          p.setDigest(digest);
+          p.setBody(body);
+          approvals.insert(p);
+          return approvals.get(l.ownerId(), p.getId()).view();
+        });
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary approve(SessionReference s, String id, String operation, String digest) {
+    // 1. 先锁定所属会话，并核对设备、提案摘要和确认操作的幂等记录。
+    ProposalRow p = locked(s, id, digest);
+    ProposalRow prior = approvals.operation(s.ownerId(), operation);
+    if (prior != null) {
+      if (!prior.getId().equals(id)
+          || !approvals.fingerprint(s.ownerId(), operation).equals("confirm:" + digest)) {
+        invalid();
+      }
+      return p.view();
+    }
+    if (!p.getStatus().equals("pending") || !p.getExpiresAt().isAfter(Instant.now())) {
+      invalid();
+    }
+    TaskRow t = agents.task(s.ownerId(), p.getTaskId());
+    if (!p.getExpiresAt().isAfter(Instant.now())
+        || !t.getStatus().equals(VALUE_WAITING_CONFIRMATION)
+        || t.getGoalRevision() != p.getGoalRevision()
+        || !identity.isActive(new SessionReference(t.getOwnerId(), t.getSessionDigest()))) {
+      invalid();
+    }
+    approvals.record(s.ownerId(), operation, id, "confirm", digest);
+    McpActionContent action = content(s.ownerId(), id);
+    McpConnectionData c = mcp.get(s.ownerId(), action.connectionId());
+    if (c == null
+        || c.revokedAt() != null
+        || !action.equals(gateway.actionContent(c, action.tool(), action.arguments()))
+        || mcp.scopes(s.ownerId(), t.getId(), t.getSessionDigest()).stream()
+            .noneMatch(
+                v ->
+                    v.connectionId().equals(c.id())
+                        && v.toolName().equals(action.tool())
+                        && v.catalogHash().equals(action.catalogHash()))) {
+      invalid();
+    }
+    // 2. 再核对冻结授权与当前工具定义，原子创建外部操作并推进提案状态。
+    external.enqueue(id, s.ownerId(), p.getTaskId(), action.connectionId(), s.digest());
+    external.proposal(id, VALUE_EXECUTING, null);
+    events.appendTask(t, APPROVAL_EVENT);
+    return approvals.get(s.ownerId(), id).view();
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary reconcile(SessionReference s, String id, String operation, String digest) {
+    ProposalRow p = locked(s, id, digest);
+    ProposalRow previous = approvals.operation(s.ownerId(), operation);
+    if (previous != null) {
+      if (!previous.getId().equals(id)
+          || !approvals.fingerprint(s.ownerId(), operation).equals("reconcile:" + digest)) {
+        invalid();
+      }
+      return p.view();
+    }
+    approvals.record(s.ownerId(), operation, id, "reconcile", digest);
+    // 核实只查询原操作键的结果，即使返回未找到也不重新派发写入。
+    if (p.getStatus().equals(VALUE_UNKNOWN)) {
+      if (external.reconcile(s.ownerId(), id, s.digest()) != 1) {
+        throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+      }
+      external.proposal(id, VALUE_EXECUTING, null);
+      events.appendTask(agents.task(s.ownerId(), p.getTaskId()), APPROVAL_EVENT);
+    } else if (!Set.of(VALUE_EXECUTING, VALUE_APPLIED, REJECTED).contains(p.getStatus())) {
+      invalid();
+    }
+    return approvals.get(s.ownerId(), id).view();
+  }
+
+  @Override
+  @Transactional
+  public Optional<ExternalActionLease> claim() {
+    // 1. 过期在途操作转为待核实，不假定远程副作用已经取消。
+    List<ExternalActionLease> expiring = external.expiring();
+    external.expire();
+    external.expiredProposals();
+    for (ExternalActionLease expired : expiring) {
+      events.appendTask(agents.task(expired.ownerId(), expired.taskId()), APPROVAL_EVENT);
+    }
+    // 2. 领取持久操作并推进隔离令牌，随后预留实际写入或只读核实预算。
+    ExternalActionLease candidate = external.candidate();
+    if (candidate == null) {
+      return Optional.empty();
+    }
+    ProposalRow p = approvals.get(candidate.ownerId(), candidate.proposalId());
+    if (external.claim(candidate.proposalId()) != 1) {
+      return Optional.empty();
+    }
+    ExternalActionLease lease =
+        new ExternalActionLease(
+            candidate.proposalId(),
+            candidate.ownerId(),
+            candidate.taskId(),
+            candidate.connectionId(),
+            candidate.sessionDigest(),
+            candidate.fencing() + 1,
+            candidate.mode());
+    // 3. 写入派发前预算不足可以拒绝；核实失败仍保留未知结果，不能当作写入未发生。
+    if ((lease.mode().equals("lookup")
+            ? external.reserveVerification(lease)
+            : external.reserve(p.getRunId()))
+        != 1) {
+      if (lease.mode().equals(WRITE)) {
+        rejectBeforeDispatch(lease, "budget_exhausted_before_dispatch");
+      } else {
+        unknown(lease);
+      }
+      return Optional.empty();
+    }
+    return Optional.of(lease);
+  }
+
+  @Override
+  @Transactional
+  public McpConnectionData authorize(ExternalActionLease l, boolean write) {
+    if (write != l.mode().equals(WRITE)) {
+      invalid();
+    }
+    // 先锁定会话，再核对操作租约、设备授权与连接当前状态。
+    TaskRow original = agents.task(l.ownerId(), l.taskId());
+    if (original == null
+        || agents.lockConversation(l.ownerId(), original.getConversationId()) == null) {
+      invalid();
+    }
+    TaskRow t = agents.task(l.ownerId(), l.taskId());
+    ProposalRow p = approvals.get(l.ownerId(), l.proposalId());
+    if (external.live(l) == null) {
+      invalid();
+    }
+    if (!identity.isActive(new SessionReference(l.ownerId(), l.sessionDigest()))) {
+      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+    }
+    McpConnectionData c = mcp.lock(l.ownerId(), l.connectionId());
+    if (c == null || c.revokedAt() != null) {
+      invalid();
+    }
+    McpActionContent a = content(l.ownerId(), p.getId());
+    if (!a.equals(gateway.actionContent(c, a.tool(), a.arguments()))) {
+      invalid();
+    }
+    // 实际写入额外要求原目标、提案和冻结授权仍有效；核实仅查询原操作结果。
+    if (write) {
+      if (!p.getExpiresAt().isAfter(Instant.now())
+          || !t.getStatus().equals(VALUE_WAITING_CONFIRMATION)
+          || t.getGoalRevision() != p.getGoalRevision()
+          || !p.getStatus().equals(VALUE_EXECUTING)
+          || !identity.isActive(new SessionReference(t.getOwnerId(), t.getSessionDigest()))) {
+        invalid();
+      }
+      boolean grant =
+          mcp.scopes(l.ownerId(), l.taskId(), t.getSessionDigest()).stream()
+              .anyMatch(
+                  v ->
+                      v.connectionId().equals(c.id())
+                          && v.toolName().equals(a.tool())
+                          && v.catalogHash().equals(a.catalogHash()));
+      if (!grant) {
+        invalid();
+      }
+    }
+    if (external.live(l) == null) {
+      invalid();
+    }
+    return c;
+  }
+
+  @Override
+  @Transactional
+  public void finish(ExternalActionLease l, ExternalReceipt receipt) {
+    ProposalRow p = approvals.get(l.ownerId(), l.proposalId());
+    McpActionContent a = content(l.ownerId(), p.getId());
+    // 1. 回执必须绑定原操作键、输入摘要及资源修订，不接受其他操作的结果。
+    McpActionPolicy.receipt(receipt, p.getId(), a.inputHash(), a.resourceId(), a.baseRevision());
+    if (!Set.of(VALUE_APPLIED, REJECTED).contains(receipt.status())) {
+      unknown(l);
+      return;
+    }
+    TaskRow t = agents.task(l.ownerId(), p.getTaskId());
+    agents.lockConversation(l.ownerId(), t.getConversationId());
+    t = agents.task(l.ownerId(), p.getTaskId());
+    // 2. 在会话锁内按外部操作隔离令牌提交回执，迟到执行不能覆盖新结果。
+    OperationReceipt operation =
+        receipt.status().equals(VALUE_APPLIED)
+            ? new OperationReceipt(
+                VALUE_MCP_ACTION,
+                receipt.targetId(),
+                receipt.operationId(),
+                receipt.revision(),
+                receipt.resultHash(),
+                List.of())
+            : null;
+    if (external.finish(l, receipt.status(), JsonUtils.toJson(receipt)) != 1) {
+      return;
+    }
+    // 3. 提案回执、任务重新排队或阻塞与状态事件共同提交。
+    external.proposal(
+        p.getId(), receipt.status(), operation == null ? null : JsonUtils.toJson(operation));
+    if (t.getStatus().equals(VALUE_WAITING_CONFIRMATION)
+        && t.getGoalRevision() == p.getGoalRevision()) {
+      if (operation == null) {
+        agents.finishTask(t.getId(), "blocked", null, "external_action_rejected");
+      } else if (!approvals.pending(t.getId(), t.getGoalRevision())) {
+        agents.requeue(t.getId());
+      }
+    }
+    events.appendTask(t, APPROVAL_EVENT);
+  }
+
+  @Override
+  @Transactional
+  public void unknown(ExternalActionLease l) {
+    TaskRow t = agents.task(l.ownerId(), l.taskId());
+    if (t == null) {
+      return;
+    }
+    agents.lockConversation(l.ownerId(), t.getConversationId());
+    if (external.finish(l, VALUE_UNKNOWN, null) == 1) {
+      external.proposal(l.proposalId(), VALUE_UNKNOWN, null);
+      events.appendTask(t, APPROVAL_EVENT);
+    }
+  }
+
+  @Override
+  @Transactional
+  public void rejectBeforeDispatch(ExternalActionLease l, String reason) {
+    // 结果查询失败无法证明原写入没有发生，必须继续保留未知状态。
+    if (!l.mode().equals(WRITE)) {
+      unknown(l);
+      return;
+    }
+    TaskRow original = agents.task(l.ownerId(), l.taskId());
+    if (original == null) {
+      return;
+    }
+    agents.lockConversation(l.ownerId(), original.getConversationId());
+    TaskRow task = agents.task(l.ownerId(), l.taskId());
+    ProposalRow proposal = approvals.get(l.ownerId(), l.proposalId());
+    if (external.rejectBeforeDispatch(l, JsonUtils.toJson(Map.of("reason", reason))) != 1) {
+      return;
+    }
+    external.proposal(l.proposalId(), REJECTED, null);
+    if (task.getStatus().equals(VALUE_WAITING_CONFIRMATION)
+        && task.getGoalRevision() == proposal.getGoalRevision()) {
+      agents.finishTask(task.getId(), "blocked", null, reason);
+    }
+    events.appendTask(task, APPROVAL_EVENT);
+  }
+
+  private ProposalRow locked(SessionReference s, String id, String digest) {
+    if (!identity.isActive(s)) {
+      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+    }
+    ProposalRow p = approvals.get(s.ownerId(), id);
+    if (p == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    TaskRow t = agents.task(s.ownerId(), p.getTaskId());
+    agents.lockConversation(s.ownerId(), t.getConversationId());
+    p = approvals.get(s.ownerId(), id);
+    if (!p.getKind().equals(VALUE_MCP_ACTION) || !p.getDigest().equals(digest)) {
+      invalid();
+    }
+    return p;
+  }
+
+  private McpActionContent content(String owner, String id) {
+    ProposalRow row = approvals.get(owner, id);
+    if (row == null
+        || row.getBody() == null
+        || !MybatisMcpConnections.hash(row.getBody()).equals(row.getDigest())) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    return JsonUtils.fromJson(row.getBody(), McpActionContent.class);
+  }
+
+  private static void invalid() {
+    throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+  }
+}

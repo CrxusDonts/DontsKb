@@ -1,6 +1,7 @@
 package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.net.URI;
@@ -251,7 +252,7 @@ abstract class BackendTestSupport {
     }
   }
 
-  protected static ProcessBuilder process(String... arguments) throws IOException {
+  protected static ProcessBuilder process(String... arguments) {
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     List<String> command =
         new ArrayList<>(
@@ -287,7 +288,7 @@ abstract class BackendTestSupport {
   protected static void initialize(String username) throws Exception {
     ProcessBuilder builder = process("--backend.initialize-user=" + username);
     builder.environment().put("BACKEND_INITIAL_PASSWORD", TEST_PASSWORD);
-    Path log = Path.of("target", "initialize-" + username + ".log");
+    Path log = Path.of("target", "initialize-" + username + "-" + UUID.randomUUID() + ".log");
     Process initializer = builder.redirectOutput(log.toFile()).start();
     try {
       assertThat(initializer.waitFor(60, TimeUnit.SECONDS)).isTrue();
@@ -306,27 +307,41 @@ abstract class BackendTestSupport {
         process("--server.port=0", "--server.address=127.0.0.1")
             .redirectOutput(log.toFile())
             .start();
-    long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+    awaitReadiness(log);
+  }
+
+  /**
+   * 以实际HTTP readiness判定进程就绪；启动失败立即终止，仅连接尚未建立时继续等待。
+   */
+  protected static void awaitReadiness(Path log) throws Exception {
     Pattern portPattern = Pattern.compile("Tomcat started on port (\\d+)");
-    while (System.nanoTime() < deadline) {
-      if (!application.isAlive()) {
-        throw new IllegalStateException("Backend exited; see " + log);
-      }
-      Matcher port = portPattern.matcher(Files.readString(log));
-      if (port.find()) {
-        origin = "http://127.0.0.1:" + port.group(1);
-        try {
-          if (request("GET", "/health/ready", null, null).statusCode() == 200) {
-            return;
-          }
-        } catch (IOException ignored) {
-          // 启动窗口尚未就绪，继续在总超时内检查。
-        }
-      }
-      Thread.sleep(100);
+    try {
+      await("Backend readiness; see " + log)
+          .atMost(Duration.ofSeconds(60))
+          .pollInterval(Duration.ofMillis(100))
+          .pollDelay(Duration.ZERO)
+          .pollInSameThread()
+          .until(
+              () -> {
+                if (!application.isAlive()) {
+                  throw new IllegalStateException("Backend exited; see " + log);
+                }
+                Matcher port = portPattern.matcher(Files.readString(log));
+                if (!port.find()) {
+                  return false;
+                }
+                origin = "http://127.0.0.1:" + port.group(1);
+                try {
+                  return request("GET", "/health/ready", null, null).statusCode() == 200;
+                } catch (IOException _) {
+                  // Tomcat已公布端口但尚未接受连接，仍以真实readiness成功为准。
+                  return false;
+                }
+              });
+    } catch (Exception failure) {
+      stop();
+      throw failure;
     }
-    stop();
-    throw new IllegalStateException("Backend readiness timed out; see " + log);
   }
 
   protected static void stop() throws Exception {

@@ -203,7 +203,7 @@ class KnowledgeWorkflowIT extends BackendTestSupport {
             .isLessThanOrEqualTo(180);
       }
       cursor = page.get("nextCursor").isNull() ? null : page.get("nextCursor").asString();
-      assertThat(found.size()).isLessThanOrEqualTo(5);
+      assertThat(found).hasSizeLessThanOrEqualTo(5);
     } while (cursor != null);
     assertThat(new HashSet<>(found))
         .hasSize(5)

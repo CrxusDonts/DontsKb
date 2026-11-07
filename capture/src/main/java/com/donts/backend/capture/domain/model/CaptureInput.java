@@ -104,7 +104,7 @@ public record CaptureInput(
           && uri.getHost() != null
           && uri.getRawUserInfo() == null
           && uri.getPort() <= 65535;
-    } catch (URISyntaxException error) {
+    } catch (URISyntaxException _) {
       return false;
     }
   }

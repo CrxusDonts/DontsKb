@@ -15,7 +15,17 @@
 ./mvnw dependency:tree
 ```
 
-父 POM 聚合七个实际模块：common、identity、asset、knowledge、capture、blog、backend-app。实际启动类为 `com.donts.backend.DontsBackendApplication`，产物在 `backend-app/target/donts-backend.jar`。IDE 导入根 POM，使用 JDK 25；单独调试 backend-app 时使用与命令行相同的环境变量。
+父 POM 聚合八个实际模块：common、identity、asset、knowledge、capture、blog、agent、backend-app。实际启动类为 `com.donts.backend.DontsBackendApplication`，产物在 `backend-app/target/donts-backend.jar`。IDE 导入根 POM，使用 JDK 25；单独调试 backend-app 时使用与命令行相同的环境变量。
+
+## 执行线程与资源上限
+
+默认配置 `spring.threads.virtual.enabled=true`，由Spring Boot为嵌入Tomcat启用虚拟请求线程；同一个请求内继续同步执行鉴权、业务逻辑及数据库事务。需要回退HTTP线程模式时，可通过应用命令行 `--spring.threads.virtual.enabled=false` 覆盖；该属性不替换手动创建的执行器或网页预览线程。
+
+虚拟线程模式下，Tomcat工作线程池的max设置不再限制请求执行。当前显式配置 `server.tomcat.max-connections=200`、`server.tomcat.accept-count=100`，Hikari连接池仍为10、连接等待上限5秒。连接额度包含keep-alive空闲连接，accept-count是连接接入排队预算，两者不等同于业务任务信号量或接口限流。
+
+网页预览轮询显式使用单个JDK虚拟线程，服务停止时请求中断，轮询观察到停止状态后结束循环，已进入执行边界的任务可能继续收尾；DNS/HTTP抓取隔离池和socket绝对deadline定时器继续使用有界平台线程。认领、网络等待与结果写回的事务边界不变，详见[网页预览](features/capture-url-preview.md#并发实现与演进边界)。Web进程由嵌入Tomcat维持生命周期；账号初始化仍在完成后关闭应用并退出，没有为本次调整打开全局keep-alive。
+
+配置依据见[Spring Boot虚拟线程说明](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads)与已核对的本地4.1.2源码。线程模型变化不代表吞吐或延迟已经经过负载测试，当前验收验证实际线程、生命周期及业务正确性。
 
 ## 共用类型与 JSON 入口
 
@@ -82,3 +92,7 @@ python3 scripts/check_docs.py
 第一条是 Mockito 功能回归与架构、协议检查。第二条创建隔离 PostgreSQL、Redis、SeaweedFS 和应用，验证真实 JAR、HTTP 行为、数据库事务与正式镜像。无需提前运行 `dev.py up`；也不会使用该开发栈。报告与隔离细节见[测试说明](testing.md)。
 
 `python3 scripts/smoke_jar.py` 仍可用于已有专用 PostgreSQL/Redis 配置下的 JAR 健康检查；必须显式提供环境，不能据此代替真实业务链路验收。优先使用 integration 统一入口。
+
+## Agent阶段1
+
+模型环境与边界见[Agent运行](agent-runtime.md)。Web生产开关保持关闭；本地Vite显式设置 `VITE_AGENT_PREVIEW=true` 后可访问 `/agent`。隔离验收使用 `python3 scripts/test_agent.py --client-root <客户端绝对路径>`，自建本次数据库并显式注入 `TEST_DATABASE_URL`，不读取日常/生产连接。合成provider不代表真实模型兼容性。

@@ -2,9 +2,9 @@
 
 个人应用后端，知识库是首个业务应用。当前桌面目录仍为 `DontsKb-server`；项目坐标、Java 包与产物已采用中性名称，未创建远程仓库。
 
-已实现账号与设备会话、原生正文保存、幂等创建、页面树、收藏与最近访问、全局搜索、历史与检查点、回收站、标签、偏好、私有附件、收集及材料整理、快照发布，以及 Markdown/HTML/ZIP 工作区交换。正文 v4直接保存现有编辑器的完整 Tiptap JSON；表格、任务、折叠、媒体和布局按版本化契约校验，资源与历史随正文事务提交。现有客户端的非Agent基本链路已接入Java并完成本地验收；范围与证据见[迁移范围](docs/plans/2026-11-07-non-agent-migration.md)，独立个人 Agent 延后。
+已实现账号与设备会话、原生正文保存、幂等创建、页面树、收藏与最近访问、全局搜索、历史与检查点、回收站、标签、偏好、私有附件、收集及材料整理、快照发布，以及 Markdown/HTML/ZIP 工作区交换。正文 v4直接保存现有编辑器的完整 Tiptap JSON；表格、任务、折叠、媒体和布局按版本化契约校验，资源与历史随正文事务提交。现有客户端的非Agent基本链路已接入Java并完成本地验收；范围与证据见[迁移范围](docs/plans/2026-11-07-non-agent-migration.md)，通用个人 Agent 已实现阶段1问答切片，生产入口仍关闭；见[运行边界](docs/agent-runtime.md)。
 
-工程为 Maven 七模块、单 Spring Boot 应用部署：`common` 提供纯错误约定、共用 DTO 与统一 JSON；`identity` 管理身份与账号偏好，`asset` 管理私有资源，`knowledge` 管理知识库及导入导出，`capture` 管理收集材料，`blog` 管理博客；`backend-app` 负责组装及全局搜索编排。模块内按职责分层、层内按功能分包，边界取舍见 [ADR 0013](docs/decisions/0013-consolidate-business-modules.md)。Java 25、Boot 4.1.2、MyBatis-Plus、Sa-Token、PostgreSQL 与 Redisson 已实际接入。新系统不兼容旧库或旧协议。HTTP 和持久化通过同一不可变 Jackson 3 mapper 处理 JSON，业务代码统一使用 `JsonUtils`；业务特有 DTO 保留在所属模块。
+工程为 Maven 八模块、单 Spring Boot 应用部署：`common` 提供纯错误约定、共用 DTO 与统一 JSON；`identity` 管理身份与账号偏好，`asset` 管理私有资源，`knowledge` 管理知识库及导入导出，`capture` 管理收集材料，`blog` 管理博客，`agent` 管理问答会话、权威任务和执行协调；`backend-app` 负责组装及全局搜索编排。模块内按职责分层、层内按功能分包，边界取舍见 [ADR 0013](docs/decisions/0013-consolidate-business-modules.md)。Java 25、Boot 4.1.2、MyBatis-Plus、Sa-Token、PostgreSQL 与 Redisson 已实际接入。新系统不兼容旧库或旧协议。HTTP 和持久化通过同一不可变 Jackson 3 mapper 处理 JSON，业务代码统一使用 `JsonUtils`；业务特有 DTO 保留在所属模块。
 
 ## 快速开始
 

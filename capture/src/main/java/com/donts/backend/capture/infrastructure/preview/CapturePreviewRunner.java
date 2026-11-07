@@ -2,8 +2,6 @@ package com.donts.backend.capture.infrastructure.preview;
 
 import com.donts.backend.capture.application.preview.CapturePreviewService;
 import jakarta.annotation.PreDestroy;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,33 +24,45 @@ public class CapturePreviewRunner {
   private final CapturePreviewService service;
 
   /**
-   * 单后台线程，首次创建提交后才轮询可见任务，不阻塞创建HTTP。
+   * 单个虚拟线程等待数据库与抓取结果；不创建排队任务或扩大预览并发。
    */
-  private final ScheduledExecutorService worker =
-      Executors.newSingleThreadScheduledExecutor(
-          task -> {
-            Thread thread = new Thread(task, "capture-preview-jobs");
-            thread.setDaemon(true);
-            return thread;
-          });
+  private final Thread worker =
+      Thread.ofVirtual().name("capture-preview-jobs").unstarted(this::poll);
+
+  /**
+   * 停止标记独立于中断状态，防止依赖消费中断后再次认领任务。
+   */
+  private volatile boolean stopped;
 
   @EventListener(ApplicationReadyEvent.class)
-  public void start() {
-    worker.scheduleWithFixedDelay(
-        () -> {
-          try {
-            service.runOne();
-          } catch (RuntimeException failure) {
-            log.warn("网页预览任务暂未完成");
-          }
-        },
-        1,
-        1,
-        TimeUnit.SECONDS);
+  public synchronized void start() {
+    if (!stopped && worker.getState() == Thread.State.NEW) {
+      worker.start();
+    }
   }
 
   @PreDestroy
-  public void stop() {
-    worker.shutdownNow();
+  public synchronized void stop() {
+    stopped = true;
+    worker.interrupt();
+  }
+
+  private void poll() {
+    while (!stopped) {
+      try {
+        // 首次就绪和每次任务完成后等待一秒，保持原固定延迟与单任务语义。
+        TimeUnit.SECONDS.sleep(1);
+        if (stopped) {
+          return;
+        }
+        service.runOne();
+      } catch (InterruptedException _) {
+        // 应用关闭中断等待时结束轮询，不将关闭操作当作业务失败重试。
+        Thread.currentThread().interrupt();
+        return;
+      } catch (RuntimeException _) {
+        log.warn("网页预览任务暂未完成");
+      }
+    }
   }
 }

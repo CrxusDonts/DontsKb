@@ -3,9 +3,14 @@ spring:
     name: donts-backend
   main:
     banner-mode: 'off'
+  threads:
+    virtual:
+      enabled: true
   servlet:
     multipart:
+      # 私有附件契约为20MiB，应用仍校验声明大小与实际读取预算。
       max-file-size: 20MB
+      # 为multipart边界和头部预留2MiB，总请求继续有界。
       max-request-size: 22MB
   datasource:
     url: ${BACKEND_DATABASE_URL}
@@ -24,6 +29,9 @@ spring:
 
 server:
   address: 127.0.0.1
+  tomcat:
+    max-connections: 200
+    accept-count: 100
   port: 8080
   shutdown: graceful
   error:
@@ -66,6 +74,12 @@ management:
           include: readinessState,db,redis
 
 backend:
+  agent:
+    enabled: ${BACKEND_AGENT_ENABLED:false}
+    allow-loopback-http: ${BACKEND_AGENT_ALLOW_LOOPBACK_HTTP:false}
+    base-url: ${BACKEND_AGENT_BASE_URL:}
+    api-key: ${BACKEND_AGENT_API_KEY:}
+    model-name: ${BACKEND_AGENT_MODEL_NAME:}
   identity:
     app-origin: ${BACKEND_APP_ORIGIN:http://localhost:5173}
   asset:
@@ -75,3 +89,11 @@ backend:
     bucket: ${BACKEND_ASSET_BUCKET:}
     access-key: ${BACKEND_ASSET_ACCESS_KEY:}
     secret-key: ${BACKEND_ASSET_SECRET_KEY:}
+
+# 框架原始日志可能包含 provider 错误正文；产品仅记录安全状态码。
+logging:
+  level:
+    io.agentscope: OFF
+    io.modelcontextprotocol: OFF
+    org.apache.hc.client5.http.wire: OFF
+    org.apache.hc.client5.http.headers: OFF

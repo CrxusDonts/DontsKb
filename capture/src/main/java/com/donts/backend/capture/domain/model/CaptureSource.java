@@ -22,7 +22,8 @@ public enum CaptureSource {
   /**
    * 浏览器扩展。
    */
-  EXTENSION("extension", "浏览器扩展");
+  EXTENSION("extension", "浏览器扩展"),
+  AGENT("agent", "个人助手");
 
   /**
    * 持久化和协议使用的稳定小写编码。

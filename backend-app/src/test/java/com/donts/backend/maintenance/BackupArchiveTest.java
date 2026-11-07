@@ -81,7 +81,7 @@ class BackupArchiveTest {
   @Test
   void rejectsDuplicateObjectKeysInAChecksummedManifestBeforeContactingRestoreTarget()
       throws Exception {
-    byte[] bytes = new byte[] {1, 2, 3};
+    byte[] bytes = {1, 2, 3};
     Files.createDirectory(directory.resolve("objects"));
     Files.write(directory.resolve("objects/00000000.bin"), bytes);
     Files.write(directory.resolve("objects/00000001.bin"), bytes);
@@ -132,7 +132,7 @@ class BackupArchiveTest {
   }
 
   private void writeLocalManifest(List<BackupObjectFile> objects) throws Exception {
-    byte[] database = new byte[] {80, 71, 68, 77, 80, 1};
+    byte[] database = {80, 71, 68, 77, 80, 1};
     Files.write(directory.resolve("database.dump"), database);
     BackupManifest manifest =
         new BackupManifest(

@@ -4,7 +4,7 @@
 
 ## 定位与约束
 
-个人应用后端，知识库为首个业务。采用 Maven 多模块、单 Spring Boot 应用部署；外层按业务划分，内部按需务实 DDD 分层，层内按功能分包。当前知识库优先，不迁移旧数据、不兼容旧协议，独立个人 Agent 延后。
+个人应用后端，知识库为首个业务。采用 Maven 多模块、单 Spring Boot 应用部署；外层按业务划分，内部按需务实 DDD 分层，层内按功能分包。不迁移旧数据、不兼容旧协议。通用个人 Agent 已按确认方案 A 接入同一 Java 应用，生产入口仍关闭；当前能力与验收边界见 [Agent 运行](agent-runtime.md)。
 
 相关决定：[多模块部署](decisions/0003-maven-modular-monolith.md)、[业务组织](decisions/0004-business-modules-pragmatic-ddd.md)、[新系统与优先级](decisions/0005-knowledge-first-fresh-start.md)、[首条链路技术选择](decisions/0006-first-knowledge-slice.md)、[共用 DTO 与 JSON](decisions/0007-common-json-and-dto.md)、[知识库补全与基础设施](decisions/0008-knowledge-lifecycle-and-infrastructure.md)。
 
@@ -18,9 +18,10 @@
 | `knowledge` | 正文与历史、页面树、导航、标签、附件关系、导入导出 |
 | `capture` | 原始材料、备注、独立整理/归档/回收状态、预览确认与页面关联 |
 | `blog` | 博客站点、文章草稿、公开快照、媒体授权、标签及撤回 |
+| `agent` | 用户任务、审批与回执、授权执行、AgentScope Harness 编排；只通过其他业务公开 API 读取与写入 |
 | `backend-app` | 启动组装、迁移、HTTP认证/错误边界、全局搜索编排、产物与集成验收 |
 
-当前七个Maven子模块，只有 backend-app 生成可执行 JAR，其他为普通 JAR。目录仍在桌面 DontsKb-server，Java包为 `com.donts.backend`。独立Agent延后，不建立空占位模块。
+当前八个Maven子模块，只有 backend-app 生成可执行 JAR，其他为普通 JAR。目录仍在桌面 DontsKb-server，Java包为 `com.donts.backend`。agent 是已实现的业务模块，拥有独立任务完成判定与业务审批边界，不是独立平台。
 
 Maven按实际业务边界划分，模块内按职责分层、层内按功能分包。表、状态或Controller/Service本身不构成拆工程理由，还需说明编译期隔离的实际收益。asset的私有资源被多个业务复用；capture的材料可长期不转成文档；blog的公开快照与私有文档生命周期分开。知识导入导出目前属于knowledge；账号偏好属于identity；全局搜索只做跨业务查询编排，放app。完整取舍见[ADR0013](decisions/0013-consolidate-business-modules.md)。
 
@@ -89,3 +90,14 @@ knowledge各层importexport功能通过 KnowledgeApi 的有界 REPEATABLE_READ �
 当前正文协议收敛见 [ADR 0012](decisions/0012-native-content-only.md)，原型历史不会通过运行时适配继续解释。
 
 全工程封装与抽象检查见[本轮记录](verification/2026-11-07-encapsulation-audit.md)。标题、设备兑换和导入状态转换的不变量由对应领域对象保证，JSON边界显式转换稳定编码。架构测试约束所有当前业务模块只能使用其他模块的公开契约，以及公共基础不能反向依赖业务或Spring；增加业务模块时同步维护架构测试的模块清单。
+
+## Agent 阶段1
+
+新增 `agent` 为独立业务边界，拥有用户会话、任务受理/取消、完成检查、结果与事件；与身份的编译期依赖只通过公开 `ExecutionIdentity`，不借用知识模块仓储。领域不依赖 AgentScope/Reactor/Spring，基础设施适配 Harness/JDBC，HTTP 提供 REST 与认证 SSE。知识读取/语义修改、收集文字条目及附件材料均通过所属模块公开 API；新增只读 MCP 与确认记忆的边界见后文。
+
+产品权威数据与 AgentScope 状态分表，框架提交不是业务事务；框架结束必须经过应用检查后才能完成。新模块纳入 ArchUnit 依赖方向、领域纯度与无环检查。实际实现、配置、预算与恢复限制见[Agent运行](agent-runtime.md)。
+
+
+## Agent收集、连接与记忆边界
+
+Agent通过`capture.api.CaptureAgentApi`新建未发布文字条目及读取卡片，通过`knowledge.api.KnowledgeEditApi`正式提交语义修改；不能调用业务模块Mapper。业务写入、正式回执与产品审批同事务，原生HITL/checkpoint独立提交。Memory在provider边界通过当前Harness Memory API临时读取产品确认内容，删除不依赖清理一个可能迟到提交的框架副本。MCP连接、授权、任务工具快照和证据重放由产品数据库控制；远程只读提示不替代ACL，远程写入仍禁止。详见[Agent运行](agent-runtime.md)。

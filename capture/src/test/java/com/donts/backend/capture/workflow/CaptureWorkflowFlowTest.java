@@ -41,6 +41,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
+import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.time.Clock;
 import java.time.Instant;
@@ -154,7 +155,7 @@ class CaptureWorkflowFlowTest {
         .singleElement()
         .isInstanceOf(AssetImageNode.class);
     assertThat(result.content().assetReferences())
-        .extracting(reference -> reference.assetId())
+        .extracting(ContentAssetReference::assetId)
         .containsExactly(assetId);
     assertThat(
             JsonUtils.toJson(JsonUtils.fromJson(JsonUtils.toJson(result), PreviewResponse.class)))
@@ -297,7 +298,9 @@ class CaptureWorkflowFlowTest {
     when(knowledge.saveDocument("alice", target(), 5, "原标题", preview.content()))
         .thenThrow(new BusinessException(ErrorCode.REVISION_CONFLICT));
 
-    assertThatThrownBy(() -> service.confirm("alice", operation(), preview.digest()))
+    String operationId = operation();
+    String digest = preview.digest();
+    assertThatThrownBy(() -> service.confirm("alice", operationId, digest))
         .isInstanceOf(BusinessException.class);
 
     verify(cards, never()).update(any(Capture.class), anyLong());
@@ -323,7 +326,9 @@ class CaptureWorkflowFlowTest {
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     when(cards.findOwned("alice", card.id()))
         .thenReturn(Optional.of(card.edit(1, true, "新标题", false, null, now)));
-    assertThatThrownBy(() -> service.confirm("alice", operation(), preview.digest()))
+    String operationId = operation();
+    String digest = preview.digest();
+    assertThatThrownBy(() -> service.confirm("alice", operationId, digest))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.REVISION_CONFLICT));
@@ -350,14 +355,12 @@ class CaptureWorkflowFlowTest {
     assertThatThrownBy(() -> service.batch("alice", input)).isInstanceOf(BusinessException.class);
 
     verify(cards, never()).update(any(Capture.class), anyLong());
+    String operationId = operation();
+    List<CaptureSelection> duplicateSelections =
+        List.of(new CaptureSelection(first.id(), 1), new CaptureSelection(first.id(), 1));
     assertThatThrownBy(
             () ->
-                new BatchInput(
-                    operation(),
-                    List.of(
-                        new CaptureSelection(first.id(), 1), new CaptureSelection(first.id(), 1)),
-                    CaptureBatchAction.ARCHIVE,
-                    null))
+                new BatchInput(operationId, duplicateSelections, CaptureBatchAction.ARCHIVE, null))
         .isInstanceOf(BusinessException.class);
   }
 

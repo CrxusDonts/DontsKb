@@ -2,11 +2,11 @@ package com.donts.backend.knowledge.application.contentedit;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.api.edit.CommitContentEdit;
+import com.donts.backend.knowledge.api.edit.ContentEditPlan;
+import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
-import com.donts.backend.knowledge.application.contentedit.dto.CommitContentEdit;
 import com.donts.backend.knowledge.application.contentedit.dto.CompiledContentEdit;
-import com.donts.backend.knowledge.application.contentedit.dto.ContentEditPlan;
-import com.donts.backend.knowledge.application.contentedit.dto.ContentEditPreview;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.domain.document.model.ContentEditReceipt;
 import com.donts.backend.knowledge.domain.document.model.ContentEditResult;
@@ -50,11 +50,15 @@ public class ContentEditService {
   private final ContentEditRepository receipts;
 
   public ContentEditPreview preview(String ownerId, String documentId, ContentEditPlan plan) {
+    return prepare(ownerId, documentId, plan).preview();
+  }
+
+  public CompiledContentEdit prepare(String ownerId, String documentId, ContentEditPlan plan) {
     Document current = documents.get(ownerId, documentId);
     String requestHash = compiler.requestHash(plan);
     CompiledContentEdit compiled = compiler.compile(current, plan, requestHash);
     assets.validateOwned(ownerId, compiled.content());
-    return compiled.preview();
+    return compiled;
   }
 
   @Transactional

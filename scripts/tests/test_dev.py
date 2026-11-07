@@ -117,7 +117,7 @@ class DevelopmentCommandTest(unittest.TestCase):
             environment = run.call_args.kwargs['env']
             for key in overrides:
                 if key != 'SERVER_PORT':
-                    self.assertFalse(key in environment, f'Inherited override must be removed: {key}')
+                    self.assertNotIn(key, environment, f'Inherited override must be removed: {key}')
             self.assertEqual(environment['SERVER_PORT'], '0')
             self.assertEqual(environment['BACKEND_DATABASE_URL'], self.config['BACKEND_DATABASE_URL'])
             self.assertIn('--spring.config.location=classpath:/application.yaml', run.call_args.args[0])

@@ -1,6 +1,8 @@
 package com.donts.backend.capture.application.preview.port;
 
 import java.net.URI;
+import java.util.Arrays;
+import java.util.Objects;
 
 public interface WebPageFetcher {
   FetchedPage fetch(String sourceUrl);
@@ -13,6 +15,25 @@ public interface WebPageFetcher {
   record FetchedPage(URI url, String contentType, byte[] bytes) {
     public FetchedPage {
       bytes = bytes.clone();
+    }
+
+    @Override
+    public boolean equals(Object value) {
+      // 同类直接比较内部字段，避免record解构调用防御复制访问器而额外克隆整个响应体。
+      return value instanceof FetchedPage other
+          && Objects.equals(url, other.url)
+          && Objects.equals(contentType, other.contentType)
+          && Arrays.equals(bytes, other.bytes);
+    }
+
+    @Override
+    public int hashCode() {
+      return 31 * Objects.hash(url, contentType) + Arrays.hashCode(bytes);
+    }
+
+    @Override
+    public String toString() {
+      return "FetchedPage[bytes=<redacted>, byteLength=" + bytes.length + "]";
     }
 
     @Override

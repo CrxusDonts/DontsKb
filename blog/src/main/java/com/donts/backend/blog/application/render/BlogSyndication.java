@@ -10,6 +10,8 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.TransformerException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -68,7 +70,7 @@ public class BlogSyndication {
         }
       }
       return BlogRenderer.serialize(document, false);
-    } catch (Exception failure) {
+    } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }
@@ -95,7 +97,7 @@ public class BlogSyndication {
             origin + "/api/v1/public/blog/" + key + "/sitemap/" + page + ".xml");
       }
       return BlogRenderer.serialize(document, false);
-    } catch (Exception failure) {
+    } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }
@@ -123,7 +125,7 @@ public class BlogSyndication {
         text(document, url, "lastmod", post.updatedAt().toString());
       }
       return BlogRenderer.serialize(document, false);
-    } catch (Exception failure) {
+    } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }

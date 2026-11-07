@@ -72,7 +72,7 @@ class CapturePreviewFlowTest {
     PreviewJob job =
         new PreviewJob(UUID.randomUUID().toString(), "owner", "https://example.test/", "lease");
     when(previews.claim(anyString(), any(), any())).thenReturn(Optional.of(job));
-    byte[] bytes = new byte[] {1};
+    byte[] bytes = {1};
     when(fetcher.fetch(job.sourceUrl()))
         .thenReturn(new FetchedPage(URI.create(job.sourceUrl()), "text/html", bytes));
     WebMetadata metadata = new WebMetadata("网页标题", "真实说明", null, null);

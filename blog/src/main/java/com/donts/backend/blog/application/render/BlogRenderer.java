@@ -24,6 +24,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -33,8 +34,10 @@ import java.util.Map;
 import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
@@ -107,7 +110,7 @@ public class BlogRenderer {
           List.copyOf(context.warnings()));
     } catch (BusinessException failure) {
       throw failure;
-    } catch (Exception failure) {
+    } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }
@@ -482,33 +485,32 @@ public class BlogRenderer {
       return path != null && path.matches("/documents/[0-9a-fA-F-]{36}")
           ? path.substring(11)
           : null;
-    } catch (IllegalArgumentException invalid) {
+    } catch (IllegalArgumentException _) {
       return null;
     }
   }
 
   private static String publicHref(String href, Context context) {
     String target = documentTarget(href);
-    if (target != null) {
-      String link = context.links().get(target);
-      if (link == null) {
-        context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
-      }
-      if (link != null) {
-        String query = URI.create(href).getRawQuery();
-        if (query != null) {
-          for (String parameter : query.split("&")) {
-            if (parameter.startsWith("block=") && parameter.length() > 6) {
-              link +=
-                  "#" + anchor(URLDecoder.decode(parameter.substring(6), StandardCharsets.UTF_8));
-              break;
-            }
-          }
+    if (target == null) {
+      return ContentLinkRules.isSafeHref(href) ? href : null;
+    }
+    String link = context.links().get(target);
+    if (link == null) {
+      context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
+      return null;
+    }
+    String query = URI.create(href).getRawQuery();
+    if (query != null) {
+      for (String parameter : query.split("&")) {
+        if (parameter.startsWith("block=") && parameter.length() > 6) {
+          return link
+              + "#"
+              + anchor(URLDecoder.decode(parameter.substring(6), StandardCharsets.UTF_8));
         }
       }
-      return link;
     }
-    return ContentLinkRules.isSafeHref(href) ? href : null;
+    return link;
   }
 
   private static String anchor(String blockId) {
@@ -519,12 +521,12 @@ public class BlogRenderer {
                   MessageDigest.getInstance("SHA-256")
                       .digest(blockId.getBytes(StandardCharsets.UTF_8)))
               .substring(0, 24);
-    } catch (Exception unavailable) {
+    } catch (NoSuchAlgorithmException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
   }
 
-  public static Document document() throws Exception {
+  public static Document document() throws ParserConfigurationException {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
     factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
@@ -532,7 +534,7 @@ public class BlogRenderer {
     return factory.newDocumentBuilder().newDocument();
   }
 
-  public static String serialize(Document document, boolean html) throws Exception {
+  public static String serialize(Document document, boolean html) throws TransformerException {
     TransformerFactory factory = TransformerFactory.newDefaultInstance();
     factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");

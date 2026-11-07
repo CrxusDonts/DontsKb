@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.zip.CRC32;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -51,38 +52,47 @@ public final class ZipArchives {
           result.put(path, null);
           continue;
         }
-        if (entry.getSize() < 0 || entry.getSize() > ExchangeLimits.INFLATED_BYTES - total) {
-          throw ExchangeLimits.tooLarge();
-        }
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        CRC32 crc = new CRC32();
-        try (InputStream input = archive.getInputStream(entry)) {
-          byte[] buffer = new byte[8192];
-          int read;
-          while ((read = input.read(buffer)) != -1) {
-            total = Math.addExact(total, read);
-            if (total > ExchangeLimits.INFLATED_BYTES) {
-              throw ExchangeLimits.tooLarge();
-            }
-            output.write(buffer, 0, read);
-            crc.update(buffer, 0, read);
-          }
-        }
-        if (output.size() != entry.getSize() || crc.getValue() != entry.getCrc()) {
-          throw ExchangeLimits.invalid();
-        }
-        result.put(path, output.toByteArray());
+        byte[] content = readEntry(archive, entry, ExchangeLimits.INFLATED_BYTES - total);
+        total = Math.addExact(total, content.length);
+        result.put(path, content);
       }
     } catch (BusinessException failure) {
       throw failure;
-    } catch (IOException | RuntimeException failure) {
+    } catch (IOException | RuntimeException _) {
       throw ExchangeLimits.invalid();
     }
-    result.values().removeIf(value -> value == null);
+    result.values().removeIf(Objects::isNull);
     if (result.isEmpty()) {
       throw ExchangeLimits.invalid();
     }
     return result;
+  }
+
+  /**
+   * 在整包剩余预算内读取单个文件，并验证中央目录长度和CRC，防止压缩炸弹与损坏内容。
+   */
+  private static byte[] readEntry(ZipFile archive, ZipArchiveEntry entry, int remaining)
+      throws IOException {
+    if (entry.getSize() < 0 || entry.getSize() > remaining) {
+      throw ExchangeLimits.tooLarge();
+    }
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    CRC32 crc = new CRC32();
+    try (InputStream input = archive.getInputStream(entry)) {
+      byte[] buffer = new byte[8192];
+      int read;
+      while ((read = input.read(buffer)) != -1) {
+        if (read > remaining - output.size()) {
+          throw ExchangeLimits.tooLarge();
+        }
+        output.write(buffer, 0, read);
+        crc.update(buffer, 0, read);
+      }
+    }
+    if (output.size() != entry.getSize() || crc.getValue() != entry.getCrc()) {
+      throw ExchangeLimits.invalid();
+    }
+    return output.toByteArray();
   }
 
   public static byte[] write(Map<String, byte[]> files) {
@@ -106,7 +116,7 @@ public final class ZipArchives {
         zip.closeArchiveEntry();
       }
       zip.finish();
-    } catch (IOException failure) {
+    } catch (IOException _) {
       throw ExchangeLimits.invalid();
     }
     return output.toByteArray();

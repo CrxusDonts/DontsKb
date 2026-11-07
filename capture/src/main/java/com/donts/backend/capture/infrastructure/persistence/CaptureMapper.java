@@ -3,7 +3,6 @@ package com.donts.backend.capture.infrastructure.persistence;
 import com.donts.backend.capture.domain.model.CaptureQuery;
 import java.util.List;
 import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -119,10 +118,8 @@ public interface CaptureMapper {
       SELECT request_hash, snapshot::text AS snapshot_json FROM capture_creation_receipts
       WHERE owner_id = #{ownerId} AND operation_id = #{operationId}
       """)
-  @ConstructorArgs({
-    @Arg(column = "request_hash", javaType = String.class),
-    @Arg(column = "snapshot_json", javaType = String.class)
-  })
+  @Arg(column = "request_hash", javaType = String.class)
+  @Arg(column = "snapshot_json", javaType = String.class)
   CaptureReceiptRow findCreation(
       @Param("ownerId") String ownerId, @Param("operationId") String operationId);
 

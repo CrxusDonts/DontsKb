@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import java.util.List;
@@ -25,6 +26,22 @@ class ContentNodeObjectsTest {
     assertThat(node.type().getDesc()).isNotBlank();
     assertThat(JsonUtils.fromJson(JsonUtils.toJson(node), Object.class))
         .isEqualTo(JsonUtils.fromJson(json, Object.class));
+  }
+
+  @Test
+  void absentAndExplicitlyEmptyAttributeObjectsKeepDistinctWireShapes() {
+    EditorNode absent = JsonUtils.fromJson("{\"type\":\"text\",\"text\":\"文字\"}", EditorNode.class);
+    EditorNode explicitNull =
+        JsonUtils.fromJson("{\"type\":\"text\",\"attrs\":null,\"text\":\"文字\"}", EditorNode.class);
+    EditorNode empty =
+        JsonUtils.fromJson("{\"type\":\"text\",\"attrs\":{},\"text\":\"文字\"}", EditorNode.class);
+
+    assertThat(TiptapNodes.attributes(absent)).isNull();
+    assertThat(TiptapNodes.attributes(explicitNull)).isNull();
+    assertThat(TiptapNodes.attributes(empty)).isEmpty();
+    assertThat(JsonUtils.toJson(absent)).doesNotContain("attrs");
+    assertThat(JsonUtils.toJson(explicitNull)).isEqualTo(JsonUtils.toJson(absent));
+    assertThat(JsonUtils.toJson(empty)).contains("\"attrs\":{}");
   }
 
   @Test

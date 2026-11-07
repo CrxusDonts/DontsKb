@@ -1,7 +1,6 @@
 package com.donts.backend.identity.infrastructure.persistence.preferences;
 
 import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
@@ -14,11 +13,9 @@ public interface PreferencesMapper {
       SELECT theme, document_font, document_width
       FROM settings_preferences WHERE owner_id = #{ownerId}
       """)
-  @ConstructorArgs({
-    @Arg(column = "theme", javaType = String.class),
-    @Arg(column = "document_font", javaType = String.class),
-    @Arg(column = "document_width", javaType = String.class)
-  })
+  @Arg(column = "theme", javaType = String.class)
+  @Arg(column = "document_font", javaType = String.class)
+  @Arg(column = "document_width", javaType = String.class)
   PreferencesRow findOwned(@Param("ownerId") String ownerId);
 
   @Select(
@@ -36,11 +33,9 @@ public interface PreferencesMapper {
           """,
       affectData = true)
   @Options(flushCache = Options.FlushCachePolicy.TRUE)
-  @ConstructorArgs({
-    @Arg(column = "theme", javaType = String.class),
-    @Arg(column = "document_font", javaType = String.class),
-    @Arg(column = "document_width", javaType = String.class)
-  })
+  @Arg(column = "theme", javaType = String.class)
+  @Arg(column = "document_font", javaType = String.class)
+  @Arg(column = "document_width", javaType = String.class)
   PreferencesRow patchOwned(
       @Param("ownerId") String ownerId,
       @Param("theme") String theme,

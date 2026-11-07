@@ -8,8 +8,8 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
-import com.donts.backend.knowledge.application.exchange.dto.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
@@ -21,6 +21,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -167,38 +168,44 @@ final class NativeMarkdownExport {
     Paragraph paragraph = new Paragraph();
     String id;
     String label;
-    boolean image = node instanceof AssetImageNode;
-    if (node instanceof DiagramNode diagram) {
-      loss(warnings);
-      label = diagram.attributes().title().value();
-      label = label == null ? "图表" : label;
-      id = diagram.attributes().sourceAssetId().value();
-      if (id == null) {
-        paragraph.appendChild(new Text(label));
-        return paragraph;
+    switch (node) {
+      case DiagramNode diagram -> {
+        loss(warnings);
+        label = diagram.attributes().title().value();
+        label = label == null ? "图表" : label;
+        id = diagram.attributes().sourceAssetId().value();
+        if (id == null) {
+          paragraph.appendChild(new Text(label));
+          return paragraph;
+        }
       }
-    } else if (node instanceof AssetImageNode assetImage) {
-      id = assetImage.attributes().assetId().value();
-      label = assetImage.attributes().alt().value();
-      label = label == null ? assetImage.attributes().filename().value() : label;
-    } else if (node instanceof HtmlEmbedNode embed) {
-      loss(warnings);
-      id = embed.attributes().assetId().value();
-      String caption = embed.attributes().caption().value();
-      label =
-          embed.attributes().title().value()
-              + '\n'
-              + (caption == null ? "" : caption)
-              + '\n'
-              + embed.attributes().filename().value();
-    } else if (node instanceof AttachmentNode attachment) {
-      id = attachment.attributes().assetId().value();
-      label = attachment.attributes().alt().value();
-      label = label == null ? attachment.attributes().filename().value() : label;
-    } else {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+      case AssetImageNode assetImage -> {
+        id = assetImage.attributes().assetId().value();
+        label = assetImage.attributes().alt().value();
+        label = label == null ? assetImage.attributes().filename().value() : label;
+      }
+      case HtmlEmbedNode embed -> {
+        loss(warnings);
+        id = embed.attributes().assetId().value();
+        String caption = embed.attributes().caption().value();
+        label =
+            embed.attributes().title().value()
+                + '\n'
+                + (caption == null ? "" : caption)
+                + '\n'
+                + embed.attributes().filename().value();
+      }
+      case AttachmentNode attachment -> {
+        id = attachment.attributes().assetId().value();
+        label = attachment.attributes().alt().value();
+        label = label == null ? attachment.attributes().filename().value() : label;
+      }
+      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Node resource = image ? new Image(ASSET_PREFIX + id, null) : new Link(ASSET_PREFIX + id, null);
+    Node resource =
+        node.type() == EditorNodeType.ASSET_IMAGE
+            ? new Image(ASSET_PREFIX + id, null)
+            : new Link(ASSET_PREFIX + id, null);
     resource.appendChild(new Text(label));
     paragraph.appendChild(resource);
     if (node instanceof DiagramNode diagram
@@ -219,17 +226,10 @@ final class NativeMarkdownExport {
     boolean inline =
         Set.of(EditorNodeType.PARAGRAPH, EditorNodeType.HEADING, EditorNodeType.DETAILS_SUMMARY)
             .contains(node.type());
-    for (int index = 0; index < children.size(); index++) {
-      EditorNode child = children.get(index);
-      if (inline && child.type().equals(EditorNodeType.TEXT)) {
-        StringBuilder run = new StringBuilder(child.text());
-        while (index + 1 < children.size()
-            && children.get(index + 1).type().equals(EditorNodeType.TEXT)
-            && Set.copyOf(child.styles()).equals(Set.copyOf(children.get(index + 1).styles()))) {
-          run.append(children.get(++index).text());
-        }
-        child = text(run.toString(), child.styles());
-      }
+    // 先合并连续同样式文本，避免 CommonMark 把相邻标记边界解释为新的语法。
+    List<EditorNode> exportChildren = inline ? coalesceTextRuns(children) : children;
+    for (int index = 0; index < exportChildren.size(); index++) {
+      EditorNode child = exportChildren.get(index);
       // Tiptap列表项的首个空段落可仅承担结构角色，后续媒体块不因此被误报内容丢失。
       boolean structuralStarter =
           index == 0
@@ -241,19 +241,46 @@ final class NativeMarkdownExport {
         continue;
       }
       Node converted = export(child, warnings, children.size() > 1 && !structuralStarter);
-      if (converted instanceof Document) {
-        while (converted.getFirstChild() != null) {
-          Node nested = converted.getFirstChild();
-          nested.unlink();
-          output.appendChild(nested);
-        }
-      } else if (inline) {
-        appendShared(output, converted);
-      } else {
-        output.appendChild(converted);
-      }
+      appendConvertedChild(output, converted, inline);
     }
     return output;
+  }
+
+  private static List<EditorNode> coalesceTextRuns(List<EditorNode> children) {
+    List<EditorNode> result = new ArrayList<>();
+    int index = 0;
+    while (index < children.size()) {
+      EditorNode child = children.get(index++);
+      if (child.type() == EditorNodeType.TEXT) {
+        StringBuilder run = new StringBuilder(child.text());
+        Set<EditorMark> styles = Set.copyOf(child.styles());
+        while (index < children.size()
+            && children.get(index).type() == EditorNodeType.TEXT
+            && styles.equals(Set.copyOf(children.get(index).styles()))) {
+          run.append(children.get(index).text());
+          index++;
+        }
+        result.add(text(run.toString(), child.styles()));
+      } else {
+        result.add(child);
+      }
+    }
+    return result;
+  }
+
+  private static void appendConvertedChild(Node output, Node converted, boolean inline) {
+    if (converted instanceof Document) {
+      // Markdown 没有这些容器的原生语法，按原顺序提升其子节点并保留可读内容。
+      while (converted.getFirstChild() != null) {
+        Node nested = converted.getFirstChild();
+        nested.unlink();
+        output.appendChild(nested);
+      }
+    } else if (inline) {
+      appendShared(output, converted);
+    } else {
+      output.appendChild(converted);
+    }
   }
 
   private static Node exportText(EditorNode node, Map<String, MarkdownWarning> warnings) {
@@ -276,26 +303,24 @@ final class NativeMarkdownExport {
       if (mark == null) {
         continue;
       }
-      if (Set.of("underline", "highlight", "textColor").contains(name)) {
+      boolean unsupported = Set.of("underline", "highlight", "textColor").contains(name);
+      boolean unsafeWhitespace = !name.equals("link") && !node.text().strip().equals(node.text());
+      if (unsupported || unsafeWhitespace) {
         loss(warnings);
-        continue;
+      } else {
+        Node wrapper =
+            switch (name) {
+              case "strike" -> new Strikethrough("~~");
+              case "italic" -> new Emphasis();
+              case "bold" -> new StrongEmphasis();
+              default ->
+                  new Link(
+                      (String) mark.attrs().get(TiptapAttributes.HREF),
+                      (String) mark.attrs().get(TiptapAttributes.TITLE));
+            };
+        wrapper.appendChild(result);
+        result = wrapper;
       }
-      if (!name.equals("link") && !node.text().strip().equals(node.text())) {
-        loss(warnings);
-        continue;
-      }
-      Node wrapper =
-          switch (name) {
-            case "strike" -> new Strikethrough("~~");
-            case "italic" -> new Emphasis();
-            case "bold" -> new StrongEmphasis();
-            default ->
-                new Link(
-                    (String) mark.attrs().get(TiptapAttributes.HREF),
-                    (String) mark.attrs().get(TiptapAttributes.TITLE));
-          };
-      wrapper.appendChild(result);
-      result = wrapper;
     }
     return result;
   }

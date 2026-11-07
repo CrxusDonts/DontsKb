@@ -35,7 +35,7 @@ public class MybatisAccounts implements AccountRepository {
     row.setPasswordHash(account.passwordHash());
     try {
       mapper.insert(row);
-    } catch (DuplicateKeyException error) {
+    } catch (DuplicateKeyException _) {
       throw new BusinessException(ErrorCode.ACCOUNT_EXISTS);
     }
   }

@@ -10,6 +10,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -53,12 +54,39 @@ class OpenApiContractTest {
             assertThat(operation).isNotBlank();
             assertThat(operations.add(operation)).as("unique operation %s", operation).isTrue();
           }
-          map.values().stream().filter(value -> value != null).forEach(remaining::addLast);
+          map.values().stream().filter(Objects::nonNull).forEach(remaining::addLast);
         } else if (current instanceof List<?> list) {
-          list.stream().filter(value -> value != null).forEach(remaining::addLast);
+          list.stream().filter(Objects::nonNull).forEach(remaining::addLast);
         }
       }
       assertThat(operations).isNotEmpty();
+    }
+  }
+
+  @Test
+  void anonymousOperationsExplicitlyOverrideGlobalBearerSecurity() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      for (var item : paths.entrySet()) {
+        String path = item.getKey().toString();
+        boolean anonymous =
+            path.startsWith("/health/")
+                || path.startsWith("/api/v1/public/")
+                || Set.of(
+                        "/api/v1/auth/login",
+                        "/api/v1/auth/device/authorize",
+                        "/api/v1/auth/device/token")
+                    .contains(path);
+        if (!anonymous) continue;
+        for (var value : ((Map<?, ?>) item.getValue()).values()) {
+          if (value instanceof Map<?, ?> operation && operation.containsKey("operationId")) {
+            assertThat(operation.get("security"))
+                .as("anonymous operation %s", path)
+                .isEqualTo(List.of());
+          }
+        }
+      }
     }
   }
 }

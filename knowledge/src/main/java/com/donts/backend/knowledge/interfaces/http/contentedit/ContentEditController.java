@@ -2,10 +2,10 @@ package com.donts.backend.knowledge.interfaces.http.contentedit;
 
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.CurrentActor;
+import com.donts.backend.knowledge.api.edit.CommitContentEdit;
+import com.donts.backend.knowledge.api.edit.ContentEditPlan;
+import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.application.contentedit.ContentEditService;
-import com.donts.backend.knowledge.application.contentedit.dto.CommitContentEdit;
-import com.donts.backend.knowledge.application.contentedit.dto.ContentEditPlan;
-import com.donts.backend.knowledge.application.contentedit.dto.ContentEditPreview;
 import com.donts.backend.knowledge.domain.document.model.ContentEditResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PathVariable;

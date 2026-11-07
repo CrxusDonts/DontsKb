@@ -40,56 +40,59 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
 
     // 2. 返回排序后的实际命中，摘要保持码点边界，来源不携带 query 或 fragment。
     return mapper.search(ownerId, query, updatedAfter, after, limit).stream()
-        .map(
-            row -> {
-              String sourceUrl = null;
-              if (row.getSourceUrl() != null) {
-                URI uri = URI.create(row.getSourceUrl());
-                sourceUrl = uri.getScheme() + "://" + uri.getRawAuthority() + uri.getRawPath();
-              }
-              String title = row.getUserTitle();
-              if (title == null) {
-                title =
-                    "link".equals(row.getKind()) && sourceUrl != null
-                        ? sourceUrl
-                        : row.getRawText()
-                            .lines()
-                            .map(String::strip)
-                            .filter(line -> !line.isEmpty())
-                            .findFirst()
-                            .orElse("无标题卡片");
-              }
-              if (title.codePointCount(0, title.length()) > 300) {
-                title = title.substring(0, title.offsetByCodePoints(0, 300));
-              }
-              String matchedBy;
-              String snippet;
-              if (row.getScore() == 3) {
-                matchedBy = "title";
-                snippet = row.getUserTitle();
-              } else if (row.getScore() == 2) {
-                matchedBy = "note";
-                snippet = row.getNote();
-              } else {
-                matchedBy = "raw";
-                snippet =
-                    "link".equals(row.getKind()) && sourceUrl != null
-                        ? sourceUrl
-                        : row.getRawText();
-              }
-              if (snippet.codePointCount(0, snippet.length()) > 180) {
-                snippet = snippet.substring(0, snippet.offsetByCodePoints(0, 180));
-              }
-              return new SearchHit(
-                  row.getId(),
-                  row.getKind(),
-                  title,
-                  snippet,
-                  sourceUrl,
-                  matchedBy,
-                  row.getScore(),
-                  row.getUpdatedAt());
-            })
+        .map(this::searchHit)
         .toList();
+  }
+
+  private SearchHit searchHit(CaptureSearchRow row) {
+    String sourceUrl = null;
+    if (row.getSourceUrl() != null) {
+      URI uri = URI.create(row.getSourceUrl());
+      sourceUrl = uri.getScheme() + "://" + uri.getRawAuthority() + uri.getRawPath();
+    }
+    String title = displayTitle(row, sourceUrl);
+    String matchedBy;
+    String snippet;
+    if (row.getScore() == 3) {
+      matchedBy = "title";
+      snippet = row.getUserTitle();
+    } else if (row.getScore() == 2) {
+      matchedBy = "note";
+      snippet = row.getNote();
+    } else {
+      matchedBy = "raw";
+      snippet = "link".equals(row.getKind()) && sourceUrl != null ? sourceUrl : row.getRawText();
+    }
+    if (snippet.codePointCount(0, snippet.length()) > 180) {
+      snippet = snippet.substring(0, snippet.offsetByCodePoints(0, 180));
+    }
+    return new SearchHit(
+        row.getId(),
+        row.getKind(),
+        title,
+        snippet,
+        sourceUrl,
+        matchedBy,
+        row.getScore(),
+        row.getUpdatedAt());
+  }
+
+  private String displayTitle(CaptureSearchRow row, String sourceUrl) {
+    String title = row.getUserTitle();
+    if (title == null) {
+      title =
+          "link".equals(row.getKind()) && sourceUrl != null
+              ? sourceUrl
+              : row.getRawText()
+                  .lines()
+                  .map(String::strip)
+                  .filter(line -> !line.isEmpty())
+                  .findFirst()
+                  .orElse("无标题卡片");
+    }
+    if (title.codePointCount(0, title.length()) > 300) {
+      title = title.substring(0, title.offsetByCodePoints(0, 300));
+    }
+    return title;
   }
 }

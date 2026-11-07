@@ -136,7 +136,7 @@ class PublishingFlowTest {
 
   @Test
   void extractedPublicMediaStillOwnsItsBytesAcrossConstructionAndReads() {
-    byte[] original = new byte[] {1, 2, 3};
+    byte[] original = {1, 2, 3};
     MediaBinding binding =
         new MediaBinding("key", "asset", "image.png", "image/png", 3, false, false, "image");
     PublicMedia media = new PublicMedia(binding, original);
@@ -145,6 +145,38 @@ class PublishingFlowTest {
     downloaded[1] = 8;
 
     assertThat(media.bytes()).containsExactly((byte) 1, (byte) 2, (byte) 3);
+  }
+
+  @Test
+  void publicMediaValuesCompareContentAndKeepStableHashesAcrossExternalMutation() {
+    MediaBinding binding =
+        new MediaBinding(
+            "key", "private-asset", "image.png", "image/png", 3, false, false, "image");
+    byte[] original = {1, 2, 3};
+    PublicMedia first = new PublicMedia(binding, original);
+    PublicMedia same = new PublicMedia(binding, new byte[] {1, 2, 3});
+    int initialHash = first.hashCode();
+    original[0] = 9;
+    first.bytes()[1] = 8;
+
+    assertThat(first).isEqualTo(same);
+    assertThat(same).isEqualTo(first);
+    assertThat(first.hashCode()).isEqualTo(same.hashCode()).isEqualTo(initialHash);
+    assertThat(first).isNotEqualTo(new PublicMedia(binding, new byte[] {3, 2, 1}));
+    MediaBinding otherBinding =
+        new MediaBinding(
+            "other", "private-asset", "image.png", "image/png", 3, false, false, "image");
+    assertThat(first).isNotEqualTo(new PublicMedia(otherBinding, new byte[] {1, 2, 3}));
+  }
+
+  @Test
+  void publicMediaDiagnosticTextExposesOnlyItsPublicKeyAndRedactsPrivatePayload() {
+    MediaBinding binding =
+        new MediaBinding(
+            "key", "private-asset", "private-file.png", "image/png", 3, false, false, "image");
+    PublicMedia media = new PublicMedia(binding, new byte[] {1, 2, 3});
+
+    assertThat(media).hasToString("PublicMedia[key=key, bytes=REDACTED]");
   }
 
   @Test

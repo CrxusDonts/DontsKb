@@ -4,6 +4,7 @@
   <parent><groupId>com.donts</groupId><artifactId>donts-backend-parent</artifactId><version>0.0.1-SNAPSHOT</version></parent>
   <artifactId>backend-app</artifactId>
   <dependencies>
+    <dependency><groupId>com.donts</groupId><artifactId>agent</artifactId></dependency>
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId></dependency>
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>url-connection-client</artifactId></dependency>
     <dependency><groupId>org.redisson</groupId><artifactId>redisson</artifactId></dependency>
@@ -19,6 +20,7 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-flyway</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+    <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
     <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit-junit5</artifactId><version>${archunit.version}</version><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><version>${testcontainers.version}</version><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><version>${testcontainers.version}</version><scope>test</scope></dependency>
@@ -31,5 +33,9 @@
     <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId>
     <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
     <configuration><failIfNoTests>true</failIfNoTests></configuration>
+  </plugin></plugins></build></profile><profile><id>agent-integration</id><build><plugins><plugin>
+    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId>
+    <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+    <configuration><failIfNoTests>true</failIfNoTests><includes><include>**/AgentPersistenceAcceptance.java</include><include>**/AgentMcpAcceptance.java</include><include>**/AgentExternalActionAcceptance.java</include><include>**/AgentMaterialStorageAcceptance.java</include></includes></configuration>
   </plugin></plugins></build></profile></profiles>
 </project>

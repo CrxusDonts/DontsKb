@@ -2,14 +2,67 @@
 """Check inline Markdown file links; external URLs and heading anchors are not fetched."""
 
 from pathlib import Path
-import re
 import sys
 from urllib.parse import unquote, urlsplit
 
 
-LINK = re.compile(r"!?\[[^\]\n]*\]\(([^)\n]+)\)")
-FENCE = re.compile(r"^\s*(`{3,}|~{3,}).*$")
 IGNORED = {".git", "target", ".superpowers", ".local", "__pycache__"}
+
+
+def inline_targets(line: str):
+    """Scan the supported inline-link syntax once, including image targets."""
+    cursor = 0
+    while cursor < len(line):
+        label_start = line.find("[", cursor)
+        if label_start < 0:
+            return
+        label_end = line.find("]", label_start + 1)
+        if label_end < 0:
+            return
+        cursor = label_end + 1
+        if line[cursor:cursor + 1] != "(":
+            continue
+        target_end = line.find(")", cursor + 1)
+        if target_end < 0:
+            return
+        if target_end > cursor + 1:
+            yield line[cursor + 1:target_end].strip().split(' "', 1)[0].strip("<>")
+        cursor = target_end + 1
+
+
+def document_targets(document: Path):
+    fence = None
+    for number, line in enumerate(document.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.lstrip()
+        marker = ""
+        if stripped.startswith(("```", "~~~")):
+            marker = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
+        if marker:
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        for target in inline_targets(line):
+            yield number, target
+
+
+def check_document(root: Path, document: Path) -> list[str]:
+    errors = []
+    for number, target in document_targets(document):
+        parsed = urlsplit(target)
+        if parsed.scheme or parsed.netloc or not parsed.path:
+            continue
+        path = unquote(parsed.path)
+        resolved = (root / path.lstrip("/") if path.startswith("/") else document.parent / path).resolve()
+        source = f"{document.relative_to(root)}:{number}"
+        if not resolved.is_relative_to(root):
+            errors.append(f"{source}: outside repository: {target}")
+        elif not resolved.exists():
+            errors.append(f"{source}: missing target: {target}")
+    return errors
 
 
 def check(root: Path) -> tuple[int, list[str]]:
@@ -19,30 +72,7 @@ def check(root: Path) -> tuple[int, list[str]]:
         if IGNORED.intersection(document.relative_to(root).parts):
             continue
         count += 1
-        fence = None
-        for number, line in enumerate(document.read_text(encoding="utf-8").splitlines(), 1):
-            marker = FENCE.match(line)
-            if marker:
-                token = marker.group(1)
-                if fence is None:
-                    fence = token
-                elif token[0] == fence[0] and len(token) >= len(fence):
-                    fence = None
-                continue
-            if fence is not None:
-                continue
-            for match in LINK.finditer(line):
-                target = match.group(1).strip().split(' "', 1)[0].strip("<>")
-                parsed = urlsplit(target)
-                if parsed.scheme or parsed.netloc or not parsed.path:
-                    continue
-                path = unquote(parsed.path)
-                resolved = (root / path.lstrip("/") if path.startswith("/") else document.parent / path).resolve()
-                source = f"{document.relative_to(root)}:{number}"
-                if not resolved.is_relative_to(root):
-                    errors.append(f"{source}: outside repository: {target}")
-                elif not resolved.exists():
-                    errors.append(f"{source}: missing target: {target}")
+        errors.extend(check_document(root, document))
     return count, errors
 
 

@@ -41,7 +41,7 @@ public record AssetImageAttributes(
     NodeRules.uuid(NodeRules.required(assetId));
     NodeRules.string(NodeRules.required(filename), false, 1_048_576);
     NodeRules.string(NodeRules.required(mimeType), false, 255);
-    NodeRules.integer(NodeRules.required(size), 0, 20 * 1024 * 1024);
+    NodeRules.integer(NodeRules.required(size), 0, 20L * 1024 * 1024);
     NodeRules.optionalString(alt, 1_048_576);
     if (widthPercent.present()) {
       NodeRules.integer(widthPercent.value(), 20, 100);

@@ -46,6 +46,31 @@ class DocumentationGateTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("outside repository", result.stdout)
 
+    def test_long_unclosed_link_label_does_not_stall_the_gate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "README.md").write_text("[" * 150_000 + "\n")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(root)],
+                capture_output=True, text=True, timeout=2,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_images_titles_and_fence_lengths_keep_local_link_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "image.png").touch()
+            (root / "README.md").write_text(
+                '![image](</image.png> "caption") [anchor](#heading)\n'
+                '   ~~~~markdown\n[ignored](missing.md)\n~~~\n'
+                '[still ignored](missing.md)\n~~~~\n'
+                '[broken](missing.md)\n'
+            )
+            result = self.run_gate(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("README.md:7: missing target: missing.md", result.stdout)
+            self.assertIn("1 broken local links", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

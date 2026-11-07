@@ -6,6 +6,10 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {
+  AGENT_MODEL_UNAVAILABLE("agent_model_unavailable", "请先配置并验证 Agent 模型", 503),
+  AGENT_BUDGET_EXHAUSTED("agent_budget_exhausted", "本次执行预算已用尽", 409),
+  AGENT_LEASE_LOST("agent_lease_lost", "执行租约已失效", 409),
+  AGENT_RESYNC_REQUIRED("agent_resync_required", "事件已过期，请重新读取快照", 409),
   /**
    * 设备等待浏览器中的可信账号确认。
    */

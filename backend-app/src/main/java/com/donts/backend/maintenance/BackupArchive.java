@@ -97,32 +97,7 @@ final class BackupArchive {
                   .build());
       for (S3Object object : page.contents()) {
         String file = "objects/" + String.format(Locale.ROOT, "%08d", objects.size()) + ".bin";
-        Path target = root.resolve(file);
-        createPrivateFile(target);
-        GetObjectRequest request =
-            GetObjectRequest.builder().bucket(bucket).key(object.key()).build();
-        GetObjectResponse response;
-        long copied;
-        try (ResponseInputStream<GetObjectResponse> source = client.getObject(request);
-            OutputStream output = Files.newOutputStream(target, StandardOpenOption.WRITE)) {
-          response = source.response();
-          copied = source.transferTo(output);
-        }
-        if (object.size() == null
-            || copied != object.size()
-            || response.contentLength() == null
-            || copied != response.contentLength())
-          throw new IllegalStateException("object_integrity");
-        BackupFileDigest digest = digestFile(root, file);
-        objects.add(
-            new BackupObjectFile(
-                object.key(),
-                file,
-                digest.size(),
-                digest.sha256(),
-                response.contentType() == null
-                    ? "application/octet-stream"
-                    : response.contentType()));
+        objects.add(downloadObject(root, object, file));
       }
       continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
       if (Boolean.TRUE.equals(page.isTruncated())
@@ -143,6 +118,34 @@ final class BackupArchive {
     return verify(root);
   }
 
+  /**
+   * 将单个对象下载到受控编号文件，并核对远端声明长度及实际摘要。
+   */
+  private BackupObjectFile downloadObject(Path root, S3Object object, String file)
+      throws IOException {
+    Path target = root.resolve(file);
+    createPrivateFile(target);
+    GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(object.key()).build();
+    GetObjectResponse response;
+    long copied;
+    try (ResponseInputStream<GetObjectResponse> source = client.getObject(request);
+        OutputStream output = Files.newOutputStream(target, StandardOpenOption.WRITE)) {
+      response = source.response();
+      copied = source.transferTo(output);
+    }
+    if (object.size() == null
+        || copied != object.size()
+        || response.contentLength() == null
+        || copied != response.contentLength()) throw new IllegalStateException("object_integrity");
+    BackupFileDigest digest = digestFile(root, file);
+    return new BackupObjectFile(
+        object.key(),
+        file,
+        digest.size(),
+        digest.sha256(),
+        response.contentType() == null ? "application/octet-stream" : response.contentType());
+  }
+
   static BackupManifest verify(Path directory) throws IOException {
     // 所有核验都保持离线；完整通过后，调用者才能检查或修改恢复目标。
     try {
@@ -155,7 +158,7 @@ final class BackupArchive {
       validateManifestShape(manifest);
       verifyFileDigests(root, manifest);
       return manifest;
-    } catch (IOException | RuntimeException failure) {
+    } catch (IOException | RuntimeException _) {
       // 原始异常可能包含私有对象键、文件路径或数据内容，不携带cause或原消息。
       throw new IllegalStateException(ARCHIVE_INTEGRITY);
     }
@@ -198,7 +201,7 @@ final class BackupArchive {
           || object.key() == null
           || object.key().isEmpty()
           || object.file() == null
-          || !object.file().matches("objects/[0-9]{8}\\.bin")
+          || !object.file().matches("objects/\\d{8}\\.bin")
           || object.contentType() == null
           || !keys.add(object.key())
           || !files.add(object.file())) {
@@ -307,7 +310,7 @@ final class BackupArchive {
   private static MessageDigest sha256() {
     try {
       return MessageDigest.getInstance("SHA-256");
-    } catch (NoSuchAlgorithmException impossible) {
+    } catch (NoSuchAlgorithmException _) {
       throw new IllegalStateException("sha256_unavailable");
     }
   }

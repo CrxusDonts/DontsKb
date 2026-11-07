@@ -2,6 +2,7 @@ package com.donts.backend.capture.domain.preview.model;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -41,7 +42,7 @@ public final class PublicWebTarget {
       return fragment < 0 ? uri : URI.create(raw.substring(0, fragment));
     } catch (PreviewFailure failure) {
       throw failure;
-    } catch (Exception failure) {
+    } catch (IllegalArgumentException | UnknownHostException _) {
       throw new PreviewFailure(PreviewError.BLOCKED_TARGET);
     }
   }
@@ -61,7 +62,7 @@ public final class PublicWebTarget {
     }
   }
 
-  private static void requirePublicLiteral(String host) throws Exception {
+  private static void requirePublicLiteral(String host) throws UnknownHostException {
     boolean ipv4 = host.matches("[0-9.]+");
     if (ipv4) {
       String[] parts = host.split("\\.", -1);

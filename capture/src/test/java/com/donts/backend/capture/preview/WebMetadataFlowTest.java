@@ -3,6 +3,7 @@ package com.donts.backend.capture.preview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.capture.application.preview.port.WebPageFetcher.FetchedPage;
 import com.donts.backend.capture.domain.preview.model.PreviewFailure;
 import com.donts.backend.capture.domain.preview.model.PublicWebTarget;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
@@ -19,12 +20,44 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
 class WebMetadataFlowTest {
+  @Test
+  void fetchedPagesAndTransportResponsesCompareByteContentsWithoutExposingPayloads() {
+    URI url = URI.create("https://example.test/");
+    byte[] payload = "private fetched HTML".getBytes(StandardCharsets.UTF_8);
+    FetchedPage page = new FetchedPage(url, "text/html", payload);
+    FetchedPage equivalent = new FetchedPage(url, "text/html", payload.clone());
+    assertThat(page)
+        .isEqualTo(equivalent)
+        .hasSameHashCodeAs(equivalent)
+        .isNotEqualTo(new FetchedPage(url, "text/html", new byte[] {1}));
+    assertThat(page.toString()).doesNotContain("private fetched HTML", "[B@");
+    payload[0] = 0;
+    page.bytes()[0] = 0;
+    assertThat(page).isEqualTo(equivalent);
+
+    byte[] body = "private response".getBytes(StandardCharsets.UTF_8);
+    Map<String, String> headers = Map.of("content-type", "text/html");
+    WebTransport.Response response = new WebTransport.Response(200, headers, body);
+    WebTransport.Response sameResponse = new WebTransport.Response(200, headers, body.clone());
+    assertThat(response)
+        .isEqualTo(sameResponse)
+        .hasSameHashCodeAs(sameResponse)
+        .isNotEqualTo(new WebTransport.Response(201, headers, body))
+        .isNotEqualTo(new WebTransport.Response(200, Map.of(), body))
+        .isNotEqualTo(new WebTransport.Response(200, headers, new byte[] {1}));
+    assertThat(response.toString()).doesNotContain("private response", "[B@");
+    body[0] = 0;
+    response.bytes()[0] = 0;
+    assertThat(response).isEqualTo(sameResponse);
+  }
+
   @Test
   void allResolvedAddressesMustBePublicAndEveryRedirectIsRevalidated() throws Exception {
     for (String address :
@@ -81,7 +114,7 @@ class WebMetadataFlowTest {
   }
 
   @Test
-  void dnsIsResolvedOnlyOncePerHopAndTransportReceivesExactPinnedAddress() throws Exception {
+  void dnsIsResolvedOnlyOncePerHopAndTransportReceivesExactPinnedAddress() {
     AtomicInteger dns = new AtomicInteger();
     List<String> hosts = new ArrayList<>();
     WebTransport transport =
@@ -110,7 +143,7 @@ class WebMetadataFlowTest {
   }
 
   @Test
-  void rejectsCredentialsProtocolsPortsSpecialNamesAndNonHtmlBeforeParsing() throws Exception {
+  void rejectsCredentialsProtocolsPortsSpecialNamesAndNonHtmlBeforeParsing() {
     for (String url :
         List.of(
             "file:///etc/passwd",
@@ -140,15 +173,12 @@ class WebMetadataFlowTest {
   }
 
   @Test
-  void totalDeadlineBoundsDnsAndTrickledResponseAcrossWholeFetch() throws Exception {
+  void totalDeadlineBoundsDnsAndTrickledResponseAcrossWholeFetch() {
+    CountDownLatch blockedDns = new CountDownLatch(1);
     try (SafeWebFetcher fetcher =
         new SafeWebFetcher(
             host -> {
-              try {
-                Thread.sleep(1000);
-              } catch (InterruptedException stop) {
-                Thread.currentThread().interrupt();
-              }
+              blockedDns.await();
               return new InetAddress[] {InetAddress.getByName("93.184.216.34")};
             },
             (url, address, remaining) ->
@@ -266,7 +296,7 @@ class WebMetadataFlowTest {
               exchange.getResponseBody().flush();
               Thread.sleep(10);
             }
-          } catch (Exception expectedClose) {
+          } catch (Exception _) {
             // 只在本次测试服务器中吞掉客户端deadline关闭连接。
           } finally {
             exchange.close();

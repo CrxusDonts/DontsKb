@@ -41,6 +41,7 @@ jobs:
             **/target/surefire-reports/
             **/target/failsafe-reports/
             **/target/checkstyle-result.xml
+            **/target/checkstyle-agent-result.xml
             backend-app/target/backend-http.log
             backend-app/target/initialize-*.log
             backend-app/target/container-startup.log

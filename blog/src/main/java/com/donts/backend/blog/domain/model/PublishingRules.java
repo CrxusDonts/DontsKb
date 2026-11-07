@@ -31,7 +31,7 @@ public final class PublishingRules {
   }
 
   public static String slug(String value) {
-    if (value == null || value.length() > 100 || !value.matches("[a-z0-9]+(?:-[a-z0-9]+)*")) {
+    if (value == null || value.length() > 100 || !value.matches("[a-z0-9]++(?:-[a-z0-9]++)*+")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return value;

@@ -48,7 +48,7 @@ public class CaptureController {
   public ApiResponse<CaptureView> create(
       @RequestBody CreateRequest request, HttpServletResponse response) {
     String ownerId = actor.requireUserId();
-    if (request == null) {
+    if (request == null || "agent".equals(request.getSource())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     CaptureInput input =

@@ -13,6 +13,36 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 
+def wait_ready(process, log: Path) -> str:
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"JAR exited early ({process.returncode}); see {log}")
+        match = re.search(r"Tomcat started on port (\d+)", log.read_text(encoding="utf-8"))
+        if match:
+            origin = f"http://127.0.0.1:{match.group(1)}"
+            try:
+                with urlopen(origin + "/health/ready", timeout=2) as response:
+                    if response.status == 200 and json.load(response) == {"status": "UP"}:
+                        return origin
+            except (URLError, TimeoutError):
+                pass
+        time.sleep(0.1)
+    raise RuntimeError(f"Readiness did not become UP within 60 seconds; see {log}")
+
+
+def verify_endpoints(origin: str) -> None:
+    with urlopen(origin + "/health/liveness", timeout=3) as response:
+        if response.status != 200 or json.load(response) != {"status": "UP"}:
+            raise RuntimeError("Liveness contract failed")
+    try:
+        with urlopen(origin + "/env", timeout=3) as response:
+            raise RuntimeError(f"Environment endpoint is exposed ({response.status})")
+    except HTTPError as error:
+        if error.code != 404:
+            raise RuntimeError(f"Environment endpoint returned {error.code}, expected 404") from error
+
+
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     jar = root / "backend-app/target/donts-backend.jar"
@@ -32,33 +62,9 @@ def main() -> int:
                 [java, "-jar", str(jar), "--server.address=127.0.0.1", "--server.port=0"],
                 cwd=root, stdout=output, stderr=subprocess.STDOUT,
             )
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline:
-                if process.poll() is not None:
-                    raise RuntimeError(f"JAR exited early ({process.returncode}); see {log}")
-                match = re.search(r"Tomcat started on port (\d+)", log.read_text(encoding="utf-8"))
-                if match:
-                    origin = f"http://127.0.0.1:{match.group(1)}"
-                    try:
-                        with urlopen(origin + "/health/ready", timeout=2) as response:
-                            if response.status == 200 and json.load(response) == {"status": "UP"}:
-                                break
-                    except (URLError, TimeoutError):
-                        pass
-                time.sleep(0.1)
-            else:
-                raise RuntimeError(f"Readiness did not become UP within 60 seconds; see {log}")
-            with urlopen(origin + "/health/liveness", timeout=3) as response:
-                if response.status != 200 or json.load(response) != {"status": "UP"}:
-                    raise RuntimeError("Liveness contract failed")
-            try:
-                with urlopen(origin + "/env", timeout=3) as response:
-                    raise RuntimeError(f"Environment endpoint is exposed ({response.status})")
-            except HTTPError as error:
-                if error.code != 404:
-                    raise RuntimeError(f"Environment endpoint returned {error.code}, expected 404") from error
+            origin = wait_ready(process, log)
+            verify_endpoints(origin)
             print("JAR smoke passed: readiness UP, liveness UP, environment endpoint hidden.")
-            return 0
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
@@ -70,6 +76,8 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
+
+    return 0
 
 
 if __name__ == "__main__":

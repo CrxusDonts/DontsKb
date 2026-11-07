@@ -1,13 +1,14 @@
 package com.donts.backend.capture.infrastructure.preview;
 
 import com.donts.backend.capture.application.preview.port.WebPageFetcher;
-import com.donts.backend.capture.application.preview.port.WebPageFetcher.FetchedPage;
 import com.donts.backend.capture.domain.preview.model.PreviewError;
 import com.donts.backend.capture.domain.preview.model.PreviewFailure;
 import com.donts.backend.capture.domain.preview.model.PublicWebTarget;
 import jakarta.annotation.PreDestroy;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
@@ -81,15 +82,15 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
     Future<FetchedPage> running;
     try {
       running = executor.submit(() -> fetchBounded(first));
-    } catch (RejectedExecutionException full) {
+    } catch (RejectedExecutionException _) {
       throw new PreviewFailure(PreviewError.NETWORK_ERROR);
     }
     try {
       return running.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
-    } catch (TimeoutException timeout) {
+    } catch (TimeoutException _) {
       running.cancel(true);
       throw new PreviewFailure(PreviewError.NETWORK_ERROR);
-    } catch (InterruptedException stopped) {
+    } catch (InterruptedException _) {
       running.cancel(true);
       Thread.currentThread().interrupt();
       throw new PreviewFailure(PreviewError.NETWORK_ERROR);
@@ -101,37 +102,21 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
     }
   }
 
-  private FetchedPage fetchBounded(URI first) throws Exception {
+  private FetchedPage fetchBounded(URI first) throws IOException, InterruptedException {
     URI target = first;
     long end = System.nanoTime() + deadline.toNanos();
     for (int hop = 0; hop <= 5; hop++) {
       if (Thread.currentThread().isInterrupted() || System.nanoTime() >= end) {
         throw new PreviewFailure(PreviewError.NETWORK_ERROR);
       }
-      String host = PublicWebTarget.host(target);
-      InetAddress[] addresses = resolver.resolve(host);
-      if (addresses == null || addresses.length == 0 || addresses.length > 16) {
-        throw new PreviewFailure(PreviewError.BLOCKED_TARGET);
-      }
-      for (InetAddress address : addresses) {
-        if (!PublicWebTarget.isPublic(address)) {
-          throw new PreviewFailure(PreviewError.BLOCKED_TARGET);
-        }
-      }
+      InetAddress address = resolvePublicAddress(target);
       Duration remaining = Duration.ofNanos(end - System.nanoTime());
       if (remaining.isZero() || remaining.isNegative()) {
         throw new PreviewFailure(PreviewError.NETWORK_ERROR);
       }
-      WebTransport.Response response = transport.get(target, addresses[0], remaining);
+      WebTransport.Response response = transport.get(target, address, remaining);
       if (Set.of(301, 302, 303, 307, 308).contains(response.status())) {
-        if (hop == 5) {
-          throw new PreviewFailure(PreviewError.TOO_MANY_REDIRECTS);
-        }
-        String location = response.headers().get("location");
-        if (location == null) {
-          throw new PreviewFailure(PreviewError.HTTP_4XX);
-        }
-        target = PublicWebTarget.parse(target.resolve(location).toString());
+        target = redirectTarget(target, response, hop);
         continue;
       }
       requireHtml(response.status(), response.headers());
@@ -141,6 +126,32 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
       return new FetchedPage(target, response.headers().get("content-type"), response.bytes());
     }
     throw new PreviewFailure(PreviewError.TOO_MANY_REDIRECTS);
+  }
+
+  private URI redirectTarget(URI target, WebTransport.Response response, int hop) {
+    if (hop == 5) {
+      throw new PreviewFailure(PreviewError.TOO_MANY_REDIRECTS);
+    }
+    String location = response.headers().get("location");
+    if (location == null) {
+      throw new PreviewFailure(PreviewError.HTTP_4XX);
+    }
+    return PublicWebTarget.parse(target.resolve(location).toString());
+  }
+
+  private InetAddress resolvePublicAddress(URI target)
+      throws UnknownHostException, InterruptedException {
+    String host = PublicWebTarget.host(target);
+    InetAddress[] addresses = resolver.resolve(host);
+    if (addresses == null || addresses.length == 0 || addresses.length > 16) {
+      throw new PreviewFailure(PreviewError.BLOCKED_TARGET);
+    }
+    for (InetAddress address : addresses) {
+      if (!PublicWebTarget.isPublic(address)) {
+        throw new PreviewFailure(PreviewError.BLOCKED_TARGET);
+      }
+    }
+    return addresses[0];
   }
 
   public static void requireHtml(int status, Map<String, String> headers) {
@@ -165,7 +176,7 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
         if (length > MAX_BYTES) {
           throw new PreviewFailure(PreviewError.TOO_LARGE);
         }
-      } catch (NumberFormatException failure) {
+      } catch (NumberFormatException _) {
         throw new PreviewFailure(PreviewError.NON_HTML);
       }
     }
@@ -183,6 +194,6 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
    */
   @FunctionalInterface
   public interface Resolver {
-    InetAddress[] resolve(String host) throws Exception;
+    InetAddress[] resolve(String host) throws UnknownHostException, InterruptedException;
   }
 }

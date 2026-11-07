@@ -1,0 +1,73 @@
+package com.donts.backend.agent.application.material.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+
+/**
+ * 不可变材料来源与读取进度的公开元数据。
+ *
+ * @param id 当前任务内的冻结材料标识
+ * @param documentId 来源知识文档标识，非文档来源时为 null
+ * @param title 供用户阅读的标题
+ * @param revision 冻结时的来源修订号
+ * @param sha256 冻结正文 UTF-8 字节的 SHA-256 摘要
+ * @param characters 冻结正文的 UTF-16 单位数
+ * @param readCharacters 已记录的连续读取范围终点，单位为 UTF-16
+ * @param byteSize 冻结正文的 UTF-8 字节数
+ * @param captureId 来源收集条目标识，其他来源为 null
+ * @param externalSource 外部材料的来源说明，非外部来源为 null
+ */
+@JsonInclude(Include.ALWAYS)
+public record MaterialView(
+    String id,
+    String documentId,
+    String title,
+    long revision,
+    String sha256,
+    int characters,
+    int readCharacters,
+    int byteSize,
+    String captureId,
+    String externalSource) {
+  public MaterialView(
+      String id,
+      String documentId,
+      String title,
+      long revision,
+      String sha256,
+      int characters,
+      int readCharacters,
+      int byteSize,
+      String captureId) {
+    this(
+        id,
+        documentId,
+        title,
+        revision,
+        sha256,
+        characters,
+        readCharacters,
+        byteSize,
+        captureId,
+        null);
+  }
+
+  public MaterialView(
+      String id,
+      String documentId,
+      String title,
+      long revision,
+      String sha256,
+      int characters,
+      int readCharacters,
+      int byteSize) {
+    this(id, documentId, title, revision, sha256, characters, readCharacters, byteSize, null, null);
+  }
+
+  public String sourceId() {
+    if (externalSource != null) {
+      return "external:" + id;
+    }
+    return captureId == null ? documentId : "capture:" + captureId;
+  }
+}

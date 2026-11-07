@@ -17,11 +17,11 @@ python3 scripts/test_client.py --client-root /absolute/path/to/DontsKb
 
 ## 验证入口
 
-使用 Java 25 和仓库 Maven Wrapper。快速功能回归通过 Mockito 隔离外部依赖；真实验收使用 Testcontainers 创建专用 PostgreSQL / Redis / SeaweedFS，启动本次打包的 JAR 和正式 Dockerfile 构建的临时镜像。测试定义不等于本次执行成功，实际结果以当前命令输出及报告为准。
+使用 Java 25 和仓库 Maven Wrapper。快速功能回归通过 Mockito 隔离外部依赖；真实验收使用 Testcontainers 创建专用 PostgreSQL / Redis / SeaweedFS，启动本次打包的 JAR 和正式 Dockerfile 构建的临时镜像。测试定义不等于本次执行成功，实际结果以当前命令输出及报告为准。异步状态使用Awaitility等待明确条件；启动等待复用HTTP readiness，进程提前退出立即失败。慢速HTTP故障测试中的发送间隔是被测输入，不作为断言就绪的依据。
 
 | 命令 | 范围 | 前提 |
 | --- | --- | --- |
-| `./mvnw test` | 七模块编译、格式检查、业务功能与协议/架构测试 | JDK 25；首次下载依赖需要网络，无需 Docker |
+| `./mvnw test` | 全模块编译、格式检查、业务功能与协议/架构测试 | JDK 25；首次下载依赖需要网络，无需 Docker |
 | `./mvnw -pl knowledge -am test` | 知识模块及其上游快速测试 | 同上 |
 | `./mvnw verify` | 快速检查与可运行 JAR 打包 | 同上，不执行 `*IT` |
 | `./mvnw verify -Pintegration` | 上述内容加真实 JAR HTTP 与正式镜像启动验收 | Docker 可用，可拉取 PostgreSQL、Redis、SeaweedFS 和 Java 镜像 |
@@ -55,6 +55,8 @@ CI 的 [verify.yml](../.github/workflows/verify.yml) 执行 Python 检查和 `./
 | [ArchitectureTest](../backend-app/src/test/java/com/donts/backend/bootstrap/ArchitectureTest.java) | 生产不依赖测试库、领域不依赖框架、知识只用身份公开 API、模块无环 | 对实际运行类执行 ArchUnit |
 | [JsonUtilsTest](../common/src/test/java/com/donts/backend/common/json/JsonUtilsTest.java) | JSON 往返、严格类型、未知字段、ISO 时刻与 null 输出规则 | 共用 JSON 工具的真实 mapper，不连接中间件 |
 | [JsonConfigurationTest](../backend-app/src/test/java/com/donts/backend/configuration/JsonConfigurationTest.java) | Boot 自动配置下 HTTP 仅注册同一个共享 mapper | app 实际 JSON Bean 组装，复用 JsonUtils，不连接中间件 |
+| [VirtualThreadsConfigurationTest](../backend-app/src/test/java/com/donts/backend/configuration/VirtualThreadsConfigurationTest.java) | 读取实际application.yaml、验证Tomcat连接/接入队列上限，以真实HTTP请求证明处理线程为虚拟线程 | 真实临时Tomcat及仅测试可用servlet，无Docker/数据库，不向生产添加探测入口 |
+| [CapturePreviewRunnerTest](../capture/src/test/java/com/donts/backend/capture/preview/CapturePreviewRunnerTest.java) | 虚拟线程执行、阻塞等待可停止、依赖消费中断后不再认领、失败后继续轮询、重复启动不重复消费者 | 真实线程与同步信号，Mockito仅替换轮询调用的服务边界，无固定sleep断言 |
 
 功能测试按稳定业务入口组织，同一功能的成功、拒绝和失败场景集中管理。Mock 放在存储、会话、外部接口等依赖边界，不替换被测核心规则。断言结果、状态及关键副作用；不逐个锁死内部方法调用次数。更多约定见[开发规范](coding-conventions.md)。
 
@@ -138,3 +140,22 @@ KnowledgeLifecycleIT 增加当前批次的跨功能场景：
 ## 对外内容操作回归
 
 内容编辑与读取按功能组织测试，包含跨marks文字、身份/布局约束、有界游标、确定性Markdown、无写预览及持久幂等。入口与真实ContentOperationsIT见[对外内容操作](features/content-operations.md#验证)。客户端构建后CLI的prepare/preview/commit/replay和媒体替换纳入scripts/test_client.py实际联调。
+
+## Agent阶段1专用验收
+
+快速测试 `./mvnw -pl agent -am test` 不需要模型密钥。`python3 scripts/test_agent.py --client-root <DontsKb绝对路径>` 自建随机专用PG/Redis，显式设置 `TEST_DATABASE_URL` / `TEST_DATABASE_USER` / `TEST_DATABASE_PASSWORD` / `TEST_REDIS_PORT`，调用 `agent-integration` profile；此profile未设置专用配置必须失败，不回退日常连接。
+
+AgentPersistenceAcceptance验证真实迁移、并发幂等、owner隔离、预算预留、fenced框架写入、取消、顺序上下文冻结、结果事务回滚与事件过期。随后真实JAR+当前Web验证authenticated SSE、设备会话撤销、停止/排队、JVM重启、桌面/窄屏与浅深色。provider是合成HTTP/SSE协议服务，不冒充真实模型或MCP。证据与限制见[本次验证](verification/2026-11-07-agent-stage-one.md)。
+
+
+## Agent 收集、记忆与 MCP 切片
+
+`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb` 继续使用本次独占 PostgreSQL/Redis/S3、合成模型 HTTP/SSE 和回环 MCP JSON-RPC 服务。`AgentPersistenceAcceptance`、`AgentMcpAcceptance` 与 `AgentMaterialStorageAcceptance` 只接受显式 `TEST_DATABASE_URL`。覆盖收集原子回执、设备授权、记忆删除脱敏、初始化期间撤销、目录 schema、授权续期及 MCP 同 call 输入/证据一致性。`McpTransportTest` 验证原始字节预算、跨源拒绝与流式 headers 后 close 真正取消 socket；不读取模型密钥。
+
+真实 Web/Java 的移动视口设置、跨登录会话、审批调整、记忆与 MCP 流程由同入口驱动。实际结果及真实外部模型/MCP、原生真机限制见[切片报告](verification/2026-11-07-agent-stage-four.md)。不将本次合成协议服务称为真实外部 MCP 验收。
+
+## Agent 受控远程写入
+
+同一 `scripts/test_agent.py` 入口还运行 `AgentExternalActionAcceptance` 7项真实PG验收，覆盖审批/幂等、核实、取消、真实锁等待下租约失效、迟到回执和独立核实预算。`McpActionHarnessTest` 核对正式2.0.4原生ASK边界，`McpActionPolicyTest` 校验受保护参数及回执身份；`McpTransportTest` 在请求体准备后即时撤销，确认网络派发前重新授权。合成MCP写端故意声明readOnlyHint=true，服务端仍要求独立写入审批。
+
+HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远端已提交但丢失响应、刷新后按原操作只读核实、停止后既成回执不消失；不重复发送写命令。报告与限制见[受控写入验证](verification/2026-11-07-agent-mcp-writes.md)。数据库测试仍只接受显式专用 `TEST_DATABASE_URL`。

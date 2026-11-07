@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.application.contentedit.dto;
 
+import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 
 /**

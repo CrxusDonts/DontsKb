@@ -2,6 +2,7 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -320,11 +321,8 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
         assertThat(upload(token, "metadata-failure.bin", new byte[] {1, 2, 3}, false).statusCode())
             .isEqualTo(500);
         assertThat(countAssets()).isEqualTo(before);
-        assertThat(
-                s3.listObjectsV2(builder -> builder.bucket("backend-integration"))
-                    .contents()
-                    .size())
-            .isEqualTo(objectCount);
+        assertThat(s3.listObjectsV2(builder -> builder.bucket("backend-integration")).contents())
+            .hasSize(objectCount);
       } finally {
         sql.execute(
             "DROP TRIGGER reject_asset_metadata ON assets; DROP FUNCTION reject_asset_metadata()");
@@ -389,14 +387,10 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
     } finally {
       DockerClientFactory.instance().client().unpauseContainerCmd(REDIS.getContainerId()).exec();
     }
-    long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-    while (System.nanoTime() < deadline) {
-      if (request("GET", "/health/ready", null, null).statusCode() == 200) {
-        return;
-      }
-      Thread.sleep(100);
-    }
-    throw new AssertionError("恢复本次Redis后readiness未恢复");
+    await("恢复本次Redis后readiness恢复")
+        .atMost(Duration.ofSeconds(15))
+        .pollInterval(Duration.ofMillis(100))
+        .until(() -> request("GET", "/health/ready", null, null).statusCode() == 200);
   }
 
   private static String createDocument(String token, String title, String text) throws Exception {

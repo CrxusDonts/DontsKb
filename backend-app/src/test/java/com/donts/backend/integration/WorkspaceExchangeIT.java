@@ -37,7 +37,7 @@ class WorkspaceExchangeIT extends BackendTestSupport {
     String child = UUID.randomUUID().toString();
     String resource = UUID.randomUUID().toString();
     String title = "Exchange-" + UUID.randomUUID();
-    byte[] png = new byte[] {4, 5, 6};
+    byte[] png = {4, 5, 6};
     Map<String, Object> image = new LinkedHashMap<>();
     image.put("blockId", "old-image");
     image.put("assetId", resource);

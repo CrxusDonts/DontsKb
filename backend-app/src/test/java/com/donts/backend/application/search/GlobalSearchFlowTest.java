@@ -11,7 +11,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.donts.backend.application.search.dto.SearchItem;
 import com.donts.backend.application.search.dto.SearchPage;
+import com.donts.backend.application.search.dto.SearchQuery;
 import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -66,24 +68,27 @@ class GlobalSearchFlowTest {
             });
     when(captures.search(eq("owner"), eq("same"), isNull(), any(), eq(3))).thenReturn(List.of());
     when(captures.search("owner", "same", null, null, 3)).thenReturn(List.of(capture));
-    SearchPage initial = service.search("owner", " same ", "all", null, null, null, 2, null);
-    assertThat(initial.items())
-        .extracting(item -> item.type())
-        .containsExactly("document", "capture");
+    SearchPage initial =
+        service.search("owner", new SearchQuery(" same ", "all", null, null, null, 2, null));
+    assertThat(initial.items()).extracting(SearchItem::type).containsExactly("document", "capture");
     assertThat(initial.nextCursor()).isNotBlank();
     SearchPage next =
-        service.search("owner", "same", "all", null, null, null, 2, initial.nextCursor());
+        service.search(
+            "owner", new SearchQuery("same", "all", null, null, null, 2, initial.nextCursor()));
     assertThat(next.items())
-        .extracting(item -> item.documentId())
+        .extracting(SearchItem::documentId)
         .containsExactly(second.documentId());
     assertThat(next.nextCursor()).isNull();
     assertInvalid(
         () ->
             service.search(
-                "another-owner", "same", "all", null, null, null, 2, initial.nextCursor()));
+                "another-owner",
+                new SearchQuery("same", "all", null, null, null, 2, initial.nextCursor())));
     assertInvalid(
         () ->
-            service.search("owner", "different", "all", null, null, null, 2, initial.nextCursor()));
+            service.search(
+                "owner",
+                new SearchQuery("different", "all", null, null, null, 2, initial.nextCursor())));
   }
 
   @Test
@@ -100,29 +105,41 @@ class GlobalSearchFlowTest {
     SearchPage result =
         service.search(
             "owner",
-            "same",
-            "all",
-            " Java ",
-            "11111111-1111-4111-8111-111111111111",
-            Instant.EPOCH,
-            20,
-            null);
+            new SearchQuery(
+                "same",
+                "all",
+                " Java ",
+                "11111111-1111-4111-8111-111111111111",
+                Instant.EPOCH,
+                20,
+                null));
     assertThat(result.items()).isEmpty();
     verify(captures, never()).search(any(), any(), any(), any(), anyInt());
-    assertInvalid(() -> service.search("owner", "same", "captures", "Java", null, null, 20, null));
+    assertInvalid(
+        () ->
+            service.search(
+                "owner", new SearchQuery("same", "captures", "Java", null, null, 20, null)));
   }
 
   @Test
   void rejectsMalformedCursorAndUnboundedOrInvalidQueriesBeforeCallingDependencies() {
     for (String cursor : List.of("not+base64!", "e30", "x".repeat(1025))) {
-      assertInvalid(() -> service.search("owner", "same", "all", null, null, null, 20, cursor));
+      assertInvalid(
+          () ->
+              service.search(
+                  "owner", new SearchQuery("same", "all", null, null, null, 20, cursor)));
     }
     for (String query :
         List.of(" ", "x".repeat(201), "bad\u0000value", String.valueOf((char) 0xD800))) {
-      assertInvalid(() -> service.search("owner", query, "all", null, null, null, 20, null));
+      assertInvalid(
+          () -> service.search("owner", new SearchQuery(query, "all", null, null, null, 20, null)));
     }
-    assertInvalid(() -> service.search("owner", "same", "unknown", null, null, null, 20, null));
-    assertInvalid(() -> service.search("owner", "same", "all", null, null, null, 101, null));
+    assertInvalid(
+        () ->
+            service.search(
+                "owner", new SearchQuery("same", "unknown", null, null, null, 20, null)));
+    assertInvalid(
+        () -> service.search("owner", new SearchQuery("same", "all", null, null, null, 101, null)));
     verify(documents, never()).search(any(), any());
     verify(captures, never()).search(any(), any(), any(), any(), anyInt());
   }

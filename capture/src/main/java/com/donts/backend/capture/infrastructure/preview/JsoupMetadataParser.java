@@ -7,11 +7,13 @@ import com.donts.backend.capture.domain.preview.model.PublicWebTarget;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
@@ -93,32 +95,34 @@ public class JsoupMetadataParser implements WebMetadataParser {
               meta(html, META_PROPERTY, "og:site_name"),
               publisher,
               meta(html, META_NAME, "application-name"));
-      String canonical = null;
-      Element link = html.selectFirst("link[rel~=canonical][href]");
-      for (String candidate :
-          new String[] {
-            meta(html, META_PROPERTY, "og:url"),
-            meta(html, META_NAME, "twitter:url"),
-            scalar(json.get("url")),
-            link == null ? null : link.attr("href")
-          }) {
-        if (candidate != null && !candidate.isBlank()) {
-          try {
-            canonical =
-                PublicWebTarget.parse(source.resolve(candidate.strip()).toString()).toString();
-            break;
-          } catch (RuntimeException unsafe) {
-            /* 不把不安全声明作为可信规范地址返回。 */
-          }
-        }
-      }
+      String canonical = canonicalUrl(html, json, source);
       // 标题/描述是纯文字JSON字段；调用方以文本节点显示，永远不输出可执行HTML片段。
       return new WebMetadata(text(title, 300), text(description, 2000), text(site, 200), canonical);
     } catch (PreviewFailure failure) {
       throw failure;
-    } catch (Exception failure) {
+    } catch (IOException | RuntimeException _) {
       throw new PreviewFailure(PreviewError.PARSE_ERROR);
     }
+  }
+
+  private static String canonicalUrl(Document html, Map<?, ?> json, URI source) {
+    Element link = html.selectFirst("link[rel~=canonical][href]");
+    for (String candidate :
+        new String[] {
+          meta(html, META_PROPERTY, "og:url"),
+          meta(html, META_NAME, "twitter:url"),
+          scalar(json.get("url")),
+          link == null ? null : link.attr("href")
+        }) {
+      if (candidate != null && !candidate.isBlank()) {
+        try {
+          return PublicWebTarget.parse(source.resolve(candidate.strip()).toString()).toString();
+        } catch (RuntimeException _) {
+          /* 不把不安全声明作为可信规范地址返回。 */
+        }
+      }
+    }
+    return null;
   }
 
   private static String meta(Document html, String attribute, String value) {
@@ -133,45 +137,45 @@ public class JsoupMetadataParser implements WebMetadataParser {
   }
 
   private static Map<?, ?> structuredData(Document html) {
-    int scanned = 0;
-    for (Element script : html.select("script[type=application/ld+json]")) {
-      if (++scanned > 20) {
-        break;
-      }
+    List<Element> declarations = html.select("script[type=application/ld+json]");
+    for (Element script : declarations.subList(0, Math.min(20, declarations.size()))) {
       String raw = script.data();
-      if (raw.length() > 262144) {
-        continue;
-      }
-      try {
-        Object parsed = JsonUtils.fromJson(raw, Object.class);
-        ArrayDeque<Object> queue = new ArrayDeque<>();
-        if (parsed != null) {
-          queue.add(parsed);
+      if (raw.length() <= 262144) {
+        Map<?, ?> structured = parseStructuredDeclaration(raw);
+        if (!structured.isEmpty()) {
+          return structured;
         }
-        int nodes = 0;
-        while (!queue.isEmpty() && ++nodes <= 1000) {
-          Object item = queue.removeFirst();
-          if (item instanceof Map<?, ?> object) {
-            if (object.containsKey("headline")
-                || object.containsKey(DESCRIPTION)
-                || object.containsKey(STRUCTURED_NAME)) {
-              return object;
-            }
-            Object graph = object.get("@graph");
-            if (graph != null) {
-              queue.add(graph);
-            }
-          } else if (item instanceof List<?> array) {
-            for (Object entry : array) {
-              if (entry != null) {
-                queue.addLast(entry);
-              }
-            }
+      }
+    }
+    return Map.of();
+  }
+
+  private static Map<?, ?> parseStructuredDeclaration(String raw) {
+    try {
+      Object parsed = JsonUtils.fromJson(raw, Object.class);
+      ArrayDeque<Object> queue = new ArrayDeque<>();
+      if (parsed != null) {
+        queue.add(parsed);
+      }
+      int nodes = 0;
+      while (!queue.isEmpty() && ++nodes <= 1000) {
+        Object item = queue.removeFirst();
+        if (item instanceof Map<?, ?> object) {
+          if (object.containsKey("headline")
+              || object.containsKey(DESCRIPTION)
+              || object.containsKey(STRUCTURED_NAME)) {
+            return object;
           }
+          Object graph = object.get("@graph");
+          if (graph != null) {
+            queue.add(graph);
+          }
+        } else if (item instanceof List<?> array) {
+          array.stream().filter(Objects::nonNull).forEach(queue::addLast);
         }
-      } catch (RuntimeException malformed) {
-        /* 格式损坏的声明不影响普通HTML的真实回退。 */
       }
+    } catch (RuntimeException _) {
+      /* 格式损坏的声明不影响普通HTML的真实回退。 */
     }
     return Map.of();
   }

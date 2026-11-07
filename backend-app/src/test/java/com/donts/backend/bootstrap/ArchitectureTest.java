@@ -20,10 +20,26 @@ import java.util.Set;
     importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
   /**
+   * Agent 的 DTO、端口、HTTP 和持久化类型按真实功能归属，禁止恢复统一平铺包。
+   */
+  @ArchTest
+  static final ArchRule agentTypesUseFeaturePackages =
+      classes()
+          .that()
+          .resideInAPackage("com.donts.backend.agent..")
+          .should()
+          .resideOutsideOfPackages(
+              "com.donts.backend.agent.application.dto..",
+              "com.donts.backend.agent.application.port..",
+              "com.donts.backend.agent.infrastructure.persistence",
+              "com.donts.backend.agent.interfaces.http",
+              "com.donts.backend.agent.interfaces.http.dto..");
+
+  /**
    * 运行时业务模块；应用组装与公共基础不属于互相访问实现的业务模块。
    */
   private static final Set<String> BUSINESS_MODULES =
-      Set.of("identity", "asset", "knowledge", "capture", "blog");
+      Set.of("identity", "asset", "knowledge", "capture", "blog", "agent");
 
   /**
    * 项目运行代码的统一包前缀，用于区分业务模块与第三方类型。
@@ -56,6 +72,8 @@ class ArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAnyPackage(
+              "io.agentscope..",
+              "reactor..",
               "org.springframework..",
               "com.baomidou..",
               "org.apache.ibatis..",
@@ -80,6 +98,7 @@ class ArchitectureTest {
               "com.donts.backend.asset..",
               "com.donts.backend.capture..",
               "com.donts.backend.blog..",
+              "com.donts.backend.agent..",
               "com.donts.backend.application.search..",
               "com.donts.backend.http.search..")
           .should(
@@ -125,11 +144,17 @@ class ArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAnyPackage(
-              "com.donts.backend.identity..", "com.donts.backend.asset..",
-              "com.donts.backend.knowledge..", "com.donts.backend.capture..",
-              "com.donts.backend.blog..", "com.donts.backend.application..",
-              "com.donts.backend.configuration..", "com.donts.backend.http..",
-              "com.donts.backend.maintenance..", "org.springframework..");
+              "com.donts.backend.identity..",
+              "com.donts.backend.asset..",
+              "com.donts.backend.knowledge..",
+              "com.donts.backend.capture..",
+              "com.donts.backend.blog..",
+              "com.donts.backend.agent..",
+              "com.donts.backend.application..",
+              "com.donts.backend.configuration..",
+              "com.donts.backend.http..",
+              "com.donts.backend.maintenance..",
+              "org.springframework..");
 
   /**
    * 错误约定与通用JSON共处一个工程后，仍只允许JDK和编译期Lombok依赖。
@@ -192,6 +217,7 @@ class ArchitectureTest {
               "com.donts.backend.asset..",
               "com.donts.backend.capture..",
               "com.donts.backend.blog..",
+              "com.donts.backend.agent..",
               "com.donts.backend.application.search..",
               "com.donts.backend.http.search..")
           .and()

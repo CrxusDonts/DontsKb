@@ -2,6 +2,7 @@ package com.donts.backend.application.search;
 
 import com.donts.backend.application.search.dto.SearchItem;
 import com.donts.backend.application.search.dto.SearchPage;
+import com.donts.backend.application.search.dto.SearchQuery;
 import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.dto.SearchAfter;
 import com.donts.backend.common.error.BusinessException;
@@ -46,15 +47,14 @@ public class GlobalSearchService {
           .thenComparing(SearchItem::stableId)
           .thenComparing(SearchItem::type);
 
-  public SearchPage search(
-      String ownerId,
-      String q,
-      String scope,
-      String tag,
-      String rootDocumentId,
-      Instant updatedAfter,
-      int limit,
-      String cursor) {
+  public SearchPage search(String ownerId, SearchQuery input) {
+    String q = input.q();
+    String scope = input.scope();
+    String tag = input.tag();
+    String rootDocumentId = input.rootDocumentId();
+    Instant updatedAfter = input.updatedAfter();
+    int limit = input.limit();
+    String cursor = input.cursor();
     Scope selectedScope = Scope.fromCode(scope);
     Filter filter =
         validatedFilter(ownerId, q, selectedScope, tag, rootDocumentId, updatedAfter, limit);
@@ -183,7 +183,7 @@ public class GlobalSearchService {
         throw new IllegalArgumentException("Invalid search cursor");
       }
       return after;
-    } catch (RuntimeException invalid) {
+    } catch (RuntimeException _) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }

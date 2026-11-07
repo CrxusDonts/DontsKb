@@ -39,7 +39,7 @@ public class S3StorageProperties {
     URI parsed;
     try {
       parsed = URI.create(endpoint);
-    } catch (IllegalArgumentException error) {
+    } catch (IllegalArgumentException _) {
       // 不传播 URI 解析异常中的原始配置，避免错误日志泄露用户误填的凭据。
       throw new IllegalStateException("backend.asset.endpoint 必须是无凭据的 HTTP(S) 服务端点");
     }

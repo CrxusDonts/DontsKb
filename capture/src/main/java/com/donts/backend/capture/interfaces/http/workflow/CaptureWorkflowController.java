@@ -18,6 +18,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -109,7 +110,7 @@ public class CaptureWorkflowController {
     if (requests == null
         || requests.isEmpty()
         || requests.size() > 50
-        || requests.stream().anyMatch(item -> item == null)) {
+        || requests.stream().anyMatch(Objects::isNull)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return requests.stream()

@@ -15,7 +15,7 @@ public class RedisHealthConfiguration {
         // 只读探测真实 Redis 连接；不创建健康键，不向公网泄漏异常或连接信息。
         redis.getBucket("donts:health:probe").isExists();
         return Health.up().build();
-      } catch (Exception error) {
+      } catch (Exception _) {
         return Health.down().build();
       }
     };

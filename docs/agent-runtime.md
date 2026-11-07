@@ -1,36 +1,189 @@
-# 独立个人 Agent 与 AgentScope 接入边界
+# 通用个人 Agent：任务、业务审批与个人设置
 
 [文档导航](README.md)
 
-当前优先完成知识库，Agent 详细设计与实现延后。本页保留长期方向，不作为知识库首版前置条件；不为此继续扩展模块、运行时或审批框架。见 [ADR 0005](decisions/0005-knowledge-first-fresh-start.md)。
+设计依据为同级DontsKb中已确认的2026-11-07方案A。
 
-用户已选定 AgentScope Java 2。候选 `agentscope-harness` 版本在根 `pom.xml` 的 `agentscope.version` 中登记，目前未进入应用类路径，未创建 Agent，也未发起模型请求。
+当前实现位于 `agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需单独验收，生产 `backendCapabilities.agent=false` 保持关闭。旧 Pi Provider 通过独立且永久关闭的 legacy 开关隔离，不随新 Agent 开关恢复；不双写、不自动回退。阶段3已接入文章与收集业务结果；阶段4接入只读MCP、逐项审批的受控服务写入与个人记忆，真实外部服务/原生设备验收边界见下文。
 
-编码 Agent 的仓库规则见根 [AGENTS.md](../AGENTS.md)；本页描述产品中的个人 Agent。
+## 代码组织与责任归属
 
-## 产品定位与设计方向
+模块内保留应用、领域、基础设施与 HTTP 分层，层内按 task、conversation、material、approval、capture、mcp、memory、model 的实际职责分包。业务专属 DTO 与端口随功能组织；领域纯模型与策略放 model/service，不把框架 Harness 塑造成领域聚合。
 
-用户已明确：最终要形成独立的个人 Agent，知识库聊天界面只是入口之一，知识库功能只是其可调用能力之一。
+`AgentService` 连续表达身份捕获、完整输入规范化、幂等回放、模型检查、材料冻结和原子受理。`TaskSubmission` 仅经校验工厂创建，`TaskKind` 使用稳定 code/desc，公开 JSON 与存储仍使用既有 code。`MaterialContentReader` 负责正文加载、字节/hash 校验和 UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料用例协调。
 
-建议 Agent 独立拥有会话、任务、执行状态、审批和事件，身份复用个人后端的账号体系。会话不强制绑定知识库文档或工作区，业务上下文按需附加并验证权限。未来独立 Agent 界面和其他应用入口复用同一套 Agent 能力；记忆、主动任务和入口范围仍需单独设计，不视为已经确定的功能清单。
+`AgentScopeEngine` 负责模型与能力装配、断点/审批恢复、事件推进及一次补交；`CompletionReviewer` 使用同一个计费模型进行无工具完成复核，不绕过任务预算。`ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；不会单独提交、异步发送或取代归属及租约检查。
 
-模块建议命名为 `agent`。核心不直接依赖知识或收集实现；业务工具适配器由组装层连接 Agent 接入契约与业务公开入口，规则仍由所属业务执行。具体依赖建议见[首批模块方案](designs/backend-modules.md)。
+整理与本次验证见[工程规范记录](verification/2026-11-08-agent-code-organization.md)。
 
-独立产品能力不等于已经选择独立部署或独立仓库。当前继续采用模块化单体，运行拓扑若要改变需另行确定。
+## 简单问答与知识研究
 
-## 资料与实现顺序
+默认文字问答不强制计划或额外自检请求，工具目录为空。选择「知识研究」才装载原生 Plan Mode、可信 Skills 和知识只读工具。`plan_enter` / `plan_write` 的工作区适配器只接受当前执行的 `plans/PLAN.md`，计划进入 PostgreSQL，不开放宿主文件。研究始终只读，移除将计划转换为代码执行授权的 `plan_exit`。可信技能使用框架 `HarnessSkillMiddleware` 与固定打包的研究方法；禁用本地技能扫描、动态技能、自学习、shell、任意文件、任意 URL 访问和子 Agent；研究可使用后文显式授权的只读 MCP。
 
-从[官方 Java 2 文档](https://java.agentscope.io/)、[对应发布版本](https://github.com/agentscope-ai/agentscope-java/releases)和[源码](https://github.com/agentscope-ai/agentscope-java)核对 API。主分支示例可能早于或晚于 Maven 正式版，不直接视为兼容证明。
+`search_knowledge` 调用知识模块公开搜索 API，owner 由服务端执行上下文提供。`read_document` 首次读取时调用公开一致快照及 Markdown 投影，将文章标题、revision、SHA256 和不可变正文保存为任务材料；后续读取固定到同一版本。用户可选择最多5篇显式上下文，在受理时冻结；单任务最多20份材料。网页或文章正文都是不可信数据，不能扩大权限。
 
-架构讨论应确定 Harness 与业务工具的边界、用户/工作区/会话身份、模型 Provider、持久化、后台执行和事件协议。优先复用框架已经提供的能力；状态恢复与外部副作用仍需应用验证。
+材料每条最多64KiB、每任务总计1MiB，条数收紧为20；超过16KiB的材料在任务关联落库后经公开AssetUploadApi进入私有S3。工具按12,000 UTF-16字符分页，避开代理对；读取位置持久化为连续前缀，不能跳过未读页后冒充完整阅读。快照区分冻结字符数和实际读取字符数。材料查看接口不改变模型阅读记录。先完成全部显式材料的归属和大小检查，再受理任务；此时没有S3副作用。后台按持久材料ID准备稳定对象键，未知上传与元数据确认按原操作核实，失去租约也不改用新键创建副本。当前回答仍限64KiB，超限受阻，不静默截断。
 
-## 需要证明的行为
+## 完成检查
 
-- 无模型密钥也能运行确定性的默认测试。
-- 工具基于可信服务端身份执行，不能依赖模型提供的 userId/workspaceId 作为授权。
-- 同一请求重复提交、取消与重试不会重复执行不可幂等业务写入。
-- 审批等待、客户端断线、服务重启分别具有可解释的状态和恢复路径。
-- 模型事件转换为稳定的产品事件，前端无需依赖框架内部对象。
-- 内容修改通过已实现的[对外内容操作](features/content-operations.md)契约执行，保留并发版本、历史与引用规则。
+框架 `AgentResultEvent` 只是候选回答。provider 的 `stop` 表示正常文字结束；`tool_calls` 还必须出现实际工具调用块并进入允许目录；截断、过滤和缺失结束不能完成。
 
-上述为接入验收需求，尚无对应业务实现或已通过的验收声明。确定模型 Provider 时再配置受控凭据；默认 CI 不调用真实模型。
+简单问答使用 `answer_presence_v1`。知识研究还要求当前目标revision、计划、实际读过的来源引用和成功的 `research_rubric_v1`：模型检查目标覆盖、材料依据、限制说明及未完成项。自检接收实际读取的材料正文，不只检查元数据；证据超过48,000字符时受阻，需缩小任务。此为模型自检，不能证明语义正确。
+
+发现缺口后允许一次框架反馈补齐，所有额外模型请求仍预留同一预算；补齐前的草稿和检查追加到 `agent_completion_checks`。缺口仍在、预算不足或存储失败都不能完成。最终结果、完成检查、任务状态和事件同事务保存。
+
+## 文章修改切片
+
+选择「文章修改」才开放 `read_document_structure` 与 `prepare_document_edit`。模型准备不可变候选，不能调用正式确认入口。原生 Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正文、候选、语义计划、基准修订、目标 revision、digest 和30分钟有效期。超过16KiB的提案经稳定操作键进入私有S3；不把完整正文塞入SSE。
+
+用户可检查修改前后全文、格式/属性和转换告警。确认只传提案ID、digest、客户端操作UUID；服务端再次检查当前与发起设备会话、owner、有效期、目标revision、资源归属和baseRevision。正式保存复用 `knowledge.api.KnowledgeEditApi` 的语义编译/CAS/历史/投影与不可变操作回执，和产品提案状态/操作记录同事务提交。文章版本变化会保留原提案并标记冲突，不修改原baseRevision，也不自动合并。拒绝、停止与过期只撤销尚未执行的提案；既成回执不会变成“未执行”。
+
+确认一个提案只代表该次业务写入。没有其他待确认提案时，同一任务按原预算重新排队；Harness 通过2.0.4正式 `ConfirmResult` 和外部工具结果入口消费权威回执，继续剩余目标。最终还需回执存在、当前目标和 `business_receipt_rubric_v1` 检查通过，才完成任务。模型结束或首篇保存均不能代替全目标完成。业务完成自检使用当前目标下已批准变更计划的有界摘要、变化块身份及独立权威回执，不再重复携带修改前后全文或因其超过48,000字符硬阻塞。每项证据限制4,000个JSON字符，变更摘录最多1,000个UTF-16字符且避开代理对边界，变化块身份保留完整ID的有界前缀；截断及未复核整篇正文均带显式limitations。完整批准候选与回执仍原样持久化并可查；摘要自检不能证明全文语义正确。保留一次缺口反馈，研究证据的原边界不变。
+
+未知确认结果先按原操作或提案查询；仍无法确定时使用原ID/digest重试，不重建写入命令。浏览器按origin/owner/文章/提案分别持久化未结操作；任何pending优先保护编辑会话，旧响应不能覆盖另一提案的pending。收到成功回执后重新读取最新文章，再由现有修订/草稿保护流程接收；不会拿旧回执中的候选直接替换当前正文。文章情境侧栏与Agent中心使用同一会话/任务快照；附加上下文需要显式操作，只传已保存文章身份，不把本地未提交编辑当成服务器正文。确认前检查本机草稿，当前编辑器入口还会先协调保存。
+
+本切片读取文章原生结构限64KiB，完整提案封套限4MiB；超限明确受阻，不截断。收集箱、连接、受控远程写入与记忆现状见后续章节；未配置部署契约的写入工具禁止启用。
+
+## 收集箱与提案调整
+
+收集整理任务只能读取本人已保存卡片并新建未发布纯文字条目，不覆盖或归档已有卡片，不添加附件或纯URL。`capture.api.CaptureAgentApi`复用收集模块的幂等创建、归属检查和不可变创建回执；Agent不能访问收集模块内部仓储。普通收集创建接口不能自报`source=agent`，此来源仅由上述正式业务API生成。材料以独立`captureId`冻结revision、原文/备注与SHA，不能冒充文章材料。
+
+没有授权时，原生ASK暂停为不可变`capture_note`提案，展示全部文字，确认与卡片/回执在同一业务事务提交。有授权时，同一原生调用仍经过服务端授权检查与事务回执；工具执行不直接完成用户目标。授权绑定owner、会话、发起设备会话、`create_capture_note/new-inbox-text`范围，最长一小时，可撤销；只用于授权之后受理的任务。其他登录会话不会继承，文章修改不能借用此授权。
+
+文章和收集卡片均可打开共享情境侧栏。附加当前内容需要显式操作，使用已保存身份；创建/修改回执后重新查询业务数据。待确认提案可「调整要求」：推进目标revision、撤销尚未应用的旧提案并保留审计、用量和已提交结果；新的候选重新确认，不能改写旧提案或自动套用新baseRevision。
+
+## 服务连接与个人记忆
+
+设置支持创建连接、探测目录、查看风险分类、逐项授权、撤销工具授权及撤销连接。目标只来自部署侧配置的精确profile，默认HTTPS；只有显式本地测试profile可用回环HTTP，不启用STDIO或宿主程序执行。密钥使用独立、带版本的AES-256-GCM主密钥加密，AAD绑定owner与连接，仅返回是否配置。浏览器不持久保存连接凭据。
+
+研究仅可执行部署侧`read-tools`明确列举的只读MCP工具。服务操作另需`write-tools`部署契约、设备提案权限和每次独立审批；未满足者在目录中可见但禁止启用，不以`readOnlyHint`降级。收集低风险授权是独立的本地业务能力。连接授权绑定设备、工具和一小时有效期，任务受理时冻结允许范围和目录摘要；执行前、初始化后及HTTP实际派发前重新校验；只读证据写回亦复核权限，外部写入的既成回执按事实保存。目录向模型提供真实description和inputSchema。初始化探测成功不代表全部工具已实测。
+
+MCP使用2.0.4正式`McpAsyncClientWrapper/McpTool`及其0.17.2 SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP，保留Host/SNI/证书验证，拒绝私网、跨源、代理及重定向。原始响应每次最多512KiB、最终文字/目录64KiB、参数16KiB、网络绝对期限20秒；阻塞网络与鉴权/JDBC在有界虚拟线程/专用scheduler隔离。SDK和框架原始日志关闭，只记录产品安全状态。MCP证据进入冻结材料与S3，同一callId绑定规范输入，恢复重用原材料；不能混用旧SHA与新响应。
+
+个人记忆默认关闭，只保存用户主动确认的稳定事实和偏好。支持查看来源会话/时间、纠正、撤销和清空；CAS与操作UUID处理冲突和未知响应。服务端拒绝常见凭据与签名URL，撤销同时清除正文及旧操作回执中的正文。2.0.4已废弃旧`LongTermMemory`接口；实现使用原生Harness `MemoryGetTool`和只读虚拟`WorkspaceManager`，不打开宿主文件或SQLite。每次provider请求实时读取PG确认内容，临时注入而不写入框架checkpoint；纠正/撤销不会由旧框架记忆副本重新注入。已经生成的回答及用户自己写过的历史消息仍属于会话历史，删除记忆不会删除这些业务记录。
+
+共享Web客户端提供桌面及移动视口的发送、排队、引导、停止、材料、审批及设置。原生桥复用同一认证fetch、流式Response和AbortSignal，生产开关仍关闭；本地Vite可用`VITE_AGENT_PREVIEW=true`验证。Android debug构建与不同浏览器登录会话的共享快照不等于真机、物理输入法、原生软键盘或屏幕阅读器验收。
+
+## 经审批的外部服务操作
+
+选择「服务操作」（`kind=action`）才装载 `list_connection_actions` 和原生 ASK 的 `prepare_connection_action`。当前操作任务仅列目录与准备提案，资源身份和基准版本须来自明确输入；尚未在同一操作任务中开放外部资源只读查询。部署侧必须在 `write-tools` 声明工具风险及 `receipt-tool`，后者必须位于只读白名单；探测目录还须具有所需操作、输入摘要、资源与版本字段。只有契约满足时目录才出现服务端标记 `x-dontskb-action`。设备授权范围为 `proposal-only-connection`，仅允许提出申请；低风险、内容修改和高风险远程操作均逐项展示不可变提案并由用户确认。远端 `readOnlyHint` 不参与授权，研究工具仍只读。
+
+批准内容包含连接、工具、风险、资源、`baseRevision`、全部参数及目录/部署契约摘要。模型参数最多12KiB，整个提案最多16KiB并内联PG；超限拒绝，不在审批事务内调用S3或MCP。参数不得夹带操作ID、输入摘要或凭据字段。服务端以提案UUID作为稳定远程 `operationId`，以规范输入计算 `inputHash`，客户端确认UUID只用于本地确认幂等，不替换远程操作身份。
+
+确认接口仅提交本地操作并返回 `executing`；独立、有界后台worker领取PG租约和fencing后，使用2.0.4正式 `McpTool` 派发已批准参数。外部网络调用不跨数据库事务。等待会话锁后重新读取任务与租约，实际HTTP派发前再次鉴权；不能凭锁等待前或MyBatis一级缓存中的旧状态继续写入。首次外部执行从原任务预留一次工具及60秒；后台同时最多2项，外部操作租约60秒。
+
+远程适配器必须提供按 `operationId` 幂等、按 `baseRevision` 原子冲突检查及权威回执查询。执行和查询返回文本JSON：`operationId,status,inputHash,targetId,revision,resultHash`；状态为 `applied/rejected/pending/not_found`。应用校验原操作与输入摘要，成功还须匹配目标、结果修订和SHA256。此部署契约需要真实服务单独验收，不能让任意MCP工具因字段齐全就被视为拥有原子提交保证。
+
+工具写请求进入实际HTTP派发边界后丢响应、超时或进程/租约中断进入 `unknown`。派发前预算耗尽、身份/连接/授权拒绝或初始化失败则持久化为 `rejected`，保存无凭据原因，并把当前等待任务置为可继续的 `blocked`；不得伪造未知远端结果。对已拒绝提案核实只返回终态，不派发、不消耗核实预算；可单独拒绝并显式申请新预算。已发生写入的只读核实失败仍保留unknown，不能误称远端未执行。用户「按原操作核实服务结果」调用 `POST /proposals/{id}/reconcile`，只查询原操作，绝不重新派发写入；`not_found` 仍保持未知。核实请求UUID及digest在浏览器持久化，断网后沿用原ID。每次显式核实授权一个独立、最多60秒的只读请求预算，不清零原任务用量；累计核实用量可在任务快照查看，每项操作最多20次外部派发。原任务预算不足时，已核实回执仍保留，后续模型执行需既有「继续任务（新预算）」授权。
+
+执行中或未知的提案阻止目标引导与任务续跑，避免另起命令掩盖未决操作。停止在派发前阻止写入，远端已提交后到达的真实回执仍保存，已取消任务不会因此重新排队。回执只证明该项操作，任务仍需原生外部结果恢复和当前目标完成检查。连接撤销、权限变化、目录或部署契约变化会阻止新的派发，不能自动降级或重试写入。
+
+## 排队、引导、停止与恢复
+
+运行中默认创建排队任务，不改变当前目标；排队目标可按baseRevision编辑或撤销。只有显式「引导当前任务」才记录新的目标revision。旧执行被停止，旧revision不能提交片段、材料、计划、框架状态或结果；新执行使用同一任务和既有材料。引导不扩大工具范围、不重置预算。
+
+每次授权最多12次模型请求、32次工具调用、300秒主动执行；请求和工具在真正执行前持久预留。任务详情展示累计用量及授权轮次。停止先为 `stopping`，执行确认停止后 `cancelled`；断线或关闭页面只停止观察。
+
+重启的过期执行进入 `blocked/execution_interrupted`，保留材料、计划、片段和预留，不自动重发未知模型请求。用户显式「继续任务（新预算）」才创建新的预算轮次；操作UUID幂等，累计用量不清零。框架会话按task稳定存储，当前run调用通过fencing适配读取/更新同一JDBC断点，旧worker不能覆盖。同目标修订的编辑继续消费已确认回执，不重放正式业务写入；编辑目标被显式引导到新revision时，旧原生ASK断点只保留审计，新revision使用独立框架断点，产品材料、回执及累计预算保留。
+
+## 数据、安全与协议
+
+V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V22增量加入研究材料、目标操作、阅读位置、授权预算轮次与完成检查，V23新增附件幂等准备记录，V24加入不可变提案、确认操作日志和待确认状态，V25–V28增加收集授权、个人记忆、连接及 MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量。`JdbcAgentStateStore`独立commit，不等于业务事务；关闭自动建表。Redis仍使用既有Redisson/Sa-Token，不保存权威任务。
+
+后台最多2个任务、每会话1个活动任务。虚拟worker和专用有界Reactor scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护所有提交。任务冻结owner与发起设备会话的不可逆引用，不保存Bearer；运行前、模型/工具边界及运行中检查会话撤销。Jackson2/3分别配置，不替换公共mapper。模型与连接重定向及自动重试关闭。
+
+公开API统一为 `/api/v1/agent`，JSON使用 `{code,desc,data}`；静态Java OpenAPI生成客户端：
+
+| 接口 | 行为 |
+| --- | --- |
+| GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
+| GET/POST `/conversations` | 最近50个本人会话、幂等创建 |
+| GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
+| POST `/conversations/{id}/tasks` | `kind=answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理 |
+| PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
+| POST `/tasks/{id}/steer` | 显式引导；同操作ID不能换输入 |
+| POST `/tasks/{id}/cancel` | 请求停止或撤销排队 |
+| POST `/tasks/{id}/resume` | 明确继续并授权新预算；不复活已取消任务 |
+| GET `/context-documents?q=…` | 本人活动文章候选 |
+| GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页 |
+| GET `/proposals/{id}` | 归属隔离的不可变完整候选与回执 |
+| POST `/proposals/{id}/confirm` | digest与operationId确认；不接收客户端重构操作 |
+| POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
+| POST `/proposals/{id}/reject` | 拒绝不可变提案 |
+| GET `/operations/{operationId}` | 按原确认操作核实权威结果 |
+| GET `/conversations/{id}/events?after=…` | authenticated fetch SSE，凭据只在头部 |
+
+SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。
+
+Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui` 和真实tokens。草稿及未知受理操作按origin/owner/conversation隔离，先保存草稿，冻结研究选项及引导目标revision；未知结果重试沿用同一操作键，明确拒绝后可编辑。
+
+## 配置
+
+| 环境变量 | 当前含义 |
+| --- | --- |
+| `BACKEND_AGENT_ENABLED` | 默认 false；服务端显式允许受理模型任务 |
+| `BACKEND_AGENT_BASE_URL` | 部署者配置的 OpenAI-compatible endpoint，默认要求 HTTPS；禁止 userinfo/query/fragment |
+| `BACKEND_AGENT_MODEL_NAME` | 部署者指定的模型名，最长200字符 |
+| `BACKEND_AGENT_API_KEY` | 进程注入密钥，不保存到产品表、不通过 API 返回 |
+| `BACKEND_AGENT_ALLOW_LOOPBACK_HTTP` | 默认 false；仅显式开启时允许字面量回环 HTTP，供本地受控 provider 验证 |
+
+不从默认凭据链或旧仓库 `.env` 读取密钥。模型和连接重定向均关闭，不把授权头转发到另一来源；禁用 AgentScope 原始日志，应用只记录安全状态与异常类别。配置可受理不代表真实模型能力已验证。当前是服务端安装的单个模型绑定，用户自定义模型管理仍待后续实现。
+
+公开 HTTP 见[静态 OpenAPI](../backend-app/src/main/resources/static/openapi.yaml)。SSE 为显式流式例外，以 authenticated fetch 消费；快照和 sequence 恢复、重复事件去重、7天增量过期边界和未来游标强制重同步。单连接25秒，最多64观察者；最终任务/回答不依赖增量保留。
+
+## 验证
+
+```sh
+./mvnw -pl agent -am test
+python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
+```
+
+脚本只自建并回收本次 PostgreSQL17.6/Redis7.4.2/S3、随机测试账号和进程，不读取`.env`。显式注入 `TEST_DATABASE_URL` 后使用 `agent-integration` profile 运行真实迁移、JDBC、事务、并发、fencing、预算、上下文、引导、显式恢复、取消与过期用例；缺少专用配置时测试必须失败。测试 provider 为明确合成 HTTP/SSE 服务，应用和框架真实运行；真实模型/MCP不能据此视为已验收。
+
+随后运行真实 JAR HTTP/SSE、会话撤销、取消/排队、重启和当前Web的390/1440浅深色浏览器验证。证据保存在忽略的 `.local/agent-tests/<run-id>/`；不启用trace/HAR、不记录密码或令牌。物理输入法、手机键盘、原生壳和屏幕阅读器未由此证明。
+
+本次切片记录见[收集、连接与记忆验证](verification/2026-11-07-agent-stage-four.md)。
+
+
+## MCP部署配置与密钥
+
+`McpProperties`默认没有连接profile和主密钥，不自动接入外部服务。由部署者通过独立秘密配置提供下列结构；示例值均为占位符，禁止提交真实值：
+
+```yaml
+backend:
+  agent:
+    mcp:
+      key-version: v1
+      master-keys:
+        v1: ${BACKEND_AGENT_MCP_MASTER_KEY_V1:}
+      profiles:
+        approved-service:
+          url: https://approved.example/mcp
+          transport: streamable-http
+          read-tools: [search, operation_receipt]
+          write-tools:
+            update_note:
+              risk: content
+              receipt-tool: operation_receipt
+            publish_note:
+              risk: high
+              receipt-tool: operation_receipt
+```
+
+主密钥为Base64编码的32随机字节，不能复用模型/API密钥。轮换后保留仍被密文引用的旧版本；备份数据库/S3时另行安全保存恢复所需主密钥版本，不把明文或密钥写入任务、记忆或报告。STDIO未启用。SSE与Streamable HTTP均使用同一固定IP、无代理/重定向、字节预算和实际派发授权边界；真实外部SSE服务尚未验收。
+
+新增公开API为`GET /connection-profiles`、`GET/POST /connections`、`POST /connections/{id}/probe`、`DELETE /connections/{id}`、`GET/PUT /connections/{id}/grants`、`DELETE /connection-grants/{id}`；记忆使用`GET/POST/DELETE /memories`、`PATCH/DELETE /memories/{id}`与`GET/PUT /memory-settings`；收集授权使用`GET/POST /conversations/{id}/capture-grants`和`DELETE /capture-grants/{id}`。JSON仍统一包裹ApiResponse，probe通过有界scheduler返回MVC异步结果，不在Servlet请求上执行Agent循环。
+
+V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/设置/操作回执；V27新增连接、工具授权、任务权限快照和调用审计；V28绑定规范调用输入指纹。新表均由Flyway增量迁移；没有框架运行时自动DDL，也不在Redis存权威资料。
+
+受控写入最新验证见[外部服务操作报告](verification/2026-11-07-agent-mcp-writes.md)，之前的[阶段3收集与阶段4报告](verification/2026-11-07-agent-stage-four.md)保留当时结果。本地合成MCP协议服务不是实际外部MCP验收，真实模型、外部服务及原生设备须单独配置验证，生产Web开关继续关闭。
+
+## 会话目录状态投影
+
+`AgentConversation` 公开追加 `activeTasks/pendingApprovals/completedTasks` 非负int64。活动任务为queued/running/stopping；未结审批为pending/executing/unknown，包含结果未知需核实的操作；已完成为completed任务数。三项在查询时从owner范围的权威表计算，不新增派生存储或迁移；已完成任务数不能代表整段会话结束。返回仍为最近50个会话。客户端当前会话使用实时快照计算，目录前台15秒刷新。
+
+本次契约/浏览器实测见[会话状态与设计稿落实验证](verification/2026-11-07-agent-design-completion.md)。
+
+收集提案确认的expired/rejected/cancelled终态在等待状态校验前返回；operationId、动作及digest指纹仍先核对。首次过期确认记录的原操作可精确重放，不能因任务已受阻改报409；更改digest或将原标识用于不同请求仍拒绝。
+
+四项评审修复的红绿、真实隔离结果与边界见[本轮验证](verification/2026-11-08-agent-review-fixes.md)。

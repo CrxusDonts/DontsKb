@@ -79,7 +79,8 @@ class RedisInfrastructureTest {
   void dependencyFailurePropagatesToCentralHttpErrorMapping() {
     when(redis.getRateLimiter(anyString()))
         .thenThrow(new RedisConnectionException("test-only unavailable"));
-    assertThatThrownBy(() -> new RedissonIdentityThrottle(redis).check("alice", "127.0.0.1"))
+    RedissonIdentityThrottle throttle = new RedissonIdentityThrottle(redis);
+    assertThatThrownBy(() -> throttle.check("alice", "127.0.0.1"))
         .isInstanceOf(RedisConnectionException.class);
   }
 
@@ -134,15 +135,12 @@ class RedisInfrastructureTest {
   @Test
   void invalidConnectionBoundsFailBeforeCreatingNetworkClient() {
     RedissonConfiguration configuration = new RedissonConfiguration();
-    assertThatThrownBy(
-            () ->
-                configuration.connectionConfiguration(
-                    new MockEnvironment().withProperty("spring.data.redis.port", "0")))
+    MockEnvironment invalidPort = new MockEnvironment().withProperty("spring.data.redis.port", "0");
+    MockEnvironment invalidTimeout =
+        new MockEnvironment().withProperty("spring.data.redis.timeout", "0ms");
+    assertThatThrownBy(() -> configuration.connectionConfiguration(invalidPort))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(
-            () ->
-                configuration.connectionConfiguration(
-                    new MockEnvironment().withProperty("spring.data.redis.timeout", "0ms")))
+    assertThatThrownBy(() -> configuration.connectionConfiguration(invalidTimeout))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

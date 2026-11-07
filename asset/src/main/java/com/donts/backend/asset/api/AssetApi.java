@@ -1,7 +1,9 @@
 package com.donts.backend.asset.api;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 public interface AssetApi {
   AssetView upload(String ownerId, String fileName, String mediaType, byte[] bytes);
@@ -47,6 +49,19 @@ public interface AssetApi {
     @Override
     public byte[] bytes() {
       return bytes.clone();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      // 直接读取同类私有字段；record 解构会调用 bytes()，为比较额外复制整份附件。
+      return other instanceof AssetDownload download
+          && Objects.equals(metadata, download.metadata)
+          && Arrays.equals(bytes, download.bytes);
+    }
+
+    @Override
+    public int hashCode() {
+      return 31 * Objects.hashCode(metadata) + Arrays.hashCode(bytes);
     }
 
     @Override

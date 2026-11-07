@@ -1,6 +1,7 @@
 package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.Map;
@@ -90,16 +91,14 @@ class CaptureUrlPreviewIT extends BackendTestSupport {
         .isEqualTo(404);
   }
 
-  private static JsonNode awaitUnavailable(String token, String id) throws Exception {
-    long deadline = System.nanoTime() + Duration.ofSeconds(12).toNanos();
-    JsonNode state;
-    do {
-      state = responseData(request("GET", "/api/v1/captures/" + id + "/url-preview", token, null));
-      if (state.get("status").asString().equals("unavailable")) {
-        return state;
-      }
-      Thread.sleep(100);
-    } while (System.nanoTime() < deadline);
-    throw new AssertionError("Expected bounded background preview to finish");
+  private static JsonNode awaitUnavailable(String token, String id) {
+    return await("后台网页预览在预算内完成")
+        .atMost(Duration.ofSeconds(12))
+        .pollInterval(Duration.ofMillis(100))
+        .until(
+            () ->
+                responseData(
+                    request("GET", "/api/v1/captures/" + id + "/url-preview", token, null)),
+            state -> state.get("status").asString().equals("unavailable"));
   }
 }

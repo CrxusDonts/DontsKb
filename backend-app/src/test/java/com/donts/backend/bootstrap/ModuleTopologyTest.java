@@ -34,6 +34,6 @@ class ModuleTopologyTest {
     }
     assertThat(modules)
         .containsExactly(
-            "common", "identity", "asset", "knowledge", "capture", "blog", "backend-app");
+            "common", "identity", "asset", "knowledge", "capture", "blog", "agent", "backend-app");
   }
 }

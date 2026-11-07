@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.json.JsonUtils;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -15,15 +14,12 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
@@ -147,7 +143,7 @@ class MaintenanceIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(200);
     String orphan = UUID.randomUUID().toString();
-    byte[] orphanBytes = new byte[] {0, -1, 17};
+    byte[] orphanBytes = {0, -1, 17};
     String targetBucket = "restore-" + UUID.randomUUID();
     try (S3Client storage = storage()) {
       storage.putObject(
@@ -334,22 +330,6 @@ class MaintenanceIT extends BackendTestSupport {
     builder.environment().put("BACKEND_REDIS_HOST", TARGET_REDIS.getHost());
     builder.environment().put("BACKEND_REDIS_PORT", TARGET_REDIS.getMappedPort(6379).toString());
     application = builder.start();
-    long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-    Pattern portPattern = Pattern.compile("Tomcat started on port (\\d+)");
-    while (System.nanoTime() < deadline) {
-      if (!application.isAlive())
-        throw new IllegalStateException("Restored JAR exited; see " + log);
-      Matcher port = portPattern.matcher(Files.readString(log));
-      if (port.find()) {
-        origin = "http://127.0.0.1:" + port.group(1);
-        try {
-          if (request("GET", "/health/ready", null, null).statusCode() == 200) return;
-        } catch (IOException starting) {
-        }
-      }
-      Thread.sleep(100);
-    }
-    stop();
-    throw new IllegalStateException("Restored JAR deadline; see " + log);
+    awaitReadiness(log);
   }
 }

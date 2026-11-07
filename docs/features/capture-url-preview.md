@@ -13,6 +13,12 @@ CaptureView的previewTitle/Description/SiteName来自真实HTML，尚未成功�
 
 抓取失败诚实保存unavailable及固定原因，不修改rawText、sourceUrl、业务revision或updatedAt，不自动反复重试失败目标。租约过期后可以重新认领未完成任务；完成时再次检查确切owner/capture/lease及活动状态，旧任务不能覆盖新认领或已回收卡片。没有数据库事务跨越DNS/HTTP。可通过backend.capture.preview.enabled=false关闭后台轮询，显式状态入口仍可检查；readiness不依赖公网。
 
+## 并发实现与演进边界
+
+当前[CapturePreviewRunner](../../capture/src/main/java/com/donts/backend/capture/infrastructure/preview/CapturePreviewRunner.java)使用单个命名虚拟线程轮询并执行一个任务；首次启动和每次任务完成后等待1秒，重复启动不会创建第二个消费者，停止会请求中断，轮询观察到停止状态后不再启动下一轮，[SafeWebFetcher](../../capture/src/main/java/com/donts/backend/capture/infrastructure/preview/SafeWebFetcher.java)继续使用最多4个平台线程、无队列的独立隔离池；4线程上限不代表后台轮询已并行消费4个任务。抓取绝对deadline定时器同样保留平台线程。
+
+本次按[并发规范](../coding-conventions.md#84-并发与虚拟线程)调整等待任务的执行线程，保持单任务消费与既有吞吐策略。持久化认领/租约、DNS不可中断隔离、完整deadline、逐跳地址校验及旧租约结果拒绝均保留；不将整个抓取池替换为无界虚拟线程执行器。认领与结果写回各自使用短事务，DNS/HTTP始终位于事务外。需要多任务并行消费时再独立设计调度、限额与租约续期，当前未实施。stop不等待线程结束，已进入执行边界的runOne仍可能按原租约校验收尾；停止检查与认领调用不提供原子化的关闭保证。
+
 ## 网络与解析边界
 
 Apache HttpClient 5.6.5每一跳先解析全部DNS地址；任一私网、回环、链路本地、共享/保留/文档网段或IPv6特殊/转换地址都拒绝，限制16条解析结果。仅允许HTTP80/HTTPS443，无userinfo；拒绝localhost/local/internal名字、数值非规范IPv4和IPv6zone。所选公共IP传入独立连接的DnsResolver，连接阶段不能二次解析，原Host、SNI和TLS证书主机名校验保持。自动重定向、重试、身份验证、Cookie、内容解压关闭，DefaultRoutePlanner不读取系统/浏览器代理，底层socket显式使用Proxy.NO_PROXY，JVM的socksProxyHost也不能替换已检查地址。

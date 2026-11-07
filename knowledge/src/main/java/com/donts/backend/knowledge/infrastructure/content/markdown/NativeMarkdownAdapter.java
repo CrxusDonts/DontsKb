@@ -1,8 +1,8 @@
 package com.donts.backend.knowledge.infrastructure.content.markdown;
 
+import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
-import com.donts.backend.knowledge.application.exchange.dto.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import java.util.List;
 import java.util.Map;

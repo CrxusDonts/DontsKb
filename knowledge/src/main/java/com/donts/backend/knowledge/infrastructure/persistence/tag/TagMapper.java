@@ -5,7 +5,6 @@ import com.donts.backend.knowledge.domain.tag.model.Tag;
 import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.ConstructorArgs;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -23,12 +22,10 @@ public interface TagMapper {
       SELECT id, owner_id, name, created_at FROM knowledge_tags
       WHERE owner_id = #{ownerId} ORDER BY lower(name), id LIMIT #{limit}
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "owner_id", javaType = String.class),
-    @Arg(column = "name", javaType = String.class),
-    @Arg(column = "created_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "owner_id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "created_at", javaType = Instant.class)
   List<Tag> listOwned(@Param("ownerId") String ownerId, @Param("limit") int limit);
 
   @Select(
@@ -36,12 +33,10 @@ public interface TagMapper {
       SELECT id, owner_id, name, created_at FROM knowledge_tags
       WHERE owner_id = #{ownerId} AND id = #{tagId}
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "owner_id", javaType = String.class),
-    @Arg(column = "name", javaType = String.class),
-    @Arg(column = "created_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "owner_id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "created_at", javaType = Instant.class)
   Tag findOwned(@Param("ownerId") String ownerId, @Param("tagId") String tagId);
 
   @Select(
@@ -49,12 +44,10 @@ public interface TagMapper {
       SELECT id, owner_id, name, created_at FROM knowledge_tags
       WHERE owner_id = #{ownerId} AND lower(name) = lower(#{name})
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "owner_id", javaType = String.class),
-    @Arg(column = "name", javaType = String.class),
-    @Arg(column = "created_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "owner_id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "created_at", javaType = Instant.class)
   Tag findOwnedByName(@Param("ownerId") String ownerId, @Param("name") String name);
 
   @Insert(
@@ -82,12 +75,10 @@ public interface TagMapper {
       WHERE t.owner_id = #{ownerId} AND d.id = #{documentId} AND d.trashed_at IS NULL
       ORDER BY lower(t.name), t.id
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "owner_id", javaType = String.class),
-    @Arg(column = "name", javaType = String.class),
-    @Arg(column = "created_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "owner_id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "created_at", javaType = Instant.class)
   List<Tag> listDocumentTags(
       @Param("ownerId") String ownerId, @Param("documentId") String documentId);
 
@@ -102,12 +93,10 @@ public interface TagMapper {
       ORDER BY lower(name), id
       </script>
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "owner_id", javaType = String.class),
-    @Arg(column = "name", javaType = String.class),
-    @Arg(column = "created_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "owner_id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "created_at", javaType = Instant.class)
   List<Tag> findOwnedByIds(@Param("ownerId") String ownerId, @Param("tagIds") List<String> tagIds);
 
   @Select(
@@ -153,12 +142,10 @@ public interface TagMapper {
       WHERE t.owner_id = #{ownerId} AND t.id = #{tagId} AND d.trashed_at IS NULL
       ORDER BY d.updated_at DESC, d.id ASC LIMIT #{limit}
       """)
-  @ConstructorArgs({
-    @Arg(column = "id", javaType = String.class),
-    @Arg(column = "title", javaType = String.class),
-    @Arg(column = "revision", javaType = long.class),
-    @Arg(column = "updated_at", javaType = Instant.class)
-  })
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "title", javaType = String.class)
+  @Arg(column = "revision", javaType = long.class)
+  @Arg(column = "updated_at", javaType = Instant.class)
   List<DocumentSummary> listDocuments(
       @Param("ownerId") String ownerId, @Param("tagId") String tagId, @Param("limit") int limit);
 }

@@ -206,7 +206,7 @@ class CaptureWorkflowHttpTest {
   }
 
   @Test
-  void mutuallyExclusiveModeFieldsAreNotSilentlyIgnored() throws Exception {
+  void mutuallyExclusiveModeFieldsAreNotSilentlyIgnored() {
     prepare();
     String body =
         "{\"mode\":\"append\",\"parentId\":null,\"targetDocumentId\":\""

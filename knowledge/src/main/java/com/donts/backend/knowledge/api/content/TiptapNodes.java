@@ -86,6 +86,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -148,6 +149,12 @@ public final class TiptapNodes {
     };
   }
 
+  /**
+   * 返回原生属性对象，保留协议中缺省属性对象与显式空对象的区别。
+   *
+   * @param node 已校验的类型化节点
+   * @return 属性对象缺省时为 null；显式空对象返回空 Map，字段内显式 null 原样保留
+   */
   public static Map<String, Object> attributes(EditorNode node) {
     if (node == null) {
       throw invalid();
@@ -192,7 +199,7 @@ public final class TiptapNodes {
 
   private static Map<String, Object> attributes(EmptyAttributes attrs) {
     if (attrs == null) {
-      return null;
+      return Collections.emptyMap();
     }
     Map<String, Object> result = new LinkedHashMap<>();
     return Collections.unmodifiableMap(result);
@@ -222,7 +229,7 @@ public final class TiptapNodes {
 
   private static Map<String, Object> attributes(TextBlockAttributes attrs) {
     if (attrs == null) {
-      return null;
+      return Collections.emptyMap();
     }
     Map<String, Object> result = new LinkedHashMap<>();
     put(result, BLOCK_ID, attrs.blockId());
@@ -560,7 +567,7 @@ public final class TiptapNodes {
 
   private static void keys(Map<String, Object> attrs, Set<String> allowed) {
     if (attrs != null
-        && (attrs.keySet().stream().anyMatch(key -> key == null)
+        && (attrs.keySet().stream().anyMatch(Objects::isNull)
             || !allowed.containsAll(attrs.keySet()))) {
       throw invalid();
     }

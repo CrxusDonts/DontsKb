@@ -209,45 +209,7 @@ public class CaptureWorkflowService {
 
     // 2. 任何材料修订、状态或目标修订变化均拒绝整次确认；先验证卡片关系容量再写页面。
     List<Capture> selected = loadMaterials(ownerId, preview.items(), true);
-    CapturePreviewMode mode = CapturePreviewMode.fromCode(preview.mode());
-    for (Capture card : selected) {
-      if (card.documentIds().size() >= 50
-          && (mode == CapturePreviewMode.CREATE
-              || !card.documentIds().contains(preview.targetDocumentId()))) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    }
-    DocumentSnapshot written;
-    if (mode == CapturePreviewMode.APPEND) {
-      DocumentSnapshot current;
-      try {
-        current = knowledge.readSnapshot(ownerId, preview.targetDocumentId());
-      } catch (BusinessException error) {
-        if (error.getCode() == ErrorCode.NOT_FOUND) {
-          throw new BusinessException(ErrorCode.REVISION_CONFLICT);
-        }
-        throw error;
-      }
-      if (current.revision() != preview.targetBaseRevision()) {
-        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
-      }
-      written =
-          knowledge.saveDocument(
-              ownerId,
-              preview.targetDocumentId(),
-              preview.targetBaseRevision(),
-              preview.title(),
-              preview.content());
-    } else {
-      written =
-          knowledge.createDocument(
-              ownerId,
-              id,
-              preview.title(),
-              preview.content(),
-              preview.parentId(),
-              preview.position());
-    }
+    DocumentSnapshot written = writePreviewDocument(ownerId, id, preview, selected);
 
     // 3. 页面创建或 CAS 保存、所有卡片关联及原始回执同事务，后续任一步失败全部回滚。
     List<CaptureChange> changes = new ArrayList<>();
@@ -273,6 +235,41 @@ public class CaptureWorkflowService {
     return receipt;
   }
 
+  private DocumentSnapshot writePreviewDocument(
+      String ownerId, String id, PreviewResponse preview, List<Capture> selected) {
+    CapturePreviewMode mode = CapturePreviewMode.fromCode(preview.mode());
+    for (Capture card : selected) {
+      if (card.documentIds().size() >= 50
+          && (mode == CapturePreviewMode.CREATE
+              || !card.documentIds().contains(preview.targetDocumentId()))) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
+    if (mode == CapturePreviewMode.APPEND) {
+      DocumentSnapshot current;
+      try {
+        current = knowledge.readSnapshot(ownerId, preview.targetDocumentId());
+      } catch (BusinessException error) {
+        if (error.getCode() == ErrorCode.NOT_FOUND) {
+          throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+        }
+        throw error;
+      }
+      if (current.revision() != preview.targetBaseRevision()) {
+        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+      }
+      return knowledge.saveDocument(
+          ownerId,
+          preview.targetDocumentId(),
+          preview.targetBaseRevision(),
+          preview.title(),
+          preview.content());
+    } else {
+      return knowledge.createDocument(
+          ownerId, id, preview.title(), preview.content(), preview.parentId(), preview.position());
+    }
+  }
+
   @Transactional
   public BatchReceipt batch(String ownerId, BatchInput input) {
     if (!cards.lockOwner(ownerId)) {
@@ -289,31 +286,9 @@ public class CaptureWorkflowService {
     }
 
     // 1. 全部归属、修订、状态和最终关系容量校验完毕后，才能执行第一条卡片写入。
-    List<Capture> changedCards = new ArrayList<>();
     Set<String> addedTargets = new LinkedHashSet<>();
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    for (CaptureSelection selection : input.items()) {
-      Capture current =
-          cards
-              .findOwned(ownerId, selection.id())
-              .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-      Capture changed;
-      if (input.action() == CaptureBatchAction.LINK) {
-        for (String target : input.documentIds()) {
-          if (!current.documentIds().contains(target)) {
-            addedTargets.add(target);
-          }
-        }
-        Set<String> targets = new LinkedHashSet<>(current.documentIds());
-        targets.addAll(input.documentIds());
-        changed = current.withDocuments(selection.baseRevision(), List.copyOf(targets), now);
-      } else {
-        changed =
-            current.transition(
-                selection.baseRevision(), CaptureAction.fromCode(input.action().getCode()), now);
-      }
-      changedCards.add(changed);
-    }
+    List<Capture> changedCards = planBatchChanges(ownerId, input, now, addedTargets);
     if (!addedTargets.isEmpty()) {
       knowledge.requireActiveDocuments(ownerId, List.copyOf(addedTargets));
     }
@@ -341,6 +316,34 @@ public class CaptureWorkflowService {
     return receipt;
   }
 
+  private List<Capture> planBatchChanges(
+      String ownerId, BatchInput input, Instant now, Set<String> addedTargets) {
+    List<Capture> changedCards = new ArrayList<>();
+    for (CaptureSelection selection : input.items()) {
+      Capture current =
+          cards
+              .findOwned(ownerId, selection.id())
+              .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+      Capture changed;
+      if (input.action() == CaptureBatchAction.LINK) {
+        for (String target : input.documentIds()) {
+          if (!current.documentIds().contains(target)) {
+            addedTargets.add(target);
+          }
+        }
+        Set<String> targets = new LinkedHashSet<>(current.documentIds());
+        targets.addAll(input.documentIds());
+        changed = current.withDocuments(selection.baseRevision(), List.copyOf(targets), now);
+      } else {
+        changed =
+            current.transition(
+                selection.baseRevision(), CaptureAction.fromCode(input.action().getCode()), now);
+      }
+      changedCards.add(changed);
+    }
+    return changedCards;
+  }
+
   private List<Capture> loadMaterials(
       String ownerId, List<CaptureSelection> items, boolean confirming) {
     List<Capture> selected = new ArrayList<>();
@@ -363,31 +366,8 @@ public class CaptureWorkflowService {
   }
 
   private List<EditorNode> materialBlocks(String ownerId, List<Capture> selected) {
-    // 私有资源只做一次真实元数据读取；引用去重预算不因多张卡片重复引用而错误计数。
-    Set<String> ids = new LinkedHashSet<>();
-    for (Capture card : selected) {
-      ids.addAll(card.assetIds());
-    }
-    if (ids.size() > 100) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    Map<String, AssetView> metadata = new HashMap<>();
-    if (!ids.isEmpty()) {
-      AssetApi api = assets.getIfAvailable();
-      if (api == null) {
-        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-      }
-      List<AssetView> found = api.listOwned(ownerId, List.copyOf(ids));
-      for (AssetView asset : found) {
-        metadata.put(asset.id(), asset);
-      }
-      if (found.size() != ids.size() || !metadata.keySet().equals(ids)) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-    }
+    Map<String, AssetView> metadata = ownedAssetMetadata(ownerId, selected);
     List<EditorNode> result = new ArrayList<>();
-    Set<String> imageTypes =
-        Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
     for (int index = 0; index < selected.size(); index++) {
       Capture card = selected.get(index);
       result.add(
@@ -412,38 +392,7 @@ public class CaptureWorkflowService {
         result.add(literalParagraph(card.note()));
       }
       for (String assetId : card.assetIds()) {
-        AssetView asset = metadata.get(assetId);
-        String blockId = UUID.randomUUID().toString();
-        if (imageTypes.contains(asset.contentType())) {
-          result.add(
-              new AssetImageNode(
-                  new AssetImageAttributes(
-                      FieldValue.of(blockId),
-                      FieldValue.of(asset.id()),
-                      FieldValue.of(asset.fileName()),
-                      FieldValue.of(asset.contentType()),
-                      FieldValue.of(asset.size()),
-                      FieldValue.of(asset.fileName()),
-                      FieldValue.absent(),
-                      FieldValue.absent(),
-                      FieldValue.absent()),
-                  null,
-                  null,
-                  null));
-        } else {
-          result.add(
-              new AttachmentNode(
-                  new AttachmentAttributes(
-                      FieldValue.of(blockId),
-                      FieldValue.of(asset.id()),
-                      FieldValue.of(asset.fileName()),
-                      FieldValue.of(asset.contentType()),
-                      FieldValue.of(asset.size()),
-                      FieldValue.of(asset.fileName())),
-                  null,
-                  null,
-                  null));
-        }
+        result.add(materialAssetBlock(metadata.get(assetId)));
       }
       if (card.sourceUrl() != null) {
         result.add(literalParagraph("来源"));
@@ -461,6 +410,66 @@ public class CaptureWorkflowService {
       }
     }
     return result;
+  }
+
+  private Map<String, AssetView> ownedAssetMetadata(String ownerId, List<Capture> selected) {
+    // 私有资源只做一次真实元数据读取；引用去重预算不因多张卡片重复引用而错误计数。
+    Set<String> ids = new LinkedHashSet<>();
+    for (Capture card : selected) {
+      ids.addAll(card.assetIds());
+    }
+    if (ids.size() > 100) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    Map<String, AssetView> metadata = new HashMap<>();
+    if (!ids.isEmpty()) {
+      AssetApi api = assets.getIfAvailable();
+      if (api == null) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+      }
+      List<AssetView> found = api.listOwned(ownerId, List.copyOf(ids));
+      for (AssetView asset : found) {
+        metadata.put(asset.id(), asset);
+      }
+      if (found.size() != ids.size() || !metadata.keySet().equals(ids)) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    }
+    return metadata;
+  }
+
+  private EditorNode materialAssetBlock(AssetView asset) {
+    Set<String> imageTypes =
+        Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
+    String blockId = UUID.randomUUID().toString();
+    if (imageTypes.contains(asset.contentType())) {
+      return new AssetImageNode(
+          new AssetImageAttributes(
+              FieldValue.of(blockId),
+              FieldValue.of(asset.id()),
+              FieldValue.of(asset.fileName()),
+              FieldValue.of(asset.contentType()),
+              FieldValue.of(asset.size()),
+              FieldValue.of(asset.fileName()),
+              FieldValue.absent(),
+              FieldValue.absent(),
+              FieldValue.absent()),
+          null,
+          null,
+          null);
+    } else {
+      return new AttachmentNode(
+          new AttachmentAttributes(
+              FieldValue.of(blockId),
+              FieldValue.of(asset.id()),
+              FieldValue.of(asset.fileName()),
+              FieldValue.of(asset.contentType()),
+              FieldValue.of(asset.size()),
+              FieldValue.of(asset.fileName())),
+          null,
+          null,
+          null);
+    }
   }
 
   private EditorNode literalParagraph(String text) {

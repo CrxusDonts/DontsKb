@@ -1,0 +1,31 @@
+package com.donts.backend.agent.application.approval.dto;
+
+import java.time.Instant;
+
+/**
+ * 用户审批提案的公开摘要。
+ *
+ * @param id 审批提案稳定标识
+ * @param taskId 所属任务标识
+ * @param kind 业务类型的稳定字符串编码
+ * @param targetId 目标资源标识；收集创建提案使用 new-inbox 占位目标
+ * @param baseRevision 目标资源的基准修订号，用于并发检查
+ * @param goalRevision 目标修订号，防止旧目标结果覆盖新目标
+ * @param summary 可供用户审阅的提案摘要
+ * @param digest 批准时必须匹配的提案内容摘要
+ * @param status 当前处理状态的稳定字符串编码
+ * @param expiresAt 授权或提案失效时刻，对外采用 ISO 8601 UTC 字符串
+ * @param receipt 权威操作回执，尚未执行成功时为 null
+ */
+public record ProposalSummary(
+    String id,
+    String taskId,
+    String kind,
+    String targetId,
+    long baseRevision,
+    long goalRevision,
+    String summary,
+    String digest,
+    String status,
+    Instant expiresAt,
+    OperationReceipt receipt) {}

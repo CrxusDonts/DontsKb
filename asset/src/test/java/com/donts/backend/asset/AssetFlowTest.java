@@ -120,7 +120,7 @@ class AssetFlowTest {
 
   @Test
   void readsOnlyAfterOwnershipAndChecksActualLengthAndDigest() {
-    byte[] original = new byte[] {1, 2, 3};
+    byte[] original = {1, 2, 3};
     Asset stored = Asset.create("alice", "private.bin", null, original, clock.instant());
     when(repository.findOwned("alice", stored.id())).thenReturn(Optional.of(stored));
     when(storage.read(stored.objectKey(), stored.size())).thenReturn(original);
@@ -134,6 +134,30 @@ class AssetFlowTest {
     assertError(ErrorCode.INTERNAL_ERROR, () -> service.read("alice", stored.id()));
     when(storage.read(stored.objectKey(), stored.size())).thenReturn(new byte[] {3, 2, 1});
     assertError(ErrorCode.INTERNAL_ERROR, () -> service.read("alice", stored.id()));
+  }
+
+  @Test
+  void downloadValuesCompareContentAndKeepStableHashesAcrossExternalMutation() {
+    AssetView metadata =
+        new AssetView(
+            "asset", "private.bin", "application/octet-stream", 3, "digest", clock.instant());
+    byte[] original = {1, 2, 3};
+    AssetDownload first = new AssetDownload(metadata, original);
+    AssetDownload same = new AssetDownload(metadata, new byte[] {1, 2, 3});
+    int initialHash = first.hashCode();
+    original[0] = 9;
+    first.bytes()[1] = 8;
+
+    assertThat(first).isEqualTo(same);
+    assertThat(same).isEqualTo(first);
+    assertThat(first.hashCode()).isEqualTo(same.hashCode()).isEqualTo(initialHash);
+    assertThat(first).isNotEqualTo(new AssetDownload(metadata, new byte[] {3, 2, 1}));
+    AssetView otherMetadata =
+        new AssetView(
+            "other", "private.bin", "application/octet-stream", 3, "digest", clock.instant());
+    assertThat(first).isNotEqualTo(new AssetDownload(otherMetadata, new byte[] {1, 2, 3}));
+    assertThat(first.bytes()).containsExactly((byte) 1, (byte) 2, (byte) 3);
+    assertThat(first).hasToString("AssetDownload[assetId=asset, bytes=REDACTED]");
   }
 
   @Test

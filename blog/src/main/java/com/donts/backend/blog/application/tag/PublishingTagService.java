@@ -62,43 +62,49 @@ public class PublishingTagService {
           || current.metadata().tags().stream().noneMatch(tag -> tag.slug().equals(input.slug()))) {
         throw new BusinessException(ErrorCode.REVISION_CONFLICT);
       }
-      Map<String, BlogTag> tags = new LinkedHashMap<>();
-      for (BlogTag tag : current.metadata().tags()) {
-        BlogTag replacement =
-            tag.slug().equals(input.slug())
-                    || input.replacement() != null && tag.slug().equals(input.replacement().slug())
-                ? input.replacement()
-                : tag;
-        if (replacement != null) {
-          tags.put(replacement.slug(), replacement);
-        }
-      }
-      PostMetadata metadata = current.metadata();
-      PostMetadata updated =
-          new PostMetadata(
-              metadata.title(),
-              metadata.slug(),
-              metadata.summary(),
-              new ArrayList<>(tags.values()),
-              metadata.pinned(),
-              metadata.coverAssetId(),
-              metadata.downloadAssetIds());
-      changed.add(
-          new PostRecord(
-              current.id(),
-              current.ownerId(),
-              current.siteId(),
-              current.sourceDocumentId(),
-              Math.addExact(current.revision(), 1),
-              updated,
-              current.currentVersionId(),
-              current.fixedSlug(),
-              current.publishedAt()));
+      changed.add(changedDraft(current, input));
     }
     // 2. 仅保存当前草稿与修订；已发布内容和媒体清单保持原不可变快照，旧预览因CAS失效。
     for (PostRecord post : changed) {
       posts.savePost(post);
     }
     return List.copyOf(changed);
+  }
+
+  /**
+   * 重命名、合并或删除草稿标签时保持标签顺序，并保留已发布版本指针。
+   */
+  private PostRecord changedDraft(PostRecord current, TagChange input) {
+    Map<String, BlogTag> tags = new LinkedHashMap<>();
+    for (BlogTag tag : current.metadata().tags()) {
+      BlogTag replacement =
+          tag.slug().equals(input.slug())
+                  || input.replacement() != null && tag.slug().equals(input.replacement().slug())
+              ? input.replacement()
+              : tag;
+      if (replacement != null) {
+        tags.put(replacement.slug(), replacement);
+      }
+    }
+    PostMetadata metadata = current.metadata();
+    PostMetadata updated =
+        new PostMetadata(
+            metadata.title(),
+            metadata.slug(),
+            metadata.summary(),
+            new ArrayList<>(tags.values()),
+            metadata.pinned(),
+            metadata.coverAssetId(),
+            metadata.downloadAssetIds());
+    return new PostRecord(
+        current.id(),
+        current.ownerId(),
+        current.siteId(),
+        current.sourceDocumentId(),
+        Math.addExact(current.revision(), 1),
+        updated,
+        current.currentVersionId(),
+        current.fixedSlug(),
+        current.publishedAt());
   }
 }

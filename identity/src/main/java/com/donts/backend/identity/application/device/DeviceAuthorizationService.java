@@ -268,7 +268,7 @@ public class DeviceAuthorizationService {
         throw new IllegalArgumentException("Invalid UUID");
       }
       id = UUID.fromString(deviceId).toString();
-    } catch (IllegalArgumentException invalid) {
+    } catch (IllegalArgumentException _) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     DeviceSession session =

@@ -5,6 +5,7 @@ import com.donts.backend.capture.domain.preview.model.PreviewFailure;
 import com.donts.backend.capture.domain.preview.model.PublicWebTarget;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.Proxy;
@@ -68,11 +69,43 @@ public class ApachePinnedTransport implements WebTransport, AutoCloseable {
   }
 
   @Override
-  public Response get(URI uri, InetAddress address, Duration remaining) throws Exception {
+  public Response get(URI uri, InetAddress address, Duration remaining) throws IOException {
     long end = System.nanoTime() + remaining.toNanos();
-    String host = PublicWebTarget.host(uri);
-    Timeout connect = Timeout.ofMilliseconds(Math.max(1, Math.min(3000, remaining.toMillis())));
+    Timeout connect = Timeout.ofMilliseconds(Math.clamp(remaining.toMillis(), 1, 3000));
     Timeout responseTimeout = Timeout.ofMilliseconds(Math.max(1, remaining.toMillis()));
+    PoolingHttpClientConnectionManager manager = pinnedConnections(uri, address, connect);
+    HttpGet request = new HttpGet(uri);
+    request.setHeader("Accept", "text/html, application/xhtml+xml");
+    request.setHeader("Accept-Encoding", "identity");
+    request.setHeader("User-Agent", "DontsKb-Preview/1.0");
+    CloseableHttpClient client = directClient(manager, connect, responseTimeout);
+    ScheduledFuture<?> cancellation =
+        deadlines.schedule(
+            request::cancel, Math.max(1, end - System.nanoTime()), TimeUnit.NANOSECONDS);
+    try {
+      if (System.nanoTime() >= end) {
+        throw new PreviewFailure(PreviewError.NETWORK_ERROR);
+      }
+      try (ClassicHttpResponse response = client.executeOpen(null, request, null)) {
+        try {
+          return readResponse(response, end);
+        } finally {
+          // 必须先中止socket再关闭response，避免重定向或超大响应关闭时排空body。
+          request.cancel();
+          client.close(CloseMode.IMMEDIATE);
+        }
+      }
+    } finally {
+      cancellation.cancel(false);
+      request.cancel();
+      client.close(CloseMode.IMMEDIATE);
+      manager.close(CloseMode.IMMEDIATE);
+    }
+  }
+
+  private PoolingHttpClientConnectionManager pinnedConnections(
+      URI uri, InetAddress address, Timeout connect) {
+    String host = PublicWebTarget.host(uri);
     DnsResolver pinned =
         new DnsResolver() {
           @Override
@@ -104,86 +137,64 @@ public class ApachePinnedTransport implements WebTransport, AutoCloseable {
                 RegistryBuilder.<TlsSocketStrategy>create().register("https", tls).build());
           }
         };
-    PoolingHttpClientConnectionManager manager =
-        direct
-            .setDnsResolver(pinned)
-            .setMaxConnTotal(1)
-            .setMaxConnPerRoute(1)
-            .setDefaultConnectionConfig(
-                ConnectionConfig.custom()
-                    .setConnectTimeout(connect)
-                    .setSocketTimeout(connect)
-                    .build())
-            .setDefaultSocketConfig(SocketConfig.custom().setSoTimeout(connect).build())
-            .setDefaultTlsConfig(TlsConfig.custom().setHandshakeTimeout(connect).build())
-            .build();
-    HttpGet request = new HttpGet(uri);
-    request.setHeader("Accept", "text/html, application/xhtml+xml");
-    request.setHeader("Accept-Encoding", "identity");
-    request.setHeader("User-Agent", "DontsKb-Preview/1.0");
-    CloseableHttpClient client =
-        HttpClients.custom()
-            .setConnectionManager(manager)
-            .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
-            .disableAutomaticRetries()
-            .disableRedirectHandling()
-            .disableCookieManagement()
-            .disableAuthCaching()
-            .disableConnectionState()
-            .disableContentCompression()
-            .setDefaultRequestConfig(
-                RequestConfig.custom()
-                    .setAuthenticationEnabled(false)
-                    .setRedirectsEnabled(false)
-                    .setProtocolUpgradeEnabled(false)
-                    .setConnectionRequestTimeout(connect)
-                    .setResponseTimeout(responseTimeout)
-                    .build())
-            .build();
-    ClassicHttpResponse response = null;
-    ScheduledFuture<?> cancellation =
-        deadlines.schedule(
-            request::cancel, Math.max(1, end - System.nanoTime()), TimeUnit.NANOSECONDS);
-    try {
-      if (System.nanoTime() >= end) {
-        throw new PreviewFailure(PreviewError.NETWORK_ERROR);
-      }
-      response = client.executeOpen(null, request, null);
-      Map<String, String> headers = new LinkedHashMap<>();
-      for (Header header : response.getHeaders()) {
-        headers.putIfAbsent(header.getName().toLowerCase(Locale.ROOT), header.getValue());
-      }
-      int status = response.getCode();
-      if (status >= 300 && status < 400) {
-        return new Response(status, headers, new byte[0]);
-      }
-      SafeWebFetcher.requireHtml(status, headers);
-      ByteArrayOutputStream output = new ByteArrayOutputStream();
-      if (response.getEntity() != null) {
-        InputStream input = response.getEntity().getContent();
-        byte[] buffer = new byte[8192];
-        int count;
-        long deadline = end;
-        while ((count = input.read(buffer)) != -1) {
-          if (Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) {
-            throw new PreviewFailure(PreviewError.NETWORK_ERROR);
-          }
-          if (count > SafeWebFetcher.MAX_BYTES - output.size()) {
-            throw new PreviewFailure(PreviewError.TOO_LARGE);
-          }
-          output.write(buffer, 0, count);
-        }
-      }
-      return new Response(status, headers, output.toByteArray());
-    } finally {
-      // 取消并立即断开连接，不为复用连接而无限排空重定向/超大响应体。
-      cancellation.cancel(false);
-      request.cancel();
-      client.close(CloseMode.IMMEDIATE);
-      if (response != null) {
-        response.close();
-      }
-      manager.close(CloseMode.IMMEDIATE);
+    return direct
+        .setDnsResolver(pinned)
+        .setMaxConnTotal(1)
+        .setMaxConnPerRoute(1)
+        .setDefaultConnectionConfig(
+            ConnectionConfig.custom().setConnectTimeout(connect).setSocketTimeout(connect).build())
+        .setDefaultSocketConfig(SocketConfig.custom().setSoTimeout(connect).build())
+        .setDefaultTlsConfig(TlsConfig.custom().setHandshakeTimeout(connect).build())
+        .build();
+  }
+
+  private CloseableHttpClient directClient(
+      PoolingHttpClientConnectionManager manager, Timeout connect, Timeout responseTimeout) {
+    return HttpClients.custom()
+        .setConnectionManager(manager)
+        .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
+        .disableAutomaticRetries()
+        .disableRedirectHandling()
+        .disableCookieManagement()
+        .disableAuthCaching()
+        .disableConnectionState()
+        .disableContentCompression()
+        .setDefaultRequestConfig(
+            RequestConfig.custom()
+                .setAuthenticationEnabled(false)
+                .setRedirectsEnabled(false)
+                .setProtocolUpgradeEnabled(false)
+                .setConnectionRequestTimeout(connect)
+                .setResponseTimeout(responseTimeout)
+                .build())
+        .build();
+  }
+
+  private Response readResponse(ClassicHttpResponse response, long end) throws IOException {
+    Map<String, String> headers = new LinkedHashMap<>();
+    for (Header header : response.getHeaders()) {
+      headers.putIfAbsent(header.getName().toLowerCase(Locale.ROOT), header.getValue());
     }
+    int status = response.getCode();
+    if (status >= 300 && status < 400) {
+      return new Response(status, headers, new byte[0]);
+    }
+    SafeWebFetcher.requireHtml(status, headers);
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    if (response.getEntity() != null) {
+      InputStream input = response.getEntity().getContent();
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = input.read(buffer)) != -1) {
+        if (Thread.currentThread().isInterrupted() || System.nanoTime() > end) {
+          throw new PreviewFailure(PreviewError.NETWORK_ERROR);
+        }
+        if (count > SafeWebFetcher.MAX_BYTES - output.size()) {
+          throw new PreviewFailure(PreviewError.TOO_LARGE);
+        }
+        output.write(buffer, 0, count);
+      }
+    }
+    return new Response(status, headers, output.toByteArray());
   }
 }
