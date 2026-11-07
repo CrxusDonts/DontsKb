@@ -1,0 +1,108 @@
+import type { BackendComponents } from '@dontskb/api-client';
+
+export type TaskSnapshot = BackendComponents['schemas']['AgentSnapshot'];
+export type TaskEvent = BackendComponents['schemas']['AgentEvent'];
+export type PersonalTask = BackendComponents['schemas']['AgentTask'];
+export class TaskResyncRequired extends Error {
+  constructor() {
+    super('任务状态需要重新同步。');
+  }
+}
+
+function eventValue(value: unknown, conversationId: string): TaskEvent {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('schemaVersion' in value) ||
+    value.schemaVersion !== 1 ||
+    !('conversationId' in value) ||
+    value.conversationId !== conversationId ||
+    !('sequence' in value) ||
+    !Number.isSafeInteger(value.sequence) ||
+    (value.sequence as number) < 1 ||
+    !('eventId' in value) ||
+    typeof value.eventId !== 'string' ||
+    !('taskId' in value) ||
+    typeof value.taskId !== 'string' ||
+    !('kind' in value) ||
+    !['task', 'message_delta', 'result', 'error', 'activity', 'approval'].includes(String(value.kind)) ||
+    !('payload' in value) ||
+    typeof value.payload !== 'object' ||
+    value.payload === null
+  )
+    throw new TaskResyncRequired();
+  return value as TaskEvent;
+}
+
+/** Incremental UTF-8/SSE parser for the new Java product protocol, independent of legacy Pi DTOs. */
+export async function* parseTaskEvents(
+  chunks: AsyncIterable<Uint8Array>,
+  conversationId: string,
+): AsyncGenerator<TaskEvent> {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let buffer = '';
+  let scanned = 0;
+  const delimiter = /\r?\n\r?\n/g;
+  for await (const chunk of chunks) {
+    buffer += decoder.decode(chunk, { stream: true });
+    if (buffer.length > 196608) throw new TaskResyncRequired();
+    for (;;) {
+      delimiter.lastIndex = scanned;
+      const boundary = delimiter.exec(buffer);
+      if (boundary === null) {
+        scanned = Math.max(0, buffer.length - 3);
+        break;
+      }
+      const frame = buffer.slice(0, boundary.index);
+      buffer = buffer.slice(boundary.index + boundary[0].length);
+      scanned = 0;
+      const lines = frame.split(/\r?\n/);
+      const kind = lines
+        .find(line => line.startsWith('event:'))
+        ?.slice(6)
+        .trim();
+      const data = lines
+        .filter(line => line.startsWith('data:'))
+        .map(line => line.slice(5).replace(/^ /, ''))
+        .join('\n');
+      if (!data || kind === 'heartbeat') continue;
+      let value: unknown;
+      try {
+        value = JSON.parse(data);
+      } catch {
+        throw new TaskResyncRequired();
+      }
+      yield eventValue(value, conversationId);
+    }
+  }
+  decoder.decode();
+  // An incomplete network frame is intentionally replayed from the last committed sequence.
+}
+
+export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSnapshot {
+  if (event.conversationId !== snapshot.conversation.id) throw new TaskResyncRequired();
+  if (event.sequence <= snapshot.sequence) return snapshot;
+  if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
+  const current = snapshot.tasks.find(task => task.id === event.taskId);
+  const update = event.payload.task;
+  let tasks = snapshot.tasks;
+  if (update !== undefined) {
+    if (
+      update.id !== event.taskId ||
+      update.conversationId !== event.conversationId ||
+      !Number.isSafeInteger(update.goalRevision)
+    )
+      throw new TaskResyncRequired();
+    tasks = current ? tasks.map(task => (task.id === update.id ? update : task)) : [...tasks, update];
+  } else if (event.kind === 'message_delta' && current && typeof event.payload.text === 'string') {
+    tasks = tasks.map(task =>
+      task.id === current.id ? { ...task, partialText: task.partialText + event.payload.text } : task,
+    );
+  } else throw new TaskResyncRequired();
+  return {
+    ...snapshot,
+    conversation: { ...snapshot.conversation, sequence: event.sequence },
+    tasks,
+    sequence: event.sequence,
+  };
+}

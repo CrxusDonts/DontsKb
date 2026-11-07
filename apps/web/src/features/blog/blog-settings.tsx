@@ -1,8 +1,8 @@
-import { type EditorDocument, extractPlainText } from '@dontskb/editor';
+import { extractPlainText } from '@dontskb/editor';
 import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button, buttonClassName } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -19,6 +19,7 @@ import { PublishFlow } from './publish-flow';
 import './blog-management.css';
 
 const emptyDraft: BlogSiteDraft = {
+  siteKey: '',
   name: '',
   tagline: '',
   role: '',
@@ -35,9 +36,10 @@ const siteSteps = [
   { value: 'preview', label: '预览发布' },
 ] as const;
 export function BlogSettings() {
-  const client = useApiClient();
+  const client = useBackendClient();
+  const assetClient = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
-  const assets = useMemo(() => createAssetApi(client), [client]);
+  const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
   const [tab, setTab] = useState<ManagementTab>('site');
   const [step, setStep] = useState<SiteStep>('basic');
   const [resultUrl, setResultUrl] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export function BlogSettings() {
       const value = config.site?.draft ?? emptyDraft;
       setDraft(value);
       setRevision(config.site?.revision ?? 0);
-      setAbout(extractPlainText(value.about as unknown as EditorDocument));
+      setAbout(extractPlainText(value.about));
       setDirty(false);
       setLoaded(true);
     } finally {
@@ -182,7 +184,7 @@ export function BlogSettings() {
     if (!loaded || busy || unknown) return;
     if (!origin) {
       setNoticeTone('error');
-      setNotice('博客地址尚未配置，配置独立域名后即可预览和发布。');
+      setNotice('博客地址尚未配置，请重新读取后重试。');
       return;
     }
     if (!draft.name.trim()) {
@@ -353,6 +355,7 @@ export function BlogSettings() {
                 step={step}
                 disabled={busy || unknown}
                 busy={busy}
+                siteKeyFixed={revision > 0}
                 nameRef={nameInput}
                 headingRef={stepHeading}
                 onChange={change}
@@ -386,7 +389,7 @@ export function BlogSettings() {
               </h3>
               <p className="m-0 text-sm leading-7 text-muted">核对实际页面。预览加载完成后，确认才会更新公开站点。</p>
               {preview.warnings.map((warning, index) => (
-                <InlineNotice key={`${warning.blockId}-${index}`}>{warning.message}</InlineNotice>
+                <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
               ))}
               <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
             </section>
@@ -394,6 +397,7 @@ export function BlogSettings() {
         </section>
         <section hidden={tab !== 'posts'} aria-label="文章管理">
           <BlogSettingsPosts
+            siteKey={draft.siteKey}
             posts={posts}
             origin={origin}
             busy={busy || tagBusy}

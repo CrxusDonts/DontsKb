@@ -1,8 +1,8 @@
 import './trash-dialog.css';
 import { ArrowClockwiseIcon, FileTextIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 import { DialogSurface } from '../../ui/dialog';
@@ -46,21 +46,6 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 
-function depthOf(item: TrashedDocument, items: readonly TrashedDocument[]): number {
-  const byId = new Map(items.map(entry => [entry.id, entry]));
-  const visited = new Set([item.id]);
-  let parentId = item.parentId;
-  let depth = 0;
-  while (parentId !== null && !visited.has(parentId)) {
-    visited.add(parentId);
-    const parent = byId.get(parentId);
-    if (parent === undefined) break;
-    depth += 1;
-    parentId = parent.parentId;
-  }
-  return depth;
-}
-
 function mergeCaptures(current: readonly Capture[], next: readonly Capture[]): readonly Capture[] {
   const ids = new Set(current.map(item => item.id));
   return [...current, ...next.filter(item => !ids.has(item.id))];
@@ -77,19 +62,20 @@ export function TrashDialog({
   captureApi?: CaptureTrashDialogApi;
   onClose: () => void;
 }) {
-  const apiClient = useApiClient();
-  const trashApi = useMemo(() => api ?? createTrashApi(apiClient), [api, apiClient]);
+  const backend = useBackendClient();
+  const trashApi = useMemo(() => api ?? createTrashApi(backend), [api, backend]);
   const captureTrashApi = useMemo(() => {
     if (captureApi) return captureApi;
-    const listApi = createCaptureApi(apiClient);
-    const detailApi = createCaptureDetailApi(apiClient);
+    const listApi = createCaptureApi(backend);
+    const detailApi = createCaptureDetailApi(backend);
     return { list: listApi.list, restore: detailApi.restore };
-  }, [apiClient, captureApi]);
+  }, [backend, captureApi]);
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<TrashKind>('pages');
   const [items, setItems] = useState<readonly TrashedDocument[]>([]);
   const [captures, setCaptures] = useState<readonly Capture[]>([]);
   const [captureCursor, setCaptureCursor] = useState<string | null>(null);
+  const [pageState, setPageState] = useState({ page: 0, pageSize: 50, total: 0 });
   const [loadStates, setLoadStates] = useState(initialLoadStates);
   const [loadingMore, setLoadingMore] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -119,9 +105,14 @@ export function TrashDialog({
     updateLoadState(selectedKind, { loading: true, error: null, errorMode: mode });
     try {
       if (selectedKind === 'pages') {
-        const result = await trashApi.list(signal);
+        const result = await trashApi.list(signal, { page: mode === 'append' ? pageState.page + 1 : 1, pageSize: 50 });
         if (!signal.aborted) {
-          setItems(result);
+          setItems(current =>
+            mode === 'append'
+              ? [...current, ...result.items.filter(item => !current.some(existing => existing.id === item.id))]
+              : result.items,
+          );
+          setPageState({ page: result.page, pageSize: result.pageSize, total: result.total });
           updateLoadState('pages', { loaded: true });
         }
       } else {
@@ -158,11 +149,13 @@ export function TrashDialog({
     return load(controller.signal, selectedKind);
   };
 
+  const hasMorePages = pageState.page * pageState.pageSize < pageState.total;
   const loadMore = () => {
-    if (kind !== 'captures' || captureCursor === null || loadStates.captures.loading || loadingMore)
+    if (loadingMore || loadStates[kind].loading) return Promise.resolve();
+    if ((kind === 'pages' && !hasMorePages) || (kind === 'captures' && captureCursor === null))
       return Promise.resolve();
     const controller = startRequest();
-    return load(controller.signal, 'captures', 'append', captureCursor);
+    return load(controller.signal, kind, 'append', kind === 'captures' ? (captureCursor ?? undefined) : undefined);
   };
 
   useEffect(() => {
@@ -184,6 +177,7 @@ export function TrashDialog({
     setItems([]);
     setCaptures([]);
     setCaptureCursor(null);
+    setPageState({ page: 0, pageSize: 50, total: 0 });
     setLoadStates(initialLoadStates());
     setLoadingMore(false);
   }, [open]);
@@ -331,7 +325,7 @@ export function TrashDialog({
         </div>
         <p className="trash-guidance mt-3 mb-0 min-h-[3.25rem] shrink-0 text-sm leading-7 text-muted">
           {kind === 'pages'
-            ? '已发布的博客版本独立保留，需要在设置 → 博客中单独撤回。恢复页面时会同时恢复同一批移入回收站的子页面；原父页面不可用时会恢复到工作区顶层。'
+            ? '恢复后的页面位于工作区顶层。移入回收站时，直接子页面仍作为顶层页面保留，其后代结构保留。已发布的博客版本需要在设置 → 博客中单独撤回。'
             : '恢复后的卡片会回到收集箱，并保留原有来源和关联页面。'}
         </p>
         <div className="trash-list-heading" aria-hidden="true">
@@ -381,11 +375,7 @@ export function TrashDialog({
               aria-label="回收站页面"
             >
               {items.map(item => (
-                <li
-                  key={item.id}
-                  data-depth={depthOf(item, items)}
-                  style={{ '--trash-depth': depthOf(item, items) } as CSSProperties}
-                >
+                <li key={item.id}>
                   <div className="trash-item-copy grid min-w-0 gap-1 [&>strong]:break-words [&>strong]:text-sm [&>strong]:font-medium [&>time]:text-xs [&>time]:leading-5 [&>time]:text-muted">
                     <strong>{item.title}</strong>
                     <time dateTime={item.trashedAt}>
@@ -407,6 +397,13 @@ export function TrashDialog({
               ))}
             </ul>
           )}
+          {kind === 'pages' && hasMorePages ? (
+            <div className="mt-4 flex justify-center">
+              <Button type="button" disabled={loadingMore || restoringId !== null} onClick={() => void loadMore()}>
+                {loadingMore ? '正在加载…' : '加载更多页面'}
+              </Button>
+            </div>
+          ) : null}
           {kind !== 'captures' || captures.length === 0 ? null : (
             <>
               <ul

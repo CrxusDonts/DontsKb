@@ -1,6 +1,6 @@
 import { ArrowSquareOutIcon, ArticleIcon, FileTextIcon, LinkIcon, ShieldCheckIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button, buttonClassName } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
@@ -11,12 +11,14 @@ import { type BlogPostRecord, createBlogApi } from './blog-api';
 
 export function BlogSettingsPosts({
   posts,
+  siteKey,
   origin,
   busy,
   unknown,
   onWithdraw,
 }: {
   posts: BlogPostRecord[];
+  siteKey: string;
   origin: string | null;
   busy: boolean;
   unknown: boolean;
@@ -24,7 +26,7 @@ export function BlogSettingsPosts({
 }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
-  const client = useApiClient();
+  const client = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [page, setPage] = useState({ items: posts, total: posts.length, nextCursor: null as string | null });
@@ -115,7 +117,9 @@ export function BlogSettingsPosts({
                   {post.slug && (
                     <p className="blog-post-path">
                       <LinkIcon size={13} aria-hidden="true" />
-                      <span>/blog/{post.slug}</span>
+                      <span>
+                        /blog/{siteKey}/{post.slug}
+                      </span>
                     </p>
                   )}
                   {post.metadata.tags.length > 0 && (
@@ -136,7 +140,7 @@ export function BlogSettingsPosts({
                     >
                       {post.status === 'published' ? '已发布' : post.status === 'withdrawn' ? '已撤回' : '草稿'}
                     </span>
-                    版本 {post.currentVersion}
+                    {post.currentVersion === undefined ? '' : `版本 ${post.currentVersion}`}
                   </p>
                   <p className="blog-post-version-note">
                     {post.status === 'published'
@@ -162,7 +166,7 @@ export function BlogSettingsPosts({
                       className={buttonClassName({ variant: 'ghost', size: 'sm' })}
                       target="_blank"
                       rel="noopener noreferrer"
-                      href={`${origin}/blog/${post.slug}`}
+                      href={`${origin}/blog/${siteKey}/${post.slug}`}
                     >
                       阅读 <ArrowSquareOutIcon size={14} aria-hidden="true" />
                     </a>

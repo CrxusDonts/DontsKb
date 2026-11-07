@@ -4,18 +4,19 @@ import {
   FileTextIcon,
   FolderOpenIcon,
   NotePencilIcon,
+  SquaresFourIcon,
+  SunIcon,
   TrayIcon,
   UploadSimpleIcon,
-  SunIcon,
-  SquaresFourIcon,
 } from '@phosphor-icons/react';
 import type { RefObject } from 'react';
 import { Button } from '../../ui/button';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { useAccountId } from '../auth/account-scope';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { type NavigationApi, useDocumentNavigation } from '../navigation/use-document-navigation';
-import { type DocumentTreeItem, orderDocumentTreeSiblings } from './document-tree';
 import { documentAncestors } from './document-breadcrumbs';
+import { type DocumentTreeItem, orderDocumentTreeSiblings } from './document-tree';
 
 interface WorkspaceHomeProps {
   items: readonly DocumentTreeItem[];
@@ -46,7 +47,8 @@ export function WorkspaceHome({
   onOpenCaptures,
   navigationApi,
 }: WorkspaceHomeProps) {
-  const workspaceId = items[0]?.workspaceId;
+  const accountId = useAccountId();
+  const workspaceId = accountId ?? items[0]?.ownerId ?? items[0]?.workspaceId;
   const displayTitle = useDocumentDisplayTitle();
   const navigation = useDocumentNavigation(workspaceId, true, navigationApi);
   const roots = orderDocumentTreeSiblings(items.filter(item => item.parentId === null));

@@ -1,9 +1,9 @@
-import { DialogSurface } from '../../ui/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
+import { DialogSurface } from '../../ui/dialog';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
@@ -16,18 +16,21 @@ import {
   type WorkspaceImportApi,
 } from './import-api';
 
+import { createImportPendingStore } from './import-storage';
+
 export type { WorkspaceImportApi } from './import-api';
 export { ImportOutcomeUnknownError } from './import-api';
 
 const maxInputBytes = 20 * 1024 * 1024;
 
 function selectedFilesError(files: readonly File[]): string | null {
-  if (files.length === 0) return '请选择要导入的 Markdown 或 ZIP 文件。';
+  if (files.length === 0) return '请选择要导入的 Markdown、HTML 或 ZIP 文件。';
   if (files.length > 100) return '一次最多导入 100 个 Markdown 页面。';
   if (files.reduce((size, file) => size + file.size, 0) > maxInputBytes) return '选择的文件总计超过 20 MiB。';
   const zipFiles = files.filter(file => file.name.toLocaleLowerCase().endsWith('.zip'));
-  const markdownOnly = files.every(file => file.name.toLocaleLowerCase().endsWith('.md'));
-  if (!markdownOnly && !(files.length === 1 && zipFiles.length === 1)) return '请选择一份 ZIP，或多份 Markdown 文件。';
+  const markdownOnly = files.every(file => /\.(md|html?)$/i.test(file.name));
+  if (!markdownOnly && !(files.length === 1 && zipFiles.length === 1))
+    return '请选择一份 ZIP，或多份 Markdown / HTML 文件。';
   return null;
 }
 
@@ -46,8 +49,11 @@ export function ImportDialog({
   onClose: () => void;
   onImported?: (documents: ImportedDocument[]) => void;
 }) {
-  const apiClient = useApiClient();
-  const importApi = useMemo(() => api ?? createWorkspaceImportApi(apiClient), [api, apiClient]);
+  const apiClient = useBackendClient();
+  const importApi = useMemo(
+    () => api ?? createWorkspaceImportApi(apiClient, { pendingStore: createImportPendingStore() }),
+    [api, apiClient],
+  );
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
@@ -60,6 +66,14 @@ export function ImportDialog({
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState<'preview' | 'import' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    try {
+      setPending(Boolean(importApi.pendingOperation?.()));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '无法读取导入状态。');
+    }
+  }, [importApi]);
   const mounted = useRef(true);
   const confirmedImport = useRef<ImportResult | null>(null);
   const errorNotification = useRef<string | undefined>(undefined);
@@ -184,6 +198,7 @@ export function ImportDialog({
       if (!mounted.current) return;
       if (caught instanceof ImportOutcomeUnknownError) {
         setPreview(null);
+        setPending(Boolean(importApi.pendingOperation?.()));
         await invalidateWorkspace().catch(() => undefined);
       }
       if (!mounted.current) return;
@@ -210,6 +225,29 @@ export function ImportDialog({
   resumePreview.current = requestPreview;
   resumeCommit.current = commit;
 
+  const recoverImport = async () => {
+    if (busyRef.current !== null || !importApi.recover) return;
+    busyRef.current = 'import';
+    setBusy('import');
+    setError(null);
+    try {
+      const result = await importApi.recover();
+      setPending(false);
+      if (result) {
+        confirmedImport.current = result;
+        busyRef.current = null;
+        await commit();
+      }
+    } catch (caught) {
+      setError(errorMessage(caught, '无法核对导入状态，请重试。'));
+      setPending(Boolean(importApi.pendingOperation?.()));
+      setPreview(null);
+    } finally {
+      busyRef.current = null;
+      if (mounted.current) setBusy(null);
+    }
+  };
+
   const cancel = () => {
     if (busyRef.current === 'import') return;
     dismissError();
@@ -230,20 +268,28 @@ export function ImportDialog({
         onKeyDown={containModalFocus}
       >
         <div className="document-dialog-kicker text-xs font-medium text-subtle">Markdown 交换格式</div>
-        <h2 id="import-dialog-title">导入 Markdown</h2>
-        <p>选择多份 .md 文件，或一份包含 Markdown 与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
+        <h2 id="import-dialog-title">导入 Markdown 与 HTML</h2>
+        <p>选择多份 .md / .html 文件，或一份包含原生正文与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
+        {pending && (
+          <div role="status" className="my-4 rounded-lg border border-subtle p-4 text-sm">
+            <p>上次导入结果尚未确认。先核对服务器状态，再开始新的导入。</p>
+            <Button disabled={busy !== null} onClick={() => void recoverImport()}>
+              核对导入结果
+            </Button>
+          </div>
+        )}
         <div className="import-file-field my-6 grid gap-3 rounded-xl border border-dashed border-strong bg-panel p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="m-0 text-sm font-medium">选择导入文件</p>
               <p id="import-file-help" className="mt-1 mb-0 text-xs leading-6 text-muted">
-                多份 .md 或一份 ZIP，总计不超过 20 MiB
+                多份 .md / .html 或一份 ZIP，总计不超过 20 MiB
               </p>
             </div>
             <Button
               ref={chooseButton}
               type="button"
-              disabled={busy !== null}
+              disabled={busy !== null || pending}
               aria-describedby="import-file-help"
               onClick={() => input.current?.click()}
             >
@@ -254,9 +300,9 @@ export function ImportDialog({
             ref={input}
             hidden
             type="file"
-            accept=".md,.zip,text/markdown,application/zip"
+            accept=".md,.html,.htm,.zip,text/markdown,text/html,application/zip"
             multiple
-            disabled={busy !== null}
+            disabled={busy !== null || pending}
             aria-label="选择 Markdown 或 ZIP 文件"
             onChange={event => {
               const selected = Array.from(event.currentTarget.files ?? []);
@@ -334,7 +380,11 @@ export function ImportDialog({
           <Button type="button" disabled={busy === 'import'} onClick={cancel}>
             取消
           </Button>
-          <Button type="button" disabled={busy !== null || files.length === 0} onClick={() => void requestPreview()}>
+          <Button
+            type="button"
+            disabled={busy !== null || pending || files.length === 0}
+            onClick={() => void requestPreview()}
+          >
             {busy === 'preview' ? '正在预览…' : '预览导入'}
           </Button>
           {preview === null ? null : (
@@ -342,7 +392,7 @@ export function ImportDialog({
               variant="primary"
               className="primary-button"
               type="button"
-              disabled={busy !== null}
+              disabled={busy !== null || pending}
               onClick={() => void commit()}
             >
               {busy === 'import' ? '正在导入…' : confirmedImport.current ? '完成导入' : '确认导入'}

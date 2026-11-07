@@ -1,4 +1,4 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
@@ -75,7 +75,7 @@ let aiStopped = false;
 const aiRunId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const operations: string[] = [];
 Object.assign(window, { blogAudit: audit, blogOperations: operations });
-const client = createApiClient(location.origin, async (input, init) => {
+const client = createBackendClient(location.origin, async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
   const body = request.method === 'GET' || path.startsWith('/api/v1/assets') ? {} : await request.json();

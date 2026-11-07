@@ -128,6 +128,7 @@ export function createAuthenticatedFetch(deps: {
     const request = new Request(source, { ...init, credentials: 'omit', redirect: 'error' });
     request.signal.throwIfAborted();
     const url = new URL(request.url);
+    request.headers.delete('Cookie');
     if (url.origin !== new URL(deps.apiOrigin).origin || !url.pathname.startsWith('/api/v1/')) {
       const headers = new Headers(request.headers);
       headers.delete('Authorization');
@@ -150,12 +151,9 @@ export function createAuthenticatedFetch(deps: {
       const token = await withAbort(deps.session.getAccessToken(), signal);
       response = await send(token);
       if (response.status === 401 && token !== null) {
-        const refreshed = await withAbort(deps.session.getAccessToken(token), signal);
-        if (refreshed !== null) {
-          discardResponse(response);
-          response = undefined;
-          response = await send(refreshed);
-        }
+        unsubscribe();
+        await deps.session.rejectToken(token);
+        return response;
       }
       return retainBodyCancellation(response, signal, unsubscribe);
     } catch (error) {

@@ -200,10 +200,9 @@ const api: DocumentApi = {
     siblings.forEach((sibling, index) => {
       sibling.sortOrder = String(index).padStart(3, '0');
     });
-    item.revision += 1;
     const moved = { ...document, ...item };
     documents.set(item.id, moved);
-    return moved;
+    return [...tree];
   },
 };
 const versions: DocumentVersionApi = {

@@ -2,6 +2,10 @@
 
 [返回项目首页](../README.md) · [文档导航](README.md)
 
+## 当前 Java Agent 切片
+
+当前客户端的业务后端为同级 `DontsKb-server` 的 Java 模块化单体；下方 NestJS、JWT 与旧 Pi 图表保留为历史结构参考，不能作为 Java 当前契约。新增 `agent` 业务模块拥有会话、任务、执行协调、结果和 SSE，身份复用 owner + Sa-Token Bearer。框架执行采用 AgentScope Java 2.0.4/JDBC，产品数据和框架状态分开持久化；已接入只读知识工具及经用户确认的语义文章修改；框架通过原生HITL/外部结果继续，任务依据回执和当前目标检查完成。已增加收集文字授权、只读 MCP、逐项审批的受控远程写入和确认记忆。外部操作拥有独立PG记录/租约/核实预算，业务回执和框架提交分别处理；未知结果只查询原操作。真实外部服务及原生真机验收仍待完成。Web 新适配位于 `features/personal-agent`，生产开关仍关闭；当前边界见[Agent 运行](agent-runtime.md)。
+
 ## 技术栈与目录
 
 ### 系统架构

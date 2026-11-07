@@ -1,7 +1,7 @@
+import type { JavaCaptureInput } from '@dontskb/sdk/java';
 import { Button } from '@dontskb/ui/button';
 import { Input } from '@dontskb/ui/input';
 import { Textarea } from '@dontskb/ui/textarea';
-import type { CreateCaptureInput } from '@dontskb/sdk/browser';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionAuth } from '../auth';
 import type { CaptureJob } from '../capture-queue';
@@ -25,7 +25,7 @@ function jobLabel(job: CaptureJob) {
 function openCard(job: CaptureJob) {
   if (job.receipt)
     void chrome.tabs.create({
-      url: new URL(`/captures/${encodeURIComponent(job.receipt.captureId)}`, job.server).href,
+      url: new URL(`/captures/${encodeURIComponent(job.receipt.id)}`, job.server).href,
     });
 }
 export function App() {
@@ -39,7 +39,7 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [job, setJob] = useState<CaptureJob | null>(null);
   const [jobs, setJobs] = useState<CaptureJob[]>([]);
-  const frozen = useRef<CreateCaptureInput | null>(null);
+  const frozen = useRef<JavaCaptureInput | null>(null);
   const frozenOwner = useRef<CaptureBinding | null>(null);
   const jobId = useRef<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -303,9 +303,7 @@ export function App() {
               .filter(item => item.id !== job?.id)
               .map(item => (
                 <li key={item.id}>
-                  <p className="job-title">
-                    {item.input.browserPreview?.title || item.input.rawText.slice(0, 80) || '链接'}
-                  </p>
+                  <p className="job-title">{item.input.userTitle || item.input.rawText.slice(0, 80) || '链接'}</p>
                   <p>{jobLabel(item)}</p>
                   {item.state === 'succeeded' ? (
                     <Button

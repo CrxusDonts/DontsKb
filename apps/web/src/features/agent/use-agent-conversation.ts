@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useApiClient, useBackendClient } from '../../app/providers';
 import { authenticatedFetch } from '../auth/auth-client';
 import { createDocumentApi } from '../documents/use-document';
 import { useAgentSessionStore } from './agent-provider';
@@ -69,6 +69,7 @@ export function requireAgentData<T>(result: { data?: T; error?: unknown }): T {
 }
 export function useAgentConversation() {
   const api = useApiClient();
+  const backend = useBackendClient();
   const session = useAgentSessionStore();
   const { conversationId } = session;
   const [snapshot, setSnapshot] = useState<AgentSnapshot | null>(null);
@@ -433,7 +434,7 @@ export function useAgentConversation() {
   }
   return {
     ...session,
-    documentApi: createDocumentApi(api),
+    documentApi: createDocumentApi(backend),
     loadingConversation,
     loadingEarlier,
     earlierError,

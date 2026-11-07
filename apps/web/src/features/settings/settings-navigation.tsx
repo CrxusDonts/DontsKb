@@ -8,6 +8,7 @@ import {
   UploadSimpleIcon,
 } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
+import { legacyAgentEnabled } from '../../app/capabilities';
 import { Button } from '../../ui/button';
 
 export const settingsSections = ['通用', 'AI 与助手', '数据管理', '连接与授权', '博客'] as const;
@@ -58,25 +59,27 @@ export function SettingsNavigation({
           }
         }}
       >
-        {settingsSections.map(name => {
-          const Icon = icons[name];
-          return (
-            <Button
-              key={name}
-              variant="ghost"
-              className="settings-navigation-item"
-              aria-current={value === name ? 'page' : undefined}
-              onClick={() => {
-                onChange(name);
-                setOpen(false);
-                if (trigger.current?.getClientRects().length) trigger.current.focus();
-              }}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{name}</span>
-            </Button>
-          );
-        })}
+        {settingsSections
+          .filter(name => name !== 'AI 与助手' || legacyAgentEnabled)
+          .map(name => {
+            const Icon = icons[name];
+            return (
+              <Button
+                key={name}
+                variant="ghost"
+                className="settings-navigation-item"
+                aria-current={value === name ? 'page' : undefined}
+                onClick={() => {
+                  onChange(name);
+                  setOpen(false);
+                  if (trigger.current?.getClientRects().length) trigger.current.focus();
+                }}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{name}</span>
+              </Button>
+            );
+          })}
       </nav>
       <p className="settings-navigation-note">
         <KeyIcon size={15} aria-hidden="true" /> 你的私有工作区

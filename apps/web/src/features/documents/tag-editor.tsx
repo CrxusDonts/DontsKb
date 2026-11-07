@@ -23,7 +23,7 @@ function tagFromInput(rawName: string): DocumentTag | null {
   }
   return {
     name,
-    normalizedName: name.normalize('NFKC').toLocaleLowerCase(),
+    normalizedName: name.toLocaleLowerCase(),
   };
 }
 

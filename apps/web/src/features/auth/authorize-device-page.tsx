@@ -1,6 +1,7 @@
+import { backendData } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
@@ -10,7 +11,7 @@ const USER_CODE_PATTERN = /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/;
 type Phase = 'inspect' | 'approved' | 'denied';
 
 export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }) {
-  const api = useApiClient();
+  const api = useBackendClient();
   const userCode = rawCode?.trim().toUpperCase() || undefined;
   const [phase, setPhase] = useState<Phase>('inspect');
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -20,9 +21,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
     enabled: validCode,
     queryKey: queryKeys.deviceAuthorization(userCode),
     queryFn: async () => {
-      const { data, error } = await api.POST('/api/v1/auth/device/inspect', { body: { userCode: userCode! } });
-      if (error || !data) throw new Error('无法读取授权请求。确认码可能不正确，或请求已过期。');
-      return data;
+      return backendData(await api.POST('/api/v1/auth/device/inspect', { body: { userCode: userCode! } }));
     },
     retry: false,
   });
@@ -32,10 +31,11 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
       setBusy(true);
       setDecisionError(null);
       try {
-        const { data, error } = await api.POST('/api/v1/auth/device/decision', {
-          body: { userCode: userCode!, decision },
-        });
-        if (error || !data) throw new Error('操作失败，请重试。');
+        const data = backendData(
+          await api.POST('/api/v1/auth/device/decision', {
+            body: { userCode: userCode!, decision },
+          }),
+        );
         setPhase(data.status === 'approved' ? 'approved' : 'denied');
       } catch (caught) {
         setDecisionError(caught instanceof Error ? caught.message : '操作失败，请重试。');
@@ -76,7 +76,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   const info = inspection.data;
   if (phase === 'inspect' && info.status !== 'pending') {
     const message =
-      info.status === 'denied'
+      info.status === 'denied' || info.status === 'expired'
         ? '该请求已过期或已被拒绝。请在终端重新运行登录命令。'
         : '该请求已被确认过。请回到终端查看结果；若终端已关闭，请重新运行登录命令。';
     return <DevicePanel title="请求不在等待状态">{message}</DevicePanel>;
@@ -84,7 +84,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   if (phase === 'approved') {
     return (
       <DevicePanel title="已允许访问">
-        <p>该 CLI 已获得访问权限。回到终端查看登录结果；刷新凭据只会保存在该 CLI 本机。</p>
+        <p>该设备已获得访问权限。回到终端或扩展查看登录结果；会话最长 12 小时，到期后需要重新授权。</p>
       </DevicePanel>
     );
   }
@@ -120,7 +120,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
         </div>
         <div>
           <dt>授权范围</dt>
-          <dd>读写并删除知识库内容、上传附件与图片；不包含设置修改。</dd>
+          <dd>与你当前账号相同的访问能力，包括读写知识库、管理收集和偏好。</dd>
         </div>
       </dl>
       <p className="text-sm leading-7 text-muted">

@@ -7,13 +7,13 @@ import {
   type DocumentPreview,
 } from '../../../../src/features/captures/capture-document-api';
 import {
-  CaptureDocumentDialog,
   CaptureDocumentContent,
+  CaptureDocumentDialog,
 } from '../../../../src/features/captures/capture-document-dialog';
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => undefined }));
 vi.mock('../../../../src/features/auth/logout-button', () => ({ useLogoutDeparture: () => () => () => {} }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => ({}) }));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 const capture = { id: '11111111-1111-4111-8111-111111111111', revision: 1, displayTitle: '搜索参考' } as Capture;
 const preview: DocumentPreview = {
   captureId: capture.id,

@@ -29,3 +29,18 @@ it('maps same-server links into local routes without rewriting foreign links', (
     mobileLinkTarget('https://owner:secret@kb.test/documents/abc', 'https://kb.test', 'https://tauri.localhost'),
   ).toBeNull();
 });
+
+it('accepts Java loopback port 8080 only in the explicit local debug configuration', () => {
+  expect(() =>
+    assertMobileConfig({ bridgeVersion: 1, apiOrigin: 'http://127.0.0.1:8080', version: 'test', allowLocalHttp: true }),
+  ).not.toThrow();
+  expect(() => assertMobileConfig({ bridgeVersion: 1, apiOrigin: 'http://127.0.0.1:8080', version: 'test' })).toThrow();
+  expect(() =>
+    assertMobileConfig({
+      bridgeVersion: 1,
+      apiOrigin: 'http://127.0.0.1:30380',
+      version: 'test',
+      allowLocalHttp: true,
+    }),
+  ).toThrow();
+});

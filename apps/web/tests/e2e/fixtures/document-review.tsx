@@ -79,7 +79,7 @@ let trashed = [
   },
 ];
 const trash: TrashDialogApi = {
-  list: async () => trashed,
+  list: async () => ({ items: trashed, total: trashed.length, page: 1, pageSize: 50 }),
   restore: async (id, revision) => {
     if (id !== 'deleted' || revision !== 3) throw new Error('Wrong revision');
     trashed = [];

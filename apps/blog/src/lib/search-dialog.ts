@@ -1,4 +1,6 @@
-import type { BlogPage, BlogPostSummary } from '@dontskb/blog-content';
+import type { BlogPostSummary } from './api';
+
+type BlogPage = { items: BlogPostSummary[]; total: number; page: number; pageSize: number };
 
 let initialized = false;
 
@@ -8,6 +10,7 @@ export function initializeSearch() {
   const trigger = document.querySelector<HTMLAnchorElement>('.header-search');
   if (!dialog || !trigger) return;
   initialized = true;
+  const sitePath = `/blog/${encodeURIComponent(dialog.dataset.siteKey ?? '')}`;
   const input = dialog.querySelector<HTMLInputElement>('input')!;
   const form = dialog.querySelector<HTMLFormElement>('form')!;
   const results = dialog.querySelector<HTMLOListElement>('.search-results')!;
@@ -55,7 +58,7 @@ export function initializeSearch() {
     const item = document.createElement('li');
     const link = document.createElement('a');
     link.className = 'search-result';
-    link.href = `/blog/${encodeURIComponent(post.slug)}`;
+    link.href = `${sitePath}/${encodeURIComponent(post.slug)}`;
     const title = document.createElement('h3');
     title.textContent = post.title;
     const summary = document.createElement('p');
@@ -97,7 +100,7 @@ export function initializeSearch() {
     status.textContent = nextPage === 1 ? '正在搜索…' : '正在加载更多文章…';
     try {
       const params = new URLSearchParams({ q: text, page: String(nextPage) });
-      const response = await fetch(`/search/results.json?${params}`, {
+      const response = await fetch(`${sitePath}/-/search/results.json?${params}`, {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
         cache: 'no-store',
         credentials: 'omit',
@@ -215,7 +218,8 @@ export function initializeSearch() {
   trigger.setAttribute('aria-controls', 'blog-search-dialog');
   trigger.setAttribute('aria-expanded', 'false');
   dialog.id = 'blog-search-dialog';
-  if (location.pathname === '/search') input.value = new URL(location.href).searchParams.get('q')?.slice(0, 100) ?? '';
+  if (location.pathname === `${sitePath}/-/search`)
+    input.value = new URL(location.href).searchParams.get('q')?.slice(0, 100) ?? '';
   trigger.addEventListener(
     'click',
     event => {

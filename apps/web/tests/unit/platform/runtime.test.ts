@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { refreshStorageKey } from '../../../src/features/auth/auth-storage';
+import { sessionStorageKey } from '../../../src/features/auth/auth-storage';
 import { configurePlatform, getPlatform } from '../../../src/platform/runtime';
 
 const browser = getPlatform();
@@ -41,30 +41,23 @@ it('uses the configured server and private transport for auth, API and asset req
       requests.push(request);
       if (request.url.endsWith('/login'))
         return Response.json({
-          tokenType: 'Bearer',
-          accessToken: 'private-access',
-          expiresIn: 900,
-          refreshToken: 'private-refresh',
-          refreshExpiresAt: '2099-01-01T00:00:00Z',
+          code: 'success',
+          desc: '成功',
+          data: {
+            tokenType: 'Bearer',
+            token: 'private-opaque',
+            expiresAt: '2099-01-01T00:00:00Z',
+            user: { id: 'alice', username: 'alice' },
+          },
         });
-      if (request.url.endsWith('/access'))
-        return Response.json({
-          assets: [
-            {
-              id: '11111111-1111-4111-8111-111111111111',
-              url: 'https://storage.test/file',
-              expiresAt: '2099-01-01T00:00:00Z',
-            },
-          ],
-        });
-      if (request.url === 'https://storage.test/file') return new Response('private file bytes');
+      if (request.url.endsWith('/content')) return new Response('private file bytes');
       return Response.json([]);
     },
-    persistRefresh: async () => {},
+    persistSession: async () => {},
   });
   const { authSession, authenticatedFetch } = await import('../../../src/features/auth/auth-client');
   expect(await authSession.signIn('owner@example.test', 'password')).toEqual({ error: null });
-  const api = createApiClient(getPlatform().apiOrigin, authenticatedFetch);
+  const api = createBackendClient(getPlatform().apiOrigin, authenticatedFetch);
   await api.GET('/api/v1/auth/me', {});
   const { assetAccess } = await import('../../../src/features/assets/asset-access');
   expect(
@@ -73,11 +66,11 @@ it('uses the configured server and private transport for auth, API and asset req
   expect(requests.map(request => request.url)).toEqual([
     'https://server.test/api/v1/auth/login',
     'https://server.test/api/v1/auth/me',
-    'https://server.test/api/v1/assets/access',
-    'https://storage.test/file',
+    'https://server.test/api/v1/assets/11111111-1111-4111-8111-111111111111/content',
   ]);
-  expect(requests[1]?.headers.get('Authorization')).toBe('Bearer private-access');
-  expect(requests[3]?.headers.has('Authorization')).toBe(false);
+  expect(requests[1]?.headers.get('Authorization')).toBe('Bearer private-opaque');
+  expect(requests[2]?.headers.get('Authorization')).toBe('Bearer private-opaque');
+  expect(requests.every(request => new URL(request.url).origin === 'https://server.test')).toBe(true);
   expect(localWrite).not.toHaveBeenCalled();
-  expect(storage.getItem(refreshStorageKey)).toContain('private-refresh');
+  expect(storage.getItem(sessionStorageKey('https://server.test'))).toContain('private-opaque');
 });

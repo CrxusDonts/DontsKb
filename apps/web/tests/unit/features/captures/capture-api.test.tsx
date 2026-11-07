@@ -1,107 +1,118 @@
-import { createApiClient } from '@dontskb/api-client';
-import { expect, it, vi } from 'vitest';
-import { createCaptureApi } from '../../../../src/features/captures/capture-api';
+import { createBackendClient } from '@dontskb/api-client';
+import { expect, it } from 'vitest';
+import {
+  CaptureRejectedError,
+  CaptureRevisionConflictError,
+  createCaptureApi,
+  createCaptureDetailApi,
+  createCaptureWriterApi,
+  UnknownOutcomeError,
+} from '../../../../src/features/captures/capture-api';
 
-it('uses the generated collection path and forwards filters, cursor and cancellation', async () => {
-  const transport = vi.fn<typeof fetch>(async () => Response.json({ items: [], nextCursor: null }));
-  const api = createCaptureApi(createApiClient('https://kb.test', transport));
-  const controller = new AbortController();
-  await api.list(
-    { query: '链接', kind: 'link', source: 'cli', trashed: false, cursor: 'opaque', limit: 20 },
-    controller.signal,
-  );
-  const request = transport.mock.calls[0]?.[0] as Request;
-  const url = new URL(request.url);
-  expect(url.pathname).toBe('/api/v1/captures');
-  expect(Object.fromEntries(url.searchParams)).toEqual({
-    query: '链接',
-    kind: 'link',
-    source: 'cli',
-    trashed: 'false',
-    cursor: 'opaque',
-    limit: '20',
-  });
-  controller.abort();
-  expect(request.signal.aborted).toBe(true);
-});
-
-it('distinguishes authoritative validation rejection from unknown server outcomes', async () => {
-  const { createCaptureWriterApi, CaptureRejectedError, UnknownOutcomeError } = await import(
-    '../../../../src/features/captures/capture-api'
-  );
-  const body = { clientOperationId: 'op', rawText: 'text', source: 'web' as const };
-  for (const status of [400, 403, 413, 422]) {
-    const api = createCaptureWriterApi(
-      createApiClient('https://kb.test', async () => Response.json({ detail: '请修改输入' }, { status })),
-    );
-    await expect(api.create(body)).rejects.toBeInstanceOf(CaptureRejectedError);
-  }
-  for (const status of [409, 500, 503]) {
-    const api = createCaptureWriterApi(
-      createApiClient('https://kb.test', async () => Response.json({ detail: 'failed' }, { status })),
-    );
-    await expect(api.create(body)).rejects.toBeInstanceOf(UnknownOutcomeError);
-  }
-});
-
-it('uses public mutation receipts, revision bodies and classifies revision conflicts', async () => {
-  const { createCaptureDetailApi, CaptureRevisionConflictError } = await import(
-    '../../../../src/features/captures/capture-api'
-  );
-  const receipt = {
-    captureId: 'one',
-    revision: 2,
-    previewStatus: 'ready',
-    duplicateUrl: false,
-    webPath: '/captures/one',
-  };
+const capture = {
+  id: 'one',
+  kind: 'link',
+  source: 'web',
+  rawText: '  https://example.test/a\n原文  ',
+  sourceUrl: 'https://example.test/a',
+  userTitle: null,
+  note: null,
+  displayTitle: 'Original',
+  assetIds: [],
+  organizationState: 'organized',
+  archivedFrom: null,
+  revision: 4,
+  trashedAt: null,
+  createdAt: '2026-11-07T00:00:00Z',
+  updatedAt: '2026-11-07T00:00:00Z',
+  linkedDocuments: [{ id: 'doc-1', title: 'Own page', revision: 2, trashed: false }],
+};
+const success = (data: unknown, status = 200) => Response.json({ code: 'success', desc: '成功', data }, { status });
+it('adapts real server totals into client next-page state and preserves actual raw material and links', async () => {
   const requests: Request[] = [];
-  const api = createCaptureDetailApi(
-    createApiClient('https://kb.test', async input => {
+  const api = createCaptureApi(
+    createBackendClient('https://kb.test', async input => {
       requests.push(input as Request);
-      return Response.json(receipt);
+      return success({ items: [capture], total: 41, page: 2, pageSize: 20 });
     }),
   );
-  expect(await api.update('one', { baseRevision: 1, note: 'local' })).toEqual(receipt);
-  await api.trash('one', 2);
-  await api.restore('one', 3);
-  expect(await requests[0]!.json()).toEqual({ baseRevision: 1, note: 'local' });
-  expect(await requests[1]!.json()).toEqual({ baseRevision: 2 });
-  expect(await requests[2]!.json()).toEqual({ baseRevision: 3 });
-  expect(requests.map(request => [request.method, new URL(request.url).pathname])).toEqual([
-    ['PATCH', '/api/v1/captures/one'],
-    ['POST', '/api/v1/captures/one/trash'],
-    ['POST', '/api/v1/captures/one/restore'],
-  ]);
-  const conflict = createCaptureDetailApi(
-    createApiClient('https://kb.test', async () => Response.json({}, { status: 409 })),
+  const controller = new AbortController();
+  const page = await api.list(
+    { query: '材料', kind: 'link', source: 'web', cursor: '2', limit: 20 },
+    controller.signal,
   );
-  await expect(conflict.update('one', { baseRevision: 1 })).rejects.toBeInstanceOf(CaptureRevisionConflictError);
+  expect(page.nextCursor).toBe('3');
+  expect(page.items[0]!.rawText).toBe(capture.rawText);
+  expect(page.items[0]!.documentLinks).toEqual([{ documentId: 'doc-1', title: 'Own page', status: 'active' }]);
+  expect(page.items[0]).not.toHaveProperty('workspaceId');
+  expect(page.items[0]).not.toHaveProperty('previewStatus');
+  expect(Object.fromEntries(new URL(requests[0]!.url).searchParams)).toEqual({
+    q: '材料',
+    kind: 'link',
+    source: 'web',
+    page: '2',
+    pageSize: '20',
+  });
+  controller.abort();
+  expect(requests[0]!.signal.aborted).toBe(true);
 });
-
-it('recognizes only the proven asset-not-found Problem Details 404 as pre-write rejection', async () => {
-  const { createCaptureWriterApi, CaptureRejectedError, UnknownOutcomeError } = await import(
-    '../../../../src/features/captures/capture-api'
-  );
-  for (const code of ['ASSET_NOT_FOUND', 'CAPTURE_NOT_FOUND', undefined]) {
-    const api = createCaptureWriterApi(
-      createApiClient(
-        'https://kb.test',
-        async () =>
-          new Response(
-            JSON.stringify({
-              type: 'about:blank',
-              title: 'Not Found',
-              status: 404,
-              detail: 'Asset is unavailable',
-              code,
-            }),
-            { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
-          ),
+it('sends the persisted create operation and clears nullable edit fields using the actual full snapshot acknowledgement', async () => {
+  const requests: Request[] = [];
+  const client = createBackendClient('https://kb.test', async input => {
+    requests.push((input as Request).clone());
+    return success(capture, (input as Request).method === 'POST' ? 201 : 200);
+  });
+  const writer = createCaptureWriterApi(client);
+  const receipt = await writer.create({
+    clientOperationId: 'operation-1',
+    rawText: capture.rawText,
+    source: 'web',
+    assetIds: [],
+  });
+  expect(receipt.captureId).toBe('one');
+  expect(receipt.capture!.displayTitle).toBe('Original');
+  expect(await requests[0]!.json()).toEqual({
+    clientOperationId: 'operation-1',
+    rawText: capture.rawText,
+    source: 'web',
+    assetIds: [],
+  });
+  const api = createCaptureDetailApi(client);
+  const changed = await api.update('one', { baseRevision: 3, userTitle: null, note: null });
+  expect(changed.capture!.revision).toBe(4);
+  expect(await requests[1]!.json()).toEqual({ baseRevision: 3, userTitle: null, note: null });
+  expect(requests[1]!.method).toBe('PATCH');
+  await api.trash('one', 4);
+  await api.restore('one', 5);
+  expect(requests.slice(2).map(request => new URL(request.url).pathname)).toEqual([
+    '/api/v1/captures/one/trash',
+    '/api/v1/captures/one/restore',
+  ]);
+});
+it('distinguishes a definite create refusal from uncertain network or server outcomes and preserves edit CAS conflicts', async () => {
+  const input = { clientOperationId: 'operation-1', rawText: 'Original', source: 'web' as const };
+  for (const status of [400, 401, 403, 404, 409, 413, 422]) {
+    const writer = createCaptureWriterApi(
+      createBackendClient('https://kb.test', async () =>
+        Response.json({ code: 'operation_conflict', desc: '被拒绝', data: null }, { status }),
       ),
     );
-    await expect(api.create({ clientOperationId: 'op', rawText: 'text', source: 'web' })).rejects.toBeInstanceOf(
-      code === 'ASSET_NOT_FOUND' ? CaptureRejectedError : UnknownOutcomeError,
-    );
+    await expect(writer.create(input)).rejects.toBeInstanceOf(CaptureRejectedError);
   }
+  for (const status of [408, 429, 500, 503]) {
+    const writer = createCaptureWriterApi(
+      createBackendClient('https://kb.test', async () =>
+        Response.json({ code: 'unavailable', desc: '稍后重试', data: null }, { status }),
+      ),
+    );
+    await expect(writer.create(input)).rejects.toBeInstanceOf(UnknownOutcomeError);
+  }
+  const api = createCaptureDetailApi(
+    createBackendClient('https://kb.test', async () =>
+      Response.json({ code: 'revision_conflict', desc: '已变化', data: null }, { status: 409 }),
+    ),
+  );
+  await expect(api.update('one', { baseRevision: 1, note: 'new' })).rejects.toBeInstanceOf(
+    CaptureRevisionConflictError,
+  );
 });

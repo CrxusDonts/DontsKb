@@ -1,3 +1,10 @@
+// These fixtures exercise deferred Agent sources with the capability explicitly enabled.
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentProvider } from '../../../../src/features/agent/agent-provider';
@@ -10,7 +17,7 @@ import { authenticatedFetch } from '../../../../src/features/auth/auth-client';
 import { deferred } from '../../../support/deferred';
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => api }));
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({}) }));
 vi.mock('../../../../src/features/auth/auth-client', async () =>
   (await import('../../../support/auth-client-stub')).authClientStub(),

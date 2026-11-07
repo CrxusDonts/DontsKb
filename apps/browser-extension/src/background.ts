@@ -1,4 +1,4 @@
-import { createCaptureClient } from '@dontskb/sdk/browser';
+import { createJavaClient } from '@dontskb/sdk/java';
 import { ExtensionAuth } from './auth';
 import { CaptureQueue } from './capture-queue';
 import { parseMessage, type Reply, stableError, trustedSender } from './messages';
@@ -14,7 +14,7 @@ const auth = new ExtensionAuth({
   local: chrome.storage.local,
   store,
   lock: webLock,
-  makeClient: baseUrl => createCaptureClient({ baseUrl, sessionStore: store, timeoutMs: 10000 }),
+  makeClient: baseUrl => createJavaClient({ baseUrl, sessionStore: store, timeoutMs: 10000 }),
   contains: permission => chrome.permissions.contains(permission),
   schedule: when => chrome.alarms.create(LOGIN_ALARM, { when }),
   clear: async () => {

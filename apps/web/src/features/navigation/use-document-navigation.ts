@@ -1,7 +1,7 @@
-import type { createApiClient } from '@dontskb/api-client';
+import { backendData, createBackendClient } from '@dontskb/api-client';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { changeFavorite } from './favorite-undo';
 
@@ -21,28 +21,26 @@ export interface NavigationApi {
   visit(documentId: string): Promise<void>;
 }
 export const documentNavigationKey = queryKeys.navigation.root;
-export function createNavigationApi(client: ReturnType<typeof createApiClient>): NavigationApi {
+export function createNavigationApi(client: ReturnType<typeof createBackendClient>): NavigationApi {
   return {
     async list(signal) {
-      const { data } = await client.GET('/api/v1/navigation', { signal });
-      if (!data) throw new Error('导航暂时无法加载。');
-      return data;
+      const data = backendData(await client.GET('/api/v1/navigation', { signal }));
+      const items = (values: typeof data.favorites) =>
+        values.map(value => ({ documentId: value.id, title: value.title, updatedAt: value.updatedAt }));
+      return { favorites: items(data.favorites), recent: items(data.recent) };
     },
     async favorite(id, favorite) {
-      const { response } = await client.PUT('/api/v1/documents/{id}/favorite', {
-        params: { path: { id } },
-        body: { favorite },
-      });
-      if (!response.ok) throw new Error('收藏未能更新，请重试。');
+      backendData(
+        await client.PUT('/api/v1/documents/{id}/favorite', { params: { path: { id } }, body: { favorite } }),
+      );
     },
     async visit(id) {
-      const { response } = await client.POST('/api/v1/documents/{id}/visit', { params: { path: { id } } });
-      if (!response.ok) throw new Error('最近访问未能更新。');
+      backendData(await client.POST('/api/v1/documents/{id}/visit', { params: { path: { id } } }));
     },
   };
 }
 export function useDocumentNavigation(workspaceId: string | undefined, enabled = true, providedApi?: NavigationApi) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const api = useMemo(() => providedApi ?? createNavigationApi(client), [client, providedApi]);
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -83,7 +81,7 @@ export function useDocumentNavigation(workspaceId: string | undefined, enabled =
 
 /** Runs only after a document has loaded successfully, once per opened controller. */
 export function useRecordDocumentVisit(documentId: string) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const queryClient = useQueryClient();
   useEffect(() => {
     const controller = new AbortController();

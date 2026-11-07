@@ -1,7 +1,14 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
+
 vi.mock('../../../../src/features/workspace/workspace-content-regions', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../../src/features/workspace/workspace-content-regions')>()),
   WorkspaceAgentPanel: ({ open, onClose }: { open: boolean; onClose: () => void }) =>

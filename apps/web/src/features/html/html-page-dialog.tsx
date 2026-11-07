@@ -1,9 +1,9 @@
 import { CURRENT_CONTENT_SCHEMA_VERSION, type HtmlEmbedAttributes } from '@dontskb/editor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { createAssetApi, type AssetApi } from '../assets/asset-api';
+import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import type { DocumentApi } from '../documents/use-document';
 import { documentAncestors } from '../workspace/document-breadcrumbs';
 import { type DocumentTreeItem } from '../workspace/document-tree';
@@ -24,7 +24,7 @@ export function HtmlPageDialog({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const assetApi = useMemo(() => providedAssetApi ?? createAssetApi(client), [client, providedAssetApi]);
   const queryClient = useQueryClient();
   const tree = useQuery({

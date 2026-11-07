@@ -1,8 +1,8 @@
-import type { CreateCaptureInput, Identity } from '@dontskb/sdk/browser';
+import type { JavaCaptureInput, JavaIdentity } from '@dontskb/sdk/java';
 import { normalizeServer } from './server';
 export interface CaptureBinding {
   server: string;
-  identity: Identity | null;
+  identity: JavaIdentity | null;
 }
 export type ExtensionMessage =
   | { type: 'GET_STATUS' }
@@ -10,7 +10,7 @@ export type ExtensionMessage =
   | { type: 'RETRY_JOB'; id: string; expected: CaptureBinding }
   | { type: 'START_LOGIN'; server: string }
   | { type: 'LOGOUT' }
-  | { type: 'CAPTURE_CURRENT_PAGE'; input: CreateCaptureInput; expected: CaptureBinding }
+  | { type: 'CAPTURE_CURRENT_PAGE'; input: JavaCaptureInput; expected: CaptureBinding }
   | { type: 'GET_JOB'; id: string };
 export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; errorCode: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,19 +32,10 @@ function url(value: unknown) {
     return false;
   }
 }
-export function validCapture(value: unknown): value is CreateCaptureInput {
+export function validCapture(value: unknown): value is JavaCaptureInput {
   if (
     !object(value) ||
-    !keys(value, [
-      'clientOperationId',
-      'rawText',
-      'source',
-      'sourceUrl',
-      'userTitle',
-      'note',
-      'assetIds',
-      'browserPreview',
-    ]) ||
+    !keys(value, ['clientOperationId', 'rawText', 'source', 'sourceUrl', 'userTitle', 'note', 'assetIds']) ||
     typeof value.clientOperationId !== 'string' ||
     !uuid.test(value.clientOperationId) ||
     value.source !== 'extension' ||
@@ -61,17 +52,6 @@ export function validCapture(value: unknown): value is CreateCaptureInput {
       value.assetIds.some(id => typeof id !== 'string' || !uuid.test(id)))
   )
     return false;
-  if (value.browserPreview !== undefined) {
-    const p = value.browserPreview;
-    if (
-      !object(p) ||
-      !keys(p, ['title', 'description', 'siteName']) ||
-      (p.title !== undefined && !text(p.title, 300)) ||
-      (p.description !== undefined && !text(p.description, 2000)) ||
-      (p.siteName !== undefined && !text(p.siteName, 200))
-    )
-      return false;
-  }
   return Boolean(
     (value.rawText as string).trim() || value.sourceUrl || (Array.isArray(value.assetIds) && value.assetIds.length),
   );
@@ -82,11 +62,11 @@ function validBinding(value: unknown): value is CaptureBinding {
     !keys(value, ['server', 'identity']) ||
     !text(value.server, 4096) ||
     !object(value.identity) ||
-    !keys(value.identity, ['userId', 'workspaceId']) ||
-    !text(value.identity.userId, 200) ||
-    !value.identity.userId ||
-    !text(value.identity.workspaceId, 200) ||
-    !value.identity.workspaceId
+    !keys(value.identity, ['id', 'username']) ||
+    !text(value.identity.id, 200) ||
+    !value.identity.id ||
+    !text(value.identity.username, 200) ||
+    !value.identity.username
   )
     return false;
   try {

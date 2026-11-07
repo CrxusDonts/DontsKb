@@ -6,7 +6,8 @@ import {
 } from '@dontskb/editor';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { legacyAgentEnabled } from '../../app/capabilities';
+import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
@@ -114,7 +115,7 @@ export function DocumentEditor({
   assetApi,
   onPendingUploadsChange,
 }: DocumentEditorProps) {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const defaultAssetApi = useMemo(() => createAssetApi(apiClient), [apiClient]);
   const [uploadController] = useState(() => new AssetUploadController(assetApi ?? defaultAssetApi));
   const [editorExtensions] = useState(() => [
@@ -976,7 +977,7 @@ export function DocumentEditor({
             editor={editor}
             documentId={documentId}
             isComposing={isComposing}
-            onAgentSelection={onAgentSelection}
+            onAgentSelection={legacyAgentEnabled ? onAgentSelection : undefined}
           />
         ) : null}
         {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}

@@ -45,7 +45,12 @@ export function SessionBoundary({
   useEffect(
     () =>
       session.subscribe?.(event => {
-        if (event !== 'signed-out') return;
+        if (event === 'signed-in') {
+          setSignedOut(false);
+          setMessage(null);
+          setRetryLogout(false);
+          return;
+        }
         void queryClient.cancelQueries();
         queryClient.clear();
         setSignedOut(true);

@@ -1,15 +1,16 @@
-import { SdkError } from '@dontskb/sdk/browser';
+import { SdkError } from '@dontskb/sdk/java';
 import { expect, it, vi } from 'vitest';
 import { CaptureQueue } from '../../src/capture-queue';
 import { area, locks } from '../support/storage';
+
 const input = {
   clientOperationId: '11111111-1111-4111-8111-111111111111',
   rawText: 'hello',
   source: 'extension' as const,
 };
-const identity = { userId: 'user', workspaceId: 'workspace' };
+const identity = { id: 'user', username: 'workspace' };
 const receipt = {
-  captureId: 'c',
+  id: 'c',
   revision: 1,
   previewStatus: 'unavailable' as const,
   duplicateUrl: false,
@@ -93,7 +94,7 @@ it('recovers a durable sending state after abrupt worker termination', async () 
   const lock = locks();
   const queue = new CaptureQueue(local, lock);
   const job = await queue.enqueue(input, 'https://kb.example');
-  const persisted = local.data.captureQueue as { jobs: { state: string }[] };
+  const persisted = local.data['dontskb.java.v1.captureQueue'] as { jobs: { state: string }[] };
   persisted.jobs[0]!.state = 'sending';
   const send = vi.fn(async () => receipt);
   await new CaptureQueue(local, lock).run({ server: 'https://kb.example', identity, send });
@@ -125,7 +126,7 @@ it('binds uncertain writes to their account and never replays them under another
     },
   });
   const send = vi.fn(async () => receipt);
-  await queue.run({ server: 'https://kb.example', identity: { ...identity, userId: 'another-user' }, send }, true);
+  await queue.run({ server: 'https://kb.example', identity: { ...identity, id: 'another-user' }, send }, true);
   expect(send).not.toHaveBeenCalled();
   expect((await queue.get(job.id))?.state).toBe('unknown');
 });

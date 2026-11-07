@@ -26,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { legacyAgentEnabled, personalAgentEnabled } from '../../app/capabilities';
 import { useApiClient } from '../../app/providers';
 import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { getMobileWindowInfo, subscribeMobileWindow } from '../../platform/mobile-window';
@@ -33,6 +34,7 @@ import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { SegmentedControl } from '../../ui/segmented-control';
+import { useAccountId } from '../auth/account-scope';
 import { AccountMenu } from '../auth/logout-button';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesSummary } from '../documents/references-summary';
@@ -47,6 +49,7 @@ import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
+import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
@@ -199,6 +202,7 @@ export function WorkspaceShell({
   const apiClient = useApiClient();
   const htmlDocumentApi = useDocumentApi(api);
   const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
+  const [personalOpen, setPersonalOpen] = useState(false);
   const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const router = useRouter({ warn: false });
   const workspaceNavigationPending = useRef(false);
@@ -233,7 +237,17 @@ export function WorkspaceShell({
     searchQuery !== undefined,
     createWorkspacePanelState,
   );
-  const { agentOpen, agentMounted, mobilePanel, mediumContextOpen, searchMounted, searchOpen } = panels;
+  const accountId = useAccountId();
+  const accountScope = accountId ?? workspaceId;
+  const {
+    agentOpen: storedAgentOpen,
+    agentMounted,
+    mobilePanel,
+    mediumContextOpen,
+    searchMounted,
+    searchOpen,
+  } = panels;
+  const agentOpen = legacyAgentEnabled && storedAgentOpen;
   const agentTrigger = useRef<HTMLButtonElement>(null);
   const [titleComposing, setTitleComposing] = useState(false);
   useEffect(() => setTitleComposing(false), [currentDocumentId]);
@@ -241,6 +255,7 @@ export function WorkspaceShell({
     viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
   const mobileScroll = useRef(0);
   const openAgent = () => {
+    if (!legacyAgentEnabled) return;
     if (getPlatform().kind === 'mobile' && !agentOpen) mobileScroll.current = window.scrollY;
     dispatchPanels({ type: 'agent/open' });
   };
@@ -254,6 +269,7 @@ export function WorkspaceShell({
     });
   };
   useEffect(() => {
+    if (!legacyAgentEnabled) return;
     const open = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.settled) return;
       if (getPlatform().kind === 'mobile') mobileScroll.current = window.scrollY;
@@ -828,9 +844,9 @@ export function WorkspaceShell({
               </div>
             }
             favorites={
-              workspaceId ? (
+              accountScope ? (
                 <FavoritePages
-                  workspaceId={workspaceId}
+                  workspaceId={accountScope}
                   currentDocumentId={currentDocumentId}
                   onOpenDocument={openFromPanel}
                 />
@@ -845,7 +861,7 @@ export function WorkspaceShell({
               dispatchPanels({ type: 'search/open' });
             }}
             api={api}
-            workspaceId={workspaceId}
+            workspaceId={accountScope}
             currentDocumentId={currentDocumentId}
             onOpenDocument={openFromPanel}
             onMoveDocument={onMoveDocument}
@@ -925,7 +941,7 @@ export function WorkspaceShell({
                   title={documentTitle}
                   api={api}
                   currentId={currentDocumentId}
-                  workspaceId={workspaceId}
+                  workspaceId={accountScope}
                   onOpen={openFromPanel}
                 />
                 <span className="workspace-current-title" title={documentTitle}>
@@ -1028,10 +1044,10 @@ export function WorkspaceShell({
                         {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
                       </Button>
                     )}
-                    {workspaceId && currentDocumentId && (
+                    {accountScope && currentDocumentId && (
                       <div className="mobile-favorite-action">
                         <FavoriteButton
-                          workspaceId={workspaceId}
+                          workspaceId={accountScope}
                           documentId={currentDocumentId}
                           disabled={documentLoading}
                         />
@@ -1044,6 +1060,8 @@ export function WorkspaceShell({
                       ref={agentTrigger}
                       type="button"
                       aria-label="助手"
+                      hidden={!legacyAgentEnabled}
+                      style={legacyAgentEnabled ? undefined : { display: 'none' }}
                       aria-expanded={agentOpen}
                       onClick={() => {
                         closeMobileActions();
@@ -1054,6 +1072,11 @@ export function WorkspaceShell({
                       <SparkleIcon size={18} aria-hidden="true" />
                       {agentOpen ? '关闭助手' : '打开助手'}
                     </Button>
+                    {personalAgentEnabled() ? (
+                      <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setPersonalOpen(true)}>
+                        个人 Agent
+                      </Button>
+                    ) : null}
                     {contentLayout === 'document' && (
                       <Button
                         variant="ghost"
@@ -1089,11 +1112,11 @@ export function WorkspaceShell({
                 </details>
               ) : (
                 <>
-                  {workspaceId &&
+                  {accountScope &&
                     currentDocumentId &&
                     (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
                       <FavoriteButton
-                        workspaceId={workspaceId}
+                        workspaceId={accountScope}
                         documentId={currentDocumentId}
                         disabled={documentLoading}
                       />
@@ -1105,6 +1128,8 @@ export function WorkspaceShell({
                     className="agent-reveal"
                     type="button"
                     aria-label="助手"
+                    hidden={!legacyAgentEnabled}
+                    style={legacyAgentEnabled ? undefined : { display: 'none' }}
                     title={agentOpen ? '关闭助手' : '打开助手'}
                     aria-expanded={agentOpen}
                     onClick={agentOpen ? closeAgent : openAgent}
@@ -1112,6 +1137,11 @@ export function WorkspaceShell({
                     <SparkleIcon size={19} weight={agentOpen ? 'fill' : 'regular'} aria-hidden="true" />
                     <span>AI 助手</span>
                   </Button>
+                  {personalAgentEnabled() ? (
+                    <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setPersonalOpen(true)}>
+                      个人 Agent
+                    </Button>
+                  ) : null}
                   {contentLayout === 'document' && (
                     <Button
                       variant="ghost"
@@ -1193,7 +1223,7 @@ export function WorkspaceShell({
                   title={documentTitle}
                   api={api}
                   currentId={currentDocumentId}
-                  workspaceId={workspaceId}
+                  workspaceId={accountScope}
                   onOpen={openFromPanel}
                 />
                 <span>文章</span>
@@ -1242,7 +1272,18 @@ export function WorkspaceShell({
           </article>
         </main>
 
-        {agentMounted ? (
+        {personalOpen && personalAgentEnabled() ? (
+          <ContextAgentSidebar
+            document={
+              currentDocumentId && documentRevision
+                ? { id: currentDocumentId, title: documentTitle ?? '未命名文章', revision: documentRevision }
+                : undefined
+            }
+            beforeConfirm={beforeAgentApply}
+            onClose={() => setPersonalOpen(false)}
+          />
+        ) : null}
+        {legacyAgentEnabled && agentMounted ? (
           <AgentPanel
             open={agentOpen}
             presentation={nativeMobile ? 'mobile-main' : undefined}
@@ -1291,7 +1332,13 @@ export function WorkspaceShell({
               <TrayIcon size={22} aria-hidden="true" />
               <span>收集箱</span>
             </button>
-            <button type="button" aria-current={agentOpen ? 'page' : undefined} onClick={openAgent}>
+            <button
+              type="button"
+              hidden={!legacyAgentEnabled}
+              style={legacyAgentEnabled ? undefined : { display: 'none' }}
+              aria-current={agentOpen ? 'page' : undefined}
+              onClick={openAgent}
+            >
               <SparkleIcon size={22} aria-hidden="true" />
               <span>Agent</span>
             </button>
@@ -1333,7 +1380,7 @@ export function WorkspaceShell({
           <SearchDialog
             open={searchOpen}
             query={searchInput}
-            workspaceId={workspaceId}
+            workspaceId={accountScope}
             documentApi={api}
             tagsApi={tagsApi}
             api={searchApi}

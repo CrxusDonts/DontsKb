@@ -11,9 +11,13 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "vitest run tests/unit"
+    "test": "vitest run tests/unit",
+    "backend:generate": "node scripts/generate-backend.mjs"
   },
   "dependencies": {
     "openapi-fetch": "0.15.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.10.1"
   }
 }

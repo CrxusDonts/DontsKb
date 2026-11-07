@@ -1,25 +1,20 @@
+import { type BackendComponents, backendData } from '@dontskb/api-client';
 import { TerminalIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 
-type DeviceSession = {
-  id: string;
-  clientName: string | null;
-  createdAt: string;
-  expiresAt: string;
-  revokedAt: string | null;
-};
+type DeviceSession = BackendComponents['schemas']['DeviceSession'];
 
 function sessionStatus(item: DeviceSession): { label: string; active: boolean } {
   if (item.revokedAt !== null) return { label: '已撤销', active: false };
   if (new Date(item.expiresAt).getTime() <= Date.now()) return { label: '已过期', active: false };
-  return { label: '活跃', active: true };
+  return { label: '已授权', active: true };
 }
 
 function formatTime(value: string): string {
@@ -27,17 +22,16 @@ function formatTime(value: string): string {
 }
 
 export function DeviceSessionsSection() {
-  const api = useApiClient();
+  const api = useBackendClient();
   const cache = useQueryClient();
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
   const query = useQuery({
-    queryKey: queryKeys.authDevices,
+    queryKey: [...queryKeys.authDevices, page],
     queryFn: async () => {
-      const { data, error } = await api.GET('/api/v1/auth/devices');
-      if (error || !data) throw new Error('无法读取已授权 CLI，请重试。');
-      return data.items;
+      return backendData(await api.GET('/api/v1/auth/devices', { params: { query: { page, pageSize: 20 } } }));
     },
   });
 
@@ -55,8 +49,7 @@ export function DeviceSessionsSection() {
     setNotice('');
     setFailure('');
     try {
-      const { error } = await api.POST('/api/v1/auth/devices/{id}/revoke', { params: { path: { id: item.id } } });
-      if (error) throw new Error('撤销失败，请重试。');
+      backendData(await api.POST('/api/v1/auth/devices/{id}/revoke', { params: { path: { id: item.id } } }));
       setNotice('已撤销该 CLI 的授权。');
       await cache.invalidateQueries({ queryKey: queryKeys.authDevices });
     } catch (error) {
@@ -72,7 +65,8 @@ export function DeviceSessionsSection() {
         CLI 授权
       </h3>
       <p className="mt-2 mb-4 text-xs leading-6 text-muted">
-        这里列出通过浏览器设备授权登录的 CLI。撤销后对应 CLI 的刷新凭据立即失效；名称由 CLI 自报，不可作为信任依据。
+        这里列出通过浏览器授权的 CLI 和扩展。会话最长 12
+        小时，撤销后对应设备立即失去访问权限；名称由设备自报，不可作为信任依据。
       </p>
       {query.isPending ? (
         <LoadingPlaceholder list compact label="正在读取已授权 CLI…" />
@@ -85,11 +79,11 @@ export function DeviceSessionsSection() {
         </p>
       ) : null}
       {query.data &&
-        (query.data.length === 0 ? (
+        (query.data.items.length === 0 ? (
           <EmptyState icon={<TerminalIcon size={24} />}>尚未授权 CLI，授权后可在这里管理终端的访问权限。</EmptyState>
         ) : (
           <ul className="settings-device-list">
-            {query.data.map(item => {
+            {query.data.items.map(item => {
               const status = sessionStatus(item);
               return (
                 <li className="settings-device-card" key={item.id}>
@@ -114,6 +108,23 @@ export function DeviceSessionsSection() {
             })}
           </ul>
         ))}
+      {query.data && query.data.total > query.data.pageSize && (
+        <nav className="mt-4 flex items-center justify-between gap-3" aria-label="设备授权分页">
+          <Button type="button" disabled={page === 1 || query.isFetching} onClick={() => setPage(value => value - 1)}>
+            上一页
+          </Button>
+          <span className="text-xs text-muted">
+            第 {page} 页 · 共 {query.data.total} 项
+          </span>
+          <Button
+            type="button"
+            disabled={page * query.data.pageSize >= query.data.total || query.isFetching}
+            onClick={() => setPage(value => value + 1)}
+          >
+            下一页
+          </Button>
+        </nav>
+      )}
       {notice && (
         <p className="my-3 text-sm leading-7 text-muted" role="status">
           {notice}

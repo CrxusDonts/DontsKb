@@ -1,3 +1,10 @@
+// These fixtures exercise deferred Agent sources with the capability explicitly enabled.
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import 'fake-indexeddb/auto';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
@@ -9,7 +16,7 @@ import { deferred } from '../../../support/deferred';
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
 const auth = vi.hoisted(() => ({ generation: 0, listeners: new Set<(event: string) => void>() }));
 const notice = vi.hoisted(() => ({ notify: vi.fn(), dismissNotification: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => api }));
 vi.mock('../../../../src/ui/notifications', () => notice);
 vi.mock('../../../../src/platform/runtime', () => ({
   getPlatform: () => ({ kind: 'mobile', apiOrigin: 'https://agent-test.example' }),

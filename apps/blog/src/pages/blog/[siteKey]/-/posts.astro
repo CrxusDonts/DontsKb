@@ -1,0 +1,10 @@
+---
+const siteKey = Astro.params.siteKey!;
+const sitePath = `/blog/${siteKey}`;
+import Posts from '../../../../components/Posts.astro';
+import BlogLayout from '../../../../layouts/BlogLayout.astro';
+import { blogReader } from '../../../../lib/api';
+
+const page = await blogReader(siteKey).posts(Math.max(1, Number(Astro.url.searchParams.get('page')) || 1));
+---
+<BlogLayout siteKey={siteKey} title="文章"><section class="listing"><h1>Blog<span class="count">{page.total}</span></h1><p class="subtitle">记录思考，也记录生活。</p><Posts siteKey={siteKey} posts={page.items} /><nav class="pagination" aria-label="分页">{page.page > 1 && <a href={`${sitePath}/-/posts?page=${page.page - 1}`}>← 上一页</a>}<span>第 {page.page} 页</span>{page.page * 20 < page.total && <a href={`${sitePath}/-/posts?page=${page.page + 1}`}>下一页 →</a>}</nav></section></BlogLayout>

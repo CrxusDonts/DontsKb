@@ -9,10 +9,16 @@ import { captureFixture } from './capture-fixture';
 const runtime = vi.hoisted(() => ({ kind: 'mobile' }));
 const auth = vi.hoisted(() => ({ generation: 0 }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const backend = vi.hoisted(() => ({ GET: vi.fn() }));
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
 vi.mock('../../../../src/platform/runtime', () => ({
   getPlatform: () => ({ kind: runtime.kind, apiOrigin: 'https://test.example' }),
 }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => backend }));
 vi.mock('../../../../src/features/auth/auth-client', async () => {
   const stub = (await import('../../../support/auth-client-stub')).authClientStub();
   return {
@@ -48,6 +54,10 @@ vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().moc
 
 function setup(detail = false, capture = captureFixture(), inlineNavigation = false) {
   api.GET.mockResolvedValue({ data: capture, response: new Response() });
+  backend.GET.mockResolvedValue({
+    data: { code: 'success', desc: '成功', data: { ...capture, linkedDocuments: [] } },
+    response: new Response(),
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>

@@ -2,9 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-
+import type { TrashedDocument } from '../../../../src/features/trash/trash-api';
 import { TrashDialog, type TrashDialogApi } from '../../../../src/features/trash/trash-dialog';
 import { captureFixture } from '../captures/capture-fixture';
+
+function trashPage<T extends TrashedDocument>(items: readonly T[]) {
+  return { items, total: items.length, page: 1, pageSize: 50 };
+}
 
 function renderDialog(api: TrashDialogApi, onClose = vi.fn()) {
   render(
@@ -15,41 +19,43 @@ function renderDialog(api: TrashDialogApi, onClose = vi.fn()) {
   return onClose;
 }
 
-it('shows trashed hierarchy and restores with the listed revision without permanent-delete controls', async () => {
+it('shows independent trashed pages and restores with the listed revision without permanent-delete controls', async () => {
   const list = vi
     .fn()
-    .mockResolvedValueOnce([
-      {
-        id: 'parent',
-        workspaceId: 'workspace-1',
-        title: '父页面',
-        parentId: null,
-        sortOrder: 'a',
-        manualSortOrder: false,
-        revision: 3,
-        status: 'trashed',
-        updatedAt: '2026-09-07T02:00:00.000Z',
-        trashedAt: '2026-09-07T02:00:00.000Z',
-      },
-      {
-        id: 'child',
-        workspaceId: 'workspace-1',
-        title: '子页面',
-        parentId: 'parent',
-        sortOrder: 'a',
-        manualSortOrder: false,
-        revision: 5,
-        status: 'trashed',
-        updatedAt: '2026-09-07T02:00:00.000Z',
-        trashedAt: '2026-09-07T02:00:00.000Z',
-      },
-    ])
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce(
+      trashPage([
+        {
+          id: 'parent',
+          workspaceId: 'workspace-1',
+          title: '父页面',
+          parentId: null,
+          sortOrder: 'a',
+          manualSortOrder: false,
+          revision: 3,
+          status: 'trashed',
+          updatedAt: '2026-09-07T02:00:00.000Z',
+          trashedAt: '2026-09-07T02:00:00.000Z',
+        },
+        {
+          id: 'child',
+          workspaceId: 'workspace-1',
+          title: '子页面',
+          parentId: 'parent',
+          sortOrder: 'a',
+          manualSortOrder: false,
+          revision: 5,
+          status: 'trashed',
+          updatedAt: '2026-09-07T02:00:00.000Z',
+          trashedAt: '2026-09-07T02:00:00.000Z',
+        },
+      ]),
+    )
+    .mockResolvedValueOnce(trashPage([]));
   const restore = vi.fn(async () => ({ revision: 4 }));
   renderDialog({ list, restore });
 
   expect(await screen.findByRole('heading', { name: '回收站' })).toBeVisible();
-  expect((await screen.findByText('子页面')).closest('li')).toHaveAttribute('data-depth', '1');
+  expect(await screen.findByText('子页面')).toBeVisible();
   expect(screen.queryByRole('button', { name: /永久删除/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '恢复父页面' }));
 
@@ -66,20 +72,21 @@ it('guards duplicate restores and keeps an error visible for retry', async () =>
       }),
   );
   renderDialog({
-    list: async () => [
-      {
-        id: 'doc',
-        workspaceId: 'workspace-1',
-        title: '失败页面',
-        parentId: null,
-        sortOrder: 'a',
-        manualSortOrder: false,
-        revision: 8,
-        status: 'trashed',
-        updatedAt: '2026-09-07T02:00:00.000Z',
-        trashedAt: '2026-09-07T02:00:00.000Z',
-      },
-    ],
+    list: async () =>
+      trashPage([
+        {
+          id: 'doc',
+          workspaceId: 'workspace-1',
+          title: '失败页面',
+          parentId: null,
+          sortOrder: 'a',
+          manualSortOrder: false,
+          revision: 8,
+          status: 'trashed',
+          updatedAt: '2026-09-07T02:00:00.000Z',
+          trashedAt: '2026-09-07T02:00:00.000Z',
+        },
+      ]),
     restore,
   });
   const button = await screen.findByRole('button', { name: '恢复失败页面' });
@@ -100,20 +107,21 @@ it('guards duplicate restores and keeps an error visible for retry', async () =>
 
 it('contains reverse tab navigation after the trash list loads', async () => {
   renderDialog({
-    list: async () => [
-      {
-        id: 'doc',
-        workspaceId: 'workspace-1',
-        title: '页面',
-        parentId: null,
-        sortOrder: 'a',
-        manualSortOrder: false,
-        revision: 1,
-        status: 'trashed',
-        updatedAt: '2026-09-07T02:00:00.000Z',
-        trashedAt: '2026-09-07T02:00:00.000Z',
-      },
-    ],
+    list: async () =>
+      trashPage([
+        {
+          id: 'doc',
+          workspaceId: 'workspace-1',
+          title: '页面',
+          parentId: null,
+          sortOrder: 'a',
+          manualSortOrder: false,
+          revision: 1,
+          status: 'trashed',
+          updatedAt: '2026-09-07T02:00:00.000Z',
+          trashedAt: '2026-09-07T02:00:00.000Z',
+        },
+      ]),
     restore: vi.fn(),
   });
   const close = await screen.findByRole('button', { name: '关闭回收站' });
@@ -143,7 +151,7 @@ it('switches to the capture trash and restores a capture with its own revision',
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashDialog
         open
-        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        api={{ list: vi.fn(async () => trashPage([])), restore: vi.fn() }}
         captureApi={{ list: captureList, restore: captureRestore }}
         onClose={vi.fn()}
       />
@@ -173,7 +181,7 @@ it('shows a stable loading placeholder until the first delayed capture page reso
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashDialog
         open
-        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        api={{ list: vi.fn(async () => trashPage([])), restore: vi.fn() }}
         captureApi={{ list: captureList, restore: vi.fn() }}
         onClose={vi.fn()}
       />
@@ -203,7 +211,7 @@ it('keeps both loaded trash kinds when switching and does not request them again
     trashedAt: '2026-09-07T02:00:00.000Z',
   };
   const capture = captureFixture({ displayTitle: '已删除收集', trashedAt: '2026-09-13T03:00:00.000Z' });
-  const pageList = vi.fn(async () => [page]);
+  const pageList = vi.fn(async () => trashPage([page]));
   const captureList = vi.fn(async () => ({ items: [capture], nextCursor: null }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -243,8 +251,8 @@ it('clears retained results while closed and reads fresh data when reopened', as
   });
   const list = vi
     .fn()
-    .mockResolvedValueOnce([page('old', '旧结果')])
-    .mockResolvedValueOnce([page('new', '新结果')]);
+    .mockResolvedValueOnce(trashPage([page('old', '旧结果')]))
+    .mockResolvedValueOnce(trashPage([page('new', '新结果')]));
   const pageApi = { list, restore: vi.fn() };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
@@ -282,7 +290,7 @@ it('loads capture trash through the public 50-item contract and appends later pa
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashDialog
         open
-        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        api={{ list: vi.fn(async () => trashPage([])), restore: vi.fn() }}
         captureApi={{ list: captureList, restore: vi.fn() }}
         onClose={vi.fn()}
       />
@@ -316,7 +324,7 @@ it('cancels an in-flight capture request when switching trash kinds', async () =
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashDialog
         open
-        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        api={{ list: vi.fn(async () => trashPage([])), restore: vi.fn() }}
         captureApi={{ list: captureList, restore: vi.fn() }}
         onClose={vi.fn()}
       />
@@ -340,7 +348,7 @@ it('shows a retry action when the capture trash request fails', async () => {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashDialog
         open
-        api={{ list: vi.fn(async () => []), restore: vi.fn() }}
+        api={{ list: vi.fn(async () => trashPage([])), restore: vi.fn() }}
         captureApi={{ list: captureList, restore: vi.fn() }}
         onClose={vi.fn()}
       />
@@ -353,4 +361,31 @@ it('shows a retry action when the capture trash request fails', async () => {
 
   expect(await screen.findByText('回收站中没有收集。')).toBeVisible();
   expect(captureList).toHaveBeenCalledTimes(2);
+});
+
+it('loads a later page using the real server total and keeps earlier rows on an append failure', async () => {
+  const items = Array.from({ length: 51 }, (_, index) => ({
+    id: `trash-${index}`,
+    title: `页面 ${index}`,
+    revision: 1,
+    trashedAt: '2026-11-07T00:00:00Z',
+  }));
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ items: items.slice(0, 50), total: 51, page: 1, pageSize: 50 })
+    .mockRejectedValueOnce(new Error('下一页暂不可用'))
+    .mockResolvedValueOnce({ items: items.slice(50), total: 51, page: 2, pageSize: 50 });
+  renderDialog({ list, restore: vi.fn() });
+  await screen.findByText('页面 0');
+  await userEvent.click(screen.getByRole('button', { name: '加载更多页面' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('下一页暂不可用');
+  expect(screen.getByText('页面 0')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: /^重试$/ }));
+  expect(await screen.findByText('页面 50')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '加载更多页面' })).not.toBeInTheDocument();
+  expect(list.mock.calls.map(call => call[1])).toEqual([
+    { page: 1, pageSize: 50 },
+    { page: 2, pageSize: 50 },
+    { page: 2, pageSize: 50 },
+  ]);
 });

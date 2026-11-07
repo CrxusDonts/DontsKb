@@ -1,10 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { BlogPostRecord } from '../../../../src/features/blog/blog-api';
 import { BlogTagManager } from '../../../../src/features/blog/blog-tag-manager';
 import { collectBlogTags } from '../../../../src/features/blog/blog-tags';
-import type { BlogPostRecord } from '../../../../src/features/blog/blog-api';
+
+const success = <T,>(data: T) => ({
+  data: { code: 'success' as const, desc: '成功', data },
+  response: new Response(null, { status: 200 }),
+});
 const client = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => client }));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => client }));
 vi.mock('../../../../src/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
     open ? <div role="dialog">{children}</div> : null,
@@ -12,9 +17,13 @@ vi.mock('../../../../src/ui/dialog', () => ({
 function post(id: string, tags: { name: string; slug: string }[], revision = 3): BlogPostRecord {
   return {
     id,
+    ownerId: 'owner',
+    siteId: 'site',
     sourceDocumentId: `${id}-source`,
     revision,
     status: 'published',
+    currentVersionId: 'version',
+    fixedSlug: id,
     currentVersion: 1,
     slug: id,
     publishedAt: null,
@@ -45,7 +54,7 @@ function readFixture(path: string, options?: { params: { query: { tag?: string; 
         .filter(group => [group.tag.slug, ...group.names].some(value => value.includes(query?.q ?? '')))
         .map(group => ({ ...group.tag, names: group.names, count: group.posts.length }))
     : posts.filter(post => !query?.tag || post.metadata.tags.some(tag => tag.slug === query.tag));
-  return Promise.resolve({ data: { items: data, total: data.length, nextCursor: null } });
+  return Promise.resolve(success({ items: data, total: data.length, page: 1, pageSize: 50 }));
 }
 beforeEach(() => {
   client.POST.mockReset();
@@ -75,7 +84,7 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
       tags: value.metadata.tags.map(tag => (tag.slug === 'ai' ? { ...tag, name: '智能工具' } : tag)),
     },
   }));
-  client.POST.mockResolvedValue({ data: changed });
+  client.POST.mockResolvedValue(success(changed));
   render(<BlogTagManager posts={posts} onPostsChange={onPostsChange} />);
   fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '智能工具' } });
@@ -84,7 +93,7 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
   await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
-    expect(client.POST).toHaveBeenCalledWith('/api/v1/blog/tags/changes', {
+    expect(client.POST).toHaveBeenCalledWith('/api/v1/publishing/tags/changes', {
       body: {
         slug: 'ai',
         replacement: { name: '智能工具', slug: 'ai' },
@@ -100,7 +109,7 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
   expect(client.POST.mock.calls).toHaveLength(1);
 });
 it('merges into an existing canonical tag and previews removal without publishing', async () => {
-  client.POST.mockResolvedValue({ data: posts.slice(0, 2) });
+  client.POST.mockResolvedValue(success(posts.slice(0, 2)));
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '合并 AI' }));
   await screen.findByRole('link', { name: '文章one' });
@@ -111,13 +120,16 @@ it('merges into an existing canonical tag and previews removal without publishin
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
     expect(client.POST).toHaveBeenCalledWith(
-      '/api/v1/blog/tags/changes',
+      '/api/v1/publishing/tags/changes',
       expect.objectContaining({ body: expect.objectContaining({ replacement: { name: '写作', slug: 'writing' } }) }),
     ),
   );
 });
 it('a conflict retains inputs, reports failure and offers a fresh read instead of claiming success', async () => {
-  client.POST.mockResolvedValue({ error: { detail: '文章资料已变化' }, response: new Response('', { status: 409 }) });
+  client.POST.mockResolvedValue({
+    error: { code: 'revision_conflict', desc: '文章资料已变化', data: null },
+    response: new Response('', { status: 409 }),
+  });
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '保留输入' } });
@@ -143,7 +155,7 @@ it('a conflict retains inputs, reports failure and offers a fresh read instead o
   await waitFor(() => expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeEnabled());
 });
 it('removal requires review and sends null replacement only for affected articles', async () => {
-  client.POST.mockResolvedValue({ data: posts.slice(0, 2) });
+  client.POST.mockResolvedValue(success(posts.slice(0, 2)));
   render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '移除 AI' }));
   expect(client.POST).not.toHaveBeenCalled();
@@ -151,7 +163,7 @@ it('removal requires review and sends null replacement only for affected article
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await waitFor(() =>
     expect(client.POST).toHaveBeenCalledWith(
-      '/api/v1/blog/tags/changes',
+      '/api/v1/publishing/tags/changes',
       expect.objectContaining({ body: expect.objectContaining({ replacement: null }) }),
     ),
   );

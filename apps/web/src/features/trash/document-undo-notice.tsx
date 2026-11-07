@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
 import { ToastNotice } from '../../ui/toast-notice';
@@ -15,7 +15,7 @@ export function DocumentUndoNotice({
   onOpenDocument?: ((documentId: string) => void) | undefined;
 }) {
   const client = useQueryClient();
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const api = useMemo(() => providedApi ?? createTrashApi(apiClient), [apiClient, providedApi]);
   const { data: undo } = useQuery<DocumentUndo | null>({
     queryKey: documentUndoQueryKey,
@@ -82,7 +82,7 @@ export function DocumentUndoNotice({
       }
     >
       {error ?? `“${undo.title}”已移入回收站`}
-      <span className="block text-muted">撤销会恢复页面及同批移入的子页面；之后也可从回收站恢复。</span>
+      <span className="block text-muted">撤销会将此页面恢复到工作区顶层；之后也可从回收站恢复。</span>
     </ToastNotice>
   );
 }

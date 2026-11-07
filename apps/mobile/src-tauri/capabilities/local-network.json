@@ -5,7 +5,7 @@
   "permissions": [
     {
       "identifier": "http:default",
-      "allow": [{ "url": "http://127.0.0.1:30380/**" }, { "url": "http://localhost:30380/**" }]
+      "allow": [{ "url": "http://127.0.0.1:8080/**" }, { "url": "http://localhost:8080/**" }]
     }
   ]
 }

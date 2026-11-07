@@ -2,13 +2,39 @@
 
 [返回项目首页](../README.md) · [文档导航](README.md)
 
-## 本地开发
+## 当前Java开发入口
+
+现有客户端的非 Agent 功能已接入独立 Java 后端，默认开发入口也已切换；Agent 保留源码但关闭入口与自动调用。本轮没有切换或验收生产部署。需要JDK25、Python3、Docker及本仓库固定Node/pnpm。在独立后端目录先执行`./mvnw verify`、`python3 scripts/dev.py up`和交互式`python3 scripts/dev.py init-user owner`，生成该后端自己的私有配置与专用中间件，不复制本仓库`.env`或旧数据。
+
+```bash
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev
+```
+
+默认寻找相邻`DontsKb-server`；可用`DONTS_BACKEND_ROOT=/absolute/path/to/backend`显式指定。入口调用后端`scripts/workspace.py`，启动Java8080、Web5173和构建后的Astro4321；Web代理`/api`至Java，`/blog`、`/blog-preview`、`/_astro`至reader。Ctrl+C只关闭本次应用进程，中间件和数据保留。Java代码修改后重新构建并重启入口。
+
+Java类型由独立后端的权威OpenAPI生成并存入api-client，不能手改生成声明：
+
+```bash
+corepack pnpm --filter @dontskb/api-client backend:generate --source /absolute/path/to/backend/backend-app/src/main/resources/static/openapi.yaml
+```
+
+真实全栈验收从后端运行`python3 scripts/test_client.py --client-root /absolute/path/to/DontsKb`，使用本次隔离PostgreSQL/Redis/S3和随机账号，具体边界见后端docs/testing.md。普通前端fixture测试不代表Java联调结果。 2026-11-07 最终 R12 在该隔离环境通过 23 组真实 UI/CLI/扩展流程，记录位于后端 `.local/client-tests/d9d4aa216f0a/browser-report.json`；原生 debug 构建与真机验收分别报告，不以浏览器证据代替真机。
+
+当前认证使用用户名与 opaque Bearer，会话最长 12 小时、由 Redis 支撑，没有 JWT 刷新请求；新命名空间不会认领旧刷新值。文档使用原生 `{schemaVersion:4,editor:...}`，保留现有编辑器 JSON、blockId 与 CAS 修订。已接入页面组织/标签/关系/历史/回收、收集与预览确认、附件、发布、导入导出、偏好与设备授权。各入口说明见 [Web](../apps/web/README.md)、[macOS](../apps/desktop/README.md)、[Android](../apps/mobile/README.md)、[博客](../apps/blog/README.md)、[CLI](../apps/cli/README.md) 和[扩展](../apps/browser-extension/README.md)。
+
+<details>
+<summary>旧 Nest / TypeScript 后端环境参考（非当前开发流程）</summary>
+
+## 旧TypeScript后端环境参考
+
+以下旧环境说明仅供已有原服务和历史记录排查使用，不是当前Java开发步骤；不要将其数据库或附件用于Java测试。上方`pnpm dev`已经切换，其中出现的历史 `pnpm dev`、3000 代理与根 `.env` 行为已失效，不能作为当前启动命令执行。
 
 ### 环境要求
 
 - Node.js **22.22 或更新版本**，以及 Corepack。
 - pnpm 版本由根目录 `package.json` 固定，使用 `corepack pnpm` 执行仓库命令。
-- PostgreSQL **17**，可使用本机安装或 Docker 容器。
+- 旧 Compose 使用 PostgreSQL **16**；当前 Java 开发环境使用后端独立管理的 PostgreSQL 17.6。
 - 使用下方 `dev:infra` 管理 PostgreSQL 和 MinIO 时，需要 Docker 引擎与 Compose。
 
 安装依赖并启动本地基础设施：
@@ -116,9 +142,11 @@ docker compose --env-file .env.prod -f compose.yaml config --quiet
 
 数据库结构版本与正文格式版本分别管理。旧版正文和历史快照仍可读取；新建正文、正文写入和历史恢复使用当前格式。仅修改标题或页面位置不会重写正文版本。旧版无版本字段的本地草稿按版本 1 处理；遇到当前客户端无法读取的较新草稿时，会保留原始数据并阻止编辑，避免覆盖。
 
+</details>
+
 ## 检查与测试
 
-日常按修改范围选择检查；测试入口、专用数据库和浏览器环境见[测试与环境说明](testing-and-environments.md)。
+日常按修改范围选择检查。客户端单测/类型检查继续使用 pnpm；Java 真实数据库与全栈浏览器使用上方独立后端验收入口。既有[测试与环境说明](testing-and-environments.md)中的 Nest 数据库、JWT 或旧浏览器 fixture 仍是旧栈参考，不能据此声明 Java 联调通过。
 
 ```bash
 corepack pnpm test:changed
@@ -139,7 +167,7 @@ corepack pnpm format:check
 
 `format` 故意连跑两遍：Biome 单次 `--write` 对方法链等结构不是幂等的，全仓首次格式化时有 16 个文件在第二遍仍被改动。跑两遍才能落到不动点，否则下一次格式化会在没人碰过的文件上产生意外差异。
 
-领域层 `apps/api/src/modules/*/domain/` 禁止引入 NestJS、Drizzle、Express 和环境变量。这条边界只有 lint 拦得住：这些包在工作区可解析，类型检查对领域层里的 `@nestjs/common` 导入完全沉默。共享包反向依赖应用内部路径则由 `rootDir` 和模块解析在类型检查阶段拒绝，不需要额外 lint 规则。
+保留的旧 Nest 源码中，领域层 `apps/api/src/modules/*/domain/` 禁止引入 NestJS、Drizzle、Express 和环境变量。这条边界只有 lint 拦得住：这些包在工作区可解析，类型检查对领域层里的 `@nestjs/common` 导入完全沉默。共享包反向依赖应用内部路径则由 `rootDir` 和模块解析在类型检查阶段拒绝，不需要额外 lint 规则。
 
 纯排版提交登记在根 `.git-blame-ignore-revs`，使 `git blame` 追溯到真实修改而非格式化。该文件不会自动生效，每个克隆或工作树执行一次：
 
@@ -149,7 +177,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 只有不含行为修改的机械化提交才写入该文件。夹带真实修改的提交一旦登记，blame 会连带跳过那些修改。
 
-开发数据库使用 PG 16，与当前云库主版本一致。已有 PG 17 开发库需要逻辑导出后导入新的 PG 16 卷；不能让 PG 16 直接读取 PG 17 的数据目录。旧 `dontskb-dev_postgres-data` 卷不会自动删除。MinIO 卷与数据库连接端口保持不变。
+旧 `dontskb-dev` 栈的 PG 16 / MinIO 卷仍属于原环境，本轮没有迁移或删除它们。当前 Java 环境的 PostgreSQL 17.6、Redis 和 S3 由独立后端管理；不要将新旧数据目录、凭据或测试连接混用。
 
 
 ## 前端样式
@@ -158,7 +186,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 公共按钮的按压反馈和分段切换的共享指示器基于 [Be UI](https://beui.dev/) MIT 源码适配，来源与许可证位于 `apps/web/src/ui/beui/`。使用原生按钮事件以保留正文选区与焦点，`busy` 在已有请求期间禁用重复提交并显示等待状态；切换控件支持方向键、Home/End，并尊重减少动态效果。品牌主色保持 `accent` 语义，Be UI 的 `primary/background/card` 等别名映射到同一主题。默认暖白纸面、墨色正文与克制绿色，暗色采用低饱和中性色。
 
-Web 路由和 Tauri 共用同一份远端 Web 构建及 React UI；Tauri 根据构建时服务地址加载页面，以运行时识别启用原生桥接，启动壳单独构建。桌面开发与验证见[macOS 桌面端](desktop.md)。共用 UI 使用同一套主题与控件；浏览器扩展 popup 直接消费同一 `@dontskb/ui`，使用系统明暗主题。表单输入在手机至少 1rem（默认 16px），触屏交互目标至少 44px。迁移后的呈现由 Tailwind 负责，专用 CSS 只保留正文节点、布局协调、原生 backdrop 和必要动效，不保留重复的旧呈现覆盖。
+Web 与 Tauri 复用现有 React 工作区；macOS 壳加载配置的远端 Web，Android 打包同一 Web 构建，以运行时识别启用各自原生桥接。原生启动壳单独构建。桌面开发与验证见[macOS 桌面端](desktop.md)。共用 UI 使用同一套主题与控件；浏览器扩展 popup 直接消费同一 `@dontskb/ui`，使用系统明暗主题。表单输入在手机至少 1rem（默认 16px），触屏交互目标至少 44px。迁移后的呈现由 Tailwind 负责，专用 CSS 只保留正文节点、布局协调、原生 backdrop 和必要动效，不保留重复的旧呈现覆盖。
 
 样式层顺序固定为 `theme, base, components, utilities`。每个独立导入的专用 CSS 文件先声明层顺序，再进入 components，避免模块导入顺序改变优先级。保留项目已有 reset，不加载 Tailwind Preflight，防止重置正文标题、列表和图片。Tiptap、媒体、差异预览、弹层及复杂布局约束仍使用专用 CSS；不要把任意旧规则搬成 `@apply`，也不要追加覆盖补丁层。
 
@@ -166,11 +194,13 @@ Web 路由和 Tauri 共用同一份远端 Web 构建及 React UI；Tauri 根据�
 
 工作区格式工具栏由 shell 持续挂载，文章编辑器只负责注册当前命令绑定。主编辑器使用 `showToolbar` 保留加载/草稿检查时的禁用工具栏；只读历史与助手预览不注册，避免覆盖正文编辑器。文章加载分支保留目标页面元数据及禁用的顶部控件，不以卸载工具栏表达加载状态。
 
-阅读导航位于左侧，页面树与本文目录共享侧栏，切换视图不卸载页面树。目录通过 workspace live content 读取当前草稿快照，并复用稳定 blockId 跳转。右侧详情仅保留反向链接、属性、历史。收起后顶部提供导航入口，正文左缘的目录入口仅在有标题时显示；悬浮目录不设置遮罩或滚动锁，可固定回侧栏。侧栏平移动效和正文位置过渡只响应展开/收起，尊重减少动态效果设置，不在文章切换时触发。
+阅读导航位于左侧，页面树与本文目录共享侧栏，切换视图不卸载页面树。目录通过 workspace live content 读取当前草稿快照，并复用稳定 blockId 跳转。右侧详情包含目录、引用、反向链接、属性与历史。收起后顶部提供导航入口，正文左缘的目录入口仅在有标题时显示；悬浮目录不设置遮罩或滚动锁，可固定回侧栏。侧栏平移动效和正文位置过渡只响应展开/收起，尊重减少动态效果设置，不在文章切换时触发。
 
 页面树以标题阅读为主：桌面默认宽度为 288px，已有的 `dontskb:page-tree-width` 偏好原样保留，拖动与双击重置沿用现有调整入口。行尾仅保留「…」，新建子页面、移动和复制链接集中在页面菜单；完整标题与父级路径通过悬停或键盘聚焦提示。鼠标可从行内标题区域拖动，8px 位移阈值避免误触，展开与菜单按钮不会启动拖动；聚焦树节点后可用空格开始/结束移动、方向键排序、Escape 取消，Enter 仍打开页面。触屏保留滚动手势，通过菜单选择移动目标；目标列表排除当前页面及其后代，保留版本冲突与失败回滚保护。桌面行高 36px、触屏行高 44px，缩进与淡色引导线表达层级。
 
 页面树共用一个原生横向滚动位置，标题保留单行完整文本，图标和实际层级缩进一起移动；侧栏宽度、顶部入口与正文不随之移动。行尾操作区和左侧选中标记使用 sticky 固定在可视边缘，操作区独立占位并使用同一行的背景，避免标题盖住按钮。滚动条隐藏，裁切边缘以轻微渐隐提示；支持触控板、触屏、Shift 加滚轮，以及聚焦「页面树滚动区域」后按 Alt 加左右方向键，树节点的左右键仍负责展开与折叠。页面切换保留横向位置，折叠分支或扩大侧栏使内容变短时由浏览器收敛到有效滚动范围；被可视区域裁切的标题仍可通过悬停或键盘聚焦查看完整标题和路径。
+
+**以下两段为延后 Agent 源码的交互与审计设计参考；当前 Java 客户端不会初始化该功能。**
 
 助手普通对话在宽度 >=768px 时与正文并排；768–1439px 暂时隐藏左侧导航，助手最多占视口44%，关闭后恢复原导航偏好。小于768px、用户主动展开宽阅读模式或查看完整修改预览时使用模态覆盖层及原有焦点/审批保护。上下文附加入口由 `AgentAttachments` 管理本地弹层与文件选择，实际草稿捕获和上传仍由 Agent 会话逻辑负责；输入上下文为可展开标签，执行过程默认为轻量摘要，修改预览与确认保留独立流程。
 
@@ -187,3 +217,11 @@ Web 路由和 Tauri 共用同一份远端 Web 构建及 React UI；Tauri 根据�
 ## 公共组件
 
 Web、桌面与扩展的 UI 入口、BeUI 来源及验证规则见 [公共组件与主题](components.md)。修改基础控件与主题时使用 `packages/ui`；业务模块只负责状态与用例。
+
+## 通用 Agent 阶段 2 本地验证
+
+Agent 采用同级 Java 后端，不启动本仓库旧 Nest/Pi。生产 `backendCapabilities.agent` 仍为 false；仅本地 Vite 可通过进程环境 `VITE_AGENT_PREVIEW=true` 访问 `/agent`。后端模型配置仅从独立进程的 `BACKEND_AGENT_*` 环境读取，不读写本仓库 `.env`。
+
+隔离验收入口位于后端 `scripts/test_agent.py --client-root <本仓库绝对路径>`，自建本次 PostgreSQL/Redis/S3、显式注入 `TEST_DATABASE_URL`，运行真实 JAR、SSE 与浏览器。模型传输为明确合成 provider，不能当作真实模型兼容性验收；命令、限制与后续阶段见[执行记录](superpowers/reports/2026-11-07-agent-stage-one.md)。
+
+阶段2验收还覆盖知识研究的Plan/Skills、三文综合、冻结版本、S3长材料分页、模型完成自检、排队编辑、显式引导和新预算继续；模型端仍为合成传输。当前能力与大小边界见[Agent运行](agent-runtime.md)。

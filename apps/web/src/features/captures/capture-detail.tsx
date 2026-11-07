@@ -2,7 +2,8 @@ import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@p
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { legacyAgentEnabled } from '../../app/capabilities';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { Input, inputClassName } from '../../ui/input';
@@ -28,6 +29,7 @@ import { createCaptureDocumentApi } from './capture-document-api';
 import { CaptureDocumentDialog } from './capture-document-dialog';
 import { CaptureEnrichmentPanel, enrichmentActive } from './capture-enrichment';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
+import { CaptureUrlPreviewPanel } from './capture-url-preview';
 import './capture-detail.css';
 
 export function CaptureDetail({
@@ -103,7 +105,7 @@ function CaptureDetailForm({
   registerDeparture?: ((guard: () => Promise<boolean>) => () => void) | undefined;
 }) {
   const client = useQueryClient();
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const [documentMode, setDocumentMode] = useState<'create' | 'link' | null>(null);
   const router = useRouter({ warn: false });
   const [capture, setCapture] = useState(initial);
@@ -189,7 +191,16 @@ function CaptureDetailForm({
     setError(null);
   }
   async function received(receipt: CaptureReceipt, fields: Partial<Capture>) {
-    const next = { ...capture, ...fields, revision: receipt.revision, previewStatus: receipt.previewStatus };
+    if (receipt.capture) {
+      accept(receipt.capture);
+      return receipt.capture;
+    }
+    const next = {
+      ...capture,
+      ...fields,
+      revision: receipt.revision,
+      ...(receipt.previewStatus === undefined ? {} : { previewStatus: receipt.previewStatus }),
+    };
     next.displayTitle =
       next.userTitle ??
       next.enrichment?.title ??
@@ -313,28 +324,7 @@ function CaptureDetailForm({
           </div>
         </section>
       ) : null}
-      {capture.sourceUrl ? (
-        <section
-          aria-label="链接预览"
-          className="capture-detail-preview rounded-xl border border-solid border-subtle bg-panel p-5 [&>h2]:mt-0 [&>h2]:text-sm [&>h2]:font-medium [&>h2]:text-muted [&>h3]:mb-2 [&>h3]:text-lg [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted [&>small]:text-xs [&>small]:text-muted [&>img]:mb-4 [&>img]:h-auto [&>img]:max-h-80 [&>img]:w-full [&>img]:rounded-lg [&>img]:object-contain"
-        >
-          <h2>链接预览</h2>
-          {capture.previewStatus === 'pending' ? (
-            <p>正在补齐预览</p>
-          ) : capture.previewStatus === 'unavailable' ? (
-            <p>暂时没有预览，原始内容已保留。</p>
-          ) : (
-            <>
-              {capture.previewImageAssetId ? (
-                <CaptureImage assetId={capture.previewImageAssetId} alt="链接预览图片" />
-              ) : null}
-              <h3>{capture.previewTitle || '未提供标题'}</h3>
-              <p>{capture.previewDescription || '未提供摘要'}</p>
-              <small>{capture.previewSiteName}</small>
-            </>
-          )}
-        </section>
-      ) : null}
+      <CaptureUrlPreviewPanel capture={capture} api={api} />
     </div>
   );
   return (
@@ -490,7 +480,7 @@ function CaptureDetailForm({
               }}
             />
           </div>
-          {capture.enrichment !== undefined ? (
+          {legacyAgentEnabled && capture.enrichment !== undefined ? (
             <CaptureEnrichmentPanel key={capture.id} id={capture.id} trashed={Boolean(capture.trashedAt)} />
           ) : null}
           <section className="capture-detail-connections" aria-label="关联页面">

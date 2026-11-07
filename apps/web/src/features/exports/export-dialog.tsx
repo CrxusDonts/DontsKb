@@ -1,7 +1,7 @@
 import { FileArrowDownIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
@@ -101,12 +101,20 @@ export function ExportDialog({
   onClose: () => void;
   onExported?: ((count: number) => void) | undefined;
 }) {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const exportApi = useMemo(() => api ?? createWorkspaceExportApi(apiClient), [api, apiClient]);
   const treeQuery = useQuery({
     queryKey: documentTreeQueryKey,
     queryFn: () => treeApi.listDocumentTree(),
-    select: items => (workspaceId === undefined ? items : items.filter(item => item.workspaceId === workspaceId)),
+    select: items =>
+      workspaceId === undefined
+        ? items
+        : items.filter(
+            item =>
+              item.ownerId === workspaceId ||
+              item.workspaceId === workspaceId ||
+              (item.ownerId === undefined && item.workspaceId === undefined),
+          ),
   });
   const items = treeQuery.data ?? [];
   const rows = useMemo(() => exportTreeRows(items), [items]);

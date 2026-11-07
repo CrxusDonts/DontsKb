@@ -12,13 +12,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Only encrypted refresh credentials leave memory. Android backup is disabled. */
+/** Only encrypted opaque Bearer sessions leave memory. Android backup is disabled. */
 class CredentialStore(private val context: Context) {
-    private val prefs = context.getSharedPreferences("dontskb.credentials", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("dontskb.backend.sessions.v1", Context.MODE_PRIVATE)
 
     private fun alias(origin: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(origin.toByteArray(Charsets.UTF_8))
-        return "dontskb.refresh." + digest.joinToString("") { "%02x".format(it) }
+        return "dontskb.backend.session.v1." + digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun key(alias: String, create: Boolean): SecretKey {
@@ -33,6 +33,21 @@ class CredentialStore(private val context: Context) {
         }.generateKey()
     }
 
+    private fun validate(value: String, origin: String) {
+        require(value.toByteArray(Charsets.UTF_8).size <= 16384)
+        val record = JSONObject(value)
+        require(record.opt("protocol") == "opaque-bearer-v1" && record.opt("origin") == origin)
+        for (field in listOf("token", "expiresAt", "sessionId")) {
+            val text = record.opt(field)
+            require(text is String && text.isNotEmpty())
+        }
+        val user = record.optJSONObject("user") ?: error("Missing session identity")
+        for (field in listOf("id", "username")) {
+            val text = user.opt(field)
+            require(text is String && text.isNotEmpty())
+        }
+    }
+
     @Synchronized fun read(origin: String): String? {
         val alias = alias(origin)
         val stored = prefs.getString(alias, null) ?: return null
@@ -40,7 +55,9 @@ class CredentialStore(private val context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(alias, false), GCMParameterSpec(128, Base64.decode(data.getString("iv"), Base64.NO_WRAP)))
         cipher.updateAAD(origin.toByteArray(Charsets.UTF_8))
-        return String(cipher.doFinal(Base64.decode(data.getString("ciphertext"), Base64.NO_WRAP)), Charsets.UTF_8)
+        val value = String(cipher.doFinal(Base64.decode(data.getString("ciphertext"), Base64.NO_WRAP)), Charsets.UTF_8)
+        validate(value, origin)
+        return value
     }
 
     @Synchronized fun write(origin: String, value: String?) {
@@ -49,7 +66,7 @@ class CredentialStore(private val context: Context) {
             check(prefs.edit().remove(alias).commit()) { "Credential removal failed" }
             return
         }
-        require(value.length <= 16384)
+        validate(value, origin)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(alias, true))
         cipher.updateAAD(origin.toByteArray(Charsets.UTF_8))

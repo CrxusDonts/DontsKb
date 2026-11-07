@@ -1,13 +1,14 @@
 ---
-import type { BlogPostSummary } from '@dontskb/blog-content';
+import type { BlogPostSummary } from '../lib/api';
 import Arrow from './Arrow.astro';
 
 interface Props {
+  siteKey: string;
   posts: BlogPostSummary[];
 }
-const { posts } = Astro.props;
+const { posts, siteKey } = Astro.props;
 ---
 <div class="post-list">
-  {posts.map(post => <a class="post-row" href={`/blog/${post.slug}`}><time datetime={post.publishedAt}>{new Date(post.publishedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' })}</time><span class="post-title">{post.pinned && <small class="pin">置顶</small>}{post.title}</span><Arrow /></a>)}
+  {posts.map(post => <a class="post-row" href={`/blog/${siteKey}/${post.slug}`}><time datetime={post.publishedAt}>{new Date(post.publishedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' })}</time><span class="post-title">{post.pinned && <small class="pin">置顶</small>}{post.title}</span><Arrow /></a>)}
   {!posts.length && <p class="empty">还没有发布文章。新的文字，会在这里慢慢积累。</p>}
 </div>

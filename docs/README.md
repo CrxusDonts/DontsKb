@@ -37,12 +37,13 @@
 | [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
 | [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |
 | [公共组件与主题](components.md) | Web、桌面与扩展共用的 UI、BeUI 来源及验证 |
-| [Agent 运行协议](agent-runtime.md) | Pi Durable 会话、任务、材料、验收与提案审批 |
+| [Agent 运行协议](agent-runtime.md) | Java 问答、研究、文章/收集审批、受控 MCP 与记忆，权威任务、SSE、预算与恢复；旧 Pi 路径永久关闭 |
 | [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
 ## 设计背景与历史验收
 
+- [通用个人 Agent 重设计（2026-11-07）](superpowers/specs/2026-11-07-agent-redesign-design.md)：方案 A 的跨端任务控制面、AgentScope Java 2 边界、任务与审批 UX，以及[可交互原型](superpowers/specs/agent-redesign-prototype/index.html)和浅色/深色截图；研究、文章/收集审批、只读 MCP 与确认记忆已有隔离验收；受控远程写入已有协议验收，真实外部服务与原生真机验收仍待完成，完整设计不代表当前能力，生产开关保持关闭。
 - [Stitch 设计稿逐页对照（2026-10-11）](design/page-by-page-audit.md)：21 份原稿的独立 HTML、截图、编辑器节点近景、页面取舍与本地验证；公开博客站点不在本轮范围内。
 - [个人博客设计（2026-10-06）](superpowers/specs/2026-10-06-personal-blog-design.md)：Pure 独立个人站点、手动发布快照、公共阅读与资源边界；保留最初设计背景，当前实现与使用方式见[个人博客](personal-blog.md)。
 - [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；保留盘点与适配方案，当前公共 UI 与主题见[公共组件与主题](components.md)。
@@ -50,6 +51,10 @@
 [早期产品与架构设计](superpowers/specs/2026-09-05-dontskb-product-architecture-design.md)记录项目起点；[设计目录](superpowers/specs/)与[实施计划](superpowers/plans/)保留各阶段决策。设计和计划可能包含未实现目标，当前行为以代码、公开契约和上方专题文档为准。重新使用旧计划时只提取仍有效的目标和技术约束，不继承当次授权、强制工具安排或停止点。新计划按复杂度记录目标、依赖、验收结果和真正需要用户决定的边界，无需为每个小改动编排固定步骤。
 
 以下报告记录对应版本和环境的验证结果，不代表后续代码已经重跑相同验证。
+
+前端对照：[已确认方案A的生产页面对齐](superpowers/reports/2026-11-07-agent-design-alignment.md)；当前增量：[审批与会话样式落实](superpowers/reports/2026-11-07-agent-design-completion.md)。
+
+最新实现：[受控 MCP 写入、未知结果核实与并发审查](superpowers/reports/2026-11-07-agent-mcp-writes.md)。
 
 | 验收与复核记录 |
 | --- |
@@ -86,3 +91,5 @@
 - [内置助手架构审查](internal-agent-architecture-review.md)：状态归属、历史存储与连接绑定的审查修复及规模边界。
 
 - [收集卡片首轮验收](superpowers/reports/2026-09-13-capture-cards-acceptance.md)：本地验证证据及未验证边界。
+
+实施证据：[阶段2研究](superpowers/reports/2026-11-07-agent-stage-two.md)、[阶段3文章审批切片](superpowers/reports/2026-11-07-agent-stage-three-articles.md)。新增[收集、只读 MCP 与记忆切片](superpowers/reports/2026-11-07-agent-stage-four.md)。阶段4完整远程写入与真机验收仍未完成，生产入口关闭。

@@ -5,8 +5,8 @@ export interface RuntimePlatform {
   apiOrigin: string;
   fetch: typeof fetch;
   storage: AuthStorage;
-  /** Receives serialized refresh-storage JSON, or null to remove it. */
-  persistRefresh?: (value: string | null) => Promise<void>;
+  /** Receives serialized opaque session JSON, or null to remove it. */
+  persistSession?: (value: string | null) => Promise<void>;
 }
 
 const browserPlatform: RuntimePlatform = {

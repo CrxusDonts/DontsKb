@@ -24,7 +24,7 @@ export function assertMobileConfig(value: unknown): asserts value is MobileConfi
     value.allowLocalHttp === true &&
     url.protocol === 'http:' &&
     ['127.0.0.1', 'localhost'].includes(url.hostname) &&
-    url.port === '30380';
+    url.port === '8080';
   if ((!local && url.protocol !== 'https:') || url.username || url.password || url.origin !== value.apiOrigin) {
     throw new Error('Android 客户端服务地址无效。');
   }

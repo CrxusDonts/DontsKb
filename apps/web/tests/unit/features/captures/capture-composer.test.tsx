@@ -1,4 +1,4 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import type { AssetApi } from '../../../../src/features/assets/asset-api';
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -47,7 +47,7 @@ function setup(
 ) {
   const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
   stores.push(store);
-  const create = vi.fn(options.create ?? (async () => receipt));
+  const create = vi.fn<CaptureWriterApi['create']>(options.create ?? (async () => receipt));
   const onClose = vi.fn();
   const confirmLeave = vi.fn(async () => false);
   const view = render(
@@ -381,13 +381,34 @@ it.each(['reupload', 'text-only'])(
     const transport = vi.fn<typeof fetch>(async input => {
       requests.push(await (input as Request).json());
       return requests.length === 1
-        ? new Response(
-            JSON.stringify({ type: 'about:blank', status: 404, code: 'ASSET_NOT_FOUND', detail: 'Asset not found' }),
-            { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
-          )
-        : Response.json(receipt);
+        ? new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/problem+json' },
+          })
+        : Response.json({
+            code: 'success',
+            desc: '成功',
+            data: {
+              id: receipt.captureId,
+              kind: 'note',
+              source: 'web',
+              rawText: 'Original',
+              sourceUrl: null,
+              userTitle: null,
+              note: null,
+              displayTitle: 'Original',
+              assetIds: [],
+              organizationState: 'pending',
+              archivedFrom: null,
+              revision: receipt.revision,
+              trashedAt: null,
+              createdAt: '2026-11-07T00:00:00Z',
+              updatedAt: '2026-11-07T00:00:00Z',
+              linkedDocuments: [],
+            },
+          });
     });
-    const writer = createCaptureWriterApi(createApiClient('https://kb.test', transport));
+    const writer = createCaptureWriterApi(createBackendClient('https://kb.test', transport));
     const upload = vi
       .fn<AssetApi['upload']>()
       .mockResolvedValueOnce({ id: 'stale' } as Awaited<ReturnType<AssetApi['upload']>>)
@@ -427,17 +448,40 @@ it('requires explicit text-only recovery for a legacy expired upload whose File 
   const store = new CaptureStore(`legacy-${crypto.randomUUID()}`, owner);
   await store.save({ ...newCaptureDraft(owner), rawText: '旧草稿文字', assetIds: ['expired'] });
   const writer = createCaptureWriterApi(
-    createApiClient(
+    createBackendClient(
       'https://kb.test',
       vi
         .fn<typeof fetch>()
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ status: 404, code: 'ASSET_NOT_FOUND' }), {
+          new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
             status: 404,
             headers: { 'Content-Type': 'application/problem+json' },
           }),
         )
-        .mockResolvedValue(Response.json(receipt)),
+        .mockResolvedValue(
+          Response.json({
+            code: 'success',
+            desc: '成功',
+            data: {
+              id: receipt.captureId,
+              kind: 'note',
+              source: 'web',
+              rawText: 'Original',
+              sourceUrl: null,
+              userTitle: null,
+              note: null,
+              displayTitle: 'Original',
+              assetIds: [],
+              organizationState: 'pending',
+              archivedFrom: null,
+              revision: receipt.revision,
+              trashedAt: null,
+              createdAt: '2026-11-07T00:00:00Z',
+              updatedAt: '2026-11-07T00:00:00Z',
+              linkedDocuments: [],
+            },
+          }),
+        ),
     ),
   );
   const view = setup({ store, create: writer.create });
@@ -467,13 +511,34 @@ it.each([
     });
     let calls = 0;
     const writer = createCaptureWriterApi(
-      createApiClient('https://kb.test', async () =>
+      createBackendClient('https://kb.test', async () =>
         ++calls === 1
-          ? new Response(JSON.stringify({ status: 404, code: 'ASSET_NOT_FOUND' }), {
+          ? new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
               status: 404,
               headers: { 'Content-Type': 'application/problem+json' },
             })
-          : Response.json(receipt),
+          : Response.json({
+              code: 'success',
+              desc: '成功',
+              data: {
+                id: receipt.captureId,
+                kind: 'note',
+                source: 'web',
+                rawText: 'Original',
+                sourceUrl: null,
+                userTitle: null,
+                note: null,
+                displayTitle: 'Original',
+                assetIds: [],
+                organizationState: 'pending',
+                archivedFrom: null,
+                revision: receipt.revision,
+                trashedAt: null,
+                createdAt: '2026-11-07T00:00:00Z',
+                updatedAt: '2026-11-07T00:00:00Z',
+                linkedDocuments: [],
+              },
+            }),
       ),
     );
     let uploadCount = 0;
@@ -560,11 +625,14 @@ function replacementSession() {
     lock: async <T,>(run: () => Promise<T>) => run(),
     fetch: async () =>
       Response.json({
-        tokenType: 'Bearer',
-        accessToken: 'fixture-access',
-        expiresIn: 900,
-        refreshToken: 'fixture-refresh',
-        refreshExpiresAt: '2099-01-01T00:00:00Z',
+        code: 'success',
+        desc: '成功',
+        data: {
+          tokenType: 'Bearer',
+          token: 'fixture-opaque',
+          expiresAt: '2099-01-01T00:00:00Z',
+          user: { id: 'fixture-user', username: 'alice' },
+        },
       }),
   };
   const session = createAuthSession(dependencies);

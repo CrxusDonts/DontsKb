@@ -1,12 +1,12 @@
-import { type components, createApiClient } from '@dontskb/api-client';
+import { type BackendComponents, type createBackendClient } from '@dontskb/api-client';
 
-type ApiClient = ReturnType<typeof createApiClient>;
+type ApiClient = ReturnType<typeof createBackendClient>;
 
 export interface WorkspaceExportApi {
   download(selection: ExportSelection, signal?: AbortSignal): Promise<{ filename: string; blob: Blob }>;
 }
 
-export type ExportSelection = components['schemas']['DocumentExportDto'];
+export type ExportSelection = BackendComponents['schemas']['ExchangeExportInput'];
 
 class WorkspaceExportRequestError extends Error {}
 
@@ -28,17 +28,17 @@ function attachmentFilename(header: string | null): string {
   return plain !== undefined && plain.length > 0 && !/[\\/\r\n]/.test(plain) ? plain : 'dontskb-export.zip';
 }
 
-function trustedProblemDetail(error: unknown, status: number, code: string): string | undefined {
+function trustedProblemDetail(error: unknown, _status: number, code: string): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
-  const problem = error as { status?: unknown; code?: unknown; detail?: unknown };
-  if (problem.status !== status || problem.code !== code || typeof problem.detail !== 'string') return undefined;
-  const detail = problem.detail.trim();
+  const problem = error as { code?: unknown; desc?: unknown; data?: unknown };
+  if (problem.code !== code || problem.data !== null || typeof problem.desc !== 'string') return undefined;
+  const detail = problem.desc.trim();
   return detail.length > 0 && detail.length <= 256 ? detail : undefined;
 }
 
 function requestError(status: number, error?: unknown): Error {
   if (status === 413) {
-    const detail = trustedProblemDetail(error, 413, 'EXPORT_TOO_LARGE');
+    const detail = trustedProblemDetail(error, 413, 'invalid_input');
     return new WorkspaceExportRequestError(
       detail === undefined
         ? '导出超过 100 个页面、100 个附件、单页 8 MiB 或 ZIP 20 MiB 上限，请减少选择页面或关闭“包含子页面”后重试。'
@@ -56,7 +56,7 @@ export function createWorkspaceExportApi(apiClient: ApiClient): WorkspaceExportA
     async download(selection, signal) {
       let result;
       try {
-        result = await apiClient.POST('/api/v1/exports/documents', {
+        result = await apiClient.POST('/api/v1/exchange/exports', {
           body: selection,
           parseAs: 'blob',
           ...(signal === undefined ? {} : { signal }),

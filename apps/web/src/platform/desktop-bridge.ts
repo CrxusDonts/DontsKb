@@ -25,7 +25,7 @@ export function assertCompatibleBridge(config: unknown): asserts config is Deskt
       value.allowLocalHttp &&
       url.protocol === 'http:' &&
       ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-      url.port === '3000';
+      url.port === '8080';
     if (
       (url.protocol !== 'https:' && !validLocal) ||
       url.username ||

@@ -183,7 +183,7 @@ it('shows the current document and save status without adding dashboard chrome',
 });
 
 it('consolidates workspace utilities and returns focus to their persistent trigger', async () => {
-  const trashApi = { list: vi.fn(async () => []), restore: vi.fn(), trash: vi.fn() };
+  const trashApi = { list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 50 })), restore: vi.fn(), trash: vi.fn() };
   const guardDeparture = vi.fn(async () => true);
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -254,15 +254,17 @@ it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow s
       },
     ],
     listBacklinks: async () => [],
-    moveDocument: async input => ({
-      ...snapshot,
-      id: snapshot.id,
-      workspaceId: snapshot.workspaceId,
-      title: snapshot.title,
-      parentId: input.targetParentId,
-      sortOrder: 'a',
-      revision: input.baseRevision + 1,
-    }),
+    moveDocument: async input => [
+      {
+        ...snapshot,
+        id: snapshot.id,
+        workspaceId: snapshot.workspaceId,
+        title: snapshot.title,
+        parentId: input.targetParentId,
+        sortOrder: 'a',
+        revision: snapshot.revision,
+      },
+    ],
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

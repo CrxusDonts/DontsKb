@@ -5,16 +5,18 @@ import type { BlogMetadata } from './blog-api';
 /** Form illustration only; the actual public rendering comes from PreviewFrame. */
 export function PublicationSummary({
   metadata,
+  siteKey,
   origin,
   attachments,
   confirmation = false,
 }: {
   metadata: BlogMetadata;
+  siteKey: string | null;
   origin: string | null;
   attachments: number;
   confirmation?: boolean;
 }) {
-  const url = origin ? `${origin}/blog/${metadata.slug}` : '尚未配置博客地址';
+  const url = origin && siteKey ? `${origin}/blog/${siteKey}/${metadata.slug}` : '尚未配置博客地址';
   return (
     <aside className="publish-summary" aria-label={confirmation ? '公开信息与许可' : '文章卡片示意'}>
       <div className="publish-section-heading">

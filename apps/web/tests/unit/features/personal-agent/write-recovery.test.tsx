@@ -1,0 +1,20 @@
+import { beforeEach, expect, it } from 'vitest';
+import { publishAgentWrite, readAgentWrite } from '../../../../src/features/personal-agent/write-recovery';
+
+beforeEach(() => localStorage.clear());
+it('isolates pending formal writes by origin, owner and document and retains their identity across reload', () => {
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'proposal', status: 'pending' });
+  expect(readAgentWrite('origin', 'owner', 'document')).toEqual({ operationId: 'proposal', status: 'pending' });
+  expect(readAgentWrite('origin', 'another', 'document')).toBeNull();
+  expect(readAgentWrite('other', 'owner', 'document')).toBeNull();
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'proposal', status: 'applied' });
+  expect(readAgentWrite('origin', 'owner', 'document')?.status).toBe('applied');
+});
+it('never lets an old terminal response hide a different pending operation', () => {
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'old', status: 'pending' });
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'new', status: 'pending' });
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'old', status: 'applied' });
+  expect(readAgentWrite('origin', 'owner', 'document')).toEqual({ operationId: 'new', status: 'pending' });
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'new', status: 'finished' });
+  expect(readAgentWrite('origin', 'owner', 'document')?.status).toBe('applied');
+});

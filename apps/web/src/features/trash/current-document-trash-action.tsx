@@ -144,7 +144,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
             </h2>
             <p className="my-3 break-words text-sm leading-7 text-muted">
               “{title}
-              ”及其当前子页面会一起移入回收站。内容、历史、标签和附件都会保留。此页面或子页面已发布的博客版本仍然公开，需要在设置
+              ”会移入回收站，内容、历史、标签和附件都会保留。直接子页面会移到工作区顶层，其后代结构保留。恢复此页面后，它也会位于顶层。已发布的博客版本需要在设置
               → 博客中单独撤回。
             </p>
             {error === null ? null : (

@@ -1,14 +1,14 @@
-import { type CaptureReceipt, type CreateCaptureInput, type Identity, SdkError } from '@dontskb/sdk/browser';
+import { type JavaCapture, type JavaCaptureInput, type JavaIdentity, SdkError } from '@dontskb/sdk/java';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 export interface CaptureJob {
   id: string;
   clientOperationId: string;
-  input: CreateCaptureInput;
+  input: JavaCaptureInput;
   /** A saved request can never migrate to a different configured server. */
   server: string;
-  owner: Identity | null;
+  owner: JavaIdentity | null;
   state: 'queued' | 'sending' | 'succeeded' | 'failed' | 'unknown';
-  receipt?: CaptureReceipt;
+  receipt?: Pick<JavaCapture, 'id' | 'revision'>;
   errorCode?: string;
   updatedAt: string;
   attempts: number;
@@ -21,9 +21,9 @@ interface QueueState {
 }
 export type QueueSender = {
   server: string;
-  identity: Identity;
+  identity: JavaIdentity;
   isCurrent?(): boolean;
-  send(input: CreateCaptureInput): Promise<CaptureReceipt>;
+  send(input: JavaCaptureInput): Promise<Pick<JavaCapture, 'id' | 'revision'>>;
 };
 export class CaptureQueue {
   private storage: TrustedStorage;
@@ -47,7 +47,7 @@ export class CaptureQueue {
       return structuredClone(result);
     });
   }
-  async enqueue(input: CreateCaptureInput, server: string, owner: Identity | null = null): Promise<CaptureJob> {
+  async enqueue(input: JavaCaptureInput, server: string, owner: JavaIdentity | null = null): Promise<CaptureJob> {
     return this.mutate(state => {
       const existing = state.jobs.find(
         job => job.clientOperationId === input.clientOperationId && job.server === server,
@@ -79,13 +79,9 @@ export class CaptureQueue {
   async get(id: string) {
     return (await this.read()).jobs.find(job => job.id === id) ?? null;
   }
-  async recent(server: string, owner: Identity | null) {
+  async recent(server: string, owner: JavaIdentity | null) {
     return (await this.read()).jobs
-      .filter(
-        job =>
-          job.server === server &&
-          (!job.owner || (owner && job.owner.userId === owner.userId && job.owner.workspaceId === owner.workspaceId)),
-      )
+      .filter(job => job.server === server && (!job.owner || (owner && job.owner.id === owner.id)))
       .slice(-200)
       .reverse();
   }
@@ -94,11 +90,7 @@ export class CaptureQueue {
     await this.mutate(state => {
       const job = state.jobs.find(candidate => candidate.id === id);
       if (!job) throw new Error('JOB_NOT_FOUND');
-      if (
-        job.server !== sender.server ||
-        (job.owner &&
-          (job.owner.userId !== sender.identity.userId || job.owner.workspaceId !== sender.identity.workspaceId))
-      )
+      if (job.server !== sender.server || (job.owner && job.owner.id !== sender.identity.id))
         throw new Error('JOB_ACCOUNT_MISMATCH');
       job.owner ??= structuredClone(sender.identity);
       if (job.state === 'failed' || job.state === 'unknown' || job.state === 'queued') {
@@ -142,9 +134,7 @@ export class CaptureQueue {
               job =>
                 (!onlyId || job.id === onlyId) &&
                 job.server === sender.server &&
-                (!job.owner ||
-                  (job.owner.userId === sender.identity.userId &&
-                    job.owner.workspaceId === sender.identity.workspaceId)) &&
+                (!job.owner || job.owner.id === sender.identity.id) &&
                 ['queued', 'unknown'].includes(job.state) &&
                 (force || (job.attempts < 3 && job.nextAttemptAt <= this.now())),
             )
@@ -162,7 +152,7 @@ export class CaptureQueue {
           return job;
         });
         if (!claimed || sender.isCurrent?.() === false) break;
-        let receipt: CaptureReceipt | undefined;
+        let receipt: Pick<JavaCapture, 'id' | 'revision'> | undefined;
         let state: CaptureJob['state'] = 'succeeded';
         let errorCode: string | undefined;
         try {

@@ -1,15 +1,19 @@
-import { type CaptureClient, type DeviceAuthorizationGrant, SdkError } from '@dontskb/sdk/browser';
+import { type JavaClient, type JavaDeviceGrant, JavaDevicePollError, SdkError } from '@dontskb/sdk/java';
 import type { CaptureBinding } from './messages';
 import { normalizeServer, serverPermission, verificationUrl } from './server';
 import type { ExtensionSessionStore } from './session-store';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 export type AuthClient = {
-  auth: { device: Pick<CaptureClient['auth']['device'], 'start' | 'pollOnce'>; logout(): Promise<void> };
-  captures: Pick<CaptureClient['captures'], 'create'>;
+  auth: { device: Pick<JavaClient['auth']['device'], 'start' | 'pollOnce'>; logout(): Promise<void> };
+  captures: {
+    create(
+      input: Parameters<JavaClient['captures']['create']>[0],
+    ): Promise<Pick<Awaited<ReturnType<JavaClient['captures']['create']>>, 'id' | 'revision'>>;
+  };
 };
 interface Login {
   id: string;
-  grant: DeviceAuthorizationGrant;
+  grant: JavaDeviceGrant;
   expiresAt: number;
   nextPollAt: number;
   intervalMs: number;
@@ -51,9 +55,10 @@ export class ExtensionAuth {
   async status() {
     const [state, session] = await Promise.all([this.state(), this.deps.store.read()]);
     const active =
-      session?.state === 'active' &&
+      session?.protocol === 'java-opaque-v1' &&
+      session.state === 'active' &&
       session.origin === state?.server &&
-      Date.parse(session.refreshExpiresAt) > this.now();
+      Date.parse(session.expiresAt) > this.now();
     const permissionMissing = !!state?.server && !(await this.deps.contains(serverPermission(state.server)));
     return {
       server: state?.server ?? null,
@@ -65,7 +70,7 @@ export class ExtensionAuth {
           : session
             ? 'recovery_required'
             : 'logged_out',
-      identity: active ? session.identity : null,
+      identity: active ? session.user : null,
       login: state?.login ? { userCode: state.login.grant.userCode, expiresAt: state.login.expiresAt } : null,
       errorCode: state?.errorCode ?? null,
     };
@@ -79,8 +84,7 @@ export class ExtensionAuth {
         !current.server ||
         (!allowSignedOut && current.state !== 'active') ||
         current.server !== expected.server ||
-        current.identity?.userId !== expected.identity?.userId ||
-        current.identity?.workspaceId !== expected.identity?.workspaceId
+        current.identity?.id !== expected.identity?.id
       )
         throw new Error('CAPTURE_BINDING_MISMATCH');
       return action();
@@ -148,14 +152,28 @@ export class ExtensionAuth {
         await finish(null);
       } catch (error) {
         if (signal.aborted) return;
-        if (error instanceof SdkError && error.code === 'SLOW_DOWN')
-          login.intervalMs = Math.min(300_000, login.intervalMs + 5000);
-        else if (error instanceof SdkError && error.code === 'AUTHORIZATION_PENDING') login.failures = 0;
-        else if (error instanceof SdkError && (error.kind === 'transport' || error.kind === 'timeout')) {
+        if (
+          error instanceof SdkError &&
+          ['slow_down', 'rate_limited', 'authorization_pending'].includes(error.code ?? '')
+        ) {
+          login.failures = 0;
+          login.intervalMs = Math.max(
+            login.intervalMs,
+            error instanceof JavaDevicePollError
+              ? error.retryAfterMs
+              : error.code === 'slow_down'
+                ? login.intervalMs + 5000
+                : 0,
+          );
+        } else if (error instanceof SdkError && (error.kind === 'transport' || error.kind === 'timeout')) {
           login.failures += 1;
           if (login.failures >= 3) return finish('LOGIN_NETWORK_ERROR');
         } else
-          return finish(error instanceof SdkError && error.code === 'ACCESS_DENIED' ? 'LOGIN_DENIED' : 'LOGIN_EXPIRED');
+          return finish(
+            error instanceof SdkError && error.code === 'device_authorization_denied'
+              ? 'LOGIN_DENIED'
+              : 'LOGIN_EXPIRED',
+          );
         login.nextPollAt = Math.min(login.expiresAt, this.now() + login.intervalMs);
         await this.storage.set('auth', state);
         await this.deps.schedule(login.nextPollAt);

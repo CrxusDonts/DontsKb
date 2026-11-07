@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { refreshStorageKey } from '../features/auth/auth-storage';
+import { sessionStorageKey } from '../features/auth/auth-storage';
 import { assertCompatibleBridge } from './desktop-bridge';
 import { freezeDesktopEditing } from './desktop-freeze';
 import {
@@ -34,9 +34,9 @@ function report(message: string | null) {
 export async function initializeDesktop(): Promise<() => Promise<void>> {
   const config = await invoke<unknown>('desktop_config');
   assertCompatibleBridge(config);
-  const refresh = await invoke<string | null>('read_refresh');
+  const session = await invoke<string | null>('read_refresh');
   const storage = new Map<string, string>();
-  if (refresh !== null) storage.set(refreshStorageKey, refresh);
+  if (session !== null) storage.set(sessionStorageKey(config.apiOrigin), session);
   configurePlatform({
     kind: 'desktop',
     apiOrigin: config.apiOrigin,
@@ -50,7 +50,7 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
         storage.delete(key);
       },
     },
-    persistRefresh: value => invoke('write_refresh', { value }),
+    persistSession: value => invoke('write_refresh', { value }),
   });
   const lifecycle = createDesktopLifecycle({
     complete: () => invoke('complete_close'),

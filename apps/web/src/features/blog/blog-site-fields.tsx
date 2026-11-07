@@ -14,6 +14,7 @@ export function BlogSiteFields({
   step,
   disabled,
   busy,
+  siteKeyFixed,
   nameRef,
   headingRef,
   onChange,
@@ -25,6 +26,7 @@ export function BlogSiteFields({
   step: 'basic' | 'about' | 'preview' | 'complete';
   disabled: boolean;
   busy: boolean;
+  siteKeyFixed: boolean;
   nameRef: RefObject<HTMLInputElement | null>;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onChange: (draft: BlogSiteDraft) => void;
@@ -45,6 +47,21 @@ export function BlogSiteFields({
         </h3>
         <p className="text-sm text-muted">名称和介绍用于博客首页与公开资料。</p>{' '}
         <div className="blog-site-identity-fields">
+          <Field label="博客地址标识" layout="row" className="blog-profile-field">
+            {props => (
+              <Input
+                {...props}
+                value={draft.siteKey}
+                readOnly={siteKeyFixed}
+                maxLength={100}
+                placeholder="alice-notes"
+                onChange={event => onChange({ ...draft, siteKey: event.target.value })}
+              />
+            )}
+          </Field>
+          <p className="text-xs text-muted">
+            地址为 /blog/{draft.siteKey || '你的标识'}；仅使用小写英文、数字和短横线，首次保存后固定。
+          </p>
           <Field label="站点名称" layout="row" className="blog-profile-field">
             {props => (
               <Input

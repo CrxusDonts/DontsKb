@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
 import { useAssetContent } from '../assets/asset-content';
@@ -31,30 +30,7 @@ export function HtmlPreview({
   const [ended, setEnded] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'blocked' | 'timeout'>('loading');
   const client = useAssetContent();
-  const api = useApiClient();
-  const [storageOrigins, setStorageOrigins] = useState<readonly string[] | null>(null);
-  const [configurationFailed, setConfigurationFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.GET('/api/v1/assets/config', { signal: controller.signal }).then(
-      ({ data }) => {
-        if (!controller.signal.aborted) {
-          if (data && Array.isArray(data.htmlExcludedOrigins)) setStorageOrigins(data.htmlExcludedOrigins);
-          else setConfigurationFailed(true);
-        }
-      },
-      () => {
-        if (!controller.signal.aborted) setConfigurationFailed(true);
-      },
-    );
-    return () => controller.abort();
-  }, [api]);
-  const originsKey = JSON.stringify([
-    ...excludedOrigins,
-    ...(storageOrigins ?? []),
-    location.origin,
-    getPlatform().apiOrigin,
-  ]);
+  const originsKey = JSON.stringify([...excludedOrigins, location.origin, getPlatform().apiOrigin]);
   const instanceId = useMemo(() => crypto.randomUUID(), [source, externalResources, attempt, originsKey]);
   const runtime = useMemo(
     () =>
@@ -65,7 +41,7 @@ export function HtmlPreview({
       }),
     [source, externalResources, instanceId, originsKey],
   );
-  const running = active && visible && !ended && storageOrigins !== null;
+  const running = active && visible && !ended;
   useEffect(
     () =>
       client.subscribe(event => {
@@ -124,15 +100,7 @@ export function HtmlPreview({
         />
       ) : (
         <div className="flex h-full items-center justify-center text-sm text-muted">
-          {ended
-            ? '登录已结束'
-            : configurationFailed
-              ? '无法加载预览配置，请稍后重试'
-              : active
-                ? storageOrigins === null
-                  ? '正在准备预览…'
-                  : '滚动到此处加载预览'
-                : '预览已暂停'}
+          {ended ? '登录已结束' : active ? '滚动到此处加载预览' : '预览已暂停'}
         </div>
       )}
       {running && status !== 'ready' ? (

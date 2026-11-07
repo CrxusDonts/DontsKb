@@ -1,9 +1,44 @@
-import type { components, createApiClient } from '@dontskb/api-client';
+import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { useMemo } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 
-export type Capture = components['schemas']['CaptureDetailDto'];
-export type CapturePage = components['schemas']['CapturePageDto'];
+type BackendCapture = BackendComponents['schemas']['Capture'];
+/** Explicit UI model. Java-owned fields stay native; deferred metadata is absent until its real API returns it. */
+export type Capture = Omit<
+  BackendCapture,
+  | 'linkedDocuments'
+  | 'previewTitle'
+  | 'previewDescription'
+  | 'previewSiteName'
+  | 'previewImageAssetId'
+  | 'previewStatus'
+  | 'previewSourceRevision'
+> & {
+  linkedDocuments?: BackendCapture['linkedDocuments'];
+  documentLinks?: { documentId: string; title: string; status: 'active' | 'trashed' }[];
+  organization?: { linkedDocumentCount: number; generatedDocumentCount: number; trashedDocumentCount: number };
+  enrichment?: {
+    status: 'pending' | 'extracting' | 'summarizing' | 'ready' | 'unavailable' | 'skipped';
+    title: string | null;
+    summary: string | null;
+    errorCode: string | null;
+  } | null;
+  previewTitle?: string | null;
+  previewDescription?: string | null;
+  previewSiteName?: string | null;
+  previewImageAssetId?: string | null;
+  previewStatus?: 'pending' | 'ready' | 'unavailable' | null | undefined;
+  previewSourceRevision?: number | null;
+  /** Present only in legacy injected fixtures. Never invented by the Java adapter. */
+  workspaceId?: string;
+  actorId?: string;
+  clientOperationId?: string;
+};
+export interface CapturePage {
+  items: Capture[];
+  nextCursor: string | null;
+  total?: number;
+}
 export interface CaptureFilters {
   organizationState?: Capture['organizationState'];
   query?: string;
@@ -16,6 +51,62 @@ export interface CaptureApi {
   get?(id: string, signal?: AbortSignal): Promise<Capture>;
   list(options: CaptureFilters & { cursor?: string; limit: number }, signal?: AbortSignal): Promise<CapturePage>;
 }
+export type CaptureCreateInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'assetIds'> & {
+  assetIds?: string[];
+};
+export type CaptureUpdateInput = BackendComponents['schemas']['CaptureEditRequest'];
+export interface CaptureReceipt {
+  captureId: string;
+  revision: number;
+  capture?: Capture;
+  /** UI navigation path derived from the acknowledged ID, never a server URL grant. */
+  webPath?: string;
+  previewStatus?: 'pending' | 'ready' | 'unavailable' | null;
+  duplicateUrl?: boolean;
+}
+export interface CaptureWriterApi {
+  create(input: CaptureCreateInput): Promise<CaptureReceipt>;
+  get(id: string): Promise<Capture>;
+}
+export type CaptureUrlPreview = BackendComponents['schemas']['CaptureUrlPreview'];
+export interface CaptureDetailApi {
+  urlPreview?(id: string, signal?: AbortSignal): Promise<CaptureUrlPreview>;
+  retryUrlPreview?(id: string): Promise<CaptureUrlPreview>;
+  get(id: string, signal?: AbortSignal): Promise<Capture>;
+  update(id: string, input: CaptureUpdateInput): Promise<CaptureReceipt>;
+  trash(id: string, baseRevision: number): Promise<CaptureReceipt>;
+  restore(id: string, baseRevision: number): Promise<CaptureReceipt>;
+}
+export class CaptureRejectedError extends Error {}
+export class CaptureAssetRejectedError extends CaptureRejectedError {
+  constructor() {
+    super('附件已失效，可重新上传，或仅保存文字和链接。');
+  }
+}
+export class UnknownOutcomeError extends Error {
+  constructor() {
+    super('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
+  }
+}
+export class CaptureRevisionConflictError extends Error {
+  constructor() {
+    super('卡片已在其他位置更新');
+  }
+}
+function toCapture(value: BackendCapture): Capture {
+  return {
+    ...value,
+    documentLinks: value.linkedDocuments.map(link => ({
+      documentId: link.id,
+      title: link.title,
+      status: link.trashed ? 'trashed' : 'active',
+    })),
+  };
+}
+function receipt(value: BackendCapture): CaptureReceipt {
+  return { captureId: value.id, revision: value.revision, capture: toCapture(value), webPath: `/captures/${value.id}` };
+}
+type Client = ReturnType<typeof createBackendClient>;
 export const captureKeys = {
   root: ['captures'] as const,
   list: (filters: CaptureFilters) =>
@@ -33,142 +124,131 @@ export const captureKeys = {
     ] as const,
   detail: (id: string) => ['captures', 'detail', id] as const,
 };
-export function createCaptureApi(client: ReturnType<typeof createApiClient>): CaptureApi {
+export function createCaptureApi(client: Client): CaptureApi {
   return {
     async get(id, signal) {
-      const { data } = await client.GET('/api/v1/captures/{id}', {
-        params: { path: { id } },
-        ...(signal ? { signal } : {}),
-      });
-      if (!data) throw new Error('暂时无法读取卡片状态。');
-      return data;
+      return toCapture(
+        backendData(
+          await client.GET('/api/v1/captures/{id}', { params: { path: { id } }, ...(signal ? { signal } : {}) }),
+        ),
+      );
     },
     async list(options, signal) {
-      const { data, error } = await client.GET('/api/v1/captures', {
-        params: { query: options },
-        ...(signal === undefined ? {} : { signal }),
-      });
-      if (data === undefined) {
-        throw new Error(
-          typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string'
-            ? error.detail
-            : '无法加载收集箱，请重试。',
-        );
-      }
-      return data;
+      const pageNumber = options.cursor === undefined ? 1 : Number(options.cursor);
+      if (!Number.isSafeInteger(pageNumber) || pageNumber < 1) throw new Error('收集列表页码无效，请刷新后重试。');
+      if (options.unorganized && options.organizationState && options.organizationState !== 'pending')
+        throw new Error('收集筛选条件冲突，请重新选择。');
+      const organizationState = options.unorganized ? 'pending' : options.organizationState;
+      const page = backendData(
+        await client.GET('/api/v1/captures', {
+          params: {
+            query: {
+              page: pageNumber,
+              pageSize: options.limit,
+              ...(options.query === undefined ? {} : { q: options.query }),
+              ...(options.kind === undefined ? {} : { kind: options.kind }),
+              ...(options.source === undefined ? {} : { source: options.source }),
+              ...(options.trashed === undefined ? {} : { trashed: options.trashed }),
+              ...(organizationState === undefined ? {} : { organizationState }),
+            },
+          },
+          ...(signal ? { signal } : {}),
+        }),
+      );
+      // This is UI pagination state; the Java API returns page numbers and a real total.
+      return {
+        items: page.items.map(toCapture),
+        total: page.total,
+        nextCursor: page.page * page.pageSize < page.total ? String(page.page + 1) : null,
+      };
     },
   };
 }
 export function useCaptureApi(override?: CaptureApi) {
-  const client = useApiClient();
+  const client = useBackendClient();
   return useMemo(() => override ?? createCaptureApi(client), [override, client]);
 }
-// A concrete locally-created snapshot is eligible for immediate insertion. An
-// event without one only signals new content; it never changes reading order.
-export const captureCreatedEvent = 'dontskb:capture-created';
-export function notifyCaptureCreated(capture?: Capture) {
-  window.dispatchEvent(new CustomEvent(captureCreatedEvent, { detail: capture }));
-}
-
-export type CaptureCreateInput = components['schemas']['CreateCaptureDto'];
-export type CaptureReceipt = components['schemas']['CaptureReceiptDto'];
-export interface CaptureWriterApi {
-  create(input: CaptureCreateInput): Promise<CaptureReceipt>;
-  get(id: string): Promise<Capture>;
-}
-export class CaptureRejectedError extends Error {}
-export class CaptureAssetRejectedError extends CaptureRejectedError {
-  constructor() {
-    super('附件已失效，可重新上传，或仅保存文字和链接。');
-  }
-}
-export class UnknownOutcomeError extends Error {
-  constructor() {
-    super('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
-  }
-}
-export function createCaptureWriterApi(client: ReturnType<typeof createApiClient>): CaptureWriterApi {
+export function createCaptureWriterApi(client: Client): CaptureWriterApi {
   return {
     async create(input) {
       try {
-        const { data, error, response } = await client.POST('/api/v1/captures', { body: input });
+        const result = await client.POST('/api/v1/captures', { body: { ...input, assetIds: input.assetIds ?? [] } });
         if (
-          !data &&
-          response.status === 404 &&
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === 'ASSET_NOT_FOUND'
-        )
-          throw new CaptureAssetRejectedError();
-        if (!data && [400, 401, 403, 413, 422].includes(response.status))
-          throw new CaptureRejectedError(
-            typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string'
-              ? error.detail
-              : '保存被拒绝，请检查内容或重新登录后重试。',
-          );
-        if (!data) throw new UnknownOutcomeError();
-        return data;
+          !result.response.ok &&
+          result.response.status >= 400 &&
+          result.response.status < 500 &&
+          ![408, 429].includes(result.response.status)
+        ) {
+          try {
+            backendData(result);
+          } catch (error) {
+            if (error instanceof BackendApiError && result.response.status === 404 && error.code === 'not_found')
+              throw new CaptureAssetRejectedError();
+            throw new CaptureRejectedError(error instanceof Error ? error.message : '保存被拒绝，请检查内容。');
+          }
+        }
+        return receipt(backendData(result));
       } catch (error) {
         if (error instanceof CaptureRejectedError) throw error;
         throw new UnknownOutcomeError();
       }
     },
     async get(id) {
-      const { data } = await client.GET('/api/v1/captures/{id}', { params: { path: { id } } });
-      if (!data) throw new Error('卡片已保存，列表稍后更新。');
-      return data;
+      return toCapture(backendData(await client.GET('/api/v1/captures/{id}', { params: { path: { id } } })));
     },
   };
 }
-
-export type CaptureUpdateInput = components['schemas']['UpdateCaptureDto'];
-export interface CaptureDetailApi {
-  get(id: string, signal?: AbortSignal): Promise<Capture>;
-  update(id: string, input: CaptureUpdateInput): Promise<CaptureReceipt>;
-  trash(id: string, baseRevision: number): Promise<CaptureReceipt>;
-  restore(id: string, baseRevision: number): Promise<CaptureReceipt>;
-}
-export class CaptureRevisionConflictError extends Error {
-  constructor() {
-    super('卡片已在其他位置更新');
-  }
-}
-function captureResult<T>(data: T | undefined, response: Response): T {
-  if (response.status === 409) throw new CaptureRevisionConflictError();
-  if (!data) throw new Error(response.status === 404 ? '找不到这张卡片。' : '操作尚未完成，请重试。');
-  return data;
-}
-export function createCaptureDetailApi(client: ReturnType<typeof createApiClient>): CaptureDetailApi {
+export function createCaptureDetailApi(client: Client): CaptureDetailApi {
+  const result = (response: Response, value: () => BackendCapture): CaptureReceipt => {
+    if (response.status === 409) throw new CaptureRevisionConflictError();
+    return receipt(value());
+  };
   return {
+    async urlPreview(id, signal) {
+      return backendData(
+        await client.GET('/api/v1/captures/{id}/url-preview', {
+          params: { path: { id } },
+          ...(signal ? { signal } : {}),
+        }),
+      );
+    },
+    async retryUrlPreview(id) {
+      return backendData(await client.POST('/api/v1/captures/{id}/url-preview', { params: { path: { id } } }));
+    },
     async get(id, signal) {
-      const result = await client.GET('/api/v1/captures/{id}', {
-        params: { path: { id } },
-        ...(signal ? { signal } : {}),
-      });
-      return captureResult(result.data, result.response);
+      return toCapture(
+        backendData(
+          await client.GET('/api/v1/captures/{id}', { params: { path: { id } }, ...(signal ? { signal } : {}) }),
+        ),
+      );
     },
     async update(id, input) {
-      const result = await client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body: input });
-      return captureResult(result.data, result.response);
+      const response = await client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body: input });
+      return result(response.response, () => backendData(response));
     },
     async trash(id, baseRevision) {
-      const result = await client.POST('/api/v1/captures/{id}/trash', {
+      const response = await client.POST('/api/v1/captures/{id}/trash', {
         params: { path: { id } },
         body: { baseRevision },
       });
-      return captureResult(result.data, result.response);
+      return result(response.response, () => backendData(response));
     },
     async restore(id, baseRevision) {
-      const result = await client.POST('/api/v1/captures/{id}/restore', {
+      const response = await client.POST('/api/v1/captures/{id}/restore', {
         params: { path: { id } },
         body: { baseRevision },
       });
-      return captureResult(result.data, result.response);
+      return result(response.response, () => backendData(response));
     },
   };
 }
 export function useCaptureDetailApi(override?: CaptureDetailApi) {
-  const client = useApiClient();
+  const client = useBackendClient();
   return useMemo(() => override ?? createCaptureDetailApi(client), [override, client]);
+}
+// A concrete locally-created snapshot is eligible for immediate insertion. An
+// event without one only signals new content; it never changes reading order.
+export const captureCreatedEvent = 'dontskb:capture-created';
+export function notifyCaptureCreated(capture?: Capture) {
+  window.dispatchEvent(new CustomEvent(captureCreatedEvent, { detail: capture }));
 }

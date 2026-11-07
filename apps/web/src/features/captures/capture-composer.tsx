@@ -1,3 +1,4 @@
+import { backendData } from '@dontskb/api-client';
 import {
   CaretDownIcon,
   CheckCircleIcon,
@@ -9,7 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
 import { platformStorageName } from '../../platform/storage-scope';
@@ -145,7 +146,7 @@ export function CaptureComposer(props: CaptureComposerProps) {
 }
 
 function AuthenticatedCaptureComposer(props: CaptureComposerProps & ComposerSurface) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const session = props.session ?? authSession;
   const [store, setStore] = useState<CaptureStore | null>(null);
   const [error, setError] = useState('');
@@ -164,12 +165,12 @@ function AuthenticatedCaptureComposer(props: CaptureComposerProps & ComposerSurf
     });
     void client
       .GET('/api/v1/auth/me', { signal: controller.signal })
-      .then(({ data }) => {
+      .then(result => {
+        const data = backendData(result);
         if (controller.signal.aborted || !isCurrent()) return;
-        if (!data?.userId || !data.workspaceId) throw new Error('无法确认草稿所属账号，请重试。');
-        const ownedStore = new CaptureStore(platformStorageName('dontskb-capture-drafts'), {
-          userId: data.userId,
-          workspaceId: data.workspaceId,
+        if (!data?.id) throw new Error('无法确认草稿所属账号，请重试。');
+        const ownedStore = new CaptureStore(platformStorageName('dontskb-backend-capture-drafts-v1'), {
+          userId: data.id,
         });
         setStore(ownedStore);
       })
@@ -205,9 +206,10 @@ function OwnedCaptureComposer({
   confirmLeave = message => confirmAction(message, { confirmLabel: '保留草稿并关闭', cancelLabel: '继续收集' }),
 }: CaptureComposerProps & ComposerSurface & { store: CaptureStore; disposeStore?: boolean }) {
   const router = useRouter({ warn: false });
-  const client = useApiClient();
+  const client = useBackendClient();
+  const assetClient = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
-  const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
+  const assets = useMemo(() => assetOverride ?? createAssetApi(assetClient), [assetClient, assetOverride]);
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef<CaptureDraft | null>(null);
   const [draft, setDraft] = useState<CaptureDraft | null>(null);
@@ -643,7 +645,7 @@ function OwnedCaptureComposer({
             {pureUrl(draft.rawText) ? (
               <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-3 text-sm leading-6 text-accent [overflow-wrap:anywhere]">
                 <LinkIcon size={18} className="shrink-0" aria-hidden="true" />
-                <span>{pureUrl(draft.rawText)} · 保存后提取正文并生成 AI 摘要</span>
+                <span>{pureUrl(draft.rawText)} · 保留原始网址和材料，稍后可整理成页面</span>
               </div>
             ) : null}
             <Button

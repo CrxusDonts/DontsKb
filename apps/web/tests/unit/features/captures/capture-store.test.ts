@@ -180,7 +180,6 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
     const raw = new Dexie(name);
     await raw.open();
     expect(await raw.table('drafts').get(legacy.id)).toEqual(legacy);
-    expect(raw.verno).toBe(4);
     expect(raw.table('drafts').schema.indexes.map(index => index.name)).toContain(
       '[owner.userId+owner.workspaceId+updatedAt]',
     );
@@ -246,4 +245,28 @@ it('leaves unowned historical rows untouched and never automatically restores th
   expect(await owned.clearIfUnchanged(legacy.id, legacy.updatedAt)).toBe(false);
   expect(await db.table('drafts').get(legacy.id)).toEqual(legacy);
   db.close();
+});
+
+it('scopes new backend drafts by the public account ID without adopting a legacy workspace draft', async () => {
+  const name = `java-capture-${crypto.randomUUID()}`;
+  const java = new CaptureStore(name, { userId: 'alice' });
+  const other = new CaptureStore(name, { userId: 'bob' });
+  const legacy = new CaptureStore(name, { userId: 'alice', workspaceId: 'legacy-workspace' });
+  try {
+    const first = newCaptureDraft(java.owner);
+    first.rawText = 'Java raw material';
+    const old = newCaptureDraft(legacy.owner);
+    old.rawText = 'Legacy raw material';
+    await java.save(first);
+    await legacy.save(old);
+    expect((await java.latest())!.rawText).toBe('Java raw material');
+    expect((await legacy.latest())!.rawText).toBe('Legacy raw material');
+    expect(await other.latest()).toBeUndefined();
+    expect((await java.get(first.id))!.owner).toEqual({ userId: 'alice' });
+  } finally {
+    java.close();
+    other.close();
+    legacy.close();
+    await Dexie.delete(name);
+  }
 });

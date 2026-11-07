@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthSession } from '../../../../src/features/auth/auth-session';
-import { refreshStorageKey } from '../../../../src/features/auth/auth-storage';
+import { sessionStorageKey } from '../../../../src/features/auth/auth-storage';
 import { LogoutButton, SessionBoundary, useLogoutDeparture } from '../../../../src/features/auth/logout-button';
 
 describe('logout lifecycle', () => {
@@ -26,7 +26,7 @@ describe('logout lifecycle', () => {
           data.delete(key);
         },
       },
-      persistRefresh: async value => {
+      persistSession: async value => {
         if (value === null) {
           if (++removals === 1) throw new Error('Keychain unavailable');
           await gate;
@@ -37,14 +37,17 @@ describe('logout lifecycle', () => {
       apiOrigin: 'https://kb.test',
       lock: async run => run(),
       fetch: async input =>
-        String(input).endsWith('/logout')
-          ? new Response(null, { status: 204 })
+        (input instanceof Request ? input.url : String(input)).endsWith('/logout')
+          ? Response.json({ code: 'success', desc: '成功', data: null })
           : Response.json({
-              tokenType: 'Bearer',
-              accessToken: 'access',
-              expiresIn: 900,
-              refreshToken: 'refresh',
-              refreshExpiresAt: '2099-01-01T00:00:00Z',
+              code: 'success',
+              desc: '成功',
+              data: {
+                tokenType: 'Bearer',
+                token: 'opaque',
+                expiresAt: '2099-01-01T00:00:00Z',
+                user: { id: 'alice', username: 'alice' },
+              },
             }),
     });
     await session.signIn('owner@example.test', 'password');
@@ -67,7 +70,7 @@ describe('logout lifecycle', () => {
     expect(await session.getAccessToken()).toBeNull();
     expect(session.createSessionGuard()()).toBe(false);
     expect(durable).toBe(previous);
-    expect(data.get(refreshStorageKey)).toBe(previous);
+    expect(data.get(sessionStorageKey('https://kb.test'))).toBe(previous);
     await userEvent.click(retry);
     await waitFor(() => expect(removals).toBe(2));
     expect(screen.getByRole('button', { name: '正在退出…' })).toBeDisabled();
@@ -78,7 +81,7 @@ describe('logout lifecycle', () => {
     expect(await screen.findByText('已退出登录。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重试退出' })).not.toBeInTheDocument();
     expect(durable).toBeNull();
-    expect(data.has(refreshStorageKey)).toBe(false);
+    expect(data.has(sessionStorageKey('https://kb.test'))).toBe(false);
     expect(await session.getAccessToken()).toBeNull();
   });
 
@@ -98,13 +101,16 @@ describe('logout lifecycle', () => {
       apiOrigin: 'https://kb.test',
       lock: async run => run(),
       fetch: async input => {
-        if (String(input).endsWith('/logout')) throw new Error('offline');
+        if ((input instanceof Request ? input.url : String(input)).endsWith('/logout')) throw new Error('offline');
         return Response.json({
-          tokenType: 'Bearer',
-          accessToken: 'access',
-          expiresIn: 900,
-          refreshToken: 'refresh',
-          refreshExpiresAt: '2099-01-01T00:00:00Z',
+          code: 'success',
+          desc: '成功',
+          data: {
+            tokenType: 'Bearer',
+            token: 'opaque',
+            expiresAt: '2099-01-01T00:00:00Z',
+            user: { id: 'alice', username: 'alice' },
+          },
         });
       },
     });

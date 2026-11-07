@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mobilePreviewConfig } from './preview-config.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const debug = process.argv.includes('--debug');
@@ -11,6 +12,8 @@ const init = process.argv.includes('--init');
 const signingDir = path.join(homedir(), '.local', 'share', 'dontskb-mobile', 'signing');
 const signingFile = path.join(signingDir, 'config.json');
 const env = { ...process.env };
+const baseConfig = JSON.parse(readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+const previewConfig = mobilePreviewConfig(baseConfig.app.security.csp, env, debug);
 const macJdk = '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home';
 if (env.DONTSKB_ANDROID_JAVA_HOME) env.JAVA_HOME = env.DONTSKB_ANDROID_JAVA_HOME;
 else if (existsSync(macJdk)) env.JAVA_HOME = macJdk;
@@ -28,7 +31,7 @@ if (!env.NDK_HOME) env.NDK_HOME = path.join(env.ANDROID_HOME, 'ndk', '27.2.12479
 
 function run(command, args, extra = {}) {
   const result = spawnSync(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.status !== 0) throw new Error(`Mobile build command failed with exit ${result.status ?? 1}.`);
 }
 
 if (!debug && !init && !env.DONTSKB_ANDROID_KEYSTORE) {
@@ -73,13 +76,25 @@ if (!debug && !init && !env.DONTSKB_ANDROID_KEYSTORE) {
   env.DONTSKB_ANDROID_STORE_PASSWORD = config.password;
   env.DONTSKB_ANDROID_KEY_PASSWORD = config.password;
 }
-run('corepack', [
-  'pnpm',
-  'exec',
-  'tauri',
-  'android',
-  init ? 'init' : 'build',
-  ...(init ? ['--ci'] : ['--apk', '--target', 'aarch64', ...(debug ? ['--debug'] : [])]),
-  ...process.argv.slice(2).filter(arg => !['--debug', '--init'].includes(arg)),
-]);
-if (!debug && !init) run(process.execPath, ['scripts/export-apk.mjs']);
+const configDirectory = mkdtempSync(path.join(tmpdir(), 'dontskb-mobile-csp-'));
+const previewConfigFile = path.join(configDirectory, 'preview.json');
+const extraArgs = process.argv.slice(2).filter(arg => !['--debug', '--init'].includes(arg));
+if (!init) {
+  const runnerIndex = extraArgs.indexOf('--');
+  extraArgs.splice(runnerIndex < 0 ? extraArgs.length : runnerIndex, 0, '--config', previewConfigFile);
+}
+writeFileSync(previewConfigFile, `${JSON.stringify(previewConfig)}\n`, { mode: 0o600 });
+try {
+  run('corepack', [
+    'pnpm',
+    'exec',
+    'tauri',
+    'android',
+    init ? 'init' : 'build',
+    ...(init ? ['--ci'] : ['--apk', '--target', 'aarch64', ...(debug ? ['--debug'] : [])]),
+    ...extraArgs,
+  ]);
+  if (!debug && !init) run(process.execPath, ['scripts/export-apk.mjs']);
+} finally {
+  rmSync(configDirectory, { recursive: true, force: true });
+}

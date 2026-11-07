@@ -1,4 +1,4 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { expect, it, vi } from 'vitest';
 import {
   createCaptureDocumentApi,
@@ -21,7 +21,7 @@ it.each([new TypeError('network'), new DOMException('aborted', 'AbortError'), ne
   'preserves uncertain creation after transport failure',
   async error => {
     const api = createCaptureDocumentApi(
-      createApiClient(
+      createBackendClient(
         'https://kb.test',
         vi.fn(async () => {
           throw error;
@@ -36,7 +36,7 @@ it('distinguishes authoritative revision conflict from uncertain server failure'
     .fn()
     .mockResolvedValueOnce(Response.json({}, { status: 409 }))
     .mockResolvedValueOnce(Response.json({}, { status: 503 }));
-  const api = createCaptureDocumentApi(createApiClient('https://kb.test', fetcher));
+  const api = createCaptureDocumentApi(createBackendClient('https://kb.test', fetcher));
   await expect(api.create('id', preview)).rejects.toBeInstanceOf(DocumentPreviewConflict);
   await expect(api.create('id', preview)).rejects.toBeInstanceOf(DocumentCreateUnknown);
 });

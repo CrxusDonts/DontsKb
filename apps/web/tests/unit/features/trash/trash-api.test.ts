@@ -1,36 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
-
+import { createBackendClient } from '@dontskb/api-client';
+import { expect, it } from 'vitest';
 import { createTrashApi } from '../../../../src/features/trash/trash-api';
 
-describe('trash API', () => {
-  it('consumes the generated list and revision mutation routes', async () => {
-    const trashed = {
-      id: 'doc-1',
-      workspaceId: 'workspace-1',
-      title: '页面',
-      parentId: null,
-      sortOrder: 'a',
-      revision: 4,
-      status: 'trashed' as const,
-      updatedAt: '2026-09-07T00:00:00.000Z',
-      trashedAt: '2026-09-07T00:00:00.000Z',
-    };
-    const GET = vi.fn(async () => ({ data: [trashed], response: new Response(null, { status: 200 }) }));
-    const POST = vi.fn(async () => ({ data: { revision: 5 }, response: new Response(null, { status: 200 }) }));
-    const api = createTrashApi({ GET, POST } as never);
-
-    await expect(api.list()).resolves.toEqual([trashed]);
-    await api.trash('doc-1', 4);
-    await api.restore('doc-1', 5);
-
-    expect(GET).toHaveBeenCalledWith('/api/v1/documents/trash', {});
-    expect(POST).toHaveBeenNthCalledWith(1, '/api/v1/documents/{id}/trash', {
-      params: { path: { id: 'doc-1' } },
-      body: { baseRevision: 4 },
-    });
-    expect(POST).toHaveBeenNthCalledWith(2, '/api/v1/documents/{id}/restore', {
-      params: { path: { id: 'doc-1' } },
-      body: { baseRevision: 5 },
-    });
-  });
+it('uses truthful server page totals and CAS lifecycle routes', async () => {
+  const requests: Request[] = [];
+  const page = { items: [], total: 151, page: 3, pageSize: 50 };
+  const api = createTrashApi(
+    createBackendClient('https://kb.test', async input => {
+      const request = input as Request;
+      requests.push(request.clone());
+      return Response.json({ code: 'success', desc: '成功', data: request.method === 'GET' ? page : { revision: 8 } });
+    }),
+  );
+  expect(await api.list(undefined, { page: 3, pageSize: 50 })).toEqual(page);
+  await api.trash('doc-1', 6);
+  await api.restore('doc-1', 7);
+  expect(requests.map(request => request.url)).toEqual([
+    'https://kb.test/api/v1/trash?page=3&pageSize=50',
+    'https://kb.test/api/v1/documents/doc-1/trash',
+    'https://kb.test/api/v1/trash/doc-1/restore',
+  ]);
+  expect(await requests[1]!.json()).toEqual({ baseRevision: 6 });
+  expect(await requests[2]!.json()).toEqual({ baseRevision: 7 });
 });

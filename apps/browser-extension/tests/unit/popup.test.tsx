@@ -14,7 +14,7 @@ const page = {
 const status = {
   state: 'active',
   server: 'https://kb.example',
-  identity: { userId: 'u', workspaceId: 'w' },
+  identity: { id: 'u', username: 'w' },
   login: null,
 };
 function setup(state: typeof status | Record<string, unknown> = status) {
@@ -66,7 +66,7 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
         state: 'succeeded',
         server: status.server,
         input: {},
-        receipt: { captureId: 'c', previewStatus: 'pending', webPath: '/captures/c' },
+        receipt: { id: 'c', previewStatus: 'pending', webPath: '/captures/c' },
       },
     }),
   );

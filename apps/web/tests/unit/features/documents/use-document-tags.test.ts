@@ -1,70 +1,57 @@
 // @vitest-environment jsdom
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { describe, expect, it } from 'vitest';
-
 import { createDocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
 
-describe('document tags API', () => {
-  it('uses the generated workspace and document tag endpoints', async () => {
-    const requests: Array<{ method: string; url: string; body: unknown }> = [];
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      requests.push({
-        method: request.method,
-        url: request.url,
-        body: request.method === 'PUT' ? await request.clone().json() : undefined,
-      });
-      return Response.json({
-        items: [
-          {
-            id: '00000000-0000-4000-8000-000000000001',
-            name: 'TypeScript',
-            normalizedName: 'typescript',
-          },
-        ],
-      });
-    };
-    const api = createDocumentTagsApi(createApiClient('https://api.example.test', fetch));
-
-    await expect(api.listWorkspaceTags('type')).resolves.toEqual([
-      { name: 'TypeScript', normalizedName: 'typescript' },
+const tag = { id: 'tag-1', ownerId: 'alice', name: 'TypeScript', createdAt: '2026-11-07T00:00:00Z' };
+const success = (data: unknown, status = 200) => Response.json({ code: 'success', desc: '成功', data }, { status });
+const missing = () => Response.json({ code: 'not_found', desc: '不存在', data: null }, { status: 404 });
+describe('Java document tags adapter', () => {
+  it('replaces tags using actual owned IDs, including an exact tag outside the suggestion limit', async () => {
+    const requests: Request[] = [];
+    const api = createDocumentTagsApi(
+      createBackendClient('https://kb.test', async input => {
+        const request = input as Request;
+        requests.push(request.clone());
+        if (request.url.includes('/tags/by-name')) return success(tag);
+        if (request.url.endsWith('/tags?limit=100')) return success([]);
+        return success([tag]);
+      }),
+    );
+    expect(await api.listWorkspaceTags('TypeScript')).toEqual([
+      { id: tag.id, name: tag.name, normalizedName: 'typescript' },
     ]);
-    await expect(api.listDocumentTags('document-1')).resolves.toEqual([
-      { name: 'TypeScript', normalizedName: 'typescript' },
+    expect(await api.replaceDocumentTags('doc-1', ['TypeScript'])).toEqual([
+      { id: tag.id, name: tag.name, normalizedName: 'typescript' },
     ]);
-    await expect(api.replaceDocumentTags('document-1', ['TypeScript'])).resolves.toEqual([
-      { name: 'TypeScript', normalizedName: 'typescript' },
-    ]);
-    expect(requests).toEqual([
-      { method: 'GET', url: 'https://api.example.test/api/v1/tags?q=type', body: undefined },
-      { method: 'GET', url: 'https://api.example.test/api/v1/documents/document-1/tags', body: undefined },
-      {
-        method: 'PUT',
-        url: 'https://api.example.test/api/v1/documents/document-1/tags',
-        body: { names: ['TypeScript'] },
-      },
-    ]);
+    expect(await requests.at(-1)!.json()).toEqual({ tagIds: ['tag-1'] });
+    expect(requests.at(-1)!.url).toBe('https://kb.test/api/v1/documents/doc-1/tags');
   });
-
-  it('omits an empty workspace tag query and surfaces problem details', async () => {
-    const requestedUrls: string[] = [];
-    const fetch: typeof globalThis.fetch = async input => {
-      const request = input instanceof Request ? input : new Request(input);
-      requestedUrls.push(request.url);
-      return Response.json(
-        {
-          type: 'https://dontskb.local/problems/document-not-found',
-          title: 'Document not found',
-          status: 404,
-          code: 'DOCUMENT_NOT_FOUND',
-          detail: 'Document missing was not found.',
-        },
-        { status: 404 },
-      );
-    };
-    const api = createDocumentTagsApi(createApiClient('https://api.example.test', fetch));
-
-    await expect(api.listWorkspaceTags()).rejects.toThrow('Document missing was not found.');
-    expect(requestedUrls).toEqual(['https://api.example.test/api/v1/tags']);
+  it('resolves a concurrent tag creation collision instead of inventing or dropping a tag', async () => {
+    let reads = 0;
+    const writes: unknown[] = [];
+    const api = createDocumentTagsApi(
+      createBackendClient('https://kb.test', async input => {
+        const request = input as Request;
+        if (request.url.includes('/tags/by-name')) return ++reads === 1 ? missing() : success(tag);
+        writes.push(await request.json());
+        return request.method === 'POST'
+          ? Response.json({ code: 'tag_exists', desc: '已存在', data: null }, { status: 409 })
+          : success([tag]);
+      }),
+    );
+    expect((await api.replaceDocumentTags('doc-1', [' TypeScript ']))[0]!.id).toBe('tag-1');
+    expect(writes).toEqual([{ name: 'TypeScript' }, { tagIds: ['tag-1'] }]);
+  });
+  it('keeps server rejection visible and never sends a replacement after resolution failed', async () => {
+    let calls = 0;
+    const api = createDocumentTagsApi(
+      createBackendClient('https://kb.test', async () => {
+        calls += 1;
+        return Response.json({ code: 'unavailable', desc: '暂时不可用', data: null }, { status: 503 });
+      }),
+    );
+    await expect(api.replaceDocumentTags('doc-1', ['TypeScript'])).rejects.toThrow('暂时不可用');
+    expect(calls).toBe(1);
   });
 });

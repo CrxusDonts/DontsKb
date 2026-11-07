@@ -1,11 +1,12 @@
-import { createApiClient } from '@dontskb/api-client';
+import { BackendApiError, backendData, createBackendClient } from '@dontskb/api-client';
 import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 
 export interface DocumentTag {
+  id?: string;
   name: string;
   normalizedName: string;
 }
@@ -16,70 +17,70 @@ export interface DocumentTagsApi {
   replaceDocumentTags(documentId: string, names: readonly string[]): Promise<readonly DocumentTag[]>;
 }
 
-type ApiClient = ReturnType<typeof createApiClient>;
+type ApiClient = ReturnType<typeof createBackendClient>;
 
-function requestError(error: unknown): Error {
-  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
-    return new Error(error.detail);
-  }
-  return new Error('The tag request failed.');
+function toDocumentTag(tag: { id: string; name: string }): DocumentTag {
+  return { id: tag.id, name: tag.name, normalizedName: tag.name.toLowerCase() };
 }
-
-function toDocumentTag(tag: { name: string; normalizedName: string }): DocumentTag {
-  return { name: tag.name, normalizedName: tag.normalizedName };
-}
-
 export function createDocumentTagsApi(apiClient: ApiClient): DocumentTagsApi {
   return {
     async listWorkspaceTags(query) {
-      const { data, error } =
-        query === undefined || query.length === 0
-          ? await apiClient.GET('/api/v1/tags')
-          : await apiClient.GET('/api/v1/tags', { params: { query: { q: query } } });
-      if (data === undefined) {
-        throw requestError(error);
+      const items = backendData(await apiClient.GET('/api/v1/tags', { params: { query: { limit: 100 } } }));
+      const prefix = query?.trim() ?? '';
+      const matches = items.filter(tag => tag.name.toLowerCase().startsWith(prefix.toLowerCase()));
+      if (prefix && !matches.some(tag => tag.name.toLowerCase() === prefix.toLowerCase())) {
+        const exact = await apiClient.GET('/api/v1/tags/by-name', { params: { query: { name: prefix } } });
+        if (exact.response.status !== 404) matches.push(backendData(exact));
       }
-      return data.items.map(toDocumentTag);
+      return matches.map(toDocumentTag);
     },
-
     async listDocumentTags(documentId) {
-      const { data, error } = await apiClient.GET('/api/v1/documents/{id}/tags', {
-        params: { path: { id: documentId } },
-      });
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return data.items.map(toDocumentTag);
+      return backendData(
+        await apiClient.GET('/api/v1/documents/{id}/tags', { params: { path: { id: documentId } } }),
+      ).map(toDocumentTag);
     },
-
     async replaceDocumentTags(documentId, names) {
-      const { data, error } = await apiClient.PUT('/api/v1/documents/{id}/tags', {
-        params: { path: { id: documentId } },
-        body: { names: [...names] },
-      });
-      if (data === undefined) {
-        throw requestError(error);
+      const ids: string[] = [];
+      for (const rawName of names) {
+        const name = rawName.trim();
+        const existing = await apiClient.GET('/api/v1/tags/by-name', { params: { query: { name } } });
+        if (existing.response.status !== 404) {
+          ids.push(backendData(existing).id);
+          continue;
+        }
+        const created = await apiClient.POST('/api/v1/tags', { body: { name } });
+        try {
+          ids.push(backendData(created).id);
+        } catch (error) {
+          if (!(error instanceof BackendApiError) || error.code !== 'tag_exists') throw error;
+          ids.push(backendData(await apiClient.GET('/api/v1/tags/by-name', { params: { query: { name } } })).id);
+        }
       }
-      return data.items.map(toDocumentTag);
+      return backendData(
+        await apiClient.PUT('/api/v1/documents/{id}/tags', {
+          params: { path: { id: documentId } },
+          body: { tagIds: ids },
+        }),
+      ).map(toDocumentTag);
     },
   };
 }
 
 function useDocumentTagsApi(providedApi?: DocumentTagsApi): DocumentTagsApi {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const defaultApi = useMemo(() => createDocumentTagsApi(apiClient), [apiClient]);
   return providedApi ?? defaultApi;
 }
 
 function normalizePrefix(prefix: string): string {
-  return prefix.trim().normalize('NFKC').toLocaleLowerCase();
+  return prefix.trim().toLocaleLowerCase();
 }
 
 function optimisticTags(names: readonly string[]): readonly DocumentTag[] {
   const byNormalizedName = new Map<string, DocumentTag>();
   for (const rawName of names) {
     const name = rawName.trim();
-    const normalizedName = name.normalize('NFKC').toLocaleLowerCase();
+    const normalizedName = name.toLocaleLowerCase();
     if (name.length > 0 && !byNormalizedName.has(normalizedName)) {
       byNormalizedName.set(normalizedName, { name, normalizedName });
     }

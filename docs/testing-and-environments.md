@@ -368,3 +368,25 @@ CLI 单元测试覆盖资源缓存、准备变更、替换保留展示、独立�
 `capture-enrichment-service.test.ts` 覆盖文字直达、正文提取/截断、配置缺失、会话撤销、失败保留正文、任务归属与 JSON 交付、丢失绑定恢复和重试续跑；Agent service 用例验证工具范围及续跑边界。`capture-enrichment.integration.test.ts` 创建独立临时库并迁移，验证同事务入队、幂等、过期租约/新操作栅栏、所有者隔离、用户修订保留与正文不进入列表；需要显式 `TEST_DATABASE_URL`。
 
 `capture-enrichment.spec.ts` 使用隔离 HTTP 夹具，在 Chromium/WebKit、375/1440px 验证后台结果刷新保留未保存备注、正文展开与无横向溢出。它不调用真实模型/Tavily，不代表生产提取质量或完整网页存档验收。测试库运行其他 capture integration 前先对该专用库执行 db:migrate，不得使用日常库。
+
+## Java 通用 Agent：研究、业务审批与个人设置
+
+上方 Pi/Drizzle Agent 用例属于旧实现。新切片快速测试为 `corepack pnpm --filter @dontskb/web exec vitest run tests/unit/features/personal-agent tests/unit/features/agent/agent-capabilities.test.tsx`，后端为 `./mvnw -pl agent -am test`。
+
+在同级 Java 后端执行 `python3 scripts/test_agent.py --client-root <DontsKb 绝对路径>`。入口自建本次 PostgreSQL/Redis/S3，显式设置 `TEST_DATABASE_URL`，通过 `agent-integration` profile 运行真实 Flyway/JDBC 接受、幂等、预算、fencing、取消、回滚与事件过期测试，再启动真实 JAR、认证 SSE 与当前 Web。provider 是合成 HTTP/SSE 服务，没有真实模型密钥；MCP 使用官方客户端连接本次回环合成 JSON-RPC 服务，不访问真实外部服务。不读取 `.env`、不连接日常库。
+
+浏览器脚本为 `apps/web/scripts/agent-acceptance.mjs`，由该入口提供临时账号、地址与证据目录。验证真实发送、停止、结果、刷新/草稿恢复、长内容、固定 composer、390/1440、浅深色及程序化 composition 保护。关闭 trace/HAR；截图不包含真实业务数据。物理中文输入法、手机软键盘、原生壳和屏幕阅读器仍需独立验收。实际执行结果见[受控MCP写入报告](superpowers/reports/2026-11-07-agent-mcp-writes.md)及历史[阶段4报告](superpowers/reports/2026-11-07-agent-stage-four.md)。
+
+阶段2验收还覆盖知识研究的Plan/Skills、三文综合、冻结版本、S3长材料分页、模型完成自检、排队编辑、显式引导和新预算继续；模型端仍为合成传输。当前能力与大小边界见[Agent运行](agent-runtime.md)。
+
+文章审批验收进一步覆盖原生Permission/HITL与external结果恢复、两篇文章依次确认后完成检查、真实语义写入与事务回执、丢弃确认HTTP响应后按原键查询、版本冲突、拒绝、文章侧栏、浏览器离线结果未知后刷新/重试，以及本地多提案核实记录隔离。生产开关仍关闭；真实模型和原生端未因此视为通过。
+
+阶段3/4新增实际协议验收覆盖：收集卡片冻结、不可变文字提案与原子回执、设备授权及撤销、跨登录会话恢复而不继承授权、待确认提案调整、记忆 CAS 纠正/撤销/清空与模型请求实时读取、MCP 目录参数 schema、只读 ACL 与初始化期间撤销、101 次授权续期、输入摘要与证据重放。网络测试覆盖原始响应字节上限、跨源拒绝与流式 headers 返回后真正取消连接，均不需要模型密钥。
+
+浏览器采用真实 Java/PG/S3/SSE 与合成 provider/MCP。新增设置和完整审批均有 390px 截图；原生 safe inset/keyboard overlap 仅通过 CSS 变量模拟布局。共享流式桥的 Response/AbortSignal 单元与 Android debug 构建不能替代物理设备、软键盘、输入法、屏幕阅读器或真实外部 SSE/MCP 验收。
+
+受控远程写入新增 `AgentExternalActionAcceptance` 7项真实PG测试：原生审批到异步派发、原操作幂等、未知结果核实、取消/租约等待竞态、取消后迟到回执及原任务预算耗尽后的独立核实预算。并发测试等待实际PG锁，不以固定延迟模拟锁成功；派发测试复核请求体准备之后的即时鉴权。真实JAR/浏览器覆盖丢失远端响应后刷新并只查询原操作。远端是本次合成JSON-RPC服务，不能证明任何外部服务的幂等/CAS语义。
+
+前端设计对齐回归还覆盖：共享Select下显式排队/引导的原操作恢复；桌面内嵌审批切到移动面板保留原UUID；同任务从未知提案A切换到B时不继承A的pending、不跳过B的文章保存/草稿检查。真实浏览器新增320px默认输入区、发送方式箭头可见性、紧凑composer高度断言、最近会话本地搜索、桌面内嵌审批切移动全屏、任务详情桌面/移动面板及关闭后焦点恢复。结果与截图见[设计稿对齐报告](superpowers/reports/2026-11-07-agent-design-alignment.md)。
+
+本次审批/会话视觉补齐回归还包括：行级差异的Unicode与末尾换行往返、有界大文本降级；审批展开时去除重复卡片并接续键盘焦点；任务入口只预填草稿且不跨会话重复注入；会话真实状态计数与 owner 隔离。Java持久化专项使用显式专用 TEST_DATABASE_URL，浏览器实际检查增删行、筛选与桌面/移动审批。当前命令、截图和未验证边界见[审批与会话样式落实报告](superpowers/reports/2026-11-07-agent-design-completion.md)。

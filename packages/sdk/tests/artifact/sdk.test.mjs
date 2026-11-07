@@ -53,3 +53,31 @@ test('browser capture entry imports without Node-only modules', async () => {
   assert.equal(typeof client.auth.device.pollOnce, 'function');
   assert.equal(typeof client.captures.create, 'function');
 });
+
+test('Java entry is standalone, has no legacy auth routes, and uses native envelope contracts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../dist/java.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /from ["']node:|\/auth\/refresh|refreshToken|workspaceId/);
+  const directory = await mkdtemp(join(tmpdir(), 'dontskb-java-sdk-artifact-'));
+  try {
+    await cp(new URL('../../dist/java.js', import.meta.url), join(directory, 'sdk.mjs'));
+    await writeFile(
+      join(directory, 'consumer.mjs'),
+      `
+      import { createJavaClient } from './sdk.mjs';
+      import assert from 'node:assert/strict';
+      const calls=[];
+      const client=createJavaClient({baseUrl:'https://java.example',fetch:async request=>{
+        calls.push(new URL(request.url).pathname);
+        return Response.json({code:'success',desc:'成功',data:request.url.endsWith('/login')?{token:'opaque',tokenType:'Bearer',expiresAt:'2099-01-01T00:00:00Z',user:{id:'owner',username:'alice'}}:[]});
+      }});
+      assert.deepEqual(await client.auth.login({username:'alice',password:'test-only'}),{id:'owner',username:'alice'});
+      assert.deepEqual(await client.documents.tree(),[]);
+      assert.deepEqual(calls,['/api/v1/auth/login','/api/v1/document-tree']);
+    `,
+    );
+    assert.equal(execFileSync(process.execPath, ['consumer.mjs'], { cwd: directory, encoding: 'utf8' }), '');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -4,9 +4,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Settings } from '../../../../src/features/settings/settings-form';
 import { SettingsPage } from '../../../../src/features/settings/settings-page';
 
+// Deferred Agent settings remain covered in their explicit capability fixture.
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
 const confirmAction = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => api }));
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,

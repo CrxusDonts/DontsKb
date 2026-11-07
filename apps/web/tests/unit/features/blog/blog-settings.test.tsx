@@ -2,9 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BlogSettings } from '../../../../src/features/blog/blog-settings';
 
+const success = <T,>(data: T) => ({
+  data: { code: 'success' as const, desc: '成功', data },
+  response: new Response(null, { status: 200 }),
+});
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
 const confirmation = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => api }));
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: confirmation }));
 vi.mock('../../../../src/features/blog/preview-frame', () => ({
   PreviewFrame: ({ onReady }: { onReady: (ready: boolean) => void }) => (
@@ -30,6 +34,7 @@ const about = {
   ],
 };
 const draft = {
+  siteKey: 'alice',
   name: '我的博客',
   tagline: '记录与思考',
   role: '开发者',
@@ -38,7 +43,17 @@ const draft = {
   avatarAssetId: null,
   links: [{ label: 'GitHub', url: 'https://github.com/example' }],
 };
+const site = {
+  id: 'site',
+  ownerId: 'owner',
+  revision: 2,
+  draft: { ...draft, about: { schemaVersion: 4, editor: about } },
+};
 const post = {
+  ownerId: 'owner',
+  siteId: 'site',
+  currentVersionId: 'version',
+  fixedSlug: 'published',
   id: '11111111-1111-4111-8111-111111111111',
   sourceDocumentId: '22222222-2222-4222-8222-222222222222',
   metadata: {
@@ -59,31 +74,47 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.spyOn(window, 'confirm').mockReturnValue(false);
   confirmation.mockReset().mockResolvedValue(false);
-  api.GET.mockReset().mockImplementation(async (path: string) => ({
-    data: path.endsWith('/site')
-      ? { origin: 'https://blog.example.test', site: { revision: 2, draft } }
-      : path.endsWith('/tags')
-        ? { items: [], total: 0, nextCursor: null }
-        : { items: [post], total: 1, nextCursor: null },
-  }));
-  api.PUT.mockReset().mockResolvedValue({ data: { revision: 3 } });
-  api.POST.mockReset().mockImplementation(async (path: string) => ({
-    data: path.endsWith('/previews')
-      ? { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', warnings: [], previousHtml: null }
-      : {
-          ownerId: post.id,
-          revision: 4,
-          version: 1,
-          status: path.endsWith('/withdrawals') ? 'withdrawn' : 'published',
-          url: 'https://blog.example.test',
-          publishedAt: null,
-        },
-  }));
+  api.GET.mockReset().mockImplementation(async (path: string) =>
+    success(
+      path.endsWith('/site')
+        ? site
+        : path.endsWith('/tags')
+          ? { items: [], total: 0, page: 1, pageSize: 20 }
+          : { items: [post], total: 1, page: 1, pageSize: 20 },
+    ),
+  );
+  api.PUT.mockReset().mockImplementation(async (_path: string, { body }: { body: { draft: typeof site.draft } }) =>
+    success({ ...site, draft: body.draft, revision: 3 }),
+  );
+  api.POST.mockReset().mockImplementation(async (path: string) =>
+    success(
+      path.endsWith('/previews')
+        ? {
+            preview: {
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              kind: 'site',
+              site: site.draft,
+              projection: { warnings: [] },
+              resources: [],
+            },
+            html: '<p>保留正文格式</p>',
+          }
+        : {
+            ownerId: post.id,
+            revision: 4,
+            version: 1,
+            status: path.endsWith('/withdrawals') ? 'withdrawn' : 'published',
+            url: '/blog/alice',
+            publishedAt: null,
+          },
+    ),
+  );
 });
 
 it('edits links as fields and saves their values without publishing or rewriting untouched About blocks', async () => {
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
+  expect(screen.getByLabelText('博客地址标识')).toHaveAttribute('readonly');
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.click(screen.getByRole('button', { name: '添加链接' }));
   fireEvent.change(screen.getByLabelText('链接 2 名称'), { target: { value: '我的项目' } });
@@ -91,10 +122,10 @@ it('edits links as fields and saves their values without publishing or rewriting
   fireEvent.click(screen.getByRole('button', { name: '移除链接 1' }));
   fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
   await waitFor(() =>
-    expect(api.PUT).toHaveBeenCalledWith('/api/v1/blog/site', {
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/publishing/site', {
       body: {
         baseRevision: 2,
-        draft: { ...draft, links: [{ label: '我的项目', url: 'https://example.test/project' }] },
+        draft: { ...site.draft, links: [{ label: '我的项目', url: 'https://example.test/project' }] },
       },
     }),
   );
@@ -130,7 +161,7 @@ it('uses the shared withdrawal confirmation and writes only after approval', asy
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await waitFor(() =>
     expect(api.POST).toHaveBeenCalledWith(
-      '/api/v1/blog/posts/{id}/withdrawals',
+      '/api/v1/publishing/posts/{id}/withdrawals',
       expect.objectContaining({
         params: { path: { id: post.id } },
         body: { baseRevision: 3, operationId: expect.any(String) },
@@ -146,11 +177,11 @@ it('allows an unknown publication to be retried with the same operation even whe
   };
   sessionStorage.setItem('dontskb:blog-operation:unavailable:site', JSON.stringify(pending));
   api.GET.mockRejectedValue(new Error('unavailable'));
-  api.POST.mockResolvedValue({ data: { revision: 3 } });
+  api.POST.mockResolvedValue(success({ revision: 3 }));
   render(<BlogSettings />);
   await screen.findByText('无法读取博客配置，请重试。');
   fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
-  await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/blog/publications', { body: pending }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/publishing/publications', { body: pending }));
   await screen.findByRole('heading', { name: '站点资料已发布' });
 });
 
@@ -180,7 +211,7 @@ it('requires a rendered site preview before explicit confirmation and can return
   render(<BlogSettings />);
   await prepareSite();
   expect(screen.getByRole('button', { name: '确认发布站点资料' })).toBeDisabled();
-  expect(api.POST.mock.calls.filter(call => call[0] === '/api/v1/blog/publications')).toHaveLength(0);
+  expect(api.POST.mock.calls.filter(call => call[0] === '/api/v1/publishing/publications')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   expect(screen.getByLabelText('关于页正文')).toHaveValue('保留正文格式');
   fireEvent.change(screen.getByLabelText('链接 1 名称'), { target: { value: '预览后修改' } });
@@ -196,7 +227,7 @@ it('shows a separate authoritative site success result and focuses continue edit
   api.GET.mockRejectedValue(new Error('模拟后续读取失败'));
   fireEvent.click(screen.getByRole('button', { name: '确认发布站点资料' }));
   await screen.findByRole('heading', { name: '站点资料已发布' });
-  expect(screen.getByRole('link', { name: '访问博客' })).toHaveAttribute('href', 'https://blog.example.test');
+  expect(screen.getByRole('link', { name: '访问博客' })).toHaveAttribute('href', `${location.origin}/blog/alice`);
   expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus());
   expect(api.GET).toHaveBeenCalledTimes(readCount);
@@ -216,7 +247,7 @@ it('keeps an unknown publication visible and disables tab changes until retry co
   expect(screen.queryByRole('button', { name: '返回修改' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
   await screen.findByRole('heading', { name: '站点资料已发布' });
-  const attempts = api.POST.mock.calls.filter(call => call[0] === '/api/v1/blog/publications');
+  const attempts = api.POST.mock.calls.filter(call => call[0] === '/api/v1/publishing/publications');
   expect(attempts).toHaveLength(2);
   expect(attempts[1]?.[1]).toEqual(attempts[0]?.[1]);
 });
@@ -224,7 +255,10 @@ it('leaves about and links editable after preview preparation is rejected', asyn
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  api.POST.mockResolvedValueOnce({ error: { detail: '模拟预览冲突' }, response: new Response(null, { status: 409 }) });
+  api.POST.mockResolvedValueOnce({
+    error: { code: 'revision_conflict', desc: '模拟预览冲突', data: null },
+    response: new Response(null, { status: 409 }),
+  });
   fireEvent.click(screen.getByRole('button', { name: '保存草稿并预览' }));
   await screen.findByRole('alert');
   expect(screen.getByRole('alert')).toHaveTextContent('模拟预览冲突');
@@ -264,9 +298,14 @@ it('keeps a withdrawal retry available when a refreshed list already reports the
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await screen.findByRole('button', { name: '重试撤回' });
   const request = api.POST.mock.calls[0]?.[1];
-  api.GET.mockResolvedValue({
-    data: { items: [{ ...post, revision: 4, status: 'withdrawn' }], total: 1, nextCursor: null },
-  });
+  api.GET.mockResolvedValue(
+    success({
+      items: [{ ...post, revision: 4, status: 'withdrawn', currentVersionId: null }],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    }),
+  );
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '已发布文章' } });
   await screen.findByText('已撤回', { selector: 'span' });
   fireEvent.click(screen.getByRole('button', { name: '重试撤回' }));
@@ -291,20 +330,23 @@ it('retains a newer withdrawal receipt when the refreshed page returns its older
 
 it('refreshes the published filter and total after withdrawing its last matching post', async () => {
   let withdrawn = false;
-  api.GET.mockImplementation(async (path: string, options?: { params: { query: { status?: string } } }) => ({
-    data: path.endsWith('/site')
-      ? { origin: 'https://blog.example.test', site: { revision: 2, draft } }
-      : path.endsWith('/tags')
-        ? { items: [], total: 0, nextCursor: null }
-        : {
-            items: withdrawn && options?.params.query.status === 'published' ? [] : [post],
-            total: withdrawn && options?.params.query.status === 'published' ? 0 : 1,
-            nextCursor: null,
-          },
-  }));
+  api.GET.mockImplementation(async (path: string, options?: { params: { query: { status?: string } } }) =>
+    success(
+      path.endsWith('/site')
+        ? site
+        : path.endsWith('/tags')
+          ? { items: [], total: 0, page: 1, pageSize: 20 }
+          : {
+              items: withdrawn && options?.params.query.status === 'published' ? [] : [post],
+              total: withdrawn && options?.params.query.status === 'published' ? 0 : 1,
+              page: 1,
+              pageSize: 20,
+            },
+    ),
+  );
   api.POST.mockImplementation(async () => {
     withdrawn = true;
-    return { data: { ownerId: post.id, revision: 4, version: 1, status: 'withdrawn' } };
+    return success({ ownerId: post.id, revision: 4, version: 1, status: 'withdrawn' });
   });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
@@ -325,6 +367,8 @@ it('filters article drafts by search and status while retaining source and publi
     ...post,
     id: 'draft-post',
     status: 'unpublished',
+    currentVersionId: null,
+    fixedSlug: null,
     metadata: { ...post.metadata, title: '新的发布草稿' },
   };
   api.GET.mockImplementation(async (path: string, options?: { params: { query: { q?: string; status?: string } } }) => {
@@ -333,21 +377,18 @@ it('filters article drafts by search and status while retaining source and publi
         (!options?.params.query.q || value.metadata.title.includes(options.params.query.q)) &&
         (!options?.params.query.status || value.status === options.params.query.status),
     );
-    return {
-      data: path.endsWith('/site')
-        ? { origin: 'https://blog.example.test', site: { revision: 2, draft } }
+    return success(
+      path.endsWith('/site')
+        ? site
         : path.endsWith('/tags')
-          ? { items: [], total: 0, nextCursor: null }
-          : { items, total: items.length, nextCursor: null },
-    };
+          ? { items: [], total: 0, page: 1, pageSize: 20 }
+          : { items, total: items.length, page: 1, pageSize: 20 },
+    );
   });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
-  expect(screen.getByRole('link', { name: '阅读' })).toHaveAttribute(
-    'href',
-    'https://blog.example.test/blog/published',
-  );
+  expect(screen.getByRole('link', { name: '阅读' })).toHaveAttribute('href', `${location.origin}/blog/alice/published`);
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新的' } });
   expect(screen.getByText('新的发布草稿')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('已发布文章')).not.toBeInTheDocument());
@@ -379,22 +420,28 @@ it('locks management tabs during tag refresh and restores them after the read fi
       metadata: { ...post.metadata, tags: [{ name: '写作', slug: 'writing' }] },
     },
   ];
-  api.GET.mockImplementation(async (path: string) => ({
-    data: path.endsWith('/site')
-      ? { origin: 'https://blog.example.test', site: { revision: 2, draft } }
-      : path.endsWith('/tags')
-        ? { items: [{ name: '写作', slug: 'writing', names: ['写作'], count: 1 }], total: 1, nextCursor: null }
-        : { items: records, total: records.length, nextCursor: null },
-  }));
+  api.GET.mockImplementation(async (path: string) =>
+    success(
+      path.endsWith('/site')
+        ? site
+        : path.endsWith('/tags')
+          ? { items: [{ name: '写作', slug: 'writing', names: ['写作'], count: 1 }], total: 1, page: 1, pageSize: 20 }
+          : { items: records, total: records.length, page: 1, pageSize: 20 },
+    ),
+  );
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
-  let finish!: (value: {
-    data: { items: { name: string; slug: string; names: string[]; count: number }[]; total: number; nextCursor: null };
-  }) => void;
-  const pending = new Promise<{
-    data: { items: { name: string; slug: string; names: string[]; count: number }[]; total: number; nextCursor: null };
-  }>(resolve => {
+  type TagResult = ReturnType<
+    typeof success<{
+      items: { name: string; slug: string; names: string[]; count: number }[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>
+  >;
+  let finish!: (value: TagResult) => void;
+  const pending = new Promise<TagResult>(resolve => {
     finish = resolve;
   });
   api.GET.mockImplementationOnce(() => pending);
@@ -409,9 +456,14 @@ it('locks management tabs during tag refresh and restores them after the read fi
     expect(api.POST).not.toHaveBeenCalled();
   } finally {
     await act(async () => {
-      finish({
-        data: { items: [{ name: '写作', slug: 'writing', names: ['写作'], count: 1 }], total: 1, nextCursor: null },
-      });
+      finish(
+        success({
+          items: [{ name: '写作', slug: 'writing', names: ['写作'], count: 1 }],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        }),
+      );
     });
   }
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已重新读取标签，请核对当前文章后继续。'));
@@ -422,34 +474,32 @@ it('locks management tabs during tag refresh and restores them after the read fi
 });
 
 it('keeps second-page tag receipts after a slow page read so withdrawal uses the new revision', async () => {
-  let records = Array.from({ length: 51 }, (_, i) => ({
+  let records = Array.from({ length: 21 }, (_, i) => ({
     ...post,
     id: `entry-${String(i).padStart(2, '0')}`,
     metadata: { ...post.metadata, title: `文章 ${i}`, tags: [{ name: '旧标签', slug: 'shared' }] },
   }));
   api.GET.mockImplementation(
-    async (path: string, options?: { params: { query: { cursor?: string; tag?: string } } }) => {
-      if (path.endsWith('/site'))
-        return { data: { origin: 'https://blog.example.test', site: { revision: 2, draft } } };
+    async (path: string, options?: { params: { query: { page?: number; pageSize?: number; tag?: string } } }) => {
+      if (path.endsWith('/site')) return success(site);
       if (path.endsWith('/tags'))
-        return {
-          data: {
-            items: [
-              {
-                name: records[0]!.metadata.tags[0]!.name,
-                slug: 'shared',
-                names: [records[0]!.metadata.tags[0]!.name],
-                count: 51,
-              },
-            ],
-            total: 1,
-            nextCursor: null,
-          },
-        };
+        return success({
+          items: [
+            {
+              name: records[0]!.metadata.tags[0]!.name,
+              slug: 'shared',
+              names: [records[0]!.metadata.tags[0]!.name],
+              count: 21,
+            },
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        });
       const query = options?.params.query;
-      if (query?.cursor) await new Promise(resolve => setTimeout(resolve, 1_500));
-      const items = query?.tag ? records : query?.cursor ? records.slice(50) : records.slice(0, 50);
-      return { data: { items, total: 51, nextCursor: !query?.tag && !query?.cursor ? 'entry-49' : null } };
+      if ((query?.page ?? 1) > 1) await new Promise(resolve => setTimeout(resolve, 1_500));
+      const items = query?.tag ? records : (query?.page ?? 1) > 1 ? records.slice(20) : records.slice(0, 20);
+      return success({ items, total: 21, page: query?.page ?? 1, pageSize: query?.pageSize ?? 20 });
     },
   );
   api.POST.mockImplementation(
@@ -460,9 +510,9 @@ it('keeps second-page tag receipts after a slow page read so withdrawal uses the
           revision: value.revision + 1,
           metadata: { ...value.metadata, tags: [body.replacement] },
         }));
-        return { data: records };
+        return success(records);
       }
-      return { data: { ownerId: 'entry-50', revision: 5, version: 1, status: 'withdrawn' } };
+      return success({ ownerId: 'entry-20', revision: 5, version: 1, status: 'withdrawn' });
     },
   );
   render(<BlogSettings />);
@@ -473,22 +523,22 @@ it('keeps second-page tag receipts after a slow page read so withdrawal uses the
   });
   await waitFor(() => expect(nextPage).toBeEnabled(), { timeout: 5_000 });
   fireEvent.click(nextPage);
-  await screen.findByText('文章 50', {}, { timeout: 5_000 });
+  await screen.findByText('文章 20', {}, { timeout: 5_000 });
   fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '重命名 旧标签' }));
-  await screen.findByText(/本批 51 篇文章/);
+  await screen.findByText(/本批 21 篇文章/);
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '新标签' } });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
-  await screen.findByText(/已更新 51 篇文章/);
+  await screen.findByText(/已更新 21 篇文章/);
   fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled(), { timeout: 5_000 });
   confirmation.mockResolvedValueOnce(true);
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await waitFor(() =>
     expect(api.POST).toHaveBeenCalledWith(
-      '/api/v1/blog/posts/{id}/withdrawals',
+      '/api/v1/publishing/posts/{id}/withdrawals',
       expect.objectContaining({
-        params: { path: { id: 'entry-50' } },
+        params: { path: { id: 'entry-20' } },
         body: expect.objectContaining({ baseRevision: 4 }),
       }),
     ),

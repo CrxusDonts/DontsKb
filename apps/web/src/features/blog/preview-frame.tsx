@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { getPlatform } from '../../platform/runtime';
 import { assetAccess } from '../assets/asset-access';
+import { authenticatedFetch } from '../auth/auth-client';
 import type { BlogPreview } from './blog-api';
 export function PreviewFrame({
   origin,
@@ -18,17 +20,18 @@ export function PreviewFrame({
   useEffect(() => onError?.(error), [error, onError]);
   useEffect(() => {
     const abort = new AbortController();
+    const signal = assetAccess.scope(abort.signal);
     let sending = false;
     let rendered = false;
     onReady(false);
     const timeout = setTimeout(() => {
       if (!rendered) {
-        setError('预览未能加载，请检查博客地址后重新预览。');
+        setError('预览未能加载，请重新预览。');
         onReady(false);
       }
-    }, 15_000);
+    }, 15000);
     const receive = async (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.origin !== origin || event.data?.nonce !== nonce)
+      if (event.source !== frame.current?.contentWindow || event.origin !== 'null' || event.data?.nonce !== nonce)
         return;
       if (event.data.type === 'blog-preview-rendered') {
         rendered = true;
@@ -45,24 +48,32 @@ export function PreviewFrame({
         for (const resource of preview.resources.filter(
           value => value.key && ['image', 'cover', 'avatar'].includes(value.role),
         )) {
-          if ((total += resource.size) > 64 * 1024 * 1024) throw new Error('预览图片过多，请减少图片后重试。');
-          const blob = await assetAccess.load(resource.assetId, abort.signal);
-          if (blob.size !== resource.size) throw new Error('预览资源大小不一致。');
-          const bytes = await blob.arrayBuffer();
-          media.push({
-            path: `/media/${preview.ownerId}/${preview.version}/${resource.key}`,
-            bytes,
-            mimeType: resource.mimeType,
+          total += resource.size;
+          if (
+            total > 64 * 1024 * 1024 ||
+            !['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(resource.mimeType)
+          )
+            throw new Error('预览图片超出支持范围。');
+          const path = `/api/v1/publishing/previews/${encodeURIComponent(preview.id)}/media/${encodeURIComponent(resource.key!)}`;
+          const response = await authenticatedFetch(new URL(path, getPlatform().apiOrigin), {
+            signal,
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
           });
+          if (!response.ok) throw new Error('预览资源不可读取。');
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength !== resource.size) throw new Error('预览资源大小不一致。');
+          media.push({ path, bytes, mimeType: resource.mimeType });
         }
-        abort.signal.throwIfAborted();
+        signal.throwIfAborted();
         frame.current?.contentWindow?.postMessage(
-          { type: 'blog-preview', nonce, article: preview.article, site: preview.site, media },
-          origin,
+          { type: 'blog-preview', nonce, snapshot: preview.preview, html: preview.html, media },
+          '*',
           media.map(file => file.bytes),
         );
       } catch {
-        if (!abort.signal.aborted) setError('无法加载预览资源，请重新预览。');
+        if (!signal.aborted) setError('无法加载预览资源，请重新预览。');
       }
     };
     const listener = (event: MessageEvent) => {
@@ -81,8 +92,8 @@ export function PreviewFrame({
       <iframe
         ref={frame}
         title="博客发布预览"
-        src={`${origin}/preview#${nonce}`}
-        sandbox="allow-scripts allow-same-origin"
+        src={`${origin}/blog-preview#${nonce}`}
+        sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         className="h-[60vh] w-full rounded-xl border border-subtle"
       />

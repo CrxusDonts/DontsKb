@@ -8,7 +8,7 @@ import { Input } from '../../ui/input';
 import { loginPageAuth } from './auth-client';
 
 export type LoginPageAuth = {
-  signIn(email: string, password: string): Promise<{ error: string | null }>;
+  signIn(username: string, password: string): Promise<{ error: string | null }>;
 };
 
 function isSiteAbsolutePath(value: string): boolean {
@@ -55,13 +55,13 @@ export function LoginPage({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const email = String(form.get('email') ?? '');
+    const username = String(form.get('username') ?? '');
     const password = String(form.get('password') ?? '');
 
     setError(null);
     setIsSubmitting(true);
     try {
-      const result = await auth.signIn(email, password);
+      const result = await auth.signIn(username, password);
       if (result.error !== null) {
         setError(result.error);
         return;
@@ -104,14 +104,14 @@ export function LoginPage({
         <p className="login-intro mt-3 mb-8 text-sm leading-7 text-muted">继续阅读、写作，整理你的想法。</p>
         <form className="login-form grid gap-5" onSubmit={event => void handleSubmit(event)}>
           <div className="login-field grid gap-2">
-            <label className="text-sm font-medium" htmlFor="login-email">
-              邮箱
+            <label className="text-sm font-medium" htmlFor="login-username">
+              用户名
             </label>
             <Input
-              id="login-email"
-              name="email"
-              type="email"
-              autoComplete="email"
+              id="login-username"
+              name="username"
+              type="text"
+              autoComplete="username"
               autoFocus
               required
               disabled={isSubmitting}

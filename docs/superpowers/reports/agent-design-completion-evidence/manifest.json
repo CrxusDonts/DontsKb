@@ -1,0 +1,23 @@
+{
+  "sourceRun": "2873c294eed9",
+  "javaJdbcRun": "ce5ac5853916",
+  "syntheticModel": true,
+  "realModelVerified": false,
+  "realMcpVerified": false,
+  "files": {
+    "empty-desktop-light.png": "76f6d935e1a4ac822b3d4f56c9f6e4e84ddbd46bd51c44e272e72737ae4823df",
+    "research-desktop-dark.png": "84d409e290017d662addea715cf9d552e9a78a4dbf52594e82ef83bc6bbdb426",
+    "research-mobile-light.png": "eb9e6284dae4e7427b3addb6ec86a13d53c236064c2ccc87e9980854bd0a09a9",
+    "approval-card-desktop-dark.png": "725e7ff6df49be1ab785923d17ef6d3c39fe4cbd2a0c43b059e2eb18b185f507",
+    "approval-pending-desktop-light.png": "4604c43701f5b2eb8e2cb1d9f36b2ec7088f5a41943a05f6a93d9c846f185a5b",
+    "approval-mobile-light.png": "7cd61fe9effd0289d82efea87734b69d0440f70ec99f24f47dd1e037d73902f5",
+    "approval-conflict-desktop-dark.png": "d8a723097f5c9dbbfa99fc55f142971f08d2da482c01429436f299d3c5be9885",
+    "queue-desktop-dark.png": "94faadd7e603d6c668ec7e61ce0da0713df74d9fd04590bcbc7a5af19660db1a",
+    "history-search-mobile-light.png": "162d47e58021d69360e9ab0dafcd30e699ba2ee849e1367a2ad6b80fd7a4ace8",
+    "mobile-compact-light.png": "6c67d0ba79e8d7234cfc47bce89139a7d37920eb9dfcbcf5e27a031e17386fe1",
+    "task-details-desktop-dark.png": "81ac641178840f48cba5303f70a960a1c475abad84093aa790ea6c38ae806152",
+    "task-details-mobile-dark.png": "3b054d33077e4d4a26911589a65a0534bc295dbb8683e2550e0b9d1b227af080",
+    "browser-report.json": "2efb8046986f75a56daad4dd1ffaacf3f2170b5f652613d0d9f665172439602d",
+    "http-report.json": "d9939bcb50214b778fb785598ca6121f0323c49800c741267c39b035fc62e4c2"
+  }
+}

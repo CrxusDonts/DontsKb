@@ -1,224 +1,111 @@
-import { CURRENT_CONTENT_SCHEMA_VERSION } from '@dontskb/editor';
 // @vitest-environment jsdom
-import { createApiClient } from '@dontskb/api-client';
-import { createEmptyDocument } from '@dontskb/editor';
+import { createBackendClient } from '@dontskb/api-client';
+import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
-
 import { DocumentConflictError } from '../../../../src/features/documents/save-controller';
-import {
-  createDocumentApi,
-  DocumentMoveConflictError,
-  DocumentNotFoundError,
-} from '../../../../src/features/documents/use-document';
-import { createRecordingFetch } from '../../../support/fetch-recorder';
+import { createDocumentApi, DocumentNotFoundError } from '../../../../src/features/documents/use-document';
 
-function documentResponse(revision = 3) {
-  return {
-    id: 'doc-1',
-    workspaceId: 'workspace-1',
-    title: 'Today',
-    parentId: null,
-    sortOrder: 'a0',
-    content: createEmptyDocument('block-1'),
-    contentSchemaVersion: 1,
-    revision,
-    status: 'active',
-    createdAt: '2026-09-05T00:00:00.000Z',
-    updatedAt: '2026-09-05T00:00:00.000Z',
-  };
-}
+const body = createEmptyDocument('block-1');
+const snapshot = {
+  id: 'doc-1',
+  ownerId: 'alice',
+  title: 'Title',
+  content: { schemaVersion: 4, editor: body },
+  revision: 3,
+  createdAt: '2026-11-07T00:00:00Z',
+  updatedAt: '2026-11-07T00:00:00Z',
+};
+const success = (data: unknown, status = 200) => Response.json({ code: 'success', desc: '成功', data }, { status });
 
-describe('createDocumentApi', () => {
-  it('forwards cancellation to an in-flight HTTP request', async () => {
-    const controller = new AbortController();
-    let started!: () => void;
-    const ready = new Promise<void>(resolve => {
-      started = resolve;
-    });
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      return new Promise<Response>((_resolve, reject) => {
-        request.signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
-        started();
-      });
-    };
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-    const request = api.getDocument('doc-1', controller.signal);
-    const assertion = expect(request).rejects.toMatchObject({ name: 'AbortError' });
-    await ready;
-    controller.abort();
-    await assertion;
-  });
-
-  it('uses the generated versioned path and returns canonical editor content', async () => {
-    const { fetch, requests } = createRecordingFetch(
-      () =>
-        new Response(JSON.stringify(documentResponse()), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-    );
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-
+describe('Java document adapter', () => {
+  it('restores native editor JSON without fabricated workspace fields', async () => {
+    const api = createDocumentApi(createBackendClient('https://kb.test', async () => success(snapshot)));
     const document = await api.getDocument('doc-1');
-
-    expect(requests.map(request => request.url)).toEqual(['https://api.example.test/api/v1/documents/doc-1']);
-    expect(document.content).toEqual(createEmptyDocument('block-1'));
-    expect(document.contentSchemaVersion).toBe(1);
+    expect(document.content).toEqual(body);
+    expect(document.ownerId).toBe('alice');
+    expect(document).not.toHaveProperty('workspaceId');
+    expect(document.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
   });
-
-  it('maps a generated-client 409 response to the controller conflict boundary', async () => {
-    const fetch: typeof globalThis.fetch = async () =>
-      new Response(
-        JSON.stringify({
-          type: 'https://dontskb.local/problems/document-revision-conflict',
-          title: 'Document revision conflict',
-          status: 409,
-          code: 'DOCUMENT_REVISION_CONFLICT',
-          detail: 'The document changed after revision 3.',
-        }),
-        {
-          status: 409,
-          headers: { 'content-type': 'application/problem+json' },
-        },
-      );
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-
-    await expect(
-      api.updateDocument({
-        documentId: 'doc-1',
-        baseRevision: 3,
-        content: createEmptyDocument('block-1'),
+  it('sends a full native snapshot and preserves idempotent creation input', async () => {
+    const requests: Request[] = [];
+    const api = createDocumentApi(
+      createBackendClient('https://kb.test', async input => {
+        const request = input as Request;
+        requests.push(request.clone());
+        return success(snapshot, request.method === 'POST' ? 201 : 200);
       }),
-    ).rejects.toBeInstanceOf(DocumentConflictError);
+    );
+    await api.updateDocument({ documentId: 'doc-1', title: 'Title', content: body, baseRevision: 3 });
+    expect(requests[0]!.method).toBe('PUT');
+    expect(await requests[0]!.json()).toEqual({
+      title: 'Title',
+      content: { schemaVersion: 4, editor: body },
+      baseRevision: 3,
+    });
+    await api.createDocument({
+      operationId: '11111111-1111-4111-8111-111111111111',
+      title: 'Title',
+      content: body,
+      parentId: null,
+    });
+    expect(await requests[1]!.json()).toEqual({
+      operationId: '11111111-1111-4111-8111-111111111111',
+      title: 'Title',
+      content: { schemaVersion: 4, editor: body },
+      parentId: null,
+    });
   });
-
-  it('maps a missing document response so cached content cannot remain editable', async () => {
-    const fetch: typeof globalThis.fetch = async () =>
-      new Response(
-        JSON.stringify({
-          status: 404,
-          code: 'DOCUMENT_NOT_FOUND',
-          detail: 'The document was not found.',
-        }),
-        {
-          status: 404,
-          headers: { 'content-type': 'application/problem+json' },
-        },
-      );
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-
+  it('maps revision rejection and hides missing documents', async () => {
+    let status = 409;
+    const api = createDocumentApi(
+      createBackendClient('https://kb.test', async () =>
+        Response.json({ code: 'revision_conflict', desc: '冲突', data: null }, { status }),
+      ),
+    );
+    await expect(
+      api.updateDocument({ documentId: 'doc-1', title: 'Title', content: body, baseRevision: 3 }),
+    ).rejects.toBeInstanceOf(DocumentConflictError);
+    status = 404;
     await expect(api.getDocument('doc-1')).rejects.toBeInstanceOf(DocumentNotFoundError);
   });
-
-  it('lists the generated document tree and keeps the workspace boundary on each item', async () => {
-    const response = documentResponse();
-    const { fetch, requests } = createRecordingFetch(
-      () =>
-        new Response(JSON.stringify({ items: [response] }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
+  it('moves using an integer sibling position and returns navigation without body revisions', async () => {
+    const requests: Request[] = [];
+    const nodes = [
+      { id: 'doc-1', title: 'One', parentId: null, position: 0 },
+      { id: 'doc-2', title: 'Two', parentId: null, position: 1 },
+    ];
+    const api = createDocumentApi(
+      createBackendClient('https://kb.test', async input => {
+        requests.push((input as Request).clone());
+        return success(nodes);
+      }),
     );
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-
-    await expect(api.listDocumentTree()).resolves.toEqual([
-      {
-        id: 'doc-1',
-        workspaceId: 'workspace-1',
-        title: 'Today',
-        parentId: null,
-        sortOrder: 'a0',
-        revision: 3,
-      },
-    ]);
-    expect(requests.map(request => request.url)).toEqual(['https://api.example.test/api/v1/documents/tree']);
+    const tree = await api.listDocumentTree();
+    expect(tree[0]).not.toHaveProperty('revision');
+    const moved = await api.moveDocument({ documentId: 'doc-2', targetParentId: null, beforeDocumentId: 'doc-1' });
+    expect(moved).toHaveLength(2);
+    expect(requests.at(-1)!.url).toBe('https://kb.test/api/v1/document-tree/doc-2/position');
+    expect(await requests.at(-1)!.json()).toEqual({ parentId: null, position: 0 });
   });
-
-  it('sends parent-aware creates through the generated request body', async () => {
-    const { fetch, requests } = createRecordingFetch(
-      () =>
-        new Response(JSON.stringify(documentResponse(1)), {
-          status: 201,
-          headers: { 'content-type': 'application/json' },
-        }),
-    );
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-
-    await api.createDocument({
-      title: 'Nested page',
-      content: createEmptyDocument('block-1'),
-      parentId: 'parent-1',
-    });
-
-    await expect(requests[0]?.clone().json()).resolves.toEqual({
-      title: 'Nested page',
-      content: createEmptyDocument('block-1'),
-      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-      parentId: 'parent-1',
-    });
-  });
-
-  it('moves a document through the generated endpoint and maps move conflicts', async () => {
-    let conflict = false;
-    const { fetch, requests } = createRecordingFetch(() => {
-      if (conflict) {
-        return new Response(
-          JSON.stringify({
-            type: 'https://dontskb.local/problems/document-revision-conflict',
-            title: 'Document revision conflict',
-            status: 409,
-            code: 'DOCUMENT_REVISION_CONFLICT',
-            detail: 'The document changed after revision 3.',
-          }),
-          {
-            status: 409,
-            headers: { 'content-type': 'application/problem+json' },
-          },
-        );
-      }
-      return new Response(
-        JSON.stringify({
-          ...documentResponse(4),
-          title: 'Moved server title',
-          content: createEmptyDocument('moved-server-block'),
-          updatedAt: '2026-09-05T00:01:00.000Z',
-          parentId: 'parent-1',
-          sortOrder: 'b0',
-        }),
-        {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        },
-      );
-    });
-    const api = createDocumentApi(createApiClient('https://api.example.test', fetch));
-    const input = {
-      documentId: 'doc-1',
-      baseRevision: 3,
-      targetParentId: 'parent-1',
-      beforeDocumentId: null,
+  it('forwards request cancellation and rejects legacy body versions rather than dropping nodes', async () => {
+    const controller = new AbortController();
+    const transport: typeof fetch = async input => {
+      const signal = (input as Request).signal;
+      signal.throwIfAborted();
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+      });
     };
-
-    await expect(api.moveDocument(input)).resolves.toEqual({
-      id: 'doc-1',
-      workspaceId: 'workspace-1',
-      title: 'Moved server title',
-      content: createEmptyDocument('moved-server-block'),
-      contentSchemaVersion: 1,
-      updatedAt: '2026-09-05T00:01:00.000Z',
-      parentId: 'parent-1',
-      sortOrder: 'b0',
-      revision: 4,
-    });
-    expect(requests[0]?.url).toEqual('https://api.example.test/api/v1/documents/doc-1/move');
-    await expect(requests[0]?.clone().json()).resolves.toEqual({
-      baseRevision: 3,
-      targetParentId: 'parent-1',
-      beforeDocumentId: null,
-    });
-
-    conflict = true;
-    await expect(api.moveDocument(input)).rejects.toBeInstanceOf(DocumentMoveConflictError);
+    const api = createDocumentApi(createBackendClient('https://kb.test', transport));
+    const request = api.getDocument('doc-1', controller.signal);
+    const assertion = expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    controller.abort();
+    await assertion;
+    const old = createDocumentApi(
+      createBackendClient('https://kb.test', async () =>
+        success({ ...snapshot, content: { schemaVersion: 1, root: body } }),
+      ),
+    );
+    await expect(old.getDocument('doc-1')).rejects.toThrow(/版本/);
   });
 });

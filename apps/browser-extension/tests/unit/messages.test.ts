@@ -14,7 +14,7 @@ it('accepts only exact discriminated messages and bounded capture metadata', () 
   ])
     expect(parseMessage(value)).toBeNull();
   const input = { clientOperationId: '11111111-1111-4111-8111-111111111111', rawText: 'hello', source: 'extension' };
-  const expected = { server: 'https://kb.example', identity: { userId: 'u', workspaceId: 'w' } };
+  const expected = { server: 'https://kb.example', identity: { id: 'u', username: 'w' } };
   expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input, expected })).not.toBeNull();
   expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input })).toBeNull();
   expect(parseMessage({ type: 'RETRY_JOB', id: input.clientOperationId, expected })).not.toBeNull();

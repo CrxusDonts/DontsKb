@@ -1,16 +1,16 @@
-import { DialogFrame } from '../../ui/dialog';
-import { Checkbox } from '../../ui/checkbox';
-import { PagePicker } from '../../ui/page-picker';
-import type { EditorBlock } from '@dontskb/editor';
+import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { fromMarkdown } from '@dontskb/editor/markdown';
 import { CheckCircleIcon, FileTextIcon, XIcon } from '@phosphor-icons/react';
 import { useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { useEffect, Fragment, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
+import { Checkbox } from '../../ui/checkbox';
 import { confirmAction } from '../../ui/confirm-action';
+import { DialogFrame } from '../../ui/dialog';
 import { Input } from '../../ui/input';
+import { PagePicker } from '../../ui/page-picker';
 import { useLogoutDeparture } from '../auth/logout-button';
 import type { Capture } from './capture-api';
 import {
@@ -40,7 +40,7 @@ export function CaptureDocumentDialog({
   onRefresh?(): Promise<void>;
   api?: CaptureDocumentApi;
 }) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureDocumentApi(client), [override, client]);
   const dialog = useRef<HTMLDialogElement>(null);
   const router = useRouter({ warn: false });
@@ -49,7 +49,7 @@ export function CaptureDocumentDialog({
   const [title, setTitle] = useState(
     capture.displayTitle
       .trim()
-      .slice(0, 500)
+      .slice(0, 200)
       .replace(/[\uD800-\uDBFF]$/, ''),
   );
   const [parentId, setParentId] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function CaptureDocumentDialog({
         title !==
           capture.displayTitle
             .trim()
-            .slice(0, 500)
+            .slice(0, 200)
             .replace(/[\uD800-\uDBFF]$/, '') ||
         parentId
       ) ||
@@ -239,7 +239,7 @@ export function CaptureDocumentDialog({
             <Input
               className="text-base sm:text-sm"
               value={title}
-              maxLength={500}
+              maxLength={200}
               disabled={busy || unknown}
               onChange={event => setTitle(event.target.value)}
             />
@@ -266,7 +266,9 @@ export function CaptureDocumentDialog({
               <h3 className="m-0 text-sm font-medium">内容预览</h3>
             </div>
             {preview ? (
-              <CaptureDocumentContent markdown={preview.markdown} />
+              <CaptureDocumentContent
+                {...(preview.content ? { content: preview.content } : { markdown: preview.markdown ?? '' })}
+              />
             ) : (
               <p className="m-0 rounded-xl border border-dashed border-subtle bg-hover px-4 py-8 text-center text-sm leading-6 text-muted">
                 生成预览后，审阅原始输入、备注、附件和来源。
@@ -362,8 +364,8 @@ export function CaptureDocumentDialog({
 
 // Originals are literal; AI drafts may contain lists, code and tables. Review stays static.
 // Parse through the same Markdown codec; never inject source HTML or load remote media in this review.
-export function CaptureDocumentContent({ markdown }: { markdown: string }) {
-  const content = useMemo(() => fromMarkdown(markdown).content, [markdown]);
+export function CaptureDocumentContent({ markdown, content: native }: { markdown?: string; content?: EditorDocument }) {
+  const content = useMemo(() => native ?? fromMarkdown(markdown ?? '').content, [native, markdown]);
   function inline(node: EditorBlock, key: number): ReactNode {
     if (node.type === 'hardBreak') return <br key={key} />;
     if (node.type !== 'text') return node.content?.map(inline) ?? null;
@@ -426,6 +428,7 @@ export function CaptureDocumentContent({ markdown }: { markdown: string }) {
     if (node.type === 'tableRow') return <tr key={key}>{children}</tr>;
     if (node.type === 'tableCell') return <td key={key}>{children}</td>;
     if (node.type === 'tableHeader') return <th key={key}>{children}</th>;
+    if (node.type === 'attachment') return <p key={key}>[附件：{String(node.attrs?.filename ?? '附件')}]</p>;
     if (node.type === 'image') return <p key={key}>[图片：{String(node.attrs?.alt ?? '预览中不加载外部图片')}]</p>;
     return <div key={key}>{children}</div>;
   }

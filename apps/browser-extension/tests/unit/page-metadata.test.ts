@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { readPageMetadata, toCaptureInput } from '../../src/page-metadata';
+
 it('extracts only bounded public metadata, keeping selection separate from private DOM', () => {
   document.head.innerHTML =
     '<title>文章</title><meta name="description" content="简介"><meta property="og:site_name" content="Example">';
@@ -45,7 +46,7 @@ it('prepares one frozen operation for link or selected quote, rejecting restrict
     source: 'extension',
     sourceUrl: page.url,
     note: '备注',
-    browserPreview: { title: '文章' },
+    userTitle: '文章',
   });
   expect(toCaptureInput({ ...page, selection: '关键摘录' }, '', crypto.randomUUID())).toMatchObject({
     rawText: '关键摘录',

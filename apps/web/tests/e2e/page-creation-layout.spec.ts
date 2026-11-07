@@ -32,7 +32,7 @@ for (const width of [1440, 375]) {
       await expect(page.getByRole('textbox', { name: '正文编辑器' })).toBeFocused();
       await title.click();
       await expect(title).toBeFocused();
-      await expect(title).toHaveCSS('outline-style', 'none');
+      await expect(title).not.toHaveCSS('outline-width', '0px');
       await expect(title).not.toHaveCSS('box-shadow', 'none');
       await expect(page.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
       await expect

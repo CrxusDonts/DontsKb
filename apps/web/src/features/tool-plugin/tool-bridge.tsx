@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { confirmAction } from '../../ui/confirm-action';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { configureDesktopDeparture } from '../../platform/desktop-lifecycle';
+import { confirmAction } from '../../ui/confirm-action';
 import { authSession } from '../auth/auth-client';
 import type { AuthSession } from '../auth/auth-session';
 import { createDocumentApi } from '../documents/use-document';
@@ -33,7 +33,7 @@ export async function confirmCaptureQueueDeparture() {
 }
 
 export function ToolBridge({ children, session = authSession }: { children: ReactNode; session?: ToolSession }) {
-  const client = useApiClient();
+  const backend = useBackendClient();
   const surface = useRef<HTMLDivElement>(null);
   const guards = useRef(new Map<symbol, () => Promise<boolean>>());
   const [registry] = useState(() => {
@@ -77,8 +77,8 @@ export function ToolBridge({ children, session = authSession }: { children: Reac
       }
       postToolMessage({ type: 'authChanged' });
     });
-    const documents = createDocumentApi(client);
-    const search = createDocumentSearchApi(client);
+    const documents = createDocumentApi(backend);
+    const search = createDocumentSearchApi(backend);
     const request = createPluginRequests({
       authenticated: () => session.hasSession(),
       search: async query => {
@@ -171,7 +171,7 @@ export function ToolBridge({ children, session = authSession }: { children: Reac
       if (window.dontsToolPlugin?.request === request) delete window.dontsToolPlugin;
       resumeInteraction();
     };
-  }, [client, session, registry]);
+  }, [backend, session, registry]);
   return (
     <div ref={surface} className="tool-plugin-root">
       {children}

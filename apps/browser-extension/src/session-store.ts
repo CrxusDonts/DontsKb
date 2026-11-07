@@ -1,39 +1,25 @@
-import type { SessionAccessRecord, SessionRecord, SessionStore } from '@dontskb/sdk/browser';
+import type { JavaSessionRecord, JavaSessionStore } from '@dontskb/sdk/java';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
-export class ExtensionSessionStore implements SessionStore {
+/** 扩展只在可信上下文持久化12小时Java opaque会话；不认领旧JWT/refresh记录。 */
+export class ExtensionSessionStore implements JavaSessionStore {
   private readonly local: TrustedStorage;
-  private readonly session: TrustedStorage | undefined;
-  private access: SessionAccessRecord | null = null;
   constructor(
     local: StorageArea,
-    session: StorageArea | undefined,
+    _session: StorageArea | undefined,
     private lock: ExclusiveLock,
   ) {
     this.local = new TrustedStorage(local);
-    this.session = session ? new TrustedStorage(session) : undefined;
   }
   read() {
-    return this.local.get<SessionRecord>('session');
+    return this.local.get<JavaSessionRecord>('session');
   }
-  write(record: SessionRecord) {
+  write(record: JavaSessionRecord) {
     return this.local.set('session', record);
   }
-  async clear() {
-    await this.clearAccess();
-    await this.local.remove('session');
-  }
-  readAccess() {
-    return this.session ? this.session.get<SessionAccessRecord>('access') : Promise.resolve(this.access);
-  }
-  async writeAccess(record: SessionAccessRecord) {
-    if (this.session) await this.session.set('access', record);
-    else this.access = structuredClone(record);
-  }
-  async clearAccess() {
-    this.access = null;
-    await this.session?.remove('access');
+  clear() {
+    return this.local.remove('session');
   }
   withExclusiveLock<T>(action: () => Promise<T>) {
-    return this.lock('session', action);
+    return this.lock('java-session', action);
   }
 }

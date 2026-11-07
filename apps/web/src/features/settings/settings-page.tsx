@@ -2,6 +2,7 @@ import { ArrowLeftIcon, CheckIcon, DownloadSimpleIcon, UploadSimpleIcon } from '
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { legacyAgentEnabled } from '../../app/capabilities';
 import { useApiClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { Button } from '../../ui/button';
@@ -39,6 +40,7 @@ export function SettingsPage() {
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: queryKeys.settings,
+    enabled: legacyAgentEnabled,
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/settings');
       if (error || !data) throw new Error('无法读取设置，请重试。');

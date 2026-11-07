@@ -13,7 +13,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { legacyAgentEnabled, personalAgentEnabled } from '../../app/capabilities';
+import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
@@ -23,6 +24,7 @@ import { Input } from '../../ui/input';
 import { PagePicker } from '../../ui/page-picker';
 import { Select } from '../../ui/select';
 import { attachSelectionToAgent } from '../agent/agent-provider';
+import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { authSession } from '../auth/auth-client';
 import { useLogoutDeparture } from '../auth/logout-button';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
@@ -59,6 +61,7 @@ export function CaptureWorkbench({
   inlineNavigation?: boolean | undefined;
 }) {
   const nativeMobile = getPlatform().kind === 'mobile';
+  const [agentOpen,setAgentOpen]=useState(false);
   const filters = useMemo(
     () =>
       rawFilters.trashed
@@ -66,7 +69,7 @@ export function CaptureWorkbench({
         : { ...rawFilters, organizationState: rawFilters.organizationState ?? ('pending' as const) },
     [rawFilters],
   );
-  const client = useApiClient();
+  const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWorkflowApi(client), [override, client]);
   const detailApi = useCaptureDetailApi();
   const cache = useQueryClient();
@@ -79,7 +82,7 @@ export function CaptureWorkbench({
   });
   const [mobileInspector, setMobileInspector] = useState(Boolean(initialId));
   const [activeId, setActiveId] = useState<string | null>(initialId ?? null);
-  const [mode, setMode] = useState<'overview' | 'merge' | 'link'>('overview');
+  const [mode, setMode] = useState<'overview' | 'merge' | 'append' | 'link'>('overview');
   const [title, setTitle] = useState('整理的资料');
   const [parentId, setParentId] = useState('');
   const [documentId, setDocumentId] = useState('');
@@ -303,18 +306,25 @@ export function CaptureWorkbench({
     }
   };
   const prepare = async (ai = false) => {
-    if (!selected.length || !title.trim() || needsRefresh) return;
+    if (ai && !legacyAgentEnabled) return;
+    if (!selected.length || (mode === 'append' ? !documentId : !title.trim()) || needsRefresh) return;
     setBusy(true);
     setError(null);
     try {
       const next =
         (ai ? aiSeed : null) ??
-        (await api.preview({
-          clientOperationId: crypto.randomUUID(),
-          items: selected.map(item => ({ id: item.id, baseRevision: item.revision })),
-          title: title.trim(),
-          parentId: parentId || null,
-        }));
+        (mode === 'append' && api.appendPreview
+          ? await api.appendPreview({
+              clientOperationId: crypto.randomUUID(),
+              items: selected.map(item => ({ id: item.id, baseRevision: item.revision })),
+              targetDocumentId: documentId,
+            })
+          : await api.preview({
+              clientOperationId: crypto.randomUUID(),
+              items: selected.map(item => ({ id: item.id, baseRevision: item.revision })),
+              title: title.trim(),
+              parentId: parentId || null,
+            }));
       if (!alive.current) return;
       if (ai) {
         setAiSeed(next);
@@ -764,12 +774,15 @@ export function CaptureWorkbench({
                 <h2 className="mt-0 text-lg">确认整理页</h2>
                 <p className="text-sm font-medium">{preview.title}</p>
                 <p className="text-xs leading-6 text-muted">
-                  {preview.items.length} 张卡片 → 1 个页面 · 确认后一起进入已整理
+                  {preview.items.length} 张卡片 → {preview.mode === 'append' ? '追加到已有页面' : '1 个页面'} ·
+                  确认后一起进入已整理
                 </p>
-                <CaptureDocumentContent markdown={preview.markdown} />
+                <CaptureDocumentContent
+                  {...(preview.content ? { content: preview.content } : { markdown: preview.markdown ?? '' })}
+                />
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button variant="primary" busy={busy} disabled={busy || needsRefresh} onClick={() => void confirm()}>
-                    {confirmUnknown ? '重试同一预览' : '确认生成页面'}
+                    {confirmUnknown ? '重试同一预览' : preview.mode === 'append' ? '确认追加到页面' : '确认生成页面'}
                   </Button>
                   <Button disabled={busy || confirmUnknown} onClick={() => setPreview(null)}>
                     返回调整
@@ -811,6 +824,11 @@ export function CaptureWorkbench({
                         <Button variant="primary" disabled={frozen || needsRefresh} onClick={() => setMode('merge')}>
                           合并为一个页面
                         </Button>
+                        {api.appendPreview && (
+                          <Button disabled={frozen || needsRefresh} onClick={() => setMode('append')}>
+                            追加到已有页面
+                          </Button>
+                        )}
                         <Button disabled={frozen || needsRefresh} onClick={() => setMode('link')}>
                           关联已有页面
                         </Button>
@@ -849,48 +867,77 @@ export function CaptureWorkbench({
                       </div>
                     ) : (
                       <div className="flex flex-col gap-4">
-                        <label className="flex flex-col gap-2 text-sm">
-                          页面标题
-                          <Input
-                            aria-label="整理页面标题"
-                            value={title}
-                            maxLength={500}
-                            disabled={frozen}
-                            onChange={event => {
-                              setTitle(event.target.value);
-                              setSuggestion(null);
-                              setAiSeed(null);
-                            }}
-                          />
-                        </label>
-                        <label className="flex flex-col gap-2 text-sm">
-                          放到哪里
-                          <PagePicker
-                            aria-label="整理页面位置"
-                            value={parentId}
-                            disabled={frozen || pages.isPending}
-                            onValueChange={value => {
-                              setParentId(value);
-                              setSuggestion(null);
-                              setAiSeed(null);
-                            }}
-                          >
-                            <option value="">工作区根目录</option>
-                            {pages.data?.map(page => (
-                              <option key={page.id} value={page.id}>
-                                {page.title}
-                              </option>
-                            ))}
-                          </PagePicker>
-                        </label>
+                        {mode === 'append' ? (
+                          <label className="flex flex-col gap-2 text-sm">
+                            追加目标页面
+                            <PagePicker
+                              aria-label="追加目标页面"
+                              value={documentId}
+                              disabled={frozen || pages.isPending}
+                              onValueChange={setDocumentId}
+                            >
+                              <option value="">选择页面</option>
+                              {pages.data?.map(page => (
+                                <option key={page.id} value={page.id}>
+                                  {page.title}
+                                </option>
+                              ))}
+                            </PagePicker>
+                            <span className="text-xs text-muted">
+                              保留目标原有正文，在结尾追加原始材料；预览包含完整合并结果。
+                            </span>
+                          </label>
+                        ) : (
+                          <>
+                            <label className="flex flex-col gap-2 text-sm">
+                              页面标题
+                              <Input
+                                aria-label="整理页面标题"
+                                value={title}
+                                maxLength={200}
+                                disabled={frozen}
+                                onChange={event => {
+                                  setTitle(event.target.value);
+                                  setSuggestion(null);
+                                  setAiSeed(null);
+                                }}
+                              />
+                            </label>
+                            <label className="flex flex-col gap-2 text-sm">
+                              放到哪里
+                              <PagePicker
+                                aria-label="整理页面位置"
+                                value={parentId}
+                                disabled={frozen || pages.isPending}
+                                onValueChange={value => {
+                                  setParentId(value);
+                                  setSuggestion(null);
+                                  setAiSeed(null);
+                                }}
+                              >
+                                <option value="">工作区根目录</option>
+                                {pages.data?.map(page => (
+                                  <option key={page.id} value={page.id}>
+                                    {page.title}
+                                  </option>
+                                ))}
+                              </PagePicker>
+                            </label>
+                          </>
+                        )}
                         <Button
                           variant="primary"
-                          disabled={frozen || !title.trim() || needsRefresh}
+                          disabled={frozen || (mode === 'append' ? !documentId : !title.trim()) || needsRefresh}
                           onClick={() => void prepare()}
                         >
-                          预览原文合并
+                          {mode === 'append' ? '预览追加结果' : '预览原文合并'}
                         </Button>
-                        <section className="border-0 border-t border-solid border-subtle pt-4" aria-label="AI 整理建议">
+                        <section
+                          hidden={!legacyAgentEnabled}
+                          style={legacyAgentEnabled ? undefined : { display: 'none' }}
+                          className="border-0 border-t border-solid border-subtle pt-4"
+                          aria-label="AI 整理建议"
+                        >
                           <h3 className="mt-0 text-sm">AI 建议</h3>
                           <p className="text-xs leading-6 text-muted">
                             帮你梳理主题和结构。采用后还需预览确认，原文随整理页保留。
@@ -972,10 +1019,13 @@ export function CaptureWorkbench({
                   <span className="text-xs text-muted">
                     {current.data ? captureStateLabels[current.data.organizationState] : '卡片详情'}
                   </span>
+                  {personalAgentEnabled() && current.data && !current.data.trashedAt ? <Button size="sm" disabled={frozen} onClick={()=>setAgentOpen(true)}>在 Agent 中处理</Button> : null}
                   {current.data && !current.data.trashedAt ? (
                     <>
                       {nativeMobile && !inlineNavigation && (
                         <Button
+                          hidden={!legacyAgentEnabled}
+                          style={legacyAgentEnabled ? undefined : { display: 'none' }}
                           className="capture-agent-handoff"
                           size="sm"
                           disabled={frozen}
@@ -1058,6 +1108,7 @@ export function CaptureWorkbench({
             )}
           </div>
         </aside>
+        {agentOpen && current.data ? <ContextAgentSidebar capture={{id:current.data.id,title:current.data.displayTitle,revision:current.data.revision}} onClose={()=>setAgentOpen(false)} />:null}
       </div>
     </div>
   );

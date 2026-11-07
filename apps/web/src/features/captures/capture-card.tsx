@@ -6,7 +6,7 @@ import type { Capture, CaptureFilters } from './capture-api';
 import { enrichmentLabels } from './capture-enrichment';
 
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
-export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件' } as const;
+export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件', agent: '个人助手' } as const;
 const kindIcons = { note: NoteIcon, link: LinkIcon, quote: QuotesIcon, image: ImageIcon };
 
 export function captureCardCopy(capture: Capture): { title: string; summary: string } {

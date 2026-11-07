@@ -1,24 +1,27 @@
 import { createPlatformAuthLock } from '../../platform/auth-lock';
 import { getPlatform } from '../../platform/runtime';
 import { createAuthSession } from './auth-session';
-import { refreshStorageKey } from './auth-storage';
+import { sessionStorageKey } from './auth-storage';
 import { createAuthenticatedFetch } from './authenticated-fetch';
 
 const platform = getPlatform();
-const { apiOrigin, fetch: transport, storage, persistRefresh } = platform;
+const { apiOrigin, fetch: transport, storage, persistSession } = platform;
 
 export const authSession = createAuthSession({
   apiOrigin,
   fetch: transport,
   now: Date.now,
   storage,
-  ...(persistRefresh === undefined ? {} : { persistRefresh }),
+  ...(persistSession === undefined ? {} : { persistSession }),
   lock: createPlatformAuthLock(platform.kind, navigator.locks),
 });
 
 if (platform.kind === 'web')
   window.addEventListener('storage', event => {
-    if (event.storageArea === window.localStorage && (event.key === refreshStorageKey || event.key === null)) {
+    if (
+      event.storageArea === window.localStorage &&
+      (event.key === sessionStorageKey(apiOrigin) || event.key === null)
+    ) {
       authSession.handleStorageChange();
     }
   });

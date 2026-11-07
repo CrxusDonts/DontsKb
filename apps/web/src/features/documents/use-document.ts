@@ -1,17 +1,11 @@
-import { createApiClient } from '@dontskb/api-client';
-import {
-  type ContentSchemaVersion,
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  type EditorDocument,
-  parseVersionedDocument,
-} from '@dontskb/editor';
+import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
+import type { EditorDocument } from '@dontskb/editor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
-
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
-import { queryKeys } from '../../app/query-keys';
 import type { DocumentTreeItem } from '../workspace/document-tree';
 import { documentMutations, useDocumentMutationPending } from './document-mutations';
 import {
@@ -22,108 +16,58 @@ import {
 } from './save-controller';
 import type { Backlink, BacklinksApi } from './use-backlinks';
 
-export interface DocumentSnapshot {
-  id: string;
-  workspaceId: string;
-  title: string;
-  content: EditorDocument;
-  contentSchemaVersion: ContentSchemaVersion;
-  revision: number;
-  updatedAt: string;
-}
+export { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';
+import { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';
 
 export class DocumentCreationRejectedError extends Error {
   readonly definitive = true;
 }
-
 export interface CreateDocumentInput {
   operationId?: string;
   title: string;
   content: EditorDocument;
   parentId?: string | null;
+  position?: number;
 }
-
 export interface MoveDocumentInput {
   documentId: string;
-  baseRevision: number;
+  /** Navigation no longer uses body revisions; retained only for injected older UI fixtures. */
+  baseRevision?: number | undefined;
   targetParentId: string | null;
   beforeDocumentId: string | null;
 }
-
-export type MoveDocumentResult = DocumentSnapshot & DocumentTreeItem;
-
+export type MoveDocumentResult = readonly DocumentTreeItem[];
 export interface DocumentApi extends DocumentSaveApi, BacklinksApi {
-  /** Supplied APIs may inject a synthetic account for isolated fixtures. */
   creationScope?(): Promise<{ accountId: string; isCurrent: () => boolean }>;
   getDocument(documentId: string, signal?: AbortSignal): Promise<DocumentSnapshot>;
   createDocument(input: CreateDocumentInput): Promise<DocumentSnapshot>;
   listDocumentTree(): Promise<readonly DocumentTreeItem[]>;
   moveDocument(input: MoveDocumentInput): Promise<MoveDocumentResult>;
 }
+type ApiClient = ReturnType<typeof createBackendClient>;
 
-type ApiClient = ReturnType<typeof createApiClient>;
-
-function requestError(error: unknown): Error {
-  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
-    return new Error(error.detail);
-  }
-  return new Error('The document request failed.');
+function treeItems(nodes: BackendComponents['schemas']['DocumentTreeNode'][]): DocumentTreeItem[] {
+  return nodes.map(node => ({
+    id: node.id,
+    title: node.title,
+    parentId: node.parentId,
+    position: node.position,
+    sortOrder: String(node.position).padStart(8, '0'),
+    manualSortOrder: true,
+  }));
 }
-
-function toDocumentSnapshot(document: {
-  id: string;
-  workspaceId: string;
-  title: string;
-  content: Record<string, unknown>;
-  contentSchemaVersion: number;
-  revision: number;
-  updatedAt: string;
-}): DocumentSnapshot {
-  return {
-    id: document.id,
-    workspaceId: document.workspaceId,
-    title: document.title,
-    content: parseVersionedDocument(document.content, document.contentSchemaVersion),
-    contentSchemaVersion: document.contentSchemaVersion as ContentSchemaVersion,
-    revision: document.revision,
-    updatedAt: document.updatedAt,
-  };
-}
-
-function toDocumentTreeItem(document: {
-  id: string;
-  workspaceId: string;
-  title: string;
-  parentId: string | null;
-  sortOrder: string;
-  manualSortOrder: boolean;
-  revision: number;
-}): DocumentTreeItem {
-  return {
-    id: document.id,
-    workspaceId: document.workspaceId,
-    title: document.title,
-    parentId: document.parentId,
-    sortOrder: document.sortOrder,
-    manualSortOrder: document.manualSortOrder,
-    revision: document.revision,
-  };
-}
-
 export class DocumentMoveConflictError extends Error {
   constructor() {
     super('The document position conflicts with the server.');
     this.name = 'DocumentMoveConflictError';
   }
 }
-
 export class DocumentNotFoundError extends Error {
   constructor() {
     super('The document was not found.');
     this.name = 'DocumentNotFoundError';
   }
 }
-
 export function createDocumentApi(apiClient: ApiClient): DocumentApi {
   return {
     async creationScope() {
@@ -133,92 +77,75 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       return { accountId, isCurrent };
     },
     async getDocument(documentId, signal) {
-      const { data, error, response } = await apiClient.GET('/api/v1/documents/{id}', {
+      const result = await apiClient.GET('/api/v1/documents/{id}', {
         ...(signal === undefined ? {} : { signal }),
         params: { path: { id: documentId } },
       });
-      if (response.status === 404) {
-        throw new DocumentNotFoundError();
-      }
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return toDocumentSnapshot(data);
+      if (result.response.status === 404) throw new DocumentNotFoundError();
+      return toDocumentSnapshot(backendData(result));
     },
-
     async updateDocument({ documentId, baseRevision, content, title }: DocumentUpdate): Promise<DocumentUpdateResult> {
-      const { data, error, response } = await apiClient.PATCH('/api/v1/documents/{id}', {
+      if (title === undefined) throw new Error('整篇保存需要同一编辑快照的标题。');
+      const result = await apiClient.PUT('/api/v1/documents/{id}', {
         params: { path: { id: documentId } },
-        body: {
-          baseRevision,
-          content,
-          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-          ...(title === undefined ? {} : { title }),
-        },
+        body: { baseRevision, title, content: nativeContent(content) },
       });
-      if (response.status === 409) {
-        throw new DocumentConflictError();
-      }
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return { revision: data.revision };
+      if (result.response.status === 409) throw new DocumentConflictError();
+      return { revision: backendData(result).revision };
     },
-
-    async createDocument({ title, content, parentId, operationId }) {
-      const { data, error, response } = await apiClient.POST('/api/v1/documents', {
+    async createDocument({ title, content, parentId, operationId, position }) {
+      const result = await apiClient.POST('/api/v1/documents', {
         body: {
           title,
-          content,
+          content: nativeContent(content),
           ...(operationId === undefined ? {} : { operationId }),
-          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
           ...(parentId === undefined ? {} : { parentId }),
+          ...(position === undefined ? {} : { position }),
         },
       });
-      if (data === undefined) {
-        const problem = requestError(error);
-        if (response.status >= 400 && response.status < 500) throw new DocumentCreationRejectedError(problem.message);
-        throw problem;
+      if (
+        !result.response.ok &&
+        result.response.status >= 400 &&
+        result.response.status < 500 &&
+        ![408, 429].includes(result.response.status)
+      ) {
+        try {
+          backendData(result);
+        } catch (error) {
+          if (error instanceof BackendApiError) throw new DocumentCreationRejectedError(error.desc);
+          throw error;
+        }
       }
-      return toDocumentSnapshot(data);
+      return toDocumentSnapshot(backendData(result));
     },
-
     async listDocumentTree() {
-      const { data, error } = await apiClient.GET('/api/v1/documents/tree');
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return data.items.map(toDocumentTreeItem);
+      return treeItems(backendData(await apiClient.GET('/api/v1/document-tree')));
     },
-
     async listBacklinks(documentId): Promise<readonly Backlink[]> {
-      const { data, error } = await apiClient.GET('/api/v1/documents/{id}/backlinks', {
-        params: { path: { id: documentId } },
-      });
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return data.items;
+      const links = backendData(
+        await apiClient.GET('/api/v1/documents/{id}/backlinks', { params: { path: { id: documentId } } }),
+      );
+      return links.map(link => ({ ...link, targetBlockId: link.targetBlockId ?? null }));
     },
-
-    async moveDocument({ documentId, baseRevision, targetParentId, beforeDocumentId }) {
-      const { data, error, response } = await apiClient.POST('/api/v1/documents/{id}/move', {
+    async moveDocument({ documentId, targetParentId, beforeDocumentId }) {
+      // Resolve the UI's before-id gesture against the latest real server siblings.
+      const current = backendData(await apiClient.GET('/api/v1/document-tree'));
+      const siblings = current
+        .filter(node => node.parentId === targetParentId && node.id !== documentId)
+        .sort((a, b) => a.position - b.position);
+      const position =
+        beforeDocumentId === null ? siblings.length : siblings.findIndex(node => node.id === beforeDocumentId);
+      if (position < 0) throw new DocumentMoveConflictError();
+      const result = await apiClient.PUT('/api/v1/document-tree/{id}/position', {
         params: { path: { id: documentId } },
-        body: { baseRevision, targetParentId, beforeDocumentId },
+        body: { parentId: targetParentId, position },
       });
-      if (response.status === 409) {
-        throw new DocumentMoveConflictError();
-      }
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return { ...toDocumentSnapshot(data), ...toDocumentTreeItem(data) };
+      return treeItems(backendData(result));
     },
   };
 }
-
 export function useDocumentApi(providedApi?: DocumentApi): DocumentApi {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const defaultApi = useMemo(() => createDocumentApi(apiClient), [apiClient]);
   return providedApi ?? defaultApi;
 }

@@ -16,7 +16,7 @@
     ],
     "security": {
       "capabilities": ["main"],
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src http://localhost:59020 http://127.0.0.1:59020 'self' asset: data: blob: https:; font-src 'self' data:; connect-src blob: http://localhost:3000 http://localhost:59020 http://127.0.0.1:59020 ipc: http://ipc.localhost https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src https://embed.diagrams.net; form-action 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src http://localhost:59020 http://127.0.0.1:59020 'self' asset: data: blob: https:; font-src 'self' data:; connect-src blob: http://localhost:8080 http://localhost:59020 http://127.0.0.1:59020 ipc: http://ipc.localhost https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src https://embed.diagrams.net; form-action 'self'"
     }
   }
 }

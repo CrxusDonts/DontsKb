@@ -10,7 +10,12 @@ import { Tabs } from '../../ui/tabs';
 import { DocumentEditor } from '../editor/document-editor';
 import { containModalFocus } from '../workspace/modal-focus';
 import type { DocumentVersionSnapshot } from './use-document-versions';
-import { type DocumentVersionApi, documentVersionsQueryKey, useDocumentVersions } from './use-document-versions';
+import {
+  type DocumentVersionApi,
+  documentVersionKey,
+  documentVersionsQueryKey,
+  useDocumentVersions,
+} from './use-document-versions';
 import { VersionComparison } from './version-comparison';
 import type { VersionComparisonSnapshot } from './version-diff';
 
@@ -174,7 +179,7 @@ export function VersionHistory({
     setAction('restore');
     setActionError(null);
     try {
-      await onRestore(confirmRestore.id);
+      await onRestore(documentVersionKey(confirmRestore));
       if (!feedbackActive()) return;
       setConfirmRestore(null);
       publishFeedback({
@@ -254,20 +259,21 @@ export function VersionHistory({
         ) : (
           <ol className="version-list m-0 grid list-none gap-1 p-0" aria-label="版本记录">
             {history.items.map(version => (
-              <li key={version.id}>
+              <li key={documentVersionKey(version)}>
                 <Button
                   type="button"
                   className="version-item w-full min-w-0 items-start justify-start gap-3 border-transparent bg-transparent px-3 py-3 text-left font-normal hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent [&>svg]:mt-1 [&>svg]:shrink-0"
-                  aria-pressed={history.selectedId === version.id}
+                  aria-pressed={history.selectedId === documentVersionKey(version)}
                   disabled={confirmRestore !== null || action !== null}
-                  onClick={() => history.select(version.id)}
+                  onClick={() => history.select(documentVersionKey(version))}
                 >
                   <ClockCounterClockwiseIcon aria-hidden="true" size={15} />
                   <span className="version-item-copy grid min-w-0 gap-1 [&>strong]:break-words [&>strong]:text-sm [&>strong]:font-medium [&>span]:text-xs [&>span]:leading-5 [&>span]:text-muted">
                     <span className="version-revision">修订 {version.revision}</span>
-                    <strong>{version.summary}</strong>
+                    <strong>{version.summary || version.title || '无标题'}</strong>
                     <span>
-                      {reasonLabels[version.reason]} · {dateFormatter.format(new Date(version.createdAt))}
+                      {version.reason ? reasonLabels[version.reason] : version.checkpointedAt ? '检查点' : '保存版本'} ·{' '}
+                      {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))}
                     </span>
                   </span>
                 </Button>

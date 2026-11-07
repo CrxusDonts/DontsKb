@@ -26,7 +26,7 @@ describe('workspace export API', () => {
 
     const downloaded = await api.download(selection, controller.signal);
 
-    expect(POST).toHaveBeenCalledWith('/api/v1/exports/documents', {
+    expect(POST).toHaveBeenCalledWith('/api/v1/exchange/exports', {
       body: selection,
       parseAs: 'blob',
       signal: controller.signal,
@@ -49,9 +49,9 @@ describe('workspace export API', () => {
   it('keeps a trusted 413 detail and tells the user how to reduce the selection', async () => {
     const POST = vi.fn(async () => ({
       error: {
-        status: 413,
-        code: 'EXPORT_TOO_LARGE',
-        detail: '单个 Markdown 文件超过 8388608 字节上限。',
+        data: null,
+        code: 'invalid_input',
+        desc: '单个 Markdown 文件超过 8388608 字节上限。',
       },
       response: response(413, { 'content-type': 'application/problem+json' }),
     }));

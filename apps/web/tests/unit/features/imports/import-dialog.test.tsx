@@ -128,7 +128,7 @@ it('does not retry an uncertain commit and tells the user to verify the workspac
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('请先在工作区中核实');
+  expect(await screen.findByRole('alert')).toHaveTextContent('请核对导入状态');
   expect(importWorkspace).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '预览导入' })).toBeEnabled();
@@ -145,7 +145,7 @@ it('keeps focus inside the dialog while an import commit is pending', async () =
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
 
-  const dialog = screen.getByRole('dialog', { name: '导入 Markdown' });
+  const dialog = screen.getByRole('dialog', { name: '导入 Markdown 与 HTML' });
   expect(dialog).toHaveFocus();
   await userEvent.tab();
   expect(dialog).toHaveFocus();
@@ -248,7 +248,7 @@ it('starts with an empty selection after a successful import closes and the dial
   choose([file]);
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: '导入 Markdown' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '导入 Markdown 与 HTML' })).not.toBeInTheDocument());
 
   await userEvent.click(screen.getByRole('button', { name: '打开导入' }));
 
@@ -389,4 +389,26 @@ it('shows the chosen filenames and allows choosing the same file again to invali
   expect(screen.queryByRole('button', { name: '确认导入' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+});
+
+it('recovers a completed durable import without resubmitting files and updates the existing workspace UI', async () => {
+  const importWorkspace = vi.fn();
+  const recover = vi.fn(async () => ({
+    documents: [{ id: 'recovered', title: '已创建页面', path: 'note.md' }],
+    warnings: [],
+  }));
+  const onClose = vi.fn();
+  const onImported = vi.fn();
+  renderDialog(
+    { preview: vi.fn(), importWorkspace, pendingOperation: () => 'operation', recover },
+    onClose,
+    onImported,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: '核对导入结果' }));
+  await waitFor(() =>
+    expect(onImported).toHaveBeenCalledWith([{ id: 'recovered', title: '已创建页面', path: 'note.md' }]),
+  );
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(importWorkspace).not.toHaveBeenCalled();
+  expect(recover).toHaveBeenCalledOnce();
 });

@@ -1,12 +1,12 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { act, render, waitFor } from '@testing-library/react';
 import { StrictMode, useEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { registerDesktopDeparture } from '../../../../src/platform/desktop-lifecycle';
 import { ToolBridge } from '../../../../src/features/tool-plugin/tool-bridge';
+import { registerDesktopDeparture } from '../../../../src/platform/desktop-lifecycle';
 
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => client }));
-const client = createApiClient('http://localhost', async () => new Response('{}'));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => client }));
+const client = createBackendClient('http://localhost', async () => new Response('{}'));
 const session = { hasSession: async () => false };
 afterEach(() => {
   vi.restoreAllMocks();

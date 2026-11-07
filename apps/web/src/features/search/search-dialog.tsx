@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { Combobox } from '../../ui/combobox';
 import { DialogSurface } from '../../ui/dialog';
@@ -96,9 +96,9 @@ export function SearchDialog({
     ...(updatedAfter ? { updatedAfter } : {}),
   };
   const search = useDocumentSearch(open && !isComposing ? query : '', api, filters);
-  const apiClient = useApiClient();
-  const documents = useMemo(() => documentApi ?? createDocumentApi(apiClient), [apiClient, documentApi]);
-  const tags = useMemo(() => tagsApi ?? createDocumentTagsApi(apiClient), [apiClient, tagsApi]);
+  const backend = useBackendClient();
+  const documents = useMemo(() => documentApi ?? createDocumentApi(backend), [backend, documentApi]);
+  const tags = useMemo(() => tagsApi ?? createDocumentTagsApi(backend), [backend, tagsApi]);
   const tree = useQuery({
     queryKey: documentTreeQueryKey,
     queryFn: () => documents.listDocumentTree(),
@@ -123,7 +123,12 @@ export function SearchDialog({
   const visibleItems = showingRecent ? (scope === 'captures' ? [] : recentItems) : search.items;
   const treeOptions = flattenDocumentTree(
     (tree.data ?? [])
-      .filter(item => workspaceId === undefined || item.workspaceId === workspaceId)
+      .filter(
+        item =>
+          workspaceId === undefined ||
+          (item.workspaceId === undefined && item.ownerId === undefined) ||
+          (item.ownerId ?? item.workspaceId) === workspaceId,
+      )
       .map(item => ({
         ...item,
         displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.workspaceId),

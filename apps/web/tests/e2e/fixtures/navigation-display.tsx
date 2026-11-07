@@ -62,7 +62,8 @@ const api: DocumentApi = {
   },
   createDocument: async () => snapshot,
   updateDocument: async () => ({ revision: 2 }),
-  moveDocument: async () => ({ ...snapshot, parentId: 'parent', sortOrder: '9999' }),
+  moveDocument: async () =>
+    items.map(item => (item.id === snapshot.id ? { ...item, parentId: 'parent', sortOrder: '9999' } : item)),
   listBacklinks: async () => [],
 };
 function Fixture() {

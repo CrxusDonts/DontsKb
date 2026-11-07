@@ -1,3 +1,9 @@
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import type { EditorDocument } from '@dontskb/editor';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -5,7 +11,7 @@ import { BlogApiError } from '../../../../src/features/blog/blog-api';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
 
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), GET: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => mocks }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => mocks, useBackendClient: () => mocks }));
 vi.mock('../../../../src/features/blog/blog-metadata-assistant', () => ({
   BlogMetadataAssistant: class {
     generate = mocks.generate;
@@ -44,7 +50,7 @@ function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[
     })),
     source: vi.fn(async () => {
       if (sourceError) throw sourceError;
-      return { origin: 'https://blog.example.test', post, sourceRevision: 2 };
+      return { origin: 'https://blog.example.test', siteKey: 'alice', post, sourceRevision: 2 };
     }),
     savePost: vi.fn(async (_documentId: string, _baseRevision: number, _metadata: unknown) => ({
       id: 'post',

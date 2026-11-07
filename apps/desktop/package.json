@@ -8,8 +8,8 @@
     "desktop:build": "tauri build",
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml --locked",
     "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
-    "desktop:local": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:3000 tauri dev --config src-tauri/tauri.local.conf.json",
-    "desktop:local:build": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:3000 tauri build --debug --bundles app --config src-tauri/tauri.local.conf.json",
+    "desktop:local": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:8080 tauri dev --config src-tauri/tauri.local.conf.json",
+    "desktop:local:build": "DONTSKB_DESKTOP_API_ORIGIN=http://localhost:8080 tauri build --debug --bundles app --config src-tauri/tauri.local.conf.json",
     "shell:dev": "vite --config shell/vite.config.ts --port 1420 --strictPort",
     "shell:build": "vite build --config shell/vite.config.ts",
     "shell:check": "tsc --noEmit --project shell/tsconfig.json"

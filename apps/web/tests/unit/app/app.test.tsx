@@ -243,7 +243,12 @@ function mutableNavigationApi() {
     },
     async moveDocument(input) {
       const current = documents.get(input.documentId)!;
-      return { ...current, parentId: input.targetParentId, sortOrder: current.id, revision: current.revision + 1 };
+      return [...documents.values()].map(document => ({
+        id: document.id,
+        title: document.title,
+        parentId: document.id === current.id ? input.targetParentId : null,
+        sortOrder: document.id,
+      }));
     },
   };
   return { api, documents, updates };
@@ -290,16 +295,19 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
     apiOrigin: 'https://kb.test',
     lock: async run => run(),
     fetch: async input => {
-      if (String(input).endsWith('/logout')) {
+      if ((input instanceof Request ? input.url : String(input)).endsWith('/logout')) {
         expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
-        return new Response(null, { status: 204 });
+        return Response.json({ code: 'success', desc: '成功', data: null });
       }
       return Response.json({
-        tokenType: 'Bearer',
-        accessToken: 'access',
-        expiresIn: 900,
-        refreshToken: 'refresh',
-        refreshExpiresAt: '2099-01-01T00:00:00Z',
+        code: 'success',
+        desc: '成功',
+        data: {
+          tokenType: 'Bearer',
+          token: 'opaque',
+          expiresAt: '2099-01-01T00:00:00Z',
+          user: { id: 'owner-1', username: 'alice' },
+        },
       });
     },
   });
@@ -568,15 +576,17 @@ it('mounts the interactive document editor in the workspace writing slot', async
       },
     ],
     listBacklinks: async () => [],
-    moveDocument: async input => ({
-      ...document,
-      id: input.documentId,
-      workspaceId: document.workspaceId,
-      title: document.title,
-      parentId: input.targetParentId,
-      sortOrder: 'a',
-      revision: input.baseRevision + 1,
-    }),
+    moveDocument: async input => [
+      {
+        ...document,
+        id: input.documentId,
+        workspaceId: document.workspaceId,
+        title: document.title,
+        parentId: input.targetParentId,
+        sortOrder: 'a',
+        revision: document.revision,
+      },
+    ],
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

@@ -4,7 +4,7 @@ export interface Preferences {
   readingWidth: 'standard' | 'wide';
 }
 export type PreferencePatch = Partial<Preferences>;
-export type PreferenceResponse = Preferences & { userId: string; updatedAt: string | null };
+export type PreferenceResponse = Preferences & { userId: string; updatedAt?: string | null };
 export interface PreferencesApi {
   read(): Promise<PreferenceResponse>;
   update(patch: PreferencePatch & { initializeOnly?: boolean }): Promise<PreferenceResponse>;

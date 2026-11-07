@@ -2,12 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { documentMutations } from '../documents/document-mutations';
-import {
-  type DocumentApi,
-  DocumentMoveConflictError,
-  type DocumentSnapshot,
-  type MoveDocumentInput,
-} from '../documents/use-document';
+import { type DocumentApi, DocumentMoveConflictError, type MoveDocumentInput } from '../documents/use-document';
 import type { DocumentTreeItem } from './document-tree';
 
 export const documentTreeQueryKey = queryKeys.documents.tree;
@@ -24,7 +19,13 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
     queryFn: () => api.listDocumentTree(),
     select: useCallback(
       (items: readonly DocumentTreeItem[]) =>
-        workspaceId === undefined ? items : items.filter(item => item.workspaceId === workspaceId),
+        workspaceId === undefined
+          ? items
+          : items.filter(
+              item =>
+                (item.ownerId === undefined && item.workspaceId === undefined) ||
+                (item.ownerId ?? item.workspaceId) === workspaceId,
+            ),
       [workspaceId],
     ),
     staleTime: 30_000,
@@ -41,7 +42,13 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
       const snapshot = queryClient.getQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey);
       queryClient.setQueryData<readonly DocumentTreeItem[]>(
         documentTreeQueryKey,
-        workspaceId === undefined ? optimisticItems : optimisticItems.filter(item => item.workspaceId === workspaceId),
+        workspaceId === undefined
+          ? optimisticItems
+          : optimisticItems.filter(
+              item =>
+                (item.ownerId === undefined && item.workspaceId === undefined) ||
+                (item.ownerId ?? item.workspaceId) === workspaceId,
+            ),
       );
       return { snapshot };
     },
@@ -49,19 +56,8 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
       queryClient.setQueryData(documentTreeQueryKey, context?.snapshot);
       setMoveError(error instanceof DocumentMoveConflictError ? '页面位置已变化，请重试' : '无法移动页面，请重试');
     },
-    onSuccess: moved => {
-      queryClient.setQueryData<DocumentSnapshot>(['document', moved.id], cached =>
-        cached !== undefined && cached.revision > moved.revision ? cached : moved,
-      );
-      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items =>
-        items?.map(item =>
-          item.id !== moved.id
-            ? item
-            : item.revision > moved.revision
-              ? { ...moved, revision: item.revision, title: item.title }
-              : moved,
-        ),
-      );
+    onSuccess: nodes => {
+      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, nodes);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });

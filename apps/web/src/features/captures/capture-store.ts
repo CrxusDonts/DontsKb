@@ -3,7 +3,7 @@ import type { CaptureCreateInput } from './capture-api';
 
 export interface CaptureOwner {
   userId: string;
-  workspaceId: string;
+  workspaceId?: string;
 }
 
 export interface CaptureUploadDraft {
@@ -61,6 +61,9 @@ class CaptureDatabase extends Dexie {
     this.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
     this.version(3).stores({ drafts: 'id, updatedAt', receipts: null });
     this.version(4).stores({ drafts: 'id, updatedAt, [owner.userId+owner.workspaceId+updatedAt]' });
+    this.version(5).stores({
+      drafts: 'id, updatedAt, [owner.userId+updatedAt], [owner.userId+owner.workspaceId+updatedAt]',
+    });
   }
 }
 function comparable(draft: CaptureDraft): string {
@@ -109,7 +112,7 @@ export class CaptureStore {
   private readonly database: CaptureDatabase;
   readonly owner: Readonly<CaptureOwner>;
   constructor(name: string, owner: CaptureOwner) {
-    if (!owner?.userId || !owner.workspaceId) throw new Error('草稿缺少账号归属。');
+    if (!owner?.userId || owner.workspaceId === '') throw new Error('草稿缺少账号归属。');
     this.owner = Object.freeze({ ...owner });
     this.database = new CaptureDatabase(name);
   }
@@ -132,13 +135,19 @@ export class CaptureStore {
     return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }
   async latest(): Promise<CaptureDraft | undefined> {
-    const draft = await this.database.drafts
-      .where('[owner.userId+owner.workspaceId+updatedAt]')
-      .between(
-        [this.owner.userId, this.owner.workspaceId, Dexie.minKey],
-        [this.owner.userId, this.owner.workspaceId, Dexie.maxKey],
-      )
-      .last();
+    const collection =
+      this.owner.workspaceId === undefined
+        ? this.database.drafts
+            .where('[owner.userId+updatedAt]')
+            .between([this.owner.userId, Dexie.minKey], [this.owner.userId, Dexie.maxKey])
+            .filter(draft => this.owns(draft))
+        : this.database.drafts
+            .where('[owner.userId+owner.workspaceId+updatedAt]')
+            .between(
+              [this.owner.userId, this.owner.workspaceId, Dexie.minKey],
+              [this.owner.userId, this.owner.workspaceId, Dexie.maxKey],
+            );
+    const draft = await collection.last();
     supported(draft);
     return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
   }

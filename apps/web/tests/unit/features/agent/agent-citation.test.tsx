@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import { AgentCitation, parseBlockCitation } from '../../../../src/features/agent/agent-citation';
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => api }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,

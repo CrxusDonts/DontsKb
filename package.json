@@ -13,7 +13,7 @@
     "format": "biome format --write . && biome format --write .",
     "format:check": "biome format .",
     "test": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --concurrency=2",
-    "dev": "PATH=\"$PWD/scripts/bin:$PATH\" node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --parallel",
+    "dev": "node scripts/dev-java.mjs",
     "dev:infra": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait && node --env-file=.env scripts/init-local-s3.mjs",
     "dev:infra:stop": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml stop",
     "dev:infra:status": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml ps",

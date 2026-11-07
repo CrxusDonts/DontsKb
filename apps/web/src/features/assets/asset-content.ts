@@ -5,7 +5,9 @@ import { assetAccess } from './asset-access';
 
 interface AssetContentDependencies {
   fetch: typeof fetch;
-  access?: Pick<typeof assetAccess, 'load'> & Partial<Pick<typeof assetAccess, 'imageSource'>>;
+  access?: Pick<typeof assetAccess, 'load'> & {
+    imageSource?: (assetId: string, signal: AbortSignal, refresh?: boolean) => Promise<string | Blob>;
+  };
   createObjectURL: (blob: Blob) => string;
   revokeObjectURL: (url: string) => void;
   subscribe: (listener: (event: AuthEvent) => void) => () => void;

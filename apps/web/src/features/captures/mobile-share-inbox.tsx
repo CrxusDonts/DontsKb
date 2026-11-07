@@ -1,6 +1,7 @@
+import { backendData } from '@dontskb/api-client';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { type MobileShare, type MobileShareCheckpoint, submitMobileShare } from '../../platform/mobile-share';
 import { getPlatform } from '../../platform/runtime';
 import { Button } from '../../ui/button';
@@ -12,7 +13,8 @@ import { createCaptureWriterApi, notifyCaptureCreated } from './capture-api';
 
 /** Native inbox stays durable before login; nothing is sent without confirmation. */
 export function MobileShareInbox() {
-  const client = useApiClient();
+  const client = useBackendClient();
+  const assetClient = useBackendClient();
   const [share, setShare] = useState<MobileShare | null>(null);
   const [identity, setIdentity] = useState<{ owner: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,9 +35,9 @@ export function MobileShareInbox() {
       const current = authSession.createSessionGuard();
       let accountConfirmed = false;
       try {
-        const { data } = await client.GET('/api/v1/auth/me', {});
-        if (!data?.userId || !data.workspaceId || disposed || !current()) return;
-        const owner = `${data.userId}:${data.workspaceId}`;
+        const data = backendData(await client.GET('/api/v1/auth/me', {}));
+        if (!data?.id || disposed || !current()) return;
+        const owner = `backend-v1:${data.id}`;
         accountConfirmed = true;
         const result = await invoke<{ shares: MobileShare[] }>('mobile_list_shares', { owner });
         if (disposed || !current()) return;
@@ -113,7 +115,7 @@ export function MobileShareInbox() {
     const ownedShare = share;
     const current = activeGuard.current;
     try {
-      const assets = createAssetApi(client);
+      const assets = createAssetApi(assetClient);
       const writer = createCaptureWriterApi(client);
       await submitMobileShare(ownedShare, {
         owner: identity.owner,

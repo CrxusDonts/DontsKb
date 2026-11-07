@@ -1,8 +1,16 @@
+// These fixtures exercise deferred Agent sources with the capability explicitly enabled.
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentHistory } from '../../../../src/features/agent/agent-history';
 import type { useAgentConversation } from '../../../../src/features/agent/use-agent-conversation';
 import { deferred } from '../../../support/deferred';
+
 const item = (id: string, title = id) => ({ id, title, updatedAt: '2026-10-06T00:00:00Z', archived: false });
 type Page = { items: ReturnType<typeof item>[]; nextCursor: string | null };
 function fixture(list: ReturnType<typeof vi.fn>) {

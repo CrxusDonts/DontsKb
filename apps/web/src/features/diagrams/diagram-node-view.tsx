@@ -4,7 +4,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { DialogFrame } from '../../ui/dialog';
@@ -184,7 +184,7 @@ export function DiagramDialog({
   ) => void;
 }) {
   const services = useContext(DiagramServicesContext);
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const api = useMemo(() => services.assetApi ?? createAssetApi(apiClient), [services.assetApi, apiClient]);
   const assets = useAssetContent();
   const frame = useRef<HTMLIFrameElement>(null);

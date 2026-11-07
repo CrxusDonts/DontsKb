@@ -13,7 +13,8 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { backendCapabilities } from './capabilities';
 import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
@@ -537,7 +538,18 @@ function AuthorizeDeviceRoute() {
   return <AuthorizeDevicePage {...(userCode === undefined ? {} : { userCode })} />;
 }
 
+const PersonalAgentCenter = lazy(() => import('../features/personal-agent/agent-center'));
+const personalAgentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/agent',
+  beforeLoad: requireSession,
+  component: () => (backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true'))
+    ? <Suspense fallback={<p>正在加载 Agent…</p>}><PersonalAgentCenter /></Suspense>
+    : <main className="p-8"><p>Agent 尚未开放。</p><a href="/">返回知识库</a></main>,
+});
+
 const routeTree = rootRoute.addChildren([
+  personalAgentRoute,
   toolRoute,
   settingsRoute,
   workspaceRoute,

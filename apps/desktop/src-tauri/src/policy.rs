@@ -5,7 +5,7 @@ pub fn api_origin(value: &str, allow_loopback: bool) -> Result<String, &'static 
     let local_http = allow_loopback
         && url.scheme() == "http"
         && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-        && url.port() == Some(3000);
+        && url.port() == Some(8080);
     if (url.scheme() != "https" && !local_http)
         || url.host_str().is_none()
         || !url.username().is_empty()
@@ -60,12 +60,12 @@ mod tests {
     #[test]
     fn local_http_requires_explicit_debug_permission_and_api_port() {
         assert_eq!(
-            api_origin("http://localhost:3000", true).unwrap(),
-            "http://localhost:3000"
+            api_origin("http://localhost:8080", true).unwrap(),
+            "http://localhost:8080"
         );
-        assert!(api_origin("http://localhost:3000", false).is_err());
-        assert!(api_origin("http://example.com:3000", true).is_err());
-        assert!(api_origin("http://localhost:8080", true).is_err());
+        assert!(api_origin("http://localhost:8080", false).is_err());
+        assert!(api_origin("http://example.com:8080", true).is_err());
+        assert!(api_origin("http://localhost:8081", true).is_err());
     }
 
     #[test]

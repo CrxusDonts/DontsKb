@@ -3,18 +3,20 @@ import '../styles/blog.css';
 import '../styles/motion.css';
 import '../styles/media-motion.css';
 import '../styles/search.css';
-import type { BlogSite } from '@dontskb/blog-content';
+import type { BlogSite } from '../lib/api';
 import SearchDialog from '../components/SearchDialog.astro';
 import { blogReader, publicOrigin } from '../lib/api';
 
 interface Props {
+  siteKey?: string;
   title?: string;
   description?: string;
   site?: BlogSite;
   preview?: boolean;
 }
-const { title, description, preview = false } = Astro.props;
-const site = Astro.props.site ?? (await blogReader().site());
+const { title, description, preview = false, siteKey = '' } = Astro.props;
+const site = Astro.props.site ?? (await blogReader(siteKey).site());
+const sitePath = `/blog/${siteKey}`;
 const canonical = `${publicOrigin()}${Astro.url.pathname}`;
 ---
 <!doctype html>
@@ -26,18 +28,18 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>{title ? `${title} · ${site.name}` : site.name}</title>
     <meta name="description" content={description ?? site.tagline} />
-    {preview ? <meta name="robots" content="noindex,nofollow" /> : <><link rel="canonical" href={canonical} /><link rel="alternate" type="application/rss+xml" title={site.name} href="/rss.xml" /></>}
+    {preview ? <meta name="robots" content="noindex,nofollow" /> : <><link rel="canonical" href={canonical} /><link rel="alternate" type="application/rss+xml" title={site.name} href={`${sitePath}/-/rss.xml`} /></>}
     <script is:inline>try{const t=localStorage.getItem('blog-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:'system'}catch{}</script>
   </head>
   <body>
     <a class="skip" href="#main">跳到正文</a>
     <div class="site-header-slot"><header class="site-header">
-      <a class="brand" href="/">{site.name}</a>
+      <a class="brand" href={sitePath}>{site.name}</a>
       <div class="navigation-panel" id="primary-navigation"><nav aria-label="主导航">
-        <a href="/blog">Blog</a><a href="/archive">归档</a><a href="/tags">标签</a><a href="/about">About</a>
+        <a href={`${sitePath}/-/posts`}>Blog</a><a href={`${sitePath}/-/archive`}>归档</a><a href={`${sitePath}/-/tags`}>标签</a><a href={`${sitePath}/-/about`}>About</a>
       </nav></div>
       <div class="header-actions">
-        <a class="header-icon header-search" href="/search" aria-label="搜索文章" title="搜索文章">
+        <a class="header-icon header-search" href={`${sitePath}/-/search`} aria-label="搜索文章" title="搜索文章">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
             <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
           </svg>
@@ -56,8 +58,8 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
       </div>
     </header></div>
     <main id="main"><slot /></main>
-    <footer><span>© {new Date().getFullYear()} {site.name}</span><a href="/rss.xml">RSS ↗</a></footer>
-    {!preview && <SearchDialog />}
+    <footer><span>© {new Date().getFullYear()} {site.name}</span><a href={`${sitePath}/-/rss.xml`}>RSS ↗</a></footer>
+    {!preview && <SearchDialog siteKey={siteKey} />}
     <script>
       import { initializeSearch } from '../lib/search-dialog';
       initializeSearch();

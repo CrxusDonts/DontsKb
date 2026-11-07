@@ -1,4 +1,3 @@
-import type { components } from '@dontskb/api-client';
 import {
   ArrowsClockwiseIcon,
   ArrowsMergeIcon,
@@ -8,7 +7,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { Dialog } from '../../ui/dialog';
 import { EmptyState } from '../../ui/empty-state';
@@ -16,7 +15,7 @@ import { Field } from '../../ui/field';
 import { InlineNotice } from '../../ui/inline-notice';
 import { Input } from '../../ui/input';
 import { Select } from '../../ui/select';
-import { BlogApiError, type BlogPostRecord, createBlogApi } from './blog-api';
+import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
 
 type TagAction = { slug: string; kind: 'rename' | 'merge' | 'remove' | 'inspect' };
 const actionTitles = { rename: '重命名标签', merge: '合并标签', remove: '移除标签', inspect: '关联文章' };
@@ -31,19 +30,21 @@ export function BlogTagManager({
   blocked?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
-  const [catalog, setCatalog] = useState<components['schemas']['BlogManagementTagPageDto']>({
+  const [catalog, setCatalog] = useState<BlogTagPage>({
     items: [],
     total: 0,
     nextCursor: null,
   });
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [association, setAssociation] = useState<components['schemas']['BlogManagementPageDto']>({
-    items: [],
-    total: 0,
-    nextCursor: null,
-  });
+  const [association, setAssociation] = useState<{ items: BlogPostRecord[]; total: number; nextCursor: string | null }>(
+    {
+      items: [],
+      total: 0,
+      nextCursor: null,
+    },
+  );
   const [batchCursor, setBatchCursor] = useState<string | undefined>();
   const tags = catalog.items.map(value => ({
     tag: { name: value.name, slug: value.slug },
@@ -56,7 +57,7 @@ export function BlogTagManager({
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [targetQuery, setTargetQuery] = useState('');
-  const [targetTags, setTargetTags] = useState<components['schemas']['BlogManagementTagDto'][]>([]);
+  const [targetTags, setTargetTags] = useState<BlogTagPage['items']>([]);
   useEffect(() => {
     if (action?.kind !== 'merge') return;
     let current = true;
@@ -101,7 +102,7 @@ export function BlogTagManager({
     };
   }, [api, query, directoryCursor]);
   const readBatch = async (slug: string, cursor?: string) => {
-    const page = await api.posts({ tag: slug, limit: 1000, ...(cursor ? { cursor } : {}) });
+    const page = await api.posts({ tag: slug, limit: 100, ...(cursor ? { cursor } : {}) });
     setAssociation(page);
     setBatchCursor(cursor);
   };

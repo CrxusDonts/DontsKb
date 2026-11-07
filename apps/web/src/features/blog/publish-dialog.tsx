@@ -14,7 +14,8 @@ import {
 } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { legacyAgentEnabled } from '../../app/capabilities';
+import { useApiClient, useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { InlineNotice } from '../../ui/inline-notice';
 import './publish-dialog.css';
@@ -58,8 +59,9 @@ export function PublishAction({
   apiOverride?: ReturnType<typeof createBlogApi>;
 }) {
   const client = useApiClient();
-  const api = useMemo(() => apiOverride ?? createBlogApi(client), [client, apiOverride]);
-  const assets = useMemo(() => createAssetApi(client), [client]);
+  const assetClient = useBackendClient();
+  const api = useMemo(() => apiOverride ?? createBlogApi(assetClient), [assetClient, apiOverride]);
+  const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<PublishStep>('information');
   const [isUpdate, setIsUpdate] = useState(false);
@@ -73,6 +75,7 @@ export function PublishAction({
   const [busyLabel, setBusyLabel] = useState('正在处理…');
   const [notice, setNotice] = useState('');
   const [origin, setOrigin] = useState<string | null>(null);
+  const [siteKey, setSiteKey] = useState<string | null>(null);
   const [post, setPost] = useState<BlogPostRecord | null>(null);
   const [metadata, setMetadata] = useState<BlogMetadata>(() => initialBlogMetadata(title, content));
   const [loaded, setLoaded] = useState(false);
@@ -203,7 +206,7 @@ export function PublishAction({
     revision = sourceRevision,
     fixedAddress = Boolean(post?.slug),
   ) => {
-    if (aiRequest.current || flow.pending) return;
+    if (!legacyAgentEnabled || aiRequest.current || flow.pending) return;
     const controller = new AbortController();
     aiRequest.current = controller;
     const snapshot = structuredClone(article.current);
@@ -274,6 +277,7 @@ export function PublishAction({
       const source = await api.source(documentId);
       const value = source.post?.metadata ?? initialBlogMetadata(title, content);
       setOrigin(source.origin);
+      setSiteKey(source.siteKey);
       setPost(source.post);
       setIsUpdate(source.post?.status === 'published');
       setSourceRevision(source.sourceRevision);
@@ -285,7 +289,7 @@ export function PublishAction({
         .catch(() => {
           /* Existing tags are optional; typing a new tag remains available. */
         });
-      if (!source.post) void generateMetadata(value, source.sourceRevision, false);
+      if (legacyAgentEnabled && !source.post) void generateMetadata(value, source.sourceRevision, false);
     });
   };
   const next = () => {
@@ -467,7 +471,12 @@ export function PublishAction({
           ) : (
             <>
               <section hidden={step !== 'information'} className="publish-form-card">
-                <section className="publish-information-heading" aria-label="AI 发布信息">
+                <section
+                  hidden={!legacyAgentEnabled}
+                  style={legacyAgentEnabled ? undefined : { display: 'none' }}
+                  className="publish-information-heading"
+                  aria-label="AI 发布信息"
+                >
                   <h3 ref={step === 'information' ? stepHeading : undefined} tabIndex={-1}>
                     文章信息
                   </h3>
@@ -693,7 +702,7 @@ export function PublishAction({
                         : '正在加载真实预览，完成后才能确认发布。'}
                   </p>
                   {preview.warnings.map((warning, index) => (
-                    <InlineNotice key={`${warning.blockId}-${index}`} tone="info">
+                    <InlineNotice key={`${preview.id}-${index}`} tone="info">
                       {warning.message}
                     </InlineNotice>
                   ))}
@@ -720,6 +729,7 @@ export function PublishAction({
           )}
           {loaded && !terminal && (
             <PublicationSummary
+              siteKey={siteKey}
               metadata={metadata}
               origin={origin}
               attachments={uniqueAttachments.length}

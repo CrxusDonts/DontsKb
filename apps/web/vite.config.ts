@@ -9,8 +9,30 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: process.env.DONTS_BACKEND_ORIGIN ?? 'http://127.0.0.1:8080',
         changeOrigin: true,
+      },
+      '/blog-preview': {
+        target: process.env.DONTS_BLOG_ORIGIN ?? 'http://127.0.0.1:4321',
+        changeOrigin: true,
+      },
+      '/blog': {
+        target: process.env.DONTS_BLOG_ORIGIN ?? 'http://127.0.0.1:4321',
+        changeOrigin: true,
+      },
+      '/_astro': {
+        target: process.env.DONTS_BLOG_ORIGIN ?? 'http://127.0.0.1:4321',
+        changeOrigin: true,
+        configure(proxy) {
+          // 公开构建资源供opaque-origin预览iframe加载；此处不传递应用凭据。
+          proxy.on('proxyReq', (request) => {
+            request.removeHeader('authorization');
+            request.removeHeader('cookie');
+          });
+          proxy.on('proxyRes', (response) => {
+            response.headers['access-control-allow-origin'] = '*';
+          });
+        },
       },
     },
   },

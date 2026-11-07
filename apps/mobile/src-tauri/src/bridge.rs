@@ -52,7 +52,7 @@ pub async fn mobile_read_refresh(
         .await?;
     match result.get("value") {
         Some(Value::String(value)) => {
-            super::validate_refresh(value)?;
+            super::validate_session(value, &origin()?)?;
             Ok(Some(value.clone()))
         }
         Some(Value::Null) => Ok(None),
@@ -66,7 +66,7 @@ pub async fn mobile_write_refresh(
     value: Option<String>,
 ) -> Result<(), String> {
     if let Some(ref value) = value {
-        super::validate_refresh(value)?;
+        super::validate_session(value, &origin()?)?;
     }
     bridge
         .call("writeRefresh", json!({"origin": origin()?, "value": value}))

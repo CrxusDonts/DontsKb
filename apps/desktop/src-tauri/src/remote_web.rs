@@ -174,9 +174,9 @@ mod tests {
                 "{denied}"
             );
         }
-        assert!(RemoteWebConfig::new("http://localhost:3000", false).is_err());
+        assert!(RemoteWebConfig::new("http://localhost:8080", false).is_err());
         assert_eq!(
-            RemoteWebConfig::new("http://localhost:3000", true)
+            RemoteWebConfig::new("http://localhost:8080", true)
                 .unwrap()
                 .page_origin,
             "http://localhost:5173"

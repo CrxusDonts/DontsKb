@@ -33,6 +33,7 @@
     "@tiptap/pm": "3.31.3",
     "@tiptap/react": "3.31.3",
     "dexie": "^4.4.5",
+    "diff": "8.0.4",
     "highlight.js": "11.11.2",
     "lowlight": "3.3.0",
     "mermaid": "11.17.2",

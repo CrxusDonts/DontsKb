@@ -1,8 +1,14 @@
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import { confirmAction } from '../../../../src/ui/confirm-action';
 
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
 
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -27,7 +33,6 @@ import type { Backlink } from '../../../../src/features/documents/use-backlinks'
 import {
   type CreateDocumentInput,
   type DocumentApi,
-  DocumentMoveConflictError,
   DocumentNotFoundError,
   type DocumentSnapshot,
   type MoveDocumentInput,
@@ -47,17 +52,23 @@ import { placeCursorAtEnd } from '../../../support/selection';
 
 // The document behavior is supplied through DocumentApi below; navigation metadata
 // uses its real generated client with a dedicated, successful HTTP fixture.
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => navigationClient }));
-const navigationClient = createApiClient('http://localhost', async (input, init) => {
+vi.mock('../../../../src/app/providers', () => ({
+  useApiClient: () => navigationClient,
+  useBackendClient: () => navigationClient,
+}));
+const navigationClient = createBackendClient('http://localhost', async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
   if (path === '/api/v1/navigation')
-    return new Response(JSON.stringify({ favorites: [], recent: [] }), {
+    return new Response(JSON.stringify({ code: 'success', desc: '成功', data: { favorites: [], recent: [] } }), {
       headers: { 'content-type': 'application/json' },
     });
-  if (path.endsWith('/visit') && request.method === 'POST') return new Response(null, { status: 204 });
+  if (path.endsWith('/visit') && request.method === 'POST')
+    return Response.json({ code: 'success', desc: '成功', data: null });
   if (path === '/api/v1/tags')
-    return new Response(JSON.stringify({ items: [] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ code: 'success', desc: '成功', data: [] }), {
+      headers: { 'content-type': 'application/json' },
+    });
   throw new Error(`Unexpected navigation fixture request ${request.method} ${path}`);
 });
 
@@ -269,7 +280,8 @@ class TestDocumentApi implements DocumentApi {
     if (current === undefined) {
       throw new Error('Missing test document');
     }
-    return { ...this.document, ...current, parentId: input.targetParentId, revision: input.baseRevision + 1 };
+    this.tree = this.tree.map(item => (item.id === current.id ? { ...item, parentId: input.targetParentId } : item));
+    return this.tree;
   }
 }
 
@@ -301,10 +313,8 @@ class RevisionCheckingDocumentApi extends TestDocumentApi {
 
   override async moveDocument(input: MoveDocumentInput) {
     this.moves.push(input);
-    this.events.push(`move:${input.baseRevision}`);
+    this.events.push('move');
     await this.waitForMove;
-    if (input.baseRevision !== this.document.revision) throw new DocumentMoveConflictError();
-    this.document = { ...this.document, revision: this.document.revision + 1 };
     const moved = {
       ...this.tree.find(item => item.id === input.documentId)!,
       ...this.document,
@@ -313,7 +323,7 @@ class RevisionCheckingDocumentApi extends TestDocumentApi {
       revision: this.document.revision,
     };
     this.tree = this.tree.map(item => (item.id === input.documentId ? moved : item));
-    return moved;
+    return this.tree;
   }
 }
 
@@ -532,7 +542,11 @@ describe('DocumentPage', () => {
       const drafts = createFailingDraftStore();
       drafts.failPut = status === 'storage-error';
       const trash = vi.fn();
-      renderPage({ api, drafts, trashApi: { list: async () => [], restore: vi.fn(), trash } });
+      renderPage({
+        api,
+        drafts,
+        trashApi: { list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }), restore: vi.fn(), trash },
+      });
       await waitForEditorText('Server content');
       const title = screen.getByRole('textbox', { name: '页面标题' });
       await waitFor(() => expect(title).toBeEnabled());
@@ -704,7 +718,7 @@ describe('DocumentPage', () => {
       versionApi,
       drafts: new MemoryDraftRepository(),
       assetApi,
-      trashApi: { list: async () => [], restore: vi.fn(), trash },
+      trashApi: { list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }), restore: vi.fn(), trash },
     });
     await waitForEditorText('Server content');
     const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
@@ -795,13 +809,14 @@ describe('DocumentPage', () => {
     await waitForEditorText('Server content');
 
     await moveCurrentPageUp();
-    await waitFor(() => expect(api.document.revision).toBe(4));
-    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 4 }));
+    await waitFor(() => expect(api.moves).toHaveLength(1));
+    expect(api.document.revision).toBe(3);
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 3 });
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'After move' } });
 
     await waitFor(() => expect(api.document.title).toBe('After move'));
-    expect(api.events).toEqual(['move:3', 'save:4']);
-    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 5, title: 'After move' });
+    expect(api.events).toEqual(['move', 'save:3']);
+    expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 4, title: 'After move' });
     expect(screen.queryByRole('dialog', { name: '保存发生冲突' })).not.toBeInTheDocument();
     await expect(drafts.get('doc-1')).resolves.toBeUndefined();
   });
@@ -816,12 +831,12 @@ describe('DocumentPage', () => {
 
     await moveCurrentPageUp();
 
-    await waitFor(() => expect(api.events).toEqual(['save:3', 'move:4']));
-    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 5 }));
+    await waitFor(() => expect(api.events).toEqual(['save:3', 'move']));
+    await waitFor(() => expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ revision: 4 }));
     expect(await screen.findByRole('button', { name: 'Renamed before move' })).toBeVisible();
     expect(
       queryClient.getQueryData<readonly DocumentTreeItem[]>(['document-tree'])?.find(item => item.id === 'doc-1'),
-    ).toMatchObject({ title: 'Renamed before move', revision: 5 });
+    ).toMatchObject({ title: 'Renamed before move', revision: 4 });
   });
 
   it('updates the tree after autosave so the first later move uses the acknowledged revision', async () => {
@@ -837,8 +852,9 @@ describe('DocumentPage', () => {
 
     await moveCurrentPageUp('Saved title');
 
-    await waitFor(() => expect(api.document.revision).toBe(5));
-    expect(api.events).toEqual(['save:3', 'move:4']);
+    await waitFor(() => expect(api.moves).toHaveLength(1));
+    expect(api.document.revision).toBe(4);
+    expect(api.events).toEqual(['save:3', 'move']);
   });
 
   it('retains and rebases edits typed while a move is pending before flushing the next navigation', async () => {
@@ -864,7 +880,7 @@ describe('DocumentPage', () => {
     await act(async () => finishMove());
 
     await waitFor(() => expect(opened).toEqual(['doc-2']));
-    expect(api.events).toEqual(['move:3', 'save:4']);
+    expect(api.events).toEqual(['move', 'save:3']);
     expect(api.document.title).toBe('Typed during move');
     expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Typed during move');
     await expect(drafts.get('doc-1')).resolves.toBeUndefined();
@@ -1314,7 +1330,11 @@ describe('DocumentPage', () => {
       api.events.push(`trash:${baseRevision}`);
       return { revision: baseRevision + 1 };
     });
-    const trashApi: TrashApi = { list: async () => [], restore: vi.fn(), trash };
+    const trashApi: TrashApi = {
+      list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }),
+      restore: vi.fn(),
+      trash,
+    };
     renderPage({ api, drafts, saveDelayMs: 60_000, trashApi, onTrashed });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
@@ -1331,7 +1351,7 @@ describe('DocumentPage', () => {
     await expect(drafts.get('doc-1')).resolves.toBeUndefined();
   });
 
-  it('removes cached descendant documents after trashing a parent while preserving their local drafts', async () => {
+  it('keeps active child documents and their local drafts when only the parent is trashed', async () => {
     const api = new RevisionCheckingDocumentApi();
     api.tree = [
       { id: 'doc-1', workspaceId: 'workspace-1', title: 'Parent', parentId: null, sortOrder: 'a', revision: 3 },
@@ -1364,7 +1384,7 @@ describe('DocumentPage', () => {
       api,
       drafts,
       queryClient,
-      trashApi: { list: async () => [], restore: vi.fn(), trash },
+      trashApi: { list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }), restore: vi.fn(), trash },
       onTrashed,
     });
     await waitForEditorText('Server content');
@@ -1376,9 +1396,9 @@ describe('DocumentPage', () => {
     expect(queryClient.getQueryData(['document-trash', 'undo'])).toMatchObject({
       documentId: 'doc-1',
       revision: 41,
-      restoreScope: 'same-trash-batch-subtree',
+      restoreScope: 'single-document',
     });
-    expect(queryClient.getQueryData(['document', 'child-1'])).toBeUndefined();
+    expect(queryClient.getQueryData(['document', 'child-1'])).toMatchObject({ id: 'child-1', revision: 2 });
     await expect(drafts.get('child-1')).resolves.toMatchObject({ draftRevision: 'child-local' });
 
     cleanup();
@@ -1406,7 +1426,12 @@ describe('DocumentPage', () => {
     const drafts = new MemoryDraftRepository();
     api.updateError = new Error('document not found');
     const trash = vi.fn();
-    renderPage({ api, drafts, saveDelayMs: 60_000, trashApi: { list: async () => [], restore: vi.fn(), trash } });
+    renderPage({
+      api,
+      drafts,
+      saveDelayMs: 60_000,
+      trashApi: { list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }), restore: vi.fn(), trash },
+    });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
     await waitFor(() => expect(title).toBeEnabled());

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { refreshStorageKey } from '../features/auth/auth-storage';
+import { sessionStorageKey } from '../features/auth/auth-storage';
 import {
   configureDesktopDeparture,
   configureDesktopNavigationGuards,
@@ -10,20 +10,20 @@ import {
 import { createDesktopTransport } from './desktop-transport';
 import { assertMobileConfig, mobileLinkTarget } from './mobile-bridge';
 import { mobileKeyboardOverlap } from './mobile-keyboard';
-import { getMobileWindowInfo, subscribeMobileWindow, initializeMobileWindow } from './mobile-window';
+import { getMobileWindowInfo, initializeMobileWindow, subscribeMobileWindow } from './mobile-window';
 import { configurePlatform } from './runtime';
 
 export async function initializeMobile(): Promise<() => Promise<void>> {
   const config = await invoke<unknown>('mobile_config');
   assertMobileConfig(config);
-  const refresh = await invoke<string | null>('mobile_read_refresh');
+  const session = await invoke<string | null>('mobile_read_refresh');
   const storage = new Map<string, string>();
-  if (refresh !== null) storage.set(refreshStorageKey, refresh);
+  if (session !== null) storage.set(sessionStorageKey(config.apiOrigin), session);
   configurePlatform({
     kind: 'mobile',
     apiOrigin: config.apiOrigin,
     fetch: createDesktopTransport(config.apiOrigin, nativeFetch, config.allowLocalHttp ?? false, 'Android 客户端', [
-      '30380',
+      '8080',
     ]),
     storage: {
       getItem: key => storage.get(key) ?? null,
@@ -34,7 +34,7 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
         storage.delete(key);
       },
     },
-    persistRefresh: value => invoke('mobile_write_refresh', { value }),
+    persistSession: value => invoke('mobile_write_refresh', { value }),
   });
   document.documentElement.dataset.platform = 'mobile';
   initializeMobileWindow();

@@ -15,7 +15,13 @@ let revoked = false,
 test.describe.configure({ mode: 'serial' });
 const json = (res: ServerResponse, data: unknown, status = 200) => {
   res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(data));
+  res.end(
+    JSON.stringify(
+      status >= 400
+        ? { code: (data as { code: string }).code, desc: '请求未完成', data: null }
+        : { code: 'success', desc: '成功', data },
+    ),
+  );
 };
 const accessToken = crypto.randomUUID(),
   refreshToken = crypto.randomUUID();
@@ -28,11 +34,10 @@ const server = createServer(async (req, res) => {
       userCode: 'ABCD-2345',
       verificationUri: `${origin}/authorize-device`,
       verificationUriComplete: `${origin}/authorize-device?user_code=ABCD-2345`,
-      expiresIn: 600,
-      interval: 5,
+      expiresIn: 600 as const,
+      interval: 5 as const,
     });
-  if (path === '/api/v1/auth/device/token' && !approved)
-    return json(res, { code: 'AUTHORIZATION_PENDING', status: 400, title: 'Pending' }, 400);
+  if (path === '/api/v1/auth/device/token' && !approved) return json(res, { code: 'authorization_pending' }, 428);
   if (path === '/approve') {
     approved = true;
     res.end('已确认授权');
@@ -46,12 +51,11 @@ const server = createServer(async (req, res) => {
   if (path === '/api/v1/auth/device/token')
     return json(res, {
       tokenType: 'Bearer',
-      accessToken,
-      expiresIn: 900,
-      refreshToken,
-      refreshExpiresAt: '2099-01-01T00:00:00Z',
+      token: accessToken,
+      user: { id: 'test-user', username: 'alice' },
+      expiresAt: '2099-01-01T00:00:00Z',
     });
-  if (path === '/api/v1/auth/me') return json(res, { userId: 'test-user', workspaceId: 'test-workspace' });
+  if (path === '/api/v1/auth/me') return json(res, { id: 'test-user', username: 'test-workspace' });
   if (path === '/api/v1/auth/refresh' || (path === '/api/v1/captures' && revoked))
     return json(res, { code: 'SESSION_REVOKED', status: 401, title: 'Revoked' }, 401);
   if (path === '/api/v1/captures') {
@@ -67,7 +71,7 @@ const server = createServer(async (req, res) => {
     return json(
       res,
       {
-        captureId: input.clientOperationId,
+        id: input.clientOperationId,
         revision: 1,
         previewStatus: 'pending',
         duplicateUrl: false,
@@ -85,7 +89,7 @@ const server = createServer(async (req, res) => {
 });
 async function message<T = unknown>(type: string, extra: Record<string, unknown> = {}): Promise<T> {
   if (['CAPTURE_CURRENT_PAGE', 'RETRY_JOB'].includes(type) && !extra.expected) {
-    const status = await message<{ server: string; identity: { userId: string; workspaceId: string } }>('GET_STATUS');
+    const status = await message<{ server: string; identity: { id: string; username: string } }>('GET_STATUS');
     extra = { ...extra, expected: { server: status.server, identity: status.identity } };
   }
   return popup.evaluate(
@@ -164,7 +168,7 @@ test('real MV3 permission, device auth and current-page capture', async () => {
         const status = await message<{ state: string }>('GET_STATUS');
         if (status.state === 'active') return 'active';
         const diagnostic = await worker.evaluate(async () => {
-          const a = (await chrome.storage.local.get('auth')).auth as {
+          const a = (await chrome.storage.local.get('dontskb.java.v1.auth'))['dontskb.java.v1.auth'] as {
             login?: { nextPollAt: number };
             errorCode: string;
           };
@@ -188,7 +192,7 @@ test('real MV3 permission, device auth and current-page capture', async () => {
     source: 'extension',
     sourceUrl: `${pageOrigin}/article`,
     note: '稍后阅读',
-    browserPreview: { title: '普通文章', description: '文章简介', siteName: '测试站点' },
+    userTitle: '普通文章',
   });
 });
 test('no metadata fallback, keyboard order, light/dark and reduced-motion layout', async () => {
@@ -215,7 +219,8 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   expect(after!.width).toBe(before!.width);
   expect(after!.height).toBe(before!.height);
   const own = captures.find(item => item.sourceUrl === `${pageOrigin}/plain`)!;
-  expect(own.browserPreview).toEqual({ title: '没有元数据' });
+  expect(own.userTitle).toBe('没有元数据');
+  expect(own).not.toHaveProperty('browserPreview');
 });
 test('network uncertainty survives popup closure and explicit retry preserves exact request', async () => {
   await popup.close();
@@ -253,7 +258,9 @@ test('background completes delayed save after popup closes and retains receipt',
   await expect
     .poll(() =>
       worker.evaluate(async () => {
-        const q = (await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] };
+        const q = (await chrome.storage.local.get('dontskb.java.v1.captureQueue'))['dontskb.java.v1.captureQueue'] as {
+          jobs: CaptureJob[];
+        };
         return q.jobs.at(-1)!.state;
       }),
     )
@@ -284,14 +291,19 @@ test('real selected DOM text goes through trusted popup transport, queue and bad
       source: 'extension',
       rawText: selected,
       sourceUrl: article.url(),
-      browserPreview: { title: await article.title() },
+      userTitle: await article.title(),
+      assetIds: [],
     },
   });
   await expect
     .poll(() =>
       worker.evaluate(
         async () =>
-          ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.at(-1)!.state,
+          (
+            (await chrome.storage.local.get('dontskb.java.v1.captureQueue'))['dontskb.java.v1.captureQueue'] as {
+              jobs: CaptureJob[];
+            }
+          ).jobs.at(-1)!.state,
       ),
     )
     .toBe('succeeded');
@@ -299,15 +311,23 @@ test('real selected DOM text goes through trusted popup transport, queue and bad
   expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('✓');
 });
 test('old popup binding is rejected after a background account switch without creating a job', async () => {
-  const old = await message<{ server: string; identity: { userId: string; workspaceId: string } }>('GET_STATUS');
+  const old = await message<{ server: string; identity: { id: string; username: string } }>('GET_STATUS');
   const expected = { server: old.server, identity: old.identity };
   const before = await worker.evaluate(
-    async () => ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.length,
+    async () =>
+      (
+        (await chrome.storage.local.get('dontskb.java.v1.captureQueue'))['dontskb.java.v1.captureQueue'] as {
+          jobs: CaptureJob[];
+        }
+      ).jobs.length,
   );
   await worker.evaluate(async () => {
-    const { session } = (await chrome.storage.local.get('session')) as { session: Record<string, unknown> };
+    const session = (await chrome.storage.local.get('dontskb.java.v1.session'))['dontskb.java.v1.session'] as Record<
+      string,
+      unknown
+    >;
     await chrome.storage.local.set({
-      session: { ...session, identity: { userId: 'other-user', workspaceId: 'other-workspace' } },
+      'dontskb.java.v1.session': { ...session, user: { id: 'other-user', username: 'other-account' } },
     });
   });
   try {
@@ -325,13 +345,20 @@ test('old popup binding is rejected after a background account switch without cr
     expect(
       await worker.evaluate(
         async () =>
-          ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.length,
+          (
+            (await chrome.storage.local.get('dontskb.java.v1.captureQueue'))['dontskb.java.v1.captureQueue'] as {
+              jobs: CaptureJob[];
+            }
+          ).jobs.length,
       ),
     ).toBe(before);
   } finally {
     await worker.evaluate(async identity => {
-      const { session } = (await chrome.storage.local.get('session')) as { session: Record<string, unknown> };
-      await chrome.storage.local.set({ session: { ...session, identity } });
+      const session = (await chrome.storage.local.get('dontskb.java.v1.session'))['dontskb.java.v1.session'] as Record<
+        string,
+        unknown
+      >;
+      await chrome.storage.local.set({ 'dontskb.java.v1.session': { ...session, user: identity } });
     }, old.identity);
   }
 });
@@ -372,9 +399,9 @@ test('local/sync and webpage isolation hold, remote revocation preserves pending
       const permissions = await chrome.permissions.getAll();
       const manifest = chrome.runtime.getManifest();
       return {
-        noDurableAccess: !local.includes(access) && !sync.includes(access),
-        volatileAccessPresent: session.includes(access),
-        noSyncRefresh: !sync.includes(refresh),
+        trustedOpaquePersisted: local.includes(access),
+        noSyncCredential: !sync.includes(access) && !sync.includes(refresh),
+        noLegacyRefresh: !local.includes(refresh) && !session.includes(refresh),
         noFullSiteGrant: !(permissions.origins ?? []).some(
           origin => origin === '<all_urls>' || origin.includes('://*'),
         ),
@@ -413,9 +440,11 @@ test('local/sync and webpage isolation hold, remote revocation preserves pending
   await expect.poll(async () => (await message<{ state: string }>('GET_STATUS')).state).not.toBe('active');
   expect(
     await worker.evaluate(async () => {
-      const job = ((await chrome.storage.local.get('captureQueue')).captureQueue as { jobs: CaptureJob[] }).jobs.at(
-        -1,
-      )!;
+      const job = (
+        (await chrome.storage.local.get('dontskb.java.v1.captureQueue'))['dontskb.java.v1.captureQueue'] as {
+          jobs: CaptureJob[];
+        }
+      ).jobs.at(-1)!;
       return job.input.sourceUrl?.endsWith('/revoked') && job.state === 'queued' && job.errorCode === 'LOGIN_REQUIRED';
     }),
   ).toBe(true);

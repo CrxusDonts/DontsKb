@@ -36,27 +36,21 @@ mod tests {
             "https://kb.test/path",
             "https://kb.test?token=bad",
             "http://kb.test",
-            "http://127.0.0.1:30381",
+            "http://127.0.0.1:8081",
         ] {
             assert!(validate_origin(value).is_err());
         }
     }
 
     #[test]
-    fn refresh_payload_is_bounded_and_requires_opaque_refresh_fields() {
-        assert!(validate_refresh(
-            r#"{"refreshToken":"synthetic","refreshExpiresAt":"2099-01-01T00:00:00Z"}"#
-        )
-        .is_ok());
-        for value in [
-            "{}",
-            r#"{"refreshToken":""}"#,
-            r#"{"refreshToken":123,"refreshExpiresAt":"2099"}"#,
-        ] {
-            assert!(validate_refresh(value).is_err());
-        }
-        assert!(validate_refresh(&"x".repeat(16385)).is_err());
+    fn session_payload_is_bounded_origin_scoped_and_rejects_legacy_credentials() {
+        let valid = r#"{"protocol":"opaque-bearer-v1","origin":"https://kb.test","token":"synthetic","expiresAt":"2099-01-01T00:00:00Z","sessionId":"boundary","user":{"id":"alice","username":"alice"}}"#;
+        assert!(validate_session(valid, "https://kb.test").is_ok());
+        assert!(validate_session(valid, "https://other.test").is_err());
+        assert!(validate_session(r#"{"refreshToken":"old","refreshExpiresAt":"2099"}"#, "https://kb.test").is_err());
+        assert!(validate_session(&"x".repeat(16385), "https://kb.test").is_err());
     }
+
 }
 
 fn configured_origin() -> Result<String, String> {
@@ -68,7 +62,7 @@ fn validate_origin(value: &str) -> Result<String, String> {
     let local = cfg!(debug_assertions)
         && url.scheme() == "http"
         && matches!(url.host_str(), Some("127.0.0.1" | "localhost"))
-        && url.port() == Some(30380);
+        && url.port() == Some(8080);
     if (!local && url.scheme() != "https")
         || !url.username().is_empty()
         || url.password().is_some()
@@ -79,21 +73,13 @@ fn validate_origin(value: &str) -> Result<String, String> {
     Ok(value.to_owned())
 }
 
-fn validate_refresh(value: &str) -> Result<(), String> {
-    if value.len() > 16384 {
-        return Err("登录信息无效。".to_owned());
-    }
-    let parsed: serde_json::Value = serde_json::from_str(value).map_err(|_| "登录信息无效。")?;
-    if parsed
-        .get("refreshToken")
-        .and_then(serde_json::Value::as_str)
-        .filter(|v| !v.is_empty())
-        .is_none()
-        || parsed
-            .get("refreshExpiresAt")
-            .and_then(serde_json::Value::as_str)
-            .is_none()
-    {
+fn validate_session(value: &str, origin: &str) -> Result<(), String> {
+    if value.len() > 16384 { return Err("登录信息无效。".to_owned()); }
+    let record: serde_json::Value = serde_json::from_str(value).map_err(|_| "登录信息无效。")?;
+    if record.get("protocol").and_then(|v| v.as_str()) != Some("opaque-bearer-v1")
+        || record.get("origin").and_then(|v| v.as_str()) != Some(origin)
+        || ["token", "expiresAt", "sessionId"].iter().any(|key| record.get(key).and_then(|v| v.as_str()).is_none_or(str::is_empty))
+        || ["id", "username"].iter().any(|key| record.get("user").and_then(|v| v.get(key)).and_then(|v| v.as_str()).is_none_or(str::is_empty)) {
         return Err("登录信息无效。".to_owned());
     }
     Ok(())

@@ -1,0 +1,64 @@
+import { expect, it } from 'vitest';
+import { BackendApiError, backendData, createBackendClient } from '../../src/backend-client';
+
+it('uses Java generated login types and unwraps the actual response envelope', async () => {
+  const client = createBackendClient('https://kb.test', async request => {
+    const input = request as Request;
+    expect(await input.json()).toEqual({ username: 'alice', password: 'test-only' });
+    return Response.json({
+      code: 'success',
+      desc: '成功',
+      data: {
+        token: 'opaque',
+        tokenType: 'Bearer',
+        expiresAt: '2099-01-01T00:00:00Z',
+        user: { id: 'alice-id', username: 'alice' },
+      },
+    });
+  });
+  const result = backendData(
+    await client.POST('/api/v1/auth/login', { body: { username: 'alice', password: 'test-only' } }),
+  );
+  expect(result.user.id).toBe('alice-id');
+  expect(result.token).toBe('opaque');
+});
+
+it('preserves HTTP errors with Java error codes and never treats failed envelopes as success', async () => {
+  const client = createBackendClient('https://kb.test', async () =>
+    Response.json({ code: 'revision_conflict', desc: '修订冲突', data: null }, { status: 409 }),
+  );
+  expect(() =>
+    backendData({
+      data: undefined,
+      error: { code: 'revision_conflict', desc: '修订冲突', data: null },
+      response: new Response(null, { status: 409 }),
+    }),
+  ).toThrow(BackendApiError);
+  try {
+    backendData(await client.GET('/api/v1/auth/me'));
+  } catch (error) {
+    expect(error).toMatchObject({ status: 409, code: 'revision_conflict', message: '修订冲突' });
+  }
+  expect(() => backendData({ data: { code: 'bad', desc: '坏响应', data: null }, response: new Response() })).toThrow();
+  expect(() => backendData({ data: { code: 'success', desc: '成功' }, response: new Response() })).toThrow();
+});
+
+it('returns explicit null for successful operations without inventing data', async () => {
+  const client = createBackendClient('https://kb.test', async () =>
+    Response.json({ code: 'success', desc: '成功', data: null }),
+  );
+  expect(backendData(await client.POST('/api/v1/auth/logout'))).toBeNull();
+});
+
+it('keeps authenticated binary responses outside JSON envelope decoding', async () => {
+  const client = createBackendClient(
+    'https://kb.test',
+    async () => new Response(new Uint8Array([0, 1, 255]), { headers: { 'Content-Type': 'application/octet-stream' } }),
+  );
+  const result = await client.GET('/api/v1/assets/{id}/content', {
+    params: { path: { id: 'owned' } },
+    parseAs: 'arrayBuffer',
+  });
+  expect(new Uint8Array(result.data!)).toEqual(new Uint8Array([0, 1, 255]));
+  expect(result.response.headers.get('Content-Type')).toBe('application/octet-stream');
+});

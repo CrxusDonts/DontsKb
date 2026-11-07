@@ -12,16 +12,19 @@ export class TrustedStorage {
   constructor(readonly area: StorageArea) {
     this.ready = area.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   }
+  private key(value: string) {
+    return `dontskb.java.v1.${value}`;
+  }
   async get<T>(key: string): Promise<T | null> {
     await this.ready;
-    return ((await this.area.get(key))[key] as T | undefined) ?? null;
+    return ((await this.area.get(this.key(key)))[this.key(key)] as T | undefined) ?? null;
   }
   async set(key: string, value: unknown) {
     await this.ready;
-    await this.area.set({ [key]: value });
+    await this.area.set({ [this.key(key)]: value });
   }
   async remove(keys: string | string[]) {
     await this.ready;
-    await this.area.remove(keys);
+    await this.area.remove(typeof keys === 'string' ? this.key(keys) : keys.map(key => this.key(key)));
   }
 }

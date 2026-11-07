@@ -1,6 +1,4 @@
-import { getPlatform } from '../../platform/runtime';
 import { authSession } from '../auth/auth-client';
-import { refreshStorageKey } from '../auth/auth-storage';
 import type { PendingPublication } from './publish-flow';
 
 const prefix = 'dontskb:blog-operation:';
@@ -19,9 +17,7 @@ export function publicationStorage(owner: string) {
   // Use the existing stable, non-secret login boundary; never persist tokens here.
   let boundary = 'unavailable';
   try {
-    const value: unknown = JSON.parse(getPlatform().storage.getItem(refreshStorageKey) ?? 'null');
-    if (value && typeof value === 'object' && 'sessionId' in value && typeof value.sessionId === 'string')
-      boundary = value.sessionId;
+    boundary = authSession.sessionBoundary() ?? 'unavailable';
   } catch {
     /* unavailable session storage */
   }

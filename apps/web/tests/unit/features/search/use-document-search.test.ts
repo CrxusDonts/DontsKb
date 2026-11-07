@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
@@ -58,9 +58,13 @@ describe('document search API', () => {
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       requests.push(request);
-      return Response.json({ items: [searchResult('document-1')], nextCursor: 'next-page' });
+      return Response.json({
+        code: 'success',
+        desc: '成功',
+        data: { items: [searchResult('document-1')], nextCursor: 'next-page' },
+      });
     };
-    const api = createDocumentSearchApi(createApiClient('https://api.example.test', fetch));
+    const api = createDocumentSearchApi(createBackendClient('https://api.example.test', fetch));
     const controller = new AbortController();
 
     await expect(api.searchDocuments('Architecture', 'cursor-1', controller.signal)).resolves.toEqual({
@@ -79,7 +83,7 @@ describe('document search API', () => {
 });
 
 describe('useDocumentSearch', () => {
-  it('does not request blank text and debounces the last NFKC-normalized query for 200ms', async () => {
+  it('does not request blank text and debounces the last trimmed literal query for 200ms', async () => {
     vi.useFakeTimers();
     const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
     const rendered = renderSearch('\u3000 ', { searchDocuments });
@@ -95,10 +99,10 @@ describe('useDocumentSearch', () => {
 
     await advance(1);
     expect(searchDocuments).toHaveBeenCalledTimes(1);
-    expect(searchDocuments).toHaveBeenCalledWith('Architecture', null, expect.any(AbortSignal));
+    expect(searchDocuments).toHaveBeenCalledWith('Ａrchitecture', null, expect.any(AbortSignal));
     expect(
       rendered.queryClient.getQueryCache().find({
-        queryKey: ['document-search', 'Architecture', null],
+        queryKey: ['document-search', 'Ａrchitecture', null],
         exact: true,
       }),
     ).toBeDefined();

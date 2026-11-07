@@ -1,5 +1,7 @@
+import { backendData } from '@dontskb/api-client';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import type { AuthSession } from '../features/auth/auth-session';
+import { getDraftAccount } from '../features/auth/draft-account';
 import {
   readReadingFontPreference,
   readReadingWidthPreference,
@@ -8,8 +10,9 @@ import {
 } from '../features/workspace/reading-preference';
 import { AccountPreferencesStore, type PreferenceResponse } from './account-preferences';
 import { AccountPreferencesContext } from './preference-context';
-import { useApiClient } from './providers';
+import { useBackendClient } from './providers';
 import { applyTheme, readThemePreference, setThemePreference } from './theme';
+
 function validate(response: unknown): PreferenceResponse {
   const value = response as Partial<PreferenceResponse> | null;
   if (
@@ -18,7 +21,7 @@ function validate(response: unknown): PreferenceResponse {
     !['system', 'light', 'dark'].includes(value.theme ?? '') ||
     !['sans', 'serif'].includes(value.readingFont ?? '') ||
     !['standard', 'wide'].includes(value.readingWidth ?? '') ||
-    (value.updatedAt !== null && typeof value.updatedAt !== 'string')
+    (value.updatedAt !== undefined && value.updatedAt !== null && typeof value.updatedAt !== 'string')
   )
     throw new Error('Invalid account preferences');
   return value as PreferenceResponse;
@@ -30,20 +33,38 @@ export function PreferencesBoundary({
   session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'subscribe'>>;
   children: ReactNode;
 }) {
-  const api = useApiClient();
+  const api = useBackendClient();
   const [store] = useState(
     () =>
       new AccountPreferencesStore(
         {
           read: async () => {
-            const { data, error } = await api.GET('/api/v1/settings/preferences');
-            if (error || !data) throw new Error('Unable to read preferences');
-            return validate(data);
+            const userId = await getDraftAccount();
+            const value = backendData(await api.GET('/api/v1/settings/preferences'));
+            return validate({
+              userId,
+              theme: value.theme,
+              readingFont: value.documentFont,
+              readingWidth: value.documentWidth,
+            });
           },
           update: async patch => {
-            const { data, error } = await api.PATCH('/api/v1/settings/preferences', { body: patch });
-            if (error || !data) throw new Error('Unable to save preferences');
-            return validate(data);
+            const userId = await getDraftAccount();
+            const value = backendData(
+              await api.PATCH('/api/v1/settings/preferences', {
+                body: {
+                  ...(patch.theme === undefined ? {} : { theme: patch.theme }),
+                  ...(patch.readingFont === undefined ? {} : { documentFont: patch.readingFont }),
+                  ...(patch.readingWidth === undefined ? {} : { documentWidth: patch.readingWidth }),
+                },
+              }),
+            );
+            return validate({
+              userId,
+              theme: value.theme,
+              readingFont: value.documentFont,
+              readingWidth: value.documentWidth,
+            });
           },
         },
         {

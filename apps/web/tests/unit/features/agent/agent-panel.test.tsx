@@ -1,3 +1,10 @@
+// These fixtures exercise deferred Agent sources with the capability explicitly enabled.
+vi.mock('../../../../src/app/capabilities', () => ({
+  backendCapabilities: { agent: true },
+  legacyAgentEnabled: true,
+  personalAgentEnabled: () => false,
+}));
+
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +16,7 @@ import { deferred } from '../../../support/deferred';
 const upload = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/features/assets/asset-api', () => ({ createAssetApi: () => ({ upload }) }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api }));
+vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => api, useBackendClient: () => api }));
 vi.mock('../../../../src/features/auth/auth-client', () => ({
   authenticatedFetch: vi.fn(() => new Promise(() => {})),
   authSession: { subscribe: () => () => {} },
@@ -105,15 +112,21 @@ it.each(['typing', 'mode'] as const)(
       page.resolve({
         response: new Response(),
         data: {
-          id: 'target',
-          title: '目标文章',
-          workspaceId: 'workspace',
-          contentSchemaVersion: 8,
-          revision: 4,
-          updatedAt: '',
-          content: {
-            type: 'doc',
-            content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: 'Latest' }] }],
+          code: 'success',
+          desc: '成功',
+          data: {
+            id: 'target',
+            ownerId: 'owner',
+            title: '目标文章',
+            revision: 4,
+            updatedAt: '2026-11-07T00:00:00Z',
+            content: {
+              schemaVersion: 4,
+              editor: {
+                type: 'doc',
+                content: [{ type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: 'Latest' }] }],
+              },
+            },
           },
         },
       });

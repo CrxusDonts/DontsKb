@@ -1,4 +1,4 @@
-import type { CreateCaptureInput } from '@dontskb/sdk/browser';
+import type { JavaCaptureInput } from '@dontskb/sdk/java';
 export interface PageMetadata {
   url: string;
   title: string | null;
@@ -22,7 +22,7 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
       : bounded(doc.getSelection()?.toString(), 20001),
   };
 }
-export function toCaptureInput(page: PageMetadata, note: string, clientOperationId: string): CreateCaptureInput {
+export function toCaptureInput(page: PageMetadata, note: string, clientOperationId: string): JavaCaptureInput {
   let url: URL;
   try {
     url = new URL(page.url);
@@ -38,11 +38,8 @@ export function toCaptureInput(page: PageMetadata, note: string, clientOperation
     sourceUrl: page.url,
     rawText: page.selection ?? '',
     note,
-    browserPreview: {
-      ...(page.title ? { title: page.title } : {}),
-      ...(page.description ? { description: page.description } : {}),
-      ...(page.siteName ? { siteName: page.siteName } : {}),
-    },
+    ...(page.title ? { userTitle: page.title } : {}),
+    assetIds: [],
   };
 }
 /** Call only from popup activation or an explicit selection-menu event. */

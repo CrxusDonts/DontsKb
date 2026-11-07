@@ -1,12 +1,16 @@
-import { type components, createApiClient } from '@dontskb/api-client';
+import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 
-export type DocumentSearchResult = components['schemas']['SearchResultDto'];
-export type CaptureSearchResult = components['schemas']['CaptureSearchResultDto'];
+export type DocumentSearchResult = Omit<BackendComponents['schemas']['DocumentSearchItem'], 'sourceBlockId'> & {
+  sourceBlockId: string | null;
+};
+export type CaptureSearchResult = Omit<BackendComponents['schemas']['CaptureSearchItem'], 'sourceUrl'> & {
+  sourceUrl: string | null;
+};
 export type SearchResult = DocumentSearchResult | CaptureSearchResult;
 export type SearchScope = 'documents' | 'captures' | 'all';
 export const searchResultKey = (item: SearchResult) =>
@@ -33,17 +37,10 @@ export interface DocumentSearchApi {
   ): Promise<DocumentSearchPage>;
 }
 
-type ApiClient = ReturnType<typeof createApiClient>;
-
-function requestError(error: unknown): Error {
-  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
-    return new Error(error.detail);
-  }
-  return new Error('The search request failed.');
-}
+type ApiClient = ReturnType<typeof createBackendClient>;
 
 export function normalizeDocumentSearchQuery(query: string): string {
-  return query.trim().normalize('NFKC');
+  return query.trim();
 }
 
 export function documentSearchQueryKey(query: string, cursor: string | null, filters: DocumentSearchFilters = {}) {
@@ -53,7 +50,7 @@ export function documentSearchQueryKey(query: string, cursor: string | null, fil
 export function createDocumentSearchApi(apiClient: ApiClient): DocumentSearchApi {
   return {
     async searchDocuments(query, cursor, signal, filters = {}) {
-      const { data, error } = await apiClient.GET('/api/v1/search', {
+      const result = await apiClient.GET('/api/v1/search', {
         params: {
           query: {
             q: query,
@@ -63,10 +60,15 @@ export function createDocumentSearchApi(apiClient: ApiClient): DocumentSearchApi
         },
         signal,
       });
-      if (data === undefined) {
-        throw requestError(error);
-      }
-      return data;
+      const page = backendData(result);
+      return {
+        ...page,
+        items: page.items.map(item =>
+          item.type === 'document'
+            ? { ...item, sourceBlockId: item.sourceBlockId ?? null }
+            : { ...item, sourceUrl: item.sourceUrl ?? null },
+        ),
+      };
     },
   };
 }
@@ -99,7 +101,7 @@ export function useDocumentSearch(
   providedApi?: DocumentSearchApi,
   filters: DocumentSearchFilters = {},
 ) {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const defaultApi = useMemo(() => createDocumentSearchApi(apiClient), [apiClient]);
   const api = providedApi ?? defaultApi;
   const normalizedInput = normalizeDocumentSearchQuery(rawQuery);

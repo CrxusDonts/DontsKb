@@ -2,14 +2,16 @@ import { orderDocumentSiblings } from '@dontskb/shared';
 
 export interface DocumentTreeItem {
   id: string;
-  workspaceId: string;
+  workspaceId?: string;
+  ownerId?: string;
   title: string;
   displayTitle?: string;
   previewText?: string;
   parentId: string | null;
   sortOrder: string;
+  position?: number;
   manualSortOrder?: boolean;
-  revision: number;
+  revision?: number;
 }
 
 export interface DocumentTreeNode {
@@ -19,7 +21,8 @@ export interface DocumentTreeNode {
   previewText?: string;
   parentId: string | null;
   sortOrder: string;
-  revision: number;
+  position?: number;
+  revision?: number;
   depth: number;
 }
 
@@ -50,7 +53,7 @@ export function flattenDocumentTree(
         ...(item.displayTitle === undefined ? {} : { displayTitle: item.displayTitle }),
         parentId: item.parentId,
         sortOrder: item.sortOrder,
-        revision: item.revision,
+        ...(item.revision === undefined ? {} : { revision: item.revision }),
         depth,
       });
       if (!collapsed.has(item.id)) {

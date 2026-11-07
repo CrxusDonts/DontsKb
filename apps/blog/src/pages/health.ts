@@ -1,10 +1,3 @@
 import type { APIRoute } from 'astro';
-import { BlogReadError, blogReader } from '../lib/api';
-export const GET: APIRoute = async () => {
-  try {
-    await blogReader().site();
-  } catch (error) {
-    if (!(error instanceof BlogReadError && error.status === 404)) throw error;
-  }
-  return Response.json({ status: 'ready', rendererVersion: 1, release: process.env.APP_RELEASE ?? 'unknown' });
-};
+/** Process liveness only; Java readiness and per-site publication availability have separate endpoints. */
+export const GET: APIRoute = () => Response.json({ status: 'ok' }, { headers: { 'Cache-Control': 'no-store' } });

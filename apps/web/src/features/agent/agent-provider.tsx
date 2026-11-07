@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { legacyAgentEnabled } from '../../app/capabilities';
+import { useApiClient, useBackendClient } from '../../app/providers';
 import { createAssetApi } from '../assets/asset-api';
 import { AssetUploadController } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
@@ -32,6 +33,7 @@ export interface AgentSendFeedback {
 }
 const emptyDraft: AgentDraft = { text: '', contexts: [], modelId: '', mode: 'auto', excludedCurrentDocumentIds: [] };
 export function attachSelectionToAgent(context: Omit<AgentContext, 'kind'>) {
+  if (!legacyAgentEnabled) return;
   window.dispatchEvent(new CustomEvent('dontskb:agent-context', { detail: { ...context, kind: 'selection' } }));
 }
 function useAgentSession() {
@@ -53,7 +55,8 @@ function useAgentSession() {
     [],
   );
   const api = useApiClient();
-  const uploadController = useMemo(() => new AssetUploadController(createAssetApi(api)), [api]);
+  const assetClient = useBackendClient();
+  const uploadController = useMemo(() => new AssetUploadController(createAssetApi(assetClient)), [assetClient]);
   const { conversationId, selectConversation, drafts, setDrafts, draftProtection, mobile } = useDurableAgentDrafts(api);
   const selectionVersion = useRef(0);
   const interactionVersion = useRef(0);
@@ -327,6 +330,10 @@ function useAgentSession() {
 }
 const AgentContextStore = createContext<ReturnType<typeof useAgentSession> | null>(null);
 export function AgentProvider({ children }: { children: ReactNode }) {
+  if (!legacyAgentEnabled) return children;
+  return <ActiveAgentProvider>{children}</ActiveAgentProvider>;
+}
+function ActiveAgentProvider({ children }: { children: ReactNode }) {
   const value = useAgentSession();
   return <AgentContextStore.Provider value={value}>{children}</AgentContextStore.Provider>;
 }

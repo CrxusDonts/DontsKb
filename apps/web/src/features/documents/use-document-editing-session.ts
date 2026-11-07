@@ -30,27 +30,6 @@ type DraftRecoveryState =
   | { kind: 'ready' }
   | { kind: 'pending'; draft: DocumentDraft };
 
-function documentSubtreeIds(rootId: string, items: readonly DocumentTreeItem[]): readonly string[] {
-  const children = new Map<string, string[]>();
-  for (const item of items) {
-    if (item.parentId === null) continue;
-    const siblings = children.get(item.parentId) ?? [];
-    siblings.push(item.id);
-    children.set(item.parentId, siblings);
-  }
-  const result: string[] = [];
-  const visited = new Set<string>();
-  const pending = [rootId];
-  while (pending.length > 0) {
-    const id = pending.pop()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    result.push(id);
-    pending.push(...(children.get(id) ?? []));
-  }
-  return result;
-}
-
 export interface ConfirmedExternalWrite {
   operationId: string;
   status: 'pending' | 'applied' | 'finished';
@@ -147,7 +126,7 @@ export function useDocumentEditingSession({
     });
     queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items =>
       items?.map(item =>
-        item.id !== document.id || item.revision > snapshot.revision
+        item.id !== document.id || (item.revision !== undefined && item.revision > snapshot.revision)
           ? item
           : {
               ...item,
@@ -240,7 +219,7 @@ export function useDocumentEditingSession({
   const moveDocument = async (input: MoveDocumentInput) => {
     if (input.documentId === document.id) {
       requireSettledExternalWrite();
-      return controller.mutateRevision(baseRevision => api.moveDocument({ ...input, baseRevision }));
+      return controller.coordinateRevision(() => api.moveDocument(input));
     }
     await controller.flush();
     return api.moveDocument(input);
@@ -558,13 +537,13 @@ export function useDocumentEditingSession({
     if (!unchanged()) throw new Error('同步期间文章已变化，请重新选择文字或重新发起修改，已输入要求会保留。');
     return controller.state().revision;
   };
-  const trashDocument = async (items: readonly DocumentTreeItem[]) => {
+  const trashDocument = async (_items: readonly DocumentTreeItem[]) => {
     requireSettledExternalWrite();
-    const trashedDocumentIds = documentSubtreeIds(document.id, items);
+    const trashedDocumentIds = [document.id];
     const receipt = await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
     publishDocumentUndo(queryClient, {
       documentId: document.id,
-      workspaceId: document.workspaceId,
+      accountId: document.ownerId ?? document.workspaceId,
       title,
       revision: receipt.revision,
     });

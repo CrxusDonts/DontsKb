@@ -32,15 +32,17 @@ function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
     createDocument: async ({ title, content }) => ({ ...document, title, content }),
     listDocumentTree: async () => [],
     listBacklinks: async () => [],
-    moveDocument: async input => ({
-      ...document,
-      id: input.documentId,
-      workspaceId: 'workspace-1',
-      title: input.documentId,
-      parentId: input.targetParentId,
-      sortOrder: 'a',
-      revision: input.baseRevision + 1,
-    }),
+    moveDocument: async input => [
+      {
+        ...document,
+        id: input.documentId,
+        workspaceId: 'workspace-1',
+        title: input.documentId,
+        parentId: input.targetParentId,
+        sortOrder: 'a',
+        revision: document.revision,
+      },
+    ],
     ...overrides,
   };
 }
@@ -272,14 +274,17 @@ it('invalidates the document-tree query after a successful move', async () => {
   const alpha = treeItem('alpha', 'workspace-1', 'a');
   const beta = treeItem('beta', 'workspace-1', 'b');
   const listDocumentTree = vi.fn(async () => [alpha, beta]);
-  const moveDocument = vi.fn(async () => ({
-    ...beta,
-    sortOrder: '0',
-    content: createEmptyDocument('beta-block'),
-    contentSchemaVersion: 2 as const,
-    updatedAt: '2026-09-05T00:01:00.000Z',
-    revision: 2,
-  }));
+  const moveDocument = vi.fn(async () => [
+    alpha,
+    {
+      ...beta,
+      sortOrder: '0',
+      content: createEmptyDocument('beta-block'),
+      contentSchemaVersion: 2 as const,
+      updatedAt: '2026-09-05T00:01:00.000Z',
+      revision: 1,
+    },
+  ]);
   const api = documentApi({ listDocumentTree, moveDocument });
   withQueryClient(<MoveHarness api={api} optimisticItems={[{ ...beta, sortOrder: '0' }, alpha]} />);
 

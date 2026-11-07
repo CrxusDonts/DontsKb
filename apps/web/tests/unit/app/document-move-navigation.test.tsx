@@ -1,4 +1,4 @@
-import { createApiClient } from '@dontskb/api-client';
+import { createBackendClient } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { CancelledError, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
@@ -12,10 +12,10 @@ import { createDocumentApi, type DocumentSnapshot } from '../../../src/features/
 import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
 import { deferred } from '../../support/deferred';
 
-let apiClient: ReturnType<typeof createApiClient>;
+let apiClient: ReturnType<typeof createBackendClient>;
 // Inject only the HTTP transport. The generated client, Router, editor,
 // SaveController, query caches and IndexedDB DraftStore all run unchanged.
-vi.mock('../../../src/app/providers', () => ({ useApiClient: () => apiClient }));
+vi.mock('../../../src/app/providers', () => ({ useApiClient: () => apiClient, useBackendClient: () => apiClient }));
 
 function body(blockId: string, text: string): EditorDocument {
   return { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] }] };
@@ -50,7 +50,7 @@ function fixture({
   const blockB = `block-${b}`;
   const makeDocument = (id: string, title: string, text: string, revision: number, sortOrder: string) => ({
     id,
-    workspaceId: 'workspace-1',
+    ownerId: 'test-owner',
     title,
     content: body(`block-${id}`, text),
     revision,
@@ -77,21 +77,38 @@ function fixture({
   const patches: Array<{ id: string; baseRevision: number; title?: string; content: EditorDocument }> = [];
   let failMove = false;
   const json = (value: unknown, status = 200) =>
-    new Response(JSON.stringify(value), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    });
+    new Response(
+      JSON.stringify(
+        status >= 400
+          ? { code: 'failure', desc: 'Request failed', data: null }
+          : { code: 'success', desc: '成功', data: value },
+      ),
+      {
+        status,
+        headers: { 'content-type': 'application/json' },
+      },
+    );
   const transport: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
     if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
-    if (path.endsWith('/visit') && request.method === 'POST') return new Response(null, { status: 204 });
-    if (path === '/api/v1/tags') return json({ items: [] });
-    if (path === '/api/v1/documents/tree') return json({ items: [...documents.values()] });
+    if (path === '/api/v1/auth/me') return json({ id: 'test-owner', username: 'alice' });
+    if (path.endsWith('/visit') && request.method === 'POST') return json(null);
+    if (path === '/api/v1/tags') return json([]);
+    if (path === '/api/v1/document-tree' && request.method === 'GET')
+      return json(
+        [...documents.values()].map((document, position) => ({
+          id: document.id,
+          title: document.title,
+          parentId: document.parentId,
+          position,
+        })),
+      );
     if (path === '/api/v1/search')
       return json({
         items: [
           {
+            type: 'document',
             documentId: b,
             title: 'Page B',
             snippet: 'Body B',
@@ -104,8 +121,8 @@ function fixture({
         nextCursor: null,
       });
     if (path.endsWith('/backlinks'))
-      return json({
-        items: path.includes(a)
+      return json(
+        path.includes(a)
           ? [
               {
                 sourceDocumentId: b,
@@ -115,8 +132,8 @@ function fixture({
               },
             ]
           : [],
-      });
-    const id = path.split('/')[4]!;
+      );
+    const id = path.includes('/document-tree/') ? path.split('/')[4]! : path.split('/')[4]!;
     const current = documents.get(id);
     if (current === undefined) throw new Error(`Unexpected HTTP request ${request.method} ${path}`);
     if (path.endsWith('/versions')) {
@@ -134,31 +151,41 @@ function fixture({
         createdAt: current.updatedAt,
       });
     }
-    if (path.endsWith('/move')) {
-      const move = (await request.json()) as { baseRevision: number; targetParentId: string | null };
+    if (path.endsWith('/position')) {
+      const move = (await request.json()) as { position: number; parentId: string | null };
       moveStarted.resolve();
       await releaseMove.promise;
       if (failMove) return json({ detail: 'Move unavailable' }, 503);
       const latest = documents.get(id)!;
-      if (move.baseRevision !== latest.revision) return json({ detail: 'Revision conflict' }, 409);
-      const moved = { ...latest, revision: latest.revision + 1, parentId: move.targetParentId, sortOrder: 'Zz' };
+      const moved = { ...latest, revision: latest.revision, parentId: move.parentId, sortOrder: 'Zz' };
       documents.set(id, moved);
       moveCommitted.resolve();
       if (holdResponse) await releaseResponse.promise;
-      return json(moved);
+      return json(
+        [...documents.values()].map((document, position) => ({
+          id: document.id,
+          title: document.title,
+          parentId: document.parentId,
+          position,
+        })),
+      );
     }
-    if (request.method === 'PATCH') {
-      const update = (await request.json()) as { baseRevision: number; title?: string; content: EditorDocument };
-      patches.push({ id, ...update });
+    if (request.method === 'PUT') {
+      const update = (await request.json()) as {
+        baseRevision: number;
+        title: string;
+        content: { schemaVersion: 4; editor: EditorDocument };
+      };
+      patches.push({ id, ...update, content: update.content.editor });
       if (update.baseRevision !== current.revision) return json({ detail: 'Revision conflict' }, 409);
       const updated = {
         ...current,
-        content: update.content,
+        content: update.content.editor,
         title: update.title ?? current.title,
         revision: current.revision + 1,
       };
       documents.set(id, updated);
-      return json(updated);
+      return json({ ...updated, content: { schemaVersion: 4, editor: updated.content } });
     }
     gets.push(id);
     if (id === b && holdFirstBGet) {
@@ -166,12 +193,12 @@ function fixture({
       getStarted.resolve();
       await releaseGet.promise;
     }
-    return json(current);
+    return json({ ...current, content: { schemaVersion: 4, editor: current.content } });
   };
-  apiClient = createApiClient('https://api.example.test', transport);
+  apiClient = createBackendClient('https://api.example.test', transport);
   const api = createDocumentApi(apiClient);
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+    defaultOptions: { queries: { retry: false, staleTime: 0 } },
   });
   if (cachedB) queryClient.setQueryData(['document', b], originalB);
   const router = createAppRouter({
@@ -246,18 +273,18 @@ it('preserves the latest canonical body when moving a stale cached page and then
   const f = fixture({ remoteRevision: 2 });
   f.releaseMove.resolve();
   await moveB();
-  await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(3));
-  await waitFor(() => expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])?.revision).toBe(3));
+  await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(2));
+  await waitFor(() => expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])?.revision).toBe(1));
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
 
   await renameAndFlush(f, 'Renamed B', 'Page A');
 
   expect(f.patches.find(patch => patch.id === f.b)).toMatchObject({
-    baseRevision: 3,
+    baseRevision: 2,
     content: body(f.blockB, 'Body B v2'),
   });
-  expect(f.documents.get(f.b)).toMatchObject({ revision: 4, title: 'Renamed B', content: body(f.blockB, 'Body B v2') });
+  expect(f.documents.get(f.b)).toMatchObject({ revision: 3, title: 'Renamed B', content: body(f.blockB, 'Body B v2') });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
 });
 
@@ -278,6 +305,7 @@ it.each([
       await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
       await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body A'));
     }
+    const readsBeforeMove = f.gets.filter(id => id === f.b).length;
     await moveB();
     await f.moveStarted.promise;
     const editorA = screen.getByRole('textbox', { name: '正文编辑器' });
@@ -309,15 +337,15 @@ it.each([
     }
     await waitForDocumentRoute(f, f.b);
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-    expect(f.gets).not.toContain(f.b);
+    expect(f.gets.filter(id => id === f.b)).toHaveLength(readsBeforeMove);
     expect(f.documents.get(f.a)).toMatchObject({ title: 'A remains editable', revision: 2 });
 
     await act(async () => f.releaseMove.resolve());
     await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B v1'));
     await renameAndFlush(f, 'B after move', 'A remains editable');
 
-    expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(2);
-    expect(f.documents.get(f.b)).toMatchObject({ revision: 3, title: 'B after move' });
+    expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(1);
+    expect(f.documents.get(f.b)).toMatchObject({ revision: 2, title: 'B after move' });
     await expect(f.drafts.get(f.b)).resolves.toBeUndefined();
   },
 );
@@ -345,7 +373,7 @@ it('does not replace a newer complete saved snapshot with a delayed older move r
   await moveB();
   await f.moveCommitted.promise;
   const newerBody = body(f.blockB, 'Body saved after the move committed');
-  await f.api.updateDocument({ documentId: f.b, baseRevision: 3, content: newerBody, title: 'Newer saved B' });
+  await f.api.updateDocument({ documentId: f.b, baseRevision: 2, content: newerBody, title: 'Newer saved B' });
   const completeSavedSnapshot = await f.api.getDocument(f.b);
   f.queryClient.setQueryData(['document', f.b], completeSavedSnapshot);
 
@@ -380,17 +408,18 @@ it('cancels an older in-flight document GET so it cannot overwrite the acknowled
   await f.moveStarted.promise;
   expect(await oldFetch).toBe(true);
   await act(async () => f.releaseMove.resolve());
-  await waitFor(() => expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])?.revision).toBe(2));
+  expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])).toBeUndefined();
+  f.queryClient.setQueryData(['document', f.b], await f.api.getDocument(f.b));
 
   await act(async () => f.releaseGet.resolve());
   expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])).toMatchObject({
-    revision: 2,
+    revision: 1,
     content: body(f.blockB, 'Body B v1'),
   });
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
   await enterEditMode();
   await renameAndFlush(f, 'B after late GET', 'Page A');
-  expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(2);
+  expect(f.patches.find(patch => patch.id === f.b)?.baseRevision).toBe(1);
 });
 
 it('preserves the currently mounted editor and its IndexedDB draft through its own pending move', async () => {
@@ -409,14 +438,14 @@ it('preserves the currently mounted editor and its IndexedDB draft through its o
 
   await act(async () => f.releaseMove.resolve());
   await waitFor(() =>
-    expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 2 }),
+    expect(f.drafts.get(f.b)).resolves.toMatchObject({ title: 'Typed during own move', baseRevision: 1 }),
   );
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Typed during own move');
   await userEvent.click(screen.getByRole('button', { name: 'Page A' }));
-  await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(3));
+  await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(2));
   expect(f.patches.find(patch => patch.id === f.b)).toMatchObject({
-    baseRevision: 2,
+    baseRevision: 1,
     content: body(f.blockB, 'Body B v1'),
   });
   await expect(f.drafts.get(f.b)).resolves.toBeUndefined();

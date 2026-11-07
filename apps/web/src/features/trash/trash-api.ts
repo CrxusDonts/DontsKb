@@ -1,46 +1,42 @@
-import { type components, createApiClient } from '@dontskb/api-client';
+import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 
-type ApiClient = ReturnType<typeof createApiClient>;
-
-export type TrashedDocument = components['schemas']['TrashedDocumentTreeItemDto'];
-
+export type TrashedDocument = BackendComponents['schemas']['TrashSummary'];
+export interface TrashPage {
+  items: readonly TrashedDocument[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 export interface TrashApi {
-  list(signal?: AbortSignal): Promise<readonly TrashedDocument[]>;
+  list(signal?: AbortSignal, options?: { page: number; pageSize: number }): Promise<TrashPage>;
   trash(documentId: string, baseRevision: number): Promise<{ revision: number }>;
   restore(documentId: string, baseRevision: number): Promise<{ revision: number }>;
 }
-
-function requestError(error: unknown, fallback: string): Error {
-  if (typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string') {
-    return new Error(error.detail);
-  }
-  return new Error(fallback);
-}
-
-export function createTrashApi(apiClient: ApiClient): TrashApi {
+export function createTrashApi(apiClient: ReturnType<typeof createBackendClient>): TrashApi {
   return {
-    async list(signal) {
-      const { data, error } = await apiClient.GET('/api/v1/documents/trash', {
-        ...(signal === undefined ? {} : { signal }),
-      });
-      if (data === undefined) throw requestError(error, '无法加载回收站，请重试。');
-      return data;
+    async list(signal, options = { page: 1, pageSize: 50 }) {
+      return backendData(
+        await apiClient.GET('/api/v1/trash', {
+          params: { query: options },
+          ...(signal === undefined ? {} : { signal }),
+        }),
+      );
     },
     async trash(documentId, baseRevision) {
-      const { data, error } = await apiClient.POST('/api/v1/documents/{id}/trash', {
-        params: { path: { id: documentId } },
-        body: { baseRevision },
-      });
-      if (data === undefined) throw requestError(error, '无法将页面移入回收站，请重试。');
-      return data;
+      return backendData(
+        await apiClient.POST('/api/v1/documents/{id}/trash', {
+          params: { path: { id: documentId } },
+          body: { baseRevision },
+        }),
+      );
     },
     async restore(documentId, baseRevision) {
-      const { data, error } = await apiClient.POST('/api/v1/documents/{id}/restore', {
-        params: { path: { id: documentId } },
-        body: { baseRevision },
-      });
-      if (data === undefined) throw requestError(error, '无法恢复页面，请重试。');
-      return data;
+      return backendData(
+        await apiClient.POST('/api/v1/trash/{id}/restore', {
+          params: { path: { id: documentId } },
+          body: { baseRevision },
+        }),
+      );
     },
   };
 }

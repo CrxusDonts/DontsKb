@@ -1,12 +1,12 @@
 import '../../../src/styles/tailwind.css';
+import { createBackendClient } from '@dontskb/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // In-memory editor; only the grant endpoint is supplied by the browser test.
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createApiClient } from '@dontskb/api-client';
-import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import { createAssetAccess } from '../../../src/features/assets/asset-access';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
 import type { AuthEvent } from '../../../src/features/auth/auth-session';
+import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import '../../../src/features/editor/editor.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -19,11 +19,9 @@ const subscribe = (listener: (event: AuthEvent) => void) => {
   };
 };
 const access = createAssetAccess({
-  apiClient: createApiClient(location.origin),
+  apiClient: createBackendClient(location.origin),
   fetch,
-  rawFetch: fetch,
   origin: location.origin,
-  now: Date.now,
   subscribe,
 });
 const content = createAssetContent({

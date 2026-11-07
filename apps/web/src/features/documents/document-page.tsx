@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { DialogSurface } from '../../ui/dialog';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -14,6 +14,7 @@ import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
+import { useAgentDocumentWrite } from '../personal-agent/use-agent-document-write';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
@@ -177,7 +178,7 @@ function LoadedDocumentPage({
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   useRecordDocumentVisit(document.id);
-  const documentTree = useDocumentTree(api, document.workspaceId);
+  const documentTree = useDocumentTree(api, document.ownerId ?? document.workspaceId);
   const internalLinkItems = useMemo(() => createInternalLinkItems(documentTree.items), [documentTree.items]);
   const backlinks = useBacklinks(document.id, api);
   const agentSession = useOptionalAgentSessionStore();
@@ -186,9 +187,11 @@ function LoadedDocumentPage({
       ? agentSession.application
       : null;
   const agentApplying = applicationIsPending(agentApplication) ? document.id : null;
+  const personalWrite = useAgentDocumentWrite(document.id);
   const externalWrite = useMemo(
     () =>
-      agentApplication
+      personalWrite ??
+      (agentApplication
         ? {
             operationId: agentApplication.proposal.id,
             status: applicationIsPending(agentApplication)
@@ -197,8 +200,8 @@ function LoadedDocumentPage({
                 ? ('applied' as const)
                 : ('finished' as const),
           }
-        : null,
-    [agentApplication],
+        : null),
+    [agentApplication, personalWrite],
   );
   const {
     content,
@@ -358,7 +361,7 @@ function LoadedDocumentPage({
         <DocumentEditor
           showToolbar
           documentId={document.id}
-          workspaceId={document.workspaceId}
+          workspaceId={document.ownerId ?? document.workspaceId}
           content={content}
           onChange={edit}
           editable={
@@ -419,7 +422,7 @@ function LoadedDocumentPage({
       <WorkspaceContent
         editor={editor}
         api={api}
-        workspaceId={document.workspaceId}
+        workspaceId={document.ownerId ?? document.workspaceId}
         currentDocumentId={document.id}
         documentPreparing={draftCheckState === 'checking'}
         documentRevision={saveState.revision}
@@ -598,7 +601,7 @@ function DocumentPageEntry({
   onTrashed,
   initialViewMode = 'edit',
 }: DocumentPageProps) {
-  const apiClient = useApiClient();
+  const apiClient = useBackendClient();
   const defaultTrashApi = useMemo(() => createTrashApi(apiClient), [apiClient]);
   const trashApi = providedTrashApi ?? defaultTrashApi;
   const api = useDocumentApi(providedApi);
@@ -636,7 +639,12 @@ function DocumentPageEntry({
         api={api}
         currentDocumentId={documentId}
         documentTitle={pendingTitle}
-        workspaceId={documentQuery.data?.workspaceId ?? targetPage?.workspaceId}
+        workspaceId={
+          documentQuery.data?.ownerId ??
+          documentQuery.data?.workspaceId ??
+          targetPage?.ownerId ??
+          targetPage?.workspaceId
+        }
         tagsApi={tagsApi}
         documentEditingDisabled
         onCreatePage={onCreatePage}
