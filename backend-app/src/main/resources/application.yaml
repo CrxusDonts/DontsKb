@@ -1,0 +1,77 @@
+spring:
+  application:
+    name: donts-backend
+  main:
+    banner-mode: 'off'
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 22MB
+  datasource:
+    url: ${BACKEND_DATABASE_URL}
+    username: ${BACKEND_DATABASE_USER}
+    password: ${BACKEND_DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  data:
+    redis:
+      host: ${BACKEND_REDIS_HOST:127.0.0.1}
+      port: ${BACKEND_REDIS_PORT:6379}
+      password: ${BACKEND_REDIS_PASSWORD:}
+      timeout: 3s
+      connect-timeout: 3s
+
+server:
+  address: 127.0.0.1
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 43200
+  token-style: random-64
+  is-concurrent: true
+  is-share: false
+  is-read-body: false
+  is-read-cookie: false
+  is-read-header: true
+  is-write-header: false
+  is-print: false
+  is-log: false
+
+mybatis-plus:
+  global-config:
+    banner: false
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        ready:
+          include: readinessState,db,redis
+
+backend:
+  identity:
+    app-origin: ${BACKEND_APP_ORIGIN:http://localhost:5173}
+  asset:
+    enabled: ${BACKEND_ASSET_ENABLED:false}
+    endpoint: ${BACKEND_ASSET_ENDPOINT:}
+    region: ${BACKEND_ASSET_REGION:us-east-1}
+    bucket: ${BACKEND_ASSET_BUCKET:}
+    access-key: ${BACKEND_ASSET_ACCESS_KEY:}
+    secret-key: ${BACKEND_ASSET_SECRET_KEY:}

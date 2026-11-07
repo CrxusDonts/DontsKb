@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!backend-app/
+backend-app/*
+!backend-app/target/
+backend-app/target/*
+!backend-app/target/donts-backend.jar

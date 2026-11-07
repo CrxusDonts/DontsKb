@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: ${BACKEND_DATABASE_USER:?use scripts/dev.py up}
+      POSTGRES_PASSWORD: ${BACKEND_DATABASE_PASSWORD:?use scripts/dev.py up}
+      POSTGRES_DB: donts_backend
+    ports:
+      - 127.0.0.1:15432:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d donts_backend']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7.4.2-alpine
+    command: [redis-server, --appendonly, 'yes', --requirepass, '${BACKEND_REDIS_PASSWORD:?use scripts/dev.py up}']
+    environment:
+      REDISCLI_AUTH: ${BACKEND_REDIS_PASSWORD:?use scripts/dev.py up}
+    ports:
+      - 127.0.0.1:16379:6379
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  objectstore:
+    image: chrislusf/seaweedfs:4.52
+    command: [mini, -dir=/data, -s3.port=8333, -webdav=false, -admin.ui=false, -s3.port.iceberg=0, -s3.port.lance=0]
+    environment:
+      AWS_ACCESS_KEY_ID: ${BACKEND_ASSET_ACCESS_KEY:?use scripts/dev.py up}
+      AWS_SECRET_ACCESS_KEY: ${BACKEND_ASSET_SECRET_KEY:?use scripts/dev.py up}
+      S3_BUCKET: ${BACKEND_ASSET_BUCKET:?use scripts/dev.py up}
+    ports:
+      - 127.0.0.1:19000:8333
+    volumes:
+      - objectstore-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8333/healthz']
+      interval: 2s
+      timeout: 3s
+      retries: 45
+volumes:
+  objectstore-data:
+  postgres-data:
+  redis-data:

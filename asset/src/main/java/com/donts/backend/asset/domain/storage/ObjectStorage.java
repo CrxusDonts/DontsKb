@@ -1,0 +1,18 @@
+package com.donts.backend.asset.domain.storage;
+
+public interface ObjectStorage {
+  /**
+   * 只创建不存在的新键，禁止覆盖任何已有原始对象。
+   */
+  void putNew(String objectKey, String contentType, byte[] bytes);
+
+  /**
+   * 有界读取预期长度的字节，长度不一致必须失败，不能无限分配内存。
+   */
+  byte[] read(String objectKey, long expectedSize);
+
+  /**
+   * 仅供元数据写入失败时补偿本次已确认新建的对象，不对外提供删除接口。
+   */
+  void discardNew(String objectKey);
+}

@@ -1,0 +1,733 @@
+---
+tags:
+- name: Captures
+  description: 非Agent原始收集、归档回收、幂等与页面关联；不伪造联网或AI处理状态
+paths:
+  "/api/v1/captures":
+    post:
+      tags:
+      - Captures
+      operationId: createCapture
+      summary: 幂等创建原始收集材料
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+            Location:
+              schema:
+                type: string
+              description: 本次原始创建卡片地址；幂等重放保持相同地址
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureCreateRequest"
+    get:
+      tags:
+      - Captures
+      operationId: listCaptures
+      summary: 按真实筛选分页读取收集箱或回收站
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CapturePageResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: organizationState
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - pending
+          - organized
+          - archived
+      - name: trashed
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - note
+          - link
+          - quote
+          - image
+      - name: source
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - web
+          - cli
+          - extension
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ''
+          maxLength: 200
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+  "/api/v1/captures/{id}":
+    get:
+      tags:
+      - Captures
+      operationId: getCapture
+      summary: 读取本人卡片与已有页面关联，含回收状态
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    patch:
+      tags:
+      - Captures
+      operationId: editCapture
+      summary: 只更新用户标题或备注，原文和来源不可变
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureEditRequest"
+  "/api/v1/captures/{id}/trash":
+    post:
+      tags:
+      - Captures
+      operationId: trashCapture
+      summary: 移入回收站
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureRevisionRequest"
+  "/api/v1/captures/{id}/restore":
+    post:
+      tags:
+      - Captures
+      operationId: restoreCapture
+      summary: 从回收站恢复
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureRevisionRequest"
+  "/api/v1/captures/{id}/archive":
+    post:
+      tags:
+      - Captures
+      operationId: archiveCapture
+      summary: 归档并保留原整理状态
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureRevisionRequest"
+  "/api/v1/captures/{id}/unarchive":
+    post:
+      tags:
+      - Captures
+      operationId: unarchiveCapture
+      summary: 解除归档并恢复原整理状态
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureRevisionRequest"
+  "/api/v1/captures/{id}/document-links":
+    put:
+      tags:
+      - Captures
+      operationId: replaceCaptureDocumentLinks
+      summary: CAS整集合替换关联，空数组解除全部，目标须本人活动文档
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict 或 operation_conflict；不覆盖已有材料
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureLinksRequest"
+components:
+  schemas:
+    CaptureDocumentReference:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - revision
+      - trashed
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        title:
+          type: string
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        trashed:
+          type: boolean
+    Capture:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - kind
+      - source
+      - rawText
+      - sourceUrl
+      - userTitle
+      - note
+      - displayTitle
+      - assetIds
+      - organizationState
+      - archivedFrom
+      - revision
+      - trashedAt
+      - createdAt
+      - updatedAt
+      - linkedDocuments
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        kind:
+          type: string
+          enum:
+          - note
+          - link
+          - quote
+          - image
+        source:
+          type: string
+          enum:
+          - web
+          - cli
+          - extension
+        rawText:
+          type: string
+          maxLength: 20000
+        sourceUrl:
+          type:
+          - string
+          - 'null'
+          maxLength: 4096
+        userTitle:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+        displayTitle:
+          type: string
+          maxLength: 300
+        assetIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        organizationState:
+          type: string
+          enum:
+          - pending
+          - organized
+          - archived
+        archivedFrom:
+          type:
+          - string
+          - 'null'
+          enum:
+          - pending
+          - organized
+          -
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        trashedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        linkedDocuments:
+          type: array
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureDocumentReference"
+    CaptureCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - clientOperationId
+      - rawText
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        rawText:
+          type: string
+          maxLength: 20000
+        source:
+          type: string
+          enum:
+          - web
+          - cli
+          - extension
+          default: web
+        sourceUrl:
+          type:
+          - string
+          - 'null'
+          description: HTTP(S)且不含userinfo；原文为完整安全URL且未指定时自动识别，不访问远程
+          maxLength: 4096
+        userTitle:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+        assetIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          default: []
+    CaptureEditRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevision
+      properties:
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        userTitle:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+      minProperties: 2
+      description: baseRevision必填，userTitle/note至少提供一项；省略保持原值，显式null清空。未知字段和类型转换拒绝。
+    CaptureRevisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevision
+      properties:
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+    CaptureLinksRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevision
+      - documentIds
+      properties:
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        documentIds:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    CapturePage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/Capture"
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 50
+    CaptureResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - success
+        desc:
+          type: string
+          enum:
+          - 成功
+        data:
+          "$ref": "#/components/schemas/Capture"
+    CapturePageResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - success
+        desc:
+          type: string
+          enum:
+          - 成功
+        data:
+          "$ref": "#/components/schemas/CapturePage"

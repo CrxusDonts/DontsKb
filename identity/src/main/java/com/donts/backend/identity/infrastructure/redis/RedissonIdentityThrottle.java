@@ -1,0 +1,65 @@
+package com.donts.backend.identity.infrastructure.redis;
+
+import com.donts.backend.core.BusinessException;
+import com.donts.backend.core.ErrorCode;
+import com.donts.backend.identity.application.LoginThrottle;
+import com.donts.backend.identity.application.device.IdentityRequestThrottle;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import lombok.RequiredArgsConstructor;
+import org.redisson.api.RRateLimiter;
+import org.redisson.api.RateType;
+import org.redisson.api.RedissonClient;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestThrottle {
+  /**
+   * 与登录、Sa-Token共用的唯一Redisson客户端。
+   */
+  private final RedissonClient redis;
+
+  /**
+   * 所有身份限流使用同一分钟窗口，空闲五分钟后清理关联键。
+   */
+  private static final Duration INTERVAL = Duration.ofMinutes(1);
+
+  /**
+   * 空闲清理时间不小于窗口，避免活跃配额提前消失。
+   */
+  private static final Duration KEEP_ALIVE = Duration.ofMinutes(5);
+
+  @Override
+  public void check(String username, String remoteAddress) {
+    // 先限制地址；已拒绝的来源不能继续消耗其他账号的额度。
+    acquire("donts:login:rate:address:", remoteAddress, 60);
+    acquire("donts:login:rate:account:", username, 10);
+  }
+
+  @Override
+  public void checkPerMinute(String operation, String subject, int limit) {
+    acquire("donts:identity:rate:" + operation + ":", subject, limit);
+  }
+
+  private void acquire(String keyPrefix, String subject, int limit) {
+    String hash;
+    try {
+      hash =
+          HexFormat.of()
+              .formatHex(
+                  MessageDigest.getInstance("SHA-256")
+                      .digest(subject.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException unavailable) {
+      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
+    }
+    RRateLimiter limiter = redis.getRateLimiter(keyPrefix + hash);
+    limiter.trySetRate(RateType.OVERALL, limit, INTERVAL, KEEP_ALIVE);
+    if (!limiter.tryAcquire()) {
+      throw new BusinessException(ErrorCode.RATE_LIMITED);
+    }
+  }
+}

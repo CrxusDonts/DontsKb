@@ -1,0 +1,533 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "blockId": "block-1",
+        "textAlign": "center",
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "标题"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "blockId": "block-2",
+        "textAlign": "left"
+      },
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://example.com",
+                "target": "_blank",
+                "rel": "noopener noreferrer nofollow",
+                "class": null,
+                "title": null
+              }
+            },
+            {
+              "type": "bold"
+            },
+            {
+              "type": "italic"
+            },
+            {
+              "type": "strike"
+            },
+            {
+              "type": "underline"
+            },
+            {
+              "type": "highlight",
+              "attrs": {
+                "color": "#e8e6e1"
+              }
+            },
+            {
+              "type": "textColor",
+              "attrs": {
+                "color": "#245ea8"
+              }
+            }
+          ],
+          "text": "样式"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "blockId": "block-3",
+        "textAlign": "right"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "内部"
+        },
+        {
+          "type": "hardBreak"
+        },
+        {
+          "type": "internalLink",
+          "attrs": {
+            "targetDocumentId": "0000005a-1111-4111-8111-111111111111",
+            "targetBlockId": "target-block",
+            "label": "引用标签"
+          }
+        }
+      ]
+    },
+    {
+      "type": "codeBlock",
+      "attrs": {
+        "blockId": "block-4",
+        "widthPercent": 80,
+        "alignment": "center",
+        "blockHeight": 400,
+        "language": "java"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "println(\"正文\");\n"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "attrs": {
+        "blockId": "block-7"
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "blockId": "block-6"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-5",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "正文"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "orderedList",
+      "attrs": {
+        "blockId": "block-10",
+        "start": 3,
+        "type": "a"
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "blockId": "block-9"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-8",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "正文"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "taskList",
+      "attrs": {
+        "blockId": "block-16"
+      },
+      "content": [
+        {
+          "type": "taskItem",
+          "attrs": {
+            "blockId": "block-15",
+            "checked": true
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-11",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "待办"
+                }
+              ]
+            },
+            {
+              "type": "taskList",
+              "attrs": {
+                "blockId": "block-14"
+              },
+              "content": [
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "blockId": "block-13",
+                    "checked": false
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "blockId": "block-12",
+                        "textAlign": "left"
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "嵌套"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "blockquote",
+      "attrs": {
+        "blockId": "block-18"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "blockId": "block-17",
+            "textAlign": "left"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "引用"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "horizontalRule",
+      "attrs": {
+        "blockId": "block-19"
+      }
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "blockId": "block-21",
+        "kind": "warning"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "blockId": "block-20",
+            "textAlign": "left"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "提醒"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "details",
+      "attrs": {
+        "blockId": "block-25"
+      },
+      "content": [
+        {
+          "type": "detailsSummary",
+          "attrs": {
+            "blockId": "block-22",
+            "textAlign": "left"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "折叠标题"
+            }
+          ]
+        },
+        {
+          "type": "detailsContent",
+          "attrs": {
+            "blockId": "block-24"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-23",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "折叠内容"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "columns",
+      "attrs": {
+        "blockId": "block-30",
+        "ratios": [
+          33,
+          67
+        ]
+      },
+      "content": [
+        {
+          "type": "column",
+          "attrs": {
+            "blockId": "block-27"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-26",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "左列"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "column",
+          "attrs": {
+            "blockId": "block-29"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "blockId": "block-28",
+                "textAlign": "left"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "右列"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "attrs": {
+        "blockId": "block-39"
+      },
+      "content": [
+        {
+          "type": "tableRow",
+          "attrs": {
+            "blockId": "block-33"
+          },
+          "content": [
+            {
+              "type": "tableHeader",
+              "attrs": {
+                "blockId": "block-32",
+                "colspan": 2,
+                "rowspan": 1,
+                "colwidth": [
+                  100,
+                  200
+                ],
+                "align": "center"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "blockId": "block-31",
+                    "textAlign": "left"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "表头"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "tableRow",
+          "attrs": {
+            "blockId": "block-38"
+          },
+          "content": [
+            {
+              "type": "tableCell",
+              "attrs": {
+                "blockId": "block-35",
+                "colspan": 1,
+                "rowspan": 1,
+                "colwidth": [
+                  100
+                ],
+                "align": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "blockId": "block-34",
+                    "textAlign": "left"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "左格"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableCell",
+              "attrs": {
+                "blockId": "block-37",
+                "colspan": 1,
+                "rowspan": 1,
+                "colwidth": [
+                  200
+                ],
+                "align": "right"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "blockId": "block-36",
+                    "textAlign": "left"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "右格"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "assetImage",
+      "attrs": {
+        "blockId": "block-40",
+        "widthPercent": 60,
+        "alignment": "right",
+        "blockHeight": 320,
+        "assetId": "00000001-1111-4111-8111-111111111111",
+        "filename": "image.png",
+        "mimeType": "image/png",
+        "size": 3,
+        "alt": "图像说明"
+      }
+    },
+    {
+      "type": "attachment",
+      "attrs": {
+        "blockId": "block-41",
+        "assetId": "00000002-1111-4111-8111-111111111111",
+        "filename": "manual.pdf",
+        "mimeType": "application/pdf",
+        "size": 4,
+        "alt": null
+      }
+    },
+    {
+      "type": "htmlEmbed",
+      "attrs": {
+        "blockId": "block-42",
+        "widthPercent": 100,
+        "alignment": "left",
+        "blockHeight": null,
+        "assetId": "00000003-1111-4111-8111-111111111111",
+        "filename": "work.html",
+        "mimeType": "text/html",
+        "size": 5,
+        "title": "作品",
+        "caption": null,
+        "height": 420,
+        "externalResources": false
+      }
+    },
+    {
+      "type": "diagram",
+      "attrs": {
+        "blockId": "block-43",
+        "widthPercent": 100,
+        "alignment": "center",
+        "blockHeight": 500,
+        "title": "图表",
+        "sourceAssetId": "00000004-1111-4111-8111-111111111111",
+        "previewAssetId": "00000005-1111-4111-8111-111111111111"
+      }
+    }
+  ]
+}

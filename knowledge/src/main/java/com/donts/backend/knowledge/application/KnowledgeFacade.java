@@ -1,0 +1,176 @@
+package com.donts.backend.knowledge.application;
+
+import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.core.BusinessException;
+import com.donts.backend.core.ErrorCode;
+import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.application.document.CreateDocumentCommand;
+import com.donts.backend.knowledge.application.document.DocumentCreationService;
+import com.donts.backend.knowledge.application.document.DocumentService;
+import com.donts.backend.knowledge.application.exchange.MarkdownCodec;
+import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
+import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
+import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
+import com.donts.backend.knowledge.application.tag.TagService;
+import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.donts.backend.knowledge.domain.document.model.Document;
+import com.donts.backend.knowledge.infrastructure.persistence.reference.KnowledgeReferences;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class KnowledgeFacade implements KnowledgeApi {
+  /**
+   * 对外批量页面关联的归属查询与行锁。
+   */
+  private final KnowledgeReferences references;
+
+  /**
+   * 当前正文完整读取与CAS保存入口。
+   */
+  private final DocumentService documents;
+
+  /**
+   * 对外创建继续使用相同幂等确认及页面树事务。
+   */
+  private final DocumentCreationService creations;
+
+  /**
+   * 生成供其他业务使用的真实标签快照。
+   */
+  private final TagService tags;
+
+  /**
+   * 离线交换复用相同的成熟Markdown转换器。
+   */
+  private final MarkdownCodec markdown;
+
+  /**
+   * 跨文档一致导出快照。
+   */
+  private final KnowledgeExportService exports;
+
+  /**
+   * 单事务批量新建及原生投影。
+   */
+  private final KnowledgeImportService imports;
+
+  @Override
+  public MarkdownConversion parseMarkdown(String input, List<AssetView> metadata) {
+    MarkdownImportPlan plan = markdown.prepare(input);
+    if (metadata == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    // 一批离线文件共享元数据；每篇转换只接收其真实AST要求的精确子集。
+    Map<String, AssetView> available = new HashMap<>();
+    for (AssetView asset : metadata) {
+      if (asset == null || available.putIfAbsent(asset.id(), asset) != null) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    }
+    List<AssetView> selected = new ArrayList<>();
+    for (String id : plan.assetIds()) {
+      AssetView asset = available.get(id);
+      if (asset == null) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      selected.add(asset);
+    }
+    MarkdownImportResult result = plan.resolve(selected);
+    return new MarkdownConversion(
+        result.content(),
+        result.warnings().stream()
+            .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
+            .toList());
+  }
+
+  @Override
+  public MarkdownText renderMarkdown(DocumentContent content) {
+    MarkdownExportResult result = markdown.render(content);
+    return new MarkdownText(
+        result.markdown(),
+        result.warnings().stream()
+            .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
+            .toList());
+  }
+
+  @Override
+  public List<ExportDocument> readExportSnapshot(
+      String ownerId, List<String> ids, boolean descendants) {
+    return exports.read(ownerId, ids, descendants);
+  }
+
+  @Override
+  public List<DocumentSnapshot> importDocuments(String ownerId, List<ImportDocument> batch) {
+    return imports.create(ownerId, batch);
+  }
+
+  @Override
+  public List<DocumentReference> listOwnedDocuments(String ownerId, List<String> ids) {
+    return references.listOwnedDocuments(ownerId, ids);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<DocumentReference> requireActiveDocuments(String ownerId, List<String> ids) {
+    return references.requireActiveDocuments(ownerId, ids);
+  }
+
+  @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public DocumentSnapshot readSnapshot(String ownerId, String documentId) {
+    return snapshot(ownerId, documents.get(ownerId, documentId));
+  }
+
+  @Override
+  @Transactional
+  public DocumentSnapshot createDocument(
+      String ownerId,
+      String operationId,
+      String title,
+      DocumentContent content,
+      String parentId,
+      Integer position) {
+    Document created =
+        creations.create(
+            ownerId, new CreateDocumentCommand(title, content, operationId, parentId, position));
+    return new DocumentSnapshot(
+        created.id(),
+        created.title(),
+        created.content(),
+        created.revision(),
+        created.updatedAt(),
+        List.of());
+  }
+
+  @Override
+  @Transactional
+  public DocumentSnapshot saveDocument(
+      String ownerId, String documentId, long baseRevision, String title, DocumentContent content) {
+    return snapshot(ownerId, documents.save(ownerId, documentId, baseRevision, title, content));
+  }
+
+  private DocumentSnapshot snapshot(String ownerId, Document document) {
+    List<TagReference> selected =
+        tags.listDocumentTags(ownerId, document.id()).stream()
+            .map(tag -> new TagReference(tag.id(), tag.name()))
+            .toList();
+    return new DocumentSnapshot(
+        document.id(),
+        document.title(),
+        document.content(),
+        document.revision(),
+        document.updatedAt(),
+        selected);
+  }
+}

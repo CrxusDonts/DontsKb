@@ -1,0 +1,474 @@
+---
+paths:
+  "/api/v1/auth/device/authorize":
+    post:
+      tags:
+      - Auth
+      operationId: authorizeDevice
+      summary: 匿名创建十分钟设备授权挑战
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DeviceGrantResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          "$ref": "#/components/responses/Failure"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DeviceAuthorizeRequest"
+      security: []
+  "/api/v1/auth/device/token":
+    post:
+      tags:
+      - Auth
+      operationId: exchangeDeviceToken
+      summary: 按五秒间隔轮询并一次性交换设备会话
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/LoginResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          description: slow_down或rate_limited：过快轮询或共享限流
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+            Retry-After:
+              schema:
+                type: string
+              description: 再次轮询前应等待的秒数
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+        '428':
+          description: authorization_pending：尚未决定，保持至少五秒间隔
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+            Retry-After:
+              schema:
+                type: string
+              description: 再次轮询前应等待的秒数
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: device_authorization_denied：用户拒绝授权
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DeviceTokenRequest"
+      security: []
+      description: 只在可信登录浏览器allow后签发12小时opaque Bearer，无刷新凭据。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
+        device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
+  "/api/v1/auth/device/inspect":
+    post:
+      tags:
+      - Auth
+      operationId: inspectDevice
+      summary: 登录后核对设备名称和实际状态
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DeviceInspectionResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          "$ref": "#/components/responses/Failure"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DeviceInspectRequest"
+  "/api/v1/auth/device/decision":
+    post:
+      tags:
+      - Auth
+      operationId: decideDevice
+      summary: 登录后明确允许或拒绝设备
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DeviceDecisionResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          "$ref": "#/components/responses/Failure"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DeviceDecisionRequest"
+      description: owner只来自可信会话。同决定可重复，反向决定409 device_authorization_decided；已绑定其他owner统一404。
+  "/api/v1/auth/devices":
+    get:
+      tags:
+      - Auth
+      operationId: listDevices
+      summary: 分页列出当前账号授权的设备元数据
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DeviceSessionPageResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          "$ref": "#/components/responses/Failure"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - in: query
+        name: pageSize
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+  "/api/v1/auth/devices/{id}/revoke":
+    post:
+      tags:
+      - Auth
+      operationId: revokeDevice
+      summary: 撤销当前账号的单个设备会话
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EmptyResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Failure"
+        '429':
+          "$ref": "#/components/responses/Failure"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: 撤销此deviceType下Sa-Token会话，数据库只保存设备元数据；不注销浏览器或其他设备，重复撤销幂等。
+components:
+  schemas:
+    DeviceAuthorizeRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - displayName
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+    DeviceTokenRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - deviceCode
+      properties:
+        deviceCode:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+          writeOnly: true
+    DeviceInspectRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userCode
+      properties:
+        userCode:
+          type: string
+          description: 人类确认代码ABCD-EFGH，不能用于API鉴权
+    DeviceDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - userCode
+      - decision
+      properties:
+        userCode:
+          type: string
+        decision:
+          type: string
+          enum:
+          - allow
+          - deny
+    DeviceGrant:
+      type: object
+      additionalProperties: false
+      required:
+      - deviceCode
+      - userCode
+      - verificationUri
+      - verificationUriComplete
+      - expiresIn
+      - interval
+      properties:
+        deviceCode:
+          type: string
+          description: 敏感一次性设备代码，仅在响应与轮询请求体中传递，不能进入URL或日志
+        userCode:
+          type: string
+        verificationUri:
+          type: string
+          format: uri
+        verificationUriComplete:
+          type: string
+          format: uri
+          description: 仅包含人类确认代码，不能包含deviceCode
+        expiresIn:
+          type: integer
+          const: 600
+        interval:
+          type: integer
+          const: 5
+    DeviceInspection:
+      type: object
+      additionalProperties: false
+      required:
+      - displayName
+      - status
+      - createdAt
+      - expiresAt
+      properties:
+        displayName:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - denied
+          - consumed
+          - expired
+        createdAt:
+          "$ref": "#/components/schemas/Instant"
+        expiresAt:
+          "$ref": "#/components/schemas/Instant"
+    DeviceDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - approved
+          - denied
+    DeviceSession:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - clientName
+      - createdAt
+      - expiresAt
+      - revokedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientName:
+          type: string
+        createdAt:
+          "$ref": "#/components/schemas/Instant"
+        expiresAt:
+          "$ref": "#/components/schemas/Instant"
+        revokedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DeviceSessionPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DeviceSession"
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+    DeviceGrantResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          "$ref": "#/components/schemas/DeviceGrant"
+    DeviceInspectionResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          "$ref": "#/components/schemas/DeviceInspection"
+    DeviceDecisionResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          "$ref": "#/components/schemas/DeviceDecision"
+    DeviceSessionPageResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          "$ref": "#/components/schemas/DeviceSessionPage"

@@ -1,0 +1,93 @@
+# 架构现状
+
+[文档导航](README.md)
+
+## 定位与约束
+
+个人应用后端，知识库为首个业务。采用 Maven 多模块、单 Spring Boot 应用部署；外层按业务划分，内部按需务实 DDD 分层，层内按功能分包。当前知识库优先，不迁移旧数据、不兼容旧协议，独立个人 Agent 延后。
+
+相关决定：[多模块部署](decisions/0003-maven-modular-monolith.md)、[业务组织](decisions/0004-business-modules-pragmatic-ddd.md)、[新系统与优先级](decisions/0005-knowledge-first-fresh-start.md)、[首条链路技术选择](decisions/0006-first-knowledge-slice.md)、[共用 DTO 与 JSON](decisions/0007-common-json-and-dto.md)、[知识库补全与基础设施](decisions/0008-knowledge-lifecycle-and-infrastructure.md)。
+
+## 已实现模块
+
+| Maven 模块 | 当前职责与项目依赖 |
+| --- | --- |
+| `platform-core` | 纯业务错误编码与异常，无 Jackson 运行依赖；Lombok 仅用于编译期 |
+| `common` | 依赖 core 与 Jackson 3，提供共用 ApiResponse 和统一 JsonUtils；不依赖 Spring 或业务模块 |
+| `identity` | 初始化账号、BCrypt 密码校验、Sa-Token 官方 Redisson/Jackson3 会话适配与 RRateLimiter 共享限流；依赖 core 和 common |
+| `asset` | 私有不可变附件的上传、元数据与下载，S3 存储适配；依赖 core、common 和身份公开 API |
+| `knowledge` | 账号归属的文档创建、读取、列表、修订保存、搜索、历史恢复、页面树、回收站、标签、文档附件关系与正文规则；依赖身份/附件公开 API、core 和 common |
+| `settings` | 账号主题、字体和正文宽度；不依赖知识模块 |
+| `capture` | 收集原文、资源、备注、归档回收、关联及预览确认整理；通过KnowledgeApi协作 |
+| `search` | 组合知识和收集公开检索API，绑定owner/筛选的稳定游标 |
+| `publishing` | 站点与文章草稿、预览、公开快照、媒体授权和撤回；通过知识/附件公开API协作 |
+| `exchange` | 多文件与ZIP安全预检、上传和原子批量导入、原生往返导出；通过知识/附件公开API协作 |
+| `backend-app` | 启动、Bean 组装、真实迁移、HTTP 认证/错误边界、产物与集成验收 |
+
+当前十一个模块都有实际职责。只有 backend-app 生成可执行 JAR，其他为普通 JAR。目录仍在桌面 DontsKb-server，Java 包为 `com.donts.backend`。独立agent延后；不建立空占位模块。
+
+## 功能与职责分包
+
+模块内按功能组织，再按真实职责分组。例如 knowledge 的 `domain.document.model` / `repository`、`domain.history.model` / `repository`、`domain.tree.model` / `service` / `repository`；版本化正文外壳和历史格式位于 `domain.content.model`，原生编辑器值与校验分别位于 `domain.content.editor.model` / `service`。identity 的账号状态与存储端口分别位于 `domain.model`、`domain.repository`。独立领域算法才进入 service，接口 DTO 按 dto 等实际职责归组；不把模型、仓储和服务全平铺，也不预建无职责空目录。
+
+HTTP 和持久化同样按功能分包：文档 Controller 位于 `interfaces.http.document`，Mapper/Row/适配器位于 `infrastructure.persistence.document`。跨模块只导入公开 API；知识附件绑定使用 asset.api，不导入 S3 客户端、对象键或附件 Mapper。
+
+## 共用 DTO 与 JSON
+
+共用响应位于 `com.donts.backend.common.dto.ApiResponse`；真正按页码分页的接口复用 `PageResult(items,total,page,pageSize)`，历史和全局搜索分别使用明确的游标页。普通有界列表仍直接作为 data 数组。业务特有的请求、摘要和状态留在所属业务模块，不把所有 DTO 汇总进 common。platform-core 保持纯业务错误约定，领域规则可复用它而不引入 JSON 框架。
+
+`common.json.JsonUtils` 维护单一、不可变的 Jackson 3 JsonMapper，静态 `toJson(Object)` / `fromJson(String, Class<T>)` 是业务与基础设施的 JSON 入口。未知字段、隐式标量转换与基础整数 null 拒绝，普通 null 字段省略，时刻为 ISO 8601 UTC 字符串；公开契约要求的 data、根 parentId 与分页结束 nextCursor 显式 null 通过字段注解保留。原生正文属性中的显式 null/default 作为正文内容完整保留。
+
+app 的 `JsonConfiguration` 在启动时用 `JsonUtils.sharedMapper()` 注册 HTTP Bean，HTTP 与 JSONB 持久化采用同一实例。sharedMapper 仅供启动组装，不作为业务调用入口；没有静态注入或可变全局 setter。业务与基础设施不再注入 ObjectMapper，也不创建自己的 mapper；domain 不依赖 common.json 或 Jackson。
+
+## 写入与依赖边界
+
+HTTP 入口使用 identity 的 `CurrentActor` 获取可信账号，不接受请求自报 ownerId。文档归账号所有，第一版没有多人空间/成员体系；跨归属查询和写入返回 404。
+
+知识应用服务协调真实领域对象与存储接口。正文结构和修订规则不依赖 Spring、数据库或 AgentScope。MyBatis-Plus 在身份模块复用普通 CRUD；知识 JSONB 与 revision CAS 使用明确 SQL。数据库 `UPDATE` 同时匹配 ownerId 和 revision；应用事务包含文档更新及历史写入，历史失败会回滚文档。搜索文本随正文保存和历史恢复同步更新；基础搜索直接使用带归属过滤的 MyBatis 只读查询，不为简单投影增加仓储转发层。历史通过快照仓储按真实修订倒序游标分页，恢复复用真实 DocumentService 保存流程，原快照不变；手工检查点在独立表标记已有快照，不产生正文修订。
+
+数据库事务放在 application 的完整用例边界，应用层允许依赖 Spring 并使用 `@Transactional`；纯领域规则仍不依赖框架。Repository/Mapper 加入调用方事务，不能通过各自 `REQUIRES_NEW` 拆开文档、投影和历史的一致提交。远程调用与长时间模型执行不放在数据库事务内。
+
+当前权威正文 v4 使用 `{schemaVersion:4,editor}`，直接保存现有 Tiptap 原生树、marks 对象及完整白名单属性，不把前端正文转换为简化 root。领域独立校验结构、全局块身份、资源角色和预算（深度 64、50000 节点、1048576 UTF-16 单元、100 个唯一资源、表格最多 100×100）；JSON 请求上限为 8 MiB。原型 v1–v3 和 root 字段已删除，V19收紧当前文档与历史快照约束；[ADR0009](decisions/0009-rich-content-and-markdown.md) 中旧版 root 与前端契约的差异属于历史背景，不是当前 v4 接入限制。
+
+正文的Java模型按具体节点封装语义：`EditorNode`/`BlockNode`/`InlineNode`表达公共角色，节点type返回含code/desc的`EditorNodeType`枚举；text/list/table/layout/media子包持有节点及类型化属性。节点保证自身规则、文本投影与资源声明，`EditorContent`管理全篇预算、身份和祖先上下文；`DocumentContent`仅校验当前版本并承载原生正文行为，不再保留旧类型和版本分派。原生JSON转换由公开`TiptapNodes`及基础设施`ContentJsonModule`处理；统一mapper在构造时发现模块，领域无Jackson依赖，不因多态另造mapper。详见[正文对象设计](superpowers/specs/2026-11-07-content-node-objects.md)。
+
+MarkdownCodec 是 knowledge 应用边界，CommonMark 及官方扩展适配位于 infrastructure/content/markdown，不进入 domain。预览生成原生 v4 与固定告警；资源 URI 由应用按可信 owner 一次批量查询元数据后补齐真实声明，不写库、不读对象字节或请求远程链接。确认复用普通创建/保存并重新校验。导出通过既有 DocumentService 读取可信归属和活动状态，仅处理当前原生正文；Markdown 无法无损表达的原生结构明确告警，精确交换使用包含原生 JSON 的 ZIP manifest。
+
+业务 JSON HTTP 入口显式返回 `ApiResponse<T>`，统一 `code / desc / data`，保留真实 HTTP 状态；当前文档数据使用明确 JSON schema 的不可变 Document 状态。KnowledgeFacade 实现实际跨业务所需的公开 KnowledgeApi，负责可信快照、创建/保存、批量导入导出与 Markdown 交换，不暴露知识仓储。私有附件、公开快照媒体及工作区 ZIP 显式以 void HttpServletResponse 输出二进制，公开 feed/sitemap 可输出 XML，均为 JSON 包装的明确例外；不用 ResponseEntity 或 base64 JSON。健康和静态资源也不套业务响应。跨模块只使用明确公开 API，架构测试约束知识不能依赖身份私有实现、领域不能依赖框架、模块不能循环。
+
+页面树由纯领域 `DocumentTree` 负责环检测、归属与同级顺序，导航元数据通过 V2 增量迁移独立存储。未组织文档通过左连接作为默认根；每账号读取完整活动文档的有界快照（上限 10,000）。同账号移动先在事务内锁定账号行，再规范化并保存完整导航；不改变正文修订、修改时间或历史。查询输出广度优先的平铺数组；树不使用正文 CAS，也没有单独的客户端版本。创建用例与树移动共享账号行 `FOR NO KEY UPDATE` 锁；该锁也兼容外键校验所需的 KEY SHARE。创建在同一事务校验 10000 篇上限和可选 parentId/position，保存正文、历史、全部投影、导航及可选 operationId 回执。同账号相同标识/归一化输入重试返回首次不可变创建快照，不同输入复用标识为 409；省略标识不去重。
+
+## 文档生命周期与附件
+
+文档活动条件为 `trashed_at IS NULL`。正常读取、保存、搜索、历史、树和文档标签/附件入口都限定活动状态。回收站只软删除单篇，正文与关联保留；直接孩子提升为根、更深后代跟随。恢复目标成为根，不重挂旧孩子。删除/恢复均 revision CAS、更新时间与新历史同事务提交。
+
+文档创建、页面树、回收站、标签和附件关系修改通过同一账号行 `FOR NO KEY UPDATE` 串行协调；普通正文保存继续使用文档 CAS。标签名由 `(owner_id, lower(name))` 唯一索引保护，每文档最多 20 个标签，整集合替换；标签删除只级联清关联。导航、标签与附件关系不是正文历史的一部分。
+
+asset 把原始字节放入私有 S3 兼容桶，PostgreSQL 只保存归属与摘要元数据。每次上传使用新随机键和条件新建，最长 20 MiB；远程 PUT 在数据库事务外完成，元数据失败时先核对提交结果再补偿本次对象。私有下载先验证归属、字节长度与 SHA-256，再以附件头输出；未提供永久删除、GC 或按私有 assetId 公开访问。发布媒体另以当前不可变快照的独立清单 key 授权。文档手工附件列表与正文引用分开维护；原生 v4 的图片、附件、HTML 和图表资源节点已实际接入现有编辑器，工作区交换同时保留正文资源与手工附件关系。
+
+Redis 统一使用单一 RedissonClient，官方 Sa-Token Redisson DAO/Jackson3 插件保存会话，RRateLimiter OVERALL 管理账号与地址额度。这里不使用手写 Lua 计数器或 RedisTemplate；文档写入仍使用数据库事务与行锁。readiness 探测数据库及 Redisson 连接，不探测 S3。
+
+历史 v3 引入 assetImage/assetFile；当前 v4 直接保留编辑器的 assetImage、attachment、htmlEmbed、diagram 及其原生属性。DocumentAssetValidator 在创建、保存和历史恢复时一次批量校验可信归属，并逐角色校验 filename/MIME/size 声明、HTML 大小和图表源/预览媒体类型；不访问 S3。MybatisDocuments 在同一事务维护当前引用、不可变版本引用及块/链接投影；复合外键保护 owner 与确切修订。无引用正文不解析可选附件 API。GET content-assets 读取同一正文快照的资源元数据，手工附件列表继续独立。见[ADR0010](decisions/0010-inline-assets-and-history.md)、[正文资源](features/content-assets.md)及[原生正文](features/rich-content.md)。
+
+## 已实现链路与后续范围
+
+已实现：账号和独立设备会话、文档幂等创建与原子父位置、原生Tiptap正文v4直接保存与资源/块/链接投影、全局知识与收集检索、不可变历史与独立检查点、页面树与导航、回收恢复、标签与偏好、私有附件、收集与预览确认整理、普通网页元数据、快照发布及多文件/ZIP交换。当前已实际接入现有Web，并逐项完成真实Java联调；完整覆盖以[迁移矩阵](plans/2026-11-07-non-agent-migration.md)与本次执行报告为准。
+
+延后：独立Agent、多人协作、附件自动GC与保留策略，以及旧CLI的细粒度compile/changes/blocks协议。原生正文覆盖当前编辑器已声明的节点与marks，有明确属性、结构和预算约束；不是接受任意Tiptap schema或任意Markdown扩展。
+
+长期方向仍见[知识设计草案](designs/knowledge-module.md)和[后端模块建议](designs/backend-modules.md)。这些草案中的未来对象与功能不代表已经实现。
+
+功能边界与接口分别见[基础搜索](features/search.md)、[文档历史与恢复](features/document-history.md)、[页面树](features/document-tree.md)、[回收站](features/trash.md)、[标签](features/tags.md)与[附件](features/assets.md)。这些能力的自动化测试定义与执行入口见[测试说明](testing.md)，不以架构描述代替当前运行结果。
+
+账号偏好独立于知识库，位于 settings；capture 维护不可变原文、备注、CAS、幂等回执、归档回收与页面关联，整理采用冻结预览后明确确认。网页元数据在创建事务提交后由有界后台任务抓取；每跳执行全部 DNS/IP 校验并钉住公共地址，禁止代理绕过、私网、凭据转发与远程图片转存，失败保存真实状态且不改卡片正文修订。search 组合 KnowledgeSearchApi/CaptureSearchApi，不直接读其他模块表。只有 backend-app 组装运行。
+
+publishing 通过 KnowledgeApi 读取完整可信快照，站点/文章草稿和可检查预览在明确确认后生成独立不可变版本；私人原文后续变化不自动改公开内容。HTML 仅为安全只读投影，版本化 JSON 仍是权威正文。匿名 GET/HEAD 只放行 `/api/v1/public/blog/**`，媒体必须命中站点与文章当前公开版本的独立清单 key；私有 assetId、旧版本、撤回文章或关闭站点不能旁路读取。公开标签/归档/搜索/feed/sitemap 只读当前公开快照；私有发布标签目录和批量 CAS 变更只改草稿，不改已发布版本。见[发布](features/publishing.md)。
+
+exchange 通过 KnowledgeApi 的有界 REPEATABLE_READ 快照与原子批量入口协作。多 Markdown/HTML 或 ZIP 先无写入预检，确认绑定文件摘要和 operationId；对象上传在数据库事务外，随后页面、历史、投影、树、标签、手工附件和完成回执一次事务提交。失败可能保留已上传私有对象，不能自动删除或重试。ZIP v2 manifest 保存完整原生正文与手工附件，导入新建文档/块/资源标识并重映射内部链接，不覆盖已有页面；CommonMark、jsoup、Commons Compress 分别承担语法解析与归档读取，不执行输入 HTML 或访问导入链接。见[工作区交换](features/exchange.md)。
+
+公开KnowledgeApi提供批量页面关联与完整文档快照、幂等创建、CAS保存和原子导入。跨模块不得导入其他业务应用、仓储或基础设施。content.model与content.editor.model中的DocumentContent、节点、marks及其资源引用/用途是明确公开的版本化纯值契约，收集、发布和交换可复用；不机械复制同构编辑器树。ArchUnit明确禁止跨业务依赖知识应用、正文算法服务、文档聚合或仓储实现。
+
+当前正文协议收敛见 [ADR 0012](decisions/0012-native-content-only.md)，原型历史不会通过运行时适配继续解释。
+
+全工程封装与抽象检查见[本轮记录](verification/2026-11-07-encapsulation-audit.md)。标题、设备兑换和导入状态转换的不变量由对应领域对象保证，JSON边界显式转换稳定编码。架构测试约束所有当前业务模块只能使用其他模块的公开契约，以及公共基础不能反向依赖业务或Spring；增加业务模块时同步维护架构测试的模块清单。

@@ -1,0 +1,51 @@
+# 文档导航
+
+[项目首页](../README.md) · [编码 Agent 约定](../AGENTS.md)
+
+当前为 Maven 十一模块、单应用部署，覆盖知识库、收集、发布和交换等实际业务。现有客户端的非Agent基本链路已完成本地验收，状态见[本次迁移](plans/2026-11-07-non-agent-migration.md)。旧数据和协议兼容不在范围内，Agent 延后。实际功能见代码、契约与本次测试，设计草案中的后续能力不代表已完成。
+
+| 任务 | 入口 |
+| --- | --- |
+| 环境、启动、调试与命令 | [开发指南](development.md) |
+| Mockito 功能回归、Testcontainers 真实验收与隔离 | [测试说明](testing.md) |
+| 方法粒度、导入、排版、枚举与工具库约定 | [开发规范（第一版草案）](coding-conventions.md) |
+| 组件如何用、去哪里查 | [依赖与官方资料](dependencies.md) |
+| 共用 DTO、统一 JSON 工具与依赖方向 | [ADR 0007](decisions/0007-common-json-and-dto.md) |
+| 正文节点类型化、自身规则与JSON边界 | [ADR 0011](decisions/0011-content-node-objects.md)、[重构设计](superpowers/specs/2026-11-07-content-node-objects.md) |
+| 生命周期、引用关系、媒体响应与基础设施取舍 | [ADR 0008](decisions/0008-knowledge-lifecycle-and-infrastructure.md) |
+| 当前结构和下一轮架构问题 | [架构状态](architecture.md) |
+| 后端命名、知识库首阶段模块与依赖建议 | [DontsBackend 知识库阶段方案](designs/backend-modules.md) |
+| 知识模块职责、DDD 对象与写入流程草案 | [知识模块预期形态](designs/knowledge-module.md) |
+| 技术选择的理由与状态 | [ADR 索引](decisions/README.md) |
+| HTTP、版本化正文、时间与错误规范 | [公开契约](contracts.md) |
+| 标题/正文投影字面子串搜索 | [基础搜索](features/search.md) |
+| 不可变历史查询、CAS 恢复为新修订 | [文档历史与恢复](features/document-history.md) |
+| 页面归属、父子关系与同级排序 | [页面树](features/document-tree.md) |
+| 单篇软删除、导航提升与恢复 | [回收站](features/trash.md) |
+| 私有标签、整集合替换与归属检索 | [标签](features/tags.md) |
+| 私有附件、S3 存储与二进制下载 | [附件](features/assets.md) |
+| 活动文档附件列表、绑定与解绑 | [文档附件](features/document-attachments.md) |
+| 原生Tiptap v4与版本化正文规则 | [富文本正文](features/rich-content.md) |
+| 原生正文图片/文件、归属与历史保护 | [正文资源](features/content-assets.md) |
+| 有界读取、精确块、语义编辑计划与CLI | [对外内容操作](features/content-operations.md) |
+| Markdown预览、告警与导出 | [Markdown交换](features/markdown.md) |
+| 设备挑战、浏览器明确决定与单设备撤销 | [设备授权](features/device-authorization.md) |
+| 普通网页预览、安全抓取与显式重试 | [网页元信息](features/capture-url-preview.md) |
+| 原始收集、整理预览与批量操作 | [收集箱](features/captures.md)、[收集整理](features/capture-workflows.md) |
+| 私有草稿、不可变公开快照、媒体授权与撤回 | [发布](features/publishing.md) |
+| 多文件与ZIP预览、原子导入、原生往返导出 | [工作区交换](features/exchange.md) |
+| 独立个人 Agent 的长期方向（延后） | [Agent 运行边界](agent-runtime.md) |
+| JAR、镜像、资源与生产边界 | [操作说明](operations.md) |
+| 开发协作与提交 | [贡献说明](../CONTRIBUTING.md) |
+| 对外内容API、CLI与真实事务验收 | [内容操作验收](verification/2026-11-07-content-operations.md) |
+| 本次Java基本迁移的实际结果与限制 | [本地验收记录](verification/2026-11-07-java-migration.md) |
+| 全工程封装、领域不变量与模块边界检查 | [本轮审查记录](verification/2026-11-07-encapsulation-audit.md) |
+| 圈复杂度、重复字面量与持续门禁 | [治理与验证记录](verification/2026-11-07-complexity-and-literals.md) |
+| 嵌套类型、DTO 归属与正文读取职责整理 | [整理与验证记录](verification/2026-11-07-nested-types.md) |
+| 本次初始化的范围与记录 | [初始化计划](plans/2026-11-07-bootstrap.md) |
+
+## 资料可信度与状态
+
+代码、公开契约及测试说明当前实现。accepted ADR 描述应遵守的决定；发现不一致要明确记录并修复或更新决定。proposed ADR 是候选方案。计划和报告只证明其指定版本、环境和时间下的情况。
+
+外部资料优先匹配项目实际版本的官方文档、Javadoc、源码和 Release Notes。依赖升级时同步检查 API、行为和兼容性，不以旧博客或主分支示例直接替换当前实现。

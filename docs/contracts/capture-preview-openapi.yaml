@@ -1,0 +1,263 @@
+{
+  "paths": {
+    "/api/v1/captures/{id}/url-preview": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getCaptureUrlPreview",
+        "summary": "读取真实普通网页元数据状态，无AI/远程图片",
+        "responses": {
+          "200": {
+            "description": "真实独立状态，不改变卡片原文或业务修订",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "const": "success"
+                    },
+                    "desc": {
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CaptureUrlPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "404": {
+            "description": "卡片不存在、非归属、已回收或无URL来源"
+          },
+          "409": {
+            "description": "已有有效抓取租约，重试冲突"
+          }
+        }
+      },
+      "post": {
+        "operationId": "retryCaptureUrlPreview",
+        "summary": "明确重新排队抓取，返回pending；不直接接受URL或自报owner",
+        "responses": {
+          "200": {
+            "description": "真实独立状态，不改变卡片原文或业务修订",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "const": "success"
+                    },
+                    "desc": {
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CaptureUrlPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "404": {
+            "description": "卡片不存在、非归属、已回收或无URL来源"
+          },
+          "409": {
+            "description": "已有有效抓取租约，重试冲突"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CaptureWebMetadata": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "siteName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canonicalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        }
+      },
+      "CaptureUrlPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "captureId",
+          "status"
+        ],
+        "properties": {
+          "captureId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "unavailable"
+            ]
+          },
+          "metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CaptureWebMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "blocked_target",
+              "too_many_redirects",
+              "too_large",
+              "non_html",
+              "http_4xx",
+              "http_5xx",
+              "network_error",
+              "parse_error",
+              null
+            ]
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  },
+  "x-capture-projection-properties": {
+    "previewTitle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previewDescription": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previewSiteName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previewImageAssetId": {
+      "type": "null",
+      "description": "禁止远程图片抓取，固定null"
+    },
+    "previewStatus": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "pending",
+        "ready",
+        "unavailable",
+        null
+      ]
+    },
+    "previewSourceRevision": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "enum": [
+        1,
+        null
+      ]
+    }
+  }
+}

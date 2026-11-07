@@ -1,0 +1,65 @@
+package com.donts.backend.asset.infrastructure.persistence;
+
+import com.donts.backend.asset.domain.model.Asset;
+import com.donts.backend.asset.domain.model.AssetState;
+import com.donts.backend.asset.domain.repository.AssetRepository;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class MybatisAssets implements AssetRepository {
+  /**
+   * 附件元数据插入与按可信归属读取的持久化边界。
+   */
+  private final AssetMapper mapper;
+
+  @Override
+  public void insert(Asset asset) {
+    AssetRow row = new AssetRow();
+    row.setId(asset.id());
+    row.setOwnerId(asset.ownerId());
+    row.setObjectKey(asset.objectKey());
+    row.setFileName(asset.fileName());
+    row.setContentType(asset.contentType());
+    row.setSize(asset.size());
+    row.setSha256(asset.sha256());
+    row.setState(asset.state().getCode());
+    row.setCreatedAt(asset.createdAt());
+    if (mapper.insert(row) != 1) {
+      throw new IllegalStateException("附件元数据未完整保存");
+    }
+  }
+
+  @Override
+  public Optional<Asset> findOwned(String ownerId, String assetId) {
+    AssetRow row = mapper.findOwned(ownerId, assetId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    return Optional.of(toAsset(row));
+  }
+
+  @Override
+  public List<Asset> listOwned(String ownerId, List<String> assetIds) {
+    if (assetIds.isEmpty()) {
+      return List.of();
+    }
+    return mapper.listOwned(ownerId, assetIds).stream().map(this::toAsset).toList();
+  }
+
+  private Asset toAsset(AssetRow row) {
+    return new Asset(
+        row.getId(),
+        row.getOwnerId(),
+        row.getObjectKey(),
+        row.getFileName(),
+        row.getContentType(),
+        row.getSize(),
+        row.getSha256(),
+        AssetState.fromCode(row.getState()),
+        row.getCreatedAt());
+  }
+}

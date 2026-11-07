@@ -1,0 +1,91 @@
+package com.donts.backend.asset.infrastructure.storage;
+
+import com.donts.backend.asset.domain.model.Asset;
+import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.core.BusinessException;
+import com.donts.backend.core.ErrorCode;
+import java.io.IOException;
+import lombok.RequiredArgsConstructor;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+
+@RequiredArgsConstructor
+public class S3ObjectStorage implements ObjectStorage {
+  /**
+   * 带显式凭据、固定端点和有限超时的成熟 S3 SDK 客户端。
+   */
+  private final S3Client client;
+
+  /**
+   * 运维预先建立的私有存储桶，不允许来自客户端覆盖。
+   */
+  private final String bucket;
+
+  @Override
+  public void putNew(String objectKey, String contentType, byte[] bytes) {
+    try {
+      // If-None-Match 防止随机键极小概率碰撞时覆盖已有原始字节。
+      PutObjectRequest request =
+          PutObjectRequest.builder()
+              .bucket(bucket)
+              .key(objectKey)
+              .contentType(contentType)
+              .contentLength((long) bytes.length)
+              .ifNoneMatch("*")
+              .build();
+      client.putObject(request, RequestBody.fromBytes(bytes));
+    } catch (SdkException error) {
+      throw storageFailure(error);
+    }
+  }
+
+  @Override
+  public byte[] read(String objectKey, long expectedSize) {
+    if (expectedSize < 0 || expectedSize > Asset.MAX_BYTES) {
+      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+    }
+    GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(objectKey).build();
+    try (ResponseInputStream<GetObjectResponse> stream = client.getObject(request)) {
+      Long declaredSize = stream.response().contentLength();
+      if (declaredSize == null || declaredSize != expectedSize) {
+        stream.abort();
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+      // 多读一个字节检测损坏，绝不因错误对象响应无界读取或分配内存。
+      byte[] bytes = stream.readNBytes(Math.toIntExact(expectedSize) + 1);
+      if (bytes.length != expectedSize) {
+        stream.abort();
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+      return bytes;
+    } catch (NoSuchKeyException error) {
+      BusinessException corrupted = new BusinessException(ErrorCode.INTERNAL_ERROR);
+      corrupted.initCause(error);
+      throw corrupted;
+    } catch (SdkException | IOException error) {
+      throw storageFailure(error);
+    }
+  }
+
+  @Override
+  public void discardNew(String objectKey) {
+    try {
+      client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
+    } catch (SdkException error) {
+      throw storageFailure(error);
+    }
+  }
+
+  private BusinessException storageFailure(Exception cause) {
+    BusinessException failure = new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    failure.initCause(cause);
+    return failure;
+  }
+}
