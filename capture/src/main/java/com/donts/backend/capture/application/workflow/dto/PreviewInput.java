@@ -3,8 +3,8 @@ package com.donts.backend.capture.application.workflow.dto;
 import com.donts.backend.capture.domain.model.CaptureInput;
 import com.donts.backend.capture.domain.workflow.model.CapturePreviewMode;
 import com.donts.backend.capture.domain.workflow.model.CaptureSelection;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.util.List;
 
 /**

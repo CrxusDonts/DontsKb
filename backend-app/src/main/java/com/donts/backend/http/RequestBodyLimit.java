@@ -1,7 +1,7 @@
 package com.donts.backend.http;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;

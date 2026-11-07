@@ -18,6 +18,6 @@
 
 [ContentProjection](../../knowledge/src/main/java/com/donts/backend/knowledge/domain/reference/service/ContentProjection.java) 从实际正文生成可定位块和内部关系。[MybatisDocuments](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/document/MybatisDocuments.java) 在正文INSERT/CAS成功后，同一事务替换块和链接、当前资源及历史。CAS或任何投影写入失败整体回滚。大表格按1000块批量写入，避免数据库参数上限。
 
-[GlobalSearchService](../../search/src/main/java/com/donts/backend/search/application/GlobalSearchService.java) 只组合知识与收集的公开查询API，不导入其他模块仓储或执行跨模块SQL。[SearchMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/search/SearchMapper.java) 执行字面匹配、标签、递归子树、时间和keyset筛选。当前个人规模使用受归属约束的子串查询，没有中文分词或高容量性能验收声明。
+[GlobalSearchService](../../backend-app/src/main/java/com/donts/backend/application/search/GlobalSearchService.java) 位于 backend-app 的 application.search，HTTP入口在 http.search；只组合知识与收集的公开查询API，不导入其他模块仓储或执行跨模块SQL。[SearchMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/search/SearchMapper.java) 执行字面匹配、标签、递归子树、时间和keyset筛选。当前个人规模使用受归属约束的子串查询，没有中文分词或高容量性能验收声明。
 
-保留的 `GET /api/v1/documents/search?q=...&limit=50` 是仅返回有界文档摘要的基础查询；完整工作区使用上述统一入口。功能回归见[合并与游标测试](../../search/src/test/java/com/donts/backend/search/GlobalSearchFlowTest.java)，真实SQL/HTTP、块定位、筛选和回滚见[知识流程集成场景](../../backend-app/src/test/java/com/donts/backend/integration/KnowledgeWorkflowIT.java)。是否通过以当次执行报告为准。
+保留的 `GET /api/v1/documents/search?q=...&limit=50` 是仅返回有界文档摘要的基础查询；完整工作区使用上述统一入口。功能回归见[合并与游标测试](../../backend-app/src/test/java/com/donts/backend/application/search/GlobalSearchFlowTest.java)，真实SQL/HTTP、块定位、筛选和回滚见[知识流程集成场景](../../backend-app/src/test/java/com/donts/backend/integration/KnowledgeWorkflowIT.java)。是否通过以当次执行报告为准。

@@ -5,7 +5,6 @@
   <artifactId>capture</artifactId>
   <dependencies>
     <dependency><groupId>com.donts</groupId><artifactId>common</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>platform-core</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>identity</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>asset</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>knowledge</artifactId></dependency>

@@ -289,7 +289,7 @@ Checkstyle限制同一生产文件内相同字符串最多出现两次；注解�
 
 ### 8.2 共用 DTO 与统一 JSON
 
-- 共用协议类型放 common，统一响应从 `common.dto.ApiResponse` 导入；业务特有的请求、响应或状态保留在所属模块，不把所有 DTO 收进 common。platform-core 只承载纯业务错误码与异常，不依赖 Jackson。
+- 共用协议类型放 common，统一响应从 `common.dto.ApiResponse` 导入；业务特有的请求、响应或状态保留在所属模块，不把所有 DTO 收进 common。纯业务错误码与异常放 common.error，该包只允许JDK、本包和编译期Lombok依赖；领域只可依赖common.error，不可依赖common.json/common.dto。
 - 业务与基础设施统一使用 `common.json.JsonUtils.toJson(Object)`、`fromJson(String, Class<T>)`。禁止自行声明/注入 ObjectMapper、临时创建 JsonMapper 或各自维护序列化配置；泛型 TypeReference 等入口只在实际需求出现时增加。
 - JsonUtils 持有单一不可变 Jackson 3 mapper，统一拒绝未知字段与隐式标量转换、拒绝基础类型 null、普通 null 字段省略、ISO 8601 时刻。字段契约要求显式 null 时使用字段级配置保留，不能改变 ApiResponse.data 或树根 parentId 的公开语义。
 - `JsonUtils.sharedMapper()` 仅供 app 的 JsonConfiguration 启动组装 HTTP Bean，不用于业务与持久化调用；不使用静态注入、可变全局 setter 或运行期间修改 mapper。domain 不依赖 common.json 或 Jackson，JSON 只在适配边界转换为纯业务对象。

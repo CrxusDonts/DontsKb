@@ -14,9 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.document.DocumentService;

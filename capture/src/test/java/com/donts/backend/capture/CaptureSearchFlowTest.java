@@ -10,7 +10,7 @@ import com.donts.backend.capture.infrastructure.search.CaptureSearchAdapter;
 import com.donts.backend.capture.infrastructure.search.CaptureSearchMapper;
 import com.donts.backend.capture.infrastructure.search.CaptureSearchRow;
 import com.donts.backend.common.dto.SearchAfter;
-import com.donts.backend.core.BusinessException;
+import com.donts.backend.common.error.BusinessException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;

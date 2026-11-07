@@ -24,7 +24,7 @@ import com.donts.backend.capture.domain.preview.model.PreviewJob;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
 import com.donts.backend.capture.domain.preview.repository.PreviewRepository;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
-import com.donts.backend.core.BusinessException;
+import com.donts.backend.common.error.BusinessException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;

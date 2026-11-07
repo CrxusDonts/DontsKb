@@ -1,7 +1,7 @@
 package com.donts.backend.knowledge.application.reference;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.domain.reference.model.Backlink;
 import com.donts.backend.knowledge.domain.reference.model.DocumentLink;

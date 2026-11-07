@@ -1,7 +1,7 @@
 package com.donts.backend.knowledge.domain.tag.model;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.time.Instant;
 import java.util.UUID;
 

@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.asset.infrastructure.storage.S3ObjectStorage;
 import com.donts.backend.asset.infrastructure.storage.S3StorageProperties;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import org.junit.jupiter.api.Test;

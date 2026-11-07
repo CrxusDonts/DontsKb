@@ -14,9 +14,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
 import com.donts.backend.identity.application.device.DeviceAuthorizationService;
 import com.donts.backend.identity.application.device.DeviceIdentityProperties;
 import com.donts.backend.identity.application.device.DeviceSessionGateway;

@@ -44,11 +44,8 @@
       <dependency><groupId>org.commonmark</groupId><artifactId>commonmark-ext-task-list-items</artifactId><version>${commonmark.version}</version></dependency>
       <dependency><groupId>software.amazon.awssdk</groupId><artifactId>bom</artifactId><version>${aws-sdk.version}</version><type>pom</type><scope>import</scope></dependency>
       <dependency><groupId>com.donts</groupId><artifactId>asset</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.donts</groupId><artifactId>settings</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.donts</groupId><artifactId>capture</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.donts</groupId><artifactId>search</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.donts</groupId><artifactId>publishing</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.donts</groupId><artifactId>exchange</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.donts</groupId><artifactId>blog</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>org.redisson</groupId><artifactId>redisson</artifactId><version>${redisson.version}</version></dependency>
       <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-redisson</artifactId><version>${sa-token.version}</version></dependency>
       <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-jackson3</artifactId><version>${sa-token.version}</version></dependency>
@@ -86,11 +83,6 @@
         <groupId>com.google.guava</groupId>
         <artifactId>guava</artifactId>
         <version>${guava.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.donts</groupId>
-        <artifactId>platform-core</artifactId>
-        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>com.donts</groupId>
@@ -208,16 +200,12 @@
   </build>
   <packaging>pom</packaging>
   <modules>
-    <module>platform-core</module>
     <module>common</module>
     <module>identity</module>
     <module>asset</module>
     <module>knowledge</module>
-    <module>settings</module>
     <module>capture</module>
-    <module>search</module>
-    <module>publishing</module>
-    <module>exchange</module>
+    <module>blog</module>
     <module>backend-app</module>
   </modules>
 </project>

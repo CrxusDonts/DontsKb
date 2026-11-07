@@ -1,7 +1,7 @@
 package com.donts.backend.identity.infrastructure.redis;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.application.LoginThrottle;
 import com.donts.backend.identity.application.device.IdentityRequestThrottle;
 import java.nio.charset.StandardCharsets;

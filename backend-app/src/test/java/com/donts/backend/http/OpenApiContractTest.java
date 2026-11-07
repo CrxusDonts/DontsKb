@@ -2,7 +2,7 @@ package com.donts.backend.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.ErrorCode;
 import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.Arrays;

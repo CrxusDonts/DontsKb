@@ -1,7 +1,7 @@
 package com.donts.backend.knowledge.infrastructure.persistence.reference;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentReference;
 import java.util.LinkedHashSet;
 import java.util.List;

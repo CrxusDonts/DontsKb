@@ -1,8 +1,8 @@
 package com.donts.backend.knowledge.infrastructure.persistence.history;
 
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.history.model.DocumentVersion;
 import com.donts.backend.knowledge.domain.history.model.DocumentVersionSummary;

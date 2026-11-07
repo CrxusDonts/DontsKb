@@ -1,5 +1,7 @@
 # 0007 共用 DTO 与统一 JSON 入口
 
+> 模块清单及错误类型工程归属已由 [ADR 0013](0013-consolidate-business-modules.md) 接续；本页保留原始取舍，当前结构见[架构](../architecture.md)。
+
 - 状态：accepted（按用户集中 JSON 与共用 DTO 的要求实施）
 - 日期：2026-11-07
 - 关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0006](0006-first-knowledge-slice.md)、[实施记录](../plans/2026-11-07-common-json.md)

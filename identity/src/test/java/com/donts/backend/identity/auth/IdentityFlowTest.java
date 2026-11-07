@@ -9,9 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
 import com.donts.backend.identity.application.IdentityService;
 import com.donts.backend.identity.application.LoginThrottle;
 import com.donts.backend.identity.application.SessionGateway;

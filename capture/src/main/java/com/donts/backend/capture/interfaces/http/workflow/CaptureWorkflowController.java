@@ -14,8 +14,8 @@ import com.donts.backend.capture.interfaces.http.workflow.dto.ConfirmationReques
 import com.donts.backend.capture.interfaces.http.workflow.dto.PreviewRequest;
 import com.donts.backend.capture.interfaces.http.workflow.dto.SelectionRequest;
 import com.donts.backend.common.dto.ApiResponse;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

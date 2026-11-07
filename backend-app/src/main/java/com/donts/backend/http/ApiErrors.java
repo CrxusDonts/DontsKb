@@ -2,8 +2,8 @@ package com.donts.backend.http;
 
 import cn.dev33.satoken.exception.NotLoginException;
 import com.donts.backend.common.dto.ApiResponse;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.client.RedisException;

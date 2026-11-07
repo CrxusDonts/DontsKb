@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
-import com.donts.backend.core.BusinessException;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.application.KnowledgeFacade;
 import com.donts.backend.knowledge.infrastructure.content.markdown.CommonMarkMarkdownCodec;

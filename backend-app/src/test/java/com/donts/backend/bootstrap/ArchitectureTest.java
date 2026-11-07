@@ -23,15 +23,7 @@ class ArchitectureTest {
    * 运行时业务模块；应用组装与公共基础不属于互相访问实现的业务模块。
    */
   private static final Set<String> BUSINESS_MODULES =
-      Set.of(
-          "identity",
-          "asset",
-          "knowledge",
-          "settings",
-          "capture",
-          "search",
-          "publishing",
-          "exchange");
+      Set.of("identity", "asset", "knowledge", "capture", "blog");
 
   /**
    * 项目运行代码的统一包前缀，用于区分业务模块与第三方类型。
@@ -69,7 +61,8 @@ class ArchitectureTest {
               "org.apache.ibatis..",
               "cn.dev33..",
               "tools.jackson..",
-              "com.donts.backend.common..",
+              "com.donts.backend.common.json..",
+              "com.donts.backend.common.dto..",
               "..interfaces..",
               "..infrastructure..",
               "..application..");
@@ -85,11 +78,10 @@ class ArchitectureTest {
               "com.donts.backend.identity..",
               "com.donts.backend.knowledge..",
               "com.donts.backend.asset..",
-              "com.donts.backend.settings..",
               "com.donts.backend.capture..",
-              "com.donts.backend.search..",
-              "com.donts.backend.publishing..",
-              "com.donts.backend.exchange..")
+              "com.donts.backend.blog..",
+              "com.donts.backend.application.search..",
+              "com.donts.backend.http.search..")
           .should(
               new ArchCondition<JavaClass>("use only public contracts of other business modules") {
                 @Override
@@ -104,7 +96,8 @@ class ArchitectureTest {
                     String targetModule = target.substring(BASE_PACKAGE.length()).split("\\.")[0];
                     boolean publicContract =
                         targetModule.equals(originModule)
-                            || targetModule.equals("core")
+                            || (isSearchComposition(origin.getName())
+                                && isSearchComposition(target))
                             || targetModule.equals("common")
                             || (BUSINESS_MODULES.contains(targetModule)
                                 && target.startsWith(BASE_PACKAGE + targetModule + ".api."));
@@ -128,16 +121,27 @@ class ArchitectureTest {
   static final ArchRule sharedFoundationIsIndependent =
       noClasses()
           .that()
-          .resideInAnyPackage("com.donts.backend.core..", "com.donts.backend.common..")
+          .resideInAnyPackage("com.donts.backend.common..")
           .should()
           .dependOnClassesThat()
           .resideInAnyPackage(
               "com.donts.backend.identity..", "com.donts.backend.asset..",
-              "com.donts.backend.knowledge..", "com.donts.backend.settings..",
-              "com.donts.backend.capture..", "com.donts.backend.search..",
-              "com.donts.backend.publishing..", "com.donts.backend.exchange..",
+              "com.donts.backend.knowledge..", "com.donts.backend.capture..",
+              "com.donts.backend.blog..", "com.donts.backend.application..",
               "com.donts.backend.configuration..", "com.donts.backend.http..",
               "com.donts.backend.maintenance..", "org.springframework..");
+
+  /**
+   * 错误约定与通用JSON共处一个工程后，仍只允许JDK和编译期Lombok依赖。
+   */
+  @ArchTest
+  static final ArchRule businessErrorsRemainPure =
+      classes()
+          .that()
+          .resideInAPackage("com.donts.backend.common.error..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage("java..", "lombok..", "com.donts.backend.common.error..");
 
   /**
    * 模块之间不得形成循环依赖。
@@ -186,11 +190,10 @@ class ArchitectureTest {
               "com.donts.backend.identity..",
               "com.donts.backend.knowledge..",
               "com.donts.backend.asset..",
-              "com.donts.backend.settings..",
               "com.donts.backend.capture..",
-              "com.donts.backend.search..",
-              "com.donts.backend.publishing..",
-              "com.donts.backend.exchange..")
+              "com.donts.backend.blog..",
+              "com.donts.backend.application.search..",
+              "com.donts.backend.http.search..")
           .and()
           .resideOutsideOfPackage("com.donts.backend.knowledge.infrastructure.content.json..")
           .should()
@@ -225,4 +228,12 @@ class ArchitectureTest {
   @ArchTest
   static final ArchRule productionMustNotWriteSystemErr =
       noClasses().should().accessField(System.class, "err");
+
+  /**
+   * 搜索HTTP与应用编排属于同一应用功能；对业务仍只能访问公开契约。
+   */
+  private static boolean isSearchComposition(String className) {
+    return className.startsWith(BASE_PACKAGE + "application.search.")
+        || className.startsWith(BASE_PACKAGE + "http.search.");
+  }
 }

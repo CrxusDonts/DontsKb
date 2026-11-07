@@ -1,7 +1,7 @@
 package com.donts.backend.knowledge.domain.tree.service;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import java.util.ArrayDeque;

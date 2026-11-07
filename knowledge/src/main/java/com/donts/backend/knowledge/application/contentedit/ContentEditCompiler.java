@@ -1,8 +1,8 @@
 package com.donts.backend.knowledge.application.contentedit;
 
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.contentedit.dto.CompiledContentEdit;
 import com.donts.backend.knowledge.application.contentedit.dto.ContentEditOperation;

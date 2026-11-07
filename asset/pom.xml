@@ -4,7 +4,6 @@
   <parent><groupId>com.donts</groupId><artifactId>donts-backend-parent</artifactId><version>0.0.1-SNAPSHOT</version></parent>
   <artifactId>asset</artifactId>
   <dependencies>
-    <dependency><groupId>com.donts</groupId><artifactId>platform-core</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>common</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>identity</artifactId></dependency>
     <dependency><groupId>com.baomidou</groupId><artifactId>mybatis-plus-spring-boot4-starter</artifactId></dependency>

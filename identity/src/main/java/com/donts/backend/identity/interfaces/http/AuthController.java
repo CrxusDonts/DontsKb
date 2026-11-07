@@ -1,8 +1,8 @@
 package com.donts.backend.identity.interfaces.http;
 
 import com.donts.backend.common.dto.ApiResponse;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.identity.interfaces.http.dto.LoginRequest;
 import jakarta.servlet.http.HttpServletRequest;

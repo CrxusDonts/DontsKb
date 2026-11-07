@@ -44,7 +44,7 @@
 | Commons Lang 3.21.0 | 候选，`commons-lang3.version` | [文档与 Javadoc](https://commons.apache.org/proper/commons-lang/) | 字符串、数组等 JDK 补充 |
 | Commons IO 2.22.0 | 候选，`commons-io.version` | [文档与 Javadoc](https://commons.apache.org/proper/commons-io/) | 流与文件操作；明确资源所有者 |
 | Guava 33.8.0-jre | 候选，`guava.version` | [官方指南](https://github.com/google/guava/wiki) | Multimap、Multiset、Range 等；常规能力优先 JDK |
-| Commons Compress 1.28.0 | 已使用，`commons-compress.version` | [文档与 Javadoc](https://commons.apache.org/proper/commons-compress/) | exchange ZIP目录/CRC与解包；路径穿越、链接与解压预算由应用限制 |
+| Commons Compress 1.28.0 | 已使用，`commons-compress.version` | [文档与 Javadoc](https://commons.apache.org/proper/commons-compress/) | knowledge.importexport ZIP目录/CRC与解包；路径穿越、链接与解压预算由应用限制 |
 | Commons Text、Codec | 规划，按需引入 | [Text](https://commons.apache.org/proper/commons-text/)、[Codec](https://commons.apache.org/proper/commons-codec/) | 指定文本或编解码需求再引入正式版 |
 | Caffeine | 规划，本地缓存 | [官方指南](https://github.com/ben-manes/caffeine/wiki) | 明确容量、失效和数据一致性要求 |
 | MapStruct | 规划，对象映射 | [官方文档](https://mapstruct.org/documentation/) | 当前简单映射直接书写，没有引入 MapStruct |
@@ -53,7 +53,7 @@
 | jsoup 1.24.1 | 已使用，`jsoup.version` | [官方文档](https://jsoup.org/)、[版本说明](https://jsoup.org/news/release-1.24.1) | HTML导入保留原始字节；网页元数据仅解析实际声明，不执行脚本或下载远程图 |
 | Apache HttpClient 5.6.5 | 已使用，`httpclient5.version` | [官方文档与源码入口](https://hc.apache.org/httpcomponents-client-5.6.x/) | capture每跳验证全部DNS并钉住实际连接IP；关闭代理、重试、Cookie、认证和自动跳转，具有全程deadline |
 
-运行依赖分布：`identity` 使用认证、Redis、密码摘要和账号持久化，`knowledge` 使用文档持久化及身份/附件公开 API；`asset` 承载私有附件元数据和 S3 SDK 适配；`backend-app` 组装 Web、Actuator、数据库驱动及 Flyway；`common` 依赖 core 与 Jackson，提供共用 DTO 和 JSON 工具；`platform-core` 仅含业务错误码/异常，无 Jackson 运行依赖，不承接这些基础设施。OpenAPI 是静态文件，没有 springdoc 运行依赖。AgentScope 和 Commons/Guava 候选尚未成为实际业务依赖。
+运行依赖分布：`identity` 使用认证、Redis、密码摘要和账号持久化，`knowledge` 使用文档持久化及身份/附件公开 API；`asset` 承载私有附件元数据和 S3 SDK 适配；`backend-app` 组装 Web、Actuator、数据库驱动及 Flyway；`common` 提供纯错误包、共用 DTO 和 JSON 工具，错误包通过架构测试禁止依赖 Jackson；`knowledge` 的导入导出功能实际使用 Commons Compress 与 jsoup，`blog` 承载博客发布规则。OpenAPI 是静态文件，没有 springdoc 运行依赖。AgentScope 和 Guava 候选尚未成为实际业务依赖；已接入的 Commons 组件以本页版本表与实际 POM 为准。
 
 Sa-Token 会话、共享限流与 Redis readiness 共用 Redisson；RRateLimiter 使用 OVERALL 模式、账号 10/60 秒、直接来源地址 60/60 秒，空闲 5 分钟清理关联键。旧 RedisTemplate/Lettuce 与 Lua 固定窗口已被替换，不能从依赖候选登记推断仍在运行。
 

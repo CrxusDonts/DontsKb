@@ -1,5 +1,7 @@
 # 0008 知识库生命周期、私有附件与基础设施
 
+> 模块清单及错误类型工程归属已由 [ADR 0013](0013-consolidate-business-modules.md) 接续；本页保留原始取舍，当前结构见[架构](../architecture.md)。
+
 - 状态：accepted（用户授权继续实施的本批范围）
 - 日期：2026-11-07
 - 关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0007](0007-common-json-and-dto.md)、[本批计划](../plans/2026-11-07-knowledge-completion-batch.md)

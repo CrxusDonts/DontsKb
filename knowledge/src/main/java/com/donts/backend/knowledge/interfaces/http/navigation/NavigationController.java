@@ -1,8 +1,8 @@
 package com.donts.backend.knowledge.interfaces.http.navigation;
 
 import com.donts.backend.common.dto.ApiResponse;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.application.navigation.NavigationService;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;

@@ -2,7 +2,7 @@
 
 [文档导航](../README.md) · [公开契约片段](../contracts/publishing-openapi.yaml) · [原生正文](rich-content.md)
 
-publishing 是独立Maven业务模块。管理接口使用可信登录账号，来源仅通过KnowledgeApi公开快照读取，资源仅通过AssetApi元数据/字节读取。不会访问知识或附件的仓储实现，也不会把私人编辑自动同步到博客。
+博客归独立Maven业务模块 `blog`，包前缀为 `com.donts.backend.blog`。HTTP继续使用 `/api/v1/publishing/**` 管理路径和 `/api/v1/public/blog/**` 公开路径，业务类型及数据库表名不随工程名调整。管理接口使用可信登录账号，来源仅通过KnowledgeApi公开快照读取，资源仅通过AssetApi元数据/字节读取。不会访问知识或附件的仓储实现，也不会把私人编辑自动同步到博客。
 
 ## 草稿、预览和确认
 
@@ -40,7 +40,7 @@ publishing 是独立Maven业务模块。管理接口使用可信登录账号，�
 
 V14新增站点、文章草稿、预览、不可变版本、资源保留与幂等回执表。写入先锁定本账号identity行的FOR NO KEY UPDATE，使发布资料、确认、关闭与撤回串行化；不自写分布式锁。当前公开指针与版本以归属及主体复合FK约束；资源以owner复合FK保护。版本及清单与指针更新在同一事务提交，失败不产生部分公开。预览保留引用；本批不实现预览清理、永久删除或资源GC。
 
-[PublishingFlowTest](../../publishing/src/test/java/com/donts/backend/publishing/PublishingFlowTest.java)使用真实服务/DOM与外部边界Mockito，覆盖独立预览、双修订、幂等输入、元数据/URL、清单键、私人变化冻结、站点关闭与权限。[PublishingIT](../../backend-app/src/test/java/com/donts/backend/integration/PublishingIT.java)使用本次专用PG/Redis/S3和真实JAR验证发布、媒体、冻结、检索、feed/sitemap、撤回和关闭。局部测试已执行；真实集成结果以根代理当次报告为准，不以测试文件存在冒充验收。
+[PublishingFlowTest](../../blog/src/test/java/com/donts/backend/blog/PublishingFlowTest.java)使用真实服务/DOM与外部边界Mockito，覆盖独立预览、双修订、幂等输入、元数据/URL、清单键、私人变化冻结、站点关闭与权限。[PublishingIT](../../backend-app/src/test/java/com/donts/backend/integration/PublishingIT.java)使用本次专用PG/Redis/S3和真实JAR验证发布、媒体、冻结、检索、feed/sitemap、撤回和关闭。局部测试已执行；真实集成结果以根代理当次报告为准，不以测试文件存在冒充验收。
 
 ## 私有发布标签目录与批量变更
 

@@ -1,6 +1,6 @@
 package com.donts.backend.identity.application.device.dto;
 
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi.LoginResult;
 
 /**

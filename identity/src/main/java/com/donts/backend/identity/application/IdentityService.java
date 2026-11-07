@@ -1,7 +1,7 @@
 package com.donts.backend.identity.application;
 
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.identity.application.device.DeviceAuthorizationService;
 import com.donts.backend.identity.domain.model.Account;

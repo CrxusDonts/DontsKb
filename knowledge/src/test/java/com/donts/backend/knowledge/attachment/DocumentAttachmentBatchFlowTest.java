@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
-import com.donts.backend.core.BusinessException;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.knowledge.application.attachment.DocumentAttachmentService;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.domain.attachment.model.DocumentAttachment;

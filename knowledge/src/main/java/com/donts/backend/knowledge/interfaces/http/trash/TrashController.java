@@ -2,8 +2,8 @@ package com.donts.backend.knowledge.interfaces.http.trash;
 
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.application.trash.TrashService;
 import com.donts.backend.knowledge.domain.document.model.Document;

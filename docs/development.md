@@ -15,11 +15,11 @@
 ./mvnw dependency:tree
 ```
 
-父 POM 聚合十一个实际模块：platform-core、common、identity、asset、knowledge、settings、capture、search、publishing、exchange、backend-app。实际启动类为 `com.donts.backend.DontsBackendApplication`，产物在 `backend-app/target/donts-backend.jar`。IDE 导入根 POM，使用 JDK 25；单独调试 backend-app 时使用与命令行相同的环境变量。
+父 POM 聚合七个实际模块：common、identity、asset、knowledge、capture、blog、backend-app。实际启动类为 `com.donts.backend.DontsBackendApplication`，产物在 `backend-app/target/donts-backend.jar`。IDE 导入根 POM，使用 JDK 25；单独调试 backend-app 时使用与命令行相同的环境变量。
 
 ## 共用类型与 JSON 入口
 
-共用响应从 `common.dto.ApiResponse` 导入；账号、文档、历史和页面树等业务特有 DTO 保留在所属模块。`platform-core` 仅保存纯业务错误约定，没有 Jackson 运行依赖。
+共用响应从 `common.dto.ApiResponse` 导入；账号、文档、历史和页面树等业务特有 DTO 保留在所属模块。`common.error` 保存纯业务错误约定，架构测试禁止依赖 JSON、协议 DTO 或框架；领域只能使用该纯错误包。
 
 业务与基础设施使用 `common.json.JsonUtils.toJson(Object)`、`fromJson(String, Class<T>)`，不注入 ObjectMapper、不临时创建 JsonMapper，也不单独配置 JSON 行为。该工具持有单一不可变 mapper，统一严格类型、未知字段拒绝、NON_NULL 和 ISO 时刻；暂不为未使用的泛型场景增加 TypeReference API。
 

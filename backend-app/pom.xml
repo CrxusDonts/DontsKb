@@ -10,14 +10,10 @@
     <dependency><groupId>com.donts</groupId><artifactId>asset</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>common</artifactId></dependency>
     <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>platform-core</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>identity</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>knowledge</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>settings</artifactId></dependency>
     <dependency><groupId>com.donts</groupId><artifactId>capture</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>search</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>publishing</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>exchange</artifactId></dependency>
+    <dependency><groupId>com.donts</groupId><artifactId>blog</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-flyway</artifactId></dependency>

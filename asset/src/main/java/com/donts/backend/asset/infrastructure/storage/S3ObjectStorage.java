@@ -2,8 +2,8 @@ package com.donts.backend.asset.infrastructure.storage;
 
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.core.ResponseInputStream;

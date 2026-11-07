@@ -4,7 +4,7 @@
 
 已实现账号与设备会话、原生正文保存、幂等创建、页面树、收藏与最近访问、全局搜索、历史与检查点、回收站、标签、偏好、私有附件、收集及材料整理、快照发布，以及 Markdown/HTML/ZIP 工作区交换。正文 v4直接保存现有编辑器的完整 Tiptap JSON；表格、任务、折叠、媒体和布局按版本化契约校验，资源与历史随正文事务提交。现有客户端的非Agent基本链路已接入Java并完成本地验收；范围与证据见[迁移范围](docs/plans/2026-11-07-non-agent-migration.md)，独立个人 Agent 延后。
 
-工程为 Maven 十一模块、单 Spring Boot 应用部署：`backend-app` 组装；`platform-core` 提供纯业务错误约定，`common` 承载共用 DTO 与统一 JSON；`identity`、`asset`、`knowledge`、`settings`、`capture`、`search`、`publishing`、`exchange` 各自承担实际业务。Java 25、Boot 4.1.2、MyBatis-Plus、Sa-Token、PostgreSQL 与 Redisson 已实际接入。新系统不兼容旧库或旧协议。HTTP 和持久化通过同一不可变 Jackson 3 mapper 处理 JSON，业务代码统一使用 `JsonUtils`；业务特有 DTO 保留在所属模块。
+工程为 Maven 七模块、单 Spring Boot 应用部署：`common` 提供纯错误约定、共用 DTO 与统一 JSON；`identity` 管理身份与账号偏好，`asset` 管理私有资源，`knowledge` 管理知识库及导入导出，`capture` 管理收集材料，`blog` 管理博客；`backend-app` 负责组装及全局搜索编排。模块内按职责分层、层内按功能分包，边界取舍见 [ADR 0013](docs/decisions/0013-consolidate-business-modules.md)。Java 25、Boot 4.1.2、MyBatis-Plus、Sa-Token、PostgreSQL 与 Redisson 已实际接入。新系统不兼容旧库或旧协议。HTTP 和持久化通过同一不可变 Jackson 3 mapper 处理 JSON，业务代码统一使用 `JsonUtils`；业务特有 DTO 保留在所属模块。
 
 ## 快速开始
 
@@ -61,4 +61,4 @@ docker build -t donts-backend:local .
 - [架构现状](docs/architecture.md)、[依赖资料](docs/dependencies.md)、[技术决策](docs/decisions/README.md)
 - [实施记录](docs/plans/2026-11-07-knowledge-first-slice.md)
 
-本次非Agent基本迁移已完成本地验收，见[验收记录](docs/verification/2026-11-07-java-migration.md)。所有变更均为本地，未提交、推送或部署。
+本次非Agent基本迁移已完成本地验收，见[验收记录](docs/verification/2026-11-07-java-migration.md)。模块收敛已完成本地验证，提交状态以Git记录为准；未推送或部署。

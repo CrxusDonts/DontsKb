@@ -13,7 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.donts.backend.core.BusinessException;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.attachment.DocumentAttachmentService;
@@ -160,7 +160,7 @@ class KnowledgeBatchFlowTest {
     String b = UUID.randomUUID().toString();
     DocumentContent second = content();
     when(assets.validateOwned("owner", second))
-        .thenThrow(new BusinessException(com.donts.backend.core.ErrorCode.NOT_FOUND));
+        .thenThrow(new BusinessException(com.donts.backend.common.error.ErrorCode.NOT_FOUND));
     assertThatThrownBy(
             () ->
                 imports.create(

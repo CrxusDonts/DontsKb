@@ -1,6 +1,6 @@
 package com.donts.backend.common.dto;
 
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**

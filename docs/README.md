@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [编码 Agent 约定](../AGENTS.md)
 
-当前为 Maven 十一模块、单应用部署，覆盖知识库、收集、发布和交换等实际业务。现有客户端的非Agent基本链路已完成本地验收，状态见[本次迁移](plans/2026-11-07-non-agent-migration.md)。旧数据和协议兼容不在范围内，Agent 延后。实际功能见代码、契约与本次测试，设计草案中的后续能力不代表已完成。
+当前为 Maven 七模块、单应用部署：common、identity、asset、knowledge、capture、blog、backend-app。导入导出归知识库，账号偏好归身份，全局搜索归应用编排，见[模块边界决策](decisions/0013-consolidate-business-modules.md)。现有客户端的非Agent基本链路已完成本地验收，状态见[本次迁移](plans/2026-11-07-non-agent-migration.md)。旧数据和协议兼容不在范围内，Agent 延后。实际功能见代码、契约与本次测试，设计草案中的后续能力不代表已完成。
 
 | 任务 | 入口 |
 | --- | --- |

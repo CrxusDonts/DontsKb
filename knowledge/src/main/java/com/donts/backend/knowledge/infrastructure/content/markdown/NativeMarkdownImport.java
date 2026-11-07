@@ -6,8 +6,8 @@ import static com.donts.backend.knowledge.infrastructure.content.markdown.Native
 import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.loss;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
-import com.donts.backend.core.BusinessException;
-import com.donts.backend.core.ErrorCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;

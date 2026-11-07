@@ -21,7 +21,7 @@ python3 scripts/test_client.py --client-root /absolute/path/to/DontsKb
 
 | 命令 | 范围 | 前提 |
 | --- | --- | --- |
-| `./mvnw test` | 十一模块编译、格式检查、业务功能与协议/架构测试 | JDK 25；首次下载依赖需要网络，无需 Docker |
+| `./mvnw test` | 七模块编译、格式检查、业务功能与协议/架构测试 | JDK 25；首次下载依赖需要网络，无需 Docker |
 | `./mvnw -pl knowledge -am test` | 知识模块及其上游快速测试 | 同上 |
 | `./mvnw verify` | 快速检查与可运行 JAR 打包 | 同上，不执行 `*IT` |
 | `./mvnw verify -Pintegration` | 上述内容加真实 JAR HTTP 与正式镜像启动验收 | Docker 可用，可拉取 PostgreSQL、Redis、SeaweedFS 和 Java 镜像 |
