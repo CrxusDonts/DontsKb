@@ -60,15 +60,15 @@ it('previews hierarchy, tags, asset count and warnings before an explicit import
   expect(onImported).toHaveBeenCalledWith([{ id: 'new-1', title: '子页面', path: 'notes/child.md' }]);
 });
 
-it('rejects mixed ZIP/Markdown selection and input over 20 MiB before preview transport', async () => {
+it('rejects mixed ZIP/Markdown selection and input over 6 MiB before preview transport', async () => {
   const preview = vi.fn();
   renderDialog({ preview, importWorkspace: vi.fn() });
   choose([new File(['zip'], 'notes.zip'), new File(['md'], 'note.md')]);
   expect(screen.getByRole('alert')).toHaveTextContent('一份 ZIP，或多份 Markdown');
   expect(preview).not.toHaveBeenCalled();
 
-  choose([new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'large.md')]);
-  expect(screen.getByRole('alert')).toHaveTextContent('20 MiB');
+  choose([new File([new Uint8Array(6 * 1024 * 1024 + 1)], 'large.md')]);
+  expect(screen.getByRole('alert')).toHaveTextContent('6 MiB');
   expect(preview).not.toHaveBeenCalled();
 
   choose(Array.from({ length: 101 }, (_, index) => new File(['md'], `${index}.md`)));

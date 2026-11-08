@@ -513,7 +513,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assets": {
+    "/api/v1/assets/uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -523,10 +523,54 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 上传私有不可变附件
-         * @description 需启用附件。multipart只接受一个名为file的文件part；额外文件/表单字段拒绝。单文件0..20971520字节，总请求最多22MiB。每次新随机键，条件新建不覆盖；没有幂等键。远程PUT在数据库事务外，元数据失败复查后补偿本次未发布对象，结果不明可能留孤立对象。
+         * 准备本人附件的短时条件直传
+         * @description 仅接收JSON；文件0..6291456字节。owner+operationId绑定输入，先持久化随机对象键，再返回10分钟票据；单owner最多20个未过期pending。字节只PUT到票据URL，不能携带应用Bearer。准备阶段不发布附件。
          */
-        post: operations["uploadAsset"];
+        post: operations["prepareAssetUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * 恢复本人尚未完成的上传
+         * @description 在原有效期内重签同一随机对象键，不延长10分钟窗口。已完成票据不再返回URL；他人与不存在404，过期或正在清理409。
+         */
+        get: operations["getAssetUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/uploads/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 核验实际S3字节后原子发布本人附件
+         * @description 不接收文件字节。HEAD及有界读取核验类型、长度和真实SHA-256，再在短事务内插入附件并完成票据；原始PUT需签名If-None-Match:*。重复确认返回相同附件，已完成票据不因过期失效；缺失对象或内容不符409，归属缺失404。
+         */
+        post: operations["completeAssetUpload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2447,12 +2491,42 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["Asset"][];
         };
-        AssetUploadRequest: {
+        AssetUploadInput: {
             /**
-             * Format: binary
-             * @description 恰好一个文件part，0..20971520字节，文件名和媒体类型需合法；multipart总请求最多22MiB
+             * Format: uuid
+             * @description 本次客户端操作的幂等标识，同owner重复必须保持所有输入一致
              */
-            file: string;
+            operationId: string;
+            fileName: string;
+            /** @description 无参数媒体类型；签名和确认使用规范化值 */
+            contentType: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+        };
+        AssetUploadTicket: {
+            asset: components["schemas"]["Asset"];
+            /** @enum {string} */
+            status: "pending" | "completed";
+            /** @enum {string|null} */
+            method: "PUT" | null;
+            /**
+             * Format: uri
+             * @description 短时S3能力URL，不记录或缓存；completed时null
+             */
+            url: string | null;
+            /** @description 仅本次S3 PUT签名头；禁止添加业务Bearer/Cookie；Host及Content-Length由HTTP栈自动提供 */
+            headers: {
+                [key: string]: string;
+            };
+            expiresAt: components["schemas"]["Instant"];
+        };
+        AssetUploadTicketResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AssetUploadTicket"];
         };
         AttachAssetRequest: {
             /** @description 已上传且属于自己的附件ID，必填非空白，最多36个UTF-16单元 */
@@ -4330,7 +4404,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description 超出对应上限：JSON 8MiB、单文件20MiB、multipart总请求22MiB */
+        /** @description 超出对应上限：JSON 8MiB、单文件6MiB、multipart总请求8MiB */
         PayloadTooLarge: {
             headers: {
                 [name: string]: unknown;
@@ -5400,7 +5474,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    uploadAsset: {
+    prepareAssetUpload: {
         parameters: {
             query?: never;
             header?: never;
@@ -5409,11 +5483,69 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["AssetUploadRequest"];
+                "application/json": components["schemas"]["AssetUploadInput"];
             };
         };
         responses: {
-            /** @description 附件元数据；字节与对象键不在JSON中 */
+            /** @description 本人稳定上传票据；签名能力只用于本次对象，不缓存或记录URL */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    /** @description 本人上传票据的恢复入口 */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetUploadTicketResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Failure"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["Failure"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAssetUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人票据及其稳定预期元数据 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetUploadTicketResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Failure"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    completeAssetUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已校验并可绑定的附件；重复确认不新建或覆写 */
             201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
@@ -5425,10 +5557,9 @@ export interface operations {
                     "application/json": components["schemas"]["AssetResponse"];
                 };
             };
-            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
+            409: components["responses"]["Failure"];
             default: components["responses"]["Failure"];
         };
     };

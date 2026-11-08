@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   createJavaClient,
@@ -14,6 +14,7 @@ import { normalizeBaseUrl } from './config.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
 import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './java-content.js';
+import { uploadJavaAsset } from './java-upload.js';
 import { isValidProfileName } from './paths.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
@@ -35,7 +36,11 @@ export function javaPaths(configDir: string | undefined, profile: string) {
     configDir ?? join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config'), 'dontskb'),
     'java-v1',
   );
-  return { config: join(root, 'config.json'), session: join(root, 'profiles', profile, 'session.json') };
+  return {
+    config: join(root, 'config.json'),
+    session: join(root, 'profiles', profile, 'session.json'),
+    uploads: join(root, 'profiles', profile, 'pending-uploads'),
+  };
 }
 function fileStore(file: string): JavaSessionStore {
   return {
@@ -72,7 +77,7 @@ const HELP = `DontsKb Java CLI (独立 java-v1 配置与凭据)
  captures get <id> | update <id> --base-revision <n> [--title <text|null> --note <text|null>]
  captures trash|restore|archive|unarchive <id> --base-revision <n>
  captures link <id> --base-revision <n> [--document-id <id> (repeat)]
- assets upload <file> [--mime-type <mime>] | download <id> --out <file> | get <id>
+ assets upload <file> [--mime-type <mime> --resume-asset-id <id>] | download <id> --out <file> | get <id>
  navigation get | favorite <id> --favorite true|false | visit <id>
  settings get | patch --theme system|light|dark --document-font sans|serif --document-width standard|wide
  captures document-preview --file <request.json> [--out <preview.json>]
@@ -129,7 +134,7 @@ const commandOptions: Record<string, string[]> = {
   'captures.archive': ['base-revision'],
   'captures.unarchive': ['base-revision'],
   'captures.link': ['base-revision', 'document-id'],
-  'assets.upload': ['mime-type'],
+  'assets.upload': ['mime-type', 'resume-asset-id'],
   'assets.download': ['out'],
   'assets.get': [],
   'search': ['scope', 'tag', 'root', 'cursor', 'limit'],
@@ -160,6 +165,7 @@ const allOptions = Object.fromEntries(
 );
 
 export async function main(argv: string[], deps: Dependencies = {}): Promise<number> {
+  let uploadRecovery: { assetId: string; nextAction: string } | undefined;
   const stdout =
     deps.stdout ??
     (text => {
@@ -641,7 +647,35 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           mimeType: text('mime-type') ?? knownTypes[extname(id).toLowerCase()] ?? 'application/octet-stream',
           bytes: new Uint8Array(await readFile(id)),
         };
-        return result(await client.assets.upload(inspected));
+        return result(
+          await uploadJavaAsset(client, inspected, {
+            origin,
+            path: id,
+            directory: paths.uploads,
+            ...(text('resume-asset-id') ? { resumeAssetId: required('resume-asset-id') } : {}),
+            onCheckpoint: assetId => {
+              const command = [
+                'dontskb',
+                '--config-dir',
+                resolve(dirname(dirname(paths.config))),
+                '--profile',
+                profile,
+                '--server',
+                origin,
+                'assets',
+                'upload',
+                resolve(id),
+                '--mime-type',
+                inspected.mimeType,
+                '--resume-asset-id',
+                assetId,
+              ]
+                .map(value => `'${value.replaceAll("'", "'\\''")}'`)
+                .join(' ');
+              uploadRecovery = { assetId, nextAction: `保留本机文件，用同一账号恢复附件：${command}` };
+            },
+          }),
+        );
       }
       case 'assets.download': {
         const file = required('out');
@@ -700,7 +734,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           : 'usage';
     const status = error instanceof SdkError ? error.status : undefined;
     stderr(
-      `${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: { code, ...(unknown ? { outcome: 'unknown', retryable: true, nextAction: '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。' } : {}), message: error instanceof SdkError ? error.message : error instanceof Error && !('code' in error) ? error.message : '本地操作失败。' } })}\n`,
+      `${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: { code, ...(unknown ? { outcome: 'unknown', retryable: true, nextAction: uploadRecovery?.nextAction ?? '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。' } : {}), ...(uploadRecovery ? uploadRecovery : {}), message: error instanceof SdkError ? error.message : error instanceof Error && !('code' in error) ? error.message : '本地操作失败。' } })}\n`,
     );
     return unknown
       ? 7

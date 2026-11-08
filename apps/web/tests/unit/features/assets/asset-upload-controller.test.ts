@@ -14,6 +14,24 @@ const metadata: AssetMetadata = {
 };
 
 describe('AssetUploadController', () => {
+  it('retains a prepared asset id and passes it to the real retry entry', async () => {
+    const upload = vi.fn<AssetApi['upload']>(async (_file, _signal, options) => {
+      if (!options?.resumeAssetId) {
+        await options?.onUploadStarted?.(metadata.id);
+        throw new Error('confirmation result unknown');
+      }
+      expect(options.resumeAssetId).toBe(metadata.id);
+      return metadata;
+    });
+    const controller = new AssetUploadController({ upload });
+    const completed = vi.fn();
+    const id = controller.start(new File(['diagram'], 'diagram.png'), 'attachment', completed);
+    await vi.waitFor(() => expect(controller.get(id)).toMatchObject({ status: 'failed', assetId: metadata.id }));
+    controller.retry(id);
+    await vi.waitFor(() => expect(completed).toHaveBeenCalledWith(id, metadata));
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
   it('retains a failed file for retry and revokes its preview after success', async () => {
     const first = deferred<AssetMetadata>();
     const second = deferred<AssetMetadata>();

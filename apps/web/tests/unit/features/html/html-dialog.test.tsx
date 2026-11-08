@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { HtmlDialog } from '../../../../src/features/html/html-dialog';
 import { HtmlDraftStore } from '../../../../src/features/html/html-draft-store';
 import { getHtmlDraftAccount } from '../../../../src/features/html/html-draft-account';
+import type { AssetUploadOptions } from '../../../../src/features/assets/asset-api';
 vi.mock('../../../../src/features/html/html-draft-account', () => ({ getHtmlDraftAccount: vi.fn() }));
 const asset = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -303,6 +304,46 @@ it('retains a direct-upload checkpoint and confirms that same asset after an unk
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
   expect(saved.mock.calls[0]![1].pendingUpload).toBeUndefined();
+});
+
+it('persists a late prepare checkpoint in the original HTML draft after cancellation', async () => {
+  const repository = new HtmlDraftStore('late-checkpoint-' + crypto.randomUUID());
+  let prepared!: (assetId: string) => Promise<void>;
+  const upload = vi.fn(async (_file: File, _signal?: AbortSignal, options?: AssetUploadOptions) => {
+    prepared = options!.onUploadStarted!;
+    return new Promise<typeof asset>(() => {});
+  });
+  const view = render(
+    <HtmlDialog
+      draftKey="original-owner"
+      assetApi={{ upload }}
+      store={repository}
+      onSubmit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>保留原草稿</h1>' } });
+  fireEvent.change(screen.getByLabelText('标题'), { target: { value: '保留原草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
+  await waitFor(() => expect(upload).toHaveBeenCalledOnce());
+  view.unmount();
+  render(
+    <HtmlDialog
+      draftKey="other-owner"
+      assetApi={{ upload: vi.fn() }}
+      store={repository}
+      onSubmit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.change(await openCodeInput(), { target: { value: '<h1>新账号草稿</h1>' } });
+  await waitFor(async () => expect((await repository.get('other-owner'))?.source).toBe('<h1>新账号草稿</h1>'));
+  await expect(prepared(asset.id)).rejects.toMatchObject({ name: 'AbortError' });
+  expect((await repository.get('original-owner'))?.pendingUpload).toEqual(
+    expect.objectContaining({ assetId: asset.id }),
+  );
+  expect((await repository.get('other-owner'))?.pendingUpload).toBeUndefined();
+  expect((await repository.get('other-owner'))?.source).toBe('<h1>新账号草稿</h1>');
 });
 
 it('keeps another window draft intact when this dialog saves against an older revision', async () => {

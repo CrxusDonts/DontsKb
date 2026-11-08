@@ -11,6 +11,7 @@ export interface AssetUploadSnapshot {
   previewUrl?: string | undefined;
   error?: string | undefined;
   attempt: number;
+  assetId?: string | undefined;
 }
 
 interface ObjectUrlStore {
@@ -122,34 +123,44 @@ export class AssetUploadController {
       previewUrl: entry.previewUrl,
       error: entry.error,
       attempt: entry.attempt,
+      assetId: entry.assetId,
     };
   }
 
   private run(entry: AssetUploadEntry): void {
     const attempt = entry.attempt;
     const signal = entry.abortController.signal;
-    void this.api.upload(entry.file, signal).then(
-      asset => {
-        const current = this.uploads.get(entry.id);
-        if (current !== entry || current.attempt !== attempt || signal.aborted) {
-          return;
-        }
-        try {
-          current.onUploaded(current.id, asset);
-        } finally {
-          this.remove(current.id);
-        }
-      },
-      (error: unknown) => {
-        const current = this.uploads.get(entry.id);
-        if (current !== entry || current.attempt !== attempt || signal.aborted) {
-          return;
-        }
-        current.status = 'failed';
-        current.error = error instanceof Error ? error.message : '文件上传失败，请重试。';
-        this.emit();
-      },
-    );
+    void this.api
+      .upload(entry.file, signal, {
+        ...(entry.assetId ? { resumeAssetId: entry.assetId } : {}),
+        onUploadStarted: async assetId => {
+          // Keep this attempt's stable server ID even if cancellation arrives with
+          // the prepare response. A retry of this entry must reuse its ticket.
+          entry.assetId = assetId;
+        },
+      })
+      .then(
+        asset => {
+          const current = this.uploads.get(entry.id);
+          if (current !== entry || current.attempt !== attempt || signal.aborted) {
+            return;
+          }
+          try {
+            current.onUploaded(current.id, asset);
+          } finally {
+            this.remove(current.id);
+          }
+        },
+        (error: unknown) => {
+          const current = this.uploads.get(entry.id);
+          if (current !== entry || current.attempt !== attempt || signal.aborted) {
+            return;
+          }
+          current.status = 'failed';
+          current.error = error instanceof Error ? error.message : '文件上传失败，请重试。';
+          this.emit();
+        },
+      );
   }
 
   private emit(): void {

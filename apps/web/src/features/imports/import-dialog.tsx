@@ -21,12 +21,12 @@ import { createImportPendingStore } from './import-storage';
 export type { WorkspaceImportApi } from './import-api';
 export { ImportOutcomeUnknownError } from './import-api';
 
-const maxInputBytes = 20 * 1024 * 1024;
+const maxInputBytes = 6 * 1024 * 1024;
 
 function selectedFilesError(files: readonly File[]): string | null {
   if (files.length === 0) return '请选择要导入的 Markdown、HTML 或 ZIP 文件。';
   if (files.length > 100) return '一次最多导入 100 个 Markdown 页面。';
-  if (files.reduce((size, file) => size + file.size, 0) > maxInputBytes) return '选择的文件总计超过 20 MiB。';
+  if (files.reduce((size, file) => size + file.size, 0) > maxInputBytes) return '选择的文件总计超过 6 MiB。';
   const zipFiles = files.filter(file => file.name.toLocaleLowerCase().endsWith('.zip'));
   const markdownOnly = files.every(file => /\.(md|html?)$/i.test(file.name));
   if (!markdownOnly && !(files.length === 1 && zipFiles.length === 1))
@@ -283,7 +283,7 @@ export function ImportDialog({
             <div className="min-w-0">
               <p className="m-0 text-sm font-medium">选择导入文件</p>
               <p id="import-file-help" className="mt-1 mb-0 text-xs leading-6 text-muted">
-                多份 .md / .html 或一份 ZIP，总计不超过 20 MiB
+                多份 .md / .html 或一份 ZIP，总计不超过 6 MiB
               </p>
             </div>
             <Button

@@ -1,12 +1,14 @@
 import {
   BackendApiError,
+  type BackendAssetUploadOptions,
   type BackendComponents,
   type BackendOperations,
   backendData,
   createBackendClient,
+  uploadBackendAsset,
 } from '@dontskb/api-client';
-import { SdkError } from './errors.js';
 import { normalizeBaseUrl } from './base-url.js';
+import { SdkError } from './errors.js';
 
 export { SdkError } from './errors.js';
 export type JavaFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
@@ -138,7 +140,10 @@ export function createJavaClient(options: JavaClientOptions) {
     const signal = AbortSignal.any([request.signal, timeout, controller.signal]);
     const headers = new Headers(request.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    const committing = request.method === 'POST' && new URL(request.url).pathname.endsWith('/edits/commit');
+    const path = new URL(request.url).pathname;
+    const confirmingAsset = request.method === 'POST' && /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(path);
+    const committing = request.method === 'POST' && (path.endsWith('/edits/commit') || confirmingAsset);
+    const retryHint = confirmingAsset ? '请使用已保存附件ID恢复上传。' : '请用同一计划和摘要重试。';
     if (signal.aborted) throw new SdkError('abort', '请求尚未发送，已取消。');
     const outgoing = new Request(request, {
       headers,
@@ -152,14 +157,14 @@ export function createJavaClient(options: JavaClientOptions) {
       response = await fetcher(outgoing);
     } catch (error) {
       if (committing)
-        throw new SdkError('unknown_outcome', '提交请求已发送，结果未知；请用同一计划和摘要重试。', {
+        throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
           code: 'outcome_unknown',
         });
       if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '请求已取消或超时。');
       return sdkError(error);
     }
     if (committing && response.status >= 500)
-      throw new SdkError('unknown_outcome', '提交请求已发送，结果未知；请用同一计划和摘要重试。', {
+      throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
         status: response.status,
         code: 'outcome_unknown',
       });
@@ -177,7 +182,7 @@ export function createJavaClient(options: JavaClientOptions) {
         )
           throw new Error('invalid response');
       } catch {
-        throw new SdkError('unknown_outcome', '提交响应无效，结果未知；请使用相同计划和摘要重试。', {
+        throw new SdkError('unknown_outcome', `提交响应无效，结果未知；${retryHint}`, {
           code: 'outcome_unknown',
         });
       }
@@ -529,11 +534,27 @@ export function createJavaClient(options: JavaClientOptions) {
       },
       assets: {
         metadata: (id: string) => call(client => client.GET('/api/v1/assets/{id}', { params: { path: { id } } })),
-        async upload(input: { filename: string; mimeType: string; bytes: Uint8Array | Blob }) {
-          const form = new FormData();
+        async upload(input: JavaFile, settings: Omit<BackendAssetUploadOptions, 'fetch'> = {}) {
           const bytes = input.bytes instanceof Blob ? input.bytes : new Blob([new Uint8Array(input.bytes)]);
-          form.append('file', bytes.slice(0, bytes.size, input.mimeType), input.filename);
-          return call(client => client.POST('/api/v1/assets', { body: { file: '' }, bodySerializer: () => form }));
+          if (!settings.resumeAssetId && bytes.size > 6 * 1024 * 1024)
+            throw new SdkError('invalid_input', '附件超过 6 MiB 上传上限。');
+          const timeout = AbortSignal.timeout(timeoutMs);
+          const signal = AbortSignal.any([controller.signal, timeout, ...(settings.signal ? [settings.signal] : [])]);
+          try {
+            return await uploadBackendAsset(
+              api,
+              {
+                fileName: input.filename,
+                contentType: input.mimeType || 'application/octet-stream',
+                bytes: bytes.slice(0, bytes.size, input.mimeType || 'application/octet-stream'),
+              },
+              { ...settings, signal, fetch: fetcher },
+            );
+          } catch (error) {
+            if (error instanceof SdkError && error.kind === 'unknown_outcome') throw error;
+            if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '附件上传已取消或超时。');
+            return sdkError(error);
+          }
         },
         async download(id: string) {
           try {

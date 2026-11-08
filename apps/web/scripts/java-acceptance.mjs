@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ for (const value of [origin, backend]) {
 }
 assert.ok(username && password && process.env.DONTS_TEST_REPORT);
 const checks = [];
+const directUploadRequests = [];
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
@@ -52,6 +53,41 @@ async function call(method, path, body, token, expected = 200) {
   const envelope = await response.json();
   if (expected < 400) assert.equal(envelope.code, 'success', 'Business response must use the Java envelope');
   return envelope.data;
+}
+async function uploadFixture(bytes, fileName, contentType, token) {
+  const ticket = await call(
+    'POST',
+    '/api/v1/assets/uploads',
+    {
+      operationId: randomUUID(),
+      fileName,
+      contentType,
+      size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    },
+    token,
+    201,
+  );
+  assert.equal(ticket.status, 'pending');
+  assert.equal(ticket.method, 'PUT');
+  const headers = new Headers(ticket.headers);
+  for (const name of ['authorization', 'cookie', 'host', 'content-length']) assert.equal(headers.has(name), false);
+  let uploaded;
+  try {
+    uploaded = await fetch(ticket.url, {
+      method: 'PUT',
+      headers,
+      body: new Blob([bytes], { type: contentType }),
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    });
+  } catch {
+    // Capability URLs must never be included in error output or the private report.
+    throw new Error('Fixture S3 direct upload failed');
+  }
+  assert.ok(uploaded.ok || uploaded.status === 412, `Fixture S3 PUT returned HTTP ${uploaded.status}`);
+  return call('POST', `/api/v1/assets/uploads/${ticket.asset.id}/complete`, undefined, token, 201);
 }
 function native(text, blockId = randomUUID()) {
   return {
@@ -97,6 +133,43 @@ function startCli(args, stdin) {
 }
 
 try {
+  // Chromium can omit streamed Request bodies from CDP/Playwright postData.
+  // Observe a clone at the native-fetch boundary, then delegate the original call
+  // unchanged. Never retain request headers, capability URLs or response bodies.
+  await page.addInitScript(
+    ({ webOrigin, apiOrigin }) => {
+      const nativeFetch = globalThis.fetch.bind(globalThis);
+      const observations = [];
+      globalThis.__dontsUploadObservations = observations;
+      globalThis.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+        const business =
+          [webOrigin, apiOrigin].includes(url.origin) &&
+          (url.pathname === '/api/v1/assets/uploads' ||
+            /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(url.pathname));
+        const storage = ![webOrigin, apiOrigin].includes(url.origin) && method === 'PUT';
+        if ((business && method === 'POST') || storage) {
+          const inspection = new Request(input instanceof Request ? input.clone() : input, init);
+          const kind = business ? 'business' : 'storage';
+          const path = business ? url.pathname : null;
+          observations.push(
+            inspection.arrayBuffer().then(
+              buffer => ({
+                kind,
+                path,
+                method,
+                bytes: Array.from(new Uint8Array(buffer)),
+              }),
+              () => ({ kind, path, method, error: 'Unable to inspect outgoing upload body' }),
+            ),
+          );
+        }
+        return nativeFetch(input, init);
+      };
+    },
+    { webOrigin: new URL(origin).origin, apiOrigin: new URL(backend).origin },
+  );
   await page.goto(origin + '/login');
   await page.getByLabel('用户名', { exact: true }).fill(username);
   await page.getByLabel('密码', { exact: true }).fill(password);
@@ -314,15 +387,326 @@ try {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6BzQAAAAASUVORK5CYII=',
     'base64',
   );
-  const form = new FormData();
-  form.append('file', new Blob([png], { type: 'image/png' }), 'real-browser.png');
-  const upload = await fetch(backend + '/api/v1/assets', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-  });
-  assert.equal(upload.status, 201);
-  const image = (await upload.json()).data;
+  const uploadProof = await call(
+    'POST',
+    '/api/v1/documents',
+    {
+      title: '真实浏览器预签名上传验收',
+      content: native('通过工具栏选择一张图片'),
+    },
+    token,
+    201,
+  );
+  await page.goto(origin + '/documents/' + uploadProof.id);
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  const proofEditor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await expect(proofEditor).toBeVisible();
+  await proofEditor.click();
+  await proofEditor.press('ControlOrMeta+End');
+  const expandToolbar = page.getByRole('button', { name: '展开编辑工具栏', exact: true });
+  if (await expandToolbar.isVisible()) await expandToolbar.click();
+  const observedUploads = [];
+  const observeUpload = request => {
+    const url = new URL(request.url());
+    if (request.method() !== 'OPTIONS' && (request.method() === 'PUT' || url.pathname.startsWith('/api/v1/assets')))
+      observedUploads.push(request);
+  };
+  page.on('request', observeUpload);
+  try {
+    const preparing = page.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === '/api/v1/assets/uploads' && response.request().method() === 'POST',
+    );
+    const completing = page.waitForResponse(
+      response =>
+        /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(new URL(response.url()).pathname) &&
+        response.request().method() === 'POST',
+    );
+    await page.locator('summary[aria-label="插入"]').click();
+    const choosing = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '插入图片', exact: true }).click();
+    await (await choosing).setFiles({ name: 'ui-direct.png', mimeType: 'image/png', buffer: png });
+    const prepared = await preparing;
+    assert.equal(prepared.status(), 201);
+    const preparedJson = await prepared.json();
+    assert.equal(preparedJson.code, 'success');
+    const preparedTicket = preparedJson.data;
+    const storageOrigin = new URL(preparedTicket.url).origin;
+    assert.ok(
+      ![new URL(origin).origin, new URL(backend).origin].includes(storageOrigin),
+      'Real browser bytes must target an S3 origin separate from the business API',
+    );
+    const confirmed = await completing;
+    assert.equal(confirmed.status(), 201);
+    const confirmedJson = await confirmed.json();
+    assert.equal(confirmedJson.code, 'success');
+    const uiAsset = confirmedJson.data;
+    assert.equal(uiAsset.id, preparedTicket.asset.id);
+    const prepareRequest = prepared.request();
+    assert.equal(prepareRequest.method(), 'POST');
+    assert.equal(confirmed.request().method(), 'POST');
+    assert.match(prepareRequest.headers()['content-type'] ?? '', /^application\/json/);
+    const outgoingBodies = await page.evaluate(() => Promise.all(globalThis.__dontsUploadObservations));
+    const metadataBody = outgoingBodies.filter(
+      item => item.kind === 'business' && item.method === 'POST' && item.path === '/api/v1/assets/uploads',
+    );
+    assert.equal(metadataBody.length, 1);
+    assert.equal(metadataBody[0].error, undefined);
+    const prepareJson = JSON.parse(Buffer.from(metadataBody[0].bytes).toString('utf8'));
+    assert.ok(prepareJson && typeof prepareJson === 'object', 'Actual outgoing prepare body must be JSON metadata');
+    assert.deepEqual(Object.keys(prepareJson).sort(), ['contentType', 'fileName', 'operationId', 'sha256', 'size']);
+    assert.equal(prepareJson.sha256, createHash('sha256').update(png).digest('hex'));
+    assert.equal(prepareJson.size, png.length);
+    if (prepareRequest.postDataJSON() !== null) assert.deepEqual(prepareRequest.postDataJSON(), prepareJson);
+    const businessUploads = observedUploads.filter(
+      request =>
+        [new URL(origin).origin, new URL(backend).origin].includes(new URL(request.url()).origin) &&
+        request.method() === 'POST',
+    );
+    assert.equal(businessUploads.length, 2, 'Only prepare metadata and complete may reach the business API');
+    const completionBody = outgoingBodies.filter(
+      item =>
+        item.kind === 'business' &&
+        item.method === 'POST' &&
+        item.path === `/api/v1/assets/uploads/${uiAsset.id}/complete`,
+    );
+    assert.equal(completionBody.length, 1);
+    assert.equal(completionBody[0].error, undefined);
+    assert.deepEqual(completionBody[0].bytes, []);
+    const storageUploads = observedUploads.filter(
+      request => request.method() === 'PUT' && new URL(request.url()).origin === storageOrigin,
+    );
+    assert.equal(storageUploads.length, 1);
+    const storageRequest = storageUploads[0];
+    const storageHeaders = await storageRequest.allHeaders();
+    for (const name of ['authorization', 'cookie', 'referer']) assert.equal(storageHeaders[name], undefined);
+    assert.equal(storageHeaders.origin, new URL(origin).origin);
+    assert.equal(storageHeaders['if-none-match'], '*');
+    const storageBodies = outgoingBodies.filter(item => item.kind === 'storage' && item.method === 'PUT');
+    assert.equal(storageBodies.length, 1);
+    assert.equal(storageBodies[0].error, undefined);
+    assert.deepEqual(Buffer.from(storageBodies[0].bytes), png);
+    if (storageRequest.postDataBuffer() !== null) assert.deepEqual(storageRequest.postDataBuffer(), png);
+    const storageResponse = await storageRequest.response();
+    assert.ok(storageResponse && storageResponse.ok(), 'Cross-origin S3 PUT must succeed through real browser CORS');
+    await expect
+      .poll(async () => {
+        const saved = await call('GET', '/api/v1/documents/' + uploadProof.id, undefined, token);
+        return JSON.stringify(saved.content.editor).includes(uiAsset.id);
+      })
+      .toBe(true);
+    await expect(proofEditor.locator('img').first()).toBeVisible();
+    directUploadRequests.push(
+      ...[prepareRequest, storageRequest, confirmed.request()].map(request => ({
+        origin: new URL(request.url()).origin,
+        method: request.method(),
+      })),
+    );
+    checks.push(
+      'real toolbar file selection sends JSON metadata to API and credential-free PNG bytes to cross-origin S3 with CORS',
+    );
+    let untrustedPreflight;
+    try {
+      // This is a raw server CORS-policy check, not a browser cross-origin failure test.
+      untrustedPreflight = await fetch(storageRequest.url(), {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://untrusted.invalid',
+          'Access-Control-Request-Method': 'PUT',
+          'Access-Control-Request-Headers': 'content-type,if-none-match',
+        },
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+      });
+    } catch {
+      throw new Error('Untrusted-origin raw S3 preflight request failed');
+    }
+    assert.equal(
+      untrustedPreflight.headers.get('Access-Control-Allow-Origin'),
+      null,
+      'Raw OPTIONS must not grant an untrusted origin or wildcard CORS access',
+    );
+    directUploadRequests.push({ origin: storageOrigin, method: 'OPTIONS' });
+    checks.push('raw Node OPTIONS to the actual S3 object grants no CORS access to an untrusted Origin');
+  } finally {
+    page.off('request', observeUpload);
+  }
+
+  const retryProof = await call(
+    'POST',
+    '/api/v1/documents',
+    {
+      title: '真实浏览器上传重试验收',
+      content: native('确认失败后使用同一附件继续上传'),
+    },
+    token,
+    201,
+  );
+  await page.goto(origin + '/documents/' + retryProof.id);
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  const retryEditor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await expect(retryEditor).toBeVisible();
+  await retryEditor.click();
+  await retryEditor.press('ControlOrMeta+End');
+  const retryToolbar = page.getByRole('button', { name: '展开编辑工具栏', exact: true });
+  if (await retryToolbar.isVisible()) await retryToolbar.click();
+  const retryRequests = [];
+  const blockedConfirmations = [];
+  const observeRetry = request => {
+    const url = new URL(request.url());
+    if (request.method() !== 'OPTIONS' && (request.method() === 'PUT' || url.pathname.startsWith('/api/v1/assets')))
+      retryRequests.push(request);
+  };
+  const observeBlockedConfirmation = request => {
+    if (
+      request.method() === 'POST' &&
+      /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(new URL(request.url()).pathname)
+    )
+      blockedConfirmations.push({ method: request.method(), errorText: request.failure()?.errorText ?? '' });
+  };
+  const network = await context.newCDPSession(page);
+  const faultActions = [];
+  const interruptedMethods = [];
+  const interruptConfirmation = event => {
+    const method = event.request.method;
+    const action =
+      method === 'POST'
+        ? network.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' })
+        : network.send('Fetch.continueRequest', { requestId: event.requestId });
+    if (method === 'POST') interruptedMethods.push(method);
+    faultActions.push(action);
+    // Observe command rejection below, without leaking request details from an async handler.
+    void action.catch(() => {});
+  };
+  network.on('Fetch.requestPaused', interruptConfirmation);
+  page.on('request', observeRetry);
+  page.on('requestfailed', observeBlockedConfirmation);
+  try {
+    // Interrupt only the actual POST. CORS OPTIONS must reach the real server.
+    // No business response is intercepted or replaced.
+    await network.send('Fetch.enable', {
+      patterns: [...new Set([new URL(origin).origin, new URL(backend).origin])].map(apiOrigin => ({
+        urlPattern: apiOrigin + '/api/v1/assets/uploads/*/complete',
+        requestStage: 'Request',
+      })),
+    });
+    const preparingRetry = page.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === '/api/v1/assets/uploads' && response.request().method() === 'POST',
+    );
+    await page.locator('summary[aria-label="插入"]').click();
+    const choosingRetry = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '插入图片', exact: true }).click();
+    await (await choosingRetry).setFiles({ name: 'ui-retry.png', mimeType: 'image/png', buffer: png });
+    const firstPreparation = await preparingRetry;
+    assert.equal(firstPreparation.status(), 201);
+    const retryTicket = (await firstPreparation.json()).data;
+    const retryStorageOrigin = new URL(retryTicket.url).origin;
+    const failure = page.getByRole('status', { name: '图片上传状态', exact: true });
+    const retryButton = failure.getByRole('button', { name: '重试上传', exact: true });
+    await expect(retryButton).toBeVisible();
+    await Promise.all(faultActions);
+    assert.deepEqual(interruptedMethods, ['POST'], 'CDP must interrupt exactly one actual confirmation POST');
+    assert.ok(
+      blockedConfirmations.some(item => item.method === 'POST' && item.errorText.length > 0),
+      `CDP must produce a real confirmation POST failure; observed method/errorText: ${JSON.stringify(blockedConfirmations)}`,
+    );
+    const firstStorage = retryRequests.filter(
+      request => request.method() === 'PUT' && new URL(request.url()).origin === retryStorageOrigin,
+    );
+    assert.equal(firstStorage.length, 1);
+    const firstStored = await firstStorage[0].response();
+    assert.ok(firstStored && firstStored.ok(), 'S3 must receive real bytes before confirmation is blocked');
+    const firstBodies = (await page.evaluate(() => Promise.all(globalThis.__dontsUploadObservations))).filter(
+      item => item.kind === 'storage' && item.method === 'PUT',
+    );
+    assert.equal(firstBodies.length, 1);
+    assert.equal(firstBodies[0].error, undefined);
+    assert.deepEqual(Buffer.from(firstBodies[0].bytes), png);
+    if (firstStorage[0].postDataBuffer() !== null) assert.deepEqual(firstStorage[0].postDataBuffer(), png);
+
+    await network.send('Fetch.disable');
+    const completingRetry = page.waitForResponse(
+      response =>
+        new URL(response.url()).pathname === `/api/v1/assets/uploads/${retryTicket.asset.id}/complete` &&
+        response.request().method() === 'POST',
+    );
+    await retryButton.click();
+    const retriedConfirmation = await completingRetry;
+    assert.equal(retriedConfirmation.status(), 201);
+    const retriedAsset = (await retriedConfirmation.json()).data;
+    assert.equal(retriedAsset.id, retryTicket.asset.id);
+    const metadataRecovery = retryRequests.find(
+      request =>
+        request.method() === 'GET' && new URL(request.url()).pathname === '/api/v1/assets/' + retryTicket.asset.id,
+    );
+    const ticketRecovery = retryRequests.find(
+      request =>
+        request.method() === 'GET' &&
+        new URL(request.url()).pathname === '/api/v1/assets/uploads/' + retryTicket.asset.id,
+    );
+    assert.ok(metadataRecovery && ticketRecovery, 'Retry must recover the existing asset and ticket identities');
+    assert.equal((await metadataRecovery.response())?.status(), 404);
+    assert.equal((await ticketRecovery.response())?.status(), 200);
+    assert.equal(
+      retryRequests.filter(
+        request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/assets/uploads',
+      ).length,
+      1,
+      'A normal editor retry must not prepare a second asset',
+    );
+    const storageRetries = retryRequests.filter(
+      request => request.method() === 'PUT' && new URL(request.url()).origin === retryStorageOrigin,
+    );
+    assert.equal(storageRetries.length, 2);
+    const beforeRetry = new URL(storageRetries[0].url());
+    const afterRetry = new URL(storageRetries[1].url());
+    assert.ok(
+      beforeRetry.origin === afterRetry.origin && beforeRetry.pathname === afterRetry.pathname,
+      'Retry must PUT to the original immutable S3 object key',
+    );
+    assert.equal((await storageRetries[1].response())?.status(), 412);
+    const retryBodies = (await page.evaluate(() => Promise.all(globalThis.__dontsUploadObservations))).filter(
+      item => item.kind === 'storage' && item.method === 'PUT',
+    );
+    assert.equal(retryBodies.length, 2);
+    for (const [index, request] of storageRetries.entries()) {
+      const headers = await request.allHeaders();
+      for (const name of ['authorization', 'cookie', 'referer']) assert.equal(headers[name], undefined);
+      assert.equal(headers['if-none-match'], '*');
+      assert.equal(retryBodies[index].error, undefined);
+      assert.deepEqual(Buffer.from(retryBodies[index].bytes), png);
+      if (request.postDataBuffer() !== null) assert.deepEqual(request.postDataBuffer(), png);
+    }
+    await expect
+      .poll(async () => {
+        const saved = await call('GET', '/api/v1/documents/' + retryProof.id, undefined, token);
+        return JSON.stringify(saved.content.editor).includes(retriedAsset.id);
+      })
+      .toBe(true);
+    await expect(failure).not.toBeVisible();
+    await expect(retryEditor.locator('img').first()).toBeVisible();
+    directUploadRequests.push(
+      ...retryRequests.map(request => ({
+        origin: new URL(request.url()).origin,
+        method: request.method(),
+      })),
+    );
+    checks.push(
+      'real editor retries a CDP-blocked confirmation using the same stable asset id, metadata/ticket recovery and immutable S3 PUT 412',
+    );
+  } finally {
+    page.off('request', observeRetry);
+    page.off('requestfailed', observeBlockedConfirmation);
+    try {
+      await network.send('Fetch.disable');
+    } finally {
+      network.off('Fetch.requestPaused', interruptConfirmation);
+      await network.detach();
+    }
+  }
+  const image = await uploadFixture(png, 'real-browser.png', 'image/png', token);
   const withImage = structuredClone(snapshot.content);
   withImage.editor.content.push({
     type: 'assetImage',
@@ -504,15 +888,7 @@ try {
     token,
     201,
   );
-  const replacementForm = new FormData();
-  replacementForm.append('file', new Blob([png], { type: 'image/png' }), 'replacement.png');
-  const replacementUpload = await fetch(backend + '/api/v1/assets', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: replacementForm,
-  });
-  assert.equal(replacementUpload.status, 201);
-  const replacement = (await replacementUpload.json()).data;
+  const replacement = await uploadFixture(png, 'replacement.png', 'image/png', token);
   const mediaPrepared = join(cliDirectory, 'media-prepared.json');
   await startCli([
     'media',
@@ -716,7 +1092,7 @@ try {
   );
   await writeFile(
     process.env.DONTS_TEST_REPORT,
-    JSON.stringify({ passed: true, checks, requests: [...requests].sort() }, null, 2),
+    JSON.stringify({ passed: true, checks, requests: [...requests].sort(), directUploadRequests }, null, 2),
     { mode: 0o600, flag: 'wx' },
   );
   console.log(`Passed ${checks.length} real Java/client acceptance groups.`);
@@ -728,6 +1104,7 @@ try {
         passed: false,
         checks,
         requests: [...requests].sort(),
+        directUploadRequests,
         error: error instanceof Error ? error.message : 'Acceptance failed',
       },
       null,

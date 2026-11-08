@@ -475,10 +475,11 @@ function HtmlDialogSession({
               ? { resumeAssetId: snapshot.pendingUpload.assetId }
               : {}),
             onUploadStarted: async assetId => {
-              if (!active()) throw new DOMException('HTML upload canceled', 'AbortError');
+              // This session's immutable draft key retains the receipt even if the
+              // dialog closed or logged out while prepare returned. CAS protects newer drafts.
               snapshot = { ...snapshot, pendingUpload: { sourceRevision: snapshot.sourceRevision, assetId } };
               latest.current = snapshot;
-              setDraft(snapshot);
+              if (active()) setDraft(snapshot);
               await put(snapshot);
               if (!active()) throw new DOMException('HTML upload canceled', 'AbortError');
             },

@@ -101,7 +101,7 @@ preview 和 commit 均不改写原文件。不要在未知结果后修改文件�
 先用公开资源上传接口保存不可变资源，再用媒体便捷命令替换已有块引用：
 
 ```bash
-dontskb assets upload image.png [--mime-type image/png]
+dontskb assets upload image.png [--mime-type image/png] [--resume-asset-id <assetId>]
 dontskb assets get <assetId>
 dontskb assets download <assetId> --out original.bin
 
@@ -112,6 +112,9 @@ dontskb media prepare <documentId> --block-id <diagramBlockId> \
 dontskb changes preview --file prepared.json
 dontskb changes commit --file prepared.json
 ```
+
+Java后端上传通过JSON票据→原始S3 PUT→确认，单文件最大6MiB。prepare返回的稳定ID先写入当前profile私有目录下的600权限pending记录，按server、owner、绝对路径、类型、大小和SHA-256隔离；不会保存签名URL。相同文件再次运行会恢复，确认结果不明时错误返回实际assetId与可运行重试命令，也可显式传 `--resume-asset-id`。成功后移除该pending记录；账号变化或指纹不一致时拒绝跨作用域复用。
+
 
 `media prepare` 读取目标原生块快照，以该响应修订作为 baseRevision，并从服务器读取真实资源元数据。图片、附件和 HTML 使用资源记录的文件名、MIME 与字节大小构造引用补丁；图表源与 PNG 预览必须成对提供。补丁保留块身份及其他展示属性，不上传文件、不改正文、不自动提交。媒体插入和复杂属性编辑可使用通用计划；没有隐藏的专用媒体写入端点。已有字节及历史引用保留，不自动清理上传资源。
 

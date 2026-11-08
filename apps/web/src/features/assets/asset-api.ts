@@ -1,4 +1,4 @@
-import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
+import { type BackendComponents, createBackendClient, uploadBackendAsset } from '@dontskb/api-client';
 import { assetAccess, type createAssetAccess } from './asset-access';
 
 /** Editor-facing resource metadata; names intentionally match the native Tiptap asset attributes. */
@@ -35,30 +35,15 @@ export function createAssetApi(
   return {
     async upload(file, callerSignal, uploadOptions) {
       const signal = access.scope(callerSignal);
-      signal.throwIfAborted();
-      if (uploadOptions?.resumeAssetId) {
-        const existing = await apiClient.GET('/api/v1/assets/{id}', {
-          params: { path: { id: uploadOptions.resumeAssetId } },
-          signal,
-        });
-        if (existing.response.status !== 404) {
-          const metadata = backendData(existing);
-          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
-          const hash = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
-          if (metadata.fileName !== file.name || metadata.size !== file.size || metadata.sha256 !== hash)
-            throw new Error('已记录附件与当前文件不一致，请保留本机文件并重新上传。');
-          signal.throwIfAborted();
-          return editorAsset(metadata);
-        }
-      }
-      const form = new FormData();
-      form.append('file', file, file.name);
-      const result = await apiClient.POST('/api/v1/assets', { body: { file: '' }, bodySerializer: () => form, signal });
-      const metadata = backendData(result);
-      signal.throwIfAborted();
-      // A durable upload ID exists only after the actual server upload succeeds.
-      await uploadOptions?.onUploadStarted?.(metadata.id);
-      signal.throwIfAborted();
+      const metadata = await uploadBackendAsset(
+        apiClient,
+        {
+          fileName: file.name,
+          contentType: file.type || 'application/octet-stream',
+          bytes: file,
+        },
+        { ...uploadOptions, signal },
+      );
       return editorAsset(metadata);
     },
   };

@@ -4,3 +4,5 @@ export type {
   operations as BackendOperations,
   paths as BackendPaths,
 } from './backend-schema.js';
+export type { BackendAssetUploadInput, BackendAssetUploadOptions } from './backend-upload.js';
+export { uploadBackendAsset } from './backend-upload.js';
