@@ -233,3 +233,101 @@ test('Agent, connections and devices use independent settings groups without acc
   expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   expect(writes).toBe(0);
 });
+
+test('data, trash and shortcut categories retain dialog focus and route utility entries', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('密码', { exact: true }).waitFor();
+  await page.evaluate(password => {
+    const input = document.querySelector<HTMLInputElement>('#login-password')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, process.env.DONTSKB_TEST_PASSWORD!);
+  await page.getByLabel('用户名', { exact: true }).fill('owner');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page
+    .waitForURL(url => url.pathname !== '/login')
+    .catch(async () => {
+      await page.locator('#login-password').fill('');
+      throw new Error('Login failed; credential fields cleared before diagnostics');
+    });
+  let writes = 0;
+  await page.route('**/api/v1/**', async route => {
+    if (!['GET', 'HEAD'].includes(route.request().method())) {
+      writes++;
+      await route.abort();
+    } else await route.continue();
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings?section=data&returnTo=%2F');
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  const settings = page.getByRole('region', { name: '设置', exact: true });
+  await expect(settings.getByRole('heading', { name: '数据管理', exact: true })).toBeVisible();
+  await page.screenshot({ path: `${shots}/settings-data-1280-light.png` });
+  const importButton = settings.getByRole('button', { name: '导入…', exact: true });
+  await importButton.click();
+  const importing = page.getByRole('dialog', { name: '导入 Markdown 与 HTML' });
+  await expect(importing.getByRole('button', { name: '选择文件' })).toBeFocused();
+  await page.keyboard.press('Control+/');
+  await expect(page).toHaveURL(/section=data/);
+  await expect(importing).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(importing.getByRole('button', { name: '取消', exact: true })).toBeFocused();
+  await importing.dispatchEvent('keydown', { key: 'Escape', isComposing: true, keyCode: 229 });
+  await expect(importing).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(importing).toHaveCount(0);
+  await expect(importButton).toBeFocused();
+  await settings.getByRole('button', { name: '导出…', exact: true }).click();
+  const exporting = page.getByRole('dialog', { name: '导出 Markdown 与附件' });
+  await expect(exporting).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(exporting).toHaveCount(0);
+
+  await page.getByRole('button', { name: '账户与设置' }).click();
+  await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
+  await expect(page).toHaveURL(/section=trash&returnTo=%2F$/);
+  await expect(settings.getByRole('heading', { name: '回收站', exact: true })).toBeVisible();
+  await expect(settings.getByText('正在加载页面回收站…')).toHaveCount(0);
+  await expect(settings.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '回收站' })).toHaveCount(0);
+  await page.screenshot({ path: `${shots}/settings-trash-1280-light.png` });
+  await settings.getByRole('radio', { name: '收集', exact: true }).click();
+  await expect(settings.getByText('正在加载收集回收站…')).toHaveCount(0);
+  await expect(settings.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({ path: `${shots}/settings-trash-captures-1280-light.png` });
+  await page.locator('body').dispatchEvent('keydown', { key: '/', ctrlKey: true, isComposing: true });
+  await expect(page).toHaveURL(/section=trash/);
+  await page.keyboard.press('Control+/');
+  await expect(page).toHaveURL(/section=shortcuts&returnTo=%2F$/);
+  await expect(settings.getByRole('group', { name: '写作' })).toBeVisible();
+  await page.screenshot({ path: `${shots}/settings-shortcuts-1280-light.png` });
+  const command = settings.getByText('命令面板', { exact: true });
+  await command.scrollIntoViewIfNeeded();
+  await expect(command).toBeVisible();
+  await page.screenshot({ path: `${shots}/settings-shortcuts-navigation-1280-light.png`, animations: 'disabled' });
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog');
+  await expect(palette).toBeVisible();
+  await palette.getByRole('combobox').fill('回收站');
+  await page.getByRole('option', { name: /回收站/ }).click();
+  await expect(page).toHaveURL(/section=trash&returnTo=%2F$/);
+
+  // The document shell deliberately retains its dialog until the final wiring task.
+  await page.goto('/');
+  const account = page.getByRole('button', { name: '账户与设置' });
+  await account.click();
+  await page.getByRole('menuitem', { name: /键盘快捷键/ }).click();
+  const help = page.getByRole('dialog', { name: '快捷键', exact: true });
+  await expect(help).toBeVisible();
+  await page.screenshot({ path: `${shots}/settings-shortcuts-dialog-1280-light.png`, animations: 'disabled' });
+  await help.dispatchEvent('compositionstart');
+  await help.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+  await expect(help).toBeVisible();
+  await help.dispatchEvent('compositionend');
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  await expect(account).toBeFocused();
+  expect(writes).toBe(0);
+});

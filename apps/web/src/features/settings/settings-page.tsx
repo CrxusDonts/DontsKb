@@ -1,16 +1,15 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Download, Upload, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { BlogSettings } from '../blog/blog-settings';
-import { useDocumentApi } from '../documents/use-document';
-import { ExportDialog } from '../exports/export-dialog';
-import { ImportDialog } from '../imports/import-dialog';
 import { PersonalAgentSettings } from '../personal-agent/agent-settings-page';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { ConnectionsSettings } from './connections-settings';
+import { DataSettings } from './data-settings';
+import { TrashSettings } from './trash-settings';
+import { ShortcutsSettings } from './shortcuts-settings';
 import { DeviceSessionsSection } from './device-sessions';
 import { settingsCategories } from './settings-categories';
 import { SettingsSectionHeader } from './settings-layout';
@@ -33,8 +32,6 @@ export function SettingsPage({
   onAgentTabChange?: ((tab: AgentSettingsTab) => void) | undefined;
 } = {}) {
   const navigate = useNavigate();
-  const cache = useQueryClient();
-  const documentApi = useDocumentApi();
   const available = (value: SettingsSection) =>
     settingsCategories.find(category => category.label === value)?.visible() ? value : '通用';
   const [section, setSection] = useState<SettingsSection>(available(initialSection));
@@ -48,9 +45,6 @@ export function SettingsPage({
     if (section === '博客') setBlogVisited(true);
   }, [section]);
   const category = settingsCategories.find(category => category.label === section)!;
-  const [importOpen, setImportOpen] = useState(false),
-    [exportOpen, setExportOpen] = useState(false),
-    [transferNotice, setTransferNotice] = useState('');
   return (
     <WorkspaceAppFrame active="settings" onNavigate={href => void navigate({ href })}>
       <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface font-kb-ui text-kb-fg">
@@ -93,53 +87,9 @@ export function SettingsPage({
                 />
               )}
               {section === '通用' && <SettingsPreferences />}
-              {section === '数据管理' && (
-                <div className="settings-transfer-grid">
-                  <section className="settings-card">
-                    <div className="settings-transfer-main">
-                      <Upload size={24} aria-hidden="true" className="text-kb-primary" />
-                      <div>
-                        <h3>导入 Markdown</h3>
-                        <p>导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。</p>
-                      </div>
-                      <Button
-                        type="button"
-                        className="min-h-11"
-                        onClick={() => {
-                          setTransferNotice('');
-                          setImportOpen(true);
-                        }}
-                      >
-                        选择要导入的内容
-                      </Button>
-                    </div>
-                    <p className="settings-transfer-help">选择文件 → 检查预览 → 确认导入</p>
-                  </section>
-                  <section className="settings-card">
-                    <div className="settings-transfer-main">
-                      <Download size={24} aria-hidden="true" className="text-kb-primary" />
-                      <div>
-                        <h3>导出 Markdown 与附件</h3>
-                        <p>选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。</p>
-                      </div>
-                      <Button
-                        type="button"
-                        className="min-h-11"
-                        onClick={() => {
-                          setTransferNotice('');
-                          setExportOpen(true);
-                        }}
-                      >
-                        选择要导出的页面
-                      </Button>
-                    </div>
-                    <p className="settings-transfer-help">导出用于内容迁移与离线阅读，不包含服务器完整备份。</p>
-                  </section>
-                  <p className="min-h-6 text-sm text-muted" role="status">
-                    {transferNotice}
-                  </p>
-                </div>
-              )}
+              {section === '数据管理' && <DataSettings />}
+              {section === '回收站' && <TrashSettings />}
+              {section === '快捷键' && <ShortcutsSettings />}
               {section === '设备与会话' && <DeviceSessionsSection />}
               {blogVisited && (
                 <div hidden={section !== '博客'}>
@@ -148,27 +98,6 @@ export function SettingsPage({
               )}
             </div>
           </section>
-          {importOpen ? (
-            <ImportDialog
-              open
-              onClose={() => setImportOpen(false)}
-              onImported={documents => {
-                setImportOpen(false);
-                setTransferNotice(`已导入 ${documents.length} 个页面`);
-                void cache.invalidateQueries({ queryKey: ['document-tree'] });
-              }}
-            />
-          ) : null}
-          {exportOpen ? (
-            <ExportDialog
-              treeApi={documentApi}
-              onClose={() => setExportOpen(false)}
-              onExported={count => {
-                setExportOpen(false);
-                setTransferNotice(`已导出 ${count} 个页面`);
-              }}
-            />
-          ) : null}
         </div>
       </section>
     </WorkspaceAppFrame>
