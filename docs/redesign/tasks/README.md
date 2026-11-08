@@ -51,6 +51,7 @@ cd apps/web && corepack pnpm exec vite --port 5174 --strictPort
 | 4 收集箱 | `/Users/donts/Desktop/DontsKb-redesign-inbox` | `redesign-inbox` | 5175 |
 | 6 设置与博客管理 | `/Users/donts/Desktop/DontsKb-redesign-settings` | `redesign-settings` | 5176 |
 | 3 编辑页 · 03-05 媒体块 | `/Users/donts/Desktop/DontsKb-redesign-editor-media` | `redesign-editor-media` | 5177 |
+| 5 Agent · 05-01 后端 kind=auto | `/Users/donts/Desktop/DontsKb-server-agent-auto`（后端仓库） | `redesign-agent-auto` | 无（不重启 8080） |
 
 - 只在自己的工作树与分支上工作，不读写其他工作树，不 merge、不 rebase、不 push。
 - 严格遵守计划中的“并行边界”：只改允许的路径。确实需要改边界外的文件时不要改，写进最终回复的“未解决的问题”。
