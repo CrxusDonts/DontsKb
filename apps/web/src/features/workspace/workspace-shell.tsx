@@ -24,9 +24,8 @@ import { useDocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { AskAgentContext } from '../editor/ask-agent-context';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/format-toolbar';
-import { ExportDialog } from '../exports/export-dialog';
-import { DocumentPageMoreMenu } from './document-page-more-menu';
 import type { WorkspaceExportApi } from '../exports/export-api';
+import { ExportDialog } from '../exports/export-dialog';
 import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
@@ -35,7 +34,8 @@ import { FavoriteButton } from '../navigation/favorite-pages';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AccountMenu } from '../shell/account-menu';
-import { AppShell } from '../shell/app-shell';
+import { AppShell, type AppShellProps } from '../shell/app-shell';
+import { type CollectionPanelRequest, CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
 import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
 import { MobileNav } from '../shell/mobile-nav';
@@ -49,6 +49,7 @@ import type { TrashApi } from '../trash/trash-api';
 import { TrashDialog } from '../trash/trash-dialog';
 import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { DocumentPageMoreMenu } from './document-page-more-menu';
 import { DocumentTitleInput } from './document-title-input';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
@@ -56,6 +57,7 @@ import './workspace-redesign.css';
 import './mobile-workspace.css';
 export interface WorkspaceShellProps {
   editor: ReactNode;
+  sidebarContext?: ReactNode;
   contentLayout?: 'document' | 'collection' | 'home' | 'settings';
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -98,6 +100,7 @@ export interface WorkspaceShellProps {
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 export function WorkspaceShell({
   editor,
+  sidebarContext,
   contentLayout = 'document',
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
@@ -137,6 +140,29 @@ export function WorkspaceShell({
   beforeExport,
   exportDisabledReason,
 }: WorkspaceShellProps) {
+  const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
+  const [collectionContainer] = useState(() => {
+    const container = globalThis.document?.createElement('div') ?? null;
+    if (container) container.className = 'flex h-full min-h-0 flex-col';
+    return container;
+  });
+  const mountCollectionPanel = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (container && collectionContainer) container.appendChild(collectionContainer);
+    },
+    [collectionContainer],
+  );
+  const openCollectionPanel = useCallback((request: CollectionPanelRequest) => setCollectionPanel(request), []);
+  const closeCollectionPanel = useCallback(() => setCollectionPanel(null), []);
+  const collectionPanelProps: Partial<AppShellProps> =
+    contentLayout === 'collection'
+      ? {
+          rightPanel: <div ref={mountCollectionPanel} className="flex h-full min-h-0 flex-col" />,
+          rightPanelOpen: collectionPanel !== null,
+          rightPanelLabel: collectionPanel?.label ?? '收集详情',
+          onCloseRightPanel: () => collectionPanel?.onClose(),
+        }
+      : {};
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
   const htmlDocumentApi = useDocumentApi(api);
@@ -495,7 +521,9 @@ export function WorkspaceShell({
           />
         }
         context={
-          contentLayout === 'home' || documentLayout ? (
+          contentLayout === 'collection' && sidebarContext != null ? (
+            sidebarContext
+          ) : contentLayout === 'home' || documentLayout ? (
             <KnowledgeSidebar
               isHome={contentLayout === 'home'}
               onNavigate={href => {
@@ -818,6 +846,7 @@ export function WorkspaceShell({
                 />
               ) : null
             }
+            {...collectionPanelProps}
           >
             {htmlOpenError && (
               <p role="alert" className="px-6 text-kb-danger">
@@ -917,7 +946,11 @@ export function WorkspaceShell({
         returnFocus: () => moreTrigger.current?.focus({ preventScroll: true }),
       }}
     >
-      {shell}
+      <CollectionPanelSlotContext.Provider
+        value={{ container: collectionContainer, open: openCollectionPanel, close: closeCollectionPanel }}
+      >
+        {shell}
+      </CollectionPanelSlotContext.Provider>
     </PageActionSlotContext.Provider>
   );
 }

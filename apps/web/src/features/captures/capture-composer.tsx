@@ -1,36 +1,29 @@
 import { backendData } from '@dontskb/api-client';
-import {
-  CaretDownIcon,
-  CheckCircleIcon,
-  LightningIcon,
-  LinkIcon,
-  PlusIcon,
-  TrayIcon,
-  XIcon,
-} from '@phosphor-icons/react';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Input } from '@dontskb/ui/kit/input';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useRouter } from '@tanstack/react-router';
-import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown as CaretDownIcon,
+  CircleCheck as CheckCircleIcon,
+  Zap as LightningIcon,
+  Link as LinkIcon,
+  Paperclip as PlusIcon,
+  Inbox as TrayIcon,
+  X as XIcon,
+} from 'lucide-react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
 import { platformStorageName } from '../../platform/storage-scope';
-import { Button } from '../../ui/button';
-import { confirmAction } from '../../ui/confirm-action';
-import { DialogFrame } from '../../ui/dialog';
-import { Input, inputClassName } from '../../ui/input';
-import { Textarea } from '../../ui/textarea';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
 import type { AuthSession } from '../auth/auth-session';
-import {
-  CaptureAssetRejectedError,
-  CaptureRejectedError,
-  type CaptureWriterApi,
-  createCaptureWriterApi,
-  notifyCaptureCreated,
-} from './capture-api';
+import { type CaptureWriterApi, createCaptureWriterApi } from './capture-api';
 import { type CaptureDraft, CaptureStore, newCaptureDraft } from './capture-store';
-import './capture-composer.css';
+import { useCaptureSubmission } from './use-capture-submission';
 
 export interface CaptureComposerProps {
   open: boolean;
@@ -41,6 +34,7 @@ export interface CaptureComposerProps {
   api?: CaptureWriterApi;
   assetApi?: AssetApi;
   confirmLeave?: (message: string) => Promise<boolean>;
+  onCheckpoint?: (pending: Promise<unknown>) => void;
 }
 
 function hasContent(draft: CaptureDraft | null) {
@@ -66,10 +60,10 @@ function pureUrl(value: string) {
   }
 }
 type ComposerSurface = {
-  dialog: RefObject<HTMLDialogElement | null>;
+  dialog: RefObject<HTMLDivElement | null>;
   requestClose: RefObject<(() => Promise<void>) | null>;
 };
-function animateComposer(dialog: HTMLDialogElement | null, close: boolean) {
+function animateComposer(dialog: HTMLDivElement | null, close: boolean) {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !dialog?.animate) return undefined;
   return dialog.animate(
     close
@@ -85,14 +79,17 @@ function animateComposer(dialog: HTMLDialogElement | null, close: boolean) {
   );
 }
 export function CaptureComposer(props: CaptureComposerProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const requestClose = useRef<(() => Promise<void>) | null>(null);
-  const titleId = useId();
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (props.open && !wasOpen.current)
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  wasOpen.current = props.open;
   useLayoutEffect(() => {
     if (!props.open || !dialog.current) return;
     const element = dialog.current;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    element.showModal?.();
+    const previousFocus = opener.current;
     const animation = animateComposer(element, false);
     const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const reduce = () => {
@@ -102,46 +99,58 @@ export function CaptureComposer(props: CaptureComposerProps) {
     return () => {
       animation?.cancel();
       preference?.removeEventListener('change', reduce);
-      element.close?.();
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [props.open]);
   function close() {
     if (requestClose.current) void requestClose.current();
     else {
-      dialog.current?.close?.();
       props.onClose();
     }
   }
   // The modal and trigger focus belong to the whole interaction, including identity
   // loading/errors. Owned content may mount/unmount without replacing the dialog.
   return (
-    <DialogFrame
-      ref={dialog}
-      className="capture-composer"
-      aria-labelledby={titleId}
-      onCancel={event => {
-        event.preventDefault();
-        close();
+    <Dialog
+      open={props.open}
+      onOpenChange={next => {
+        if (!next) close();
       }}
     >
-      <header className="capture-composer-header">
-        <div className="capture-composer-title">
-          <LightningIcon size={18} aria-hidden="true" />
-          <h2 className="m-0 text-2xl font-semibold" id={titleId}>
-            收集
-          </h2>
-        </div>
-        <Button type="button" variant="ghost" size="icon" aria-label="关闭收集" onClick={close}>
-          <XIcon size={20} aria-hidden="true" />
-        </Button>
-      </header>
-      {props.store ? (
-        <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
-      ) : props.open ? (
-        <AuthenticatedCaptureComposer {...props} dialog={dialog} requestClose={requestClose} />
-      ) : null}
-    </DialogFrame>
+      <DialogContent
+        ref={dialog}
+        aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const target = opener.current;
+          requestAnimationFrame(() => {
+            if (target?.isConnected) target.focus({ preventScroll: true });
+          });
+        }}
+        className="w-[calc(100%-2rem)] max-w-[680px] [&>button:last-child]:hidden"
+        onEscapeKeyDown={event => {
+          event.preventDefault();
+          close();
+        }}
+        onPointerDownOutside={event => {
+          event.preventDefault();
+          close();
+        }}
+      >
+        <header className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-kb-primary">
+            <LightningIcon size={18} aria-hidden="true" />
+            <DialogTitle className="text-[18px]">收集</DialogTitle>
+          </div>
+          <IconButton label="关闭收集" icon={<XIcon aria-hidden="true" />} onClick={close} />
+        </header>
+        {props.store ? (
+          <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
+        ) : props.open ? (
+          <AuthenticatedCaptureComposer {...props} dialog={dialog} requestClose={requestClose} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -203,8 +212,31 @@ function OwnedCaptureComposer({
   requestClose,
   api: override,
   assetApi: assetOverride,
-  confirmLeave = message => confirmAction(message, { confirmLabel: '保留草稿并关闭', cancelLabel: '继续收集' }),
+  onCheckpoint,
+  confirmLeave: confirmLeaveOverride,
 }: CaptureComposerProps & ComposerSurface & { store: CaptureStore; disposeStore?: boolean }) {
+  const [leaveConfirmation, setLeaveConfirmation] = useState<{
+    message: string;
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+  const pendingLeave = useRef(leaveConfirmation);
+  pendingLeave.current = leaveConfirmation;
+  const confirmLeave =
+    confirmLeaveOverride ??
+    ((message: string) => new Promise<boolean>(resolve => setLeaveConfirmation({ message, resolve })));
+  function resolveLeave(confirmed: boolean) {
+    const pending = pendingLeave.current;
+    pendingLeave.current = null;
+    setLeaveConfirmation(null);
+    pending?.resolve(confirmed);
+  }
+  useEffect(
+    () => () => {
+      pendingLeave.current?.resolve(false);
+      pendingLeave.current = null;
+    },
+    [open, store],
+  );
   const router = useRouter({ warn: false });
   const client = useBackendClient();
   const assetClient = useBackendClient();
@@ -220,7 +252,6 @@ function OwnedCaptureComposer({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const saves = useRef<Promise<unknown>>(Promise.resolve());
   const uploads = useRef(new Map<string, AbortController>());
-  const busy = useRef<{ generation: number; token: string } | null>(null);
   const lineage = useRef(new Map<string, { fromOperationId: string; saved: CaptureDraft }>());
   const generation = useRef(0);
   const sessionGuard = useRef<() => boolean>(() => true);
@@ -273,8 +304,20 @@ function OwnedCaptureComposer({
         return saved;
       });
     saves.current = promise;
+    onCheckpoint?.(promise);
     return promise;
   }
+  const submission = useCaptureSubmission({
+    store,
+    api,
+    session,
+    enabled: open,
+    persist,
+    onDraft: display,
+    onStatus: setStatus,
+    onError: setError,
+    onMessage: setFinalMessage,
+  });
   function edit(patch: Partial<CaptureDraft>) {
     if (!active.current || !sessionGuard.current()) return;
     const next = { ...active.current, ...patch };
@@ -427,7 +470,6 @@ function OwnedCaptureComposer({
         if (!ownsClose() || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       }
       if (!ownsClose()) return;
-      dialog.current?.close?.();
       onClose();
     } finally {
       // A late callback must never unlock or close a newer interaction.
@@ -471,7 +513,7 @@ function OwnedCaptureComposer({
   }
   function resolveLegacyAsset(assetId: string, replacement?: File) {
     const value = active.current;
-    if (!value?.unresolvedAssetIds?.includes(assetId) || busy.current?.generation === generation.current) return;
+    if (!value?.unresolvedAssetIds?.includes(assetId) || status === 'saving') return;
     const unresolvedAssetIds = value.unresolvedAssetIds.filter(id => id !== assetId);
     const added = replacement
       ? { id: crypto.randomUUID(), file: replacement, status: 'uploading' as const }
@@ -487,7 +529,7 @@ function OwnedCaptureComposer({
     if (added) void upload(added.id);
   }
   async function submit(textOnly = false) {
-    if (!sessionGuard.current() || busy.current?.generation === generation.current || !active.current) return;
+    if (!sessionGuard.current() || status === 'saving' || !active.current) return;
     if (textOnly) {
       for (const controller of uploads.current.values()) controller.abort();
       uploads.current.clear();
@@ -505,104 +547,43 @@ function OwnedCaptureComposer({
       setError('内容过长：正文最多 20000 字，备注 10000 字，标题 300 字。');
       return;
     }
-    const operationGeneration = generation.current;
-    const request = { generation: operationGeneration, token: crypto.randomUUID() };
-    busy.current = request;
-    const currentSession = sessionGuard.current;
-    const isCurrentOperation = () => generation.current === operationGeneration && currentSession();
-    const ownsRequest = () => busy.current === request && isCurrentOperation();
-    setStatus('saving');
-    setError('');
-    setFinalMessage('');
     clearTimeout(timer.current);
-    let submitted: CaptureDraft;
-    const attempted: CaptureDraft = {
-      ...value,
-      submission: value.submission ?? {
-        clientOperationId: value.clientOperationId,
-        rawText: value.rawText,
-        userTitle: value.userTitle,
-        note: value.note,
-        assetIds: value.assetIds,
-        source: 'web',
-      },
-    };
-    display(attempted);
-    try {
-      submitted = await persist(attempted);
-      if (ownsRequest()) display(submitted);
-    } catch {
-      if (ownsRequest()) {
-        display(value);
-        setStatus('idle');
-        setError('本机草稿保存失败，尚未发送。请重试保存。');
-      }
-      if (busy.current === request) busy.current = null;
-      return;
-    }
-    try {
-      if (!ownsRequest()) return;
-      const receipt = await api.create(submitted.submission!);
-      if (!ownsRequest()) return;
-      // Receipt is authoritative. Cleanup failure must never re-send as a new operation.
-      let cleared = false;
-      try {
-        cleared = await store.clearIfUnchanged(submitted.id, submitted.updatedAt, ownsRequest);
-      } catch {
-        /* retained exact request is safe to replay */
-      }
-      if (ownsRequest()) {
-        display(null);
-        setStatus('saved');
-        setFinalMessage(cleared ? '已保存到收集箱。' : '已保存到收集箱，本机草稿暂未清理。');
-      }
-      void api.get(receipt.captureId).then(
-        capture => {
-          if (isCurrentOperation()) notifyCaptureCreated(capture);
-        },
-        () => {
-          if (isCurrentOperation()) notifyCaptureCreated();
-        },
-      );
-    } catch (reason) {
-      if (ownsRequest()) {
-        if (reason instanceof CaptureRejectedError) {
-          const editable = await store
-            .releaseRejected(submitted, ownsRequest, reason instanceof CaptureAssetRejectedError)
-            .catch(() => undefined);
-          if (!ownsRequest()) return;
-          if (editable) {
-            display(editable);
-            setStatus('idle');
-            setError(reason.message);
-            setFinalMessage('保存未成功，请检查内容后重试。');
-          } else {
-            setStatus('unknown');
-            setError('保存未成功，本机草稿暂未更新，请重试保存。');
-            setFinalMessage('本机草稿暂未更新。');
-          }
-        } else {
-          setStatus('unknown');
-          setError('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
-          setFinalMessage('保存结果尚未确认。');
-        }
-      }
-    } finally {
-      if (busy.current === request) busy.current = null;
-    }
+    await submission.submit(value);
   }
+
   if (!open) return null;
   const locked = status === 'saving' || status === 'unknown';
   return (
     <>
+      <Dialog
+        open={Boolean(leaveConfirmation)}
+        onOpenChange={next => {
+          if (!next) resolveLeave(false);
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogTitle>有修改尚未保存</DialogTitle>
+          <DialogDescription>{leaveConfirmation?.message}</DialogDescription>
+          <DialogFooter>
+            <Button onClick={() => resolveLeave(false)}>继续收集</Button>
+            <Button variant="primary" onClick={() => resolveLeave(true)}>
+              保留草稿并关闭
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {draft ? (
         <form
+          onKeyDown={event => {
+            if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
+              event.preventDefault();
+          }}
           onSubmit={event => {
             event.preventDefault();
             void submit();
           }}
         >
-          <div className="capture-composer-context">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-kb-fg-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-2">
             <span>
               <TrayIcon size={16} aria-hidden="true" />
               归属：收集箱
@@ -610,8 +591,8 @@ function OwnedCaptureComposer({
             <span>草稿保存在本机</span>
           </div>
           {pendingText ? (
-            <aside className="mb-3 rounded-lg border border-subtle p-3">
-              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-muted">
+            <aside className="mb-3 rounded-lg border border-kb-line p-3">
+              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-kb-fg-muted">
                 {pendingText.text}
               </p>
               <Button
@@ -632,7 +613,7 @@ function OwnedCaptureComposer({
               收集内容
             </label>
             <Textarea
-              className={`${inputClassName} min-h-44 resize-y text-base leading-7`}
+              className={'min-h-44 resize-y text-base leading-7'}
               id="capture-input"
               ref={input}
               readOnly={locked}
@@ -643,7 +624,7 @@ function OwnedCaptureComposer({
               rows={5}
             />
             {pureUrl(draft.rawText) ? (
-              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-3 text-sm leading-6 text-accent [overflow-wrap:anywhere]">
+              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-lg bg-kb-tint px-3 py-3 text-sm leading-6 text-kb-primary [overflow-wrap:anywhere]">
                 <LinkIcon size={18} className="shrink-0" aria-hidden="true" />
                 <span>{pureUrl(draft.rawText)} · 保留原始网址和材料，稍后可整理成页面</span>
               </div>
@@ -660,7 +641,7 @@ function OwnedCaptureComposer({
               <CaretDownIcon size={14} className={more ? 'rotate-180' : ''} aria-hidden="true" />
             </Button>
             {more ? (
-              <div className="capture-composer-more mt-4 grid gap-4 border-0 border-t border-solid border-subtle pt-4 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm">
+              <div className="capture-composer-more mt-4 grid gap-4 border-0 border-t border-solid border-kb-line pt-4 [&>label]:grid [&>label]:gap-2 [&>label]:text-sm">
                 <label>
                   自定义标题
                   <Input
@@ -673,14 +654,14 @@ function OwnedCaptureComposer({
                 <label>
                   备注
                   <Textarea
-                    className={`${inputClassName} resize-y text-base leading-6`}
+                    className={'resize-y text-base leading-6'}
                     readOnly={locked}
                     rows={2}
                     value={draft.note}
                     onChange={event => edit({ note: event.target.value })}
                   />
                 </label>
-                <label className="capture-file grid gap-2 rounded-lg border border-dashed border-subtle p-3 text-sm text-muted">
+                <label className="capture-file grid gap-2 rounded-lg border border-dashed border-kb-line p-3 text-sm text-kb-fg-muted">
                   <span className="flex items-center gap-2">
                     <PlusIcon size={16} aria-hidden="true" />
                     添加图片
@@ -688,7 +669,7 @@ function OwnedCaptureComposer({
                   <input
                     aria-label="添加图片"
                     disabled={locked}
-                    className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-hover file:px-3 file:py-2 file:text-foreground"
+                    className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-kb-subtle file:px-3 file:py-2 file:text-kb-fg"
                     type="file"
                     accept="image/*"
                     multiple
@@ -722,7 +703,7 @@ function OwnedCaptureComposer({
           {draft.unresolvedAssetIds?.length ? (
             <section aria-label="待处理的失效附件">
               <p>以下旧附件没有本机原文件。请逐项选择图片替换或移除；添加、重传其他图片不会替换它们。</p>
-              <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-hover [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
+              <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-kb-subtle [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
                 {draft.unresolvedAssetIds.map((assetId, index) => (
                   <li key={assetId}>
                     <span>失效附件 {index + 1} · 需要原文件</span>
@@ -734,10 +715,10 @@ function OwnedCaptureComposer({
                     >
                       移除
                     </Button>
-                    <label className="capture-file grid gap-2 rounded-lg border border-dashed border-subtle p-3 text-sm text-muted">
+                    <label className="capture-file grid gap-2 rounded-lg border border-dashed border-kb-line p-3 text-sm text-kb-fg-muted">
                       选择图片替换
                       <input
-                        className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-hover file:px-3 file:py-2 file:text-foreground"
+                        className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-kb-subtle file:px-3 file:py-2 file:text-kb-fg"
                         type="file"
                         accept="image/*"
                         disabled={locked}
@@ -755,7 +736,7 @@ function OwnedCaptureComposer({
             </section>
           ) : null}
           {draft.uploads.length ? (
-            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-hover [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
+            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-lg [&>li]:bg-kb-subtle [&>li]:p-3 [&>li]:text-sm [&>li>span:first-child]:flex-1 [&>li>span:first-child]:min-w-0 [&>li>span:first-child]:[overflow-wrap:anywhere]">
               {draft.uploads.map(item => (
                 <li key={item.id}>
                   <span>{item.file.name}</span>
@@ -770,11 +751,11 @@ function OwnedCaptureComposer({
             </ul>
           ) : null}
           {draft.uploads.some(item => item.status === 'uploading') ? (
-            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-muted">
+            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-kb-fg-muted">
               {draft.rawText.trim() ? '图片上传完成后即可保存，也可以仅保存文字和链接。' : '图片上传完成后即可保存。'}
             </p>
           ) : null}
-          <footer className="capture-composer-footer">
+          <footer className="mt-6 flex flex-wrap justify-end gap-3 border-t border-kb-line pt-4">
             {draft.uploads.length || draft.assetRecoveryRequired || draft.unresolvedAssetIds?.length ? (
               <Button type="button" disabled={locked || !draft.rawText.trim()} onClick={() => void submit(true)}>
                 仅保存文字和链接
@@ -798,7 +779,7 @@ function OwnedCaptureComposer({
         </form>
       ) : status === 'saved' ? (
         <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-medium">
-          <CheckCircleIcon size={36} aria-hidden="true" className="text-accent" />
+          <CheckCircleIcon size={36} aria-hidden="true" className="text-kb-primary" />
           <p className="my-2">内容已放进收集箱</p>
           <Button
             type="button"
@@ -818,7 +799,7 @@ function OwnedCaptureComposer({
       {error ? (
         <p
           id="capture-composer-error"
-          className="capture-composer-error mb-0 mt-4 rounded-lg border border-solid border-danger/30 bg-panel px-3 py-3 text-sm leading-6 text-danger"
+          className="capture-composer-error mb-0 mt-4 rounded-lg border border-solid border-kb-danger/30 bg-kb-surface px-3 py-3 text-sm leading-6 text-kb-danger"
           role="alert"
         >
           {error}

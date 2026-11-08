@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { type CaptureApi, captureKeys, notifyCaptureCreated } from '../../../../src/features/captures/capture-api';
+import { captureFiltersFromState, filtersFromSearch } from '../../../../src/features/captures/capture-filter-model';
 import { CaptureInbox, type CaptureInboxProps } from '../../../../src/features/captures/capture-inbox';
+import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
 import { captureFixture } from './capture-fixture';
 
 function setup(api: CaptureApi, filters = {}, workbench?: CaptureInboxProps['workbench']) {
@@ -55,16 +57,21 @@ it('distinguishes empty and filtered states and connects collect and clear actio
   expect(filtered.onFiltersChange).toHaveBeenCalledWith({});
 });
 
-it('places collection creation in the heading and clears each active filter independently', async () => {
-  const filters = { query: '设计', kind: 'link' as const, source: 'extension' as const, trashed: true };
-  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, filters);
-  const heading = view.container.querySelector('.capture-list-heading');
-  expect(heading).toHaveTextContent('收集回收站');
-  expect(heading).toContainElement(screen.getByRole('button', { name: '新建收集' }));
-
-  fireEvent.click(await screen.findByRole('button', { name: '类型：链接' }));
-
-  expect(view.onFiltersChange).toHaveBeenCalledWith({ query: '设计', source: 'extension', trashed: true });
+it('changes one sidebar filter without losing the others', async () => {
+  const onChange = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <InboxSidebar
+        api={{ list: async () => ({ items: [], nextCursor: null }) }}
+        filters={filtersFromSearch({ query: '设计', kind: 'link', source: 'extension', trashed: true })}
+        onFiltersChange={async next => {
+          onChange(captureFiltersFromState(next));
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('radiogroup', { name: '按种类筛选' }).querySelector('[role=radio]')!);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith({ query: '设计', source: 'extension', trashed: true }));
 });
 
 it('holds external arrivals until the user refreshes and resets pagination', async () => {
@@ -227,16 +234,23 @@ it('does not carry a pending membership probe or notice across filter changes', 
   expect(screen.getByRole('link', { name: '打开卡片：新筛选卡片' })).toBeInTheDocument();
 });
 
-it('keeps the filter controls open while choosing a portalled type option', async () => {
-  const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, { source: 'extension' });
-  await screen.findByText('没有找到匹配的卡片');
-  fireEvent.click(screen.getByRole('button', { name: '筛选（已启用）' }));
-  fireEvent.keyDown(screen.getByRole('combobox', { name: '内容类型' }), { key: 'ArrowDown' });
-  const option = await screen.findByRole('option', { name: '链接' });
-  fireEvent.pointerDown(option);
-  expect(screen.getByLabelText('收集筛选')).toBeInTheDocument();
-  fireEvent.click(option);
-  expect(view.onFiltersChange).toHaveBeenCalledWith({ source: 'extension', kind: 'link' });
+it('switches kind through the sidebar while preserving source', async () => {
+  const onChange = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <InboxSidebar
+        api={{ list: async () => ({ items: [], nextCursor: null }) }}
+        filters={filtersFromSearch({ source: 'extension' })}
+        onFiltersChange={async next => {
+          onChange(captureFiltersFromState(next));
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('radio', { name: '链接' }));
+  await waitFor(() =>
+    expect(onChange).toHaveBeenCalledWith({ organizationState: 'pending', source: 'extension', kind: 'link' }),
+  );
 });
 
 it('requests unorganized membership from the server and never supplements cards with detail reads', async () => {
@@ -250,15 +264,13 @@ it('requests unorganized membership from the server and never supplements cards 
     nextCursor: 'next',
   });
   const api = { list, get };
-  const view = setup(api, { unorganized: true });
-  await screen.findByText('关联页面已回收');
+  setup(api, { unorganized: true });
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
   expect(list.mock.calls[0]?.[0]).toEqual({ unorganized: true, limit: 20 });
   fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(list.mock.calls[1]?.[0]).toMatchObject({ unorganized: true, cursor: 'next' });
   expect(get).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '只看未整理' }));
-  expect(view.onFiltersChange).toHaveBeenCalledWith({ unorganized: false });
 });
 
 it('keeps unorganized in independent cache keys and identifies the server-filtered empty state', async () => {
@@ -266,14 +278,15 @@ it('keeps unorganized in independent cache keys and identifies the server-filter
   const view = setup({ list: async () => ({ items: [], nextCursor: null }) }, { unorganized: true });
   await screen.findByText('没有未整理的卡片');
   fireEvent.click(screen.getByRole('button', { name: '查看全部卡片' }));
-  expect(view.onFiltersChange).toHaveBeenCalledWith({ unorganized: false });
+  expect(view.onFiltersChange).toHaveBeenCalledWith({});
 });
 
 it('preserves unknown legacy status without issuing a detail request', async () => {
   const get = vi.fn().mockRejectedValue(new Error('No detail reads'));
   const api = { list: async () => ({ items: [captureFixture()], nextCursor: null }), get };
   setup(api);
-  await screen.findByText('整理状态待确认');
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  expect(screen.queryByText('整理状态待确认')).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });
 
@@ -317,3 +330,29 @@ it.each(['organized', 'archived'] as const)(
     expect(view.onFiltersChange).toHaveBeenCalledWith({ organizationState: 'pending' });
   },
 );
+
+it('enforces 50 selections while still allowing checked cards to be deselected', async () => {
+  const items = Array.from({ length: 51 }, (_, index) =>
+    captureFixture({ id: `limit-${index}`, displayTitle: `卡片 ${index}` }),
+  );
+  const toggle = vi.fn();
+  setup(
+    { list: async () => ({ items, nextCursor: null }) },
+    {},
+    {
+      disabled: false,
+      checked: items.slice(0, 50).map(item => item.id),
+      activeId: null,
+      toggle,
+      inspect: vi.fn(),
+      onItems: vi.fn(),
+    },
+  );
+  const selected = await screen.findByRole('checkbox', { name: '选择：卡片 0' });
+  expect(selected).toBeEnabled();
+  fireEvent.click(selected);
+  expect(toggle).toHaveBeenCalledWith('limit-0');
+  const excluded = screen.getByRole('checkbox', { name: '选择：卡片 50' });
+  expect(excluded).toBeDisabled();
+  expect(excluded).toHaveAccessibleDescription('最多选择 50 张卡片');
+});

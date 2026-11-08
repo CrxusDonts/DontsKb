@@ -1,6 +1,9 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { type Capture, type CaptureFilters, type CapturePage, captureKeys } from './capture-api';
 
+import { invalidateCaptureCounts } from './capture-count-events';
+export { invalidateCaptureCounts } from './capture-count-events';
+
 type Listing = InfiniteData<CapturePage, string | undefined>;
 export type CapturePosition = {
   key: QueryKey;
@@ -57,6 +60,7 @@ export function restoreCapturePositions(client: QueryClient, positions: CaptureP
     );
 }
 export function updateCaptureCaches(client: QueryClient, capture: Capture) {
+  invalidateCaptureCounts(client);
   client.setQueryData(captureKeys.detail(capture.id), capture);
   const activeCount =
     capture.organization?.linkedDocumentCount ?? capture.documentLinks?.filter(link => link.status === 'active').length;

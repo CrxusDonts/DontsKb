@@ -345,7 +345,7 @@ function AuthenticatedToolPage({
           />
         </DocumentChromeRenderer.Provider>
       ) : search.mode === 'inbox' ? (
-        <CaptureWorkbench inlineNavigation api={captureApi} filters={filters} onFiltersChange={setFilters} />
+        <CaptureWorkbench compactFilters inlineNavigation api={captureApi} filters={filters} onFiltersChange={setFilters} />
       ) : (
         <section className="tool-search" aria-label="搜索知识库">
           <Input

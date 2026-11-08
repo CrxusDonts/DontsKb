@@ -1,4 +1,0 @@
-/* Native top-layer backdrop keeps the long review form stable. */
-.capture-document-dialog::backdrop {
-  background: var(--overlay-scrim);
-}

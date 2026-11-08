@@ -1,40 +1,94 @@
-import { PlusIcon } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
-import { Button } from '../../ui/button';
+import { backendData } from '@dontskb/api-client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
+import { platformStorageName } from '../../platform/storage-scope';
+import { authSession } from '../auth/auth-client';
+import { createCaptureWriterApi } from './capture-api';
 import { CaptureComposer } from './capture-composer';
+import { CaptureStore } from './capture-store';
+import { QuickCaptureBar, type QuickCaptureHandle } from './quick-capture-bar';
 
-/** One host per collection workspace, outside panels that layout can hide. */
-export function CaptureComposerHost() {
+/** One account-owned draft shared by the inline input and the complete composer. */
+export function CaptureComposerHost({ quick = false, disabled = false }: { quick?: boolean; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const pending = useRef(new Set<Promise<unknown>>());
+  const trackCheckpoint = (promise: Promise<unknown>) => {
+    pending.current.add(promise);
+    void promise.finally(() => pending.current.delete(promise)).catch(() => undefined);
+  };
+  const quickInput = useRef<QuickCaptureHandle>(null);
+  const [store, setStore] = useState<CaptureStore | null>(null);
+  const [error, setError] = useState('');
+  const client = useBackendClient();
+  const api = useMemo(() => createCaptureWriterApi(client), [client]);
   useEffect(() => {
-    const compose = () => setOpen(true);
+    const controller = new AbortController();
+    const isCurrent = authSession.createSessionGuard();
+    let owned: CaptureStore | null = null;
+    const unsubscribe = authSession.subscribe(event => {
+      if (event !== 'signed-out') return;
+      controller.abort();
+      setStore(null);
+      setOpen(false);
+    });
+    void client
+      .GET('/api/v1/auth/me', { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted || !isCurrent()) return;
+        const user = backendData(result);
+        if (!user?.id) throw new Error('无法确认草稿所属账号');
+        owned = new CaptureStore(platformStorageName('dontskb-backend-capture-drafts-v1'), { userId: user.id });
+        setStore(owned);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('无法确认草稿所属账号，请刷新后重试。');
+      });
+    return () => {
+      controller.abort();
+      unsubscribe();
+      // Child cleanup may still checkpoint the last local edit.
+      if (owned)
+        void Promise.resolve()
+          .then(() => Promise.allSettled([...pending.current]))
+          .then(() => owned?.close());
+    };
+  }, [client]);
+  useEffect(() => {
+    const compose = () => {
+      if (disabled) return;
+      if (quickInput.current) void quickInput.current.expand();
+      else setOpen(true);
+    };
     window.addEventListener('dontskb:capture-compose', compose);
     return () => window.removeEventListener('dontskb:capture-compose', compose);
-  }, []);
-  return <CaptureComposer open={open} onClose={() => setOpen(false)} />;
-}
-
-export function CaptureMobileCollectButton({
-  disabled = false,
-  onCollect,
-}: {
-  disabled?: boolean | undefined;
-  onCollect?: (() => void) | undefined;
-}) {
+  }, [disabled]);
   return (
-    <Button
-      className="capture-mobile-collect"
-      variant="primary"
-      aria-label="新建收集"
-      disabled={disabled}
-      onClick={event => {
-        event.currentTarget.focus({ preventScroll: true });
-        window.dispatchEvent(new Event('dontskb:capture-compose'));
-        onCollect?.();
-      }}
-    >
-      <PlusIcon size={22} aria-hidden="true" />
-      快捷收集
-    </Button>
+    <>
+      {quick && store ? (
+        <QuickCaptureBar
+          onCheckpoint={trackCheckpoint}
+          ref={quickInput}
+          store={store}
+          api={api}
+          suspended={open}
+          disabled={disabled}
+          onExpand={() => setOpen(true)}
+        />
+      ) : null}
+      {quick && error ? (
+        <p role="alert" className="mx-[18px] text-xs text-kb-danger">
+          {error}
+        </p>
+      ) : null}
+      {store ? (
+        <CaptureComposer
+          onCheckpoint={trackCheckpoint}
+          open={open}
+          store={store}
+          api={api}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

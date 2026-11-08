@@ -1,7 +1,7 @@
-import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Undo2 as ArrowCounterClockwiseIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button } from '../../ui/button';
 import { ToastNotice } from '../../ui/toast-notice';
 import { type Capture, type CaptureDetailApi, useCaptureDetailApi } from './capture-api';
 import {
@@ -95,7 +95,7 @@ export function CaptureUndoNotice({
         ) : undefined
       }
     >
-      {error ?? '已移入回收站'}
+      <span data-capture-undo>{error ?? '已移入回收站'}</span>
     </ToastNotice>
   ) : null;
 }

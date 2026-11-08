@@ -1,13 +1,20 @@
-import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Input } from '@dontskb/ui/kit/input';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
+import { ArrowLeft, Ellipsis, FileText, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
-import { Input, inputClassName } from '../../ui/input';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { Textarea } from '../../ui/textarea';
 import { useLogoutDeparture } from '../auth/logout-button';
 import {
   type Capture,
@@ -23,12 +30,11 @@ import {
   restoreCapturePositions,
   updateCaptureCaches,
 } from './capture-cache';
-import { CaptureImage, captureKindLabels, captureSourceLabels } from './capture-card';
+import { CaptureImage } from './capture-card';
 import { createCaptureDocumentApi } from './capture-document-api';
 import { CaptureDocumentDialog } from './capture-document-dialog';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
 import { CaptureUrlPreviewPanel } from './capture-url-preview';
-import './capture-detail.css';
 
 export function CaptureDetail({
   id,
@@ -37,8 +43,18 @@ export function CaptureDetail({
   registerDeparture,
   preserveScroll = false,
   workflowDisabled = false,
+  compact = false,
+  onAppend,
+  onAgent,
+  onArchive,
+  onRestore,
 }: {
   id: string;
+  compact?: boolean;
+  onAppend?: (() => void) | undefined;
+  onAgent?: (() => void) | undefined;
+  onArchive?: (() => void) | undefined;
+  onRestore?: (() => void) | undefined;
   api?: CaptureDetailApi;
   onBack: () => void;
   preserveScroll?: boolean | undefined;
@@ -52,19 +68,13 @@ export function CaptureDetail({
     refetchOnWindowFocus: false,
   });
   return (
-    <section className="capture-detail min-w-0 text-foreground [overflow-wrap:anywhere]" aria-label="卡片详情">
-      <Button
-        className="capture-back mb-5 min-h-11"
-        variant="ghost"
-        type="button"
-        aria-label="返回收集箱"
-        title="返回收集箱"
-        disabled={workflowDisabled}
-        onClick={onBack}
-      >
-        <ArrowLeftIcon size={18} aria-hidden="true" />
-        返回收集箱
-      </Button>
+    <section className="min-w-0 text-kb-fg [overflow-wrap:anywhere]" aria-label="卡片详情">
+      {!compact && (
+        <Button variant="ghost" type="button" aria-label="返回收集箱" disabled={workflowDisabled} onClick={onBack}>
+          <ArrowLeft size={18} aria-hidden="true" />
+          返回收集箱
+        </Button>
+      )}
       {detail.isPending ? <LoadingPlaceholder article label="正在加载卡片…" /> : null}
       {detail.error ? (
         <div role="alert">
@@ -78,6 +88,11 @@ export function CaptureDetail({
         <CaptureDetailForm
           key={id}
           initial={detail.data}
+          compact={compact}
+          onAppend={onAppend}
+          onAgent={onAgent}
+          onArchive={onArchive}
+          onRestore={onRestore}
           api={api}
           registerDeparture={registerDeparture}
           preserveScroll={preserveScroll}
@@ -93,8 +108,18 @@ function CaptureDetailForm({
   registerDeparture,
   preserveScroll,
   workflowDisabled,
+  compact,
+  onAppend,
+  onAgent,
+  onArchive,
+  onRestore,
 }: {
   initial: Capture;
+  compact: boolean;
+  onAppend?: (() => void) | undefined;
+  onAgent?: (() => void) | undefined;
+  onArchive?: (() => void) | undefined;
+  onRestore?: (() => void) | undefined;
   api: CaptureDetailApi;
   preserveScroll?: boolean | undefined;
   workflowDisabled: boolean;
@@ -119,6 +144,43 @@ function CaptureDetailForm({
   const positions = useRef<CapturePosition[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
+  const [confirmation, setConfirmation] = useState<{
+    message: string;
+    title: string;
+    accept: string;
+    cancel: string;
+  } | null>(null);
+  const pendingConfirmation = useRef<{ resolve: (accepted: boolean) => void; previous: Element | null } | null>(null);
+  const confirmationReturnFocus = useRef<Element | null>(null);
+  function finishConfirmation(accepted: boolean) {
+    const pending = pendingConfirmation.current;
+    pendingConfirmation.current = null;
+    setConfirmation(null);
+    confirmationReturnFocus.current = accepted ? null : (pending?.previous ?? null);
+    pending?.resolve(accepted);
+  }
+  function confirm(message: string, options: NonNullable<Parameters<typeof confirmAction>[1]> = {}) {
+    // Panel forms can move into a Sheet while an exit is being requested.
+    // Always keep their confirmation in Radix's modal stack across breakpoints.
+    if (!compact) return confirmAction(message, options);
+    if (pendingConfirmation.current) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      pendingConfirmation.current = { resolve, previous: document.activeElement };
+      setConfirmation({
+        message,
+        title: options.title ?? '有修改尚未保存',
+        accept: options.confirmLabel ?? '仍然离开',
+        cancel: options.cancelLabel ?? '继续编辑',
+      });
+    });
+  }
+  useEffect(
+    () => () => {
+      pendingConfirmation.current?.resolve(false);
+      pendingConfirmation.current = null;
+    },
+    [],
+  );
   const dirty = title !== (capture.userTitle ?? '') || note !== (capture.note ?? '');
   const guard = useRef({ dirty, busy: busy || undoBusy, formBusy: busy });
   guard.current = { dirty, busy: busy || undoBusy, formBusy: busy };
@@ -129,7 +191,7 @@ function CaptureDetailForm({
       return false;
     }
     if (!guard.current.dirty) return true;
-    const accepted = await confirmAction('修改尚未保存，离开将放弃本地修改。', {
+    const accepted = await confirm('修改尚未保存，离开将放弃本地修改。', {
       title: '卡片修改尚未保存',
       confirmLabel: '仍然离开',
       cancelLabel: '继续编辑',
@@ -254,7 +316,7 @@ function CaptureDetailForm({
     if (busy) return;
     if (
       dirty &&
-      !(await confirmAction('先放弃未保存的修改，再继续此操作。', {
+      !(await confirm('先放弃未保存的修改，再继续此操作。', {
         confirmLabel: '放弃修改并继续',
         cancelLabel: '继续编辑',
       }))
@@ -292,254 +354,259 @@ function CaptureDetailForm({
       if (alive.current) setBusy(false);
     }
   }
-  const sourcePreview = (
-    <div className="capture-source-preview min-w-0 space-y-5">
-      {capture.sourceUrl ? (
-        <a
-          className="capture-source-link flex min-h-11 items-start gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm text-foreground no-underline hover:border-strong"
-          href={capture.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-        >
-          <ArrowUpRightIcon size={18} className="mt-1 shrink-0 text-accent" aria-hidden="true" />
-          <span className="grid min-w-0 gap-1">
-            <span className="font-medium">访问原始链接</span>
-            <span className="text-muted [overflow-wrap:anywhere]">{capture.sourceUrl}</span>
-          </span>
-        </a>
-      ) : null}
-      {capture.assetIds.length ? (
-        <section aria-label="收集的图片">
-          <h2 className="mb-3 mt-0 text-sm font-medium text-muted">内容预览</h2>
-          <div className="capture-detail-images grid grid-cols-2 gap-3 [&>img]:h-auto [&>img]:max-h-80 [&>img]:w-full [&>img]:rounded-lg [&>img]:object-contain">
-            {capture.assetIds.map((assetId, index) => (
-              <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      <CaptureUrlPreviewPanel capture={capture} api={api} />
-    </div>
-  );
   return (
-    <div className="capture-detail-body flex min-w-0 flex-col gap-6">
-      <header className="capture-detail-header flex items-start justify-between gap-4 border-0 border-b border-solid border-subtle pb-5 [&>div]:min-w-0">
-        <div>
-          <h1 className="m-0 text-[1.625rem] font-semibold leading-snug sm:text-[1.875rem]" ref={heading} tabIndex={-1}>
-            {capture.displayTitle}
-          </h1>
-          <p className="capture-detail-meta mb-0 mt-3 text-xs leading-6 text-muted">
-            {captureKindLabels[capture.kind]} · {captureSourceLabels[capture.source]} ·{' '}
-            <time dateTime={capture.createdAt}>{new Date(capture.createdAt).toLocaleString('zh-CN')}</time>
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="overflow-hidden rounded-xl border border-kb-line p-2.5">
+        <h1 className="m-0 text-[13px] font-semibold outline-none" ref={heading} tabIndex={-1}>
+          {capture.displayTitle}
+        </h1>
+        <CaptureUrlPreviewPanel capture={capture} api={api} />
+        {capture.assetIds.map((assetId, index) => (
+          <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
+        ))}
+        {!capture.sourceUrl && !capture.assetIds.length && (
+          <p className="mb-0 line-clamp-3 text-kb-fg-muted">{capture.rawText}</p>
+        )}
+      </div>
+      {capture.trashedAt && <p className="m-0 text-kb-fg-muted">这张卡片在回收站中</p>}
+      <section aria-label="原始输入">
+        <h2 className="mb-1 mt-0 text-[11.5px] font-normal text-kb-fg-muted">原始内容</h2>
+        {capture.sourceUrl && (
+          <a
+            className="text-kb-tint-fg"
+            href={capture.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+          >
+            {capture.sourceUrl}
+          </a>
+        )}
+        {capture.rawText !== capture.sourceUrl && (
+          <p className="m-0 whitespace-pre-wrap leading-relaxed">
+            {capture.rawText || (capture.assetIds.length ? `${capture.assetIds.length} 个文件` : '无文字输入')}
           </p>
-        </div>
-        {!capture.trashedAt ? (
-          <details className="capture-detail-more relative shrink-0 [&>summary]:grid [&>summary]:size-11 [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:place-items-center [&>summary]:rounded-lg [&>summary:hover]:bg-hover [&>summary::-webkit-details-marker]:hidden [&>div]:absolute [&>div]:right-0 [&>div]:top-[calc(100%+6px)] [&>div]:z-10 [&>div]:w-44 [&>div]:rounded-xl [&>div]:border [&>div]:border-solid [&>div]:border-subtle [&>div]:bg-raised [&>div]:p-2 [&>div]:shadow-[var(--shadow-float)]">
-            <summary aria-label="更多操作" title="更多操作">
-              <DotsThreeIcon size={20} aria-hidden="true" />
-            </summary>
-            <div>
+        )}
+      </section>
+      <details open={!compact || dirty} className="rounded-[10px] bg-kb-subtle px-2.5 py-2">
+        <summary className="cursor-pointer text-kb-fg-muted" aria-label="编辑标题和备注">
+          备注{compact && <span className="block whitespace-pre-wrap text-kb-fg">{capture.note || '添加备注…'}</span>}
+        </summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <label className="flex flex-col gap-1">
+            我的标题
+            <Input
+              value={title}
+              disabled={busy || Boolean(capture.trashedAt)}
+              onChange={e => setTitle(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            我的备注
+            <Textarea
+              className="resize-y"
+              rows={3}
+              value={note}
+              disabled={busy || Boolean(capture.trashedAt)}
+              onChange={e => setNote(e.target.value)}
+            />
+          </label>
+          {!capture.trashedAt && dirty && (
+            <div className="flex flex-wrap gap-2">
               <Button
-                className="min-h-11 leading-normal"
-                type="button"
-                disabled={busy}
-                variant="danger"
-                onClick={() => void lifecycle(false)}
+                size="sm"
+                disabled={busy || [...title].length > 300 || [...note].length > 10000}
+                onClick={() => void save()}
               >
-                移入回收站
+                {busy ? '正在处理…' : '保存修改'}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setTitle(capture.userTitle ?? '');
+                  setNote(capture.note ?? '');
+                }}
+              >
+                取消修改
               </Button>
             </div>
-          </details>
-        ) : null}
-      </header>
-      {capture.trashedAt ? (
-        <p className="capture-trash-state m-0 rounded-lg bg-hover px-4 py-3 text-sm text-muted">这张卡片在回收站中</p>
-      ) : null}
-      <div className="capture-detail-layout">
-        <article className="capture-detail-reading">
-          {sourcePreview}
-          <details
-            className="capture-original-section rounded-xl border border-solid border-subtle bg-panel p-5"
-            aria-label="原始输入"
-            open
-          >
-            <summary className="min-h-6 cursor-pointer text-sm font-medium text-muted">原始信息</summary>
-            <p className="capture-original mb-0 mt-4 whitespace-pre-wrap text-base leading-7 [overflow-wrap:anywhere]">
-              {capture.rawText || '无文字输入'}
-            </p>
-          </details>
-        </article>
-        <aside className="capture-detail-processing" aria-label="加工与梳理">
-          <div className="capture-detail-fields">
-            <h2>加工与梳理</h2>
-            <label>
-              我的标题
-              <Input
-                className="text-base sm:text-sm"
-                value={title}
-                disabled={busy || Boolean(capture.trashedAt)}
-                onChange={e => setTitle(e.target.value)}
-              />
-            </label>
-            <label>
-              我的备注
-              <Textarea
-                className={`${inputClassName} resize-y text-base leading-7 sm:text-sm`}
-                rows={5}
-                value={note}
-                disabled={busy || Boolean(capture.trashedAt)}
-                onChange={e => setNote(e.target.value)}
-              />
-            </label>
-            {!capture.trashedAt && dirty ? (
-              <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-                <>
-                  <Button
-                    className="min-h-11 leading-normal"
-                    type="button"
-                    variant="primary"
-                    disabled={busy || !dirty || [...title].length > 300 || [...note].length > 10000}
-                    onClick={() => void save()}
-                  >
-                    {busy ? '正在处理…' : '保存修改'}
-                  </Button>
-                  <Button
-                    className="min-h-11 leading-normal"
-                    type="button"
-                    disabled={busy || !dirty}
-                    onClick={() => {
-                      setTitle(capture.userTitle ?? '');
-                      setNote(capture.note ?? '');
-                    }}
-                  >
-                    取消修改
-                  </Button>
-                </>
-              </div>
-            ) : null}
-            <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-              {capture.trashedAt ? (
-                <Button
-                  className="min-h-11 leading-normal"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void lifecycle(true)}
-                >
-                  恢复卡片
-                </Button>
-              ) : null}
+          )}
+        </div>
+      </details>
+      {([...title].length > 300 || [...note].length > 10000) && (
+        <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
+      )}
+      {error && (
+        <div role="alert" className="text-kb-danger">
+          <p>{error}</p>
+          {conflict && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={() => void reload()}>
+                重新载入服务器版本
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(`${title}\n\n${note}`)
+                    .then(() => setStatus('本地内容已复制'))
+                    .catch(() => setStatus('复制失败，请选择输入框中的内容手动复制'))
+                }
+              >
+                复制本地内容
+              </Button>
             </div>
-            {[...title].length > 300 || [...note].length > 10000 ? (
-              <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
-            ) : null}
-            {error ? (
-              <div role="alert">
-                <p>{error}</p>
-                {conflict ? (
-                  <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-                    <Button
-                      className="min-h-11 leading-normal"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void reload()}
-                    >
-                      重新载入服务器版本
-                    </Button>
-                    <Button
-                      className="min-h-11 leading-normal"
-                      type="button"
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(`${title}\n\n${note}`)
-                          .then(() => setStatus('本地内容已复制'))
-                          .catch(() => setStatus('复制失败，请选择输入框中的内容手动复制'))
-                      }
-                    >
-                      复制本地内容
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            <div role="status" aria-live="polite">
-              {dirty && !busy && (!status || status === '修改已保存') ? '有修改尚未保存' : status}
-            </div>
-            <CaptureUndoNotice
-              api={api}
-              onBusyChange={setUndoBusy}
-              onRestored={next => {
-                if (next.id !== initial.id || guard.current.dirty || guard.current.formBusy) return;
-                accept(next);
-                setStatus('已恢复到收集箱');
-              }}
-            />
-          </div>
-          <section className="capture-detail-connections" aria-label="关联页面">
-            <h2>关联页面</h2>
-            {!(capture.documentLinks ?? []).length ? (
-              <p className="mb-4 mt-0 text-sm leading-6 text-muted">把这份资料连接到已有页面，或审阅后整理为新页面。</p>
-            ) : null}
-            {(capture.documentLinks ?? []).map(link => (
-              <div key={link.documentId} className="capture-detail-actions flex flex-wrap items-center gap-2">
-                {link.status === 'active' ? (
-                  <a
-                    className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm text-accent no-underline [overflow-wrap:anywhere]"
-                    href={`/documents/${link.documentId}`}
-                  >
-                    <FileTextIcon size={18} className="shrink-0" aria-hidden="true" />
-                    {link.title}
-                  </a>
-                ) : (
-                  <span>{link.title}（回收站）</span>
-                )}
-                {!capture.trashedAt && capture.organizationState !== 'archived' ? (
-                  <Button
-                    className="min-h-11 leading-normal"
-                    type="button"
-                    disabled={busy || dirty}
-                    onClick={() => {
-                      setBusy(true);
-                      void createCaptureDocumentApi(apiClient)
-                        .unlink(capture.id, link.documentId)
-                        .then(async () => {
-                          await reload();
-                        })
-                        .catch(failed)
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    取消关联
-                  </Button>
-                ) : null}
-              </div>
-            ))}
-            {!capture.trashedAt && capture.organizationState !== 'archived' ? (
-              <div className="capture-detail-actions flex flex-wrap items-center gap-2">
-                <Button
-                  className="min-h-11 leading-normal"
-                  variant="primary"
-                  type="button"
-                  disabled={busy || dirty}
-                  onClick={() => setDocumentMode('create')}
+          )}
+        </div>
+      )}
+      {(dirty || status) && (
+        <div role="status" aria-live="polite" className="text-xs text-kb-fg-muted">
+          {dirty && !busy && (!status || status === '修改已保存') ? '有修改尚未保存' : status}
+        </div>
+      )}
+      <CaptureUndoNotice
+        api={api}
+        onBusyChange={setUndoBusy}
+        onRestored={next => {
+          if (next.id !== initial.id || guard.current.dirty || guard.current.formBusy) return;
+          accept(next);
+          setStatus('已恢复到收集箱');
+        }}
+      />
+      <section aria-label="关联页面">
+        <h2 className="mb-1 mt-0 text-[11.5px] font-normal text-kb-fg-muted">关联页面</h2>
+        <div className="flex flex-wrap gap-1.5">
+          {!(capture.documentLinks ?? []).length && <span className="text-kb-fg-faint">尚未关联页面</span>}
+          {(capture.documentLinks ?? []).map(link => (
+            <div
+              key={link.documentId}
+              className="group inline-flex max-w-full items-center rounded-full bg-kb-tint px-2.5 py-1 text-xs text-kb-tint-fg"
+            >
+              {link.status === 'active' ? (
+                <a
+                  className="inline-flex min-w-0 items-center gap-1 text-inherit no-underline"
+                  href={`/documents/${link.documentId}`}
                 >
-                  整理成页面
-                </Button>
+                  <FileText size={14} aria-hidden="true" />
+                  {link.title}
+                </a>
+              ) : (
+                <span>{link.title}（回收站）</span>
+              )}
+              {!capture.trashedAt && capture.organizationState !== 'archived' && (
                 <Button
-                  className="min-h-11 leading-normal"
-                  type="button"
+                  size="sm"
                   variant="ghost"
+                  className="size-6 p-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
+                  aria-label={`取消关联：${link.title}`}
                   disabled={busy || dirty}
-                  onClick={() => setDocumentMode('link')}
+                  onClick={() => {
+                    setBusy(true);
+                    void createCaptureDocumentApi(apiClient)
+                      .unlink(capture.id, link.documentId)
+                      .then(async () => {
+                        await reload();
+                      })
+                      .catch(failed)
+                      .finally(() => setBusy(false));
+                  }}
                 >
-                  关联已有页面
+                  <X size={12} aria-hidden="true" />
                 </Button>
-              </div>
-            ) : null}
-            {dirty ? <p>先保存修改，再关联或整理成页面。</p> : null}
-          </section>
-        </aside>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="flex flex-wrap gap-1.5">
+        {capture.trashedAt ? (
+          <Button size="sm" disabled={busy} onClick={() => void lifecycle(true)}>
+            恢复到收集箱
+          </Button>
+        ) : capture.organizationState === 'archived' ? (
+          <Button size="sm" disabled={busy} onClick={onRestore}>
+            恢复
+          </Button>
+        ) : (
+          <>
+            <Button size="sm" variant="primary" disabled={busy || dirty} onClick={() => setDocumentMode('create')}>
+              整理成文章
+            </Button>
+            {onAppend && (
+              <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={onAppend}>
+                追加到…
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
+              关联已有页面
+            </Button>
+            {onAgent && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={onAgent}>
+                <Sparkles size={14} aria-hidden="true" />
+                交给 Agent
+              </Button>
+            )}
+            {onArchive && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={onArchive}>
+                归档
+              </Button>
+            )}
+          </>
+        )}
+        {!capture.trashedAt && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" aria-label="更多操作" disabled={busy}>
+                <Ellipsis size={18} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem tone="danger" disabled={busy} onSelect={() => void lifecycle(false)}>
+                移入回收站
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
+      {dirty && <p className="m-0 text-xs text-kb-fg-muted">先保存修改，再关联或整理成文章。</p>}
+      <Dialog
+        open={Boolean(confirmation)}
+        onOpenChange={open => {
+          if (!open) finishConfirmation(false);
+        }}
+      >
+        <DialogContent
+          size="sm"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            const previous = confirmationReturnFocus.current;
+            const form = heading.current?.closest('[aria-label="卡片详情"]');
+            const target =
+              previous instanceof HTMLElement && previous.isConnected && form?.contains(previous)
+                ? previous
+                : heading.current;
+            target?.focus({ preventScroll: true });
+            confirmationReturnFocus.current = null;
+          }}
+          onEscapeKeyDown={event => {
+            if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          }}
+        >
+          <DialogTitle>{confirmation?.title}</DialogTitle>
+          <DialogDescription>{confirmation?.message}</DialogDescription>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => finishConfirmation(false)}>
+              {confirmation?.cancel}
+            </Button>
+            <Button variant="danger" onClick={() => finishConfirmation(true)}>
+              {confirmation?.accept}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {documentMode ? (
         <CaptureDocumentDialog
           capture={capture}

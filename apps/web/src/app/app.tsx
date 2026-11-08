@@ -13,6 +13,14 @@ import {
 } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
+import { InboxSidebar } from '../features/captures/inbox-sidebar';
+import {
+  CaptureFilterNavigationContext,
+  captureFiltersFromState,
+  filtersFromSearch,
+  searchFromFilters,
+  useCaptureFilterController,
+} from '../features/captures/capture-filter-model';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
 import { MobileShareInbox } from '../features/captures/mobile-share-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
@@ -336,24 +344,11 @@ function WorkspaceRoute() {
 }
 
 function captureSearch(search: Record<string, unknown>): CaptureFilters {
-  // Accept the early q/type examples; all newly written URLs use query/kind.
-  search = { ...search, query: search.query ?? search.q, kind: search.kind ?? search.type };
-  return {
-    ...(typeof search.query === 'string' && search.query.length > 0 ? { query: search.query } : {}),
-    ...(search.kind === 'note' || search.kind === 'link' || search.kind === 'quote' || search.kind === 'image'
-      ? { kind: search.kind }
-      : {}),
-    ...(search.source === 'web' || search.source === 'cli' || search.source === 'extension'
-      ? { source: search.source }
-      : {}),
-    ...(search.trashed === true || search.trashed === 'true' ? { trashed: true } : {}),
-    ...(search.organizationState === 'pending' ||
-    search.organizationState === 'organized' ||
-    search.organizationState === 'archived'
-      ? { organizationState: search.organizationState }
-      : {}),
-    ...(search.unorganized === true || search.unorganized === 'true' ? { unorganized: true } : {}),
-  };
+  const normalized = filtersFromSearch(search);
+  const filters = captureFiltersFromState(normalized);
+  if (normalized.state === 'pending') delete filters.organizationState;
+  else filters.organizationState = normalized.state;
+  return filters;
 }
 const capturesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -371,52 +366,80 @@ const captureDetailRoute = createRoute({
 });
 function CapturesRoute() {
   const { documentApi, captureApi } = capturesRoute.useRouteContext();
-  const filters = capturesRoute.useSearch();
+  const filters = captureFiltersFromState(filtersFromSearch(capturesRoute.useSearch()));
   const navigate = useNavigate();
+  const filterController = useCaptureFilterController();
+  const filterState = filtersFromSearch({ ...filters });
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
-    <WorkspaceShell
-      contentLayout="collection"
-      documentTitle={getPlatform().kind === 'mobile' ? '收集箱' : '整理工作台'}
-      api={api}
-      onCreatePage={parentId => void createPage(parentId)}
-      createPageBusy={creating}
-      createPageError={error}
-      onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
-      editor={
-        <CaptureWorkbench
-          api={captureApi}
-          filters={filters}
-          onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-        />
-      }
-    />
+    <CaptureFilterNavigationContext.Provider value={filterController}>
+      <WorkspaceShell
+        contentLayout="collection"
+        documentTitle="收集箱"
+        sidebarContext={
+          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+        }
+        api={api}
+        onCreatePage={parentId => void createPage(parentId)}
+        createPageBusy={creating}
+        createPageError={error}
+        onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
+        editor={
+          <CaptureWorkbench
+            api={captureApi}
+            filters={filters}
+            onFiltersChange={next =>
+              void navigate({
+                to: '/captures',
+                search: searchFromFilters(filtersFromSearch({ ...next })),
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        }
+      />
+    </CaptureFilterNavigationContext.Provider>
   );
 }
 function CaptureDetailRoute() {
   const { documentApi, captureApi } = captureDetailRoute.useRouteContext();
   const { captureId } = captureDetailRoute.useParams();
-  const filters = captureDetailRoute.useSearch();
+  const filters = captureFiltersFromState(filtersFromSearch(captureDetailRoute.useSearch()));
   const navigate = useNavigate();
+  const filterController = useCaptureFilterController();
+  const filterState = filtersFromSearch({ ...filters });
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
-    <WorkspaceShell
-      contentLayout="collection"
-      documentTitle={getPlatform().kind === 'mobile' ? '收集箱' : '整理工作台'}
-      api={api}
-      onCreatePage={parentId => void createPage(parentId)}
-      createPageBusy={creating}
-      createPageError={error}
-      onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
-      editor={
-        <CaptureWorkbench
-          api={captureApi}
-          filters={filters}
-          initialId={captureId}
-          onFiltersChange={search => void navigate({ to: '/captures', search, replace: true, resetScroll: false })}
-        />
-      }
-    />
+    <CaptureFilterNavigationContext.Provider value={filterController}>
+      <WorkspaceShell
+        contentLayout="collection"
+        documentTitle="收集箱"
+        sidebarContext={
+          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+        }
+        api={api}
+        onCreatePage={parentId => void createPage(parentId)}
+        createPageBusy={creating}
+        createPageError={error}
+        onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
+        editor={
+          <CaptureWorkbench
+            api={captureApi}
+            filters={filters}
+            initialId={captureId}
+            onFiltersChange={next =>
+              void navigate({
+                to: '/captures',
+                search: searchFromFilters(filtersFromSearch({ ...next })),
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        }
+      />
+    </CaptureFilterNavigationContext.Provider>
   );
 }
 

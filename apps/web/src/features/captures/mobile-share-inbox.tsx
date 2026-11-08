@@ -1,11 +1,11 @@
 import { backendData } from '@dontskb/api-client';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { type MobileShare, type MobileShareCheckpoint, submitMobileShare } from '../../platform/mobile-share';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
-import { DialogFrame } from '../../ui/dialog';
 import { notify } from '../../ui/notifications';
 import { createAssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
@@ -19,7 +19,6 @@ export function MobileShareInbox() {
   const [identity, setIdentity] = useState<{ owner: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const dismissed = useRef(new Set<string>());
   const activeGuard = useRef<() => boolean>(() => false);
@@ -96,11 +95,6 @@ export function MobileShareInbox() {
     };
   }, [client]);
 
-  useEffect(() => {
-    if (!share) return;
-    dialog.current?.showModal();
-  }, [share?.id]);
-
   if (!share || !identity || getPlatform().kind !== 'mobile') return null;
   const close = () => {
     if (busy) return;
@@ -152,40 +146,51 @@ export function MobileShareInbox() {
     }
   };
   return (
-    <DialogFrame
-      ref={dialog}
-      className="mobile-share-dialog"
-      aria-labelledby="mobile-share-title"
-      onCancel={event => {
-        event.preventDefault();
-        close();
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) close();
       }}
     >
-      <h2 id="mobile-share-title">收集分享内容</h2>
-      <p className="text-sm text-muted">保存到当前知识库：{identity.label}</p>
-      {share.title && <p className="font-semibold">{share.title}</p>}
-      <pre className="mobile-share-text">{share.text}</pre>
-      {share.files.length > 0 && (
-        <ul>
-          {share.files.map(file => (
-            <li key={file.id}>{file.name}</li>
-          ))}
-        </ul>
-      )}
-      <p className="text-sm text-muted">内容已保留在本机，确认后提交。</p>
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-3">
-        <Button variant="primary" disabled={busy} onClick={() => void save()}>
-          {busy ? '正在保存…' : '保存到收集箱'}
-        </Button>
-        <Button disabled={busy} onClick={close}>
-          稍后
-        </Button>
-      </div>
-    </DialogFrame>
+      <DialogContent
+        className="max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
+        onEscapeKeyDown={event => {
+          if (busy) event.preventDefault();
+        }}
+        onPointerDownOutside={event => {
+          if (busy) event.preventDefault();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>收集分享内容</DialogTitle>
+          <DialogDescription>保存到当前知识库：{identity.label}</DialogDescription>
+        </DialogHeader>
+        {share.title && <p className="font-semibold">{share.title}</p>}
+        <pre className="max-h-[40dvh] overflow-auto whitespace-pre-wrap font-kb-ui [overflow-wrap:anywhere]">
+          {share.text}
+        </pre>
+        {share.files.length > 0 && (
+          <ul>
+            {share.files.map(file => (
+              <li key={file.id}>{file.name}</li>
+            ))}
+          </ul>
+        )}
+        <p className="text-sm text-kb-fg-muted">内容已保留在本机，确认后提交。</p>
+        {error && (
+          <p role="alert" className="text-kb-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-3">
+          <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            {busy ? '正在保存…' : '保存到收集箱'}
+          </Button>
+          <Button disabled={busy} onClick={close}>
+            稍后
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

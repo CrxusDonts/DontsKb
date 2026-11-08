@@ -1,6 +1,6 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Button } from '../../ui/button';
 import type { Capture, CaptureDetailApi } from './capture-api';
 import { captureKeys } from './capture-api';
 
@@ -25,7 +25,7 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
     void cache.invalidateQueries({ queryKey: captureKeys.detail(capture.id) });
     void cache.invalidateQueries({ queryKey: ['captures', 'list'] });
   }, [cache, capture.id, preview.data?.status, preview.dataUpdatedAt]);
-  if (!capture.sourceUrl || capture.trashedAt || status == null) return null;
+  if (!capture.sourceUrl || capture.trashedAt || (status == null && !preview.error)) return null;
   const metadata = preview.data?.metadata;
   const title = preview.data ? metadata?.title : capture.previewTitle;
   const description = preview.data ? metadata?.description : capture.previewDescription;
@@ -45,13 +45,12 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
   return (
     <section
       aria-label="链接预览"
-      className="capture-detail-preview rounded-xl border border-solid border-subtle bg-panel p-5 [&>h2]:mt-0 [&>h2]:text-sm [&>h2]:font-medium [&>h2]:text-muted [&>h3]:mb-2 [&>h3]:text-lg [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted [&>small]:text-xs [&>small]:text-muted"
+      className="text-xs text-kb-fg-muted [&>h3]:my-1 [&>h3]:text-[13px] [&>h3]:text-kb-fg [&>p]:my-1"
     >
-      <h2>链接预览</h2>
-      {status === 'pending' ? (
+      {status === 'pending' && !preview.error && !error ? (
         <p role="status">正在读取网页信息…</p>
-      ) : status === 'unavailable' ? (
-        <p>暂时没有网页预览，原始内容已保留。</p>
+      ) : status === 'unavailable' || preview.error || error ? (
+        <span>预览不可用 ·</span>
       ) : (
         <>
           <h3>{title || '网页未声明标题'}</h3>
@@ -59,10 +58,16 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
           {siteName && <small>{siteName}</small>}
         </>
       )}
-      {(error || preview.error) && <p role="alert">{error || preview.error?.message}</p>}
+
       {api.retryUrlPreview && (
-        <Button disabled={busy || status === 'pending'} onClick={() => void retry()}>
-          重新读取网页信息
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-auto px-1 py-0 text-xs"
+          disabled={busy || (status === 'pending' && !preview.error && !error)}
+          onClick={() => void retry()}
+        >
+          {status === 'ready' && !preview.error && !error ? '重新读取网页信息' : '重试'}
         </Button>
       )}
     </section>

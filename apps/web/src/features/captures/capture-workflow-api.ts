@@ -40,7 +40,10 @@ export interface CaptureWorkflowApi {
   }): Promise<MergePreview>;
   confirm(preview: MergePreview): Promise<MergeReceipt>;
 }
-export function createCaptureWorkflowApi(client: ReturnType<typeof createBackendClient>): CaptureWorkflowApi {
+export function createCaptureWorkflowApi(
+  client: ReturnType<typeof createBackendClient>,
+  restoreTrashed = false,
+): CaptureWorkflowApi {
   const read = async <T>(request: Promise<{ data?: T; error?: unknown; response: Response }>) => {
     const result = await request;
     if (result.response.status === 409) throw new CaptureWorkflowConflict('卡片或页面已变化，请刷新后重新选择并预览。');
@@ -66,7 +69,7 @@ export function createCaptureWorkflowApi(client: ReturnType<typeof createBackend
           : {
               clientOperationId: input.clientOperationId,
               items: input.items,
-              action: input.action === 'restore' ? 'unarchive' : 'archive',
+              action: input.action === 'restore' ? (restoreTrashed ? 'restore' : 'unarchive') : 'archive',
             };
       return read(client.POST('/api/v1/captures/batch', { body }));
     },
