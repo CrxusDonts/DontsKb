@@ -93,7 +93,7 @@ export function CaptureInbox({
   const restored = useRef<string | null>(null);
   useEffect(() => {
     if (!restorePosition || !listing.data || restored.current === filterKey) return;
-    const position = client.getQueryData<{ scrollTop: number; activeCaptureId: string }>([
+    const position = client.getQueryData<{ scrollTop: number; mainScrollTop?: number; activeCaptureId: string }>([
       'captures',
       'position',
       filterKey,
@@ -102,6 +102,8 @@ export function CaptureInbox({
     const frame = requestAnimationFrame(() => {
       restored.current = filterKey;
       window.scrollTo({ top: position.scrollTop, behavior: 'instant' });
+      const main = listRoot.current?.closest('main');
+      if (main && position.mainScrollTop !== undefined) main.scrollTop = position.mainScrollTop;
       const card = document.querySelector<HTMLElement>(
         `[data-capture-id="${CSS.escape(position.activeCaptureId)}"] .capture-card-detail`,
       );

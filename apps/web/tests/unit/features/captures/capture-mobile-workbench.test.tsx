@@ -9,7 +9,6 @@ import {
 } from '../../../../src/features/captures/capture-filter-model';
 import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
 import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
-import { confirmAction } from '../../../../src/ui/confirm-action';
 import { captureFixture } from './capture-fixture';
 
 const runtime = vi.hoisted(() => ({ kind: 'mobile' }));
@@ -56,7 +55,6 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => undefined,
   Link: ({ children }: { children: React.ReactNode }) => <a href="/captures/test">{children}</a>,
 }));
-vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().mockResolvedValue(false) }));
 
 function setup(detail = false, capture = captureFixture(), inlineNavigation = false) {
   api.GET.mockResolvedValue({ data: capture, response: new Response() });
@@ -79,13 +77,14 @@ function setup(detail = false, capture = captureFixture(), inlineNavigation = fa
 }
 beforeEach(() => {
   runtime.kind = 'mobile';
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   api.GET.mockReset();
   api.POST.mockReset();
-  vi.mocked(confirmAction).mockReset().mockResolvedValue(false);
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('opens quick collection through the shared event without mutating or reordering loaded cards', async () => {
@@ -197,13 +196,14 @@ it('routes sidebar filters through the real detail departure guard and clears se
       <Demo />
     </QueryClientProvider>,
   );
+  fireEvent.click(await screen.findByLabelText('编辑标题和备注'));
   fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的标题' } });
   fireEvent.click(screen.getByRole('button', { name: /^已整理/ }));
-  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
   expect(onFiltersChange).not.toHaveBeenCalled();
   expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的标题');
-  vi.mocked(confirmAction).mockResolvedValue(true);
   fireEvent.click(screen.getByRole('button', { name: /^已整理/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '仍然离开' }));
   await waitFor(() => expect(onFiltersChange).toHaveBeenCalledWith({ organizationState: 'organized' }));
   expect(screen.queryByRole('textbox', { name: '我的标题' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: '选择：站点标题' }));
@@ -255,9 +255,10 @@ it('defers search URL changes until composition ends', async () => {
 
 it('restores the active search after detail departure is rejected', async () => {
   setup(true);
+  fireEvent.click(await screen.findByLabelText('编辑标题和备注'));
   fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的标题' } });
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索收集' }), { target: { value: '被拒绝的筛选' } });
-  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
   await waitFor(() => expect(screen.getByRole('searchbox', { name: '搜索收集' })).toHaveValue(''));
   expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的标题');
 });
@@ -349,9 +350,55 @@ it('keeps unsaved detail edits when a batch departure is rejected', async () => 
   );
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择：站点标题' }));
   fireEvent.click(screen.getByRole('link', { name: '打开卡片：站点标题' }));
+  fireEvent.click(await screen.findByLabelText('编辑标题和备注'));
   fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的编辑' } });
   fireEvent.click(within(screen.getByRole('group', { name: '批量整理操作' })).getByRole('button', { name: '归档' }));
-  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
   expect(batch).not.toHaveBeenCalled();
   expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的编辑');
+});
+
+it('returns focus and the actual main scroll position after closing inline detail', async () => {
+  const view = setup();
+  const main = document.createElement('main');
+  view.container.parentNode!.insertBefore(main, view.container);
+  main.appendChild(view.container);
+  main.scrollTop = 246;
+  const link = await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  link.focus();
+  fireEvent.click(link);
+  await screen.findByRole('heading', { name: '站点标题', level: 1 });
+  main.scrollTop = 0;
+  fireEvent.click(screen.getByRole('button', { name: /关闭详情|返回收集箱/ }));
+  await waitFor(() => expect(link).toHaveFocus());
+  expect(main.scrollTop).toBe(246);
+  main.remove();
+});
+
+it('offers only restoration for trashed selections and never exposes list preview alerts', async () => {
+  const capture = captureFixture({ trashedAt: '2026-11-08T00:00:00Z', previewStatus: 'unavailable' });
+  const batch = vi.fn(async input => ({ clientOperationId: input.clientOperationId, items: [] }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CaptureWorkbench
+        filters={{ trashed: true }}
+        onFiltersChange={vi.fn()}
+        api={{ list: async () => ({ items: [capture], nextCursor: null }) }}
+        workflowApi={{ pages: async () => [], batch, preview: vi.fn(), confirm: vi.fn() }}
+      />
+    </QueryClientProvider>,
+  );
+  const checkbox = await screen.findByRole('checkbox', { name: '选择：站点标题' });
+  fireEvent.click(checkbox);
+  const bar = await screen.findByRole('group', { name: '批量整理操作' });
+  expect(within(bar).queryByRole('button', { name: '合并成新文章' })).not.toBeInTheDocument();
+  expect(within(bar).queryByRole('button', { name: '关联页面' })).not.toBeInTheDocument();
+  expect(within(bar).queryByRole('button', { name: '追加到文章…' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.click(within(bar).getByRole('button', { name: '恢复选中' }));
+  await waitFor(() =>
+    expect(batch).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'restore', items: [{ id: capture.id, baseRevision: capture.revision }] }),
+    ),
+  );
 });

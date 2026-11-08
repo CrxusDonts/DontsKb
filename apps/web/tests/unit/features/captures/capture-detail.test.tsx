@@ -67,8 +67,8 @@ it('shows immutable source and preview separately, focuses h1 and submits only u
   ).toBeTruthy();
   fireEvent.change(screen.getByLabelText('我的标题'), { target: { value: '我的理解' } });
   fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '保留想法' } });
-  expect(screen.getByRole('button', { name: '整理成页面' })).toHaveClass('bg-accent');
-  expect(screen.getByRole('button', { name: '关联已有页面' })).not.toHaveClass('bg-accent');
+  expect(screen.getByRole('button', { name: '整理成文章' })).toHaveClass('bg-kb-primary');
+  expect(screen.getByRole('button', { name: '关联已有页面' })).not.toHaveClass('bg-kb-primary');
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith('capture-1', { baseRevision: 1, userTitle: '我的理解', note: '保留想法' }),
@@ -107,7 +107,8 @@ it('hides a trashed card optimistically, restores its original position on failu
     target = captureFixture();
   client.setQueryData(key, { pages: [{ items: [first, target, last], nextCursor: null }], pageParams: [undefined] });
   await screen.findByLabelText('我的备注');
-  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  fireEvent.pointerDown(screen.getByRole('button', { name: '更多操作' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '移入回收站' }));
   await waitFor(() => expect(api.trash).toHaveBeenCalledWith('capture-1', 1));
   expect(client.getQueryData(key)).toMatchObject({ pages: [{ items: [first, last] }] });
   reject(new Error('网络不可用'));
@@ -117,13 +118,16 @@ it('hides a trashed card optimistically, restores its original position on failu
 it('undoes an acknowledged trash using its new revision and closes the undo window after five seconds', async () => {
   const { api } = setup();
   await screen.findByLabelText('我的备注');
-  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  fireEvent.pointerDown(screen.getByRole('button', { name: '更多操作' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '移入回收站' }));
   fireEvent.click(await screen.findByRole('button', { name: '撤销移入回收站' }));
   await waitFor(() => expect(api.restore).toHaveBeenCalledWith('capture-1', 2));
   await screen.findByText('已恢复到收集箱');
   expect(screen.queryByRole('button', { name: '撤销移入回收站' })).not.toBeInTheDocument();
+  fireEvent.pointerDown(screen.getByRole('button', { name: '更多操作' }), { button: 0, ctrlKey: false });
+  const trashAgain = await screen.findByRole('menuitem', { name: '移入回收站' });
   vi.useFakeTimers();
-  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  fireEvent.click(trashAgain);
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByRole('button', { name: '撤销移入回收站' })).toBeInTheDocument();
   await act(() => vi.advanceTimersByTimeAsync(5001));
@@ -148,7 +152,8 @@ it('restoring A while editing B never changes B identity, title, input or save t
     b = captureFixture({ id: 'capture-b', displayTitle: '卡片 B', note: 'B 原文' });
   const { api, open } = setup({ get: vi.fn().mockImplementation(async id => (id === a.id ? a : b)) });
   await screen.findByLabelText('我的备注');
-  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  fireEvent.pointerDown(screen.getByRole('button', { name: '更多操作' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '移入回收站' }));
   await screen.findByRole('button', { name: '撤销移入回收站' });
   open(b.id);
   await screen.findByRole('heading', { name: '卡片 B', level: 1 });
@@ -212,7 +217,8 @@ it('undo fences an older in-flight list response before restoring list membershi
   const key = captureKeys.list({});
   client.setQueryData(key, { pages: [{ items: [captureFixture()], nextCursor: null }], pageParams: [undefined] });
   await screen.findByLabelText('我的备注');
-  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  fireEvent.pointerDown(screen.getByRole('button', { name: '更多操作' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '移入回收站' }));
   await screen.findByRole('button', { name: '撤销移入回收站' });
   let finish!: () => void;
   let signal!: AbortSignal;

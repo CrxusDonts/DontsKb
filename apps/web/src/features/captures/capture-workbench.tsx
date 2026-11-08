@@ -10,11 +10,13 @@ import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { ToastNotice } from '../../ui/toast-notice';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
+import { CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
 import { CaptureBatchBar } from './capture-batch-bar';
 import { CaptureBatchDialog } from './capture-batch-dialog';
 import { CaptureComposerHost } from './capture-compose-surface';
 import { CaptureDetail } from './capture-detail';
+import { CaptureDetailPanel, CaptureDetailSurface } from './capture-detail-panel';
 import {
   CaptureFilterNavigationContext,
   captureFiltersFromState,
@@ -44,6 +46,15 @@ export function CaptureWorkbench({
   inlineNavigation?: boolean | undefined;
   compactFilters?: boolean | undefined;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const panelSlot = useContext(CollectionPanelSlotContext);
+  const [desktopQuery] = useState(() => globalThis.matchMedia?.('(min-width: 768px)'));
+  const [desktop, setDesktop] = useState(desktopQuery?.matches ?? true);
+  useEffect(() => {
+    const update = () => setDesktop(desktopQuery?.matches ?? true);
+    desktopQuery?.addEventListener('change', update);
+    return () => desktopQuery?.removeEventListener('change', update);
+  }, [desktopQuery]);
   const nativeMobile = getPlatform().kind === 'mobile';
   const [agentOpen, setAgentOpen] = useState(false);
   const filterState = useMemo(() => filtersFromSearch({ ...rawFilters }), [rawFilters]);
@@ -54,7 +65,10 @@ export function CaptureWorkbench({
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(searchTimer.current), []);
   const client = useBackendClient();
-  const api = useMemo(() => override ?? createCaptureWorkflowApi(client), [override, client]);
+  const api = useMemo(
+    () => override ?? createCaptureWorkflowApi(client, Boolean(filters.trashed)),
+    [override, client, filters.trashed],
+  );
   const detailApi = useCaptureDetailApi();
   const cache = useQueryClient();
   const [items, setItems] = useState<Capture[]>([]);
@@ -67,11 +81,11 @@ export function CaptureWorkbench({
     }>(selectionCacheKey);
     return saved?.scope === selectionScope ? saved.checked : [];
   });
-  const [mobileInspector, setMobileInspector] = useState(Boolean(initialId));
   const [activeId, setActiveId] = useState<string | null>(initialId ?? null);
   const router = useRouter({ warn: false });
   const readingPosition = useRef<{
     top: number;
+    mainTop: number;
     id: string;
   } | null>(null);
   const current = useQuery({
@@ -83,7 +97,7 @@ export function CaptureWorkbench({
   const pages = useQuery({
     queryKey: ['capture-workbench', 'page-paths'],
     queryFn: () => api.pages(),
-    enabled: checked.length > 0,
+    enabled: checked.length > 0 && !filters.trashed,
     refetchOnWindowFocus: false,
   });
   const onItems = useCallback((next: Capture[]) => setItems(next), []);
@@ -97,14 +111,12 @@ export function CaptureWorkbench({
       setChecked([]);
       setActiveId(null);
       if (kind !== 'confirm') {
-        setMobileInspector(false);
         setDialogMode(null);
       }
     },
   });
   const {
     setMode,
-    setTitle,
     busy,
     error,
     status,
@@ -122,7 +134,6 @@ export function CaptureWorkbench({
   const openBatch = async (mode: 'merge' | 'append' | 'link') => {
     if (!(await guard())) return;
     setActiveId(null);
-    setMobileInspector(false);
     resetReview();
     setMode(mode);
     setDialogMode(mode);
@@ -157,27 +168,26 @@ export function CaptureWorkbench({
   };
   const inspect = async (capture: Capture) => {
     if (!(await guard())) return;
-    readingPosition.current = { top: window.scrollY, id: capture.id };
-    setMobileInspector(true);
+    readingPosition.current = {
+      top: window.scrollY,
+      mainTop: root.current?.closest('main')?.scrollTop ?? 0,
+      id: capture.id,
+    };
     resetReview();
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
     cache.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
     cache.setQueryData(['captures', 'position', selectionScope], {
       scrollTop: window.scrollY,
+      mainScrollTop: readingPosition.current.mainTop,
       activeCaptureId: capture.id,
     });
-    if (router && !inlineNavigation)
-      await router.navigate({
-        to: '/captures/$captureId',
-        params: { captureId: capture.id },
-        search: searchFromFilters(filterState),
-        resetScroll: false,
-      });
-    else setActiveId(capture.id);
+    // Keep the live list and its focus/scroll context mounted. The full-page link
+    // remains available for browser navigation and direct URLs.
+    setActiveId(capture.id);
+    if (!desktop) root.current?.closest('main')?.scrollTo?.({ top: 0, behavior: 'instant' });
   };
   const changeFilters = async (value: CaptureFilters) => {
     if (!(await guard())) return false;
-    setMobileInspector(false);
     resetReview();
     setChecked([]);
     setActiveId(null);
@@ -199,7 +209,6 @@ export function CaptureWorkbench({
     if (previousInitialId.current !== initialId) {
       previousInitialId.current = initialId;
       setActiveId(initialId ?? null);
-      setMobileInspector(Boolean(initialId));
       resetReview();
     }
   }, [initialId]);
@@ -213,16 +222,14 @@ export function CaptureWorkbench({
       resetReview();
     } else cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
   }, [filterKey, checked]);
-  const beginSingle = async () => {
+  const appendSingle = async () => {
     if (!current.data || !(await guard())) return;
+    const capture = current.data;
     resetReview();
-    setTitle(current.data.displayTitle);
     setActiveId(null);
-    setMobileInspector(true);
-    setChecked([current.data.id]);
-    setMode('merge');
-    setDialogMode('merge');
-    setMobileInspector(false);
+    setChecked([capture.id]);
+    setMode('append');
+    setDialogMode('append');
   };
   const selectLoaded = async () => {
     if (!(await guard())) return;
@@ -232,28 +239,79 @@ export function CaptureWorkbench({
   };
   const closeDetail = async () => {
     if (!(await guard())) return;
-    setMobileInspector(false);
     setActiveId(null);
     resetReview();
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
-    if (initialId && router)
+    if (initialId && router && !inlineNavigation)
       await router.navigate({ to: '/captures', search: searchFromFilters(filterState), resetScroll: false });
+    const position = readingPosition.current;
+    if (position)
+      requestAnimationFrame(() => {
+        const main = root.current?.closest('main');
+        if (main) main.scrollTop = position.mainTop;
+        else window.scrollTo({ top: position.top, behavior: 'instant' });
+        document
+          .querySelector<HTMLElement>(`[data-capture-id="${CSS.escape(position.id)}"] .capture-card-detail`)
+          ?.focus({ preventScroll: true });
+      });
   };
+  const detail = activeId ? (
+    <CaptureDetailPanel
+      landmark={!desktop || !panelSlot}
+      id={activeId}
+      capture={current.data}
+      disabled={frozen}
+      fullPage={!desktop}
+      onClose={() => void closeDetail()}
+    >
+      <CaptureDetail
+        id={activeId}
+        compact
+        workflowDisabled={frozen}
+        preserveScroll
+        registerDeparture={registerDeparture}
+        onBack={() => void closeDetail()}
+        onAppend={api.appendPreview ? () => void appendSingle() : undefined}
+        onAgent={
+          personalAgentEnabled()
+            ? () => {
+                void guard().then(ok => {
+                  if (ok) setAgentOpen(true);
+                });
+              }
+            : undefined
+        }
+        onArchive={() => {
+          void guard().then(ok => {
+            if (ok && current.data) void batch('archive', [current.data]);
+          });
+        }}
+        onRestore={() => {
+          void guard().then(ok => {
+            if (ok && current.data) void batch('restore', [current.data]);
+          });
+        }}
+      />
+    </CaptureDetailPanel>
+  ) : null;
+
   return (
     <div
-      className="capture-workbench-container relative min-w-0 text-kb-fg"
+      ref={root}
+      className="inbox-workspace relative flex min-w-0 flex-1 flex-col text-kb-fg"
       data-native-mobile={nativeMobile}
+      data-full-page={!desktop && Boolean(activeId)}
       data-detail-open={Boolean(activeId)}
       data-testid="capture-workbench"
     >
       <div className="capture-list-topbar">
         <div>
-          <h2 className="capture-workbench-title text-[13px] font-semibold">
+          <h2 className="inbox-title text-[13px] font-semibold">
             {filters.trashed ? '收集回收站' : captureStateLabels[filters.organizationState ?? 'pending']}
           </h2>
         </div>
         <div className="capture-heading-actions">
-          <label className="capture-workbench-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
+          <label className="inbox-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
             <span className="sr-only">搜索收集</span>
             <Search
               size={16}
@@ -366,7 +424,9 @@ export function CaptureWorkbench({
           </>
         )}
       </div>
-      <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
+      <div className="inbox-composer">
+        <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
+      </div>
       {dialogMode && (
         <CaptureBatchDialog
           batch={batchState}
@@ -401,13 +461,10 @@ export function CaptureWorkbench({
           {error || status}
         </ToastNotice>
       )}
-      <div
-        data-inspector-open={mobileInspector}
-        data-detail-open={Boolean(activeId)}
-        className={`capture-workbench grid min-w-0 gap-6 ${activeId ? 'has-inspector' : ''}`}
-      >
+      <div data-detail-open={Boolean(activeId)} className="inbox-content flex min-w-0 flex-1 flex-col">
         <section
-          className="capture-workbench-stream min-w-0"
+          className="inbox-stream min-w-0"
+          hidden={!desktop && Boolean(activeId)}
           aria-label="整理卡片流"
           onKeyDown={event => {
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
@@ -423,74 +480,23 @@ export function CaptureWorkbench({
             onFiltersChange={value => void changeFilters(value)}
             onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
             workbench={{
-              disabled: frozen || Boolean(filters.trashed),
+              disabled: frozen,
               checked,
               activeId,
               toggle: id => {
-                if (!filters.trashed) void toggle(id);
+                void toggle(id);
               },
               inspect: capture => void inspect(capture),
               onItems,
             }}
           />
         </section>
-        <aside className="capture-workbench-inspector min-w-0" aria-label="整理操作与详情">
-          <div className="capture-inspector-content">
-            {activeId ? (
-              <div>
-                <div className="mb-4 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted">
-                    {current.data ? captureStateLabels[current.data.organizationState] : '卡片详情'}
-                  </span>
-                  {personalAgentEnabled() && current.data && !current.data.trashedAt ? (
-                    <Button size="sm" disabled={frozen} onClick={() => setAgentOpen(true)}>
-                      在 Agent 中处理
-                    </Button>
-                  ) : null}
-                  {current.data && !current.data.trashedAt ? (
-                    <>
-                      {nativeMobile && !inlineNavigation && null}
-                      <Button
-                        size="sm"
-                        disabled={frozen}
-                        onClick={() => {
-                          if (current.data?.organizationState === 'archived') {
-                            void guard().then(ok => {
-                              if (ok && current.data) void batch('restore', [current.data]);
-                            });
-                          } else void beginSingle();
-                        }}
-                      >
-                        {current.data.organizationState === 'archived' ? '恢复' : '整理'}
-                      </Button>
-                      {current.data.organizationState !== 'archived' ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={frozen}
-                          onClick={() => {
-                            void guard().then(ok => {
-                              if (ok && current.data) void batch('archive', [current.data]);
-                            });
-                          }}
-                        >
-                          归档
-                        </Button>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-                <CaptureDetail
-                  id={activeId}
-                  workflowDisabled={frozen}
-                  preserveScroll
-                  registerDeparture={registerDeparture}
-                  onBack={() => void closeDetail()}
-                />
-              </div>
-            ) : null}
-          </div>
-        </aside>
+        <CaptureDetailSurface
+          inPanel={desktop && Boolean(panelSlot)}
+          request={activeId ? { label: '收集详情', onClose: () => void closeDetail() } : null}
+        >
+          {detail}
+        </CaptureDetailSurface>
         {agentOpen && current.data ? (
           <ContextAgentSidebar
             capture={{ id: current.data.id, title: current.data.displayTitle, revision: current.data.revision }}
@@ -501,7 +507,7 @@ export function CaptureWorkbench({
       <div className="capture-batch-anchor">
         <CaptureBatchBar
           count={checked.length}
-          archived={selected.some(item => item.organizationState === 'archived')}
+          archived={Boolean(filters.trashed) || selected.some(item => item.organizationState === 'archived')}
           frozen={frozen || needsRefresh}
           append={Boolean(api.appendPreview)}
           onMode={mode => void openBatch(mode)}

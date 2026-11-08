@@ -33,7 +33,7 @@ function Fixture() {
   const batch = useCaptureBatch({ api, selected, onComplete: () => setSelected([]) });
   return (
     <main className="collection-canvas flex min-h-dvh flex-col bg-kb-surface">
-      <div className="capture-workbench-container relative flex-1">
+      <div className="inbox-workspace relative flex-1">
         <button onClick={() => batch.setMode('merge')}>整理测试材料</button>
         <CaptureBatchBar
           count={selected.length}

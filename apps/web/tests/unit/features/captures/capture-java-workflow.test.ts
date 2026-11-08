@@ -151,3 +151,23 @@ it('confirms a batch preview using only the server id and digest, retaining both
   expect(await requests[0]!.json()).toEqual({ digest: 'frozen-digest' });
   expect(await requests[1]!.json()).toEqual({ digest: 'frozen-digest' });
 });
+
+it('restores trashed selections with the native batch restore contract and unchanged operation identity', async () => {
+  const requests: Request[] = [];
+  const api = createCaptureWorkflowApi(
+    createBackendClient('https://kb.test', async input => {
+      requests.push((input as Request).clone());
+      return ok({ clientOperationId: 'trash-restore-op', action: 'restore', items: [] });
+    }),
+    true,
+  );
+  const input = {
+    clientOperationId: 'trash-restore-op',
+    items: [{ id: 'capture', baseRevision: 4 }],
+    action: 'restore' as const,
+  };
+  await api.batch(input);
+  await api.batch(input);
+  expect(await requests[0]!.json()).toEqual({ ...input, action: 'restore' });
+  expect(await requests[1]!.json()).toEqual({ ...input, action: 'restore' });
+});

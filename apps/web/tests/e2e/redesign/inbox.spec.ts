@@ -36,6 +36,8 @@ test('collection sidebar matches the light mockup and keeps filters in canonical
   await expect(sidebar.getByRole('button', { name: /^已整理 \d+$/ })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: /^已归档 \d+$/ })).toBeVisible();
   await page.screenshot({ scale: 'css', path: `${shots}/inbox-sidebar-light-1280.png` });
+  await sidebar.getByRole('button', { name: /^已归档/ }).click();
+  await expect(page).toHaveURL(/organizationState=archived/);
   await sidebar.getByRole('button', { name: /^已整理/ }).click();
   await expect(page).toHaveURL(/organizationState=organized/);
   const kinds = sidebar.getByRole('radiogroup', { name: '按种类筛选' });
@@ -82,6 +84,7 @@ test('composition leaves the URL unchanged and unsaved detail blocks sidebar nav
   }, `收集箱-侧栏验证-${Date.now()}`);
   try {
     await page.goto(`/captures/${id}`);
+    await page.getByLabel('编辑标题和备注', { exact: true }).click();
     await page.getByRole('textbox', { name: '我的标题', exact: true }).fill('尚未保存的侧栏验证');
     await page.getByRole('searchbox', { name: '搜索收集', exact: true }).fill('拒绝搜索切换');
     await page.getByRole('button', { name: '继续编辑', exact: true }).click();
@@ -223,6 +226,7 @@ test('quick capture shares a durable draft, fences IME, retries focus and matche
       await expect(quick).toHaveValue('');
       await expect(page.getByText('已收集', { exact: true })).toBeVisible();
       await expect(quick).toBeFocused();
+      await expect(page.locator('[data-capture-id]').first()).toHaveAttribute('data-capture-id', receipt.data.id);
       expect(created).toHaveLength(index + 1);
     }
     const refresh = page.getByRole('button', { name: /有新内容，点击刷新|内容有更新，点击刷新/ });
@@ -351,6 +355,7 @@ test('batch bar stays in the content surface and merge reviews ordered materials
     await expect(review.getByText(/保留原始内容供整理预览/).first()).toBeVisible();
     await settleVisuals(page);
     await page.screenshot({ path: `${shots}/inbox-batch-preview-1280.png`, scale: 'css' });
+    await page.screenshot({ path: `${shots}/inbox-merge-dialog.png`, scale: 'css' });
     // Never confirm a merge or append against the shared owner account.
     await review.getByRole('button', { name: '返回调整', exact: true }).click();
     await page.getByRole('dialog', { name: '整理材料' }).getByRole('button', { name: '关闭', exact: true }).click();
@@ -385,4 +390,188 @@ test('batch bar stays in the content surface and merge reviews ordered materials
     }, ids);
     expect(cleaned).toEqual(ids.map(() => true));
   }
+});
+
+test.describe('detail panel and full-page acceptance', () => {
+  const prefix = `收集箱验证 ${Date.now()}`;
+  let ids: string[] = [];
+  let storage: { name: string; value: string }[] = [];
+  async function restoreAuth(page: Page, expectSeed = true) {
+    await page.addInitScript(
+      ({ entries, origin }) => {
+        if (location.origin === origin) for (const { name, value } of entries) localStorage.setItem(name, value);
+      },
+      { entries: storage, origin: new URL(process.env.E2E_BASE_URL ?? 'http://localhost:5175').origin },
+    );
+    await page.goto(`/captures?query=${encodeURIComponent(prefix)}`);
+    if (expectSeed)
+      await expect(page.getByRole('link', { name: `打开卡片：${prefix} 想法`, exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+  }
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    try {
+      await login(page);
+      storage = (await page.context().storageState()).origins.flatMap(origin =>
+        origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
+      );
+      ids = [];
+      for (const [name, text] of [
+        ['想法', '按问题整理读书笔记。'],
+        ['链接', 'https://example.com/two-systems'],
+        ['摘录', '人在估计数值时会受到先前信息的影响。'],
+      ]) {
+        const id = await page.evaluate(
+          async ({ title, text }) => {
+            const path = '/src/features/auth/auth-client.ts';
+            const { authenticatedFetch } = await import(path);
+            const response = await authenticatedFetch('/api/v1/captures', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                clientOperationId: crypto.randomUUID(),
+                userTitle: title,
+                rawText: text,
+                source: 'web',
+                assetIds: [],
+              }),
+            });
+            if (!response.ok) throw new Error('Cannot seed inbox detail acceptance');
+            return (await response.json()).data.id as string;
+          },
+          { title: `${prefix} ${name}`, text },
+        );
+        ids.push(id);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+  test.afterAll(async ({ browser }) => {
+    if (!ids.length) return;
+    const page = await browser.newPage();
+    try {
+      await restoreAuth(page, false);
+      const cleaned = await page.evaluate(async ids => {
+        const path = '/src/features/auth/auth-client.ts';
+        const { authenticatedFetch } = await import(path);
+        return Promise.all(
+          ids.map(async id => {
+            const response = await authenticatedFetch(`/api/v1/captures/${id}`);
+            if (!response.ok) return false;
+            const { data } = await response.json();
+            if (data.trashedAt) return true;
+            return (
+              await authenticatedFetch(`/api/v1/captures/${id}/trash`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ baseRevision: data.revision }),
+              })
+            ).ok;
+          }),
+        );
+      }, ids);
+      expect(cleaned).toEqual(ids.map(() => true));
+    } finally {
+      await page.close();
+    }
+  });
+  test('opens a 340px panel alongside selected cards, restores focus and supports modal close', async ({ page }) => {
+    await restoreAuth(page);
+    await page.getByRole('checkbox', { name: `选择：${prefix} 想法`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `选择：${prefix} 链接`, exact: true }).check();
+    const card = page.getByRole('link', { name: `打开卡片：${prefix} 链接`, exact: true });
+    const original = await card.elementHandle();
+    await card.click();
+    const panel = page.getByRole('complementary', { name: '收集详情', exact: true });
+    await expect(panel).toBeVisible();
+    await expect(card).toBeVisible();
+    expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+    await expect.poll(async () => (await panel.boundingBox())!.width).toBe(340);
+    await expect(page.getByRole('group', { name: '批量整理操作' })).toContainText('已选 2 张');
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-light.png`, scale: 'css' });
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-dark.png`, scale: 'css' });
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(card).toBeFocused();
+    await card.click();
+    await page.getByLabel('编辑标题和备注', { exact: true }).click();
+    const note = page.getByRole('textbox', { name: '我的备注', exact: true });
+    await note.fill('跨断点的未保存备注');
+    const inputNode = await note.elementHandle();
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(note).toHaveValue('跨断点的未保存备注');
+    expect(await inputNode!.evaluate(node => node.isConnected)).toBe(true);
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(note).toHaveValue('跨断点的未保存备注');
+    const sheet = page.getByRole('dialog', { name: '收集详情', exact: true });
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="sheet-content"]'))))
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '继续编辑', exact: true }).click({ timeout: 10000 });
+    await expect(page.getByRole('dialog', { name: '卡片修改尚未保存', exact: true })).toBeHidden();
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[aria-label="卡片详情"]'))))
+      .toBe(true);
+    await expect(note).toHaveValue('跨断点的未保存备注');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '仍然离开', exact: true }).click({ timeout: 10000 });
+    await expect(sheet).toBeHidden();
+    await expect(card).toBeFocused();
+    await card.click();
+    await expect(sheet).toBeVisible();
+    await page.mouse.click(20, 400);
+    await expect(sheet).toBeHidden();
+    await expect(card).toBeFocused();
+    await page.goto(`/captures/${ids[0]}`);
+    await expect(page.getByRole('complementary', { name: '收集详情', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '整理成文章', exact: true }).click();
+    const single = page.getByRole('dialog', { name: '整理成页面', exact: true });
+    await expect(single).toBeVisible();
+    await single.getByRole('button', { name: '生成预览', exact: true }).click();
+    await expect(single.getByRole('button', { name: '创建页面', exact: true })).toBeEnabled();
+    await single.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '放弃并离开', exact: true }).click();
+    await expect(single).toBeHidden();
+    await page.getByRole('button', { name: '追加到…', exact: true }).click();
+    const append = page.getByRole('dialog', { name: '追加到文章', exact: true });
+    await expect(append).toBeVisible();
+    await expect(page.locator('[aria-label="批量整理操作"]')).toContainText('已选 1 张');
+    await append.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(append).toBeHidden();
+  });
+  test('375px returns to the retained list scroll and focus', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 400 });
+    await restoreAuth(page);
+    const main = page.getByRole('main');
+    await main.evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const card = page.getByRole('link', { name: `打开卡片：${prefix} 想法`, exact: true });
+    await card.scrollIntoViewIfNeeded();
+    const top = await main.evaluate(el => el.scrollTop);
+    expect(top).toBeGreaterThan(0);
+    await card.click();
+    await expect(card).toBeHidden();
+    await expect(page.getByRole('button', { name: '返回收集箱', exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 800 });
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-mobile-detail.png`, scale: 'css' });
+    await page.setViewportSize({ width: 375, height: 400 });
+    await page.getByRole('button', { name: '返回收集箱', exact: true }).click();
+    await expect(card).toBeFocused();
+    await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(top);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-mobile.png`, scale: 'css' });
+  });
 });

@@ -90,6 +90,6 @@
   top: 0;
   z-index: 2;
 }
-.tool-plugin .capture-workbench {
+.tool-plugin .inbox-content {
   min-height: calc(100dvh - 64px);
 }

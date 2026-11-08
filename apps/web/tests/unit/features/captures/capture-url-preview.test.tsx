@@ -35,8 +35,8 @@ it('shows only real text metadata and retries explicitly through pending until t
       <CaptureUrlPreviewPanel capture={capture} api={api} />
     </QueryClientProvider>,
   );
-  await screen.findByText('暂时没有网页预览，原始内容已保留。');
-  fireEvent.click(screen.getByRole('button', { name: '重新读取网页信息' }));
+  await screen.findByText('预览不可用 ·');
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   await screen.findByText('正在读取网页信息…');
   await screen.findByText('<img src="https://unsafe.test">真实标题', {}, { timeout: 3000 });
   expect(document.querySelector('img')).toBeNull();
@@ -58,4 +58,19 @@ it('does not fetch a URL preview for source-less or trashed material', async () 
   );
   await waitFor(() => expect(urlPreview).not.toHaveBeenCalled());
   expect(container.textContent).toBe('');
+});
+
+it('shows a quiet retry when reading pending metadata fails, without emitting an alert', async () => {
+  const api = {
+    urlPreview: vi.fn().mockRejectedValue(new Error('offline')),
+    retryUrlPreview: vi.fn(),
+  } as unknown as CaptureDetailApi;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CaptureUrlPreviewPanel capture={{ ...capture, previewStatus: 'pending' }} api={api} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('预览不可用 ·')).toBeVisible();
+  expect(screen.getByRole('button', { name: '重试' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
