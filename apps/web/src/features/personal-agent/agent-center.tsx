@@ -1,37 +1,26 @@
 import './personal-agent.css';
 import { AgentResponse } from '@dontskb/ui/agent-response';
-import { AgentScroller } from '@dontskb/ui/agent-scroller';
 import { Button } from '@dontskb/ui/button';
 import { Dialog } from '@dontskb/ui/dialog';
-import { Input } from '@dontskb/ui/input';
 import {
-  ArrowSquareOutIcon,
-  BookOpenTextIcon,
-  CheckCircleIcon,
-  FileTextIcon,
-  GearSixIcon,
-  ListIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-  RobotIcon,
-  WarningCircleIcon,
-  XIcon,
-} from '@phosphor-icons/react';
-import { Link, useNavigate } from '@tanstack/react-router';
+  ArrowUpRight as ArrowSquareOutIcon,
+  CircleCheck as CheckCircleIcon,
+  FileText as FileTextIcon,
+  Search as MagnifyingGlassIcon,
+  Bot as RobotIcon,
+  CircleAlert as WarningCircleIcon,
+  X as XIcon,
+} from 'lucide-react';
+import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { agentSettingsHref } from '../settings/settings-search';
-import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
-import { AgentComposer } from './agent-composer';
-import { type ConversationFilter, matchesConversationFilter, taskCounts } from './conversation-filter';
 import { MaterialViewer } from './material-viewer';
 import type { ActionOutcome } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
 import { ProposalViewer } from './proposal-viewer';
 import { QueuedTaskEditor } from './queued-task-editor';
 import type { PersonalTask } from './task-stream';
-import { usePersonalAgent } from './use-personal-agent';
 
 const labels: Record<PersonalTask['status'], string> = {
   queued: '排队中',
@@ -170,6 +159,12 @@ export function TaskRow({
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {task.requestedKind === 'auto' && task.kind !== 'auto' ? (
+        <p className="text-xs text-kb-fg-muted" aria-label="执行步骤">
+          已判断为：
+          {{ answer: '回答', research: '研究', edit: '修改文章', collect: '收集', action: '调用服务' }[task.kind]}
+        </p>
       ) : null}
       {task.plan ? (
         <details className="personal-plan" open={active}>
@@ -439,6 +434,7 @@ export function TaskRow({
               <p>
                 {
                   {
+                    auto: '正在判断任务类型',
                     answer: '文字问答',
                     research: '本人知识与已授权只读服务',
                     edit: '文章修改须逐项确认',
@@ -508,347 +504,5 @@ export function TaskRow({
         </Dialog>
       ) : null}
     </article>
-  );
-}
-export default function AgentCenter({
-  embedded = false,
-  currentDocument,
-  currentCapture,
-  beforeConfirm,
-  onClose,
-  onOpenSettings,
-}: {
-  embedded?: boolean;
-  onOpenSettings?: ((href: string) => void) | undefined;
-  currentCapture?: { id: string; title: string; revision: number } | undefined;
-  currentDocument?: { id: string; title: string; revision: number } | undefined;
-  beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
-  onClose?: (() => void) | undefined;
-}) {
-  const agent = usePersonalAgent();
-  const navigate = useNavigate();
-  const settingsHref = agentSettingsHref(agent.conversationId, window.location.pathname);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyQuery, setHistoryQuery] = useState('');
-  const [historyFilter, setHistoryFilter] = useState<ConversationFilter>('all');
-  const [starter, setStarter] = useState<{
-    id: string;
-    conversationId: string;
-    kind: 'answer' | 'research' | 'edit';
-    text: string;
-  }>();
-  const available = agent.models.data?.some(model => model.available) ?? false;
-  const tasks = agent.snapshot?.tasks ?? [];
-  const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
-  const currentTask =
-    tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
-    tasks.find(task => task.status === 'waiting_confirmation');
-  const modelName = agent.models.data?.find(model => model.available)?.name;
-  const visibleHistory =
-    agent.list.data?.filter(
-      conversation =>
-        conversation.title.toLocaleLowerCase().includes(historyQuery.toLocaleLowerCase()) &&
-        matchesConversationFilter(
-          conversation.id === agent.snapshot?.conversation.id ? taskCounts(tasks) : conversation,
-          historyFilter,
-        ),
-    ) ?? [];
-  function suggestions() {
-    return (
-      <div className="personal-suggestions" aria-label="开始一个任务">
-        {(
-          [
-            ['answer', '问一个问题', '从概念解释到日常疑问，直接开始聊。', '请解释一下：'],
-            ['research', '整理一组资料', '选择知识文章，比较依据并保留来源。', '请比较所选资料，整理主要结论与来源。'],
-            ['edit', '修改一篇文章', '先预览差异，确认后才正式写入。', '请修改所选文章，要求是：'],
-          ] as const
-        ).map(([kind, title, description, text]) => (
-          <Button
-            key={kind}
-            variant="ghost"
-            disabled={agent.busy}
-            onClick={() => {
-              void (async () => {
-                const conversationId = agent.conversationId ?? (await agent.create());
-                if (conversationId) setStarter({ id: crypto.randomUUID(), conversationId, kind, text });
-              })();
-            }}
-          >
-            {kind === 'edit' ? (
-              <FileTextIcon aria-hidden />
-            ) : kind === 'research' ? (
-              <BookOpenTextIcon aria-hidden />
-            ) : (
-              <RobotIcon aria-hidden />
-            )}
-            <strong>{title}</strong>
-            <span>{description}</span>
-          </Button>
-        ))}
-      </div>
-    );
-  }
-  const history = (
-    <>
-      <div className="personal-history-heading">
-        <h1>Agent</h1>
-        <RobotIcon aria-hidden />
-      </div>
-      <Button
-        className="personal-new-conversation"
-        busy={agent.busy}
-        onClick={() => {
-          void agent.create();
-          setHistoryOpen(false);
-        }}
-      >
-        <PlusIcon aria-hidden />
-        新建会话
-      </Button>
-      {Boolean((agent.list.data ?? []).length) && (
-        <>
-          <div className="personal-history-search">
-            <MagnifyingGlassIcon aria-hidden />
-            <Input
-              type="search"
-              aria-label="搜索会话"
-              placeholder="搜索最近会话"
-              value={historyQuery}
-              onChange={event => setHistoryQuery(event.target.value)}
-            />
-          </div>
-          <div className="personal-history-filters" role="group" aria-label="筛选会话">
-            {(
-              [
-                ['all', '全部'],
-                ['active', '进行中'],
-                ['approval', '待确认'],
-                ['completed', '已完成'],
-              ] as const
-            ).map(([value, label]) => (
-              <Button
-                key={value}
-                size="sm"
-                variant="ghost"
-                aria-pressed={historyFilter === value}
-                onClick={() => setHistoryFilter(value)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </>
-      )}
-      <p className="personal-history-label">会话</p>
-      <nav aria-label="Agent 会话" className="personal-history-list">
-        {visibleHistory.map(conversation => (
-          <Button
-            key={conversation.id}
-            variant="ghost"
-            className="personal-history-item"
-            aria-label={conversation.title}
-            aria-current={agent.conversationId === conversation.id ? 'page' : undefined}
-            onClick={() => {
-              agent.select(conversation.id);
-              setHistoryOpen(false);
-            }}
-          >
-            <span className="personal-history-item-title">
-              <span className="personal-history-dot" />
-              <span>{conversation.title}</span>
-            </span>
-            <time dateTime={conversation.updatedAt}>
-              {new Date(conversation.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-            </time>
-          </Button>
-        ))}
-        {agent.list.isPending ? (
-          <p className="personal-history-empty" role="status">
-            正在读取会话…
-          </p>
-        ) : agent.list.isError ? (
-          <div className="personal-history-empty" role="alert">
-            <p>会话暂时无法读取</p>
-            <Button size="sm" variant="ghost" onClick={() => void agent.list.refetch()}>
-              重试读取会话
-            </Button>
-          </div>
-        ) : !visibleHistory.length ? (
-          <div className="personal-history-empty">
-            <p>
-              {!(agent.list.data ?? []).length
-                ? '还没有会话'
-                : historyQuery
-                  ? '没有找到相关会话'
-                  : historyFilter === 'completed'
-                    ? '还没有已完成的会话'
-                    : historyFilter === 'approval'
-                      ? '没有待确认的会话'
-                      : '没有进行中的会话'}
-            </p>
-            {(agent.list.data ?? []).length ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  if (historyQuery) setHistoryQuery('');
-                  else setHistoryFilter('all');
-                }}
-              >
-                {historyQuery ? '清除搜索' : '查看全部会话'}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </nav>
-    </>
-  );
-  const center = (
-    <main className={`personal-agent-center ${embedded ? 'personal-agent-embedded' : ''}`}>
-      <aside className="personal-history">{history}</aside>
-      <section className="personal-task-main">
-        <header className="personal-task-topbar">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="personal-history-toggle"
-            aria-label="会话"
-            onClick={() => setHistoryOpen(true)}
-          >
-            <ListIcon aria-hidden />
-          </Button>
-          <div className="personal-topbar-copy">
-            <h2>{agent.snapshot?.conversation.title ?? 'Agent'}</h2>
-            <p>{currentTask ? '任务执行 · 跨端同步' : '问答、研究与个人事务'}</p>
-          </div>
-          {agent.conversationId ? (
-            <span className="personal-sync" data-connected={agent.connected}>
-              {agent.connected ? '已同步' : '正在连接'}
-            </span>
-          ) : null}
-          {embedded ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="设置"
-              onClick={() => (onOpenSettings ? onOpenSettings(settingsHref) : void navigate({ href: settingsHref }))}
-            >
-              <GearSixIcon aria-hidden />
-            </Button>
-          ) : null}
-          {onClose ? (
-            <Button variant="ghost" size="icon" aria-label="关闭 Agent" onClick={onClose}>
-              <XIcon aria-hidden />
-            </Button>
-          ) : null}
-        </header>
-        {agent.error ? (
-          <div
-            className="flex shrink-0 items-center gap-3 border-b border-subtle bg-panel px-4 py-2 text-xs"
-            role="alert"
-          >
-            <span className="flex-1 leading-6">{agent.error}</span>
-            <Button size="sm" onClick={agent.retry}>
-              重新同步
-            </Button>
-          </div>
-        ) : null}
-        {!available && !agent.models.isPending ? (
-          <div className="shrink-0 border-b border-subtle px-4 py-3 text-sm text-muted" role="status">
-            模型尚未就绪，输入会保留在本机。
-            <Button size="sm" variant="ghost" onClick={() => void agent.models.refetch()}>
-              重新检查模型
-            </Button>
-          </div>
-        ) : null}
-        {agent.conversationId ? (
-          <>
-            <AgentScroller
-              conversationId={agent.conversationId}
-              rowsKey={tasks.map(task => task.id)}
-              hasEarlier={false}
-              loadingEarlier={false}
-            >
-              {tasks.length === 0 ? (
-                <div className="personal-empty-conversation">
-                  <h3 className="text-xl font-medium">今天想完成什么？</h3>
-                  <p className="text-sm leading-7 text-muted">简单问题直接回答；复杂工作会显示目标、进展和最终结果。</p>
-                  {suggestions()}
-                </div>
-              ) : (
-                tasks.map(task => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    busy={agent.busy}
-                    cancel={agent.cancel}
-                    action={agent.taskAction}
-                    material={agent.material}
-                    pendingEdit={agent.pendingEdit}
-                    proposalApi={agent.proposalApi}
-                    approvalScope={agent.approvalScope}
-                    refreshAfterWrite={agent.refreshAfterWrite}
-                    beforeConfirm={beforeConfirm}
-                  />
-                ))
-              )}
-            </AgentScroller>
-            {agent.owner ? (
-              <AgentComposer
-                key={`${agent.owner}:${agent.conversationId}`}
-                scope={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
-                running={running}
-                available={available && !!agent.snapshot}
-                busy={agent.busy}
-                onSend={agent.send}
-                activeTask={currentTask}
-                modelName={modelName}
-                starter={starter?.conversationId === agent.conversationId ? starter : undefined}
-                onStarterConsumed={() => setStarter(undefined)}
-                onStop={currentTask?.status === 'running' ? () => void agent.cancel(currentTask.id) : undefined}
-                onSearch={agent.searchContext}
-                currentDocument={currentDocument}
-                currentCapture={currentCapture}
-              />
-            ) : null}
-          </>
-        ) : (
-          <div className="personal-welcome">
-            <span className="personal-welcome-glyph">
-              <RobotIcon aria-hidden />
-            </span>
-            <h2 className="text-2xl font-medium">今天想完成什么？</h2>
-            <p className="mb-6 text-sm leading-7 text-muted">简单问题直接回答；复杂工作会显示目标、进展和最终结果。</p>
-            {suggestions()}
-            <Button variant="primary" className="min-h-11" busy={agent.busy} onClick={() => void agent.create()}>
-              新建会话
-            </Button>
-          </div>
-        )}
-      </section>
-      {historyOpen ? (
-        <Dialog
-          open={historyOpen}
-          onOpenChange={setHistoryOpen}
-          aria-label="Agent 会话列表"
-          className="personal-agent-screen personal-history-screen"
-        >
-          <div className="mb-4 flex justify-end">
-            <Button onClick={() => setHistoryOpen(false)}>关闭会话列表</Button>
-          </div>
-          {history}
-        </Dialog>
-      ) : null}
-    </main>
-  );
-  return (
-    <WorkspaceAppFrame
-      active="agent"
-      embedded={embedded}
-      settingsHref={settingsHref}
-      onNavigate={href => void navigate({ href })}
-    >
-      {center}
-    </WorkspaceAppFrame>
   );
 }

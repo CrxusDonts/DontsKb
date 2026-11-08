@@ -22,7 +22,7 @@ function wait(ms: number, signal: AbortSignal) {
     if (signal.aborted) finish();
   });
 }
-export function usePersonalAgent() {
+export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: string) => void) {
   const backend = useBackendClient();
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
@@ -41,7 +41,9 @@ export function usePersonalAgent() {
     queryFn: ({ signal }) => api.models(signal),
     enabled: !!owner,
   });
-  const [conversationId, select] = useState<string | null>(null);
+  const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
+  const [savedConversationId, select] = useState<string | null>(null);
+  const conversationId = routeConversationId ?? savedConversationId;
   const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,17 @@ export function usePersonalAgent() {
       }
     }
     select(id);
+    if (id) onSelect?.(id);
   }
+  useEffect(() => {
+    if (routeConversationId && owner) {
+      try {
+        localStorage.setItem(selectionKey, routeConversationId);
+      } catch {
+        /* Optional selection cache. */
+      }
+    }
+  }, [routeConversationId, owner, selectionKey]);
   useEffect(() => {
     let saved: string | null = null;
     if (owner) {
@@ -72,6 +84,7 @@ export function usePersonalAgent() {
       }
     }
     select(saved);
+    setRestoredSelectionKey(selectionKey);
     setSnapshot(null);
   }, [owner, origin, selectionKey]);
   useEffect(() => {
@@ -151,7 +164,6 @@ export function usePersonalAgent() {
           id,
           operationId,
           goal,
-          options?.kind,
           options?.contexts?.map(item => item.id),
           options?.captures?.map(item => item.id),
         );
@@ -231,8 +243,9 @@ export function usePersonalAgent() {
     list,
     models,
     conversationId,
+    selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,
-    snapshot,
+    snapshot: snapshot?.conversation.id === conversationId ? snapshot : null,
     connected,
     error,
     busy,

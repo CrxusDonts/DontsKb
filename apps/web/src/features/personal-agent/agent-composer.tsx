@@ -3,11 +3,15 @@ import { Dialog } from '@dontskb/ui/dialog';
 import { Input } from '@dontskb/ui/input';
 import { Select } from '@dontskb/ui/select';
 import { Textarea } from '@dontskb/ui/textarea';
-import { PaperclipIcon, PaperPlaneRightIcon, StopCircleIcon, XIcon } from '@phosphor-icons/react';
+import {
+  Paperclip as PaperclipIcon,
+  Send as PaperPlaneRightIcon,
+  CircleStop as StopCircleIcon,
+  X as XIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export interface SendOptions {
-  kind?: 'answer' | 'research' | 'edit' | 'collect' | 'action' | undefined;
   captures?: { id: string; title: string }[] | undefined;
   contexts?: { id: string; title: string }[] | undefined;
   steer?: { id: string; goalRevision: number } | undefined;
@@ -50,7 +54,7 @@ export function AgentComposer({
   onStarterConsumed,
 }: {
   onStarterConsumed?: (() => void) | undefined;
-  starter?: { id: string; kind: NonNullable<SendOptions['kind']>; text: string } | undefined;
+  starter?: { id: string; text: string; selection?: boolean } | undefined;
   modelName?: string | undefined;
   onStop?: (() => void) | undefined;
   currentCapture?: { id: string; title: string; revision: number } | undefined;
@@ -67,14 +71,6 @@ export function AgentComposer({
   const [draft, setDraft] = useState<Draft>(() => readDraft(key));
   const consumedStarter = useRef<string | undefined>(undefined);
   const input = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    if (!starter || consumedStarter.current === starter.id) return;
-    consumedStarter.current = starter.id;
-    onStarterConsumed?.();
-    if (draft.text || draft.operationId) return;
-    persist({ text: starter.text, options: { kind: starter.kind } });
-    input.current?.focus({ preventScroll: true });
-  }, [starter?.id]);
   const [storageError, setStorageError] = useState(false);
   const [sending, setSending] = useState(false);
   const composing = useRef(false);
@@ -84,6 +80,22 @@ export function AgentComposer({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const frozenInput = !!draft.operationId || sending;
+  useEffect(() => {
+    if (!starter || consumedStarter.current === starter.id) return;
+    if (draft.operationId || sending) return;
+    if (starter.selection || !draft.text) {
+      if (
+        !persist({
+          ...draft,
+          text: starter.selection && draft.text ? `${draft.text}\n\n${starter.text}` : starter.text,
+        })
+      )
+        return;
+      input.current?.focus({ preventScroll: true });
+    }
+    consumedStarter.current = starter.id;
+    onStarterConsumed?.();
+  }, [starter?.id, draft.operationId, sending]);
   function options(next: SendOptions) {
     persist({ ...draft, options: next });
   }
@@ -123,7 +135,7 @@ export function AgentComposer({
       if (outcome === true) {
         const current = readDraft(key);
         if (current.operationId === frozen.operationId && current.text === frozen.text)
-          persist({ text: '', options: { kind: frozen.options?.kind, contexts: [], captures: [] } });
+          persist({ text: '', options: { contexts: [], captures: [] } });
       }
     } finally {
       setSending(false);
@@ -211,31 +223,7 @@ export function AgentComposer({
           }}
         />
         <div className="personal-composer-toolbar">
-          <Select
-            aria-label="任务类型"
-            value={draft.options?.kind ?? 'answer'}
-            variant="ghost"
-            size="sm"
-            className="personal-mode-select"
-            disabled={frozenInput}
-            onValueChange={value =>
-              options({
-                ...draft.options,
-                kind: value as SendOptions['kind'],
-                ...(value === 'answer' || value === 'action' ? { contexts: [], captures: [] } : {}),
-                ...(value === 'collect' ? { contexts: [] } : {}),
-              })
-            }
-          >
-            <option value="answer">文字问答</option>
-            <option value="research">知识研究</option>
-            <option value="edit">文章修改</option>
-            <option value="collect">收集整理</option>
-            <option value="action">服务操作</option>
-          </Select>
-          {onSearch &&
-          (draft.options?.kind === 'research' || draft.options?.kind === 'edit') &&
-          !draft.options.steer ? (
+          {onSearch && !draft.options?.steer ? (
             <Button
               variant="ghost"
               size="sm"
@@ -297,11 +285,12 @@ export function AgentComposer({
             <Button
               variant="ghost"
               size="sm"
-              disabled={frozenInput}
+              disabled={
+                frozenInput || (draft.options?.contexts?.length ?? 0) + (draft.options?.captures?.length ?? 0) >= 5
+              }
               onClick={() =>
                 options({
                   ...draft.options,
-                  kind: draft.options?.kind && draft.options.kind !== 'answer' ? draft.options.kind : 'research',
                   contexts: [
                     ...(draft.options?.contexts ?? []),
                     { id: currentDocument.id, title: currentDocument.title },
@@ -316,12 +305,12 @@ export function AgentComposer({
             <Button
               variant="ghost"
               size="sm"
-              disabled={frozenInput}
+              disabled={
+                frozenInput || (draft.options?.contexts?.length ?? 0) + (draft.options?.captures?.length ?? 0) >= 5
+              }
               onClick={() =>
                 options({
                   ...draft.options,
-                  kind: 'collect',
-                  contexts: [],
                   captures: [
                     ...(draft.options?.captures ?? []),
                     { id: currentCapture.id, title: currentCapture.title },
@@ -370,7 +359,7 @@ export function AgentComposer({
                 key={item.id}
                 className="min-h-14 justify-start whitespace-normal text-left"
                 disabled={
-                  (draft.options?.contexts?.length ?? 0) >= 5 ||
+                  (draft.options?.contexts?.length ?? 0) + (draft.options?.captures?.length ?? 0) >= 5 ||
                   draft.options?.contexts?.some(value => value.id === item.id)
                 }
                 onClick={() =>

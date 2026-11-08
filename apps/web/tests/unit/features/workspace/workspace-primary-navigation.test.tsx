@@ -56,37 +56,29 @@ it.each([false, true])('preserves the document departure checkpoint before Agent
   expect(screen.getByRole('button', { name: '与 Agent 讨论这篇文章' })).toBeVisible();
 });
 
-vi.mock('../../../../src/features/personal-agent/context-sidebar', () => ({
-  ContextAgentSidebar: ({ onOpenSettings }: { onOpenSettings?: (href: string) => void }) => (
+vi.mock('../../../../src/features/personal-agent/agent-panel', () => ({
+  AgentPanel: ({ onOpenFullPage }: { onOpenFullPage?: (href: string) => void }) => (
     <main>
-      <button
-        type="button"
-        onClick={() =>
-          onOpenSettings?.('/settings?section=agent&conversation=conversation-1&returnTo=%2Fdocuments%2Fdoc-1')
-        }
-      >
-        侧栏设置入口
+      <button type="button" onClick={() => onOpenFullPage?.('/agent?c=conversation-1')}>
+        侧栏展开入口
       </button>
     </main>
   ),
 }));
-it.each([false, true])(
-  'checks departure before opening settings from the article Agent sidebar: %s',
-  async accepted => {
-    const guard = vi.fn(async () => accepted);
-    render(<WorkspaceShell editor={<div />} currentDocumentId="doc-1" beforeWorkspaceNavigation={guard} />);
-    fireEvent.click(screen.getByRole('button', { name: '与 Agent 讨论这篇文章' }));
-    fireEvent.click(screen.getByRole('button', { name: '侧栏设置入口' }));
-    await waitFor(() => expect(guard).toHaveBeenCalledOnce());
-    if (accepted)
-      await waitFor(() =>
-        expect(navigate).toHaveBeenCalledWith({
-          href: '/settings?section=agent&conversation=conversation-1&returnTo=%2Fdocuments%2Fdoc-1',
-        }),
-      );
-    else expect(navigate).not.toHaveBeenCalled();
-  },
-);
+it.each([false, true])('checks departure before expanding the article Agent sidebar: %s', async accepted => {
+  const guard = vi.fn(async () => accepted);
+  render(<WorkspaceShell editor={<div />} currentDocumentId="doc-1" beforeWorkspaceNavigation={guard} />);
+  fireEvent.click(screen.getByRole('button', { name: '与 Agent 讨论这篇文章' }));
+  fireEvent.click(screen.getByRole('button', { name: '侧栏展开入口' }));
+  await waitFor(() => expect(guard).toHaveBeenCalledOnce());
+  if (accepted)
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        href: '/agent?c=conversation-1',
+      }),
+    );
+  else expect(navigate).not.toHaveBeenCalled();
+});
 function render(ui: Parameters<typeof rtlRender>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return rtlRender(ui, {
@@ -97,7 +89,7 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
 it('cycles from the embedded Agent back to the sidebar without treating its main as a second region', () => {
   render(<WorkspaceShell editor={<button>正文</button>} />);
   fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
-  const agentControl = screen.getByRole('button', { name: '侧栏设置入口' });
+  const agentControl = screen.getByRole('button', { name: '侧栏展开入口' });
   agentControl.focus();
   fireEvent.keyDown(window, { key: 'F6' });
   expect(screen.getByRole('button', { name: '搜索或执行命令' })).toHaveFocus();

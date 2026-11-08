@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import AgentCenter from '../../../../src/features/personal-agent/agent-center';
+import AgentCenter from '../../../../src/features/personal-agent/agent-page';
 
 const navigate = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   error: null,
   list: {
     data: [] as {
+      sequence: number;
+      createdAt: string;
       id: string;
       title: string;
       updatedAt: string;
@@ -42,6 +44,7 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
   useNavigate: () => navigate,
+  useRouter: () => ({ navigate }),
 }));
 beforeEach(() => {
   state.list.data = [];
@@ -55,7 +58,7 @@ it('uses the shared workspace navigation and opens system settings directly', as
   expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '设置' }));
-  expect(navigate).toHaveBeenCalledWith({ href: expect.stringContaining('/settings') });
+  expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { returnTo: '/' } });
   expect(screen.queryByRole('dialog', { name: 'Agent 设置' })).not.toBeInTheDocument();
 });
 it('shows a true first-use state without irrelevant search and implementation-limit copy', () => {
@@ -68,6 +71,8 @@ it('shows a true first-use state without irrelevant search and implementation-li
 it('provides a clear-search action only for a real search with no results', () => {
   state.list.data = [
     {
+      sequence: 0,
+      createdAt: '2026-11-08T00:00:00Z',
       id: 'conversation',
       title: '已有会话',
       updatedAt: '2026-11-08T00:00:00Z',
@@ -84,6 +89,8 @@ it('provides a clear-search action only for a real search with no results', () =
 it('lets a user clear an empty status filter without creating another conversation', () => {
   state.list.data = [
     {
+      sequence: 0,
+      createdAt: '2026-11-08T00:00:00Z',
       id: 'conversation',
       title: '已有会话',
       updatedAt: '2026-11-08T00:00:00Z',

@@ -1,0 +1,166 @@
+import './personal-agent.css';
+import { Button } from '@dontskb/ui/kit/button';
+import { useEffect, useRef, useState } from 'react';
+import { TaskRow } from './agent-center';
+import { AgentComposer } from './agent-composer';
+import type { usePersonalAgent } from './use-personal-agent';
+
+export interface AgentSelection {
+  id: string;
+  text: string;
+  from: number;
+  to: number;
+}
+export interface AgentConversationProps {
+  agent: ReturnType<typeof usePersonalAgent>;
+  currentDocument?: { id: string; title: string; revision: number } | undefined;
+  currentCapture?: { id: string; title: string; revision: number } | undefined;
+  beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
+  selection?: AgentSelection | undefined;
+  onSelectionConsumed?: (() => void) | undefined;
+}
+export function AgentConversation({
+  agent,
+  currentDocument,
+  currentCapture,
+  beforeConfirm,
+  selection,
+  onSelectionConsumed,
+}: AgentConversationProps) {
+  const tasks = agent.snapshot?.tasks ?? [];
+  const available = agent.models.data?.some(model => model.available) ?? false;
+  const currentTask =
+    tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
+    tasks.find(task => task.status === 'waiting_confirmation');
+  const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
+  const [starter, setStarter] = useState<{ id: string; text: string; selection?: boolean; conversationId: string }>();
+  const selectionHandled = useRef<string | undefined>(undefined);
+  const creating = useRef(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    follow.current = true;
+    scroll.current?.scrollTo?.({ top: scroll.current.scrollHeight });
+  }, [agent.conversationId]);
+  useEffect(() => {
+    if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [agent.snapshot]);
+  useEffect(() => {
+    if (
+      !agent.owner ||
+      !agent.selectionReady ||
+      !selection ||
+      selectionHandled.current === selection.id ||
+      creating.current
+    )
+      return;
+    if (agent.conversationId) {
+      selectionHandled.current = selection.id;
+      setStarter({ id: selection.id, text: selection.text, selection: true, conversationId: agent.conversationId });
+    } else {
+      creating.current = true;
+      void agent.create().finally(() => {
+        creating.current = false;
+      });
+    }
+  }, [selection?.id, agent.conversationId, agent.selectionReady, agent.owner]);
+  async function suggest(text: string) {
+    const id = agent.conversationId ?? (await agent.create());
+    if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
+  }
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [&_svg]:shrink-0 [&_svg]:size-4">
+      {agent.error && (
+        <div role="alert" className="flex items-center gap-2 border-b border-kb-line p-3 text-xs">
+          <span className="flex-1">{agent.error}</span>
+          <Button size="sm" onClick={agent.retry}>
+            重新同步
+          </Button>
+        </div>
+      )}
+      {!available && !agent.models.isPending && (
+        <div role="status" className="border-b border-kb-line p-3 text-xs text-kb-fg-muted">
+          模型尚未就绪，输入会保留在本机。
+          <Button size="sm" variant="ghost" onClick={() => void agent.models.refetch()}>
+            重新检查模型
+          </Button>
+        </div>
+      )}
+      <div
+        ref={scroll}
+        role="log"
+        aria-label="Agent 对话"
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
+        onScroll={e => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        }}
+      >
+        {tasks.length ? (
+          tasks.map(task => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              busy={agent.busy}
+              cancel={agent.cancel}
+              action={agent.taskAction}
+              material={agent.material}
+              pendingEdit={agent.pendingEdit}
+              proposalApi={agent.proposalApi}
+              approvalScope={agent.approvalScope}
+              refreshAfterWrite={agent.refreshAfterWrite}
+              beforeConfirm={beforeConfirm}
+            />
+          ))
+        ) : (
+          <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
+            <h2 className="text-lg font-semibold">今天想完成什么？</h2>
+            <p className="text-sm text-kb-fg-muted">描述你的问题或想做的事。</p>
+            <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
+              {(currentDocument
+                ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
+                : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
+              ).map(text => (
+                <Button
+                  key={text}
+                  variant="secondary"
+                  size="sm"
+                  disabled={agent.busy}
+                  onClick={() => void suggest(text)}
+                >
+                  {text}
+                </Button>
+              ))}
+            </div>
+            {!agent.conversationId && (
+              <Button disabled={agent.busy} onClick={() => void agent.create()}>
+                新对话
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {agent.owner && agent.conversationId && (
+        <AgentComposer
+          key={`${agent.owner}:${agent.conversationId}`}
+          scope={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
+          running={running}
+          available={available && !!agent.snapshot}
+          busy={agent.busy}
+          onSend={agent.send}
+          activeTask={currentTask}
+          modelName={agent.models.data?.find(model => model.available)?.name}
+          starter={starter?.conversationId === agent.conversationId ? starter : undefined}
+          onStarterConsumed={() => {
+            if (starter?.selection) onSelectionConsumed?.();
+            setStarter(undefined);
+          }}
+          onStop={currentTask?.status === 'running' ? () => void agent.cancel(currentTask.id) : undefined}
+          onSearch={agent.searchContext}
+          currentDocument={currentDocument}
+          currentCapture={currentCapture}
+        />
+      )}
+    </div>
+  );
+}

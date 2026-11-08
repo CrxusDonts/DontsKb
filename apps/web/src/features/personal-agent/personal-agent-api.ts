@@ -29,14 +29,13 @@ export function createPersonalAgentApi(
       id: string,
       operationId: string,
       goal: string,
-      kind: 'answer' | 'research' | 'edit' | 'collect' | 'action' = 'answer',
       contextDocumentIds: string[] = [],
       contextCaptureIds: string[] = [],
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
           params: { path: { id } },
-          body: { operationId, goal, kind, contextDocumentIds, contextCaptureIds },
+          body: { operationId, goal, kind: 'auto', contextDocumentIds, contextCaptureIds },
         }),
       );
     },

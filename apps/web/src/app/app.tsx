@@ -584,15 +584,17 @@ function AuthorizeDeviceRoute() {
   return <AuthorizeDevicePage {...(userCode === undefined ? {} : { userCode })} />;
 }
 
-const PersonalAgentCenter = lazy(() => import('../features/personal-agent/agent-center'));
+const PersonalAgentPage = lazy(() => import('../features/personal-agent/agent-page'));
 const personalAgentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/agent',
+  validateSearch: (search: Record<string, unknown>): { c?: string } =>
+    typeof search.c === 'string' && search.c.trim() ? { c: search.c } : {},
   beforeLoad: requireSession,
   component: () =>
     backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true') ? (
       <Suspense fallback={<p>正在加载 Agent…</p>}>
-        <PersonalAgentCenter />
+        <PersonalAgentPage c={personalAgentRoute.useSearch().c} />
       </Suspense>
     ) : (
       <main className="p-8">

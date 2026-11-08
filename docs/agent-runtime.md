@@ -6,7 +6,7 @@
 
 ## 简单问答与知识研究
 
-默认文字问答不强制计划或额外自检请求，工具目录为空。选择「知识研究」才装载原生 Plan Mode、可信 Skills 和知识只读工具。`plan_enter` / `plan_write` 的工作区适配器只接受当前执行的 `plans/PLAN.md`，计划进入 PostgreSQL，不开放宿主文件。研究始终只读，移除将计划转换为代码执行授权的 `plan_exit`。可信技能使用框架 `HarnessSkillMiddleware` 与固定打包的研究方法；禁用本地技能扫描、动态技能、自学习、shell、任意文件、任意 URL 访问和子 Agent；研究可使用后文显式授权的只读 MCP。
+默认文字问答不强制计划或额外自检请求，工具目录为空。任务解析为「知识研究」时装载原生 Plan Mode、可信 Skills 和知识只读工具。`plan_enter` / `plan_write` 的工作区适配器只接受当前执行的 `plans/PLAN.md`，计划进入 PostgreSQL，不开放宿主文件。研究始终只读，移除将计划转换为代码执行授权的 `plan_exit`。可信技能使用框架 `HarnessSkillMiddleware` 与固定打包的研究方法；禁用本地技能扫描、动态技能、自学习、shell、任意文件、任意 URL 访问和子 Agent；研究可使用后文显式授权的只读 MCP。
 
 `search_knowledge` 调用知识模块公开搜索 API，owner 由服务端执行上下文提供。`read_document` 首次读取时调用公开一致快照及 Markdown 投影，将文章标题、revision、SHA256 和不可变正文保存为任务材料；后续读取固定到同一版本。用户可选择最多5篇显式上下文，在受理时冻结；单任务最多20份材料。网页或文章正文都是不可信数据，不能扩大权限。
 
@@ -54,7 +54,7 @@ MCP使用2.0.4正式`McpAsyncClientWrapper/McpTool`及其0.17.2 SDK；传输沿�
 
 ## 经审批的外部服务操作
 
-选择「服务操作」（`kind=action`）才装载 `list_connection_actions` 和原生 ASK 的 `prepare_connection_action`。当前操作任务仅列目录与准备提案，资源身份和基准版本须来自明确输入；尚未在同一操作任务中开放外部资源只读查询。部署侧必须在 `write-tools` 声明工具风险及 `receipt-tool`，后者必须位于只读白名单；探测目录还须具有所需操作、输入摘要、资源与版本字段。只有契约满足时目录才出现服务端标记 `x-dontskb-action`。设备授权范围为 `proposal-only-connection`，仅允许提出申请；低风险、内容修改和高风险远程操作均逐项展示不可变提案并由用户确认。远端 `readOnlyHint` 不参与授权，研究工具仍只读。
+任务解析为「服务操作」（`kind=action`）时装载 `list_connection_actions` 和原生 ASK 的 `prepare_connection_action`。当前操作任务仅列目录与准备提案，资源身份和基准版本须来自明确输入；尚未在同一操作任务中开放外部资源只读查询。部署侧必须在 `write-tools` 声明工具风险及 `receipt-tool`，后者必须位于只读白名单；探测目录还须具有所需操作、输入摘要、资源与版本字段。只有契约满足时目录才出现服务端标记 `x-dontskb-action`。设备授权范围为 `proposal-only-connection`，仅允许提出申请；低风险、内容修改和高风险远程操作均逐项展示不可变提案并由用户确认。远端 `readOnlyHint` 不参与授权，研究工具仍只读。
 
 批准内容包含连接、工具、风险、资源、`baseRevision`、全部参数及目录/部署契约摘要。模型参数最多12KiB，整个提案最多16KiB并内联PG；超限拒绝，不在审批事务内调用S3或MCP。参数不得夹带操作ID、输入摘要或凭据字段。服务端以提案UUID作为稳定远程 `operationId`，以规范输入计算 `inputHash`，客户端确认UUID只用于本地确认幂等，不替换远程操作身份。
 
@@ -87,7 +87,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
 | GET/POST `/conversations` | 最近50个本人会话、幂等创建；包含本人活动任务、未结审批、已完成任务数量 |
 | GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
-| POST `/conversations/{id}/tasks` | `kind=answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理 |
+| POST `/conversations/{id}/tasks` | `kind=auto/answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理；Web 固定提交 `auto` |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
 | POST `/tasks/{id}/steer` | 显式引导；同操作ID不能换输入 |
 | POST `/tasks/{id}/cancel` | 请求停止或撤销排队 |
@@ -103,11 +103,17 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 
 SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。
 
-Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui` 和真实tokens。中心沿用已确认原型的窄导航、可搜索最近会话、任务目标头和紧凑输入区；任务类型与显式排队/引导使用共享Select，未确认输入的UUID与目标revision不随菜单或断线改变。简单问答保持正文优先，文本计划不伪装成结构化进度。执行详情桌面侧面板、移动全屏；文章/收集完整审批在桌面内嵌、移动全屏，外部服务审批保持独立对话框。切换不同提案使用独立组件状态和持久草稿/审批键，不能继承其他提案的未知确认。草稿及未知受理操作按origin/owner/conversation隔离，先保存草稿，冻结研究选项及引导目标revision；未知结果重试沿用同一操作键，明确拒绝后可编辑。
+Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=<会话 id>` 的当前会话由 URL 决定；仅在没有 `c` 时，将旧的 origin/owner 会话选择缓存用于初始跳转。`WorkspaceShell.sidebarContext` 承载按今天、昨天、过去 7 天、更早分组的历史列表，保留搜索、状态筛选与每会话待确认数。主区顶栏高 46px，对话区最大宽 680px；用量弹层合计当前会话任务的模型请求数、工具调用数与执行毫秒数。
+
+除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区文本追加到会话草稿；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。选区芯片与新输入框外观在后续输入框任务实现。
+
+任务创建固定提交 `kind=auto`，前端不推断任务类型，也不显示类型菜单。服务端首次执行时解析为回答、研究、修改文章、收集或调用服务；`requestedKind` 保留原始请求类型，`kind` 为当前执行类型。SSE `kind_resolved` 只有解析字段、不带任务快照，客户端按序更新任务并显示“已判断为…”，回退不另加提示。解析不改变现有写入审批边界，生产开关保持关闭。
+
+消息与提案暂沿用现有组件：简单问答保持正文优先，文本计划不伪装成结构化进度；文章/收集审批在桌面内嵌、移动全屏，外部服务审批使用独立对话框。切换提案使用独立组件状态和持久草稿/审批键，不能继承其他提案的未知确认。草稿及未知受理操作按 origin/owner/conversation 隔离，先保存草稿，冻结附件身份及引导目标 revision；未知结果重试沿用同一操作键，明确拒绝后可编辑。
 
 会话筛选使用 PostgreSQL 的 `activeTasks/pendingApprovals/completedTasks` 投影，当前会话从实时任务快照计算，其他会话目录在前台每15秒刷新。进行中包括排队/运行/停止；待确认包括待批/执行中/未知结果；已完成要求有完成任务且没有活动任务或未结审批，不把某一条完成当作整段会话已结束。搜索范围仍为最近50个会话。首次使用只显示“还没有会话”，不展示无效搜索或筛选；搜索/筛选无结果提供清除/查看全部操作，读取失败单独显示重试，不与空库混淆。列表不常驻显示实现上限。
 
-`WorkspaceAppFrame` 统一知识库、收集箱、Agent、设置的一级导航，文章离开前仍经过原草稿/保存保护。Agent 设置直达 `/settings?section=agent`，复用既有设置分类、标题与响应式外壳；记忆、服务连接、收集授权以页内标签呈现，已访问标签保持挂载以保留未发送表单。授权页显式选择本人会话，来源会话与返回路径只接受已校验本地值；敏感凭据不进入路由。无模型配置继续显示真实不可用状态。此次修复见[导航与设置一致性报告](superpowers/reports/2026-11-08-agent-workspace-consistency.md)。
+`WorkspaceShell` 与 `WorkspaceAppFrame` 共用一级导航组件，文章离开前仍经过原草稿/保存保护。Agent 设置直达 `/settings?section=agent`，复用既有设置分类、标题与响应式外壳；记忆、服务连接、收集授权以页内标签呈现，已访问标签保持挂载以保留未发送表单。授权页显式选择本人会话，来源会话与返回路径只接受已校验本地值；敏感凭据不进入路由。无模型配置继续显示真实不可用状态。此次修复见[导航与设置一致性报告](superpowers/reports/2026-11-08-agent-workspace-consistency.md)。
 
 桌面选中审批直接展开同一张卡，不再重复摘要；移动端使用完整面板。文章审批展示实际标题及交换文本的增删行，使用正式发布的 `diff@8.0.4`，上下文3行、总文本200,000字符、最大编辑距离5,000和80ms计算边界；超界显式提示展开全文，不展示截断差异。完整前后文、原生正文和格式告警继续可查，文字差异不能代替原生正文核对。审批打开、切提案及关闭保持键盘焦点；未知操作与文章草稿保护不变。
 

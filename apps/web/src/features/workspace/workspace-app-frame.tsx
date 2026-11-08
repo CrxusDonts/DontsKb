@@ -4,6 +4,7 @@ import { personalAgentEnabled } from '../../app/capabilities';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { useAccountProfile } from '../auth/use-account-profile';
+import { AgentPanel } from '../personal-agent/agent-panel';
 import { AccountMenu } from '../shell/account-menu';
 import { AppShell } from '../shell/app-shell';
 import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
@@ -57,6 +58,9 @@ function StandaloneFrame({
     navigationDisabled
       ? {}
       : {
+          ...(active !== 'settings' && personalAgentEnabled()
+            ? { onAgent: () => dispatch({ type: 'togglePanel', panel: 'agent' }) }
+            : {}),
           onCommandPalette: () => setSearchOpen(true),
           onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
           onShortcutHelp: () => {
@@ -115,6 +119,13 @@ function StandaloneFrame({
   return (
     <>
       <AppShell
+        rightPanel={
+          active !== 'settings' && personalAgentEnabled() && layout.rightPanel === 'agent' ? (
+            <AgentPanel onClose={() => dispatch({ type: 'closePanel' })} />
+          ) : undefined
+        }
+        rightPanelLabel="Agent"
+        onCloseRightPanel={() => dispatch({ type: 'closePanel' })}
         topBar={
           <div className="md:hidden">
             <TopBar

@@ -25,7 +25,9 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     !('taskId' in value) ||
     typeof value.taskId !== 'string' ||
     !('kind' in value) ||
-    !['task', 'message_delta', 'result', 'error', 'activity', 'approval'].includes(String(value.kind)) ||
+    !['task', 'message_delta', 'result', 'error', 'activity', 'approval', 'kind_resolved'].includes(
+      String(value.kind),
+    ) ||
     !('payload' in value) ||
     typeof value.payload !== 'object' ||
     value.payload === null
@@ -94,6 +96,13 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     )
       throw new TaskResyncRequired();
     tasks = current ? tasks.map(task => (task.id === update.id ? update : task)) : [...tasks, update];
+  } else if (
+    event.kind === 'kind_resolved' &&
+    current &&
+    event.payload.kind &&
+    ['answer', 'research', 'edit', 'collect', 'action'].includes(event.payload.kind)
+  ) {
+    tasks = tasks.map(task => (task.id === current.id ? { ...task, kind: event.payload.kind! } : task));
   } else if (event.kind === 'message_delta' && current && typeof event.payload.text === 'string') {
     tasks = tasks.map(task =>
       task.id === current.id ? { ...task, partialText: task.partialText + event.payload.text } : task,

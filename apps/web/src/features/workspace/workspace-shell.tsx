@@ -30,7 +30,8 @@ import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { ImportDialog } from '../imports/import-dialog';
 import { FavoriteButton } from '../navigation/favorite-pages';
-import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
+import { AgentPanel } from '../personal-agent/agent-panel';
+import type { AgentSelection } from '../personal-agent/agent-conversation';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AccountMenu } from '../shell/account-menu';
 import { AppShell, type AppShellProps } from '../shell/app-shell';
@@ -56,8 +57,9 @@ import './mobile-workspace.css';
 export interface WorkspaceShellProps {
   editor: ReactNode;
   sidebarContext?: ReactNode;
+  pageTopBar?: ReactNode;
   collectionTitle?: string;
-  contentLayout?: 'document' | 'collection' | 'home' | 'settings';
+  contentLayout?: 'document' | 'collection' | 'home' | 'settings' | 'agent';
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
   documentRevision?: number | undefined;
@@ -100,6 +102,7 @@ const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 export function WorkspaceShell({
   editor,
   sidebarContext,
+  pageTopBar,
   collectionTitle = '收集箱',
   contentLayout = 'document',
   beforeWorkspaceNavigation,
@@ -140,6 +143,8 @@ export function WorkspaceShell({
   beforeExport,
   exportDisabledReason,
 }: WorkspaceShellProps) {
+  const [layout, dispatch] = useShellLayout();
+  const [agentSelection, setAgentSelection] = useState<AgentSelection>();
   const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
   const [collectionContainer] = useState(() => {
     const container = globalThis.document?.createElement('div') ?? null;
@@ -152,10 +157,16 @@ export function WorkspaceShell({
     },
     [collectionContainer],
   );
-  const openCollectionPanel = useCallback((request: CollectionPanelRequest) => setCollectionPanel(request), []);
+  const openCollectionPanel = useCallback(
+    (request: CollectionPanelRequest) => {
+      setCollectionPanel(request);
+      dispatch({ type: 'closePanel' });
+    },
+    [dispatch],
+  );
   const closeCollectionPanel = useCallback(() => setCollectionPanel(null), []);
   const collectionPanelProps: Partial<AppShellProps> =
-    contentLayout === 'collection'
+    contentLayout === 'collection' && layout.rightPanel !== 'agent'
       ? {
           rightPanel: <div ref={mountCollectionPanel} className="flex h-full min-h-0 flex-col" />,
           rightPanelOpen: collectionPanel !== null,
@@ -168,7 +179,6 @@ export function WorkspaceShell({
   const htmlDocumentApi = useDocumentApi(api);
   const router = useRouter({ warn: false });
   const shellRef = useRef<HTMLDivElement>(null);
-  const [layout, dispatch] = useShellLayout();
   const agentEnabled = personalAgentEnabled();
   const [theme, changeTheme] = useThemePreference();
   const [importOpen, setImportOpen] = useState(false);
@@ -236,7 +246,7 @@ export function WorkspaceShell({
     },
     onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
     ...(documentLayout ? { onDetails: () => toggleRightPanel('details') } : {}),
-    ...(agentEnabled && documentLayout ? { onAgent: () => toggleRightPanel('agent') } : {}),
+    ...(agentEnabled && contentLayout !== 'settings' ? { onAgent: () => toggleRightPanel('agent') } : {}),
   });
   const captureScrollAnchor = useCallback(() => {
     const main = shellRef.current?.querySelector<HTMLElement>('main');
@@ -292,17 +302,17 @@ export function WorkspaceShell({
     }
   }, [currentDocumentId, restoreScrollAnchor]);
   const navigate = async (href: string) => {
-    if (workspaceNavigationPending.current) return;
+    if (workspaceNavigationPending.current) return false;
     workspaceNavigationPending.current = true;
     try {
-      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
       if (href.startsWith('/settings') && currentDocumentId) {
         globalThis.sessionStorage?.setItem(
           readingReturnAnchorKey,
           JSON.stringify({ documentId: currentDocumentId, ...captureScrollAnchor() }),
         );
       }
-      if (!router) return;
+      if (!router) return false;
       if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
       else if (href === '/captures') await router.navigate({ to: '/captures' });
       else if (href === '/agent') await router.navigate({ to: '/agent' });
@@ -310,8 +320,10 @@ export function WorkspaceShell({
         await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
       else await router.navigate({ href });
       dispatch({ type: 'setDrawer', open: false });
+      return true;
     } catch {
       // A failed departure checkpoint keeps the document mounted.
+      return false;
     } finally {
       workspaceNavigationPending.current = false;
     }
@@ -333,7 +345,7 @@ export function WorkspaceShell({
           if (document.activeElement instanceof HTMLElement) rememberHtmlDialogTrigger(document.activeElement);
           void (async () => {
             try {
-              if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+              if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
               const data = backendData(await backendClient.GET('/api/v1/auth/me'));
               setHtmlOpenError(null);
               setHtmlWorkspace(data.id);
@@ -494,7 +506,15 @@ export function WorkspaceShell({
   const sidebar = (
     <div data-shell-sidebar className="h-full min-h-0">
       <Sidebar
-        active={contentLayout === 'collection' ? 'captures' : contentLayout === 'settings' ? 'settings' : 'knowledge'}
+        active={
+          contentLayout === 'agent'
+            ? 'agent'
+            : contentLayout === 'collection'
+              ? 'captures'
+              : contentLayout === 'settings'
+                ? 'settings'
+                : 'knowledge'
+        }
         onNavigate={href => {
           void navigate(href);
         }}
@@ -509,7 +529,7 @@ export function WorkspaceShell({
           />
         }
         context={
-          contentLayout === 'collection' && sidebarContext != null ? (
+          (contentLayout === 'collection' || contentLayout === 'agent') && sidebarContext != null ? (
             sidebarContext
           ) : contentLayout === 'home' || documentLayout ? (
             <KnowledgeSidebar
@@ -583,9 +603,9 @@ export function WorkspaceShell({
               searchSelection.current = false;
             }
           }}
-          onOpenCapture={id => {
+          onOpenCapture={async id => {
             searchSelection.current = true;
-            return navigate('/captures/' + id);
+            await navigate('/captures/' + id);
           }}
           onOpenDocument={async (id, blockId) => {
             searchSelection.current = true;
@@ -621,11 +641,13 @@ export function WorkspaceShell({
                 active={
                   searchOpen
                     ? 'search'
-                    : contentLayout === 'collection'
-                      ? 'captures'
-                      : contentLayout === 'settings'
-                        ? 'settings'
-                        : 'knowledge'
+                    : contentLayout === 'agent'
+                      ? 'agent'
+                      : contentLayout === 'collection'
+                        ? 'captures'
+                        : contentLayout === 'settings'
+                          ? 'settings'
+                          : 'knowledge'
                 }
                 onNavigate={href => {
                   void navigate(href);
@@ -638,157 +660,161 @@ export function WorkspaceShell({
             layout={layout}
             dispatch={dispatch}
             topBar={
-              <TopBar
-                title={
-                  documentLayout ? (
-                    <div className="flex min-w-0 items-center gap-1 text-kb-fg">
-                      <DocumentBreadcrumbs
-                        title={documentTitle}
-                        api={api}
-                        currentId={currentDocumentId}
-                        workspaceId={accountScope}
-                        onOpen={openFromPanel}
-                      />
-                      <span className="truncate font-medium">{documentTitle || '未命名页面'}</span>
-                    </div>
-                  ) : contentLayout === 'home' ? (
-                    '首页'
-                  ) : contentLayout === 'collection' ? (
-                    collectionTitle
-                  ) : (
-                    '设置'
-                  )
-                }
-                status={documentLayout && !documentLoading ? saveState : undefined}
-                actions={
-                  documentLayout ? (
-                    <>
-                      {accountScope &&
-                        currentDocumentId &&
-                        (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
-                          <div className="hidden md:block">
-                            <FavoriteButton
-                              workspaceId={accountScope}
-                              documentId={currentDocumentId}
-                              disabled={documentLoading}
-                            />
-                          </div>
-                        )}
-                      {agentEnabled && (
-                        <Tooltip content="Agent" shortcut="⌘J">
-                          <IconButton
-                            label="与 Agent 讨论这篇文章"
-                            icon={<Sparkles aria-hidden="true" />}
-                            aria-expanded={layout.rightPanel === 'agent'}
-                            onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
-                          />
-                        </Tooltip>
-                      )}
-                      <div className="hidden md:block">
-                        <Tooltip content="详情" shortcut="⌘⇧I">
-                          <IconButton
-                            label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                            icon={<Info aria-hidden="true" />}
-                            aria-expanded={contextOpen}
-                            onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
-                          />
-                        </Tooltip>
+              contentLayout === 'agent' ? (
+                pageTopBar
+              ) : (
+                <TopBar
+                  title={
+                    documentLayout ? (
+                      <div className="flex min-w-0 items-center gap-1 text-kb-fg">
+                        <DocumentBreadcrumbs
+                          title={documentTitle}
+                          api={api}
+                          currentId={currentDocumentId}
+                          workspaceId={accountScope}
+                          onOpen={openFromPanel}
+                        />
+                        <span className="truncate font-medium">{documentTitle || '未命名页面'}</span>
                       </div>
-                      <Popover
-                        modal
-                        open={moreOpen}
-                        onOpenChange={open => {
-                          if (!toolbarBinding?.isComposing()) setMoreOpen(open);
-                        }}
-                      >
-                        <PopoverTrigger asChild>
-                          <IconButton
-                            ref={moreTrigger}
-                            label="更多页面操作"
-                            icon={<Ellipsis aria-hidden="true" />}
-                            disabled={documentLoading}
-                          />
-                        </PopoverTrigger>
-                        <PopoverContent
-                          aria-label="更多页面操作"
-                          align="end"
-                          className="w-60 p-1.5"
-                          onKeyDownCapture={event => {
-                            if (
-                              event.nativeEvent.isComposing ||
-                              event.keyCode === 229 ||
-                              toolbarBinding?.isComposing()
-                            ) {
-                              event.preventDefault();
-                              event.stopPropagation();
-                            }
-                          }}
-                          onCloseAutoFocus={event => {
-                            if (moreFocusTransfer.current) {
-                              event.preventDefault();
-                              moreFocusTransfer.current = false;
-                            }
-                          }}
-                          onEscapeKeyDown={event => {
-                            if (
-                              event.isComposing ||
-                              event.keyCode === 229 ||
-                              (event.target instanceof Element &&
-                                event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
-                                  'popover-content')
-                            )
-                              event.preventDefault();
+                    ) : contentLayout === 'home' ? (
+                      '首页'
+                    ) : contentLayout === 'collection' ? (
+                      collectionTitle
+                    ) : (
+                      '设置'
+                    )
+                  }
+                  status={documentLayout && !documentLoading ? saveState : undefined}
+                  actions={
+                    documentLayout ? (
+                      <>
+                        {accountScope &&
+                          currentDocumentId &&
+                          (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
+                            <div className="hidden md:block">
+                              <FavoriteButton
+                                workspaceId={accountScope}
+                                documentId={currentDocumentId}
+                                disabled={documentLoading}
+                              />
+                            </div>
+                          )}
+                        {agentEnabled && (
+                          <Tooltip content="Agent" shortcut="⌘J">
+                            <IconButton
+                              label="与 Agent 讨论这篇文章"
+                              icon={<Sparkles aria-hidden="true" />}
+                              aria-expanded={layout.rightPanel === 'agent'}
+                              onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+                            />
+                          </Tooltip>
+                        )}
+                        <div className="hidden md:block">
+                          <Tooltip content="详情" shortcut="⌘⇧I">
+                            <IconButton
+                              label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                              icon={<Info aria-hidden="true" />}
+                              aria-expanded={contextOpen}
+                              onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                            />
+                          </Tooltip>
+                        </div>
+                        <Popover
+                          modal
+                          open={moreOpen}
+                          onOpenChange={open => {
+                            if (!toolbarBinding?.isComposing()) setMoreOpen(open);
                           }}
                         >
-                          <DocumentPageMoreMenu
-                            documentId={currentDocumentId}
-                            api={htmlDocumentApi}
-                            workspaceId={accountScope}
-                            onMoveDocument={onMoveDocument}
-                            binding={toolbarBinding}
-                            onHistory={() => {
-                              selectContextTab('History');
-                              expandContext();
-                              requestAnimationFrame(() =>
-                                shellRef.current
-                                  ?.querySelector<HTMLElement>('[data-tab=History] [role=tab][aria-selected=true]')
-                                  ?.focus({ preventScroll: true }),
-                              );
+                          <PopoverTrigger asChild>
+                            <IconButton
+                              ref={moreTrigger}
+                              label="更多页面操作"
+                              icon={<Ellipsis aria-hidden="true" />}
+                              disabled={documentLoading}
+                            />
+                          </PopoverTrigger>
+                          <PopoverContent
+                            aria-label="更多页面操作"
+                            align="end"
+                            className="w-60 p-1.5"
+                            onKeyDownCapture={event => {
+                              if (
+                                event.nativeEvent.isComposing ||
+                                event.keyCode === 229 ||
+                                toolbarBinding?.isComposing()
+                              ) {
+                                event.preventDefault();
+                                event.stopPropagation();
+                              }
                             }}
-                            onExport={() => {
-                              if (currentDocumentId) setExportDocumentId(currentDocumentId);
+                            onCloseAutoFocus={event => {
+                              if (moreFocusTransfer.current) {
+                                event.preventDefault();
+                                moreFocusTransfer.current = false;
+                              }
                             }}
-                            onShortcuts={() => void navigate(utilityHref('shortcuts'))}
-                            close={closeMore}
-                            publishContainer={setPageActionContainer}
-                            trashContainer={setTrashActionContainer}
-                            mobileActions={
-                              <div className="flex items-center gap-2 md:hidden">
-                                {accountScope && currentDocumentId && (
-                                  <FavoriteButton
-                                    workspaceId={accountScope}
-                                    documentId={currentDocumentId}
-                                    disabled={documentLoading}
+                            onEscapeKeyDown={event => {
+                              if (
+                                event.isComposing ||
+                                event.keyCode === 229 ||
+                                (event.target instanceof Element &&
+                                  event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
+                                    'popover-content')
+                              )
+                                event.preventDefault();
+                            }}
+                          >
+                            <DocumentPageMoreMenu
+                              documentId={currentDocumentId}
+                              api={htmlDocumentApi}
+                              workspaceId={accountScope}
+                              onMoveDocument={onMoveDocument}
+                              binding={toolbarBinding}
+                              onHistory={() => {
+                                selectContextTab('History');
+                                expandContext();
+                                requestAnimationFrame(() =>
+                                  shellRef.current
+                                    ?.querySelector<HTMLElement>('[data-tab=History] [role=tab][aria-selected=true]')
+                                    ?.focus({ preventScroll: true }),
+                                );
+                              }}
+                              onExport={() => {
+                                if (currentDocumentId) setExportDocumentId(currentDocumentId);
+                              }}
+                              onShortcuts={() => void navigate(utilityHref('shortcuts'))}
+                              close={closeMore}
+                              publishContainer={setPageActionContainer}
+                              trashContainer={setTrashActionContainer}
+                              mobileActions={
+                                <div className="flex items-center gap-2 md:hidden">
+                                  {accountScope && currentDocumentId && (
+                                    <FavoriteButton
+                                      workspaceId={accountScope}
+                                      documentId={currentDocumentId}
+                                      disabled={documentLoading}
+                                    />
+                                  )}
+                                  <IconButton
+                                    label="页面详情"
+                                    icon={<Info aria-hidden="true" />}
+                                    onClick={() => {
+                                      moreFocusTransfer.current = true;
+                                      setMoreOpen(false);
+                                      dispatch({ type: 'togglePanel', panel: 'details' });
+                                    }}
                                   />
-                                )}
-                                <IconButton
-                                  label="页面详情"
-                                  icon={<Info aria-hidden="true" />}
-                                  onClick={() => {
-                                    moreFocusTransfer.current = true;
-                                    setMoreOpen(false);
-                                    dispatch({ type: 'togglePanel', panel: 'details' });
-                                  }}
-                                />
-                              </div>
-                            }
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </>
-                  ) : undefined
-                }
-              />
+                                </div>
+                              }
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </>
+                    ) : undefined
+                  }
+                />
+              )
             }
             rightPanelLabel={layout.rightPanel === 'agent' ? 'Agent' : '页面详情'}
             onCloseRightPanel={closePanel}
@@ -809,15 +835,20 @@ export function WorkspaceShell({
                   activeTab={selectedContextTab}
                   onActiveTabChange={selectContextTab}
                 />
-              ) : layout.rightPanel === 'agent' && agentEnabled && documentLayout ? (
-                <ContextAgentSidebar
-                  embedded
-                  document={
+              ) : layout.rightPanel === 'agent' && agentEnabled && contentLayout !== 'settings' ? (
+                <AgentPanel
+                  selection={agentSelection}
+                  onSelectionConsumed={() => setAgentSelection(undefined)}
+                  onOpenFullPage={href =>
+                    void navigate(href).then(accepted => {
+                      if (accepted) closePanel();
+                    })
+                  }
+                  currentDocument={
                     currentDocumentId && documentRevision
                       ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
                       : undefined
                   }
-                  onOpenSettings={openSettings}
                   beforeConfirm={beforeAgentApply}
                   onClose={closePanel}
                 />
@@ -840,69 +871,74 @@ export function WorkspaceShell({
                 )}
               </div>
             )}
-            <article
-              className={
-                contentLayout === 'settings'
-                  ? 'settings-canvas w-full min-w-0'
-                  : contentLayout === 'home'
-                    ? 'workspace-home-canvas w-full min-w-0'
-                    : contentLayout === 'collection'
-                      ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
-                      : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
-              }
-              data-reading-width={readingWidth}
-              data-reading-font={readingFont}
-              data-document-id={currentDocumentId}
-              tabIndex={-1}
-            >
-              {contentLayout === 'document' && (
-                <DocumentTitleInput
-                  title={documentTitle}
-                  documentId={currentDocumentId}
-                  disabled={documentLoading || documentEditingDisabled || onDocumentTitleChange === undefined}
-                  onCompositionChange={composing => {
-                    onDocumentTitleCompositionChange?.(composing);
-                  }}
-                  onEnter={() => {
-                    shellRef.current
-                      ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
-                      ?.focus();
-                    if (toolbarBinding?.editor.isEditable) toolbarBinding.editor.commands.focus('start');
-                  }}
-                  onChange={onDocumentTitleChange}
-                />
-              )}
-              {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
-                <ReferencesSummary
-                  documentId={currentDocumentId}
-                  content={documentContent}
-                  targets={referenceTargets}
-                  backlinks={backlinks}
-                  onOpen={tab => {
-                    selectContextTab(tab);
-                    expandContext();
-                  }}
-                />
-              )}
-              <div
-                aria-busy={documentLoading || documentPreparing}
-                className="editor-slot min-h-64 text-base leading-[1.8] text-kb-fg"
+            {contentLayout === 'agent' ? (
+              editor
+            ) : (
+              <article
+                className={
+                  contentLayout === 'settings'
+                    ? 'settings-canvas w-full min-w-0'
+                    : contentLayout === 'home'
+                      ? 'workspace-home-canvas w-full min-w-0'
+                      : contentLayout === 'collection'
+                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
+                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
+                }
+                data-reading-width={readingWidth}
+                data-reading-font={readingFont}
+                data-document-id={currentDocumentId}
+                tabIndex={-1}
               >
-                <AskAgentContext.Provider
-                  value={
-                    agentEnabled && documentLayout
-                      ? {
-                          askAgent: () => {
-                            if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
-                          },
-                        }
-                      : null
-                  }
+                {contentLayout === 'document' && (
+                  <DocumentTitleInput
+                    title={documentTitle}
+                    documentId={currentDocumentId}
+                    disabled={documentLoading || documentEditingDisabled || onDocumentTitleChange === undefined}
+                    onCompositionChange={composing => {
+                      onDocumentTitleCompositionChange?.(composing);
+                    }}
+                    onEnter={() => {
+                      shellRef.current
+                        ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
+                        ?.focus();
+                      if (toolbarBinding?.editor.isEditable) toolbarBinding.editor.commands.focus('start');
+                    }}
+                    onChange={onDocumentTitleChange}
+                  />
+                )}
+                {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
+                  <ReferencesSummary
+                    documentId={currentDocumentId}
+                    content={documentContent}
+                    targets={referenceTargets}
+                    backlinks={backlinks}
+                    onOpen={tab => {
+                      selectContextTab(tab);
+                      expandContext();
+                    }}
+                  />
+                )}
+                <div
+                  aria-busy={documentLoading || documentPreparing}
+                  className="editor-slot min-h-64 text-base leading-[1.8] text-kb-fg"
                 >
-                  {editor}
-                </AskAgentContext.Provider>
-              </div>
-            </article>
+                  <AskAgentContext.Provider
+                    value={
+                      agentEnabled && documentLayout
+                        ? {
+                            askAgent: selection => {
+                              setAgentSelection({ ...selection, id: crypto.randomUUID() });
+                              if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
+                            },
+                          }
+                        : null
+                    }
+                  >
+                    {editor}
+                  </AskAgentContext.Provider>
+                </div>
+              </article>
+            )}
           </AppShell>
           {documentLayout && !documentLoading && (
             <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />

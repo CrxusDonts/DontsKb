@@ -37,7 +37,7 @@ it('allows correcting an input after a definite server rejection while retaining
   await waitFor(() => expect(screen.getByRole('textbox')).not.toHaveAttribute('readonly'));
   expect(screen.getByRole('textbox')).toHaveValue('原始输入');
 });
-it('persists explicit research mode and never turns queued text into steering implicitly', async () => {
+it('persists queued input and never turns queued text into steering implicitly', async () => {
   const send = vi.fn().mockResolvedValue(false);
   const props = {
     scope: 'research',
@@ -48,13 +48,11 @@ it('persists explicit research mode and never turns queued text into steering im
     onSend: send,
   };
   const mounted = render(<AgentComposer {...props} />);
-  fireEvent.click(screen.getByRole('combobox', { name: '任务类型' }));
-  fireEvent.click(await screen.findByRole('option', { name: '知识研究' }));
+  expect(screen.queryByRole('combobox', { name: '任务类型' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '比较资料中的结论' } });
   fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-  expect(send.mock.calls[0]?.[2]).toMatchObject({ kind: 'research' });
-  expect(send.mock.calls[0]?.[2]).not.toHaveProperty('steer');
+  expect(send.mock.calls[0]?.[2]?.steer).toBeUndefined();
   mounted.unmount();
   render(<AgentComposer {...props} />);
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
@@ -101,10 +99,10 @@ it('attaches only the saved article identity on explicit request and never copie
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '修改这篇文章' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-  expect(send.mock.calls[0]?.[2]).toMatchObject({ kind: 'research', contexts: [{ id: 'article', title: '当前文章' }] });
+  expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts: [{ id: 'article', title: '当前文章' }] });
   expect(send.mock.calls[0]?.[2]?.contexts[0]).not.toHaveProperty('content');
 });
-it('attaches a saved capture identity explicitly and freezes collect mode for replay', async () => {
+it('attaches a saved capture identity explicitly and freezes capture identity for replay', async () => {
   const send = vi.fn().mockResolvedValue(false);
   render(
     <AgentComposer
@@ -121,12 +119,11 @@ it('attaches a saved capture identity explicitly and freezes collect mode for re
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]?.[2]).toMatchObject({
-    kind: 'collect',
     captures: [{ id: 'capture-id', title: '收集卡片' }],
   });
 });
 
-it('keeps steering an explicit send-mode choice while selecting a task type through the compact control', async () => {
+it('keeps steering an explicit send-mode choice without a task type control', async () => {
   const send = vi.fn().mockResolvedValue(true);
   render(
     <AgentComposer
@@ -138,28 +135,79 @@ it('keeps steering an explicit send-mode choice while selecting a task type thro
       onSend={send}
     />,
   );
-  fireEvent.click(screen.getByRole('combobox', { name: '任务类型' }));
-  fireEvent.click(await screen.findByRole('option', { name: '知识研究' }));
+  expect(screen.queryByRole('combobox', { name: '任务类型' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '引导当前任务' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('combobox', { name: '发送方式' }));
   fireEvent.click(await screen.findByRole('option', { name: '引导当前任务' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '聚焦当前目标的风险' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-  expect(send.mock.calls[0]?.[2]).toMatchObject({ kind: 'research', steer: { id: 'active', goalRevision: 4 } });
+  expect(send.mock.calls[0]?.[2]).toMatchObject({ steer: { id: 'active', goalRevision: 4 } });
 });
 
 it('prefills a chosen task without sending and preserves an existing local draft', async () => {
   const onSend = vi.fn();
   const consumed = vi.fn();
   const props = { scope: 'starter', running: false, available: true, busy: false, onSend, onStarterConsumed: consumed };
-  const view = render(<AgentComposer {...props} starter={{ id: 'one', kind: 'research', text: '比较这些资料' }} />);
+  const view = render(<AgentComposer {...props} starter={{ id: 'one', text: '比较这些资料' }} />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('比较这些资料'));
   expect(consumed).toHaveBeenCalledTimes(1);
   expect(onSend).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '我的未发送草稿' } });
-  view.rerender(<AgentComposer {...props} starter={{ id: 'two', kind: 'edit', text: '修改文章' }} />);
+  view.rerender(<AgentComposer {...props} starter={{ id: 'two', text: '修改文章' }} />);
   expect(screen.getByRole('textbox')).toHaveValue('我的未发送草稿');
   expect(consumed).toHaveBeenCalledTimes(2);
   expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v1:starter')!).text).toBe('我的未发送草稿');
+});
+
+it('adds selected text to the current draft without sending or replacing it', async () => {
+  const send = vi.fn();
+  const props = { scope: 'selection', running: false, available: true, busy: false, onSend: send };
+  const view = render(<AgentComposer {...props} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '现有草稿' } });
+  view.rerender(<AgentComposer {...props} starter={{ id: 'selection-one', text: '选中的正文', selection: true }} />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('现有草稿\n\n选中的正文'));
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('keeps a pending selection until the frozen unknown operation is acknowledged', async () => {
+  const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const props = { scope: 'frozen-selection', running: false, available: true, busy: false, onSend: send };
+  const view = render(<AgentComposer {...props} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '原始任务' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveAttribute('readonly'));
+  view.rerender(<AgentComposer {...props} starter={{ id: 'selection-two', text: '新选区', selection: true }} />);
+  expect(screen.getByRole('textbox')).toHaveValue('原始任务');
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('新选区'));
+  expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
+});
+
+it('enforces the combined five-item context limit without discarding existing attachments', () => {
+  const contexts = Array.from({ length: 4 }, (_, i) => ({ id: `doc-${i}`, title: `文章${i}` }));
+  const captures = [{ id: 'capture', title: '已有卡片' }];
+  localStorage.setItem(
+    'dontskb:personal-agent-draft:v1:limit',
+    JSON.stringify({ text: '待发送', options: { contexts, captures } }),
+  );
+  render(
+    <AgentComposer
+      scope="limit"
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      currentDocument={{ id: 'sixth-document', title: '第六篇', revision: 1 }}
+      currentCapture={{ id: 'sixth-capture', title: '第六条', revision: 1 }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '附加当前文章' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '附加当前卡片' })).toBeDisabled();
+  expect(screen.getAllByRole('button', { name: /移除上下文|移除卡片/ })).toHaveLength(5);
+  fireEvent.click(screen.getByRole('button', { name: '移除上下文 文章0' }));
+  expect(screen.getByRole('button', { name: '附加当前文章' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '附加当前文章' }));
+  expect(screen.getByRole('button', { name: '附加当前卡片' })).toBeDisabled();
+  expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v1:limit')!).options.captures).toEqual(captures);
 });

@@ -1,0 +1,77 @@
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { useNavigate } from '@tanstack/react-router';
+import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
+import { AgentConversation, type AgentConversationProps } from './agent-conversation';
+import { usePersonalAgent } from './use-personal-agent';
+
+export function AgentPanel({
+  onClose,
+  onOpenFullPage,
+  ...props
+}: Omit<AgentConversationProps, 'agent'> & {
+  onClose: () => void;
+  onOpenFullPage?: ((href: string) => void) | undefined;
+}) {
+  const agent = usePersonalAgent();
+  const navigate = useNavigate();
+  return (
+    <TooltipProvider>
+      <section
+        aria-label="Agent 面板"
+        data-agent-panel
+        className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-surface text-kb-fg"
+      >
+        <header className="kb-glass flex h-[46px] shrink-0 items-center gap-1 border-b border-kb-line px-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="min-w-0 flex-1 justify-start">
+                <span className="truncate">{agent.snapshot?.conversation.title ?? 'Agent'}</span>
+                <ChevronDown className="size-3.5" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => void agent.create()}>
+                <Plus aria-hidden />
+                新对话
+              </DropdownMenuItem>
+              {(agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
+              {agent.list.data?.slice(0, 10).map(c => (
+                <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
+                  {c.title}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip content="展开为完整页">
+            <IconButton
+              label="展开为完整页"
+              icon={<Maximize2 aria-hidden />}
+              onClick={() => {
+                if (onOpenFullPage) {
+                  onOpenFullPage(
+                    '/agent' + (agent.conversationId ? '?c=' + encodeURIComponent(agent.conversationId) : ''),
+                  );
+                  return;
+                }
+                onClose();
+                void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} });
+              }}
+            />
+          </Tooltip>
+          <Tooltip content="关闭 Agent" shortcut="⌘J">
+            <IconButton label="关闭 Agent" icon={<X aria-hidden />} onClick={onClose} />
+          </Tooltip>
+        </header>
+        <AgentConversation agent={agent} {...props} />
+      </section>
+    </TooltipProvider>
+  );
+}

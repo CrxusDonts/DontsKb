@@ -17,6 +17,7 @@ const task = {
   status: 'running' as const,
   modelId: 'm',
   kind: 'answer' as const,
+  requestedKind: 'auto' as const,
   plan: '',
   toolCalls: 0,
   authorization: 1,
@@ -99,4 +100,19 @@ describe('personal Agent event protocol', () => {
       }
     }).rejects.toThrow(TaskResyncRequired);
   });
+});
+
+it('accepts kind_resolved without a task snapshot and preserves the resolved kind on replay', async () => {
+  const resolved = {
+    ...event,
+    kind: 'kind_resolved' as const,
+    payload: { kind: 'edit' as const, reason: '修改文章', fallback: false },
+  };
+  const values = [];
+  for await (const item of parseTaskEvents(frames(`event: kind_resolved\ndata: ${JSON.stringify(resolved)}\n\n`), 'c'))
+    values.push(item);
+  const next = applyTaskEvent(snapshot, values[0]!);
+  expect(next.tasks[0]?.kind).toBe('edit');
+  expect(next.tasks[0]?.requestedKind).toBe('auto');
+  expect(applyTaskEvent(next, resolved)).toBe(next);
 });

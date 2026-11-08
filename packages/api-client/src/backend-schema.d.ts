@@ -3954,7 +3954,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             /** @enum {string} */
-            kind: "answer" | "research" | "edit" | "collect" | "action";
+            kind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
+            /**
+             * @description 最初提交的类型，解析后仍保留 auto；kind 是当前执行类型
+             * @enum {string}
+             */
+            requestedKind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
             plan: string;
             currentAction?: string;
             toolCalls: number;
@@ -3973,6 +3978,15 @@ export interface components {
             task?: components["schemas"]["AgentTask"];
             text?: string;
             code?: string;
+            /**
+             * @description kind_resolved 的具体执行类型
+             * @enum {string}
+             */
+            kind?: "answer" | "research" | "edit" | "collect" | "action";
+            /** @description kind_resolved 的判断或回退理由 */
+            reason?: string;
+            /** @description kind_resolved 是否使用确定性回退 */
+            fallback?: boolean;
         };
         AgentEvent: {
             /** @constant */
@@ -3985,7 +3999,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "result" | "error" | "activity" | "approval";
+            kind: "task" | "message_delta" | "result" | "error" | "activity" | "approval" | "kind_resolved";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -4000,8 +4014,8 @@ export interface components {
              * @default answer
              * @enum {string}
              */
-            kind: "answer" | "research" | "edit" | "collect" | "action";
-            /** @description 显式选择；研究任务受理时冻结，问答任务必须为空 */
+            kind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
+            /** @description 显式选择并在受理时冻结；answer 必须为空，auto 可选；页面与卡片去重合计最多5个 */
             contextDocumentIds?: string[];
             contextCaptureIds?: string[];
         };

@@ -65,7 +65,7 @@ export function AppShell({
 }: AppShellProps) {
   const { desktop, wide } = useShellBreakpoints();
   const reducedMotion = usePrefersReducedMotion();
-  const panelOpen = (rightPanelOpen ?? (layout.rightPanel !== null)) && rightPanel != null;
+  const panelOpen = (rightPanelOpen ?? layout.rightPanel !== null) && rightPanel != null;
   const drawerOpen = !desktop && layout.mobileDrawerOpen;
   const panelModal = !wide && panelOpen && !drawerOpen;
   const drawerTrigger = useRef<HTMLElement | null>(null);
@@ -264,7 +264,7 @@ export function AppShell({
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(
-                'w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden',
+                'w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
                 sheetTransition,
               )}
               onOpenAutoFocus={() => rememberFocus(panelTrigger)}
