@@ -1,0 +1,81 @@
+import { ContextMenu as MenuPrimitive } from 'radix-ui';
+import type * as React from 'react';
+import { cn } from './cn';
+
+export function ContextMenu(props: React.ComponentProps<typeof MenuPrimitive.Root>) {
+  return <MenuPrimitive.Root data-slot="context-menu" {...props} />;
+}
+
+export function ContextMenuTrigger({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Trigger>) {
+  return (
+    <MenuPrimitive.Trigger
+      data-slot="context-menu-trigger"
+      className={cn('pointer-coarse:min-h-11', className)}
+      {...props}
+    />
+  );
+}
+
+export function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Content>) {
+  return (
+    <MenuPrimitive.Portal>
+      <MenuPrimitive.Content
+        data-slot="context-menu-content"
+        className={cn(
+          'kb-glass z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay outline-none',
+          'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
+          className,
+        )}
+        {...props}
+      />
+    </MenuPrimitive.Portal>
+  );
+}
+
+export function ContextMenuItem({
+  className,
+  children,
+  shortcut,
+  tone = 'default',
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.Item> & { shortcut?: string; tone?: 'default' | 'danger' }) {
+  return (
+    <MenuPrimitive.Item
+      data-slot="context-menu-item"
+      data-tone={tone}
+      className={cn(
+        'relative flex cursor-default select-none items-center gap-2 rounded-(--kb-radius-menu-item) px-2.5 py-1.5 text-[13px] outline-none data-[highlighted]:bg-kb-tint data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
+        tone === 'danger' && 'text-kb-danger',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {shortcut && (
+        <span data-slot="context-menu-shortcut" className="ml-auto text-[11px] text-kb-fg-faint">
+          {shortcut}
+        </span>
+      )}
+    </MenuPrimitive.Item>
+  );
+}
+
+export function ContextMenuSeparator({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Separator>) {
+  return (
+    <MenuPrimitive.Separator
+      data-slot="context-menu-separator"
+      className={cn('my-1 h-px bg-kb-line', className)}
+      {...props}
+    />
+  );
+}
+
+export function ContextMenuLabel({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Label>) {
+  return (
+    <MenuPrimitive.Label
+      data-slot="context-menu-label"
+      className={cn('px-2.5 py-1.5 text-[12px] font-medium text-kb-fg-muted', className)}
+      {...props}
+    />
+  );
+}

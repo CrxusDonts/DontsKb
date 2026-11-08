@@ -38,6 +38,7 @@
     "./agent-code-block": "./src/agent-code-block.tsx",
     "./kit/*.css": "./src/kit/*.css",
     "./kit/cn": "./src/kit/cn.ts",
+    "./kit/motion": "./src/kit/motion.ts",
     "./kit/*": "./src/kit/*.tsx"
   },
   "scripts": {

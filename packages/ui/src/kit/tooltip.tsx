@@ -1,0 +1,41 @@
+import { Tooltip as TooltipPrimitive } from 'radix-ui';
+import type * as React from 'react';
+import { Kbd } from './kbd';
+
+export function TooltipProvider({
+  delayDuration = 400,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delayDuration={delayDuration} {...props} />;
+}
+
+export function Tooltip({
+  content,
+  shortcut,
+  children,
+  side = 'top',
+}: {
+  content: React.ReactNode;
+  shortcut?: string;
+  children: React.ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}) {
+  return (
+    <TooltipPrimitive.Root data-slot="tooltip">
+      <TooltipPrimitive.Trigger asChild data-slot="tooltip-trigger">
+        {children}
+      </TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          data-slot="tooltip-content"
+          side={side}
+          sideOffset={4}
+          className="kb-glass z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-[12px] text-kb-fg shadow-kb-overlay data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] data-[state=instant-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+        >
+          {content}
+          {shortcut && <Kbd>{shortcut}</Kbd>}
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
+  );
+}

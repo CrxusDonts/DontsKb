@@ -26,6 +26,10 @@
   --kb-radius-control: 10px;
   --kb-radius-card: 14px;
   --kb-radius-surface: 12px;
+  --kb-radius-menu-item: 8px;
+  --kb-radius-dialog: 16px;
+  --kb-scrim: rgb(20 30 25 / 0.28);
+  --kb-blur-scrim: 3px;
 
   --kb-shadow-surface: 0 8px 28px rgb(30 60 40 / 0.1), 0 1px 2px rgb(30 60 40 / 0.06);
   --kb-shadow-card: 0 2px 10px rgb(30 60 40 / 0.06);
@@ -38,6 +42,59 @@
   --kb-blur: 18px;
 
   --kb-font-ui: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+@keyframes kb-overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.kb-toaster[data-sonner-toaster] {
+  font-family: var(--kb-font-ui);
+}
+
+/* Sonner 的 unstyled 模式不会隐藏收起堆叠中的旧内容。 */
+.kb-toaster [data-sonner-toast][data-expanded="false"][data-front="false"] > * {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"],
+    [data-slot="dialog-content"],
+    [data-slot="sheet-content"],
+    [data-slot="select-content"]
+  )[data-state] {
+    animation: none;
+  }
+  .kb-toaster [data-sonner-toast] {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .kb-modal-scrim {
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"])[data-highlighted],
+  :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"]):focus-visible,
+  .kb-toaster :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .kb-modal-scrim {
+    background: Canvas;
+    opacity: 0.6;
+  }
 }
 
 [data-theme="dark"] {
