@@ -37,6 +37,7 @@
 | [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
 | [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |
 | [公共组件与主题](components.md) | Web、桌面与扩展共用的 UI、BeUI 来源及验证 |
+| [鼠尾草设计系统](design/design-system.md) | 新 kit 组件、明暗 token、开发画廊与迁移规则 |
 | [Agent 运行协议](agent-runtime.md) | Java 问答、研究、文章/收集审批、受控 MCP 与记忆，权威任务、SSE、预算与恢复；旧 Pi 路径永久关闭 |
 | [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |

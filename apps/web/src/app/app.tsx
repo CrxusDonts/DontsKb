@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   type RouterHistory,
   redirect,
@@ -533,6 +534,14 @@ const loginRoute = createRoute({
   component: LoginRoute,
 });
 
+const devDesignSystemRoute = import.meta.env.DEV
+  ? createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/dev/design-system',
+      component: lazyRouteComponent(() => import('../features/dev/design-system-page'), 'DesignSystemPage'),
+    })
+  : null;
+
 function LoginRoute() {
   const { redirect: redirectTo } = loginRoute.useSearch();
   return <LoginPage {...(redirectTo === undefined ? {} : { redirectTo })} />;
@@ -584,6 +593,7 @@ const routeTree = rootRoute.addChildren([
   documentRoute,
   authorizeDeviceRoute,
   loginRoute,
+  ...(devDesignSystemRoute ? [devDesignSystemRoute] : []),
 ]);
 
 export function createAppRouter({

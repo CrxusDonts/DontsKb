@@ -1,0 +1,359 @@
+import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { Info, Sparkles, Star } from 'lucide-react';
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from '@dontskb/ui/kit/command';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@dontskb/ui/kit/context-menu';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Input } from '@dontskb/ui/kit/input';
+import { Kbd } from '@dontskb/ui/kit/kbd';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
+import { Switch } from '@dontskb/ui/kit/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
+import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Toaster, toast } from '@dontskb/ui/kit/toaster';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { applyTheme } from '../../app/theme';
+
+const colors = [
+  'shell-from',
+  'shell-to',
+  'surface',
+  'subtle',
+  'fg',
+  'fg-muted',
+  'fg-faint',
+  'primary',
+  'primary-hover',
+  'on-primary',
+  'tint',
+  'tint-fg',
+  'line',
+  'control',
+  'ring',
+  'overlay',
+  'danger',
+  'danger-tint',
+  'warning',
+  'warning-tint',
+  'success',
+  'success-tint',
+] as const;
+const variants = [
+  { value: 'primary', label: '主要按钮' },
+  { value: 'secondary', label: '次要按钮' },
+  { value: 'ghost', label: '文字按钮' },
+  { value: 'danger', label: '危险按钮' },
+] as const;
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <h2 className="m-0 mb-3 text-[12px] font-semibold text-kb-fg-muted">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function DesignSystemPage() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light',
+  );
+  const [width, setWidth] = useState<'narrow' | 'standard' | 'wide'>('standard');
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const apply = () => {
+      if (root.dataset.theme !== theme) root.dataset.theme = theme;
+    };
+    apply();
+    // 系统变化与账号偏好加载不能覆盖画廊的临时主题。
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => {
+      observer.disconnect();
+      applyTheme();
+    };
+  }, [theme]);
+
+  return (
+    <TooltipProvider>
+      <main className="min-h-dvh bg-kb-shell p-2 font-kb-ui text-[13px] text-kb-fg">
+        <div className="space-y-7 rounded-kb-surface bg-kb-surface p-6 shadow-kb-surface">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="m-0 text-[18px] font-semibold">设计系统</h1>
+            <Segmented
+              aria-label="主题"
+              value={theme}
+              onValueChange={setTheme}
+              options={[
+                { value: 'light', label: '浅色' },
+                { value: 'dark', label: '暗色' },
+              ]}
+            />
+          </header>
+
+          <Section title="颜色">
+            <div className="flex flex-wrap gap-3.5">
+              {colors.map(color => (
+                <div key={color} className="w-[92px]">
+                  <div
+                    className="mb-1 h-[46px] rounded-kb-control border border-kb-line"
+                    style={{ background: `var(--kb-${color})` }}
+                  />
+                  <span className="block break-words text-[11px] text-kb-fg-muted">--kb-{color}</span>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="字体">
+            <div className="space-y-1">
+              <div className="text-[28px] font-[650] tracking-[-0.01em]">文章标题 28 / 650</div>
+              <div className="text-[18px] font-semibold">面板标题 18 / 600</div>
+              <div className="text-[16px] leading-[1.8]">正文 16 / 行高 1.8，中文优先苹方，英文 Inter。</div>
+              <div>界面文字 13 / 400</div>
+              <div className="text-[12px] text-kb-fg-muted">辅助文字 12 · 次级色</div>
+            </div>
+          </Section>
+
+          <Section title="按钮">
+            <div className="space-y-3">
+              {(['sm', 'md', 'lg'] as const).map(size => (
+                <div key={size} className="flex flex-wrap items-center gap-3.5">
+                  {variants.map(({ value, label }) => (
+                    <Button key={value} variant={value} size={size}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-3.5">
+                {variants.map(({ value, label }) => (
+                  <Button key={value} variant={value} disabled>
+                    {label} · 禁用
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-3.5">
+                <Tooltip content="收藏">
+                  <IconButton label="收藏" icon={<Star aria-hidden="true" strokeWidth={1.75} />} />
+                </Tooltip>
+                <Tooltip content="详情" shortcut="⌘I">
+                  <IconButton label="详情" icon={<Info aria-hidden="true" strokeWidth={1.75} />} />
+                </Tooltip>
+                <Tooltip content="Agent" shortcut="⌘J">
+                  <IconButton label="Agent" icon={<Sparkles aria-hidden="true" strokeWidth={1.75} />} />
+                </Tooltip>
+              </div>
+            </div>
+          </Section>
+
+          <Section title="表单">
+            <div className="grid min-w-0 gap-3.5 sm:grid-cols-3">
+              <label className="grid min-w-0 gap-1.5">
+                普通输入
+                <Input defaultValue="页面标题" />
+              </label>
+              <label className="grid min-w-0 gap-1.5">
+                占位提示
+                <Input placeholder="输入框 · 10px 圆角" />
+              </label>
+              <label className="grid min-w-0 gap-1.5">
+                校验失败
+                <Input aria-invalid="true" aria-describedby="gallery-invalid" defaultValue="标题过长" />
+                <span id="gallery-invalid" className="text-[12px] text-kb-danger">
+                  请缩短标题
+                </span>
+              </label>
+              <label className="grid min-w-0 gap-1.5 sm:col-span-2">
+                多行输入
+                <Textarea placeholder="写下你的想法…" />
+              </label>
+              <div className="grid min-w-0 content-start gap-1.5">
+                <label htmlFor="gallery-select">页面位置</label>
+                <Select defaultValue="knowledge">
+                  <SelectTrigger id="gallery-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="knowledge">知识库</SelectItem>
+                    <SelectItem value="inbox">收集箱</SelectItem>
+                    <SelectItem value="archive">归档</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-2">
+                <Checkbox defaultChecked />
+                选中卡片
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <Switch defaultChecked />
+                自动保存
+              </label>
+              <Segmented
+                aria-label="正文宽度"
+                value={width}
+                onValueChange={setWidth}
+                options={[
+                  { value: 'narrow', label: '窄' },
+                  { value: 'standard', label: '标准' },
+                  { value: 'wide', label: '宽' },
+                ]}
+              />
+              <Badge>标签</Badge>
+              <Badge tone="primary">待确认</Badge>
+              <Badge tone="warning">未保存</Badge>
+              <Badge tone="danger">失败</Badge>
+              <Badge tone="success">已保存</Badge>
+              <Kbd>⌘K</Kbd>
+            </div>
+            <Tabs defaultValue="outline" className="mt-4" aria-label="详情标签">
+              <TabsList>
+                <TabsTrigger value="outline">目录</TabsTrigger>
+                <TabsTrigger value="references">引用</TabsTrigger>
+              </TabsList>
+              <TabsContent value="outline" className="text-[12px] text-kb-fg-muted">
+                页面目录显示在这里。
+              </TabsContent>
+              <TabsContent value="references" className="text-[12px] text-kb-fg-muted">
+                页面引用显示在这里。
+              </TabsContent>
+            </Tabs>
+          </Section>
+
+          <Section title="浮层">
+            <div className="flex flex-wrap items-center gap-3.5">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button>打开菜单</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem shortcut="⌘R">重命名</DropdownMenuItem>
+                  <DropdownMenuItem>移动到…</DropdownMenuItem>
+                  <DropdownMenuItem shortcut="⌘L">复制链接</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem tone="danger">移到回收站</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button>打开弹出层</Button>
+                </PopoverTrigger>
+                <PopoverContent className="p-4">
+                  <p className="m-0 font-semibold">页面信息</p>
+                  <p className="mb-0 text-kb-fg-muted">补充说明与轻量操作。</p>
+                </PopoverContent>
+              </Popover>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button>打开历史版本</Button>
+                </DialogTrigger>
+                <DialogContent size="xl">
+                  <DialogTitle>历史版本</DialogTitle>
+                  <DialogDescription>对话框示例，用于审阅历史内容。</DialogDescription>
+                  <p className="m-0">历史版本内容显示在这里。</p>
+                </DialogContent>
+              </Dialog>
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button>打开侧边抽屉</Button>
+                </SheetTrigger>
+                <SheetContent side="right">
+                  <SheetTitle>页面详情</SheetTitle>
+                  <SheetDescription>右侧抽屉示例。</SheetDescription>
+                  <p className="m-0">目录、引用与页面属性。</p>
+                </SheetContent>
+              </Sheet>
+              <Button onClick={() => toast('已移到回收站', { action: { label: '撤销', onClick: () => undefined } })}>
+                显示提示条
+              </Button>
+              <Button onClick={() => setCommandOpen(true)}>打开命令面板</Button>
+            </div>
+            <CommandDialog
+              open={commandOpen}
+              onOpenChange={setCommandOpen}
+              title="搜索或执行命令"
+              footer="↑↓ 选择 · Enter 打开 · Esc 关闭"
+            >
+              <CommandInput placeholder="搜索页面或命令…" />
+              <CommandList>
+                <CommandEmpty>没有找到结果</CommandEmpty>
+                <CommandGroup heading="页面">
+                  <CommandItem hint="知识库 / 写作" onSelect={() => setCommandOpen(false)}>
+                    写作笔记
+                  </CommandItem>
+                  <CommandItem hint="知识库 / 阅读" onSelect={() => setCommandOpen(false)}>
+                    阅读清单
+                  </CommandItem>
+                  <CommandItem hint="知识库 / 灵感" onSelect={() => setCommandOpen(false)}>
+                    灵感收集
+                  </CommandItem>
+                </CommandGroup>
+                <CommandSeparator />
+                <CommandGroup heading="命令">
+                  <CommandItem shortcut="⌘N" onSelect={() => setCommandOpen(false)}>
+                    新建页面
+                  </CommandItem>
+                  <CommandItem shortcut="⌘," onSelect={() => setCommandOpen(false)}>
+                    打开设置
+                  </CommandItem>
+                </CommandGroup>
+              </CommandList>
+            </CommandDialog>
+          </Section>
+
+          <Section title="卡片">
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <div
+                  tabIndex={0}
+                  aria-label="示例卡片，可打开上下文菜单"
+                  className="w-full max-w-[280px] rounded-kb-card border border-kb-line bg-kb-surface p-4 shadow-kb-card outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                >
+                  <b>卡片 · 14px 圆角</b>
+                  <p className="mb-0 mt-1 text-[12px] text-kb-fg-muted">收集卡片、列表项、设置分组</p>
+                </div>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem shortcut="⌘R">重命名</ContextMenuItem>
+                <ContextMenuItem>移动到…</ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem tone="danger">移到回收站</ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          </Section>
+        </div>
+      </main>
+      <Toaster />
+    </TooltipProvider>
+  );
+}
