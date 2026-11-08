@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
@@ -75,6 +76,7 @@ final class TaskLifecycle {
   private final ApprovalMapper approvals;
 
   private static String completionPolicy(TaskRow task) {
+    TaskKind.requireResolved(task.getKind());
     return switch (task.getKind()) {
       case "research" -> "research_rubric_v1";
       case EDIT, "collect", "action" -> "business_receipt_rubric_v1";
@@ -199,6 +201,9 @@ final class TaskLifecycle {
     boolean valid =
         TaskPolicy.answerComplete(
             task.getGoalRevision(), lease.goalRevision(), answer, stopping, blocker != null);
+    if (valid) {
+      TaskKind.requireResolved(task.getKind());
+    }
     if (Set.of(EDIT, "collect", "action").contains(task.getKind()) && valid) {
       valid = editComplete(task);
     }

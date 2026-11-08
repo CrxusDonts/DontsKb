@@ -105,6 +105,22 @@ public class McpActionTools {
     return (String) call.getInput().get(field);
   }
 
+  public boolean hasFrozenActions(ExecutionLease lease) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          for (McpScope scope : connections.scopes(lease)) {
+            try {
+              connections.resolveAction(lease, scope.connectionId(), scope.toolName());
+              return true;
+            } catch (BusinessException ignored) {
+              // 冻结的只读工具、已撤销授权或无有效部署契约均不构成操作能力。
+            }
+          }
+          return false;
+        });
+  }
+
   public Toolkit toolkit(ExecutionLease lease) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =

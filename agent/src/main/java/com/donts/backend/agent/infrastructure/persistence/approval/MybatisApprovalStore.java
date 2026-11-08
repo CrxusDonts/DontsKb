@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
@@ -181,6 +182,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Override
   @Transactional
   public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
+    TaskKind.requireResolved(lease.kind());
     if (!lease.kind().equals("collect")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

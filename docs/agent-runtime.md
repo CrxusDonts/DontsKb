@@ -26,6 +26,25 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 整理与本次验证见[工程规范记录](verification/2026-11-08-agent-code-organization.md)。
 
+## 自动判断任务类型
+
+提交 `kind=auto` 可带或不带显式页面、收集卡片，去重合计仍最多5个；省略 `kind` 继续默认 `answer`。
+租约首次执行时，先通过一次 `choose_task_kind` 结构化模型请求选择 `answer/research/edit/collect/action`，再装配对应类型的 harness。
+模型接收目标原文、页面与卡片数量、是否存在已冻结且当前有效的服务操作工具；不在判断阶段装载或执行业务工具。
+
+判断请求复用 `MeteredModel`，经 `BudgetReservations` 持久预留一次模型请求，计入每轮12次模型请求与300秒执行预算；单次请求最多90秒，无隐式重试。
+有上下文却选择 `answer` 时改为 `research`；缺少冻结操作工具却选择 `action` 时，按“有上下文 → research，否则 answer”回退。
+模型失败、超时或结构化返回无效时使用相同回退。预算耗尽、失租和取消直接中止，不借回退绕过执行限制。
+
+判断结果在同一租约 fence 内写入 `agent_tasks.kind`，同时追加 `kind_resolved` 事件，载荷为 `{kind, reason, fallback}`；
+`reason` 最多200个Unicode码点，`fallback` 表示约束或失败导致的回退，不返回底层异常原文。
+快照的 `kind` 为当前类型（未判断时为 `auto`），`requestedKind` 始终保留最初提交值。幂等比较使用 `requestedKind`，同一操作重放不会因判断结果不同而冲突。
+已持久化后，恢复、重试、引导或修改目标均不重新判断；判断提交前中断的任务仍保留 `auto`，显式恢复后执行首次成功判断。
+
+具体类型继续使用原工具集、ACL、提案与完成校验，执行边界拒绝未解析的 `auto`。
+文章、收集与外部操作仍经原生 ASK 和现有用户确认；已有收集授权自动写入的范围与校验不变，不因选择类型获得新授权。
+生产开关保持关闭。
+
 ## 简单问答与知识研究
 
 默认文字问答不强制计划或额外自检请求，工具目录为空。选择「知识研究」才装载原生 Plan Mode、可信 Skills 和知识只读工具。
@@ -140,7 +159,7 @@ SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP�
 ## 数据、安全与协议
 
 V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V22增量加入研究材料、目标操作、阅读位置、授权预算轮次与完成检查，V23新增附件幂等准备记录，V24加入不可变提案、确认操作日志和待确认状态，V25–V28增加收集授权、个人记忆、连接及
-MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量。`JdbcAgentStateStore`
+MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件。`JdbcAgentStateStore`
 独立commit，不等于业务事务；关闭自动建表。Redis仍使用既有Redisson/Sa-Token，不保存权威任务。
 
 后台最多2个任务、每会话1个活动任务。虚拟worker和专用有界Reactor
@@ -153,7 +172,7 @@ scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护�
 | GET `/models`                                     | 非秘密绑定及配置可受理状态，不代表模型实测                              |
 | GET/POST `/conversations`                         | 最近50个本人会话、幂等创建                                              |
 | GET `/conversations/{id}/snapshot`                | 一致快照、任务、计划、材料元数据、结果和sequence                        |
-| POST `/conversations/{id}/tasks`                  | `kind=answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理 |
+| POST `/conversations/{id}/tasks`                  | `kind=auto/answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理 |
 | PATCH `/tasks/{id}`                               | 编辑排队目标；operationId、baseRevision、instruction                    |
 | POST `/tasks/{id}/steer`                          | 显式引导；同操作ID不能换输入                                            |
 | POST `/tasks/{id}/cancel`                         | 请求停止或撤销排队                                                      |

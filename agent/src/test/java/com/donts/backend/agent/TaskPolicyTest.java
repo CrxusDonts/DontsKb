@@ -33,6 +33,27 @@ class TaskPolicyTest {
   }
 
   @Test
+  void autoAcceptsOptionalMixedContextButKeepsCombinedLimit() {
+    String operation = "00000000-0000-0000-0000-000000000001";
+    List<String> ids =
+        java.util.stream.IntStream.rangeClosed(2, 7)
+            .mapToObj(n -> "00000000-0000-0000-0000-%012d".formatted(n))
+            .toList();
+    assertThat(TaskSubmission.normalize(operation, "自动判断", "auto", null, null).kind().getCode())
+        .isEqualTo("auto");
+    assertThat(
+            TaskSubmission.normalize(
+                    operation, "自动判断", "auto", ids.subList(0, 3), ids.subList(3, 5))
+                .contextIds())
+        .hasSize(5);
+    assertThatThrownBy(
+            () ->
+                TaskSubmission.normalize(
+                    operation, "自动判断", "auto", ids.subList(0, 3), ids.subList(3, 6)))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
   void acceptsUnicodeButRejectsBlankOversizedOrBrokenGoals() {
     assertThat(TaskPolicy.goal("  解释知识库\n  ")).isEqualTo("解释知识库");
     for (String text : new String[] {" ", "x".repeat(18001), "\uD800"}) {

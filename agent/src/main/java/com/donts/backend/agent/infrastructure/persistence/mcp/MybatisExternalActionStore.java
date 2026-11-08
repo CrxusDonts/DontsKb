@@ -12,6 +12,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
@@ -124,6 +125,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   @Override
   @Transactional
   public ProposalSummary prepare(ExecutionLease l, String call, McpActionContent content) {
+    TaskKind.requireResolved(l.kind());
     if (!l.kind().equals("action") || call == null || call.isBlank() || call.length() > 200) {
       invalid();
     }

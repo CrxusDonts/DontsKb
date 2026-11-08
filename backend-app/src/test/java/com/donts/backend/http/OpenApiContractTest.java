@@ -2,7 +2,10 @@ package com.donts.backend.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import java.io.InputStream;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -11,6 +14,45 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class OpenApiContractTest {
+  @Test
+  void autoTaskAndResolutionEventMatchPublicJsonContract() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      for (String name : List.of("AgentTask", "AgentCreateTask")) {
+        Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) schemas.get(name)).get("properties");
+        assertThat((List<?>) ((Map<?, ?>) properties.get("kind")).get("enum"))
+            .extracting(Object::toString)
+            .contains("auto");
+      }
+      Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
+      assertThat((List<?>) taskSchema.get("required"))
+          .extracting(Object::toString)
+          .contains("requestedKind");
+      var task = TaskView.builder().kind("edit").requestedKind("auto").build();
+      Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
+      assertThat(json.get("kind")).isEqualTo("edit");
+      assertThat(json.get("requestedKind")).isEqualTo("auto");
+      var payload = EventPayload.builder().kind("edit").reason("修改文章").fallback(false).build();
+      assertThat(JsonUtils.toJson(payload))
+          .isEqualTo("{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}");
+      assertThat(JsonUtils.fromJson(JsonUtils.toJson(payload), EventPayload.class))
+          .isEqualTo(payload);
+      assertThat(JsonUtils.fromJson("{\"text\":\"旧事件\"}", EventPayload.class).text())
+          .isEqualTo("旧事件");
+      Map<?, ?> eventProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEvent")).get("properties");
+      assertThat((List<?>) ((Map<?, ?>) eventProperties.get("kind")).get("enum"))
+          .extracting(Object::toString)
+          .contains("kind_resolved");
+      Map<?, ?> payloadProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
+      assertThat(payloadProperties.keySet())
+          .extracting(Object::toString)
+          .contains("kind", "reason", "fallback");
+    }
+  }
+
   @Test
   void publishedContractContainsEveryBusinessCodeAndResolvesItsCompleteReferenceGraph()
       throws Exception {

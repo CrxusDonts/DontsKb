@@ -327,7 +327,7 @@ null。业务错误统一为以下结构，不包含异常类名、请求原文�
 
 现有 Web
 已接入原生编辑器与本地草稿、认证/设备、知识导航与全局搜索、历史检查点、资源、收集整理、博客发布及工作区交换。后端的各项边界见下节与功能专题，实际验收以[测试说明](testing.md)
-和当次执行报告为准。独立 Agent 的任务、SSE、工具和审批协议、多人与附件自动 GC 延后；没有实现任意 Tiptap schema 或任意
+和当次执行报告为准。Agent 协议见[运行说明](agent-runtime.md)；多人协作与附件自动 GC 延后；没有实现任意 Tiptap schema 或任意
 Markdown 扩展。OpenAPI 与正文约束继续随实现同步。
 
 ## 原生工作区与跨业务接口
@@ -363,3 +363,18 @@ Markdown 扩展。OpenAPI 与正文约束继续随实现同步。
 
 已提供有界内容读取、精确原生块、语义计划预览与CAS/持久幂等提交，完整规则见[对外内容操作](features/content-operations.md)
 。同一接口供SDK、CLI和未来Agent使用，不恢复旧compile/changes协议。
+
+## Agent 自动判断类型
+
+Agent 公开接口以 [Agent 运行说明](agent-runtime.md) 与 [OpenAPI](../backend-app/src/main/resources/static/openapi.yaml) 为准。
+`POST /api/v1/agent/conversations/{id}/tasks` 的 `kind` 接受 `auto/answer/research/edit/collect/action`，省略仍为 `answer`。
+`auto` 的页面和收集卡片可选，去重合计最多5个；`answer` 不接受上下文。
+
+任务快照新增必填字符串 `requestedKind`，取上述六种稳定编码，保留最初提交类型并用于 `operationId` 幂等比较。
+`kind` 是当前执行类型：未判断时可为 `auto`，首次执行判断并持久化后为具体类型；后续引导、恢复不重新判断。
+SSE 的新事件 `kind_resolved` 沿用既有 envelope、sequence 与重同步规则，其 `payload` 为
+`{"kind":"edit","reason":"用户要求修改文章","fallback":false}`。
+`kind` 只取五种具体类型，`reason` 为1–200个Unicode码点，`fallback` 为布尔值，表示约束或调用失败时使用回退。
+
+判断请求占用一次模型预算；有上下文不能选择 `answer`，没有已冻结的操作工具不能选择 `action`。
+失败、超时或无效输出按“有上下文 → research，否则 answer”回退。类型解析不扩大权限，写入仍遵守原有提案确认与收集授权规则。

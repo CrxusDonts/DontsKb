@@ -236,6 +236,11 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if any('判断任务类型。answer：' in str(message.get('content')) for message in payload['messages'] if message.get('role') == 'system'):
+            assert [tool['function']['name'] for tool in payload.get('tools', [])] == ['choose_task_kind']
+            assert payload['tool_choice']['function']['name'] == 'choose_task_kind'
+            goal = str(payload['messages'][-1]['content'])
+            return self.emit(tool=('choose-kind', 'choose_task_kind', {'kind': 'edit' if 'EDIT_DOCUMENT:' in goal else 'answer', 'reason': '合成模型按明确目标选择类型'}))
         if any('执行文章修改完成自检' in str(m.get('content')) for m in payload['messages'] if m.get('role')=='system') and 'MCP_ACTION:' in str(payload['messages'][-1].get('content')):
             data=json.loads(payload['messages'][-1]['content'])
             assert data['materials'] and data['receipts'] and all(p['receipt']['action']=='mcp_action' for p in data['receipts'])
@@ -250,7 +255,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
             actual = {receipt['targetId'] for receipt in data['receipts'] if receipt.get('receipt')}
             assert data['materials'] and all(source['approvedChangeExcerpt'] and source['limitations'] for source in data['materials']), 'Completion checker must receive approved change excerpts with explicit limitations'
             assert len(json.dumps(data['materials'], ensure_ascii=False)) <= 48000
-            covered = targets.issubset(actual)
+            covered = targets.issubset(actual) and 'AUTO_EDIT_GAP' not in data['goal']
             return self.emit(json.dumps({'covered': covered, 'grounded': True, 'limitations': True, 'missing': [] if covered else ['仍有文章尚未修改']}, ensure_ascii=False))
         if any('执行研究完成自检' in str(message.get('content')) for message in payload['messages'] if message.get('role') == 'system'):
             review_data = json.loads(payload['messages'][-1]['content'])
@@ -404,9 +409,7 @@ class AgentRuntime(ClientRuntime):
         checks = []
         try:
             if jdbc:
-                self.run(['./mvnw', '-q', 'verify', '-Pagent-integration',
-                          '-Dtest=McpActionPolicyTest,McpActionHarnessTest,McpTransportTest,McpSecurityTest,PersonalMemoryTest,CaptureAgentApiTest,TaskPolicyTest,HistoryWindowTest,ResearchPolicyTest,ResearchHarnessTest,EditHarnessTest,Harness204Test,ModelBoundaryTest,FrameworkResumeTest,MaterialBudgetTest,IdempotentAssetUploadTest,OpenApiContractTest,ModuleTopologyTest,ArchitectureTest,ExternalActionBudgetTest,ExternalActionWorkerTest,LargeEditCompletionTest,CaptureConfirmReplayTest',
-                          '-Dsurefire.failIfNoSpecifiedTests=false'], env, ROOT, 'jdbc-acceptance', 240)
+                self.run(['./mvnw', '-Pagent-integration', 'verify'], env, ROOT, 'jdbc-acceptance', 360)
                 checks.append('real Flyway/JDBC transaction, fencing, budget, cancellation and replay acceptance')
             frozen = self.directory / 'donts-backend.jar'
             shutil.copyfile(ROOT / 'backend-app/target/donts-backend.jar', frozen)
@@ -431,6 +434,19 @@ class AgentRuntime(ClientRuntime):
             assert self.submit(token, conversation, '解释任务快照', task_op)['id'] == first['id']
             complete = self.task(token, conversation, first['id'], 'completed')
             assert complete['answer'] and complete['modelRequests'] == 1
+            auto_input = {'operationId': str(uuid.uuid4()), 'goal': '自动判断的普通问答', 'kind': 'auto'}
+            auto = self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, auto_input, 202)
+            auto_complete = self.task(token, conversation, auto['id'], 'completed')
+            assert auto_complete['kind'] == 'answer' and auto_complete['requestedKind'] == 'auto'
+            assert auto_complete['modelRequests'] == 2 and auto_complete['toolCalls'] == 0
+            assert self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, auto_input, 202)['id'] == auto['id']
+            assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + auto['id'] + "' AND kind='kind_resolved' AND payload->>'kind'='answer' AND payload->>'fallback'='false'") == '1'
+            # SSE 使用实际协议传输判断事件；不只检查数据库中的载荷。
+            request = urllib.request.Request(self.origin + f'/api/v1/agent/conversations/{conversation}/events?after=0', headers={'Authorization': 'Bearer ' + token})
+            with urllib.request.urlopen(request, timeout=35) as stream:
+                events = stream.read().decode()
+            assert 'kind_resolved' in events and '合成模型按明确目标选择类型' in events
+            checks.append('auto answer: one metered choice, resolved SSE event, requested-kind replay and unchanged empty toolkit')
             recall = self.submit(token, conversation, 'RECALL 前一个问题')
             self.task(token, conversation, recall['id'], 'completed')
             truncated = self.submit(token, conversation, 'TRUNCATED')
@@ -476,8 +492,14 @@ class AgentRuntime(ClientRuntime):
                     content['editor']['content'][0]['content'][0]['text'] += 'a' * 60000
                 edit_docs.append(self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': f'Agent审批验收 {index}', 'content': content}, 201))
             for index, document in enumerate(edit_docs):
-                edit_task = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'], 'kind': 'edit', 'contextDocumentIds': [document['id']]}, 202)
+                edit_task = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'], 'kind': 'auto' if index == 0 else 'edit', 'contextDocumentIds': [document['id']]}, 202)
                 waiting = self.task(token, edit_conversation, edit_task['id'], 'waiting_confirmation')
+                if index == 0:
+                    assert waiting['kind'] == 'edit' and waiting['requestedKind'] == 'auto' and waiting['proposals']
+                    assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '1'
+                    current = self.call('GET', '/api/v1/documents/' + document['id'], token)
+                    assert current['revision'] == document['revision'] and current['content'] == document['content']
+                    checks.append('auto edit loads only edit tools and creates pending proposal without changing document')
                 proposal = waiting['proposals'][0]
                 assert waiting['answer'] is None if 'answer' in waiting else True
                 assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision']
@@ -509,6 +531,9 @@ class AgentRuntime(ClientRuntime):
                     assert replay['receipt'] == result['receipt']
                     assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision'] + 1
                     finished_edit = self.task(token, edit_conversation, edit_task['id'], 'completed')
+                    if index == 0:
+                        assert finished_edit['requestedKind'] == 'auto' and finished_edit['kind'] == 'edit'
+                        assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '1'
                     if index == 4:
                         assert len(detail['beforeMarkdown']) > 48000 and len(detail['afterMarkdown']) > 48000
                         assert finished_edit['proposals'][0]['receipt'] == result['receipt']
@@ -523,6 +548,18 @@ class AgentRuntime(ClientRuntime):
                     assert rejected['status'] == 'rejected'
                     assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision']
             checks.append('real native Permission/HITL, immutable full preview, atomic semantic edit/receipt, dropped HTTP confirmation response recovery, conflict and rejection')
+            auto_gap_document = self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': 'Auto编辑缺口验收', 'content': edit_content}, 201)
+            auto_gap = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token,
+                {'operationId': str(uuid.uuid4()), 'goal': 'AUTO_EDIT_GAP 修改文章但自检发现缺口。EDIT_DOCUMENT:' + auto_gap_document['id'],
+                 'kind': 'auto', 'contextDocumentIds': [auto_gap_document['id']]}, 202)
+            auto_gap_waiting = self.task(token, edit_conversation, auto_gap['id'], 'waiting_confirmation')
+            auto_gap_proposal = auto_gap_waiting['proposals'][0]
+            self.call('POST', f'/api/v1/agent/proposals/{auto_gap_proposal["id"]}/confirm', token,
+                {'operationId': str(uuid.uuid4()), 'digest': auto_gap_proposal['digest']})
+            auto_gap_blocked = self.task(token, edit_conversation, auto_gap['id'], 'blocked')
+            assert auto_gap_blocked['kind'] == 'edit' and auto_gap_blocked['blocker'] == 'edit_check_failed'
+            checks.append('auto edit completion failure uses persisted edit kind in worker error mapping')
+
             multi_docs = [self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': '多文章审批验收 ' + str(index), 'content': edit_content}, 201) for index in range(2)]
             multi_input = {'operationId': str(uuid.uuid4()), 'goal': '逐项修改两篇文章，不能首篇成功就结束。' + ' '.join('EDIT_DOCUMENT:' + doc['id'] for doc in multi_docs), 'kind': 'edit', 'contextDocumentIds': [doc['id'] for doc in multi_docs]}
             multi = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, multi_input, 202)
@@ -743,8 +780,11 @@ class AgentRuntime(ClientRuntime):
             if browser:
                 browser_adjust = self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': '浏览器调整提案验收', 'content': edit_content}, 201)
                 client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': self.origin, 'VITE_AGENT_PREVIEW': 'true'}
+                vite_config = self.directory / 'vite-agent.config.mjs'
+                vite_config.write_text('import config from ' + json.dumps((self.client / 'apps/web/vite.config.ts').as_uri())
+                    + '; export default {...config, cacheDir: ' + json.dumps(str(self.directory / 'vite-cache')) + '};\n')
                 web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host', '127.0.0.1',
-                                   '--port', str(web_port), '--strictPort'], client_env, self.client, 'web')
+                                   '--port', str(web_port), '--strictPort', '--config', str(vite_config), '--configLoader', 'runner'], client_env, self.client, 'web')
                 self.wait_http(web_origin, web)
                 self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-acceptance.mjs'],
                          {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',

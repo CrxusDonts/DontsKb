@@ -5,10 +5,12 @@ import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -135,6 +137,9 @@ public class AgentScopeEngine implements AgentEngine {
    */
   private final TaskStore tasks;
 
+  /** 首次执行自动类型的结构化判断器，不开放业务工具。 */
+  private final TaskKindResolver kindResolver;
+
   /**
    * 隔离阻塞模型与工具调用的有界调度器。
    */
@@ -155,9 +160,12 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   @Override
-  public String execute(ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning) {
+  public String execute(
+      ExecutionLease claimed, Consumer<String> delta, BooleanSupplier keepRunning) {
+    Model metered = executionModel(claimed, keepRunning);
+    ExecutionLease lease = resolveKind(metered, claimed, keepRunning);
+    TaskKind.requireResolved(lease.kind());
     // 1. 固定本次模型并装饰预算与实时记忆；断点恢复时避免重复注入历史。
-    Model metered = executionModel(lease, keepRunning);
     ArrayList<Msg> input = initialInput(lease);
     AtomicReference<String> result = new AtomicReference<String>();
     AtomicBoolean approval = new AtomicBoolean();
@@ -218,6 +226,27 @@ public class AgentScopeEngine implements AgentEngine {
       }
       throw new ResearchCheckException();
     }
+  }
+
+  private ExecutionLease resolveKind(
+      Model model, ExecutionLease lease, BooleanSupplier keepRunning) {
+    if (!lease.kind().equals(TaskKind.AUTO.getCode())) {
+      return lease;
+    }
+    TaskView task =
+        tasks.fenced(
+            lease,
+            () ->
+                tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+                    .filter(t -> t.id().equals(lease.taskId()))
+                    .findFirst()
+                    .orElseThrow());
+    int pages = (int) task.materials().stream().filter(m -> m.documentId() != null).count();
+    int captures = (int) task.materials().stream().filter(m -> m.captureId() != null).count();
+    boolean actions = actionTools.hasFrozenActions(lease);
+    TaskKindResolution resolution =
+        kindResolver.resolve(model, lease.goal(), pages, captures, actions, keepRunning);
+    return tasks.resolveKind(lease, resolution);
   }
 
   private Model executionModel(ExecutionLease lease, BooleanSupplier keepRunning) {
@@ -303,7 +332,9 @@ public class AgentScopeEngine implements AgentEngine {
       case COLLECT ->
           HarnessFactory.collect(model, guarded, captureTools.toolkit(lease), execution);
       case EDIT -> HarnessFactory.edit(model, guarded, editTools.toolkit(lease), execution);
-      default -> HarnessFactory.create(model, guarded);
+      case ANSWER -> HarnessFactory.create(model, guarded);
+      default ->
+          throw new IllegalStateException("Task kind must be resolved before harness creation");
     };
   }
 

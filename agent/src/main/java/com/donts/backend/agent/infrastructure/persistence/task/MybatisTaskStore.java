@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
@@ -166,6 +167,7 @@ public class MybatisTaskStore implements TaskStore {
     row.setSessionDigest(session.digest());
     row.setGoal(goal);
     row.setKind(kind);
+    row.setRequestedKind(kind);
     List<String> frozenContextIds =
         context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
     String contextIdsJson = JsonUtils.toJson(frozenContextIds);
@@ -208,6 +210,28 @@ public class MybatisTaskStore implements TaskStore {
   @Transactional
   public void reserveModel(ExecutionLease lease) {
     budgets.reserveModel(lease);
+  }
+
+  @Override
+  @Transactional
+  public ExecutionLease resolveKind(ExecutionLease lease, TaskKindResolution resolution) {
+    // 判断发生于事务外；提交时仍须持有同一目标修订的有效租约。
+    lifecycle.assertFence(lease);
+    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
+    if (row.getKind().equals("auto")) {
+      if (mapper.resolveKind(lease.taskId(), resolution.kind()) != 1) {
+        throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+      }
+      EventPayload payload =
+          EventPayload.builder()
+              .kind(resolution.kind())
+              .reason(resolution.reason())
+              .fallback(resolution.fallback())
+              .build();
+      events.append(row, "kind_resolved", payload);
+      return lease.toBuilder().kind(resolution.kind()).build();
+    }
+    return lease.toBuilder().kind(row.getKind()).build();
   }
 
   @Override
@@ -284,7 +308,7 @@ public class MybatisTaskStore implements TaskStore {
       return Optional.empty();
     }
     if (!row.getOriginalGoal().equals(goal)
-        || !row.getKind().equals(kind)
+        || !row.getRequestedKind().equals(kind)
         || !Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class))
             .equals(contextIds)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);

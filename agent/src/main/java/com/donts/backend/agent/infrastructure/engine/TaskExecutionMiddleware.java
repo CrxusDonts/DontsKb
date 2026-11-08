@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -68,6 +69,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ActingInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
+              TaskKind.requireResolved(lease.kind());
               // 先检查活动身份与工具ACL并逐项预留预算，再让框架实际执行工具。
               for (ToolUseBlock call : input.toolCalls()) {
                 if (!active.getAsBoolean()) {

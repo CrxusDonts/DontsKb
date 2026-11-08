@@ -10839,6 +10839,7 @@ components:
         - createdAt
         - updatedAt
         - kind
+        - requestedKind
         - plan
         - toolCalls
         - authorization
@@ -10890,11 +10891,16 @@ components:
         kind:
           type: string
           enum:
+            - auto
             - answer
             - research
             - edit
             - collect
             - action
+        requestedKind:
+          type: string
+          description: 最初提交的类型，解析后仍保留 auto；kind 是当前执行类型
+          enum: [auto, answer, research, edit, collect, action]
         plan:
           type: string
         currentAction:
@@ -10941,6 +10947,18 @@ components:
           type: string
         code:
           type: string
+        kind:
+          type: string
+          description: kind_resolved 的具体执行类型
+          enum: [answer, research, edit, collect, action]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: kind_resolved 的判断或回退理由
+        fallback:
+          type: boolean
+          description: kind_resolved 是否使用确定性回退
     AgentEvent:
       type: object
       additionalProperties: false
@@ -10978,6 +10996,7 @@ components:
             - error
             - activity
             - approval
+            - kind_resolved
         payload:
           $ref: '#/components/schemas/AgentEventPayload'
     AgentCreateConversation:
@@ -11006,6 +11025,7 @@ components:
         kind:
           type: string
           enum:
+            - auto
             - answer
             - research
             - edit
@@ -11019,7 +11039,7 @@ components:
           items:
             type: string
             format: uuid
-          description: 显式选择；研究任务受理时冻结，问答任务必须为空
+          description: 显式选择并在受理时冻结；answer 必须为空，auto 可选；页面与卡片去重合计最多5个
         contextCaptureIds:
           type: array
           maxItems: 5

@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
@@ -56,6 +57,7 @@ public class CompletionReviewer {
 
   public RubricCheck review(
       Model model, ExecutionLease lease, String answer, BooleanSupplier keepRunning) {
+    TaskKind.requireResolved(lease.kind());
     // 1. 从权威任务读取计划与正式证据；有界摘要保留limitations，不推断未读取的正文。
     ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
     TaskView task =

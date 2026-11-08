@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.execution.task;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
 import com.donts.backend.agent.infrastructure.engine.model.IncompleteModelOutputException;
@@ -127,7 +128,14 @@ public class AgentWorker implements SmartLifecycle {
         code = "approval_required";
       }
       if (code == null && error instanceof ResearchCheckException) {
-        code = lease.kind().equals("edit") ? "edit_check_failed" : "research_check_failed";
+        String resolvedKind =
+            tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+                .filter(task -> task.id().equals(lease.taskId()))
+                .findFirst()
+                .orElseThrow()
+                .kind();
+        TaskKind.requireResolved(resolvedKind);
+        code = resolvedKind.equals("edit") ? "edit_check_failed" : "research_check_failed";
       }
       if (code == null && error instanceof IncompleteModelOutputException) {
         code = "model_output_incomplete";

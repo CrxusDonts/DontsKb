@@ -108,6 +108,9 @@ public class TaskRow {
    */
   private String kind;
 
+  /** 最初提交的类型，用于幂等比较，判断后不再改变。 */
+  private String requestedKind;
+
   /**
    * 准入时排序后的来源标识 JSON，用于核对幂等请求是否一致。
    */
@@ -179,6 +182,7 @@ public class TaskRow {
         .historyTurns(historyTurns)
         .historyOmitted(historyOmitted)
         .kind(kind)
+        .requestedKind(requestedKind)
         .plan(plan)
         .currentAction(currentAction)
         .toolCalls(toolCalls)

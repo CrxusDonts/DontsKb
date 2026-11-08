@@ -20,7 +20,7 @@ import lombok.Builder;
  * @param kind           业务类型的稳定字符串编码
  * @param previousOutput 恢复前的模型输出，可为空
  */
-@Builder
+@Builder(toBuilder = true)
 public record ExecutionLease(
     String runId,
     String taskId,

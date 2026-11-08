@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.capture.api.CaptureAgentApi.Note;
@@ -93,6 +94,7 @@ public class ApprovalService {
   public ProposalSummary prepareEdit(
       ExecutionLease lease, String call, String document, ContentEditPlan plan) {
     // 1. 只有编辑任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
+    TaskKind.requireResolved(lease.kind());
     if (!lease.kind().equals("edit")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

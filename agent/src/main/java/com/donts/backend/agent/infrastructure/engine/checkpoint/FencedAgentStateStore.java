@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.State;
@@ -35,6 +36,7 @@ public class FencedAgentStateStore implements AgentStateStore {
    * 编辑目标修订后的旧ASK只能审计，不能在新意图中复活；同修订继续仍复用原断点。
    */
   public static String checkpointId(ExecutionLease lease) {
+    TaskKind.requireResolved(lease.kind());
     return Set.of("edit", "collect", "action").contains(lease.kind()) && lease.goalRevision() > 1
         ? lease.taskId() + ":goal:" + lease.goalRevision()
         : lease.taskId();

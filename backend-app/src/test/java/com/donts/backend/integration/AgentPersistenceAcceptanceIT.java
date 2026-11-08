@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import io.agentscope.core.state.AgentStateStore;
@@ -103,6 +105,100 @@ class AgentPersistenceAcceptanceIT {
     assertThat(complete.completedTasks()).isEqualTo(1);
     assertThat(complete.pendingApprovals()).isZero();
     assertThat(tasks.conversations(UUID.randomUUID().toString())).isEmpty();
+  }
+
+  @Test
+  void autoResolutionIsFencedDurableIdempotentAndNeverRepeatedAfterSteerOrResume() {
+    String c = conversation();
+    String op = UUID.randomUUID().toString();
+    var task = tasks.enqueue(session, c, op, "自动修改", MODEL, "auto", java.util.List.of());
+    assertThat(task.requestedKind()).isEqualTo("auto");
+    var lease = tasks.claim().orElseThrow();
+    tasks.reserveModel(lease);
+    var resolved = tasks.resolveKind(lease, new TaskKindResolution("edit", "用户要求修改文章", false));
+    assertThat(resolved.kind()).isEqualTo("edit");
+    assertThat(tasks.resolveKind(lease, new TaskKindResolution("answer", "重复提交", true)).kind())
+        .isEqualTo("edit");
+    var replay = tasks.admitted(owner, c, op, "自动修改", "auto", java.util.List.of()).orElseThrow();
+    assertThat(replay.kind()).isEqualTo("edit");
+    assertThat(replay.requestedKind()).isEqualTo("auto");
+    assertThat(replay.modelRequests()).isEqualTo(1);
+    assertThatThrownBy(() -> tasks.admitted(owner, c, op, "自动修改", "edit", java.util.List.of()))
+        .isInstanceOf(BusinessException.class);
+    var event =
+        tasks.events(owner, c, 0).stream().filter(e -> e.kind().equals("kind_resolved")).toList();
+    assertThat(event).hasSize(1);
+    assertThat(JsonUtils.toJson(event.getFirst().payload()))
+        .isEqualTo("{\"kind\":\"edit\",\"reason\":\"用户要求修改文章\",\"fallback\":false}");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "补充目标");
+    assertThatThrownBy(
+            () -> tasks.resolveKind(lease, new TaskKindResolution("collect", "迟到结果", false)))
+        .isInstanceOf(BusinessException.class);
+    tasks.finish(lease, null, "execution_stopped");
+    var steered = tasks.claim().orElseThrow();
+    assertThat(steered.kind()).isEqualTo("edit");
+    tasks.finish(steered, null, "test_blocked");
+    tasks.resume(session, task.id(), UUID.randomUUID().toString(), 2);
+    var resumed = tasks.claim().orElseThrow();
+    assertThat(resumed.kind()).isEqualTo("edit");
+    assertThat(tasks.events(owner, c, 0))
+        .filteredOn(e -> e.kind().equals("kind_resolved"))
+        .hasSize(1);
+  }
+
+  @Test
+  void failedResolutionEventRollsBackKindUpdate() {
+    String c = conversation();
+    var task =
+        tasks.enqueue(
+            session, c, UUID.randomUUID().toString(), "自动判断事务", MODEL, "auto", java.util.List.of());
+    var lease = tasks.claim().orElseThrow();
+    String name = "reject_auto_" + UUID.randomUUID().toString().replace("-", "");
+    jdbc.execute(
+        "CREATE FUNCTION "
+            + name
+            + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.task_id='"
+            + task.id()
+            + "' AND NEW.kind='kind_resolved' THEN RAISE EXCEPTION 'test resolution event rejected'; END IF; RETURN NEW; END $$");
+    jdbc.execute(
+        "CREATE TRIGGER "
+            + name
+            + " BEFORE INSERT ON agent_events FOR EACH ROW EXECUTE FUNCTION "
+            + name
+            + "()");
+    try {
+      assertThatThrownBy(
+              () -> tasks.resolveKind(lease, new TaskKindResolution("edit", "修改文章", false)))
+          .isInstanceOf(RuntimeException.class);
+      var saved = tasks.snapshot(owner, c).tasks().getFirst();
+      assertThat(saved.kind()).isEqualTo("auto");
+      assertThat(saved.requestedKind()).isEqualTo("auto");
+      assertThat(tasks.events(owner, c, 0)).noneMatch(e -> e.kind().equals("kind_resolved"));
+    } finally {
+      jdbc.execute("DROP TRIGGER " + name + " ON agent_events");
+      jdbc.execute("DROP FUNCTION " + name + "()");
+    }
+  }
+
+  @Test
+  void expiredLeaseCannotPersistAutoChoiceOrEvent() {
+    String c = conversation();
+    var task =
+        tasks.enqueue(
+            session, c, UUID.randomUUID().toString(), "自动判断", MODEL, "auto", java.util.List.of());
+    var lease = tasks.claim().orElseThrow();
+    jdbc.update(
+        "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
+    assertThatThrownBy(
+            () -> tasks.resolveKind(lease, new TaskKindResolution("edit", "迟到选择", false)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    assertThat(tasks.snapshot(owner, c).tasks().getFirst().kind()).isEqualTo("auto");
+    assertThat(tasks.events(owner, c, 0)).noneMatch(e -> e.kind().equals("kind_resolved"));
+    tasks.recoverExpired();
+    tasks.resume(session, task.id(), UUID.randomUUID().toString(), 1);
+    assertThat(tasks.claim().orElseThrow().kind()).isEqualTo("auto");
   }
 
   @Test
