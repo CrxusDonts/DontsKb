@@ -1,13 +1,12 @@
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
-import { ColumnsIcon, RowsIcon } from '@phosphor-icons/react';
+import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { Columns2, Rows2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Select } from '../../ui/select';
-import { ToolbarButton } from '../../ui/toolbar-button';
 import { useEditorEditable } from './editability-context';
 import './columns-node-view.css';
-import './structure-fidelity.css';
 
 export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   const editable = useEditorEditable(editor);
@@ -37,14 +36,14 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   };
   const displayed = preview ?? ratios;
   return (
-    <NodeViewWrapper className="columns-node" data-blockid={node.attrs.blockId}>
+    <NodeViewWrapper className="columns-node group relative my-4 min-w-0" data-blockid={node.attrs.blockId}>
       {editable && (
-        <div className="columns-controls" contentEditable={false}>
-          <span className="columns-label">
-            <ColumnsIcon size={16} aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-2 pb-3 text-[13px] text-kb-fg-muted" contentEditable={false}>
+          <span className="mr-auto inline-flex items-center gap-1.5 font-semibold max-[700px]:basis-full">
+            <Columns2 size={16} aria-hidden="true" />
             {count === 2 ? '双列并排' : '三列并排'}
           </span>
-          <div className="columns-presets" aria-label="常用分栏比例">
+          <div className="flex gap-1" aria-label="常用分栏比例">
             {(count === 2
               ? [
                   [50, 50],
@@ -53,9 +52,12 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
               : COLUMN_RATIO_PRESETS[3]
             ).map(value => (
               <ToolbarButton
+                variant="ghost"
+                size="sm"
                 key={value.join(':')}
                 type="button"
                 aria-label={`分栏 ${value.join(' : ')}`}
+                className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
                 aria-pressed={value.join(':') === ratios.join(':')}
                 onClick={() => commit([...value])}
               >
@@ -63,23 +65,35 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
               </ToolbarButton>
             ))}
           </div>
-          <Select
-            size="sm"
-            aria-label="分栏比例"
-            value={ratios.join(':')}
-            onValueChange={value => commit(value.split(':').map(Number))}
-          >
-            <option value={ratios.join(':')}>{ratios.map(n => Math.round(n)).join(' : ')}</option>
-            {COLUMN_RATIO_PRESETS[count]
-              .filter(value => value.join(':') !== ratios.join(':'))
-              .map(value => (
-                <option key={value.join(':')} value={value.join(':')}>
-                  {value.join(' : ')}
-                </option>
-              ))}
+          <Select value={ratios.join(':')} onValueChange={value => commit(value.split(':').map(Number))}>
+            <SelectTrigger
+              size="sm"
+              onKeyDownCapture={event => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}
+              aria-label="分栏比例"
+              className="h-7 border-transparent bg-transparent px-2 text-[12px] tabular-nums"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ratios.join(':')}>{ratios.map(n => Math.round(n)).join(' : ')}</SelectItem>
+              {COLUMN_RATIO_PRESETS[count]
+                .filter(value => value.join(':') !== ratios.join(':'))
+                .map(value => (
+                  <SelectItem key={value.join(':')} value={value.join(':')}>
+                    {value.join(' : ')}
+                  </SelectItem>
+                ))}
+            </SelectContent>
           </Select>
           <ToolbarButton
-            className="columns-unwrap"
+            variant="ghost"
+            size="sm"
+            className="text-kb-fg-muted"
             type="button"
             aria-label="取消分栏"
             title="恢复为单列，保留全部内容"
@@ -104,12 +118,12 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                   .run();
             }}
           >
-            <RowsIcon size={16} aria-hidden="true" />
+            <Rows2 size={16} aria-hidden="true" />
             <span>取消分栏</span>
           </ToolbarButton>
         </div>
       )}
-      <div ref={container} className="columns-layout">
+      <div ref={container} className="columns-layout relative min-w-0">
         <NodeViewContent
           className="columns-content"
           style={{ gridTemplateColumns: displayed.map(n => `minmax(0, ${n}fr)`).join(' ') }}
@@ -118,7 +132,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
           displayed.slice(0, -1).map((_, index) => (
             <div
               key={index}
-              className="column-divider"
+              className="column-divider absolute inset-y-2 w-3 -translate-x-1/2 cursor-col-resize touch-none rounded-sm text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-primary/15 focus-visible:bg-kb-primary/15 focus-visible:outline-1 focus-visible:outline-kb-primary max-[700px]:hidden"
               contentEditable={false}
               role="separator"
               tabIndex={0}

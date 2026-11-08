@@ -1,21 +1,21 @@
-import {
-  ArrowElbowDownLeftIcon,
-  CaretRightIcon,
-  CheckIcon,
-  CodeIcon,
-  CopyIcon,
-  DownloadSimpleIcon,
-  GraphIcon,
-} from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection } from '@tiptap/pm/state';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import {
+  CornerDownLeft as ArrowElbowDownLeftIcon,
+  ChevronRight as CaretRightIcon,
+  Check as CheckIcon,
+  Code as CodeIcon,
+  Copy as CopyIcon,
+  Download as DownloadSimpleIcon,
+  Workflow as GraphIcon,
+} from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
-import { Combobox } from '../../ui/combobox';
-import { MenuItem } from '../../ui/menu';
-import { SegmentedControl } from '../../ui/segmented-control';
 import { ImagePresentationFrame } from '../assets/image-controls';
 import { BlockOptionsMenu } from './block-options-menu';
 
@@ -30,6 +30,7 @@ import {
 } from './syntax-languages';
 
 type CopyStatus = 'copied' | 'failed' | null;
+const plainTextOption = '__plain__';
 
 export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const editable = useEditorEditable(editor);
@@ -155,69 +156,77 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block${isMermaid ? ' mermaid-block' : ''}`}
+          className={`code-block overflow-hidden rounded-[10px] bg-kb-subtle text-kb-fg${isMermaid ? ' mermaid-block' : ''}`}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
         >
-          <div className="code-block-toolbar" contentEditable={false}>
+          <div
+            className="code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b border-kb-line px-2 py-1 font-kb-ui text-[12px] text-kb-fg-muted [&_button]:h-7 [&_button]:rounded-[7px] [&_button]:text-[12px]"
+            contentEditable={false}
+          >
             {editable && !showDiagram ? (
               <label>
                 <span className="sr-only">代码语言</span>
-                <Combobox
-                  size="sm"
-                  aria-label="代码语言"
-                  showSearchIcon={false}
-                  searchPlaceholder="搜索语言…"
-                  value={language}
-                  onValueChange={language => updateAttributes({ language: language || null })}
+                <Select
+                  value={language || plainTextOption}
+                  onValueChange={language =>
+                    updateAttributes({ language: language === plainTextOption ? null : language })
+                  }
                 >
-                  {!knownLanguage ? <option value={language}>{syntaxLanguageLabel(language)}</option> : null}
-                  {syntaxLanguages.map(item => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </Combobox>
+                  <SelectTrigger
+                    size="sm"
+                    onKeyDownCapture={event => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    }}
+                    aria-label="代码语言"
+                    className="ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!knownLanguage ? <SelectItem value={language}>{syntaxLanguageLabel(language)}</SelectItem> : null}
+                    {syntaxLanguages.map(item => (
+                      <SelectItem key={item.value} value={item.value || plainTextOption}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
             ) : !isMermaid ? (
-              <span className="code-block-language">{syntaxLanguageLabel(language)}</span>
+              <span className="code-block-language ml-auto font-semibold">{syntaxLanguageLabel(language)}</span>
             ) : null}
             {isMermaid ? (
-              <SegmentedControl
-                label="Mermaid 显示方式"
-                value={showDiagram ? 'diagram' : 'source'}
-                className="code-block-view-switch bg-transparent p-0.5"
-                items={[
-                  {
-                    value: 'diagram',
-                    label: (
-                      <>
-                        <GraphIcon size={14} aria-hidden="true" />
-                        图表
-                      </>
-                    ),
-                    ariaLabel: '查看图表',
-                  },
-                  {
-                    value: 'source',
-                    label: (
-                      <>
-                        <CodeIcon size={14} aria-hidden="true" />
-                        源码
-                      </>
-                    ),
-                    ariaLabel: '查看源码',
-                  },
-                ]}
-                onChange={changeView}
-              />
+              <div
+                className="code-block-view-switch"
+                onKeyDownCapture={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
+              >
+                <Segmented
+                  aria-label="Mermaid 显示方式"
+                  size="sm"
+                  value={showDiagram ? 'diagram' : 'source'}
+                  options={[
+                    { value: 'diagram', label: '查看图表' },
+                    { value: 'source', label: '查看源码' },
+                  ]}
+                  onValueChange={changeView}
+                />
+              </div>
             ) : null}
             <BlockOptionsMenu label={isMermaid ? 'Mermaid 更多操作' : '代码块更多操作'}>
               {isMermaid ? (
                 <MenuItem
                   disabled={!svgUrl}
-                  onClick={() => {
+                  onSelect={() => {
                     if (!svgUrl) return;
                     const anchor = document.createElement('a');
                     anchor.href = svgUrl;
@@ -229,17 +238,17 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   导出 SVG
                 </MenuItem>
               ) : null}
-              <MenuItem onClick={() => void copyCode()}>
+              <MenuItem onSelect={() => void copyCode()}>
                 <CopyIcon size={16} aria-hidden="true" />
                 复制代码
               </MenuItem>
               {isMermaid ? (
-                <MenuItem onClick={() => changeView(showDiagram ? 'source' : 'diagram')}>
+                <MenuItem onSelect={() => changeView(showDiagram ? 'source' : 'diagram')}>
                   {showDiagram ? <CodeIcon size={16} aria-hidden="true" /> : <GraphIcon size={16} aria-hidden="true" />}
                   {showDiagram ? '查看 Mermaid 源码' : '查看 Mermaid 图表'}
                 </MenuItem>
               ) : (
-                <MenuItem aria-pressed={wrap} onClick={() => setWrap(value => !value)}>
+                <MenuItem aria-pressed={wrap} onSelect={() => setWrap(value => !value)}>
                   <ArrowElbowDownLeftIcon size={16} aria-hidden="true" />
                   {wrap ? '关闭自动换行' : '开启自动换行'}
                 </MenuItem>
@@ -247,7 +256,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               {isMermaid && showDiagram ? (
                 <MenuItem
                   aria-expanded={sourceDrawer}
-                  onClick={() => {
+                  onSelect={() => {
                     const position = getPos();
                     if (sourceDrawer && editor.isEditable && typeof position === 'number')
                       editor.commands.setNodeSelection(position);
@@ -259,7 +268,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 </MenuItem>
               ) : null}
               {!isMermaid && canCollapse ? (
-                <MenuItem onClick={toggleCollapsed}>{isCollapsed ? '展开代码' : '收起代码'}</MenuItem>
+                <MenuItem onSelect={toggleCollapsed}>{isCollapsed ? '展开代码' : '收起代码'}</MenuItem>
               ) : null}
             </BlockOptionsMenu>
             {!showDiagram ? (
@@ -267,7 +276,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 variant="ghost"
                 size="sm"
                 type="button"
-                className="code-block-wrap aria-pressed:bg-raised aria-pressed:text-foreground aria-pressed:shadow-sm"
+                className="code-block-wrap aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
                 aria-label="自动换行"
                 aria-pressed={wrap}
                 title="超长行按代码块宽度折行，不改变代码内容"
@@ -282,7 +291,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 variant="ghost"
                 size="sm"
                 type="button"
-                className="code-block-copy"
+                className="code-block-copy data-[copied=true]:text-kb-success"
                 data-copied={copyStatus === 'copied'}
                 onClick={() => void copyCode()}
                 aria-label="复制代码"
@@ -356,7 +365,10 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             />
           </pre>
           {!isMermaid ? (
-            <div className="code-block-footer" contentEditable={false}>
+            <div
+              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line px-3 py-1 font-kb-ui text-[11px] text-kb-fg-muted"
+              contentEditable={false}
+            >
               <span>
                 {lineCount} 行代码 · {new TextEncoder().encode(node.textContent).length} 字节 · UTF-8
               </span>

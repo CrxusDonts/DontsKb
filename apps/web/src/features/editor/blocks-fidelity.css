@@ -169,8 +169,7 @@
   .html-block-toolbar [aria-label="HTML 查看方式"] svg {
     display: none;
   }
-  .html-block-actions button,
-  .block-options-trigger {
+  .html-block-actions button {
     width: 28px;
     height: 28px;
     min-width: 28px;
@@ -223,8 +222,7 @@
   }
   @media (pointer: coarse) {
     .html-block-toolbar [aria-label="HTML 查看方式"] button,
-    .html-block-actions button,
-    .block-options-trigger {
+    .html-block-actions button {
       min-width: 44px;
       min-height: 44px;
     }
@@ -262,7 +260,7 @@
     flex: 1 1 100px;
     min-width: 0;
   }
-  @container media-frame (max-width: 300px) {
+  @container media-frame (max-width: 400px) {
     .document-editor-content .image-presentation-frame .code-block-toolbar :is(.code-block-copy, .code-block-wrap) {
       width: 28px;
       height: 28px;

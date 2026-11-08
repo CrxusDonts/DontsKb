@@ -1,63 +1,6 @@
 @layer theme, base, components, utilities;
 @layer components {
-  .columns-node {
-    position: relative;
-    min-width: 0;
-    margin-block: 1rem;
-    border: 0;
-    background: transparent;
-  }
-  .columns-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0 0.75rem;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-  .columns-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin-inline-end: auto;
-    font-weight: 600;
-  }
-  .columns-controls .brand-select-trigger.brand-select-trigger {
-    border-color: transparent;
-    background: transparent;
-    font-variant-numeric: tabular-nums;
-  }
-  .columns-controls .columns-unwrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-height: var(--block-control-height, 2rem);
-    padding: 0.35rem 0.6rem;
-    font: inherit;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 0.4rem;
-    cursor: pointer;
-  }
-  .columns-controls .columns-unwrap:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-  .columns-controls .columns-unwrap:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-  .columns-layout {
-    position: relative;
-    min-width: 0;
-  }
-  .columns-content {
-    min-width: 0;
-  }
-  /* Keep zero grid gap so drag percentages align exactly with the column boundaries. */
+  /* Zero grid gap keeps existing pointer percentages aligned with column boundaries. */
   .columns-content > [data-node-view-content-react] {
     display: grid;
     grid-template-columns: inherit;
@@ -67,15 +10,13 @@
   .columns-content > [data-node-view-content-react] > .editor-column {
     min-width: 0;
     min-height: 6rem;
-    padding: 1rem;
-    overflow-wrap: anywhere;
     margin-inline: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--surface-raised);
+    padding: 0;
+    overflow-wrap: anywhere;
+    border: 1px dashed transparent;
   }
-  .columns-content > [data-node-view-content-react] > .editor-column + .editor-column {
-    border-inline-start: 1px solid var(--border-subtle);
+  .columns-node:has(.column-divider):is(:hover, :focus-within) .editor-column {
+    border-color: var(--kb-line);
   }
   .columns-content > [data-node-view-content-react] > .editor-column:first-child {
     margin-inline-start: 0;
@@ -83,69 +24,19 @@
   .columns-content > [data-node-view-content-react] > .editor-column:last-child {
     margin-inline-end: 0;
   }
-  .columns-presets {
-    display: flex;
-    gap: 4px;
-  }
-  .columns-presets button {
-    font-size: 11px;
-    border-radius: 5px;
-  }
-  .columns-presets button[aria-pressed="true"] {
-    background: var(--accent-surface);
-    color: var(--accent);
-  }
-  .columns-content > [data-node-view-content-react] > .editor-column > :first-child {
+  .editor-column > :first-child {
     margin-top: 0;
   }
-  .columns-content > [data-node-view-content-react] > .editor-column > :last-child {
+  .editor-column > :last-child {
     margin-bottom: 0;
-  }
-  .column-divider {
-    position: absolute;
-    top: 0.5rem;
-    bottom: 0.5rem;
-    width: 12px;
-    transform: translateX(-50%);
-    cursor: col-resize;
-    touch-action: none;
-    border-radius: 3px;
-    color: var(--accent);
-  }
-  .column-divider:hover,
-  .column-divider:focus-visible {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    outline: 1px solid var(--focus-ring);
   }
   @media (max-width: 700px) {
     .columns-content {
       grid-template-columns: minmax(0, 1fr) !important;
     }
     .columns-content > [data-node-view-content-react] > .editor-column {
-      padding: 0.75rem;
       min-height: 4rem;
       margin: 0 0 12px;
     }
-    .columns-content > [data-node-view-content-react] > .editor-column + .editor-column {
-      border-inline-start: 1px solid var(--border-subtle);
-      border-block-start: 1px solid var(--border-subtle);
-    }
-    .column-divider {
-      display: none;
-    }
-    .columns-label {
-      flex-basis: 100%;
-    }
-  }
-
-  /* ===== 质感提升层 ===== */
-  .columns-node {
-    border-radius: var(--radius-lg);
-  }
-  .columns-controls {
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-  .column-divider {
-    transition: background-color var(--motion-fast) ease;
   }
 }

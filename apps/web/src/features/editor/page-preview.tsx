@@ -1,13 +1,11 @@
 import { backendData } from '@dontskb/api-client';
+import { Button } from '@dontskb/ui/kit/button';
 import type { Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackendClient } from '../../app/providers';
-import { Button } from '../../ui/button';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { PopoverSurface } from '../../ui/popover';
 import { authSession } from '../auth/auth-client';
-import './page-preview.css';
 
 type PreviewDocument = { title: string; content: unknown };
 type Props = {
@@ -176,9 +174,9 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
   if (!anchor) return null;
   const rect = anchor.getBoundingClientRect();
   return createPortal(
-    <PopoverSurface
+    <div
       ref={card}
-      className="page-preview"
+      className="page-preview kb-glass fixed z-[90] box-border max-h-[min(260px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] overflow-auto rounded-kb-card border border-kb-line p-4 text-[13px] text-kb-fg shadow-kb-overlay wrap-anywhere [&_p]:my-2.5 [&_p]:whitespace-pre-wrap [&_p]:leading-relaxed"
       role="dialog"
       aria-label="页面预览"
       style={{
@@ -211,7 +209,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
           <LoadingPlaceholder compact label="正在加载页面…" />
         )}
       </div>
-      <div className="page-preview-actions">
+      <div className="flex flex-wrap gap-2">
         {onOpenDocument && (
           <Button
             type="button"
@@ -234,7 +232,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
           关闭预览
         </Button>
       </div>
-    </PopoverSurface>,
+    </div>,
     document.body,
   );
 }

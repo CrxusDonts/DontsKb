@@ -1,8 +1,18 @@
-import { ToolbarButton } from '../../ui/toolbar-button';
+import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { CellSelection } from '@tiptap/pm/tables';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
+import {
+  BetweenHorizontalStart,
+  BetweenVerticalStart,
+  Columns3,
+  Ellipsis,
+  Rows3,
+  TableCellsMerge,
+  TableCellsSplit,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export function TableToolbar({ editor, isComposing }: { editor: Editor; isComposing: () => boolean }) {
@@ -54,13 +64,29 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     ['删除当前列', '删除当前列', 'deleteColumn'],
     ['删除表格', '删除表格', 'deleteTable'],
   ] as const;
-  const button = ([label, text, command]: (typeof actions)[number]) => (
+  const icons = {
+    addRowAfter: BetweenHorizontalStart,
+    addRowBefore: BetweenHorizontalStart,
+    addColumnAfter: BetweenVerticalStart,
+    addColumnBefore: BetweenVerticalStart,
+    mergeCells: TableCellsMerge,
+    splitCell: TableCellsSplit,
+    toggleHeaderRow: Rows3,
+    toggleHeaderColumn: Columns3,
+    deleteRow: Trash2,
+    deleteColumn: Trash2,
+    deleteTable: Trash2,
+  };
+  const button = ([label, , command]: (typeof actions)[number]) => (
     <ToolbarButton
+      variant="ghost"
+      size="sm"
       key={label}
       type="button"
       aria-label={label}
       disabled={!editor.can()[command]()}
-      className={command.startsWith('delete') ? 'table-action-danger' : undefined}
+      className={`h-7 justify-start rounded-[7px] px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger' : ''}`}
+      title={label}
       onPointerDown={event => event.preventDefault()}
       onClick={() => {
         if (editor.isEditable && !isComposing()) {
@@ -70,14 +96,18 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         if (more.current) more.current.open = false;
       }}
     >
-      {text}
+      {(() => {
+        const Icon = icons[command];
+        return <Icon size={16} aria-hidden />;
+      })()}
+      {label}
     </ToolbarButton>
   );
   return (
     <BubbleMenu
       editor={editor}
       pluginKey="tableControls"
-      className="table-toolbar"
+      className="table-toolbar kb-glass flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-xl border border-kb-line p-1 text-kb-fg shadow-kb-overlay"
       updateDelay={0}
       aria-label="表格操作"
       role="group"
@@ -92,9 +122,11 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     >
       {actions.slice(0, 2).map(button)}
       <details
+        className="relative"
         ref={more}
         onToggle={event => setMoreOpen(event.currentTarget.open)}
         onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'Escape' && more.current?.open) {
             event.preventDefault();
             event.stopPropagation();
@@ -103,8 +135,17 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
           }
         }}
       >
-        <summary aria-label="更多表格操作">更多</summary>
-        <div ref={morePanel} className="table-more-actions">
+        <summary
+          aria-label="更多表格操作"
+          className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-[7px] px-2 text-[12.5px] hover:bg-kb-subtle pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+        >
+          <Ellipsis size={16} aria-hidden />
+          更多
+        </summary>
+        <div
+          ref={morePanel}
+          className="table-more-actions kb-glass fixed grid max-h-[min(18rem,45vh)] w-44 overflow-auto rounded-kb-card border border-kb-line p-1.5 shadow-kb-overlay"
+        >
           {actions.slice(2).map(button)}
         </div>
       </details>

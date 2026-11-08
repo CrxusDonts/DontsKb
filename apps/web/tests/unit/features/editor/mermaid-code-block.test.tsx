@@ -47,7 +47,7 @@ describe('Mermaid code blocks', () => {
     await userEvent.click(await screen.findByRole('button', { name: '收起代码' }));
     expect(document.querySelector('pre')).not.toBeVisible();
     act(() => editor.commands.updateAttributes('codeBlock', { language: 'mermaid' }));
-    await userEvent.click(await screen.findByRole('button', { name: '查看源码' }));
+    await userEvent.click(await screen.findByRole('radio', { name: '查看源码' }));
     expect(document.querySelector('pre')).toBeVisible();
     expect(document.querySelector('pre')).toHaveTextContent('A19 --> A20');
   });
@@ -58,11 +58,11 @@ describe('Mermaid code blocks', () => {
     expect(screen.queryByRole('combobox', { name: '代码语言' })).not.toBeInTheDocument();
     const code = screen.getByRole('group', { name: '代码块' }).querySelector('pre')!;
     expect(code).not.toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     expect(code).toBeVisible();
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('Mermaid');
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('Mermaid');
     expect(code).toHaveTextContent('flowchart LR');
-    await userEvent.click(screen.getByRole('button', { name: '查看图表' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看图表' }));
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(editor.getJSON()).toEqual(before);
   });
@@ -70,13 +70,13 @@ describe('Mermaid code blocks', () => {
     renderDiagram.mockRejectedValueOnce(new Error('invalid syntax'));
     mount();
     expect(await screen.findByRole('alert')).toHaveTextContent('无法渲染');
-    await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     expect(document.querySelector('pre')).toBeVisible();
     act(() => {
       editor.commands.setTextSelection({ from: 1, to: editor.state.doc.firstChild!.nodeSize - 1 });
       editor.commands.insertContent('flowchart LR\nA --> C');
     });
-    await userEvent.click(screen.getByRole('button', { name: '查看图表' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看图表' }));
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(renderDiagram).toHaveBeenLastCalledWith('flowchart LR\nA --> C');
   });
@@ -85,14 +85,14 @@ describe('Mermaid code blocks', () => {
     const before = editor.getJSON();
     expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     expect(document.querySelector('pre')).toBeVisible();
     expect(editor.isEditable).toBe(false);
     expect(editor.getJSON()).toEqual(before);
   });
   it('does not render empty blocks and lets the user enter source', async () => {
     mount(true, '');
-    expect(await screen.findByRole('button', { name: '查看源码' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('radio', { name: '查看源码' })).toHaveAttribute('aria-checked', 'true');
     expect(document.querySelector('pre')).toBeVisible();
     expect(renderDiagram).not.toHaveBeenCalled();
   });
@@ -105,13 +105,13 @@ describe('Mermaid code blocks', () => {
     );
     mount();
     await waitFor(() => expect(renderDiagram).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     await act(async () => finish('<svg/>'));
     expect(screen.queryByRole('img', { name: 'Mermaid 图表' })).not.toBeInTheDocument();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: '查看图表' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看图表' }));
     await screen.findByRole('img', { name: 'Mermaid 图表' });
-    await userEvent.click(screen.getByRole('button', { name: '查看源码' }));
+    await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:diagram');
   });
 });

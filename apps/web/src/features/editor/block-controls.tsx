@@ -10,7 +10,7 @@ import { Button as MenuItem } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
-import { GripVertical, Plus, Trash } from 'lucide-react';
+import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
@@ -223,7 +223,7 @@ export function BlockActionsMenu({
       ) : null}
       {canConvert ? (
         <>
-          <div className="px-2 py-1 text-xs font-medium text-kb-fg-muted">转换为</div>
+          <div className="px-2 py-1 text-[11.5px] font-medium text-kb-fg-muted">转换为</div>
           <MenuItem type="button" role="menuitem" onClick={() => onConvert('paragraph')}>
             正文
           </MenuItem>
@@ -255,7 +255,7 @@ export function BlockActionsMenu({
         复制块
       </MenuItem>
       <MenuItem className="text-kb-danger" type="button" role="menuitem" onClick={onDelete}>
-        <Trash aria-hidden size={15} />
+        <Trash2 aria-hidden size={15} />
         删除块
       </MenuItem>
     </div>
@@ -360,7 +360,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     >
       <div className="block-controls" style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}>
         <button
-          className="block-control-button block-add"
+          className="block-control-button block-add inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
           type="button"
           aria-label="添加块"
           title="在下方添加块"
@@ -370,7 +370,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         </button>
         <button
           ref={gripRef}
-          className="block-control-button block-grip"
+          className="block-control-button block-grip inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
           type="button"
           aria-label="块操作"
           title="块操作；拖动可移动块"

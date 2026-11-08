@@ -1,7 +1,7 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { Editor, EditorContent } from '@tiptap/react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createCalloutNodeViewExtension } from '../../../../src/features/editor/callout-node-view';
@@ -45,9 +45,10 @@ describe('callout node view', () => {
     const currentEditor = createEditor();
     const callout = await screen.findByRole('group', { name: '提示块' });
     expect(callout).toHaveAttribute('data-blockid', 'callout-stable');
+    expect(callout.querySelector('svg.lucide-lightbulb')).not.toBeNull();
 
-    await userEvent.click(screen.getByRole('combobox', { name: '提示类型' }));
-    await userEvent.click(screen.getByRole('option', { name: '警告' }));
+    await userEvent.click(screen.getByRole('button', { name: '提示类型' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '警告' }));
     expect(currentEditor.getJSON().content?.[0]?.attrs).toEqual({
       blockId: 'callout-stable',
       kind: 'warning',
@@ -64,8 +65,15 @@ describe('callout node view', () => {
     expect(await screen.findByRole('group', { name: '提示块' })).toHaveAttribute('data-callout-kind', 'tip');
     const before = currentEditor.getJSON();
     expect(screen.getByText('提示')).toBeVisible();
-    expect(screen.queryByRole('combobox', { name: '提示类型' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '提示类型' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '移除提示框' })).not.toBeInTheDocument();
     expect(currentEditor.getJSON()).toEqual(before);
   });
+});
+
+it('does not open the callout menu for composition key events', async () => {
+  createEditor();
+  const trigger = await screen.findByRole('button', { name: '提示类型' });
+  fireEvent.keyDown(trigger, { key: 'Enter', isComposing: true });
+  expect(screen.queryByRole('menu', { name: '提示类型' })).not.toBeInTheDocument();
 });

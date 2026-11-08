@@ -1,11 +1,10 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { Editor, EditorContent } from '@tiptap/react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { EditorEditabilityProvider } from '../../../../src/features/editor/editability-context';
 import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
+import { EditorEditabilityProvider } from '../../../../src/features/editor/editability-context';
 
 const codeText = 'const ready: boolean = true;\nconsole.log(ready);';
 const content: EditorDocument = {
@@ -92,6 +91,7 @@ describe('code block node view', () => {
 
     expect(writeText).toHaveBeenCalledWith(codeText);
     expect(screen.getByRole('status')).toHaveTextContent('已复制');
+    expect(screen.getByRole('button', { name: '复制代码' }).querySelector('svg.lucide-check')).not.toBeNull();
   });
 
   it('reports clipboard failure without changing source text', async () => {
@@ -116,7 +116,9 @@ describe('code block node view', () => {
       ...content,
       content: [{ ...content.content![0]!, attrs: { blockId: 'unknown-code', language: 'unknown-example' } }],
     });
-    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveValue('unknown-example（未启用高亮）');
+    expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveTextContent(
+      'unknown-example（未启用高亮）',
+    );
     expect(unknownEditor.getJSON().content?.[0]?.attrs?.language).toBe('unknown-example');
     expect(screen.getByRole('group', { name: '代码块' }).querySelector('pre code')?.textContent).toBe(codeText);
   });
@@ -127,7 +129,7 @@ describe('code block node view', () => {
       content: [{ ...content.content![0]!, attrs: { blockId: 'alias', language: 'ts' } }],
     });
     await waitFor(() => expect(document.querySelector('.hljs-keyword')).toHaveTextContent('const'));
-    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveValue('TypeScript');
+    expect(screen.getByRole('combobox', { name: '代码语言' })).toHaveTextContent('TypeScript');
     expect(current.getJSON().content?.[0]?.attrs?.language).toBe('ts');
     expect(current.state.doc.firstChild?.textContent).toBe(codeText);
   });
@@ -202,4 +204,22 @@ describe('code block node view', () => {
     expect(document.querySelector('.code-block-language')).not.toBeNull();
     expect(currentEditor.getJSON()).toEqual(before);
   });
+});
+
+it('keeps the secondary block menu closed during composition key events', async () => {
+  createEditor();
+  const trigger = await screen.findByRole('button', { name: '代码块更多操作' });
+  fireEvent.keyDown(trigger, { key: 'Enter', isComposing: true });
+  expect(screen.queryByRole('menu', { name: '代码块更多操作' })).not.toBeInTheDocument();
+  fireEvent.keyDown(trigger, { key: ' ', keyCode: 229 });
+  expect(screen.queryByRole('menu', { name: '代码块更多操作' })).not.toBeInTheDocument();
+});
+
+it('shows the plain-text language name when no language is stored', async () => {
+  const current = createEditor(true, {
+    ...content,
+    content: [{ ...content.content![0]!, attrs: { blockId: 'plain', language: null } }],
+  });
+  expect(await screen.findByRole('combobox', { name: '代码语言' })).toHaveTextContent('纯文本');
+  expect(current.getJSON().content?.[0]?.attrs?.language).toBeNull();
 });

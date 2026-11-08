@@ -11,16 +11,18 @@ test('renders multiple diagrams, edits source, preserves undo and recovers from 
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   }
-  await flow.getByRole('button', { name: '查看源码' }).click();
+  await flow.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '查看 Mermaid 源码', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeFocused();
   const code = flow.locator('pre code');
   await expect(code).toBeVisible();
   await page.keyboard.down('Shift');
   for (let index = 0; index < 'flowchart TB'.length; index++) await page.keyboard.press('ArrowRight');
   await page.keyboard.up('Shift');
   await page.keyboard.insertText('flowchart LR');
-  await flow.getByRole('button', { name: '查看图表' }).click();
+  await flow.getByRole('radio', { name: '查看图表' }).click();
   await expect(flow.getByRole('img')).toBeVisible();
-  await flow.getByRole('button', { name: '查看源码' }).click();
+  await flow.getByRole('radio', { name: '查看源码' }).click();
   await expect(code).toContainText('flowchart LR');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(code).toContainText('flowchart TB');
@@ -28,15 +30,15 @@ test('renders multiple diagrams, edits source, preserves undo and recovers from 
   await expect(code).toContainText('flowchart LR');
   const broken = page.locator('[data-blockid="diagram-invalid"]');
   await expect(broken.getByRole('alert')).toContainText('无法渲染');
-  await broken.getByRole('button', { name: '查看源码' }).click();
+  await broken.getByRole('radio', { name: '查看源码' }).click();
   await page.keyboard.down('Shift');
   for (let index = 0; index < 'flowchart LR\n A[broken'.length; index++) await page.keyboard.press('ArrowRight');
   await page.keyboard.up('Shift');
   await page.keyboard.insertText('flowchart LR; C[修正] --> D[完成]');
-  await broken.getByRole('button', { name: '查看图表' }).click();
+  await broken.getByRole('radio', { name: '查看图表' }).click();
   await expect(broken.getByRole('img')).toBeVisible();
   await expect(broken.getByRole('alert')).toHaveCount(0);
-  await broken.getByRole('button', { name: '查看源码' }).click();
+  await broken.getByRole('radio', { name: '查看源码' }).click();
   await page.keyboard.press('ControlOrMeta+Enter');
   await page.keyboard.type('Exit code');
   await expect(
@@ -57,7 +59,7 @@ test('read-only diagrams fit a narrow viewport and source remains available', as
   expect(await flow.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(flow.getByRole('combobox')).toHaveCount(0);
-  await flow.getByRole('button', { name: '查看源码' }).click();
+  await flow.getByRole('radio', { name: '查看源码' }).click();
   await expect(flow.locator('pre code')).toContainText('flowchart TB');
   await expect(editor).toHaveAttribute('contenteditable', 'false');
 });
@@ -187,9 +189,9 @@ for (const viewport of [
       expect(size.scrolls).toBe(false);
     }
     const tall = page.locator('[data-blockid="diagram-tall"]');
-    await tall.getByRole('button', { name: '查看源码' }).click();
+    await tall.getByRole('radio', { name: '查看源码' }).click();
     const source = await tall.locator('pre code').textContent();
-    await tall.getByRole('button', { name: '查看图表' }).click();
+    await tall.getByRole('radio', { name: '查看图表' }).click();
     await tall.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).click();
     const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
     await expect(viewer).toBeVisible();
@@ -202,7 +204,7 @@ for (const viewport of [
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await expect(tall.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true })).toBeFocused();
-    await tall.getByRole('button', { name: '查看源码' }).click();
+    await tall.getByRole('radio', { name: '查看源码' }).click();
     await expect(tall.locator('pre code')).toHaveText(source!);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });

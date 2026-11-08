@@ -1,10 +1,14 @@
 import { Callout, type CalloutKind } from '@dontskb/editor';
-import { InfoIcon, LightbulbIcon, WarningIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { Select } from '../../ui/select';
-import { ToolbarButton } from '../../ui/toolbar-button';
+import { ChevronDown, Info, Lightbulb, TriangleAlert } from 'lucide-react';
 import { useEditorEditable } from './editability-context';
-import './structure-fidelity.css';
 
 const calloutLabels: Record<CalloutKind, string> = {
   note: '备注',
@@ -12,7 +16,7 @@ const calloutLabels: Record<CalloutKind, string> = {
   warning: '警告',
 };
 
-const calloutIcons = { note: InfoIcon, tip: LightbulbIcon, warning: WarningIcon };
+const calloutIcons = { note: Info, tip: Lightbulb, warning: TriangleAlert };
 
 export function CalloutNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const editable = useEditorEditable(editor);
@@ -31,65 +35,60 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
   return (
     <NodeViewWrapper
       as="aside"
-      className={`callout callout-${kind}`}
+      className={`callout my-3 rounded-[10px] p-4 ${kind === 'warning' ? 'bg-kb-warning-tint text-kb-warning' : kind === 'tip' ? 'bg-kb-success-tint text-kb-success' : 'bg-kb-tint text-kb-primary'}`}
       data-blockid={node.attrs.blockId}
       data-callout-kind={kind}
       role="group"
       aria-label="提示块"
     >
-      <div className="callout-toolbar" contentEditable={false}>
-        <span className="callout-icon-surface">
-          <KindIcon className="callout-kind-icon" size={20} weight="duotone" aria-hidden="true" />
-        </span>
-        {editable ? (
-          <label>
-            <span className="sr-only">提示类型</span>
-            <Select
-              size="sm"
-              aria-label="提示类型"
-              value={kind}
-              renderIcon={value => {
-                const Icon = calloutIcons[value as CalloutKind];
-                return <Icon size={16} className={`callout-menu-icon callout-menu-icon-${value}`} aria-hidden="true" />;
-              }}
-              onValueChange={kind => updateAttributes({ kind })}
-            >
-              {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-        ) : (
-          <span className="callout-kind-label">{calloutLabels[kind]}</span>
-        )}
-        {editable ? (
-          <ToolbarButton type="button" onClick={unwrap} aria-label="移除提示框">
-            移除提示框
-          </ToolbarButton>
-        ) : null}
-      </div>
-      <NodeViewContent className="callout-content" />
-      {editable ? (
-        <div className="callout-presets" contentEditable={false} aria-label="提示框样式">
-          {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => {
-            const Icon = calloutIcons[value];
-            return (
-              <ToolbarButton
-                key={value}
-                type="button"
-                aria-label={`切换为${label}框`}
-                aria-pressed={value === kind}
-                onClick={() => updateAttributes({ kind: value })}
-              >
-                <Icon size={14} aria-hidden="true" />
-                {label}
-              </ToolbarButton>
-            );
-          })}
+      <div className="flex items-start gap-3">
+        <KindIcon className="mt-1.5 size-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2 text-[12px] font-semibold" contentEditable={false}>
+            {editable ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 rounded-md px-1 text-current"
+                    onKeyDownCapture={event => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    }}
+                    aria-label="提示类型"
+                    onMouseDown={event => event.preventDefault()}
+                  >
+                    {calloutLabels[kind]}
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-label="提示类型" onCloseAutoFocus={event => event.preventDefault()}>
+                  {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => {
+                    const Icon = calloutIcons[value];
+                    return (
+                      <DropdownMenuItem key={value} onSelect={() => updateAttributes({ kind: value })}>
+                        <Icon aria-hidden />
+                        {label}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span>{calloutLabels[kind]}</span>
+            )}
+            {editable ? (
+              <Button variant="ghost" size="sm" className="text-current" onClick={unwrap} aria-label="移除提示框">
+                移除提示框
+              </Button>
+            ) : null}
+          </div>
+          <NodeViewContent className="text-kb-fg [&_p]:my-0" />
         </div>
-      ) : null}
+      </div>
     </NodeViewWrapper>
   );
 }
