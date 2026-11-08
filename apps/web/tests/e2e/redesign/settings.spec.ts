@@ -102,3 +102,134 @@ test('general settings fit desktop and mobile without writing account preference
   expect(await settings.getByRole('radio', { checked: true }).allTextContents()).toEqual(selected);
   expect(preferenceWrites).toBe(0);
 });
+
+test('Agent, connections and devices use independent settings groups without account writes', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('密码', { exact: true }).waitFor();
+  await page.evaluate(password => {
+    const input = document.querySelector<HTMLInputElement>('#login-password')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, process.env.DONTSKB_TEST_PASSWORD!);
+  await page.getByLabel('用户名', { exact: true }).fill('owner');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page
+    .waitForURL(url => url.pathname !== '/login')
+    .catch(async () => {
+      await page.locator('#login-password').fill('');
+      throw new Error('Login failed; credential fields cleared before diagnostics');
+    });
+  let writes = 0;
+  await page.route('**/api/v1/**', async route => {
+    if (!['GET', 'HEAD'].includes(route.request().method())) {
+      writes++;
+      await route.abort();
+    } else await route.continue();
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings?section=agent');
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  const settings = page.getByRole('region', { name: '设置', exact: true });
+  await expect(settings.getByRole('heading', { name: 'Agent', exact: true })).toBeVisible();
+  const memory = settings.getByRole('group', { name: '长期记忆', exact: true });
+  await expect(memory.getByRole('switch', { name: '长期记忆' })).toBeEnabled();
+  await expect(settings.getByRole('tab')).toHaveCount(0);
+  await page.screenshot({ path: `${shots}/settings-agent-1280-light.png` });
+  const newMemory = memory.getByRole('textbox', { name: '新增记忆' });
+  await newMemory.fill('redesign-settings 输入法检查');
+  await newMemory.dispatchEvent('compositionstart');
+  await newMemory.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
+  await newMemory.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+  await newMemory.dispatchEvent('compositionend');
+  await expect(newMemory).toHaveValue('redesign-settings 输入法检查');
+  await newMemory.fill('');
+
+  const correction = memory.getByRole('button', { name: '纠正', exact: true });
+  if (await correction.count()) {
+    await correction.first().click();
+    const input = memory.getByRole('textbox', { name: '纠正内容' });
+    await input.dispatchEvent('compositionstart');
+    await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
+    await input.dispatchEvent('compositionend');
+    await expect(input).toBeVisible();
+    await memory.getByRole('button', { name: '取消纠正', exact: true }).click();
+  }
+  await settings.getByRole('button', { name: '连接与授权', exact: true }).click();
+  const connections = settings.getByRole('group', { name: '服务连接', exact: true });
+  const capture = settings.getByRole('group', { name: '收集授权', exact: true });
+  await expect(connections).toBeVisible();
+  await expect(capture).toBeVisible();
+  await expect(settings.getByText('正在读取会话…')).toHaveCount(0);
+  await expect(connections.getByRole('button', { name: '重新读取连接' })).toBeEnabled();
+  const create = connections.getByRole('button', { name: '新建连接', exact: true });
+  if (await create.count()) {
+    await create.click();
+    const input = connections.getByRole('textbox', { name: '连接名称' });
+    await input.fill('redesign-settings-ime');
+    await input.dispatchEvent('compositionstart');
+    await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
+    await input.dispatchEvent('compositionend');
+    await input.fill('');
+    await create.click();
+  }
+  await page.screenshot({ path: `${shots}/settings-connections-1280-light.png` });
+  const conversationPicker = capture.getByRole('combobox', { name: '授权会话' });
+  if (await conversationPicker.isEnabled()) {
+    await conversationPicker.click();
+    const options = page.getByRole('listbox');
+    await options.dispatchEvent('compositionstart');
+    await options.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+    await expect(options).toBeVisible();
+    await options.dispatchEvent('compositionend');
+    await page.getByRole('option').first().click();
+    await expect(conversationPicker).toBeFocused();
+    await expect(capture.getByRole('button', { name: '授权此设备一小时', exact: true })).toBeVisible();
+  }
+
+  await settings.getByRole('button', { name: '设备与会话', exact: true }).click();
+  await expect(settings.getByRole('heading', { name: '设备与会话', exact: true })).toBeVisible();
+  await expect(settings.getByText('正在读取已授权设备…')).toHaveCount(0);
+  await expect(settings.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({ path: `${shots}/settings-devices-1280-light.png` });
+
+  // Read-only fixtures exercise late layout growth without configuring real connections.
+  let releaseConnections!: () => void;
+  const connectionsReady = new Promise<void>(resolve => {
+    releaseConnections = resolve;
+  });
+  await page.route('**/api/v1/agent/connections', async route => {
+    await connectionsReady;
+    await route.fulfill({
+      json: {
+        code: 'success',
+        desc: '成功',
+        data: Array.from({ length: 8 }, (_, i) => ({
+          id: `redesign-settings-${i}`,
+          name: `只读布局测试连接 ${i}`,
+          endpoint: 'https://example.invalid/mcp',
+          credentialConfigured: false,
+          revokedAt: null,
+          testedAt: null,
+          errorCode: null,
+          tools: [],
+        })),
+      },
+    });
+  });
+  await page.route('**/api/v1/agent/connections/*/grants', route =>
+    route.fulfill({ json: { code: 'success', desc: '成功', data: [] } }),
+  );
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto('/settings?section=agent&tab=permissions');
+  await expect(settings.getByRole('heading', { name: '连接与授权', exact: true })).toBeVisible();
+  releaseConnections();
+  await expect(connections.getByText('只读布局测试连接 7', { exact: true })).toBeAttached();
+  await expect(capture).toBeInViewport({ ratio: 1 });
+  const content = settings
+    .getByRole('heading', { name: '连接与授权', exact: true })
+    .locator('xpath=ancestor::section[1]');
+  expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(writes).toBe(0);
+});

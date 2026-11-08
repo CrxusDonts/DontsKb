@@ -1,6 +1,8 @@
-import { Button } from '@dontskb/ui/button';
-import { Textarea } from '@dontskb/ui/textarea';
+import { Button } from '@dontskb/ui/kit/button';
+import { Switch } from '@dontskb/ui/kit/switch';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useState } from 'react';
+import { SettingsRow } from '../settings/settings-layout';
 import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
@@ -95,74 +97,23 @@ export function MemorySettingsPanel({
       setBusy(false);
     }
   }
-  return (
-    <AgentSettingsSurface
-      title="个人记忆"
-      presentation={presentation}
-      close={close}
-      className="personal-agent-settings personal-agent-screen m-0 flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-xl"
-    >
-      <header className="flex items-center justify-between">
-        <h2>个人记忆</h2>
-        {presentation === 'dialog' ? <Button onClick={close}>关闭记忆</Button> : null}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto py-3">
-        <p className="text-sm leading-7">
-          只保存你主动确认的稳定偏好与事实。请勿保存密钥、密码或附件签名地址。更正和撤销后，下一次模型请求读取最新版本；已生成的回答仍保留在历史中。
-        </p>
-        <Button
-          disabled={!ready || busy || !!pending}
-          aria-pressed={settings.enabled}
-          onClick={() =>
-            void perform({
-              operationId: crypto.randomUUID(),
-              kind: 'settings',
-              revision: settings.revision,
-              enabled: !settings.enabled,
-            })
-          }
-        >
-          {settings.enabled ? '关闭长期记忆' : '启用长期记忆'}
-        </Button>
-        {rows.map(m => (
-          <section key={m.id} className="my-3 rounded-lg border border-subtle p-3">
-            <p className="whitespace-pre-wrap break-words text-sm leading-7">{m.content}</p>
-            <p className="text-xs text-muted">
-              修订 {m.revision} · {new Date(m.updatedAt).toLocaleString()}
-              {m.sourceConversationId ? ' · 来源会话 ' + m.sourceConversationId : ''}
-            </p>
-            <div className="mt-2 flex gap-2">
-              <Button
-                disabled={busy || !!pending}
-                onClick={() => {
-                  setSelected(m);
-                  setText(m.content);
-                }}
-              >
-                纠正记忆
-              </Button>
-              <Button
-                disabled={busy || !!pending}
-                onClick={() =>
-                  void perform({ operationId: crypto.randomUUID(), kind: 'revoke', id: m.id, revision: m.revision })
-                }
-              >
-                撤销记忆
-              </Button>
-            </div>
-          </section>
-        ))}
-        <label className="mt-3 block text-sm" htmlFor="agent-memory-content">
-          {selected ? '纠正内容' : '新增记忆'}
+  const editor = (
+    <div className="space-y-2">
+      {selected && (
+        <label className="block text-[12px] text-kb-fg-muted" htmlFor="agent-memory-content">
+          纠正内容
         </label>
-        <Textarea
-          id="agent-memory-content"
-          value={text}
-          maxLength={1024}
-          disabled={!!pending || busy}
-          onChange={e => setText(e.target.value)}
-        />
+      )}
+      <Textarea
+        id="agent-memory-content"
+        value={text}
+        maxLength={1024}
+        disabled={!!pending || busy}
+        onChange={e => setText(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
         <Button
+          size="sm"
           disabled={!ready || busy || !!pending || !text.trim()}
           onClick={() =>
             void perform({
@@ -177,9 +128,11 @@ export function MemorySettingsPanel({
         >
           确认保存记忆
         </Button>
-        {selected ? (
+        {selected && (
           <Button
-            disabled={!!pending}
+            variant="ghost"
+            size="sm"
+            disabled={busy || !!pending}
             onClick={() => {
               setSelected(null);
               setText('');
@@ -187,27 +140,107 @@ export function MemorySettingsPanel({
           >
             取消纠正
           </Button>
-        ) : null}
-        {rows.length ? (
-          <Button
-            disabled={busy || !!pending}
-            onClick={() => void perform({ operationId: crypto.randomUUID(), kind: 'clear', revision: 0 })}
-          >
-            确认清空全部记忆
-          </Button>
-        ) : null}
-        {pending ? (
-          <Button disabled={busy} onClick={() => void perform(pending)}>
+        )}
+      </div>
+    </div>
+  );
+  return (
+    <AgentSettingsSurface title="长期记忆" presentation={presentation} close={close}>
+      <SettingsRow
+        label="长期记忆"
+        description="只保存你主动确认的稳定偏好与事实。"
+        control={
+          <Switch
+            aria-label="长期记忆"
+            checked={settings.enabled}
+            disabled={!ready || busy || !!pending}
+            onCheckedChange={enabled =>
+              void perform({ operationId: crypto.randomUUID(), kind: 'settings', revision: settings.revision, enabled })
+            }
+          />
+        }
+      />
+      <SettingsRow
+        label="记忆使用说明"
+        description="请勿保存密钥、密码或附件签名地址。更正和撤销后，下一次模型请求读取最新版本；已生成的回答仍保留在历史中。"
+      />
+      {rows.map(m => (
+        <SettingsRow
+          key={m.id}
+          label={m.content}
+          description={`修订 ${m.revision} · ${new Date(m.updatedAt).toLocaleString()}${m.sourceConversationId ? ' · 来源会话 ' + m.sourceConversationId : ''}`}
+          control={
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy || !!pending}
+                onClick={() => {
+                  setSelected(m);
+                  setText(m.content);
+                }}
+              >
+                纠正
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-kb-danger"
+                disabled={busy || !!pending}
+                onClick={() =>
+                  void perform({ operationId: crypto.randomUUID(), kind: 'revoke', id: m.id, revision: m.revision })
+                }
+              >
+                撤销记忆
+              </Button>
+            </div>
+          }
+        >
+          {selected?.id === m.id ? editor : null}
+        </SettingsRow>
+      ))}
+      {!selected && (
+        <SettingsRow label="新增记忆" htmlFor="agent-memory-content">
+          {editor}
+        </SettingsRow>
+      )}
+      <SettingsRow
+        label="管理记忆"
+        control={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void load().catch(() => setError('读取失败，请重试。'))}
+            >
+              重新读取记忆
+            </Button>
+            {!!rows.length && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-kb-danger"
+                disabled={busy || !!pending}
+                onClick={() => void perform({ operationId: crypto.randomUUID(), kind: 'clear', revision: 0 })}
+              >
+                确认清空全部记忆
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {pending && (
+          <Button size="sm" disabled={busy} onClick={() => void perform(pending)}>
             按原操作核实重试
           </Button>
-        ) : null}
-        {error ? <p role="alert">{error}</p> : null}
-      </div>
-      <footer className="flex gap-2 border-t border-subtle pt-3">
-        <Button disabled={busy} onClick={() => void load().catch(() => setError('读取失败，请重试。'))}>
-          重新读取记忆
-        </Button>
-      </footer>
+        )}
+        {error && (
+          <p role="alert" className="text-[12px] text-kb-danger">
+            {error}
+          </p>
+        )}
+      </SettingsRow>
     </AgentSettingsSurface>
   );
 }

@@ -1,8 +1,8 @@
-import { Download, Upload, X } from 'lucide-react';
 import { Button } from '@dontskb/ui/kit/button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { Download, Upload, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { BlogSettings } from '../blog/blog-settings';
 import { useDocumentApi } from '../documents/use-document';
@@ -10,12 +10,13 @@ import { ExportDialog } from '../exports/export-dialog';
 import { ImportDialog } from '../imports/import-dialog';
 import { PersonalAgentSettings } from '../personal-agent/agent-settings-page';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
+import { ConnectionsSettings } from './connections-settings';
 import { DeviceSessionsSection } from './device-sessions';
+import { settingsCategories } from './settings-categories';
+import { SettingsSectionHeader } from './settings-layout';
 import { SettingsNavigation, type SettingsSection } from './settings-navigation';
 import { SettingsPreferences } from './settings-preferences';
 import type { AgentSettingsTab } from './settings-search';
-import { settingsCategories } from './settings-categories';
-import { SettingsSectionHeader } from './settings-layout';
 import './settings-page.css';
 export function SettingsPage({
   initialSection = '通用',
@@ -23,7 +24,6 @@ export function SettingsPage({
   conversation,
   returnTo = '/',
   onSectionChange,
-  onAgentTabChange,
 }: {
   initialSection?: SettingsSection;
   agentTab?: AgentSettingsTab | undefined;
@@ -40,7 +40,7 @@ export function SettingsPage({
   const [section, setSection] = useState<SettingsSection>(available(initialSection));
   useEffect(() => setSection(available(initialSection)), [initialSection]);
   const content = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [section]);
   const [blogVisited, setBlogVisited] = useState(initialSection === '博客');
@@ -82,14 +82,16 @@ export function SettingsPage({
           <section ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 py-5.5 max-[840px]:px-5">
             <div className="max-w-[640px]">
               <SettingsSectionHeader title={category.label} description={category.description} />
-              {(section === 'Agent' || section === '连接与授权') && personalAgentEnabled() ? (
-                <PersonalAgentSettings
-                  tab={section === 'Agent' ? agentTab : agentTab === 'permissions' ? 'permissions' : 'connections'}
+              {section === 'Agent' && personalAgentEnabled() && (
+                <PersonalAgentSettings conversation={conversation} close={() => void navigate({ href: returnTo })} />
+              )}
+              {section === '连接与授权' && personalAgentEnabled() && (
+                <ConnectionsSettings
                   conversation={conversation}
-                  onTabChange={onAgentTabChange}
+                  focusPermissions={agentTab === 'permissions'}
                   close={() => void navigate({ href: returnTo })}
                 />
-              ) : null}
+              )}
               {section === '通用' && <SettingsPreferences />}
               {section === '数据管理' && (
                 <div className="settings-transfer-grid">

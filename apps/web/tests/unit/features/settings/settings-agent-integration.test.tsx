@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { expect, it, vi } from 'vitest';
 import { SettingsPage } from '../../../../src/features/settings/settings-page';
@@ -11,19 +11,15 @@ vi.mock('@tanstack/react-router', () => ({
   useBlocker: () => undefined,
   useNavigate: () => vi.fn(),
 }));
-vi.mock('../../../../src/features/personal-agent/memory-settings', () => ({
-  MemorySettingsPanel: ({ presentation }: { presentation?: string }) => (
-    <section aria-label="个人记忆" data-presentation={presentation}>
-      记忆内容
-    </section>
-  ),
-}));
-vi.mock('../../../../src/features/personal-agent/connection-settings', () => ({
-  ConnectionSettingsPanel: ({ presentation }: { presentation?: string }) => (
-    <section aria-label="服务连接" data-presentation={presentation}>
-      连接内容
-    </section>
-  ),
+vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
+  createPersonalAgentApi: () => ({
+    memories: async () => [],
+    memorySettings: async () => ({ enabled: false, revision: 1 }),
+    profiles: async () => [],
+    connections: async () => [],
+    list: async () => [{ id: 'conversation', title: '测试会话' }],
+    captureGrants: async () => [],
+  }),
 }));
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../src/features/settings/settings-preferences', () => ({
@@ -40,13 +36,17 @@ it('opens Agent in the existing settings categories and renders content inline',
   show();
   expect(screen.getByRole('navigation', { name: '设置分类' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('region', { name: '个人记忆' })).toHaveAttribute('data-presentation', 'page');
+  expect(screen.getByRole('group', { name: '长期记忆' })).toBeVisible();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
-it('switches memory and connections within the settings page without opening another dialog', () => {
+it('separates memory from connections and capture authorization without subtabs or dialogs', () => {
   show();
-  fireEvent.click(screen.getByRole('tab', { name: '服务连接' }));
-  expect(screen.getByRole('region', { name: '服务连接' })).toHaveAttribute('data-presentation', 'page');
+  expect(screen.queryByRole('tab', { name: '服务连接' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '连接与授权' }));
+  expect(screen.getByRole('group', { name: '服务连接' })).toBeVisible();
+  expect(screen.getByRole('group', { name: '收集授权' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '授权会话' })).toBeVisible();
+  expect(screen.queryByRole('switch', { name: '长期记忆' })).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
@@ -75,7 +75,7 @@ it('does not switch a routed category before navigation succeeds', () => {
   fireEvent.click(screen.getByRole('button', { name: '通用' }));
   expect(change).toHaveBeenCalledWith('通用');
   expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('region', { name: '个人记忆' })).toBeVisible();
+  expect(screen.getByRole('group', { name: '长期记忆' })).toBeVisible();
 });
 it('preserves the mounted blog when a confirmed category changes', () => {
   const client = new QueryClient();
@@ -112,7 +112,7 @@ it('opens a legacy connections link in its new category', () => {
     </QueryClientProvider>,
   );
   expect(screen.getByRole('heading', { name: '连接与授权' })).toBeVisible();
-  expect(screen.getByRole('region', { name: '服务连接' })).toBeVisible();
+  expect(screen.getByRole('group', { name: '服务连接' })).toBeVisible();
 });
 
 it('resets only the content scroll after a routed category is confirmed', () => {
@@ -136,4 +136,28 @@ it('resets only the content scroll after a routed category is confirmed', () => 
   );
   expect(screen.getByRole('heading', { name: '数据管理' })).toBeVisible();
   expect(content.scrollTop).toBe(0);
+});
+
+it('positions legacy capture-permissions links after the category scroll reset', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+    const content = this.closest('section.overflow-y-auto');
+    if (content) content.scrollTop = 120;
+  });
+  try {
+    const client = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <SettingsPage initialSection="Agent" />
+      </QueryClientProvider>,
+    );
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <SettingsPage initialSection="连接与授权" agentTab="permissions" />
+      </QueryClientProvider>,
+    );
+    const content = screen.getByRole('heading', { name: '连接与授权' }).closest('section')!;
+    await waitFor(() => expect(content.scrollTop).toBe(120));
+  } finally {
+    scroll.mockRestore();
+  }
 });
