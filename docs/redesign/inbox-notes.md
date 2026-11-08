@@ -60,3 +60,34 @@ Task 1 第 7 条同时要求 `documentTitle` 统一“收集箱”和顶栏显�
 - 收尾补充回归：外部切换侧栏筛选时，旧的 250ms 搜索曾会覆盖新筛选。先行测试 1 失败 / 11 通过；修复为筛选作用域或冻结态变化时取消待发搜索并同步输入后，12/12 通过。由此保留先写失败测试再修复的顺序。
 - 最终交付全量：`corepack pnpm --filter @dontskb/web exec vitest run`，170 个文件、1137 项测试通过 / 0 失败（含最后的搜索作用域回归）；类型检查通过，Biome 16 个相关文件通过，`git diff --check` 通过。jsdom 的既有 navigation not implemented 输出不构成测试失败。
 - 最后一次 Chromium 4/4、WebKit 快速收集 1/1 通过；三张最终截图使用 CSS 像素导出，实际尺寸分别为 1280×800、1280×800、375×800。5175 开发服务器已停止并确认无监听；未 push、merge、rebase 或修改后端/Docker。本 Task 2 无未解决实现问题，Task 1 顶栏接口待主线统一的事项继续保留。
+
+## 04-03 / Task 3
+
+批量命令状态机与路由、登出、桌面离开及 beforeunload 保护已整体抽入 `useCaptureBatch`。有选中项时显示底部深色批量条，直接进入合并、追加、关联；包含归档项时仅提供恢复业务动作。全选已加载保留 50 张上限，Escape 只在列表/批量条内且非输入法组合期间取消选择。归档/恢复直接执行，通知中的重试复用冻结输入；未知确认保留原预览身份与 digest，冲突清空预览并要求刷新重选。
+
+整理对话框分为有序材料与设置、只读预览、完成结果。材料可上移、下移、移出，移出最后一张关闭并清空选择。标题/目标改动关闭前继续使用 confirmAction；冻结时关闭按钮、Escape、遮罩均阻止关闭并提示。单卡整理/关联更换为 kit Dialog、Input、Checkbox、Button 与 Lucide，保留预览有效性、未知结果和关联行为。
+
+### 实现调整与额外文件
+
+- 没有修改 Java 或数据 API。appendPreview 继续先读取实际目标修订；确认 API 仍只发送服务端预览 id 与 digest。kit Checkbox 使用实际的 onCheckedChange 接口，DialogContent 引用为 HTMLDivElement。
+- 批量条本体保留计划的 absolute 定位，增加列表末尾的零高 sticky 锚点，以及限定于 collection 的 flex 高度链，让短列表贴内容面底部、长列表滚动时仍可操作。改动仅在 capture-workbench 与其 CSS 中，未改共享外壳。
+- Radix Dialog 让 body 禁用指针事件，原生 confirmAction 会继承此状态；收集箱 CSS 为该确认框恢复指针事件。原生确认框关闭时的延迟 outside 事件仍可能携带已移除节点，因此对话框同时排除来自 brand-confirm 的事件，避免取消后再次弹出。Chromium/WebKit fixture 覆盖继续整理和放弃两条路径。
+- 额外修改 `tests/unit/features/captures/capture-mobile-workbench.test.tsx`：更新“批量归档”为“归档”选择器，并补充选中项与详情并存时归档必须经过未保存 guard 的回归。独立审查发现此入口绕过保护，先验证失败再修复为与详情入口相同的 guard。
+- 扩展 `tests/e2e/redesign/inbox.spec.ts`；增加 `tests/e2e/redesign/inbox-batch.spec.ts`、`tests/e2e/fixtures/capture-batch.html`、`capture-batch.tsx`，用于真实登录截图以及无业务写入的未知结果/关闭保护浏览器验证。报告同步在本文件；均处于并行允许范围。
+- 没有删除行为测试或修改旧像素断言。未改其他工作树、后端、Docker、账号偏好或共享外壳。
+
+### 验证与截图
+
+- `corepack pnpm install` 成功，锁文件未变。先行新增模块测试因缺少批量组件/hook 失败；实现后 9 项新用例通过。未保存详情的批量归档回归先 1 失败，补 guard 后 1 通过；浏览器定位与原生确认回归先失败，修复后通过。
+- 最终验证结果及提交以本任务最终回复为准。截图为 `apps/web/test-results/redesign/inbox-batch-light-1280.png`、`inbox-batch-light-375.png`、`inbox-batch-materials-1280.png`、`inbox-batch-preview-1280.png`。
+- 与 inbox.html 的 .batch 比较：深色全圆条、绿色合并按钮、半透明次按钮、底部 16px 与居中定位一致；实装增加计划要求的“全选已加载”和可访问图标，375px 只显示操作图标，保证条宽不超过视口减 16px。材料与预览使用 720px 实色 Dialog，手机全屏。保留已有外壳的两行顶栏，Task 1 的主线顶栏接口问题未在本任务越界处理；来源/排序仍只展示真实能力。
+- 登录仅使用进程环境凭据，关闭 trace/HAR/video，主题只覆盖当前 DOM。种子带“收集箱-批量-”和时间戳，finally 只回收本轮种子；第一次超时遗留的两张卡片也按已知 id 与精确标题前缀核对后回收。共享测试账号只生成预览，从未确认合并或追加；确认成功/未知结果只在本地 fixture 与单测中模拟。
+- 浏览器合成事件不能替代物理中文输入法、原生软键盘或实际触控设备验收。
+
+### 最终交付记录
+
+- `cd apps/web && corepack pnpm exec vitest run --maxWorkers=1`：173 个文件、1150 项测试通过，0 失败（本轮实际运行，213.74 秒）。`corepack pnpm --filter @dontskb/web check` 通过；本次 15 个 TS/TSX/CSS 文件的 Biome check 与 `git diff --check` 通过。
+- 默认并发全量曾为 1147 通过 / 3 失败（173 文件）。失败为 `document-move-navigation.test.tsx` 的 `preserves the latest canonical body when moving a stale cached page and then saving only its title`、`does not replace a newer complete saved snapshot with a delayed older move response`，以及 `app.test.tsx` 的 `keeps an uploading document open when logout is declined and checkpoints before an accepted logout`。前两项等待编辑器初始化为 contenteditable=true 超过默认等待窗口；独立单 worker 跑这两个文件为 31 通过 / 1 失败，最后完整单 worker 重跑为 1150/1150。未修改这些边界外源码和测试，不将中间失败隐藏为通过。
+- `E2E_BASE_URL=http://localhost:5175 corepack pnpm exec playwright test tests/e2e/redesign/inbox.spec.ts tests/e2e/redesign/inbox-batch.spec.ts`：Chromium 8 通过 / 0 失败。`E2E_BASE_URL=http://localhost:5175 E2E_BROWSER=webkit corepack pnpm exec playwright test tests/e2e/redesign/inbox-batch.spec.ts --output=test-results/webkit-inbox-batch`：WebKit 3 通过 / 0 失败。最终截图仍为上列四个文件，均逐张自查。
+- 补充回归保留冲突后关闭对话框的刷新通知，直到实际刷新才清除错误；避免 needsRefresh 留下却丢失刷新入口。先行 1 失败，修复后 hook 5/5 通过。50 张上限的手机浏览器测试还固定了动画中点，发现 translate 动画覆盖了水平居中，先失败再改为独立的 translateY transform；Chromium/WebKit 现均验证动画期间居中、结束后宽度和边界符合要求。
+- 5175 开发服务器已停止。未推送、合并、rebase、修改共享账号偏好、后端或 Docker。Task 3 无未解决实现问题；默认并发下上述初始化等待波动留作验证限制，物理中文输入法与真机验收未执行。

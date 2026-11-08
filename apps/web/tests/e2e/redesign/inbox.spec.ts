@@ -282,3 +282,107 @@ test('quick capture shares a durable draft, fences IME, retries focus and matche
     expect(cleaned).toEqual(created.map(() => true));
   }
 });
+
+test('batch bar stays in the content surface and merge reviews ordered materials before confirmation', async ({
+  page,
+}) => {
+  page.setDefaultTimeout(10_000);
+  await login(page);
+  const prefix = `收集箱-批量-${Date.now()}`;
+  const ids = await page.evaluate(async title => {
+    const path = '/src/features/auth/auth-client.ts';
+    const { authenticatedFetch } = await import(path);
+    const ids: string[] = [];
+    for (const suffix of ['阅读笔记', '原始摘录']) {
+      const response = await authenticatedFetch('/api/v1/captures', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientOperationId: crypto.randomUUID(),
+          rawText: `${title} ${suffix}\n保留原始内容供整理预览。`,
+          userTitle: `${title} ${suffix}`,
+          source: 'web',
+          assetIds: [],
+        }),
+      });
+      if (!response.ok) throw new Error('Cannot seed inbox batch test');
+      ids.push((await response.json()).data.id);
+    }
+    return ids;
+  }, prefix);
+  try {
+    await page.goto(`/captures?query=${encodeURIComponent(prefix)}`);
+    const first = page.getByRole('checkbox', { name: `选择：${prefix} 阅读笔记`, exact: true });
+    const second = page.getByRole('checkbox', { name: `选择：${prefix} 原始摘录`, exact: true });
+    await first.focus();
+    await first.check();
+    await second.check();
+    const bar = page.getByRole('group', { name: '批量整理操作' });
+    await expect(bar.getByText('已选 2 张', { exact: true })).toBeVisible();
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-batch-light-1280.png`, scale: 'css' });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(bar).toBeInViewport();
+    const bounds = await bar.boundingBox();
+    expect(bounds!.width).toBeLessThanOrEqual(359);
+    const main = await page.getByRole('main').boundingBox();
+    expect(Math.abs(main!.y + main!.height - bounds!.y - bounds!.height - 16)).toBeLessThanOrEqual(2);
+    await expect(bar.getByRole('button', { name: '合并成新文章' })).toBeVisible();
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-batch-light-375.png`, scale: 'css' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await bar.getByRole('button', { name: '合并成新文章', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '整理材料', exact: true });
+    await expect(dialog).toBeVisible();
+    const title = dialog.getByRole('textbox', { name: '整理页面标题', exact: true });
+    await title.fill(`${prefix} 合并草稿`);
+    await title.dispatchEvent('compositionstart');
+    await title.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true });
+    await title.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229 });
+    await expect(dialog.getByRole('heading', { name: '整理材料' })).toBeVisible();
+    await title.dispatchEvent('compositionend');
+    await dialog.getByRole('button', { name: `下移 ${prefix} 阅读笔记`, exact: true }).click();
+    await expect(dialog.getByRole('listitem').first()).toContainText('原始摘录');
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-batch-materials-1280.png`, scale: 'css' });
+    await dialog.getByRole('button', { name: '生成预览', exact: true }).click();
+    const review = page.getByRole('dialog', { name: '确认整理页', exact: true });
+    await expect(review.getByRole('button', { name: '确认生成页面', exact: true })).toBeEnabled();
+    await expect(review.getByText(/保留原始内容供整理预览/).first()).toBeVisible();
+    await settleVisuals(page);
+    await page.screenshot({ path: `${shots}/inbox-batch-preview-1280.png`, scale: 'css' });
+    // Never confirm a merge or append against the shared owner account.
+    await review.getByRole('button', { name: '返回调整', exact: true }).click();
+    await page.getByRole('dialog', { name: '整理材料' }).getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '继续整理', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '整理材料' })).toBeVisible();
+    await page.getByRole('dialog', { name: '整理材料' }).getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '放弃并离开', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '整理材料' })).toBeHidden();
+    await expect(bar).toBeHidden();
+    await first.check();
+    await first.press('Escape');
+    await expect(bar).toBeHidden();
+    await expect(first).toBeFocused();
+  } finally {
+    const cleaned = await page.evaluate(async captureIds => {
+      const path = '/src/features/auth/auth-client.ts';
+      const { authenticatedFetch } = await import(path);
+      return Promise.all(
+        captureIds.map(async id => {
+          const response = await authenticatedFetch(`/api/v1/captures/${id}`);
+          if (!response.ok) return false;
+          const { data } = await response.json();
+          return (
+            await authenticatedFetch(`/api/v1/captures/${id}/trash`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ baseRevision: data.revision }),
+            })
+          ).ok;
+        }),
+      );
+    }, ids);
+    expect(cleaned).toEqual(ids.map(() => true));
+  }
+});

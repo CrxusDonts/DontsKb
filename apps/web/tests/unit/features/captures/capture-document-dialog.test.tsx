@@ -130,3 +130,19 @@ it('reviews structured AI drafts without flattening lists or loading remote medi
   expect(screen.getByRole('link', { name: '有效来源' })).toHaveAttribute('href', 'https://source.test/a');
   expect(screen.queryByRole('img')).toBeNull();
 });
+
+it('keeps the kit dialog open when closing an unknown single-card creation', async () => {
+  const { props } = setup({
+    create: vi.fn(async () => {
+      throw new DocumentCreateUnknown('未知结果');
+    }),
+  });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '目标父页面' })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole('button', { name: '生成预览' }));
+  fireEvent.click(await screen.findByRole('button', { name: '创建页面' }));
+  await screen.findByRole('button', { name: '重试确认创建结果' });
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await screen.findByText('请先用原预览确认创建结果，再离开。');
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: '整理成页面' })).toBeVisible();
+});

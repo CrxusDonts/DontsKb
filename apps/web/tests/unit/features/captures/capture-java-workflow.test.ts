@@ -125,3 +125,29 @@ it('freezes an append against the actual saved target revision without serializi
   });
   expect(value).toMatchObject({ mode: 'append', title: '保留原标题', content: content.editor });
 });
+
+it('confirms a batch preview using only the server id and digest, retaining both on lost response', async () => {
+  const requests: Request[] = [];
+  const api = createCaptureWorkflowApi(
+    createBackendClient('https://kb.test', async input => {
+      requests.push((input as Request).clone());
+      if (requests.length === 1) throw new TypeError('lost response');
+      return ok({ documentId: 'doc', items: [] });
+    }),
+  );
+  const preview = {
+    clientOperationId: 'server-preview-id',
+    digest: 'frozen-digest',
+    items: [{ id: 'capture', baseRevision: 4 }],
+    title: '原文',
+    parentId: null,
+  };
+  await expect(api.confirm(preview)).rejects.toThrow('lost response');
+  await api.confirm(preview);
+  expect(requests.map(request => new URL(request.url).pathname)).toEqual([
+    '/api/v1/captures/document-previews/server-preview-id/confirm',
+    '/api/v1/captures/document-previews/server-preview-id/confirm',
+  ]);
+  expect(await requests[0]!.json()).toEqual({ digest: 'frozen-digest' });
+  expect(await requests[1]!.json()).toEqual({ digest: 'frozen-digest' });
+});

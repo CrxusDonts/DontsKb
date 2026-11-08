@@ -289,7 +289,7 @@ it('disables every sidebar filter while an unknown batch command is frozen', asy
   );
   await screen.findByRole('link', { name: '打开卡片：站点标题' });
   fireEvent.click(screen.getByRole('checkbox', { name: '选择：站点标题' }));
-  fireEvent.click(await screen.findByRole('button', { name: '批量归档' }));
+  fireEvent.click(await screen.findByRole('button', { name: '归档' }));
   const sidebar = within(screen.getByRole('navigation', { name: '收集箱筛选' }));
   await waitFor(() => {
     for (const control of [...sidebar.getAllByRole('button'), ...sidebar.getAllByRole('radio')])
@@ -327,4 +327,31 @@ it('cancels a pending debounced search when another filter replaces its scope', 
     await new Promise(resolve => setTimeout(resolve, 300));
   });
   expect(onFiltersChange).not.toHaveBeenCalled();
+});
+
+it('keeps unsaved detail edits when a batch departure is rejected', async () => {
+  const capture = captureFixture();
+  backend.GET.mockResolvedValue({
+    data: { code: 'success', desc: '成功', data: { ...capture, linkedDocuments: [] } },
+    response: new Response(),
+  });
+  const batch = vi.fn(async input => ({ clientOperationId: input.clientOperationId, items: [] }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CaptureWorkbench
+        inlineNavigation
+        filters={{}}
+        onFiltersChange={vi.fn()}
+        api={{ list: async () => ({ items: [capture], nextCursor: null }) }}
+        workflowApi={{ pages: async () => [], batch, preview: vi.fn(), confirm: vi.fn() }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('checkbox', { name: '选择：站点标题' }));
+  fireEvent.click(screen.getByRole('link', { name: '打开卡片：站点标题' }));
+  fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的编辑' } });
+  fireEvent.click(within(screen.getByRole('group', { name: '批量整理操作' })).getByRole('button', { name: '归档' }));
+  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  expect(batch).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的编辑');
 });
