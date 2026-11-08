@@ -858,7 +858,7 @@ git commit -m "feat(ui): 新增设计系统标签页与命令面板"
 2. 顶部一行：标题“设计系统”（18px/600）与一个 `Segmented`（浅色 / 暗色），切换时写 `document.documentElement.dataset.theme`。
 3. “颜色”区：对 Task 1 的 22 个 token 各渲染一个色块（92px 宽、46px 高、圆角 10px、`border border-kb-line`）与名称，名称用 `--kb-xxx` 文本。
 4. “字体”区：文章标题 28/650、面板标题 18/600、正文 16/行高 1.8、界面文字 13、辅助文字 12（`text-kb-fg-muted`）各一行，中文示例文字。
-5. “按钮”区：四种 variant × 三种 size，再加 disabled 一行和三个 `IconButton`（lucide `Star`、`Info`、`Sparkles`，分别包在 `Tooltip` 里：收藏 / 详情 ⌘I / Agent ⌘J）。
+5. “按钮”区：四种 variant × 三种 size，再加 disabled 一行和三个 `IconButton`（lucide `Star`、`Info`、`Sparkles`，分别包在 `Tooltip` 里：收藏 / 详情 ⌘⇧I / Agent ⌘J）。
 6. “表单”区：`Input`（普通、placeholder、`aria-invalid`）、`Textarea`、`Select`（三项）、`Checkbox`、`Switch`、`Segmented`（窄 / 标准 / 宽）、`Badge` 五种 tone（标签、待确认、未保存、失败、已保存）、`Kbd`（⌘K）。
 7. “浮层”区：触发按钮分别打开 `DropdownMenu`（重命名 ⌘R、移动到…、复制链接 ⌘L、分隔线、移到回收站 danger）、`Popover`、`Dialog`（size xl，标题“历史版本”）、`Sheet`（right）、`toast('已移到回收站', { action: { label: '撤销', onClick: () => undefined } })`、`CommandDialog`（页面组 3 项带 hint、命令组 2 项带 shortcut、footer 显示“↑↓ 选择 · Enter 打开 · Esc 关闭”）。
 8. “卡片”区：一张 `rounded-kb-card border border-kb-line bg-kb-surface shadow-kb-card p-4` 的示例卡片。
