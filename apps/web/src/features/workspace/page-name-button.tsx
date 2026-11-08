@@ -1,14 +1,16 @@
-import { FileTextIcon } from '@phosphor-icons/react';
+import { FileText } from 'lucide-react';
 import { useRef } from 'react';
 import { Tooltip } from '../../ui/tooltip';
 
 export function PageNameButton({
   title,
+  showIcon = true,
   path,
   current,
   onOpen,
 }: {
   title: string;
+  showIcon?: boolean;
   path?: string | undefined;
   depth: number;
   current: boolean;
@@ -45,11 +47,11 @@ export function PageNameButton({
       <button
         ref={buttonRef}
         type="button"
-        className="page-link flex min-w-max min-h-9 flex-1 items-center gap-2 rounded-md border-0 bg-transparent px-1 text-left text-[0.8125rem] text-foreground cursor-pointer aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-subtle aria-[current=page]:[&_svg]:text-accent [&_span]:whitespace-nowrap"
+        className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-[9px] border-0 bg-transparent px-1 text-left text-[13px]! text-kb-fg! aria-[current=page]:font-semibold! pointer-coarse:min-h-11! [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! [&_span]:whitespace-nowrap"
         aria-current={current ? 'page' : undefined}
         onClick={onOpen}
       >
-        <FileTextIcon aria-hidden="true" size={16} />
+        {showIcon && <FileText aria-hidden="true" size={16} />}
         <span ref={labelRef}>{title}</span>
       </button>
     </Tooltip>

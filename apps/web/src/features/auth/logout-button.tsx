@@ -15,6 +15,11 @@ const LogoutContext = createContext<{
   busy: boolean;
 } | null>(null);
 const ignoreRegistration = (_guard: DepartureGuard, _options?: GuardOptions) => () => {};
+export function useLogout() {
+  const context = useContext(LogoutContext);
+  return context === null ? null : { logout: context.logout, busy: context.busy };
+}
+
 export function useLogoutDeparture() {
   return useContext(LogoutContext)?.register ?? ignoreRegistration;
 }
@@ -151,7 +156,7 @@ export function LogoutButton({
   menuItem?: boolean;
   onBeforeLogout?: () => void;
 } = {}) {
-  const context = useContext(LogoutContext);
+  const context = useLogout();
   if (context === null) return null;
   const logout = () => {
     onBeforeLogout?.();

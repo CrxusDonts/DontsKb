@@ -1,0 +1,164 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { SessionBoundary } from '../../../../src/features/auth/logout-button';
+import { AccountMenu } from '../../../../src/features/shell/account-menu';
+import { AreaNav } from '../../../../src/features/shell/area-nav';
+import { KnowledgeSidebar } from '../../../../src/features/shell/knowledge-sidebar';
+import { Sidebar } from '../../../../src/features/shell/sidebar';
+
+const mocks = vi.hoisted(() => ({ enabled: true, navigation: vi.fn() }));
+vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => mocks.enabled }));
+vi.mock('../../../../src/features/captures/capture-api', () => ({ useCaptureApi: () => undefined }));
+vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
+  useDocumentNavigation: mocks.navigation,
+}));
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+}
+beforeEach(() => {
+  mocks.enabled = true;
+  mocks.navigation.mockReturnValue({ favorites: [], error: null, retry: vi.fn() });
+});
+
+it('renders ordered business links, one active area and no settings link', () => {
+  render(<AreaNav active="captures" onNavigate={vi.fn()} />);
+  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['知识库', '收集箱', 'Agent']);
+  expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
+  expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
+});
+it('hides Agent when disabled and leaves settings outside business areas', () => {
+  mocks.enabled = false;
+  render(<AreaNav active="settings" onNavigate={vi.fn()} />);
+  expect(screen.queryByRole('link', { name: 'Agent' })).not.toBeInTheDocument();
+  expect(document.querySelector('[aria-current]')).toBeNull();
+});
+it.each([
+  [undefined, '收集箱'],
+  [0, '收集箱'],
+  [12, '收集箱12'],
+  [1000, '收集箱999+'],
+] as const)('renders inbox count %s honestly', (inboxCount, label) => {
+  render(<AreaNav active="knowledge" onNavigate={vi.fn()} inboxCount={inboxCount} />);
+  expect(screen.getByRole('link', { name: /收集箱/ }).textContent).toBe(label);
+});
+it('routes plain clicks through the supplied guard and preserves modified clicks', () => {
+  const navigate = vi.fn();
+  render(<AreaNav active="knowledge" onNavigate={navigate} />);
+  const link = screen.getByRole('link', { name: '收集箱' });
+  expect(fireEvent.click(link)).toBe(false);
+  expect(navigate).toHaveBeenCalledWith('/captures');
+  navigate.mockClear();
+  for (const modifier of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
+    expect(fireEvent.click(link, { [modifier]: true })).toBe(true);
+  }
+  expect(navigate).not.toHaveBeenCalled();
+});
+it('opens command palette and collapses, with context between navigation and account', async () => {
+  const search = vi.fn(),
+    collapse = vi.fn();
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Sidebar
+        active="knowledge"
+        onNavigate={vi.fn()}
+        onOpenCommandPalette={search}
+        onToggleCollapsed={collapse}
+        context={<p>上下文</p>}
+        account={<p>账户</p>}
+      />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
+  await userEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  expect(search).toHaveBeenCalledOnce();
+  expect(collapse).toHaveBeenCalledOnce();
+  expect(
+    screen.getByText('上下文').compareDocumentPosition(screen.getByText('账户')) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  view.rerender(
+    <QueryClientProvider client={new QueryClient()}>
+      <Sidebar active="knowledge" onNavigate={vi.fn()} onOpenCommandPalette={search} account={null} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByRole('button', { name: '折叠侧栏' })).not.toBeInTheDocument();
+});
+it('offers all account actions, danger logout and restores focus after Escape', async () => {
+  const settings = vi.fn(),
+    trash = vi.fn(),
+    shortcuts = vi.fn();
+  const session = { hasSession: async () => true, logout: vi.fn(async () => ({ remoteRevoked: true })) };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={session}>
+        <AccountMenu displayName="Donts" onSettings={settings} onOpenTrash={trash} onOpenShortcuts={shortcuts} />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: '账户与设置' });
+  await userEvent.click(trigger);
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+    '设置',
+    '回收站',
+    '键盘快捷键⌘/',
+    '退出登录',
+  ]);
+  expect(screen.getByRole('menuitem', { name: '退出登录' })).toHaveAttribute('data-tone', 'danger');
+  await userEvent.keyboard('{Escape}');
+  expect(trigger).toHaveFocus();
+  for (const [name, callback] of [
+    ['设置', settings],
+    ['回收站', trash],
+    ['键盘快捷键', shortcuts],
+  ] as const) {
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', { name: new RegExp(name) }));
+    expect(callback).toHaveBeenCalledOnce();
+  }
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
+  expect(await screen.findByText('已退出登录。')).toBeInTheDocument();
+  expect(session.logout).toHaveBeenCalledOnce();
+});
+it('renders home before favorites and pages and forwards creation errors and busy state', async () => {
+  const navigate = vi.fn(),
+    create = vi.fn();
+  mocks.navigation.mockReturnValue({ favorites: [{ documentId: 'fav', title: '写作计划' }], error: null });
+  const view = render(
+    <KnowledgeSidebar isHome currentDocumentId="fav" workspaceId="owner" onNavigate={navigate} onCreatePage={create} />,
+    { wrapper: QueryWrapper },
+  );
+  expect(screen.getByRole('link', { name: '首页' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('button', { name: '写作计划' })).toHaveAttribute('aria-current', 'page');
+  await userEvent.click(screen.getByRole('link', { name: '首页' }));
+  await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
+  expect(navigate).toHaveBeenCalledWith('/');
+  expect(create).toHaveBeenCalledWith(null);
+  view.rerender(
+    <KnowledgeSidebar
+      isHome={false}
+      workspaceId="owner"
+      onNavigate={navigate}
+      onCreatePage={create}
+      createPageBusy
+      createPageError="创建失败"
+    />,
+  );
+  expect(screen.getByRole('button', { name: '新建页面' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('创建失败');
+});
+it('hides empty favorites and renders a muted retry on failure', async () => {
+  const retry = vi.fn();
+  const view = render(<KnowledgeSidebar isHome onNavigate={vi.fn()} workspaceId="owner" />, { wrapper: QueryWrapper });
+  expect(screen.queryByRole('region', { name: '收藏页面' })).not.toBeInTheDocument();
+  mocks.navigation.mockReturnValue({ favorites: [], error: 'offline', retry });
+  view.rerender(<KnowledgeSidebar isHome onNavigate={vi.fn()} workspaceId="owner" />);
+  const group = screen.getByRole('region', { name: '收藏页面' });
+  expect(group).toHaveTextContent('收藏暂时无法加载');
+  expect(within(group).getByRole('alert')).toHaveClass('text-kb-fg-muted');
+  await userEvent.click(within(group).getByRole('button', { name: '重试' }));
+  expect(retry).toHaveBeenCalledOnce();
+});

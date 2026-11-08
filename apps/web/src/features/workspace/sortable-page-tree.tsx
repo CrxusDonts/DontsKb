@@ -18,7 +18,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-import { CaretDownIcon, CaretRightIcon, DotsThreeIcon, FolderIcon, FolderOpenIcon } from '@phosphor-icons/react';
+import { ChevronRight, Ellipsis, Folder, FolderOpen } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { ContextMenu, ContextMenuItem as MenuItem } from '../../ui/context-menu';
@@ -150,7 +150,7 @@ function PageTreeMenu({
       point={{ x: state.x, y: state.y }}
       onOpenChange={() => onClose(false)}
       returnFocusRef={returnFocusRef}
-      className="page-tree-menu"
+      className="page-tree-menu kb-glass rounded-kb-card border-kb-line p-1.5 text-kb-fg shadow-kb-overlay"
       aria-label={`页面操作：${pageLabel(state.item)}`}
     >
       <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
@@ -294,7 +294,7 @@ function SortablePageRow({
       data-page-id={item.id}
       data-folder={hasChildren}
       data-drop-target={dropTarget}
-      className={`sortable-page-row [&.page-target-flash]:outline [&.page-target-flash]:outline-accent transition-colors duration-[140ms] motion-reduce:transition-none my-px min-w-0 rounded-md focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:outline data-[drop-target=inside]:outline-accent data-[drop-target=before]:shadow-[0_-2px_var(--accent)]${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic [&_.page-link]:text-muted' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row group relative my-px min-w-0 rounded-[9px]! border-0! bg-transparent! text-kb-fg! hover:bg-white/45! aria-selected:bg-white/85! aria-selected:font-semibold [[data-theme=dark]_&]:hover:bg-white/5! [[data-theme=dark]_&]:aria-selected:bg-white/10! transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
         {
           transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }),
@@ -303,41 +303,38 @@ function SortablePageRow({
         } as CSSProperties
       }
     >
-      <div className="sortable-page-row-content group flex min-w-0 min-h-9 items-center [@media(pointer:coarse)]:min-h-11">
-        <span className="page-row-edge" aria-hidden="true" />
-        <div className="page-row-title flex flex-1 items-center pl-[calc(var(--page-depth,0)*12px)] [@media(pointer:coarse)]:pl-[calc(var(--page-depth,0)*10px)]">
-          <span className="page-hierarchy-guides" aria-hidden="true">
-            {Array.from({ length: item.depth }, (_, depth) => (
-              <span key={depth} style={{ insetInlineStart: 9 + depth * 16 }} />
-            ))}
-          </span>
+      {dropTarget && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 h-0.5 bg-kb-primary ${dropTarget === 'before' ? 'top-0' : 'bottom-0'}`}
+        />
+      )}
+      <div className="sortable-page-row-content flex min-w-0 min-h-8 items-center pointer-coarse:min-h-11">
+        <div className="flex min-w-0 flex-1 items-center" style={{ paddingInlineStart: item.depth * 18 }}>
           {hasChildren ? (
             <button
               type="button"
-              className="page-collapse-button inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover disabled:cursor-default disabled:opacity-50 h-9 w-[18px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-6"
+              className="page-collapse-button inline-grid h-8 w-[18px] shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-6"
               aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
               aria-expanded={!collapsed}
               onClick={() => onToggle(item.id)}
             >
-              {collapsed ? (
-                <CaretRightIcon aria-hidden="true" size={12} weight="bold" />
-              ) : (
-                <CaretDownIcon aria-hidden="true" size={12} weight="bold" />
-              )}
+              <ChevronRight aria-hidden="true" size={12} className={collapsed ? undefined : 'rotate-90'} />
             </button>
           ) : (
-            <span className="page-collapse-spacer w-[18px] shrink-0 [@media(pointer:coarse)]:w-6" aria-hidden="true" />
+            <span className="w-[18px] shrink-0 pointer-coarse:min-w-6" aria-hidden="true" />
           )}
           {hasChildren ? (
             collapsed ? (
-              <FolderIcon className="page-folder-icon" aria-hidden="true" size={15} />
+              <Folder className="mr-1 shrink-0 text-kb-fg-muted" aria-hidden="true" size={15} />
             ) : (
-              <FolderOpenIcon className="page-folder-icon" aria-hidden="true" size={15} />
+              <FolderOpen className="mr-1 shrink-0 text-kb-fg-muted" aria-hidden="true" size={15} />
             )
           ) : null}
           <PageNameButton
             title={title}
             path={path}
+            showIcon={!hasChildren}
             depth={item.depth}
             current={item.id === currentDocumentId}
             onOpen={() => {
@@ -345,10 +342,10 @@ function SortablePageRow({
             }}
           />
         </div>
-        <span className="page-row-actions">
+        <span className="page-row-actions ml-auto grid w-6! shrink-0 place-items-center bg-inherit! before:hidden pointer-coarse:w-11!">
           <button
             type="button"
-            className="page-more-actions inline-grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-subtle cursor-pointer transition-colors hover:bg-hover hover:text-foreground focus-visible:bg-hover h-8 w-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+            className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             aria-label={`页面操作：${title}`}
             aria-haspopup="menu"
             onClick={event => {
@@ -357,7 +354,7 @@ function SortablePageRow({
               onOpenMenu(item, event.currentTarget, bounds.right, bounds.bottom);
             }}
           >
-            <DotsThreeIcon aria-hidden="true" size={17} weight="bold" />
+            <Ellipsis aria-hidden="true" size={17} />
           </button>
         </span>
       </div>
@@ -601,7 +598,7 @@ export function SortablePageTree({
       activeId,
       overId,
       horizontalOffset,
-      indentationWidth: 12,
+      indentationWidth: 18,
     });
     setHorizontalOffset(0);
     if (projection === null) {
@@ -629,7 +626,7 @@ export function SortablePageTree({
             activeId: String(event.active.id),
             overId: String(event.over.id),
             horizontalOffset: event.delta.x,
-            indentationWidth: 12,
+            indentationWidth: 18,
           }),
     );
   };

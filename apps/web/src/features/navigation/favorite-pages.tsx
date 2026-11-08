@@ -1,6 +1,5 @@
-import { Button } from '../../ui/button';
-import { IconButton } from '../../ui/toolbar-button';
-import { StarIcon } from '@phosphor-icons/react';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Star } from 'lucide-react';
 import { useDocumentDisplayTitle } from './document-display-title';
 import { type NavigationApi, useDocumentNavigation } from './use-document-navigation';
 
@@ -17,18 +16,15 @@ export function FavoritePages({
   const navigation = useDocumentNavigation(workspaceId);
   if (!navigation.error && navigation.favorites.length === 0) return null;
   return (
-    <section className="favorite-pages min-h-0 max-h-[30%] shrink overflow-auto px-2 py-2" aria-label="收藏页面">
-      <h2 className="mt-0 mb-2 flex items-center gap-2 text-xs font-medium text-subtle">
-        <StarIcon size={14} aria-hidden="true" />
-        收藏
-      </h2>
+    <section className="favorite-pages min-h-0 shrink py-1 text-kb-fg" aria-label="收藏页面">
+      <h2 className="m-0 flex h-8 items-center px-2.5 text-[11.5px] font-normal text-kb-fg-muted">收藏</h2>
       {navigation.error ? (
-        <p className="my-1 text-xs leading-relaxed text-danger" role="alert">
-          收藏暂时无法加载。
+        <p className="my-1 text-xs leading-relaxed text-kb-fg-muted" role="alert">
+          收藏暂时无法加载 ·
           <Button
             variant="ghost"
             size="sm"
-            className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer"
+            className="ml-2 border-0 bg-transparent text-kb-primary underline cursor-pointer"
             type="button"
             onClick={navigation.retry}
           >
@@ -42,13 +38,16 @@ export function FavoritePages({
             <Button
               variant="ghost"
               size="sm"
-              className="min-h-8 w-full truncate rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[0.8125rem] text-foreground cursor-pointer hover:bg-hover aria-[current=page]:bg-selected aria-[current=page]:font-medium [@media(pointer:coarse)]:min-h-11"
+              className="h-8 w-full justify-start gap-2 rounded-[9px] bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg hover:bg-white/45 aria-[current=page]:bg-white/85 aria-[current=page]:font-semibold [[data-theme=dark]_&]:hover:bg-white/5 [[data-theme=dark]_&]:aria-[current=page]:bg-white/10"
               type="button"
               aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
               onClick={() => void onOpenDocument?.(item.documentId)}
               title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
             >
-              {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
+              <Star size={16} className="text-kb-fg-muted" aria-hidden="true" />
+              <span className="truncate">
+                {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
+              </span>
             </Button>
           </li>
         ))}
@@ -72,26 +71,25 @@ export function FavoriteButton({
   return (
     <div className="favorite-action relative flex shrink-0">
       <IconButton
-        className="icon-button size-8 p-0 aria-pressed:text-accent max-[600px]:size-11 pointer-coarse:size-11"
+        className="icon-button size-8 p-0 aria-pressed:text-kb-primary max-[600px]:size-11 pointer-coarse:size-11"
         type="button"
-        aria-label={favorite ? '取消收藏页面' : '收藏页面'}
+        label={favorite ? '取消收藏页面' : '收藏页面'}
+        icon={<Star size={18} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />}
         aria-pressed={favorite}
         title={favorite ? '取消收藏' : '收藏页面'}
         disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}
         onClick={() => navigation.favorite({ documentId, favorite: !favorite })}
-      >
-        <StarIcon className="shrink-0" size={18} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
-      </IconButton>
+      />
       {navigation.favoriteError && navigation.favoriteErrorDocumentId === documentId ? (
         <span
-          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-subtle bg-raised p-2 text-xs shadow-lg"
+          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-kb-line bg-kb-surface p-2 text-xs shadow-lg"
           role="alert"
         >
           收藏未能更新。
           <Button
             variant="ghost"
             size="sm"
-            className="ml-2 border-0 bg-transparent text-accent underline cursor-pointer"
+            className="ml-2 border-0 bg-transparent text-kb-primary underline cursor-pointer"
             type="button"
             disabled={navigation.favoritePending}
             onClick={navigation.retryFavorite}
