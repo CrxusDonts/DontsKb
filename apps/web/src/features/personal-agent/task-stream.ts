@@ -1,8 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
 
-export type TaskSnapshot = BackendComponents['schemas']['AgentSnapshot'];
+export type TaskSnapshot = Omit<BackendComponents['schemas']['AgentSnapshot'], 'tasks'> & { tasks: PersonalTask[] };
 export type TaskEvent = BackendComponents['schemas']['AgentEvent'];
-export type PersonalTask = BackendComponents['schemas']['AgentTask'];
+export type PersonalTask = BackendComponents['schemas']['AgentTask'] & { activityEvents?: TaskEvent[] };
 export class TaskResyncRequired extends Error {
   constructor() {
     super('任务状态需要重新同步。');
@@ -95,7 +95,13 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       !Number.isSafeInteger(update.goalRevision)
     )
       throw new TaskResyncRequired();
-    tasks = current ? tasks.map(task => (task.id === update.id ? update : task)) : [...tasks, update];
+    const activityEvents = current?.activityEvents ?? [];
+    const next: PersonalTask = {
+      ...update,
+      activityEvents:
+        event.kind === 'activity' || event.kind === 'kind_resolved' ? [...activityEvents, event] : activityEvents,
+    };
+    tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
   } else if (
     event.kind === 'kind_resolved' &&
     current &&
@@ -113,5 +119,24 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     conversation: { ...snapshot.conversation, sequence: event.sequence },
     tasks,
     sequence: event.sequence,
+  };
+}
+
+/** Preserve only observed activity for this conversation when resynchronizing server state. */
+export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | null): TaskSnapshot {
+  if (fresh.conversation.id !== previous?.conversation.id) return fresh;
+  return {
+    ...fresh,
+    tasks: fresh.tasks.map(task => ({
+      ...task,
+      activityEvents: [
+        ...new Map(
+          [
+            ...(previous.tasks.find(old => old.id === task.id)?.activityEvents ?? []),
+            ...(task.activityEvents ?? []),
+          ].map(event => [event.eventId, event]),
+        ).values(),
+      ],
+    })),
   };
 }

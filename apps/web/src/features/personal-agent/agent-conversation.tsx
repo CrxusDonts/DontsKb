@@ -1,5 +1,6 @@
 import './personal-agent.css';
 import { Button } from '@dontskb/ui/kit/button';
+import { ArrowDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { createCaptureApi } from '../captures/capture-api';
@@ -61,13 +62,26 @@ export function AgentConversation({
   const creating = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const returning = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
   useEffect(() => {
     follow.current = true;
+    setAway(false);
+    returning.current = false;
     scroll.current?.scrollTo?.({ top: scroll.current.scrollHeight });
   }, [agent.conversationId]);
   useEffect(() => {
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [agent.snapshot]);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !content.current) return;
+    const observer = new ResizeObserver(() => {
+      if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+    });
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     // Capture the source before session restoration or conversation creation can yield to navigation.
     if (selection && selectionSource.current?.id !== selection.id) {
@@ -102,7 +116,7 @@ export function AgentConversation({
     if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
   }
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [&_svg]:shrink-0 [&_svg]:size-4">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [&_svg]:shrink-0 [&_svg]:size-4">
       {agent.error && (
         <div role="alert" className="flex items-center gap-2 border-b border-kb-line p-3 text-xs">
           <span className="flex-1">{agent.error}</span>
@@ -119,57 +133,94 @@ export function AgentConversation({
           </Button>
         </div>
       )}
-      <div
-        ref={scroll}
-        role="log"
-        aria-label="Agent 对话"
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
-        onScroll={e => {
-          const el = e.currentTarget;
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-        }}
-      >
-        {tasks.length ? (
-          tasks.map(task => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              busy={agent.busy}
-              cancel={agent.cancel}
-              action={agent.taskAction}
-              material={agent.material}
-              pendingEdit={agent.pendingEdit}
-              proposalApi={agent.proposalApi}
-              approvalScope={agent.approvalScope}
-              refreshAfterWrite={agent.refreshAfterWrite}
-              beforeConfirm={beforeConfirm}
-            />
-          ))
-        ) : (
-          <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
-            <h2 className="text-lg font-semibold">今天想完成什么？</h2>
-            <p className="text-sm text-kb-fg-muted">描述你的问题或想做的事。</p>
-            <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
-              {(currentDocument
-                ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
-                : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
-              ).map(text => (
-                <Button
-                  key={text}
-                  variant="secondary"
-                  size="sm"
-                  disabled={agent.busy}
-                  onClick={() => void suggest(text)}
-                >
-                  {text}
-                </Button>
-              ))}
-            </div>
-            {!agent.conversationId && (
-              <Button disabled={agent.busy} onClick={() => void agent.create()}>
-                新对话
-              </Button>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroll}
+          role="log"
+          aria-label="Agent 对话"
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
+          onWheel={() => {
+            returning.current = false;
+          }}
+          onTouchStart={() => {
+            returning.current = false;
+          }}
+          onKeyDown={e => {
+            if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) returning.current = false;
+          }}
+          onScroll={e => {
+            const el = e.currentTarget;
+            if (returning.current && el.scrollHeight - el.scrollTop - el.clientHeight >= 48) return;
+            returning.current = false;
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            setAway(!follow.current);
+          }}
+        >
+          <div ref={content}>
+            {tasks.length ? (
+              tasks.map(task => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  busy={agent.busy}
+                  cancel={agent.cancel}
+                  action={agent.taskAction}
+                  material={agent.material}
+                  pendingEdit={agent.pendingEdit}
+                  proposalApi={agent.proposalApi}
+                  approvalScope={agent.approvalScope}
+                  refreshAfterWrite={agent.refreshAfterWrite}
+                  beforeConfirm={beforeConfirm}
+                />
+              ))
+            ) : (
+              <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
+                <h2 className="text-lg font-semibold">今天想完成什么？</h2>
+                <p className="text-sm text-kb-fg-muted">描述你的问题或想做的事。</p>
+                <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
+                  {(currentDocument
+                    ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
+                    : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
+                  ).map(text => (
+                    <Button
+                      key={text}
+                      variant="secondary"
+                      size="sm"
+                      disabled={agent.busy}
+                      onClick={() => void suggest(text)}
+                    >
+                      {text}
+                    </Button>
+                  ))}
+                </div>
+                {!agent.conversationId && (
+                  <Button disabled={agent.busy} onClick={() => void agent.create()}>
+                    新对话
+                  </Button>
+                )}
+              </div>
             )}
+          </div>
+        </div>
+        {away && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="pointer-events-auto shadow-kb-card"
+              onClick={() => {
+                follow.current = true;
+                returning.current = true;
+                setAway(false);
+                scroll.current?.scrollTo({
+                  top: scroll.current.scrollHeight,
+                  behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                });
+              }}
+            >
+              <ArrowDown aria-hidden />
+              回到最新
+            </Button>
           </div>
         )}
       </div>

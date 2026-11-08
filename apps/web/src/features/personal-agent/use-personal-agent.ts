@@ -8,7 +8,7 @@ import { authenticatedFetch } from '../auth/auth-client';
 import type { SendOptions } from './agent-composer';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
 import { createPersonalAgentApi } from './personal-agent-api';
-import { applyTaskEvent, type TaskSnapshot } from './task-stream';
+import { applyTaskEvent, retainActivity, type TaskSnapshot } from './task-stream';
 
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>(resolve => {
@@ -104,7 +104,7 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
           setSnapshot(previous =>
             previous && previous.conversation.id === conversationId && previous.sequence > fresh.sequence
               ? previous
-              : fresh,
+              : retainActivity(fresh, previous),
           );
           setConnected(true);
           setError(null);
@@ -117,7 +117,7 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
             setSnapshot(previous =>
               previous && previous.conversation.id === conversationId && previous.sequence > next.sequence
                 ? previous
-                : next,
+                : retainActivity(next, previous),
             );
           }
         } catch {

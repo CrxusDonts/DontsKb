@@ -1,0 +1,150 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
+import type { PersonalTask } from '../../../../../src/features/personal-agent/task-stream';
+const material = (id: string, title: string) => ({
+  id,
+  title,
+  documentId: id,
+  captureId: null,
+  externalSource: null,
+  revision: 2,
+  sha256: 'abc',
+  characters: 50,
+  readCharacters: 20,
+  byteSize: 50,
+});
+const materials = [material('a', '文章甲'), material('b', '文章乙')];
+const task: PersonalTask = {
+  id: 't',
+  conversationId: 'c',
+  goal: '原目标',
+  goalRevision: 1,
+  status: 'completed',
+  kind: 'research',
+  requestedKind: 'auto',
+  modelId: 'm',
+  partialText: '',
+  answer:
+    '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
+  materials,
+  proposals: [],
+  modelRequests: 1,
+  toolCalls: 2,
+  activeMillis: 63000,
+  historyTurns: 0,
+  historyOmitted: 0,
+  authorization: 1,
+  plan: '',
+  createdAt: '',
+  updatedAt: '',
+};
+const read = vi.fn(async (_: string, id: string) => ({
+  material: materials.find(m => m.id === id)!,
+  offset: 0,
+  text: `摘录 ${id}`,
+}));
+const props = { task, busy: false, pending: null, save: vi.fn(async () => 'acknowledged' as const), read };
+it('numbers references by first appearance, repeats numbers, maps cards and opens the frozen material', async () => {
+  render(<TaskMessage {...props} />);
+  const answer = screen.getByLabelText('Agent 回答');
+  expect(
+    within(answer)
+      .getAllByRole('button')
+      .map(el => el.textContent),
+  ).toEqual(['[1]', '[2]', '[1]']);
+  expect(within(answer).getByText('失效（来源未核实）')).toBeVisible();
+  const sources = screen.getByRole('region', { name: '来源' });
+  expect(
+    within(sources)
+      .getAllByRole('button')
+      .map(el => el.textContent),
+  ).toEqual(expect.arrayContaining([expect.stringContaining('[1]文章乙'), expect.stringContaining('[2]文章甲')]));
+  expect(await within(sources).findByText('摘录 b')).toBeVisible();
+  fireEvent.click(within(answer).getAllByRole('button')[0]!);
+  expect(await screen.findByRole('dialog', { name: '文章乙' })).toBeVisible();
+  expect(read).toHaveBeenCalledWith('t', 'b', 0);
+});
+it('does not display sources without materials and copies Markdown verbatim', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(<TaskMessage {...props} task={{ ...task, materials: [], answer: '**原文**' }} />);
+  expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
+});
+it('expands during execution, collapses on completion, and shows only real steps', () => {
+  const active: PersonalTask = { ...task, status: 'running', currentAction: 'read_document' };
+  const view = render(<TaskMessage {...props} task={active} />);
+  const summary = screen.getByText('已阅读 2 个来源 · 调用工具 2 次 · 用时 01:03');
+  expect(summary.closest('details')).toHaveAttribute('open');
+  expect(screen.getByText('已判断为：研究')).toBeVisible();
+  view.rerender(<TaskMessage {...props} />);
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  expect(summary.closest('details')).toHaveAttribute('open');
+});
+it('edits only queued messages inline and freezes unknown edits until reconciliation', async () => {
+  const save = vi.fn(async () => 'unknown' as const);
+  const view = render(<TaskMessage {...props} save={save} task={{ ...task, status: 'queued' }} />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  const input = screen.getByRole('textbox', { name: '新的排队目标' });
+  fireEvent.change(input, { target: { value: '新目标' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存排队目标' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('新目标'));
+  expect(input).toHaveAttribute('readonly');
+  fireEvent.click(screen.getByRole('button', { name: '核实上次编辑' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  view.rerender(<TaskMessage {...props} />);
+  expect(screen.queryByRole('button', { name: '编辑消息' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+it('renders associated material chips and a motion-safe streaming cursor', () => {
+  render(<TaskMessage {...props} task={{ ...task, status: 'running' }} />);
+  expect(screen.getByLabelText('消息关联材料')).toHaveTextContent('文章甲');
+  expect(screen.getByLabelText('正在输出')).toHaveClass('motion-safe:animate-pulse');
+});
+it('shows materials even before the answer arrives', async () => {
+  render(<TaskMessage {...props} task={{ ...task, answer: '', partialText: '', status: 'running' }} />);
+  expect(await screen.findByRole('region', { name: '来源' })).toBeVisible();
+});
+it('keeps the original unknown edit frozen when closing and reopening immediately', async () => {
+  const save = vi.fn(async () => 'unknown' as const);
+  render(<TaskMessage {...props} save={save} task={{ ...task, status: 'queued' }} />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '未核实目标' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存排队目标' }));
+  await screen.findByRole('button', { name: '核实上次编辑' });
+  fireEvent.click(screen.getByRole('button', { name: '关闭编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  expect(screen.getByRole('textbox')).toHaveValue('未核实目标');
+  expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
+});
+it('binds frozen edits to their goal revision and reopens the current server goal', async () => {
+  const save = vi.fn(async () => 'unknown' as const);
+  const view = render(<TaskMessage {...props} save={save} task={{ ...task, status: 'queued' }} />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '旧的未知目标' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存排队目标' }));
+  await screen.findByRole('button', { name: '核实上次编辑' });
+  view.rerender(
+    <TaskMessage
+      {...props}
+      save={save}
+      task={{ ...task, status: 'queued', goalRevision: 2, goal: '服务器最新目标' }}
+    />,
+  );
+  const close = screen.queryByRole('button', { name: '关闭编辑' });
+  if (close) fireEvent.click(close);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  expect(screen.getByRole('textbox')).toHaveValue('服务器最新目标');
+  expect(screen.getByRole('textbox')).not.toHaveAttribute('readonly');
+  expect(save).toHaveBeenCalledOnce();
+});
+it('restores keyboard focus after closing the inline editor', async () => {
+  render(<TaskMessage {...props} task={{ ...task, status: 'queued' }} />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  screen.getByRole('button', { name: '关闭编辑' }).focus();
+  fireEvent.click(screen.getByRole('button', { name: '关闭编辑' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑消息' })).toHaveFocus());
+});

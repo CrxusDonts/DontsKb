@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
+  type TaskSnapshot,
+  type TaskEvent,
   parseTaskEvents,
   TaskResyncRequired,
 } from '../../../../src/features/personal-agent/task-stream';
@@ -115,4 +117,33 @@ it('accepts kind_resolved without a task snapshot and preserves the resolved kin
   expect(next.tasks[0]?.kind).toBe('edit');
   expect(next.tasks[0]?.requestedKind).toBe('auto');
   expect(applyTaskEvent(next, resolved)).toBe(next);
+});
+
+it('retains real activity events across task replacements without duplicating replayed events', () => {
+  const base = {
+    conversation: { id: 'c' },
+    sequence: 0,
+    tasks: [{ id: 't', conversationId: 'c', goalRevision: 1 }],
+  } as TaskSnapshot;
+  const event = {
+    schemaVersion: 1,
+    eventId: 'a',
+    conversationId: 'c',
+    taskId: 't',
+    sequence: 1,
+    occurredAt: '',
+    kind: 'activity',
+    payload: { task: { ...base.tasks[0], currentAction: 'search_knowledge' } },
+  } as TaskEvent;
+  const next = applyTaskEvent(base, event);
+  expect(next.tasks[0]?.activityEvents).toEqual([event]);
+  expect(applyTaskEvent(next, event).tasks[0]?.activityEvents).toHaveLength(1);
+  const result = applyTaskEvent(next, {
+    ...event,
+    eventId: 'r',
+    sequence: 2,
+    kind: 'result',
+    payload: { task: { ...base.tasks[0]!, status: 'completed' } },
+  });
+  expect(result.tasks[0]?.activityEvents).toEqual([event]);
 });
