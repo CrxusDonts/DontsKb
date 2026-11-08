@@ -62,7 +62,8 @@ public class ImportTransactions {
   public void progress(String owner, String id, List<String> uploaded, boolean failed) {
     lock(owner);
     ImportOperation current = get(owner, id);
-    operations.update(owner, failed ? current.fail(uploaded) : current.progress(uploaded));
+    ImportOperation updated = failed ? current.fail(uploaded) : current.progress(uploaded);
+    operations.update(owner, updated);
   }
 
   @Transactional

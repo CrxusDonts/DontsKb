@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.application.navigation;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
@@ -20,8 +21,8 @@ public class NavigationService {
 
   public List<NavigationNode> list(String ownerId) {
     // 单条查询提供同一数据库快照，多取一条以明确检测总量超限。
-    DocumentTree tree =
-        new DocumentTree(navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1));
+    List<NavigationEntry> entries = navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1);
+    DocumentTree tree = new DocumentTree(entries);
     return tree.nodes();
   }
 
@@ -32,8 +33,8 @@ public class NavigationService {
     if (!navigation.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    DocumentTree tree =
-        new DocumentTree(navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1));
+    List<NavigationEntry> entries = navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1);
+    DocumentTree tree = new DocumentTree(entries);
 
     // 2. 在完整有界快照内校验归属、环和位置，任一拒绝均不产生部分写入。
     List<NavigationNode> changed = tree.move(documentId, parentId, position);

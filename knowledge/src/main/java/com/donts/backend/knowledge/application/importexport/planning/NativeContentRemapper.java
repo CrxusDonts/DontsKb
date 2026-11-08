@@ -15,13 +15,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -54,13 +48,6 @@ final class NativeContentRemapper {
    */
   private final List<Warning> warnings;
 
-  DocumentContent remap(ArchiveManifest.Page page) {
-    EditorNode editor = remapNode(page.content().editor(), page.id(), page.path());
-    DocumentContent checked = new DocumentContent(4, editor);
-    validateRoles(checked, assets);
-    return checked;
-  }
-
   static void collectBlocks(EditorNode node, Map<String, String> mapping) {
     if (node.blockId() != null) {
       String id = node.blockId();
@@ -69,6 +56,41 @@ final class NativeContentRemapper {
     for (EditorNode child : node.children()) {
       collectBlocks(child, mapping);
     }
+  }
+
+  private static void validateRoles(DocumentContent content, Map<String, PlannedAsset> resources) {
+    Map<String, PlannedAsset> byNewId = new HashMap<>();
+    for (PlannedAsset value : resources.values()) {
+      byNewId.put(value.id(), value);
+    }
+    for (EditorAssetReference reference : content.nativeAssetReferences()) {
+      PlannedAsset resource = byNewId.get(reference.assetId());
+      if (resource == null) {
+        throw ExchangeLimits.invalid();
+      }
+      boolean valid =
+          switch (reference.usage()) {
+            case IMAGE ->
+                Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif")
+                    .contains(resource.mimeType());
+            case ATTACHMENT -> true;
+            case HTML_EMBED ->
+                resource.mimeType().equals("text/html")
+                    && resource.bytes().length <= 5 * 1024 * 1024;
+            case DIAGRAM_SOURCE -> resource.mimeType().equals("text/plain");
+            case DIAGRAM_PREVIEW -> resource.mimeType().equals("image/png");
+          };
+      if (!valid) {
+        throw ExchangeLimits.invalid();
+      }
+    }
+  }
+
+  DocumentContent remap(ArchiveManifest.Page page) {
+    EditorNode editor = remapNode(page.content().editor(), page.id(), page.path());
+    DocumentContent checked = new DocumentContent(4, editor);
+    validateRoles(checked, assets);
+    return checked;
   }
 
   private EditorNode remapNode(EditorNode node, String documentId, String path) {
@@ -161,34 +183,6 @@ final class NativeContentRemapper {
                 || number.longValue() != asset.bytes().length)) {
           throw ExchangeLimits.invalid();
         }
-      }
-    }
-  }
-
-  private static void validateRoles(DocumentContent content, Map<String, PlannedAsset> resources) {
-    Map<String, PlannedAsset> byNewId = new HashMap<>();
-    for (PlannedAsset value : resources.values()) {
-      byNewId.put(value.id(), value);
-    }
-    for (EditorAssetReference reference : content.nativeAssetReferences()) {
-      PlannedAsset resource = byNewId.get(reference.assetId());
-      if (resource == null) {
-        throw ExchangeLimits.invalid();
-      }
-      boolean valid =
-          switch (reference.usage()) {
-            case IMAGE ->
-                Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif")
-                    .contains(resource.mimeType());
-            case ATTACHMENT -> true;
-            case HTML_EMBED ->
-                resource.mimeType().equals("text/html")
-                    && resource.bytes().length <= 5 * 1024 * 1024;
-            case DIAGRAM_SOURCE -> resource.mimeType().equals("text/plain");
-            case DIAGRAM_PREVIEW -> resource.mimeType().equals("image/png");
-          };
-      if (!valid) {
-        throw ExchangeLimits.invalid();
       }
     }
   }

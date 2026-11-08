@@ -3,9 +3,7 @@ package com.donts.backend.maintenance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.maintenance.archive.model.BackupFileDigest;
@@ -25,15 +23,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.*;
 
 class BackupArchiveTest {
-  /** 当前测试独占的归档目录，不触碰用户备份。 */
+  /**
+   * 当前测试独占的归档目录，不触碰用户备份。
+   */
   @TempDir Path directory;
+
+  private static String sha256(byte[] bytes) throws Exception {
+    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+  }
 
   @Test
   void backsUpEntireBucketIncludingUnreferencedObjectsAndVerifiesAllBytes() throws Exception {
@@ -145,9 +145,5 @@ class BackupArchiveTest {
     byte[] json = JsonUtils.toJson(manifest).getBytes(StandardCharsets.UTF_8);
     Files.write(directory.resolve("manifest.json"), json);
     Files.writeString(directory.resolve("manifest.sha256"), sha256(json));
-  }
-
-  private static String sha256(byte[] bytes) throws Exception {
-    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
   }
 }

@@ -2,20 +2,13 @@ package com.donts.backend.identity.preferences;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.application.preferences.PreferencesService;
-import com.donts.backend.identity.domain.preferences.model.DocumentFont;
-import com.donts.backend.identity.domain.preferences.model.DocumentWidth;
-import com.donts.backend.identity.domain.preferences.model.Preferences;
-import com.donts.backend.identity.domain.preferences.model.PreferencesPatch;
-import com.donts.backend.identity.domain.preferences.model.Theme;
+import com.donts.backend.identity.domain.preferences.model.*;
 import com.donts.backend.identity.domain.preferences.repository.PreferencesRepository;
 import com.donts.backend.identity.interfaces.http.preferences.PreferencesController;
 import com.donts.backend.identity.interfaces.http.preferences.dto.PatchPreferencesRequest;
@@ -23,10 +16,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class PreferencesFlowTest {
-  /** 账号偏好外部存储边界，合并前的业务校验执行真实实现。 */
+  /**
+   * 账号偏好外部存储边界，合并前的业务校验执行真实实现。
+   */
   private final PreferencesRepository repository = mock(PreferencesRepository.class);
 
-  /** 不通过读取旧快照拼凑写入的真实用例。 */
+  /**
+   * 不通过读取旧快照拼凑写入的真实用例。
+   */
   private final PreferencesService service = new PreferencesService(repository);
 
   @Test

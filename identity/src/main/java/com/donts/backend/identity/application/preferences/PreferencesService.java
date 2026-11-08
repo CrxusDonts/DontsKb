@@ -1,10 +1,6 @@
 package com.donts.backend.identity.application.preferences;
 
-import com.donts.backend.identity.domain.preferences.model.DocumentFont;
-import com.donts.backend.identity.domain.preferences.model.DocumentWidth;
-import com.donts.backend.identity.domain.preferences.model.Preferences;
-import com.donts.backend.identity.domain.preferences.model.PreferencesPatch;
-import com.donts.backend.identity.domain.preferences.model.Theme;
+import com.donts.backend.identity.domain.preferences.model.*;
 import com.donts.backend.identity.domain.preferences.repository.PreferencesRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

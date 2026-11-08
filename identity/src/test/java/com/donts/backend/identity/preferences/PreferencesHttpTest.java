@@ -1,8 +1,6 @@
 package com.donts.backend.identity.preferences;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,11 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.application.preferences.PreferencesService;
-import com.donts.backend.identity.domain.preferences.model.DocumentFont;
-import com.donts.backend.identity.domain.preferences.model.DocumentWidth;
-import com.donts.backend.identity.domain.preferences.model.Preferences;
-import com.donts.backend.identity.domain.preferences.model.PreferencesPatch;
-import com.donts.backend.identity.domain.preferences.model.Theme;
+import com.donts.backend.identity.domain.preferences.model.*;
 import com.donts.backend.identity.domain.preferences.repository.PreferencesRepository;
 import com.donts.backend.identity.interfaces.http.preferences.PreferencesController;
 import java.util.List;

@@ -1,18 +1,16 @@
 package com.donts.backend.maintenance;
 
 import com.donts.backend.maintenance.archive.model.ExpectedBackupObject;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 显式维护连接上的只读前置检查；不创建表、不迁移、不关闭其他会话。 */
+/**
+ * 显式维护连接上的只读前置检查；不创建表、不迁移、不关闭其他会话。
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MaintenanceDatabase {
   static Map<String, ExpectedBackupObject> inspect(Map<String, String> environment, boolean empty)

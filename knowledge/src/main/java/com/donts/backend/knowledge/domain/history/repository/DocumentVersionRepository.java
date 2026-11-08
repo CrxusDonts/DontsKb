@@ -6,7 +6,9 @@ import com.donts.backend.knowledge.domain.history.model.HistoryEntry;
 import java.util.List;
 import java.util.Optional;
 
-/** 历史快照的只读存储边界，写入仍由当前文档的事务保存流程负责。 */
+/**
+ * 历史快照的只读存储边界，写入仍由当前文档的事务保存流程负责。
+ */
 public interface DocumentVersionRepository {
   List<DocumentVersionSummary> listOwned(String ownerId, String documentId, int limit);
 

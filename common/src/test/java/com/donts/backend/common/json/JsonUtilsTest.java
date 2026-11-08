@@ -58,10 +58,10 @@ class JsonUtilsTest {
    * 验证实际共享的数据语义，显式空值不受统一非空策略过滤。
    *
    * @param revision 非空整数修订
-   * @param text Unicode 正文
-   * @param time UTC 时间字符串
+   * @param text     Unicode 正文
+   * @param time     UTC 时间字符串
    * @param optional 可省略的空字段
-   * @param data 协议要求始终输出的字段
+   * @param data     协议要求始终输出的字段
    */
   public record Payload(
       long revision,

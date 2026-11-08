@@ -7,7 +7,7 @@ import java.util.List;
  * 选择完整问答，不裁断指令或正文，并公开省略数量。
  *
  * @param exchanges 保留的完整历史问答，按发生顺序排列
- * @param omitted 未纳入窗口的完整历史问答数量
+ * @param omitted   未纳入窗口的完整历史问答数量
  */
 public record HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
   public HistoryWindow {

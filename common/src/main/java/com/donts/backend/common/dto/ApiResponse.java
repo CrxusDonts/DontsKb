@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param code 稳定业务编码，成功固定为 success
  * @param desc 当前结果的中文说明，成功固定为成功
  * @param data 成功返回的业务数据；无数据或失败时显式输出 null
- * @param <T> 当前接口的数据类型
+ * @param <T>  当前接口的数据类型
  */
 public record ApiResponse<T>(
     String code, String desc, @JsonInclude(JsonInclude.Include.ALWAYS) T data) {

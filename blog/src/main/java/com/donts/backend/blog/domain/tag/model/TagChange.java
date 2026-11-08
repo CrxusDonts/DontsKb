@@ -10,9 +10,10 @@ import java.util.Set;
 
 /**
  * 显式文章集合的批量CAS修改；不会改变已公开快照。
- * @param slug 要更改的原标签路径
+ *
+ * @param slug        要更改的原标签路径
  * @param replacement 替代标签，null表示删除
- * @param posts 全部受影响文章与各自修订
+ * @param posts       全部受影响文章与各自修订
  */
 public record TagChange(String slug, BlogTag replacement, List<PostRevision> posts) {
   public TagChange {
@@ -30,7 +31,7 @@ public record TagChange(String slug, BlogTag replacement, List<PostRevision> pos
   }
 
   /**
-   * @param id 文章归属标识
+   * @param id           文章归属标识
    * @param baseRevision 读取时的发布资料修订
    */
   public record PostRevision(String id, long baseRevision) {

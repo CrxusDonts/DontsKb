@@ -1,8 +1,6 @@
 package com.donts.backend.knowledge.infrastructure.content.markdown;
 
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.ASSET_PREFIX;
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.RENDERER;
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.loss;
+import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -21,39 +19,13 @@ import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.commonmark.ext.gfm.strikethrough.Strikethrough;
-import org.commonmark.ext.gfm.tables.TableBlock;
-import org.commonmark.ext.gfm.tables.TableBody;
-import org.commonmark.ext.gfm.tables.TableCell;
-import org.commonmark.ext.gfm.tables.TableHead;
-import org.commonmark.ext.gfm.tables.TableRow;
+import org.commonmark.ext.gfm.tables.*;
 import org.commonmark.ext.task.list.items.TaskListItemMarker;
-import org.commonmark.node.BlockQuote;
-import org.commonmark.node.BulletList;
-import org.commonmark.node.Code;
-import org.commonmark.node.Document;
-import org.commonmark.node.Emphasis;
-import org.commonmark.node.FencedCodeBlock;
-import org.commonmark.node.HardLineBreak;
-import org.commonmark.node.Heading;
-import org.commonmark.node.Image;
-import org.commonmark.node.Link;
-import org.commonmark.node.ListItem;
-import org.commonmark.node.Node;
-import org.commonmark.node.OrderedList;
-import org.commonmark.node.Paragraph;
-import org.commonmark.node.StrongEmphasis;
-import org.commonmark.node.Text;
-import org.commonmark.node.ThematicBreak;
+import org.commonmark.node.*;
 
 /**
  * 原生正文到 CommonMark 的导出，显式保留可读文字与不能无损表达的告警。

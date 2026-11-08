@@ -3,22 +3,9 @@ package com.donts.backend.blog.application;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
-import com.donts.backend.blog.application.dto.PublicBlogDownload;
-import com.donts.backend.blog.application.dto.PublicBlogPost;
-import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
-import com.donts.backend.blog.application.dto.PublicBlogSite;
-import com.donts.backend.blog.application.dto.PublicMedia;
-import com.donts.backend.blog.application.dto.SourceView;
+import com.donts.backend.blog.application.dto.*;
 import com.donts.backend.blog.application.render.BlogRenderer;
-import com.donts.backend.blog.domain.model.ContentProjection;
-import com.donts.backend.blog.domain.model.MediaBinding;
-import com.donts.backend.blog.domain.model.PostMetadata;
-import com.donts.backend.blog.domain.model.PostRecord;
-import com.donts.backend.blog.domain.model.PublicationReceipt;
-import com.donts.backend.blog.domain.model.PublicationSnapshot;
-import com.donts.backend.blog.domain.model.PublishingRules;
-import com.donts.backend.blog.domain.model.SiteConfig;
-import com.donts.backend.blog.domain.model.SiteRecord;
+import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Operation;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Page;
@@ -37,15 +24,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -78,6 +57,23 @@ public class PublishingService {
    * 预览有效期与版本时刻的可信时钟。
    */
   private final Clock clock;
+
+  private static String mediaPrefix(String key, String version) {
+    return "/api/v1/public/blog/" + key + "/media/" + version + "/";
+  }
+
+  private static String hash(String... values) {
+    try {
+      HexFormat hex = HexFormat.of();
+      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
+      String json = JsonUtils.toJson(List.of(values));
+      byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+      byte[] digest = hasher.digest(bytes);
+      return hex.formatHex(digest);
+    } catch (NoSuchAlgorithmException _) {
+      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+    }
+  }
 
   @Transactional(readOnly = true)
   public SiteRecord site(String owner) {
@@ -191,29 +187,28 @@ public class PublishingService {
             post.metadata().downloadAssetIds(),
             false);
     List<String> targets = renderer.internalTargets(source.content());
+    DocumentContent content = source.content();
+    String prefix = mediaPrefix(site.draft().siteKey(), id);
+    List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
     ContentProjection projection =
-        renderer.render(
-            source.content(),
-            mediaPrefix(site.draft().siteKey(), id),
-            media,
-            store.publishedTargets(owner, targets),
-            site.draft().siteKey());
-    PublicationSnapshot preview =
-        new PublicationSnapshot(
-            id,
-            owner,
-            site.id(),
-            post.id(),
-            PublicationSnapshot.KIND_POST,
-            baseRevision,
-            site.revision(),
-            source,
-            post.metadata(),
-            null,
-            projection,
-            media,
-            store.nextVersion(owner, post.id()),
-            clock.instant().plus(Duration.ofMinutes(10)));
+        renderer.render(content, prefix, media, publishedTargets, site.draft().siteKey());
+    PublicationSnapshot.PublicationSnapshotBuilder builder =
+        PublicationSnapshot.builder()
+            .id(id)
+            .ownerId(owner)
+            .siteId(site.id())
+            .postId(post.id())
+            .kind(PublicationSnapshot.KIND_POST)
+            .baseRevision(baseRevision)
+            .siteRevision(site.revision())
+            .source(source)
+            .metadata(post.metadata())
+            .site(null)
+            .projection(projection)
+            .resources(media);
+    long version = store.nextVersion(owner, post.id());
+    Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
+    PublicationSnapshot preview = builder.version(version).expiresAt(expiresAt).build();
     store.savePreview(preview);
     return preview;
   }
@@ -228,29 +223,29 @@ public class PublishingService {
     String id = UUID.randomUUID().toString();
     List<MediaBinding> media =
         manifest(owner, site.draft().about(), site.draft().avatarAssetId(), List.of(), true);
+    DocumentContent content = site.draft().about();
+    String prefix = mediaPrefix(site.draft().siteKey(), id);
+    List<String> targets = renderer.internalTargets(site.draft().about());
+    List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
     ContentProjection projection =
-        renderer.render(
-            site.draft().about(),
-            mediaPrefix(site.draft().siteKey(), id),
-            media,
-            store.publishedTargets(owner, renderer.internalTargets(site.draft().about())),
-            site.draft().siteKey());
-    PublicationSnapshot preview =
-        new PublicationSnapshot(
-            id,
-            owner,
-            site.id(),
-            null,
-            PublicationSnapshot.KIND_SITE,
-            baseRevision,
-            site.revision(),
-            null,
-            null,
-            site.draft(),
-            projection,
-            media,
-            store.nextVersion(owner, site.id()),
-            clock.instant().plus(Duration.ofMinutes(10)));
+        renderer.render(content, prefix, media, publishedTargets, site.draft().siteKey());
+    PublicationSnapshot.PublicationSnapshotBuilder builder =
+        PublicationSnapshot.builder()
+            .id(id)
+            .ownerId(owner)
+            .siteId(site.id())
+            .postId(null)
+            .kind(PublicationSnapshot.KIND_SITE)
+            .baseRevision(baseRevision)
+            .siteRevision(site.revision())
+            .source(null)
+            .metadata(null)
+            .site(site.draft())
+            .projection(projection)
+            .resources(media);
+    long version = store.nextVersion(owner, site.id());
+    Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
+    PublicationSnapshot preview = builder.version(version).expiresAt(expiresAt).build();
     store.savePreview(preview);
     return preview;
   }
@@ -440,16 +435,17 @@ public class PublishingService {
             .snapshot();
     SiteConfig config = version.site();
     String avatar = resourceUrl(key, version, config.avatarAssetId());
-    return new PublicBlogSite(
-        key,
-        config.name(),
-        config.tagline(),
-        config.role(),
-        config.introduction(),
-        version.projection().html(),
-        avatar,
-        config.links(),
-        version.version());
+    return PublicBlogSite.builder()
+        .siteKey(key)
+        .name(config.name())
+        .tagline(config.tagline())
+        .role(config.role())
+        .introduction(config.introduction())
+        .aboutHtml(version.projection().html())
+        .avatar(avatar)
+        .links(config.links())
+        .version(version.version())
+        .build();
   }
 
   @Transactional(readOnly = true)
@@ -462,11 +458,9 @@ public class PublishingService {
       PublishingRules.slug(tag);
     }
     Page<Published> result = store.publicPosts(key, q, tag, chronological, page, size);
-    return new PageResult<>(
-        result.items().stream().map(value -> summary(key, value)).toList(),
-        result.total(),
-        page,
-        size);
+    List<PublicBlogPostSummary> posts =
+        result.items().stream().map(value -> summary(key, value)).toList();
+    return new PageResult<>(posts, result.total(), page, size);
   }
 
   @Transactional(readOnly = true)
@@ -488,8 +482,9 @@ public class PublishingService {
         }
       }
     }
+    PublicBlogPostSummary summary = summary(key, published);
     return new PublicBlogPost(
-        summary(key, published),
+        summary,
         version.projection().html(),
         version.projection().headings(),
         List.copyOf(downloads),
@@ -513,7 +508,8 @@ public class PublishingService {
   }
 
   public PublicMedia previewMedia(String owner, String previewId, String key) {
-    return readMedia(requiredPreview(owner, previewId), key);
+    PublicationSnapshot preview = requiredPreview(owner, previewId);
+    return readMedia(preview, key);
   }
 
   private PublicMedia readMedia(PublicationSnapshot snapshot, String publicKey) {
@@ -646,21 +642,23 @@ public class PublishingService {
   private PublicBlogPostSummary summary(String key, Published published) {
     PublicationSnapshot version = published.snapshot();
     PostMetadata metadata = version.metadata();
-    return new PublicBlogPostSummary(
-        version.postId(),
-        metadata.slug(),
-        metadata.title(),
-        metadata.summary(),
-        metadata.tags(),
-        metadata.pinned(),
-        resourceUrl(key, version, metadata.coverAssetId()),
-        published.firstPublishedAt(),
-        published.publishedAt(),
-        Math.max(
-            1,
-            (version.projection().text().codePointCount(0, version.projection().text().length())
-                    + 499)
-                / 500));
+    return PublicBlogPostSummary.builder()
+        .id(version.postId())
+        .slug(metadata.slug())
+        .title(metadata.title())
+        .summary(metadata.summary())
+        .tags(metadata.tags())
+        .pinned(metadata.pinned())
+        .cover(resourceUrl(key, version, metadata.coverAssetId()))
+        .publishedAt(published.firstPublishedAt())
+        .updatedAt(published.publishedAt())
+        .readingMinutes(
+            Math.max(
+                1,
+                (version.projection().text().codePointCount(0, version.projection().text().length())
+                        + 499)
+                    / 500))
+        .build();
   }
 
   private String resourceUrl(String key, PublicationSnapshot version, String assetId) {
@@ -672,20 +670,5 @@ public class PublishingService {
         .map(resource -> mediaPrefix(key, version.id()) + resource.key())
         .findFirst()
         .orElse(null);
-  }
-
-  private static String mediaPrefix(String key, String version) {
-    return "/api/v1/public/blog/" + key + "/media/" + version + "/";
-  }
-
-  private static String hash(String... values) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(JsonUtils.toJson(List.of(values)).getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException _) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-    }
   }
 }

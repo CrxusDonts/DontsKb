@@ -5,10 +5,11 @@ import java.util.List;
 
 /**
  * 已完整校验但尚未上传或创建页面的批次。
- * @param digest 确认必须回传的原始输入SHA256
+ *
+ * @param digest    确认必须回传的原始输入SHA256
  * @param documents 新页面内容，标识已预分配
- * @param assets 仅实际引用的本地文件
- * @param warnings 可检查的固定语义告警
+ * @param assets    仅实际引用的本地文件
+ * @param warnings  可检查的固定语义告警
  */
 public record ImportPlan(
     String digest,
@@ -22,13 +23,13 @@ public record ImportPlan(
   }
 
   /**
-   * @param id 新页面UUID
-   * @param path 原文件相对路径
-   * @param title 展示标题
-   * @param parentId 本批父页面，null为根
-   * @param position 同批同级0基序号
-   * @param tags 标签名称
-   * @param content 校验后的原生正文
+   * @param id            新页面UUID
+   * @param path          原文件相对路径
+   * @param title         展示标题
+   * @param parentId      本批父页面，null为根
+   * @param position      同批同级0基序号
+   * @param tags          标签名称
+   * @param content       校验后的原生正文
    * @param attachmentIds 同事务恢复的手工附件临时标识
    */
   public record PlannedDocument(
@@ -58,11 +59,11 @@ public record ImportPlan(
   }
 
   /**
-   * @param id 预览中使用的新资源UUID，确认后替换为真实上传UUID
-   * @param path 本地文件相对路径
+   * @param id       预览中使用的新资源UUID，确认后替换为真实上传UUID
+   * @param path     本地文件相对路径
    * @param filename 原始展示名
    * @param mimeType 由清单或文件扩展识别的类型
-   * @param bytes 原始字节
+   * @param bytes    原始字节
    */
   public record PlannedAsset(
       String id, String path, String filename, String mimeType, byte[] bytes) {

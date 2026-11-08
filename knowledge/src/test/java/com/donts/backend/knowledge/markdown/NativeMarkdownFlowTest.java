@@ -110,7 +110,13 @@ class NativeMarkdownFlowTest {
   }
 
   private AssetView asset(String id, String name, String type, long size) {
-    return new AssetView(
-        id, name, type, size, "a".repeat(64), Instant.parse("2026-11-07T00:00:00Z"));
+    return AssetView.builder()
+        .id(id)
+        .fileName(name)
+        .contentType(type)
+        .size(size)
+        .sha256("a".repeat(64))
+        .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
+        .build();
   }
 }

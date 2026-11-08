@@ -1,21 +1,69 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>com.donts</groupId><artifactId>donts-backend-parent</artifactId><version>0.0.1-SNAPSHOT</version></parent>
+  <parent>
+    <groupId>com.donts</groupId>
+    <artifactId>donts-backend-parent</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+  </parent>
   <artifactId>agent</artifactId>
   <dependencies>
-    <dependency><groupId>org.apache.httpcomponents.client5</groupId><artifactId>httpclient5</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>capture</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>common</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>identity</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>knowledge</artifactId></dependency>
-    <dependency><groupId>com.donts</groupId><artifactId>asset</artifactId></dependency>
-    <dependency><groupId>com.baomidou</groupId><artifactId>mybatis-plus-spring-boot4-starter</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
-    <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>io.agentscope</groupId><artifactId>agentscope-harness</artifactId><exclusions><exclusion><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId></exclusion></exclusions></dependency>
-    <dependency><groupId>io.agentscope</groupId><artifactId>agentscope-extensions-jdbc</artifactId></dependency>
-    <dependency><groupId>io.agentscope</groupId><artifactId>agentscope-extensions-model-openai</artifactId></dependency>
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
+      <artifactId>capture</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
+      <artifactId>common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
+      <artifactId>identity</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
+      <artifactId>knowledge</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
+      <artifactId>asset</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.baomidou</groupId>
+      <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.agentscope</groupId>
+      <artifactId>agentscope-harness</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>org.xerial</groupId>
+          <artifactId>sqlite-jdbc</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>io.agentscope</groupId>
+      <artifactId>agentscope-extensions-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.agentscope</groupId>
+      <artifactId>agentscope-extensions-model-openai</artifactId>
+    </dependency>
   </dependencies>
   <build>
     <plugins>
@@ -26,7 +74,9 @@
           <execution>
             <id>agent-conventions</id>
             <phase>validate</phase>
-            <goals><goal>check</goal></goals>
+            <goals>
+              <goal>check</goal>
+            </goals>
             <configuration>
               <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle-agent.xml</configLocation>
               <cacheFile>${project.build.directory}/checkstyle-agent-cachefile</cacheFile>

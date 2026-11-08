@@ -2,13 +2,8 @@ package com.donts.backend.knowledge.importexport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
@@ -44,6 +39,27 @@ class ExchangeFlowTest {
    * 真实归档读取和规划被测对象。
    */
   private ImportPlanner planner;
+
+  private static SourceFile file(String name, String value) {
+    return new SourceFile(name, value.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static DocumentContent text(String value) {
+    return new DocumentContent(
+        4,
+        TiptapNodes.node(
+            "doc",
+            null,
+            null,
+            List.of(
+                TiptapNodes.node(
+                    "paragraph",
+                    Map.of("blockId", UUID.randomUUID().toString()),
+                    null,
+                    List.of(TiptapNodes.node("text", null, value, null, null)),
+                    null)),
+            null));
+  }
 
   @BeforeEach
   void setUp() {
@@ -295,26 +311,5 @@ class ExchangeFlowTest {
                                     "page.md",
                                     new byte[] {1}))))))
         .isInstanceOf(BusinessException.class);
-  }
-
-  private static SourceFile file(String name, String value) {
-    return new SourceFile(name, value.getBytes(StandardCharsets.UTF_8));
-  }
-
-  private static DocumentContent text(String value) {
-    return new DocumentContent(
-        4,
-        TiptapNodes.node(
-            "doc",
-            null,
-            null,
-            List.of(
-                TiptapNodes.node(
-                    "paragraph",
-                    Map.of("blockId", UUID.randomUUID().toString()),
-                    null,
-                    List.of(TiptapNodes.node("text", null, value, null, null)),
-                    null)),
-            null));
   }
 }

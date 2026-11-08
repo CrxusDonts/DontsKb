@@ -22,7 +22,9 @@ import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
 import org.springframework.stereotype.Component;
 
-/** 只解析已持有HTML字节和JSON-LD，不执行脚本、XML实体或加载子资源。 */
+/**
+ * 只解析已持有HTML字节和JSON-LD，不执行脚本、XML实体或加载子资源。
+ */
 @Component
 public class JsoupMetadataParser implements WebMetadataParser {
   /**
@@ -55,55 +57,6 @@ public class JsoupMetadataParser implements WebMetadataParser {
    */
   private static final Pattern CHARSET =
       Pattern.compile("(?i)(?:^|;)\\s*charset\\s*=\\s*[\"']?([^;\\s\"']+)");
-
-  public WebMetadata parse(byte[] bytes, String contentType, URI source) {
-    if (bytes == null || bytes.length > SafeWebFetcher.MAX_BYTES) {
-      throw new PreviewFailure(PreviewError.TOO_LARGE);
-    }
-    try {
-      Matcher matcher = CHARSET.matcher(contentType);
-      String charset = matcher.find() ? matcher.group(1) : null;
-      if (charset != null && !Charset.isSupported(charset)) {
-        throw new PreviewFailure(PreviewError.PARSE_ERROR);
-      }
-      Document html =
-          Jsoup.parse(
-              new ByteArrayInputStream(bytes),
-              charset,
-              source.toString(),
-              Parser.htmlParser().setMaxDepth(100));
-      Map<?, ?> json = structuredData(html);
-      String title =
-          first(
-              meta(html, META_PROPERTY, "og:title"),
-              meta(html, META_NAME, "twitter:title"),
-              scalar(json.get("headline")),
-              scalar(json.get(STRUCTURED_NAME)),
-              html.title());
-      String description =
-          first(
-              meta(html, META_PROPERTY, "og:description"),
-              meta(html, META_NAME, "twitter:description"),
-              scalar(json.get(DESCRIPTION)),
-              meta(html, META_NAME, DESCRIPTION));
-      String publisher = scalar(json.get("publisher"));
-      if (json.get("publisher") instanceof Map<?, ?> object) {
-        publisher = scalar(object.get(STRUCTURED_NAME));
-      }
-      String site =
-          first(
-              meta(html, META_PROPERTY, "og:site_name"),
-              publisher,
-              meta(html, META_NAME, "application-name"));
-      String canonical = canonicalUrl(html, json, source);
-      // 标题/描述是纯文字JSON字段；调用方以文本节点显示，永远不输出可执行HTML片段。
-      return new WebMetadata(text(title, 300), text(description, 2000), text(site, 200), canonical);
-    } catch (PreviewFailure failure) {
-      throw failure;
-    } catch (IOException | RuntimeException _) {
-      throw new PreviewFailure(PreviewError.PARSE_ERROR);
-    }
-  }
 
   private static String canonicalUrl(Document html, Map<?, ?> json, URI source) {
     Element link = html.selectFirst("link[rel~=canonical][href]");
@@ -215,5 +168,54 @@ public class JsoupMetadataParser implements WebMetadataParser {
     return result.codePointCount(0, result.length()) <= maximum
         ? result
         : result.substring(0, result.offsetByCodePoints(0, maximum));
+  }
+
+  public WebMetadata parse(byte[] bytes, String contentType, URI source) {
+    if (bytes == null || bytes.length > SafeWebFetcher.MAX_BYTES) {
+      throw new PreviewFailure(PreviewError.TOO_LARGE);
+    }
+    try {
+      Matcher matcher = CHARSET.matcher(contentType);
+      String charset = matcher.find() ? matcher.group(1) : null;
+      if (charset != null && !Charset.isSupported(charset)) {
+        throw new PreviewFailure(PreviewError.PARSE_ERROR);
+      }
+      Document html =
+          Jsoup.parse(
+              new ByteArrayInputStream(bytes),
+              charset,
+              source.toString(),
+              Parser.htmlParser().setMaxDepth(100));
+      Map<?, ?> json = structuredData(html);
+      String title =
+          first(
+              meta(html, META_PROPERTY, "og:title"),
+              meta(html, META_NAME, "twitter:title"),
+              scalar(json.get("headline")),
+              scalar(json.get(STRUCTURED_NAME)),
+              html.title());
+      String description =
+          first(
+              meta(html, META_PROPERTY, "og:description"),
+              meta(html, META_NAME, "twitter:description"),
+              scalar(json.get(DESCRIPTION)),
+              meta(html, META_NAME, DESCRIPTION));
+      String publisher = scalar(json.get("publisher"));
+      if (json.get("publisher") instanceof Map<?, ?> object) {
+        publisher = scalar(object.get(STRUCTURED_NAME));
+      }
+      String site =
+          first(
+              meta(html, META_PROPERTY, "og:site_name"),
+              publisher,
+              meta(html, META_NAME, "application-name"));
+      String canonical = canonicalUrl(html, json, source);
+      // 标题/描述是纯文字JSON字段；调用方以文本节点显示，永远不输出可执行HTML片段。
+      return new WebMetadata(text(title, 300), text(description, 2000), text(site, 200), canonical);
+    } catch (PreviewFailure failure) {
+      throw failure;
+    } catch (IOException | RuntimeException _) {
+      throw new PreviewFailure(PreviewError.PARSE_ERROR);
+    }
   }
 }

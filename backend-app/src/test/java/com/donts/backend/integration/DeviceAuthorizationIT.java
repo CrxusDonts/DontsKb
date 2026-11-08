@@ -14,20 +14,32 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.MethodOrderer;
-import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestMethodOrder;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 
 @Testcontainers
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DeviceAuthorizationIT extends BackendTestSupport {
+  @BeforeEach
+  void resetPublicHandshakeQuota() throws Exception {
+    // 只清理本类专用Redis的公开授权限流窗口，使限流场景不会影响其他场景的执行顺序。
+    String keys =
+        REDIS
+            .execInContainer(
+                "redis-cli",
+                "--raw",
+                "--scan",
+                "--pattern",
+                "*donts:identity:rate:device-authorize:*")
+            .getStdout();
+    for (String key : keys.lines().filter(value -> !value.isBlank()).toList()) {
+      assertThat(REDIS.execInContainer("redis-cli", "DEL", key).getExitCode()).isZero();
+    }
+  }
+
   @Test
-  @Order(1)
-  void trustedApprovalExchangesOnceAndDeviceRevocationLeavesBrowserSessionWorking()
-      throws Exception {
+  void pendingChallengeRequiresTrustedApprovalAndExchangesOnlyOnce() throws Exception {
     String browser = login("alice");
     String other = login("bob");
     HttpResponse<String> created =
@@ -98,6 +110,32 @@ class DeviceAuthorizationIT extends BackendTestSupport {
         .containsExactlyInAnyOrder("token", "tokenType", "expiresAt", "user");
     String token = login.get("token").asString();
     assertThat(request("GET", "/api/v1/auth/me", token, null).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void deviceRevocationSurvivesRestartAndLeavesBrowserSessionWorking() throws Exception {
+    String browser = login("features");
+    String other = login("outsider");
+    JsonNode grant =
+        responseData(
+            request(
+                "POST", "/api/v1/auth/device/authorize", null, Map.of("displayName", "待撤销CLI")));
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/auth/device/decision",
+                    browser,
+                    Map.of("userCode", grant.get("userCode").asString(), "decision", "allow"))
+                .statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> exchanged =
+        request(
+            "POST",
+            "/api/v1/auth/device/token",
+            null,
+            Map.of("deviceCode", grant.get("deviceCode").asString()));
+    assertThat(exchanged.statusCode()).isEqualTo(200);
+    String token = responseData(exchanged).get("token").asString();
     JsonNode devices =
         responseData(request("GET", "/api/v1/auth/devices?pageSize=1", browser, null));
     assertThat(devices.get("total").asLong()).isEqualTo(1);
@@ -128,7 +166,6 @@ class DeviceAuthorizationIT extends BackendTestSupport {
   }
 
   @Test
-  @Order(2)
   void deniedExpiredAndMalformedChallengesNeverBecomeCredentials() throws Exception {
     String browser = login("alice");
     JsonNode grant =
@@ -185,7 +222,6 @@ class DeviceAuthorizationIT extends BackendTestSupport {
   }
 
   @Test
-  @Order(3)
   void sqlFailureCompensatesRedisSessionAndRetryCanExchangeAfterRollback() throws Exception {
     String browser = login("alice");
     JsonNode grant =
@@ -257,7 +293,6 @@ class DeviceAuthorizationIT extends BackendTestSupport {
   }
 
   @Test
-  @Order(4)
   void publicHandshakeRateLimitIsSharedAndFailsWithHonest429() throws Exception {
     boolean limited = false;
     for (int index = 0; index < 11; index++) {

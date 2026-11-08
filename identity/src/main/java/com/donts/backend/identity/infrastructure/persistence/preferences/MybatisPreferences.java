@@ -1,10 +1,6 @@
 package com.donts.backend.identity.infrastructure.persistence.preferences;
 
-import com.donts.backend.identity.domain.preferences.model.DocumentFont;
-import com.donts.backend.identity.domain.preferences.model.DocumentWidth;
-import com.donts.backend.identity.domain.preferences.model.Preferences;
-import com.donts.backend.identity.domain.preferences.model.PreferencesPatch;
-import com.donts.backend.identity.domain.preferences.model.Theme;
+import com.donts.backend.identity.domain.preferences.model.*;
 import com.donts.backend.identity.domain.preferences.repository.PreferencesRepository;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +16,8 @@ public class MybatisPreferences implements PreferencesRepository {
 
   @Override
   public Optional<Preferences> findOwned(String ownerId) {
-    return Optional.ofNullable(mapper.findOwned(ownerId)).map(this::preferences);
+    PreferencesRow row = mapper.findOwned(ownerId);
+    return Optional.ofNullable(row).map(this::preferences);
   }
 
   @Override

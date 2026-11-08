@@ -13,17 +13,13 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.SynchronousQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** 全程deadline包括DNS、每次跳转、连接和body；阻塞DNS最多占用四个专用线程。 */
+/**
+ * 全程deadline包括DNS、每次跳转、连接和body；阻塞DNS最多占用四个专用线程。
+ */
 @Component
 public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
   /**
@@ -75,6 +71,34 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
               thread.setDaemon(true);
               return thread;
             });
+  }
+
+  public static void requireHtml(int status, Map<String, String> headers) {
+    if (status >= 500) {
+      throw new PreviewFailure(PreviewError.HTTP_5XX);
+    }
+    if (status < 200 || status >= 300) {
+      throw new PreviewFailure(PreviewError.HTTP_4XX);
+    }
+    String contentType = headers.getOrDefault("content-type", "").toLowerCase(Locale.ROOT);
+    String encoding = headers.getOrDefault("content-encoding", "identity");
+    if (!(contentType.matches("(?:text/html|application/xhtml\\+xml)(?:\\s*;.*)?"))
+        || !encoding.equalsIgnoreCase("identity")) {
+      throw new PreviewFailure(PreviewError.NON_HTML);
+    }
+    if (headers.containsKey("content-length")) {
+      try {
+        long length = Long.parseLong(headers.get("content-length"));
+        if (length < 0) {
+          throw new PreviewFailure(PreviewError.NON_HTML);
+        }
+        if (length > MAX_BYTES) {
+          throw new PreviewFailure(PreviewError.TOO_LARGE);
+        }
+      } catch (NumberFormatException _) {
+        throw new PreviewFailure(PreviewError.NON_HTML);
+      }
+    }
   }
 
   public FetchedPage fetch(String source) {
@@ -152,34 +176,6 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
       }
     }
     return addresses[0];
-  }
-
-  public static void requireHtml(int status, Map<String, String> headers) {
-    if (status >= 500) {
-      throw new PreviewFailure(PreviewError.HTTP_5XX);
-    }
-    if (status < 200 || status >= 300) {
-      throw new PreviewFailure(PreviewError.HTTP_4XX);
-    }
-    String contentType = headers.getOrDefault("content-type", "").toLowerCase(Locale.ROOT);
-    String encoding = headers.getOrDefault("content-encoding", "identity");
-    if (!(contentType.matches("(?:text/html|application/xhtml\\+xml)(?:\\s*;.*)?"))
-        || !encoding.equalsIgnoreCase("identity")) {
-      throw new PreviewFailure(PreviewError.NON_HTML);
-    }
-    if (headers.containsKey("content-length")) {
-      try {
-        long length = Long.parseLong(headers.get("content-length"));
-        if (length < 0) {
-          throw new PreviewFailure(PreviewError.NON_HTML);
-        }
-        if (length > MAX_BYTES) {
-          throw new PreviewFailure(PreviewError.TOO_LARGE);
-        }
-      } catch (NumberFormatException _) {
-        throw new PreviewFailure(PreviewError.NON_HTML);
-      }
-    }
   }
 
   @Override

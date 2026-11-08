@@ -6,12 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.InputStream;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
@@ -116,9 +111,9 @@ class NativeEditorIT extends BackendTestSupport {
       try (ResultSet rows =
           sql.executeQuery(
               """
-          SELECT (SELECT count(*) FROM knowledge_documents WHERE content->>'schemaVersion'='1') AS documents,
-                 (SELECT count(*) FROM knowledge_document_versions WHERE content->>'schemaVersion'='1') AS versions
-          """)) {
+                 SELECT (SELECT count(*) FROM knowledge_documents WHERE content->>'schemaVersion'='1') AS documents,
+                        (SELECT count(*) FROM knowledge_document_versions WHERE content->>'schemaVersion'='1') AS versions
+                 """)) {
         assertThat(rows.next()).isTrue();
         assertThat(rows.getInt("documents")).isEqualTo(1);
         assertThat(rows.getInt("versions")).isEqualTo(1);
@@ -231,14 +226,14 @@ class NativeEditorIT extends BackendTestSupport {
     JsonNode spanningEditor =
         JSON.readTree(
             """
-        {"type":"doc","content":[{"type":"table","attrs":{"blockId":"merged-table"},"content":[
-          {"type":"tableRow","attrs":{"blockId":"merged-first"},"content":[
-            {"type":"tableCell","attrs":{"blockId":"merged-cell","rowspan":2,"colspan":2},"content":[
-              {"type":"paragraph","attrs":{"blockId":"merged-paragraph"},"content":[{"type":"text","text":"纵向合并"}]}
-            ]}]},
-          {"type":"tableRow","attrs":{"blockId":"merged-covered"}}
-        ]}]}
-        """);
+          {"type":"doc","content":[{"type":"table","attrs":{"blockId":"merged-table"},"content":[
+            {"type":"tableRow","attrs":{"blockId":"merged-first"},"content":[
+              {"type":"tableCell","attrs":{"blockId":"merged-cell","rowspan":2,"colspan":2},"content":[
+                {"type":"paragraph","attrs":{"blockId":"merged-paragraph"},"content":[{"type":"text","text":"纵向合并"}]}
+              ]}]},
+            {"type":"tableRow","attrs":{"blockId":"merged-covered"}}
+          ]}]}
+          """);
     HttpResponse<String> merged =
         request(
             "POST",

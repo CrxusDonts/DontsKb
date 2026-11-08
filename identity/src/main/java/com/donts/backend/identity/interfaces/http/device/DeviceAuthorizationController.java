@@ -7,11 +7,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.api.IdentityApi.LoginResult;
 import com.donts.backend.identity.application.device.DeviceAuthorizationService;
-import com.donts.backend.identity.application.device.dto.DeviceDecision;
-import com.donts.backend.identity.application.device.dto.DeviceGrant;
-import com.donts.backend.identity.application.device.dto.DeviceInspection;
-import com.donts.backend.identity.application.device.dto.DevicePollResult;
-import com.donts.backend.identity.application.device.dto.DeviceSessionView;
+import com.donts.backend.identity.application.device.dto.*;
 import com.donts.backend.identity.interfaces.http.device.dto.DeviceAuthorizationRequest;
 import com.donts.backend.identity.interfaces.http.device.dto.DeviceDecisionRequest;
 import com.donts.backend.identity.interfaces.http.device.dto.DeviceInspectionRequest;
@@ -20,22 +16,20 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class DeviceAuthorizationController {
-  /** 设备挑战、可信决定和会话撤销的完整用例入口。 */
+  /**
+   * 设备挑战、可信决定和会话撤销的完整用例入口。
+   */
   private final DeviceAuthorizationService devices;
 
-  /** 只有已登录请求才能决定授权或管理所属设备。 */
+  /**
+   * 只有已登录请求才能决定授权或管理所属设备。
+   */
   private final CurrentActor actor;
 
   @PostMapping("/device/authorize")
@@ -44,7 +38,8 @@ public class DeviceAuthorizationController {
     if (input == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(devices.authorize(input.displayName(), request.getRemoteAddr()));
+    DeviceGrant grant = devices.authorize(input.displayName(), request.getRemoteAddr());
+    return ApiResponse.success(grant);
   }
 
   @PostMapping("/device/token")
@@ -73,7 +68,8 @@ public class DeviceAuthorizationController {
     if (input == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(devices.inspect(owner, input.userCode()));
+    DeviceInspection inspection = devices.inspect(owner, input.userCode());
+    return ApiResponse.success(inspection);
   }
 
   @PostMapping("/device/decision")
@@ -82,13 +78,16 @@ public class DeviceAuthorizationController {
     if (input == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(devices.decide(owner, input.userCode(), input.decision()));
+    DeviceDecision decision = devices.decide(owner, input.userCode(), input.decision());
+    return ApiResponse.success(decision);
   }
 
   @GetMapping("/devices")
   public ApiResponse<PageResult<DeviceSessionView>> list(
       @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize) {
-    return ApiResponse.success(devices.list(actor.requireUserId(), page, pageSize));
+    String ownerId = actor.requireUserId();
+    PageResult<DeviceSessionView> devicePage = devices.list(ownerId, page, pageSize);
+    return ApiResponse.success(devicePage);
   }
 
   @PostMapping("/devices/{id}/revoke")

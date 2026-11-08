@@ -33,9 +33,10 @@ public interface ContentEditMapper {
 
   /**
    * 数据库读取的有界回执，不包含正文或凭据。
+   *
    * @param requestHash 完整计划摘要
-   * @param digest 候选一致性摘要
-   * @param resultJson 首次成功结果JSON
+   * @param digest      候选一致性摘要
+   * @param resultJson  首次成功结果JSON
    */
   record StoredEdit(String requestHash, String digest, String resultJson) {}
 }

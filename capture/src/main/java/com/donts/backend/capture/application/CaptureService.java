@@ -3,12 +3,7 @@ package com.donts.backend.capture.application;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.capture.application.dto.CaptureView;
-import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureAction;
-import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
-import com.donts.backend.capture.domain.model.CaptureInput;
-import com.donts.backend.capture.domain.model.CaptureKind;
-import com.donts.backend.capture.domain.model.CaptureQuery;
+import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.domain.preview.model.CapturePreview;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
 import com.donts.backend.capture.domain.preview.repository.PreviewRepository;
@@ -25,14 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.HexFormat;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -66,6 +54,26 @@ public class CaptureService {
    * 元数据任务与批量展示投影，远程抓取不在业务写事务中执行。
    */
   private final PreviewRepository previews;
+
+  private static String inputHash(CaptureInput input) {
+    CreationFingerprint fingerprint =
+        new CreationFingerprint(
+            input.rawText(),
+            input.source().getCode(),
+            input.sourceUrl(),
+            input.userTitle(),
+            input.note(),
+            input.assetIds());
+    try {
+      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
+      String fingerprintJson = JsonUtils.toJson(fingerprint);
+      byte[] bytes = fingerprintJson.getBytes(StandardCharsets.UTF_8);
+      byte[] digest = hasher.digest(bytes);
+      return HexFormat.of().formatHex(digest);
+    } catch (NoSuchAlgorithmException error) {
+      throw new IllegalStateException("Required SHA-256 digest unavailable", error);
+    }
+  }
 
   @Transactional
   public CaptureView create(String ownerId, CaptureInput input) {
@@ -126,7 +134,8 @@ public class CaptureService {
     // 总数和当前页共享数据库快照，所有筛选由同一已校验查询对象传入。
     long total = captures.countOwned(ownerId, query);
     List<Capture> page = captures.listOwned(ownerId, query);
-    return new PageResult<>(views(ownerId, page), total, query.page(), query.pageSize());
+    List<CaptureView> items = views(ownerId, page);
+    return new PageResult<>(items, total, query.page(), query.pageSize());
   }
 
   @Transactional
@@ -234,29 +243,30 @@ public class CaptureService {
             .filter(references::containsKey)
             .map(references::get)
             .toList();
-    return new CaptureView(
-        capture.id(),
-        capture.kind().getCode(),
-        capture.source().getCode(),
-        capture.rawText(),
-        capture.sourceUrl(),
-        capture.userTitle(),
-        capture.note(),
-        displayTitle,
-        capture.assetIds(),
-        capture.organizationState().getCode(),
-        capture.archivedFrom() == null ? null : capture.archivedFrom().getCode(),
-        capture.revision(),
-        capture.trashedAt(),
-        capture.createdAt(),
-        capture.updatedAt(),
-        links,
-        parsed == null ? null : parsed.title(),
-        parsed == null ? null : parsed.description(),
-        parsed == null ? null : parsed.siteName(),
-        null,
-        preview == null ? null : preview.status(),
-        capture.sourceUrl() == null ? null : 1L);
+    return CaptureView.builder()
+        .id(capture.id())
+        .kind(capture.kind().getCode())
+        .source(capture.source().getCode())
+        .rawText(capture.rawText())
+        .sourceUrl(capture.sourceUrl())
+        .userTitle(capture.userTitle())
+        .note(capture.note())
+        .displayTitle(displayTitle)
+        .assetIds(capture.assetIds())
+        .organizationState(capture.organizationState().getCode())
+        .archivedFrom(capture.archivedFrom() == null ? null : capture.archivedFrom().getCode())
+        .revision(capture.revision())
+        .trashedAt(capture.trashedAt())
+        .createdAt(capture.createdAt())
+        .updatedAt(capture.updatedAt())
+        .linkedDocuments(links)
+        .previewTitle(parsed == null ? null : parsed.title())
+        .previewDescription(parsed == null ? null : parsed.description())
+        .previewSiteName(parsed == null ? null : parsed.siteName())
+        .previewImageAssetId(null)
+        .previewStatus(preview == null ? null : preview.status())
+        .previewSourceRevision(capture.sourceUrl() == null ? null : 1L)
+        .build();
   }
 
   private String displayTitle(Capture capture, WebMetadata parsed) {
@@ -285,34 +295,15 @@ public class CaptureService {
     return displayTitle;
   }
 
-  private static String inputHash(CaptureInput input) {
-    CreationFingerprint fingerprint =
-        new CreationFingerprint(
-            input.rawText(),
-            input.source().getCode(),
-            input.sourceUrl(),
-            input.userTitle(),
-            input.note(),
-            input.assetIds());
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256")
-              .digest(JsonUtils.toJson(fingerprint).getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException("Required SHA-256 digest unavailable", error);
-    }
-  }
-
   /**
    * 创建请求的规范化指纹，只含决定材料语义的字段，不含时间、随机标识或凭据。
    *
-   * @param rawText 原始材料
-   * @param source 收集入口编码
+   * @param rawText   原始材料
+   * @param source    收集入口编码
    * @param sourceUrl 已规范化来源
    * @param userTitle 标题
-   * @param note 备注
-   * @param assetIds 有序资源引用
+   * @param note      备注
+   * @param assetIds  有序资源引用
    */
   private record CreationFingerprint(
       String rawText,

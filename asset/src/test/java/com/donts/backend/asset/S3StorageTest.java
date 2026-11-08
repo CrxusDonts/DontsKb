@@ -3,9 +3,7 @@ package com.donts.backend.asset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.infrastructure.storage.S3ObjectStorage;
 import com.donts.backend.asset.infrastructure.storage.S3StorageProperties;
@@ -68,6 +66,20 @@ class S3StorageTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INTERNAL_ERROR));
+  }
+
+  @Test
+  void previouslyStoredObjectsRemainReadableAboveTheNewUploadLimit() {
+    S3Client client = mock(S3Client.class);
+    S3ObjectStorage storage = new S3ObjectStorage(client, "private-assets");
+    byte[] stored = new byte[7 * 1024 * 1024];
+    when(client.getObject(any(GetObjectRequest.class)))
+        .thenReturn(
+            new ResponseInputStream<>(
+                GetObjectResponse.builder().contentLength((long) stored.length).build(),
+                new ByteArrayInputStream(stored)));
+    assertThat(storage.read("objects/committed-before-budget-change", stored.length))
+        .isEqualTo(stored);
   }
 
   @Test

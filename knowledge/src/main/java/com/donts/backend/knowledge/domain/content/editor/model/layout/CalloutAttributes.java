@@ -8,7 +8,7 @@ import java.util.Set;
  * CalloutAttributes 的不可变类型化属性。
  *
  * @param blockId 块的稳定身份；同时保留字段存在性。
- * @param kind 提示块类别；同时保留字段存在性。
+ * @param kind    提示块类别；同时保留字段存在性。
  */
 public record CalloutAttributes(FieldValue<String> blockId, FieldValue<String> kind) {
   public CalloutAttributes {

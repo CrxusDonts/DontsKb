@@ -91,7 +91,8 @@ public class FencedAgentStateStore implements AgentStateStore {
   @Override
   public <T extends State> Optional<T> get(String u, String s, String k, Class<T> t) {
     scope(u, s);
-    return delegate.get(u, checkpointId(lease), k, t).map(value -> rebind(value, t));
+    Optional<T> saved = delegate.get(u, checkpointId(lease), k, t);
+    return saved.map(value -> rebind(value, t));
   }
 
   @Override

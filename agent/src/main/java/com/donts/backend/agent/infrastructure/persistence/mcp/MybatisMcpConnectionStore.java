@@ -1,10 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.mcp;
 
-import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
-import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
-import com.donts.backend.agent.application.mcp.dto.McpGrantView;
-import com.donts.backend.agent.application.mcp.dto.McpScope;
-import com.donts.backend.agent.application.mcp.dto.McpToolView;
+import com.donts.backend.agent.application.mcp.dto.*;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
@@ -29,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class MybatisMcpConnections implements McpConnectionStore {
+public class MybatisMcpConnectionStore implements McpConnectionStore {
   /**
    * MCP 工具只读风险等级的编码。
    */
@@ -55,6 +51,28 @@ public class MybatisMcpConnections implements McpConnectionStore {
    */
   private final ExecutionIdentity identity;
 
+  private static List<McpToolView> tools(McpConnectionData c) {
+    return List.of(JsonUtils.fromJson(c.catalog(), McpToolView[].class));
+  }
+
+  private static String uuid(String value) {
+    try {
+      return UUID.fromString(value).toString();
+    } catch (RuntimeException e) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  public static String hash(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   @Override
   public List<String> profiles() {
     return properties.getProfiles().keySet().stream().sorted().toList();
@@ -62,7 +80,8 @@ public class MybatisMcpConnections implements McpConnectionStore {
 
   @Override
   public List<McpConnectionView> list(String owner) {
-    return mapper.list(owner).stream().map(this::view).toList();
+    List<McpConnectionData> connections = mapper.list(owner);
+    return connections.stream().map(this::view).toList();
   }
 
   @Override
@@ -94,20 +113,23 @@ public class MybatisMcpConnections implements McpConnectionStore {
     String encrypted =
         new McpCredentialCipher(properties.getMasterKeys(), properties.getKeyVersion())
             .encrypt(s.ownerId(), id, credential);
-    mapper.insert(
-        new McpConnectionData(
-            id,
-            s.ownerId(),
-            name.strip(),
-            profile,
-            encrypted,
-            "[]",
-            1,
-            null,
-            null,
-            null,
-            fingerprint));
-    return view(require(s.ownerId(), id));
+    McpConnectionData connection =
+        McpConnectionData.builder()
+            .id(id)
+            .ownerId(s.ownerId())
+            .name(name.strip())
+            .profile(profile)
+            .credential(encrypted)
+            .catalog("[]")
+            .revision(1)
+            .testedAt(null)
+            .errorCode(null)
+            .revokedAt(null)
+            .fingerprint(fingerprint)
+            .build();
+    mapper.insert(connection);
+    McpConnectionData saved = require(s.ownerId(), id);
+    return view(saved);
   }
 
   @Override
@@ -121,14 +143,16 @@ public class MybatisMcpConnections implements McpConnectionStore {
       // 远程探测不占数据库事务；探测前后检查会话，保存时以连接修订进行 CAS。
       List<McpToolView> catalog = gateway.catalog(c, () -> active(session));
       active(session);
-      if (mapper.catalog(c.ownerId(), id, c.revision(), JsonUtils.toJson(catalog)) != 1) {
+      String catalogJson = JsonUtils.toJson(catalog);
+      if (mapper.catalog(c.ownerId(), id, c.revision(), catalogJson) != 1) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
     } catch (RuntimeException e) {
       mapper.failed(c.ownerId(), id);
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    return view(require(c.ownerId(), id));
+    McpConnectionData saved = require(c.ownerId(), id);
+    return view(saved);
   }
 
   @Override
@@ -158,8 +182,9 @@ public class MybatisMcpConnections implements McpConnectionStore {
     if (c == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
+    List<McpToolView> catalog = tools(c);
     McpToolView entry =
-        tools(c).stream()
+        catalog.stream()
             .filter(t -> t.name().equals(tool))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
@@ -231,8 +256,9 @@ public class MybatisMcpConnections implements McpConnectionStore {
   public McpConnectionData resolve(ExecutionLease l, String connection, String tool) {
     active(new SessionReference(l.ownerId(), l.sessionDigest()));
     // 先核对准入冻结范围，再比对当前目录摘要，防止工具定义变化扩大授权。
+    List<McpScope> frozenScopes = scopes(l);
     McpScope scope =
-        scopes(l).stream()
+        frozenScopes.stream()
             .filter(s -> s.connectionId().equals(connection) && s.toolName().equals(tool))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
@@ -247,8 +273,9 @@ public class MybatisMcpConnections implements McpConnectionStore {
   @Override
   public McpConnectionData resolveAction(ExecutionLease l, String connection, String tool) {
     active(new SessionReference(l.ownerId(), l.sessionDigest()));
+    List<McpScope> frozenScopes = scopes(l);
     McpScope scope =
-        scopes(l).stream()
+        frozenScopes.stream()
             .filter(v -> v.connectionId().equals(connection) && v.toolName().equals(tool))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
@@ -303,37 +330,16 @@ public class MybatisMcpConnections implements McpConnectionStore {
 
   private McpConnectionView view(McpConnectionData c) {
     Profile profile = properties.getProfiles().get(c.profile());
-    return new McpConnectionView(
-        c.id(),
-        c.name(),
-        c.profile(),
-        profile == null ? "" : profile.getUrl(),
-        c.credential() != null,
-        tools(c),
-        c.testedAt(),
-        c.errorCode(),
-        c.revokedAt());
-  }
-
-  private static List<McpToolView> tools(McpConnectionData c) {
-    return List.of(JsonUtils.fromJson(c.catalog(), McpToolView[].class));
-  }
-
-  private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  public static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    return McpConnectionView.builder()
+        .id(c.id())
+        .name(c.name())
+        .profile(c.profile())
+        .endpoint(profile == null ? "" : profile.getUrl())
+        .credentialConfigured(c.credential() != null)
+        .tools(tools(c))
+        .testedAt(c.testedAt())
+        .errorCode(c.errorCode())
+        .revokedAt(c.revokedAt())
+        .build();
   }
 }

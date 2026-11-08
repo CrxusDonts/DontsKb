@@ -6,6 +6,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.api.edit.ContentEditPlan;
 import io.agentscope.core.message.ToolResultBlock;
@@ -76,25 +77,37 @@ public class EditTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
+    return Map.of(
+        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
+  }
+
+  private static String text(Map<String, Object> input, String key) {
+    if (!(input.get(key) instanceof String s) || s.isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return (String) input.get(key);
+  }
+
   public Toolkit toolkit(ExecutionLease lease) {
     Toolkit toolkit = new Toolkit();
+    ToolBase.Builder readDefinition =
+        ToolBase.builder()
+            .name(READ)
+            .description("读取本人文章当前原生正文和修订，保留blockId。已冻结研究材料不能替代当前编辑基准。超过64KiB的原生文档明确拒绝，本阶段不截断。")
+            .readOnly(true)
+            .concurrencySafe(false)
+            .inputSchema(schema(Map.of(DOCUMENT, Map.of(TYPE, STRING)), List.of(DOCUMENT)));
     toolkit.registerTool(
-        new ToolBase(
-            ToolBase.builder()
-                .name(READ)
-                .description("读取本人文章当前原生正文和修订，保留blockId。已冻结研究材料不能替代当前编辑基准。超过64KiB的原生文档明确拒绝，本阶段不截断。")
-                .readOnly(true)
-                .concurrencySafe(false)
-                .inputSchema(schema(Map.of(DOCUMENT, Map.of(TYPE, STRING)), List.of(DOCUMENT)))) {
+        new ToolBase(readDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
             return Mono.fromCallable(
                     () -> {
                       // 从本人当前文章读取完整原生结构，超过预算明确拒绝，不截断编辑基准。
-                      String body =
-                          JsonUtils.toJson(
-                              knowledge.readSnapshot(
-                                  lease.ownerId(), text(param.getInput(), DOCUMENT)));
+                      DocumentSnapshot snapshot =
+                          knowledge.readSnapshot(lease.ownerId(), text(param.getInput(), DOCUMENT));
+                      String body = JsonUtils.toJson(snapshot);
                       if (body.getBytes(StandardCharsets.UTF_8).length > 65536) {
                         throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
                       }
@@ -146,25 +159,10 @@ public class EditTools {
     if (title != null && !(title instanceof String)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    ContentEditPlan plan =
-        new ContentEditPlan(
-            operation,
-            n.longValue(),
-            (String) title,
-            List.of(JsonUtils.fromJson(operations, ContentEditOperation[].class)));
+    List<ContentEditOperation> edits =
+        List.of(JsonUtils.fromJson(operations, ContentEditOperation[].class));
+    ContentEditPlan plan = new ContentEditPlan(operation, n.longValue(), (String) title, edits);
     // 3. 只准备不可变修改提案；正式正文保存仍由产品审批事务负责。
     approvals.prepareEdit(lease, call.getId(), text(input, DOCUMENT), plan);
-  }
-
-  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
-    return Map.of(
-        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
-  }
-
-  private static String text(Map<String, Object> input, String key) {
-    if (!(input.get(key) instanceof String s) || s.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return (String) input.get(key);
   }
 }

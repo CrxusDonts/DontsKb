@@ -96,26 +96,30 @@ public final class MaintenanceMain {
         || endpoint.getQuery() != null
         || endpoint.getFragment() != null)
       throw new IllegalStateException("missing_explicit_configuration");
+    Region region = Region.of(MaintenanceDatabase.required(environment, "BACKEND_ASSET_REGION"));
+    String accessKey = MaintenanceDatabase.required(environment, "BACKEND_ASSET_ACCESS_KEY");
+    String secretKey = MaintenanceDatabase.required(environment, "BACKEND_ASSET_SECRET_KEY");
+    AwsBasicCredentials credentials = AwsBasicCredentials.create(accessKey, secretKey);
+    StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(credentials);
+    UrlConnectionHttpClient.Builder httpClientBuilder =
+        UrlConnectionHttpClient.builder()
+            .connectionTimeout(Duration.ofSeconds(5))
+            .socketTimeout(Duration.ofSeconds(60));
+    StandardRetryStrategy retryStrategy = StandardRetryStrategy.builder().maxAttempts(1).build();
+    ClientOverrideConfiguration overrideConfiguration =
+        ClientOverrideConfiguration.builder()
+            .apiCallTimeout(Duration.ofMinutes(5))
+            .apiCallAttemptTimeout(Duration.ofMinutes(5))
+            .retryStrategy(retryStrategy)
+            .build();
     try (S3Client client =
         S3Client.builder()
             .endpointOverride(endpoint)
-            .region(Region.of(MaintenanceDatabase.required(environment, "BACKEND_ASSET_REGION")))
+            .region(region)
             .forcePathStyle(true)
-            .credentialsProvider(
-                StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(
-                        MaintenanceDatabase.required(environment, "BACKEND_ASSET_ACCESS_KEY"),
-                        MaintenanceDatabase.required(environment, "BACKEND_ASSET_SECRET_KEY"))))
-            .httpClientBuilder(
-                UrlConnectionHttpClient.builder()
-                    .connectionTimeout(Duration.ofSeconds(5))
-                    .socketTimeout(Duration.ofSeconds(60)))
-            .overrideConfiguration(
-                ClientOverrideConfiguration.builder()
-                    .apiCallTimeout(Duration.ofMinutes(5))
-                    .apiCallAttemptTimeout(Duration.ofMinutes(5))
-                    .retryStrategy(StandardRetryStrategy.builder().maxAttempts(1).build())
-                    .build())
+            .credentialsProvider(credentialsProvider)
+            .httpClientBuilder(httpClientBuilder)
+            .overrideConfiguration(overrideConfiguration)
             .build()) {
       BackupArchive archive =
           new BackupArchive(

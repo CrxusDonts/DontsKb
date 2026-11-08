@@ -17,6 +17,43 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class NavigationPreferencesIT extends BackendTestSupport {
+  private static String createDocument(String token, String title) throws Exception {
+    return responseData(request("POST", "/api/v1/documents", token, input(title, "导航正文", null)))
+        .get("id")
+        .asString();
+  }
+
+  private static List<String> ids(JsonNode nodes) {
+    List<String> ids = new ArrayList<>();
+    for (JsonNode item : nodes) {
+      ids.add(item.get("id").asString());
+    }
+    return ids;
+  }
+
+  private static JsonNode find(JsonNode nodes, String id) {
+    for (JsonNode item : nodes) {
+      if (id.equals(item.get("id").asString())) {
+        return item;
+      }
+    }
+    throw new AssertionError("导航结果缺少本次测试文档");
+  }
+
+  private static long preferenceRows(String username) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement(
+                "SELECT count(*) FROM settings_preferences p JOIN identity_accounts a ON p.owner_id"
+                    + " = a.id WHERE a.username = ?")) {
+      query.setString(1, username);
+      try (ResultSet result = query.executeQuery()) {
+        result.next();
+        return result.getLong(1);
+      }
+    }
+  }
+
   @Test
   void navigationPreservesDocumentRevisionChecksOwnerAndReappearsAfterTrashRestore()
       throws Exception {
@@ -192,42 +229,5 @@ class NavigationPreferencesIT extends BackendTestSupport {
     stop();
     start();
     assertThat(responseData(request("GET", path, login("features"), null))).isEqualTo(merged);
-  }
-
-  private static String createDocument(String token, String title) throws Exception {
-    return responseData(request("POST", "/api/v1/documents", token, input(title, "导航正文", null)))
-        .get("id")
-        .asString();
-  }
-
-  private static List<String> ids(JsonNode nodes) {
-    List<String> ids = new ArrayList<>();
-    for (JsonNode item : nodes) {
-      ids.add(item.get("id").asString());
-    }
-    return ids;
-  }
-
-  private static JsonNode find(JsonNode nodes, String id) {
-    for (JsonNode item : nodes) {
-      if (id.equals(item.get("id").asString())) {
-        return item;
-      }
-    }
-    throw new AssertionError("导航结果缺少本次测试文档");
-  }
-
-  private static long preferenceRows(String username) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement(
-                "SELECT count(*) FROM settings_preferences p JOIN identity_accounts a ON p.owner_id"
-                    + " = a.id WHERE a.username = ?")) {
-      query.setString(1, username);
-      try (ResultSet result = query.executeQuery()) {
-        result.next();
-        return result.getLong(1);
-      }
-    }
   }
 }

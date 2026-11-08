@@ -2,15 +2,8 @@ package com.donts.backend.knowledge.trash;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -55,6 +48,12 @@ class TrashFlowTest {
    */
   private final TrashService service =
       new TrashService(trash, documents, Clock.fixed(now, ZoneOffset.UTC));
+
+  private static void assertError(ErrorCode code, ThrowingCallable action) {
+    assertThatThrownBy(action)
+        .isInstanceOfSatisfying(
+            BusinessException.class, error -> assertThat(error.getCode()).isEqualTo(code));
+  }
 
   @Test
   void trashesSingleOwnedDocumentAndAppendsNewRevisionWithoutChangingContent() {
@@ -188,11 +187,5 @@ class TrashFlowTest {
         new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
     return new Document(
         "doc", "alice", "标题", content, revision, now.minusSeconds(300), now.minusSeconds(60));
-  }
-
-  private static void assertError(ErrorCode code, ThrowingCallable action) {
-    assertThatThrownBy(action)
-        .isInstanceOfSatisfying(
-            BusinessException.class, error -> assertThat(error.getCode()).isEqualTo(code));
   }
 }

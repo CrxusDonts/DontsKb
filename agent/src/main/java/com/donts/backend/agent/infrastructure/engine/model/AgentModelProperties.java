@@ -41,6 +41,16 @@ public class AgentModelProperties {
    */
   private String modelName = "";
 
+  private static String hash(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException error) {
+      throw new IllegalStateException(error);
+    }
+  }
+
   public ModelView binding() {
     // 先固定地址与模型名的版本指纹，再验证部署开关、端点和凭据；未配置不阻止应用启动。
     String version = hash(baseUrl + "\n" + modelName);
@@ -65,15 +75,5 @@ public class AgentModelProperties {
         modelName,
         version,
         enabled && valid && !apiKey.isBlank() && !modelName.isBlank() && modelName.length() <= 200);
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
   }
 }

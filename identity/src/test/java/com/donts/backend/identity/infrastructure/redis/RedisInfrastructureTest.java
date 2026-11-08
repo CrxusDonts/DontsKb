@@ -4,11 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import cn.dev33.satoken.dao.SaTokenDaoForRedisson;
 import com.donts.backend.common.error.BusinessException;
@@ -41,6 +37,13 @@ class RedisInfrastructureTest {
    * 同一账号在所有应用实例共享的成熟限流器。
    */
   private final RRateLimiter account = mock(RRateLimiter.class);
+
+  private static void assertRateLimited(ThrowingCallable action) {
+    assertThatThrownBy(action)
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.RATE_LIMITED));
+  }
 
   @Test
   void admitsLoginThroughBothDistributedLimitsAndExpiresIdleLimiterKeys() {
@@ -156,12 +159,5 @@ class RedisInfrastructureTest {
     when(redis.getRateLimiter(startsWith("donts:login:rate:account:"))).thenReturn(account);
     when(address.tryAcquire()).thenReturn(true);
     when(account.tryAcquire()).thenReturn(true);
-  }
-
-  private static void assertRateLimited(ThrowingCallable action) {
-    assertThatThrownBy(action)
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.RATE_LIMITED));
   }
 }

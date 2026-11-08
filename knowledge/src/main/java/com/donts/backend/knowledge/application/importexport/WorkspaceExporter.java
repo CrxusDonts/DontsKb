@@ -19,27 +19,13 @@ import com.donts.backend.knowledge.infrastructure.importexport.archive.ZipArchiv
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.ext.task.list.items.TaskListItemsExtension;
-import org.commonmark.node.BulletList;
-import org.commonmark.node.Document;
-import org.commonmark.node.Image;
-import org.commonmark.node.Link;
-import org.commonmark.node.ListItem;
-import org.commonmark.node.Node;
-import org.commonmark.node.Paragraph;
-import org.commonmark.node.Text;
+import org.commonmark.node.*;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.markdown.MarkdownRenderer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -50,6 +36,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class WorkspaceExporter {
   /**
+   * 读取和输出可读Markdown的官方扩展。
+   */
+  private static final List<Extension> EXTENSIONS =
+      List.of(
+          TablesExtension.create(),
+          StrikethroughExtension.create(),
+          TaskListItemsExtension.create());
+
+  /**
    * 一致快照与转换的知识公开边界。
    */
   private final KnowledgeApi knowledge;
@@ -58,15 +53,6 @@ public class WorkspaceExporter {
    * 按实际账号读取不可变资源，不接受对象键或远程地址。
    */
   private final AssetApi assets;
-
-  /**
-   * 读取和输出可读Markdown的官方扩展。
-   */
-  private static final List<Extension> EXTENSIONS =
-      List.of(
-          TablesExtension.create(),
-          StrikethroughExtension.create(),
-          TaskListItemsExtension.create());
 
   public byte[] export(String owner, List<String> ids, boolean descendants) {
     List<ExportDocument> documents = knowledge.readExportSnapshot(owner, ids, descendants);
@@ -101,7 +87,7 @@ public class WorkspaceExporter {
     long total = 0;
     for (String id : resourceIds) {
       AssetView value = byId.get(id);
-      if (value.size() > ExchangeLimits.INPUT_BYTES - total) {
+      if (value.size() > ExchangeLimits.ARCHIVE_BYTES - total) {
         throw ExchangeLimits.tooLarge();
       }
       AssetDownload downloaded = assets.read(owner, id);
@@ -136,33 +122,36 @@ public class WorkspaceExporter {
         throw ExchangeLimits.tooLarge();
       }
       total += bytes.length;
-      if (total > ExchangeLimits.INPUT_BYTES) {
+      if (total > ExchangeLimits.ARCHIVE_BYTES) {
         throw ExchangeLimits.tooLarge();
       }
       entries.put(pagePaths.get(selected.document().id()), bytes);
       String parent = selected.parentId();
       int position = positions.getOrDefault(parent, 0);
       positions.put(parent, position + 1);
-      pages.add(
+      List<String> tagNames =
+          selected.document().tags().stream().map(KnowledgeApi.TagReference::name).toList();
+      ArchiveManifest.Page page =
           new ArchiveManifest.Page(
               selected.document().id(),
               selected.document().title(),
               parent,
               position,
-              selected.document().tags().stream().map(KnowledgeApi.TagReference::name).toList(),
+              tagNames,
               pagePaths.get(selected.document().id()),
               content,
-              selected.attachmentIds()));
+              selected.attachmentIds());
+      pages.add(page);
       for (KnowledgeApi.ConversionWarning warning : rendered.warnings()) {
         warnings.add(
             new Warning(pagePaths.get(selected.document().id()), warning.code(), warning.desc()));
       }
     }
-    entries.put(
-        "manifest.json",
-        JsonUtils.toJson(new ArchiveManifest(2, pages, resources))
-            .getBytes(StandardCharsets.UTF_8));
-    entries.put("warnings.json", JsonUtils.toJson(warnings).getBytes(StandardCharsets.UTF_8));
+    ArchiveManifest manifest = new ArchiveManifest(2, pages, resources);
+    String manifestJson = JsonUtils.toJson(manifest);
+    entries.put("manifest.json", manifestJson.getBytes(StandardCharsets.UTF_8));
+    String warningsJson = JsonUtils.toJson(warnings);
+    entries.put("warnings.json", warningsJson.getBytes(StandardCharsets.UTF_8));
     Document readme = new Document();
     Paragraph introduction = new Paragraph();
     introduction.appendChild(
@@ -180,9 +169,9 @@ public class WorkspaceExporter {
       item.appendChild(paragraph);
       list.appendChild(item);
     }
-    entries.put(
-        "README.md",
-        MarkdownRenderer.builder().build().render(readme).getBytes(StandardCharsets.UTF_8));
+    MarkdownRenderer readmeRenderer = MarkdownRenderer.builder().build();
+    String readmeMarkdown = readmeRenderer.render(readme);
+    entries.put("README.md", readmeMarkdown.getBytes(StandardCharsets.UTF_8));
     return ZipArchives.write(entries);
   }
 
@@ -247,6 +236,7 @@ public class WorkspaceExporter {
         }
       }
     }
-    return MarkdownRenderer.builder().extensions(EXTENSIONS).build().render(ast);
+    MarkdownRenderer renderer = MarkdownRenderer.builder().extensions(EXTENSIONS).build();
+    return renderer.render(ast);
   }
 }

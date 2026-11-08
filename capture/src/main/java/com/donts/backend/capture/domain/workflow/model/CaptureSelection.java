@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * 用户按材料顺序选择的一张卡片及其已读修订。
  *
- * @param id 卡片完整 UUID
+ * @param id           卡片完整 UUID
  * @param baseRevision 必须匹配的当前修订
  */
 public record CaptureSelection(String id, long baseRevision) {

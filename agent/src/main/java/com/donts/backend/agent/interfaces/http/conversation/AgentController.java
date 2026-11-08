@@ -14,15 +14,7 @@ import com.donts.backend.common.dto.ApiResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/agent")
@@ -35,47 +27,54 @@ public class AgentController {
 
   @GetMapping("/models")
   public ApiResponse<List<ModelView>> models() {
-    return ApiResponse.success(agent.models());
+    List<ModelView> models = agent.models();
+    return ApiResponse.success(models);
   }
 
   @PostMapping("/conversations")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<ConversationView> create(@RequestBody CreateConversationRequest request) {
-    return ApiResponse.success(agent.create(request.operationId()));
+    ConversationView conversation = agent.create(request.operationId());
+    return ApiResponse.success(conversation);
   }
 
   @GetMapping("/conversations")
   public ApiResponse<List<ConversationView>> list() {
-    return ApiResponse.success(agent.conversations());
+    List<ConversationView> conversations = agent.conversations();
+    return ApiResponse.success(conversations);
   }
 
   @GetMapping("/conversations/{id}/snapshot")
   public ApiResponse<ConversationSnapshot> snapshot(@PathVariable String id) {
-    return ApiResponse.success(agent.snapshot(id));
+    ConversationSnapshot snapshot = agent.snapshot(id);
+    return ApiResponse.success(snapshot);
   }
 
   @PostMapping("/conversations/{id}/tasks")
   @ResponseStatus(HttpStatus.ACCEPTED)
   public ApiResponse<TaskView> submit(
       @PathVariable String id, @RequestBody CreateTaskRequest request) {
-    return ApiResponse.success(
+    TaskView task =
         agent.submit(
             id,
             request.operationId(),
             request.goal(),
             request.kind(),
             request.contextDocumentIds(),
-            request.contextCaptureIds()));
+            request.contextCaptureIds());
+    return ApiResponse.success(task);
   }
 
   @PostMapping("/tasks/{id}/cancel")
   public ApiResponse<TaskView> cancel(@PathVariable String id) {
-    return ApiResponse.success(agent.cancel(id));
+    TaskView task = agent.cancel(id);
+    return ApiResponse.success(task);
   }
 
   @GetMapping("/context-documents")
   public ApiResponse<List<DocumentCandidate>> context(@RequestParam String q) {
-    return ApiResponse.success(agent.contextDocuments(q));
+    List<DocumentCandidate> documents = agent.contextDocuments(q);
+    return ApiResponse.success(documents);
   }
 
   @GetMapping("/tasks/{id}/materials/{materialId}")
@@ -83,26 +82,30 @@ public class AgentController {
       @PathVariable String id,
       @PathVariable String materialId,
       @RequestParam(defaultValue = "0") int offset) {
-    return ApiResponse.success(agent.material(id, materialId, offset));
+    MaterialPage material = agent.material(id, materialId, offset);
+    return ApiResponse.success(material);
   }
 
   @PostMapping("/tasks/{id}/steer")
   public ApiResponse<TaskView> steer(
       @PathVariable String id, @RequestBody TaskActionRequest request) {
-    return ApiResponse.success(
-        agent.steer(id, request.operationId(), request.baseRevision(), request.instruction()));
+    TaskView task =
+        agent.steer(id, request.operationId(), request.baseRevision(), request.instruction());
+    return ApiResponse.success(task);
   }
 
   @PostMapping("/tasks/{id}/resume")
   public ApiResponse<TaskView> resume(
       @PathVariable String id, @RequestBody TaskActionRequest request) {
-    return ApiResponse.success(agent.resume(id, request.operationId(), request.baseRevision()));
+    TaskView task = agent.resume(id, request.operationId(), request.baseRevision());
+    return ApiResponse.success(task);
   }
 
   @PatchMapping("/tasks/{id}")
   public ApiResponse<TaskView> edit(
       @PathVariable String id, @RequestBody TaskActionRequest request) {
-    return ApiResponse.success(
-        agent.edit(id, request.operationId(), request.baseRevision(), request.instruction()));
+    TaskView task =
+        agent.edit(id, request.operationId(), request.baseRevision(), request.instruction());
+    return ApiResponse.success(task);
   }
 }

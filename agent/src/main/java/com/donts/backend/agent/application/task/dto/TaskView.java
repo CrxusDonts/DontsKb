@@ -4,34 +4,36 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 /**
  * 任务详情与事件共享的公开状态快照。
  *
- * @param id 任务稳定标识
+ * @param id             任务稳定标识
  * @param conversationId 所属会话标识
- * @param goal 当前执行目标
- * @param goalRevision 目标修订号，防止旧目标结果覆盖新目标
- * @param status 当前处理状态的稳定字符串编码
- * @param modelId 固定到本次任务的模型标识
- * @param answer 已通过完成检查的回答，未完成时为 null
- * @param partialText 执行中已产生的增量文本，不代表任务完成
- * @param blocker 阻塞原因编码或说明，未阻塞时为 null
- * @param modelRequests 任务所有运行累计预留的模型请求次数
- * @param activeMillis 任务各运行与外部核实累计活跃时间，单位毫秒
- * @param historyTurns 冻结历史中实际保留的完整问答轮数
+ * @param goal           当前执行目标
+ * @param goalRevision   目标修订号，防止旧目标结果覆盖新目标
+ * @param status         当前处理状态的稳定字符串编码
+ * @param modelId        固定到本次任务的模型标识
+ * @param answer         已通过完成检查的回答，未完成时为 null
+ * @param partialText    执行中已产生的增量文本，不代表任务完成
+ * @param blocker        阻塞原因编码或说明，未阻塞时为 null
+ * @param modelRequests  任务所有运行累计预留的模型请求次数
+ * @param activeMillis   任务各运行与外部核实累计活跃时间，单位毫秒
+ * @param historyTurns   冻结历史中实际保留的完整问答轮数
  * @param historyOmitted 因轮数或字符预算省略的历史问答轮数
- * @param kind 业务类型的稳定字符串编码
- * @param plan 任务计划文本，尚未形成时为 null
- * @param currentAction 当前执行阶段的说明，可为空
- * @param toolCalls 任务各运行工具调用与外部核实请求的累计次数
- * @param authorization 任务预算授权轮次，用于区分续跑预算
- * @param materials 当前任务冻结并记录读取进度的材料列表
- * @param rubric 最新完成检查，尚未检查时为 null
- * @param proposals 任务关联的审批提案列表
- * @param createdAt 创建时刻，对外采用 ISO 8601 UTC 字符串
- * @param updatedAt 最近更新时刻，对外采用 ISO 8601 UTC 字符串
+ * @param kind           业务类型的稳定字符串编码
+ * @param plan           任务计划文本，尚未形成时为 null
+ * @param currentAction  当前执行阶段的说明，可为空
+ * @param toolCalls      任务各运行工具调用与外部核实请求的累计次数
+ * @param authorization  任务预算授权轮次，用于区分续跑预算
+ * @param materials      当前任务冻结并记录读取进度的材料列表
+ * @param rubric         最新完成检查，尚未检查时为 null
+ * @param proposals      任务关联的审批提案列表
+ * @param createdAt      创建时刻，对外采用 ISO 8601 UTC 字符串
+ * @param updatedAt      最近更新时刻，对外采用 ISO 8601 UTC 字符串
  */
+@Builder
 public record TaskView(
     String id,
     String conversationId,

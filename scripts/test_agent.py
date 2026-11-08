@@ -368,10 +368,12 @@ class AgentRuntime(ClientRuntime):
         _, redis_port = self.start_container('agent-redis', 'redis:7.4.2-alpine', 6379, {}, [])
         until(lambda: subprocess.run(['docker', 'exec', pg, 'pg_isready', '-U', 'agent_test'],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
+        web_port = free_port()
+        web_origin = f'http://127.0.0.1:{web_port}'
         access, secret = 'agent-' + secrets.token_hex(12), secrets.token_hex(24)
         _, s3_port = self.start_container('agent-s3', 'chrislusf/seaweedfs:4.52', 8333,
             {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret, 'S3_BUCKET': 'agent-test'},
-            ['mini', '-dir=/data', '-s3.port=8333', '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
+            ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
         self.wait_http(f'http://127.0.0.1:{s3_port}/healthz')
         model = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticModel)
         threading.Thread(target=model.serve_forever, daemon=True).start()
@@ -384,8 +386,6 @@ class AgentRuntime(ClientRuntime):
 
         self.port = free_port()
         self.origin = f'http://127.0.0.1:{self.port}'
-        web_port = free_port()
-        web_origin = f'http://127.0.0.1:{web_port}'
         test_url = f'jdbc:postgresql://127.0.0.1:{pg_port}/{self.database}'
         env = {**self.environment, 'TEST_DATABASE_URL': test_url, 'TEST_DATABASE_USER': 'agent_test',
                'TEST_DATABASE_PASSWORD': self.password, 'TEST_MCP_ENDPOINT': f'http://127.0.0.1:{mcp.server_port}', 'TEST_REDIS_PORT': str(redis_port),

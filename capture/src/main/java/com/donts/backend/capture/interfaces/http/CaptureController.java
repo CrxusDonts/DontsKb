@@ -2,12 +2,7 @@ package com.donts.backend.capture.interfaces.http;
 
 import com.donts.backend.capture.application.CaptureService;
 import com.donts.backend.capture.application.dto.CaptureView;
-import com.donts.backend.capture.domain.model.CaptureAction;
-import com.donts.backend.capture.domain.model.CaptureInput;
-import com.donts.backend.capture.domain.model.CaptureKind;
-import com.donts.backend.capture.domain.model.CaptureQuery;
-import com.donts.backend.capture.domain.model.CaptureSource;
-import com.donts.backend.capture.domain.model.OrganizationState;
+import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.interfaces.http.dto.CreateRequest;
 import com.donts.backend.capture.interfaces.http.dto.EditRequest;
 import com.donts.backend.capture.interfaces.http.dto.LinksRequest;
@@ -20,15 +15,7 @@ import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/captures")
@@ -85,12 +72,14 @@ public class CaptureController {
             q,
             page,
             pageSize);
-    return ApiResponse.success(captures.list(ownerId, query));
+    PageResult<CaptureView> capturePage = captures.list(ownerId, query);
+    return ApiResponse.success(capturePage);
   }
 
   @GetMapping("/{id}")
   public ApiResponse<CaptureView> get(@PathVariable String id) {
-    return ApiResponse.success(captures.get(actor.requireUserId(), id));
+    CaptureView capture = captures.get(actor.requireUserId(), id);
+    return ApiResponse.success(capture);
   }
 
   @PatchMapping("/{id}")
@@ -99,7 +88,7 @@ public class CaptureController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(
+    CaptureView capture =
         captures.edit(
             ownerId,
             id,
@@ -107,7 +96,8 @@ public class CaptureController {
             request.userTitleProvided(),
             request.getUserTitle(),
             request.noteProvided(),
-            request.getNote()));
+            request.getNote());
+    return ApiResponse.success(capture);
   }
 
   @PostMapping("/{id}/{action:trash|restore|archive|unarchive}")
@@ -117,8 +107,9 @@ public class CaptureController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(
-        captures.transition(ownerId, id, request.baseRevision(), CaptureAction.fromCode(action)));
+    CaptureView capture =
+        captures.transition(ownerId, id, request.baseRevision(), CaptureAction.fromCode(action));
+    return ApiResponse.success(capture);
   }
 
   @PutMapping("/{id}/document-links")
@@ -128,7 +119,8 @@ public class CaptureController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(
-        captures.replaceLinks(ownerId, id, request.baseRevision(), request.documentIds()));
+    CaptureView capture =
+        captures.replaceLinks(ownerId, id, request.baseRevision(), request.documentIds());
+    return ApiResponse.success(capture);
   }
 }

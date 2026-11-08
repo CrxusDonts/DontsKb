@@ -1,9 +1,6 @@
 package com.donts.backend.knowledge.infrastructure.content.markdown;
 
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.ASSET_PREFIX;
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.PARSER;
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.RENDERER;
-import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.loss;
+import static com.donts.backend.knowledge.infrastructure.content.markdown.NativeMarkdownAdapter.*;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
@@ -18,42 +15,14 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.commonmark.ext.gfm.strikethrough.Strikethrough;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableCell;
 import org.commonmark.ext.task.list.items.TaskListItemMarker;
-import org.commonmark.node.BlockQuote;
-import org.commonmark.node.BulletList;
-import org.commonmark.node.Code;
-import org.commonmark.node.Emphasis;
-import org.commonmark.node.FencedCodeBlock;
-import org.commonmark.node.HardLineBreak;
-import org.commonmark.node.Heading;
-import org.commonmark.node.HtmlBlock;
-import org.commonmark.node.HtmlInline;
-import org.commonmark.node.Image;
-import org.commonmark.node.IndentedCodeBlock;
-import org.commonmark.node.Link;
-import org.commonmark.node.Node;
-import org.commonmark.node.OrderedList;
-import org.commonmark.node.Paragraph;
-import org.commonmark.node.SoftLineBreak;
-import org.commonmark.node.SourceSpan;
-import org.commonmark.node.StrongEmphasis;
-import org.commonmark.node.Text;
-import org.commonmark.node.ThematicBreak;
+import org.commonmark.node.*;
 
 /**
  * CommonMark 到原生正文的有界导入：预检资源需求，确认时解析可信元数据。
@@ -191,13 +160,13 @@ final class NativeMarkdownImport {
               cell.getAlignment() == null
                   ? null
                   : cell.getAlignment().name().toLowerCase(Locale.ROOT));
-          cells.add(
-              TiptapNodes.node(
-                  cell.isHeader() ? EditorNodeType.TABLE_HEADER : EditorNodeType.TABLE_CELL,
-                  attributes,
-                  null,
-                  List.of(block(EditorNodeType.PARAGRAPH, inlines(cell, List.of(), context))),
-                  null));
+          EditorNodeType cellType =
+              cell.isHeader() ? EditorNodeType.TABLE_HEADER : EditorNodeType.TABLE_CELL;
+          List<EditorNode> inlineContent = inlines(cell, List.of(), context);
+          EditorNode paragraph = block(EditorNodeType.PARAGRAPH, inlineContent);
+          EditorNode convertedCell =
+              TiptapNodes.node(cellType, attributes, null, List.of(paragraph), null);
+          cells.add(convertedCell);
         }
         rows.add(block(EditorNodeType.TABLE_ROW, cells));
       }
@@ -252,8 +221,9 @@ final class NativeMarkdownImport {
   private static EditorNode codeBlock(Node code, String literal, String info, Context context) {
     if (info != null && !info.isBlank() && !info.matches("[A-Za-z0-9_+#.-]{1,50}")) {
       warning(context, "fence_info_as_text", "无法表示的代码围栏信息已保留为文字");
-      return block(
-          EditorNodeType.PARAGRAPH, List.of(text(source(code, context.source()), List.of())));
+      String originalSource = source(code, context.source());
+      EditorNode sourceText = text(originalSource, List.of());
+      return block(EditorNodeType.PARAGRAPH, List.of(sourceText));
     }
     Map<String, Object> attributes = attrs();
     attributes.put(TiptapAttributes.LANGUAGE, info == null || info.isBlank() ? null : info);
@@ -430,15 +400,17 @@ final class NativeMarkdownImport {
 
   /**
    * 预算访问帧。
-   * @param node 当前AST节点
+   *
+   * @param node  当前AST节点
    * @param depth 根为零的深度
    */
   private record Frame(Node node, int depth) {}
 
   /**
    * 单次解析状态，所有元数据由应用归属查询后提供。
-   * @param source 原文
-   * @param assets 可信元数据
+   *
+   * @param source   原文
+   * @param assets   可信元数据
    * @param warnings 固定去重告警
    */
   private record Context(
@@ -446,8 +418,9 @@ final class NativeMarkdownImport {
 
   /**
    * 适配器私有AST计划，应用不依赖CommonMark节点。
-   * @param parsed 经过预算限制的库AST
-   * @param source 原文
+   *
+   * @param parsed   经过预算限制的库AST
+   * @param source   原文
    * @param assetIds 首现顺序资源需求
    */
   private record Plan(Node parsed, String source, List<String> assetIds)
@@ -468,9 +441,10 @@ final class NativeMarkdownImport {
       if (blocks.isEmpty()) {
         blocks.add(block(EditorNodeType.PARAGRAPH, List.of()));
       }
-      return new MarkdownImportResult(
-          new DocumentContent(4, TiptapNodes.node(EditorNodeType.DOC, null, null, blocks, null)),
-          List.copyOf(context.warnings().values()));
+      EditorNode editor = TiptapNodes.node(EditorNodeType.DOC, null, null, blocks, null);
+      DocumentContent content = new DocumentContent(4, editor);
+      List<MarkdownWarning> warnings = List.copyOf(context.warnings().values());
+      return new MarkdownImportResult(content, warnings);
     }
   }
 }

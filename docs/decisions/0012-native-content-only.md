@@ -6,7 +6,8 @@
 
 ## 决定
 
-当前唯一正文协议为 `{schemaVersion:4,editor:...}`。不为原型v1–v3继续保留ContentNode、LegacyContent、root字段、导出/投影/发布分支或接受它们的OpenAPI定义。版本号保持4，不以重编号替代代码清理。
+当前唯一正文协议为 `{schemaVersion:4,editor:...}`
+。不为原型v1–v3继续保留ContentNode、LegacyContent、root字段、导出/投影/发布分支或接受它们的OpenAPI定义。版本号保持4，不以重编号替代代码清理。
 
 DocumentContent只持有版本和不可变原生树；当前/历史读取、Markdown、搜索、收集、交换与发布复用该模型。可复用的安全链接规则迁为ContentLinkRules，不因删除原型而丢失安全行为。业务测试使用原生fixture；专门验证旧格式兼容的用例删除，保留有价值的规则与事务回归。
 

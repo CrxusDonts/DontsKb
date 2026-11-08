@@ -35,8 +35,8 @@ public interface TagCatalogMapper {
       @Param("offset") long offset);
 
   /**
-   * @param name 稳定代表名
-   * @param slug 聚合路径
+   * @param name  稳定代表名
+   * @param slug  聚合路径
    * @param names JSON字符串数组
    * @param count 文章数
    */

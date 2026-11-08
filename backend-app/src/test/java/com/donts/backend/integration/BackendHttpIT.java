@@ -23,6 +23,15 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class BackendHttpIT extends BackendTestSupport {
+  private static JsonNode treeNode(JsonNode nodes, String id) {
+    for (JsonNode node : nodes) {
+      if (id.equals(node.get("id").asString())) {
+        return node;
+      }
+    }
+    throw new AssertionError("响应缺少本次创建的树节点");
+  }
+
   @Test
   void savesAndReopensDocumentAfterRealProcessRestart() throws Exception {
     String token = login("alice");
@@ -494,14 +503,5 @@ class BackendHttpIT extends BackendTestSupport {
     boolean aUnderB = b.equals(treeNode(tree, a).get("parentId").stringValue());
     boolean bUnderA = a.equals(treeNode(tree, b).get("parentId").stringValue());
     assertThat(aUnderB ^ bUnderA).isTrue();
-  }
-
-  private static JsonNode treeNode(JsonNode nodes, String id) {
-    for (JsonNode node : nodes) {
-      if (id.equals(node.get("id").asString())) {
-        return node;
-      }
-    }
-    throw new AssertionError("响应缺少本次创建的树节点");
   }
 }

@@ -7,9 +7,9 @@ import java.util.Set;
 /**
  * HeadingAttributes 的不可变类型化属性。
  *
- * @param blockId 块的稳定身份；同时保留字段存在性。
+ * @param blockId   块的稳定身份；同时保留字段存在性。
  * @param textAlign 段落文字对齐方式；同时保留字段存在性。
- * @param level 标题级别，范围一至六；同时保留字段存在性。
+ * @param level     标题级别，范围一至六；同时保留字段存在性。
  */
 public record HeadingAttributes(
     FieldValue<String> blockId, FieldValue<String> textAlign, FieldValue<Integer> level) {

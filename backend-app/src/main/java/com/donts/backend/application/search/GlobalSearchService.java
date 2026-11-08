@@ -13,13 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.Comparator;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,16 +21,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class GlobalSearchService {
-  /**
-   * 通过知识模块公开查询边界读取文档，避免跨模块SQL或领域仓储耦合。
-   */
-  private final KnowledgeSearchApi documents;
-
-  /**
-   * 收集箱独立执行归属、回收状态与匹配投影。
-   */
-  private final CaptureSearchApi captures;
-
   /**
    * 模块内与跨模块合并必须保持相同顺序，最后以真实类型打破同UUID平局。
    */
@@ -46,6 +30,16 @@ public class GlobalSearchService {
           .thenComparing(SearchItem::updatedAt, Comparator.reverseOrder())
           .thenComparing(SearchItem::stableId)
           .thenComparing(SearchItem::type);
+
+  /**
+   * 通过知识模块公开查询边界读取文档，避免跨模块SQL或领域仓储耦合。
+   */
+  private final KnowledgeSearchApi documents;
+
+  /**
+   * 收集箱独立执行归属、回收状态与匹配投影。
+   */
+  private final CaptureSearchApi captures;
 
   public SearchPage search(String ownerId, SearchQuery input) {
     String q = input.q();
@@ -66,43 +60,53 @@ public class GlobalSearchService {
     // 每个模块最多limit+1，合并后才截页；带文档专属筛选时收集项不属于该范围。
     List<SearchItem> merged = new ArrayList<>();
     if (selectedScope != Scope.CAPTURES) {
-      List<KnowledgeSearchApi.SearchHit> found =
-          documents.search(
-              ownerId,
-              new KnowledgeSearchApi.Query(
-                  query, selectedTag, rootDocumentId, updatedAfter, after, limit + 1));
+      KnowledgeSearchApi.Query documentQuery =
+          KnowledgeSearchApi.Query.builder()
+              .q(query)
+              .tag(selectedTag)
+              .rootDocumentId(rootDocumentId)
+              .updatedAfter(updatedAfter)
+              .after(after)
+              .limit(limit + 1)
+              .build();
+      List<KnowledgeSearchApi.SearchHit> found = documents.search(ownerId, documentQuery);
       for (KnowledgeSearchApi.SearchHit hit : found) {
-        merged.add(
-            new SearchItem(
-                "document",
-                hit.documentId(),
-                null,
-                null,
-                hit.title(),
-                hit.snippet(),
-                null,
-                hit.sourceBlockId(),
-                hit.matchedBy(),
-                hit.score(),
-                hit.updatedAt()));
+        SearchItem item =
+            SearchItem.builder()
+                .type("document")
+                .documentId(hit.documentId())
+                .captureId(null)
+                .kind(null)
+                .title(hit.title())
+                .snippet(hit.snippet())
+                .sourceUrl(null)
+                .sourceBlockId(hit.sourceBlockId())
+                .matchedBy(hit.matchedBy())
+                .score(hit.score())
+                .updatedAt(hit.updatedAt())
+                .build();
+        merged.add(item);
       }
     }
     if (selectedScope != Scope.DOCUMENTS && selectedTag == null && rootDocumentId == null) {
-      for (CaptureSearchApi.SearchHit hit :
-          captures.search(ownerId, query, updatedAfter, after, limit + 1)) {
-        merged.add(
-            new SearchItem(
-                "capture",
-                null,
-                hit.captureId(),
-                hit.kind(),
-                hit.title(),
-                hit.snippet(),
-                hit.sourceUrl(),
-                null,
-                hit.matchedBy(),
-                hit.score(),
-                hit.updatedAt()));
+      List<CaptureSearchApi.SearchHit> captureMatches =
+          captures.search(ownerId, query, updatedAfter, after, limit + 1);
+      for (CaptureSearchApi.SearchHit hit : captureMatches) {
+        SearchItem item =
+            SearchItem.builder()
+                .type("capture")
+                .documentId(null)
+                .captureId(hit.captureId())
+                .kind(hit.kind())
+                .title(hit.title())
+                .snippet(hit.snippet())
+                .sourceUrl(hit.sourceUrl())
+                .sourceBlockId(null)
+                .matchedBy(hit.matchedBy())
+                .score(hit.score())
+                .updatedAt(hit.updatedAt())
+                .build();
+        merged.add(item);
       }
     }
     merged.sort(ORDER);
@@ -113,12 +117,11 @@ public class GlobalSearchService {
       SearchItem last = page.getLast();
       SearchAfter boundary =
           new SearchAfter(last.score(), last.updatedAt(), last.stableId(), last.type());
-      next =
-          Base64.getUrlEncoder()
-              .withoutPadding()
-              .encodeToString(
-                  JsonUtils.toCanonicalJson(new Cursor(hash, boundary))
-                      .getBytes(StandardCharsets.UTF_8));
+      Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+      Cursor nextPage = new Cursor(hash, boundary);
+      String cursorJson = JsonUtils.toCanonicalJson(nextPage);
+      byte[] cursorBytes = cursorJson.getBytes(StandardCharsets.UTF_8);
+      next = encoder.encodeToString(cursorBytes);
     }
     return new SearchPage(page, next);
   }
@@ -166,10 +169,9 @@ public class GlobalSearchService {
       if (value.isEmpty() || value.length() > 1024) {
         throw new IllegalArgumentException("Invalid cursor size");
       }
-      Cursor cursor =
-          JsonUtils.fromJson(
-              new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8),
-              Cursor.class);
+      byte[] cursorBytes = Base64.getUrlDecoder().decode(value);
+      String cursorJson = new String(cursorBytes, StandardCharsets.UTF_8);
+      Cursor cursor = JsonUtils.fromJson(cursorJson, Cursor.class);
       SearchAfter after = cursor.after();
       if (!expectedHash.equals(cursor.filterHash())
           || after == null
@@ -190,10 +192,12 @@ public class GlobalSearchService {
 
   private String fingerprint(Filter filter) {
     try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(JsonUtils.toCanonicalJson(filter).getBytes(StandardCharsets.UTF_8)));
+      HexFormat hex = HexFormat.of();
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      String filterJson = JsonUtils.toCanonicalJson(filter);
+      byte[] filterBytes = filterJson.getBytes(StandardCharsets.UTF_8);
+      byte[] fingerprint = digest.digest(filterBytes);
+      return hex.formatHex(fingerprint);
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
     }
@@ -241,12 +245,12 @@ public class GlobalSearchService {
   /**
    * 游标固定到可信账号与实际筛选，不能拿另一查询或账号的游标绕过范围。
    *
-   * @param ownerId 可信账号
-   * @param q 归一化查询
-   * @param scope 明确的资源范围
-   * @param tag 完整标签名
+   * @param ownerId        可信账号
+   * @param q              归一化查询
+   * @param scope          明确的资源范围
+   * @param tag            完整标签名
    * @param rootDocumentId 子树根
-   * @param updatedAfter 更新时间下界
+   * @param updatedAfter   更新时间下界
    */
   private record Filter(
       String ownerId,
@@ -260,7 +264,7 @@ public class GlobalSearchService {
    * 对外仅编码为不透明Base64URL字符串，JSON内部不保存令牌或原文。
    *
    * @param filterHash 账号和筛选摘要
-   * @param after 稳定排序位置
+   * @param after      稳定排序位置
    */
   private record Cursor(String filterHash, SearchAfter after) {}
 }

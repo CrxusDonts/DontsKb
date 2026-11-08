@@ -8,11 +8,11 @@ import java.util.Set;
 /**
  * CellAttributes 的不可变类型化属性。
  *
- * @param blockId 块的稳定身份；同时保留字段存在性。
- * @param colspan 单元格跨列数量；同时保留字段存在性。
- * @param rowspan 单元格跨行数量；同时保留字段存在性。
+ * @param blockId  块的稳定身份；同时保留字段存在性。
+ * @param colspan  单元格跨列数量；同时保留字段存在性。
+ * @param rowspan  单元格跨行数量；同时保留字段存在性。
  * @param colwidth 单元格逐列宽度；同时保留字段存在性。
- * @param align 单元格文字对齐方式；同时保留字段存在性。
+ * @param align    单元格文字对齐方式；同时保留字段存在性。
  */
 public record CellAttributes(
     FieldValue<String> blockId,

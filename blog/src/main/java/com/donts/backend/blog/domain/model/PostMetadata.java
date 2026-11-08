@@ -7,12 +7,13 @@ import java.util.List;
 
 /**
  * 与私人标题/标签分离的发布资料，所有公开下载均需显式选择。
- * @param title 公开标题
- * @param slug 稳定文章路径
- * @param summary 摘要
- * @param tags 公开标签快照
- * @param pinned 是否置顶
- * @param coverAssetId 封面图片
+ *
+ * @param title            公开标题
+ * @param slug             稳定文章路径
+ * @param summary          摘要
+ * @param tags             公开标签快照
+ * @param pinned           是否置顶
+ * @param coverAssetId     封面图片
  * @param downloadAssetIds 明确允许匿名下载的资源集合
  */
 public record PostMetadata(
@@ -49,6 +50,7 @@ public record PostMetadata(
 
   /**
    * 公开标签与私人标签解耦。
+   *
    * @param name 标签名称
    * @param slug 公开筛选路径
    */

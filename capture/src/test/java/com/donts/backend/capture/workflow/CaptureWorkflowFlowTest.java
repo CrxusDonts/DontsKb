@@ -2,14 +2,8 @@ package com.donts.backend.capture.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -18,11 +12,7 @@ import com.donts.backend.capture.application.workflow.CaptureWorkflowStore;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.BatchReplay;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.ConfirmationReplay;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.StoredPreview;
-import com.donts.backend.capture.application.workflow.dto.BatchInput;
-import com.donts.backend.capture.application.workflow.dto.BatchReceipt;
-import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
-import com.donts.backend.capture.application.workflow.dto.PreviewInput;
-import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
+import com.donts.backend.capture.application.workflow.dto.*;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureInput;
 import com.donts.backend.capture.domain.model.CaptureSource;
@@ -144,7 +134,15 @@ class CaptureWorkflowFlowTest {
     when(assets.getIfAvailable()).thenReturn(api);
     when(api.listOwned("alice", List.of(assetId)))
         .thenReturn(
-            List.of(new AssetView(assetId, "image.png", "image/png", 123, "0".repeat(64), now)));
+            List.of(
+                AssetView.builder()
+                    .id(assetId)
+                    .fileName("image.png")
+                    .contentType("image/png")
+                    .size(123)
+                    .sha256("0".repeat(64))
+                    .createdAt(now)
+                    .build()));
 
     PreviewResponse result = service.preview("alice", createInput(card));
 
@@ -213,17 +211,26 @@ class CaptureWorkflowFlowTest {
     Capture card = prepare("追加材料");
     DocumentContent original = content("existing-block", "原有正文");
     when(knowledge.readSnapshot("alice", target()))
-        .thenReturn(new DocumentSnapshot(target(), "保留目标标题", original, 5, now, List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id(target())
+                .title("保留目标标题")
+                .content(original)
+                .revision(5)
+                .updatedAt(now)
+                .tags(List.of())
+                .build());
     PreviewInput request =
-        new PreviewInput(
-            operation(),
-            CapturePreviewMode.APPEND,
-            List.of(new CaptureSelection(card.id(), 1)),
-            null,
-            null,
-            null,
-            target(),
-            5L);
+        PreviewInput.builder()
+            .clientOperationId(operation())
+            .mode(CapturePreviewMode.APPEND)
+            .items(List.of(new CaptureSelection(card.id(), 1)))
+            .title(null)
+            .parentId(null)
+            .position(null)
+            .targetDocumentId(target())
+            .targetBaseRevision(5L)
+            .build();
 
     PreviewResponse preview = service.preview("alice", request);
 
@@ -233,7 +240,15 @@ class CaptureWorkflowFlowTest {
     assertThat(preview.content().plainText()).contains("原有正文", "追加材料");
     assertThat(preview.targetBaseRevision()).isEqualTo(5);
     when(knowledge.readSnapshot("alice", target()))
-        .thenReturn(new DocumentSnapshot(target(), "新目标", original, 6, now, List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id(target())
+                .title("新目标")
+                .content(original)
+                .revision(6)
+                .updatedAt(now)
+                .tags(List.of())
+                .build());
     assertThatThrownBy(() -> service.preview("alice", request))
         .isInstanceOfSatisfying(
             BusinessException.class,
@@ -250,7 +265,14 @@ class CaptureWorkflowFlowTest {
     when(knowledge.createDocument(
             "alice", operation(), preview.title(), preview.content(), null, null))
         .thenReturn(
-            new DocumentSnapshot(target(), preview.title(), preview.content(), 1, now, List.of()));
+            DocumentSnapshot.builder()
+                .id(target())
+                .title(preview.title())
+                .content(preview.content())
+                .revision(1)
+                .updatedAt(now)
+                .tags(List.of())
+                .build());
 
     ConfirmationReceipt receipt = service.confirm("alice", operation(), preview.digest());
 
@@ -280,19 +302,28 @@ class CaptureWorkflowFlowTest {
     Capture card = prepare("追加失败时保留");
     DocumentContent original = content("original", "原文");
     when(knowledge.readSnapshot("alice", target()))
-        .thenReturn(new DocumentSnapshot(target(), "原标题", original, 5, now, List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id(target())
+                .title("原标题")
+                .content(original)
+                .revision(5)
+                .updatedAt(now)
+                .tags(List.of())
+                .build());
     PreviewResponse preview =
         service.preview(
             "alice",
-            new PreviewInput(
-                operation(),
-                CapturePreviewMode.APPEND,
-                List.of(new CaptureSelection(card.id(), 1)),
-                null,
-                null,
-                null,
-                target(),
-                5L));
+            PreviewInput.builder()
+                .clientOperationId(operation())
+                .mode(CapturePreviewMode.APPEND)
+                .items(List.of(new CaptureSelection(card.id(), 1)))
+                .title(null)
+                .parentId(null)
+                .position(null)
+                .targetDocumentId(target())
+                .targetBaseRevision(5L)
+                .build());
     when(workflows.findPreview("alice", operation()))
         .thenReturn(Optional.of(new StoredPreview("hash", preview)));
     when(knowledge.saveDocument("alice", target(), 5, "原标题", preview.content()))
@@ -405,15 +436,16 @@ class CaptureWorkflowFlowTest {
   }
 
   private PreviewInput createInput(Capture capture) {
-    return new PreviewInput(
-        operation(),
-        CapturePreviewMode.CREATE,
-        List.of(new CaptureSelection(capture.id(), 1)),
-        "整理页面",
-        null,
-        null,
-        null,
-        null);
+    return PreviewInput.builder()
+        .clientOperationId(operation())
+        .mode(CapturePreviewMode.CREATE)
+        .items(List.of(new CaptureSelection(capture.id(), 1)))
+        .title("整理页面")
+        .parentId(null)
+        .position(null)
+        .targetDocumentId(null)
+        .targetBaseRevision(null)
+        .build();
   }
 
   private DocumentContent content(String blockId, String text) {

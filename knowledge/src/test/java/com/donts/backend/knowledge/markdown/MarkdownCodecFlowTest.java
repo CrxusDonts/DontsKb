@@ -24,12 +24,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -39,6 +34,11 @@ class MarkdownCodecFlowTest {
    * 使用真实 CommonMark 解析器和 Markdown 渲染器，不替换转换规则或访问外网。
    */
   private final CommonMarkMarkdownCodec codec = new CommonMarkMarkdownCodec();
+
+  private static Object attribute(EditorNode node, String name) {
+    Map<String, Object> attributes = TiptapNodes.attributes(node);
+    return attributes == null ? null : attributes.get(name);
+  }
 
   @Test
   void importsNestedRichBlocksLinksAndAllMarksAsVersionFour() {
@@ -469,13 +469,14 @@ class MarkdownCodecFlowTest {
         plan.assetIds().stream()
             .map(
                 id ->
-                    new AssetView(
-                        id,
-                        id + ".png",
-                        "image/png",
-                        3,
-                        "a".repeat(64),
-                        Instant.parse("2026-11-07T00:00:00Z")))
+                    AssetView.builder()
+                        .id(id)
+                        .fileName(id + ".png")
+                        .contentType("image/png")
+                        .size(3)
+                        .sha256("a".repeat(64))
+                        .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
+                        .build())
             .toList());
   }
 
@@ -484,10 +485,5 @@ class MarkdownCodecFlowTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
-  }
-
-  private static Object attribute(EditorNode node, String name) {
-    Map<String, Object> attributes = TiptapNodes.attributes(node);
-    return attributes == null ? null : attributes.get(name);
   }
 }

@@ -3,11 +3,7 @@ package com.donts.backend.capture.infrastructure.persistence.preview;
 import com.donts.backend.capture.domain.preview.model.PreviewJob;
 import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface CapturePreviewMapper {
@@ -44,15 +40,15 @@ public interface CapturePreviewMapper {
   @Select(
       value =
           """
-          WITH next_job AS (
-          SELECT p.capture_id,p.owner_id FROM capture_url_previews p
-          WHERE p.status='pending' AND (p.lease_until IS NULL OR p.lease_until<=#{now})
-          AND EXISTS(SELECT 1 FROM captures c WHERE c.id=p.capture_id AND c.owner_id=p.owner_id AND c.trashed_at IS NULL AND c.source_url IS NOT NULL)
-          ORDER BY p.queued_at,p.capture_id FOR UPDATE SKIP LOCKED LIMIT 1)
-          UPDATE capture_url_previews p SET lease_id=#{lease},lease_until=#{until}
-          FROM next_job n WHERE p.capture_id=n.capture_id AND p.owner_id=n.owner_id
-          RETURNING p.capture_id,p.owner_id,(SELECT c.source_url FROM captures c WHERE c.id=p.capture_id AND c.owner_id=p.owner_id) AS source_url,p.lease_id
-          """,
+        WITH next_job AS (
+        SELECT p.capture_id,p.owner_id FROM capture_url_previews p
+        WHERE p.status='pending' AND (p.lease_until IS NULL OR p.lease_until<=#{now})
+        AND EXISTS(SELECT 1 FROM captures c WHERE c.id=p.capture_id AND c.owner_id=p.owner_id AND c.trashed_at IS NULL AND c.source_url IS NOT NULL)
+        ORDER BY p.queued_at,p.capture_id FOR UPDATE SKIP LOCKED LIMIT 1)
+        UPDATE capture_url_previews p SET lease_id=#{lease},lease_until=#{until}
+        FROM next_job n WHERE p.capture_id=n.capture_id AND p.owner_id=n.owner_id
+        RETURNING p.capture_id,p.owner_id,(SELECT c.source_url FROM captures c WHERE c.id=p.capture_id AND c.owner_id=p.owner_id) AS source_url,p.lease_id
+        """,
       affectData = true)
   PreviewJob claim(
       @Param("lease") String lease, @Param("now") Instant now, @Param("until") Instant until);
@@ -75,8 +71,8 @@ public interface CapturePreviewMapper {
 
   /**
    * @param captureId 归属卡片
-   * @param status 真实任务状态
-   * @param metadata 可选真实JSON声明
+   * @param status    真实任务状态
+   * @param metadata  可选真实JSON声明
    * @param errorCode 固定失败原因
    * @param checkedAt 完成时间
    */

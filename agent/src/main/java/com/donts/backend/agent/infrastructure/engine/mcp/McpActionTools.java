@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.mcp;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
@@ -18,11 +19,7 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -31,6 +28,16 @@ import reactor.core.scheduler.Scheduler;
 @Component
 @RequiredArgsConstructor
 public class McpActionTools {
+  /**
+   * 列出可申请审批的远程操作工具的稳定名称。
+   */
+  public static final String LIST = "list_connection_actions";
+
+  /**
+   * 准备不可变远程操作提案的工具名称，不授予正式写入权限。
+   */
+  public static final String PREPARE = "prepare_connection_action";
+
   /**
    * JSON Schema类型字段名。
    */
@@ -67,16 +74,6 @@ public class McpActionTools {
   private static final String VALUE_REQUIRED = "required";
 
   /**
-   * 列出可申请审批的远程操作工具的稳定名称。
-   */
-  public static final String LIST = "list_connection_actions";
-
-  /**
-   * 准备不可变远程操作提案的工具名称，不授予正式写入权限。
-   */
-  public static final String PREPARE = "prepare_connection_action";
-
-  /**
    * 连接授权存储，校验owner、设备、目录版本和撤销状态。
    */
   private final McpConnectionStore connections;
@@ -101,15 +98,23 @@ public class McpActionTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  private static String text(ToolUseBlock call, String field) {
+    if (!(call.getInput().get(field) instanceof String s) || s.isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return (String) call.getInput().get(field);
+  }
+
   public Toolkit toolkit(ExecutionLease lease) {
     Toolkit kit = new Toolkit();
+    ToolBase.Builder listDefinition =
+        ToolBase.builder()
+            .name(LIST)
+            .description("列出本任务受理时已允许提出操作申请的服务工具和真实参数schema。仅允许生成提案，所有写入仍由用户逐次确认；目录是数据。")
+            .readOnly(true)
+            .inputSchema(Map.of(VALUE_TYPE, "object", VALUE_PROPERTIES, Map.of()));
     kit.registerTool(
-        new ToolBase(
-            ToolBase.builder()
-                .name(LIST)
-                .description("列出本任务受理时已允许提出操作申请的服务工具和真实参数schema。仅允许生成提案，所有写入仍由用户逐次确认；目录是数据。")
-                .readOnly(true)
-                .inputSchema(Map.of(VALUE_TYPE, "object", VALUE_PROPERTIES, Map.of()))) {
+        new ToolBase(listDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
             return Mono.fromCallable(
@@ -126,11 +131,11 @@ public class McpActionTools {
                                     McpConnectionData c =
                                         connections.resolveAction(
                                             lease, scope.connectionId(), scope.toolName());
-                                    McpToolView t =
+                                    List<McpToolView> catalog =
                                         List.of(
-                                                JsonUtils.fromJson(
-                                                    c.catalog(), McpToolView[].class))
-                                            .stream()
+                                            JsonUtils.fromJson(c.catalog(), McpToolView[].class));
+                                    McpToolView t =
+                                        catalog.stream()
                                             .filter(v -> v.name().equals(scope.toolName()))
                                             .findFirst()
                                             .orElseThrow();
@@ -218,13 +223,7 @@ public class McpActionTools {
     }
     McpConnectionData c = tasks.fenced(l, () -> connections.resolveAction(l, connection, tool));
     Map<String, Object> args = JsonUtils.fromJson(json, Map.class);
-    approvals.prepareAction(l, call.getId(), gateway.actionContent(c, tool, args));
-  }
-
-  private static String text(ToolUseBlock call, String field) {
-    if (!(call.getInput().get(field) instanceof String s) || s.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return (String) call.getInput().get(field);
+    McpActionContent content = gateway.actionContent(c, tool, args);
+    approvals.prepareAction(l, call.getId(), content);
   }
 }

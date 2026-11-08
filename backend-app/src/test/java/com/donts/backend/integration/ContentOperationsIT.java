@@ -20,6 +20,20 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class ContentOperationsIT extends BackendTestSupport {
+  private static Map<String, Object> nativeListItem(String id, String paragraphId, String text) {
+    return Map.of(
+        "type",
+        "listItem",
+        "attrs",
+        Map.of("blockId", id),
+        "content",
+        List.of(
+            Map.of(
+                "type", "paragraph",
+                "attrs", Map.of("blockId", paragraphId),
+                "content", List.of(Map.of("type", "text", "text", text)))));
+  }
+
   @Test
   void previewsNativeTextEditWithoutWritingThenCommitsAndReplaysOneRevision() throws Exception {
     String token = login("alice");
@@ -387,17 +401,5 @@ class ContentOperationsIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(404);
     assertThat(responseData(request("GET", path, token, null))).isEqualTo(created);
-  }
-
-  private static Map<String, Object> nativeListItem(String id, String paragraphId, String text) {
-    return Map.of(
-        "type", "listItem",
-        "attrs", Map.of("blockId", id),
-        "content",
-            List.of(
-                Map.of(
-                    "type", "paragraph",
-                    "attrs", Map.of("blockId", paragraphId),
-                    "content", List.of(Map.of("type", "text", "text", text)))));
   }
 }

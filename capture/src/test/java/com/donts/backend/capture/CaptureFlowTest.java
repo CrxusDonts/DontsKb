@@ -2,25 +2,12 @@ package com.donts.backend.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.capture.application.CaptureService;
-import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureAction;
-import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
-import com.donts.backend.capture.domain.model.CaptureInput;
-import com.donts.backend.capture.domain.model.CaptureKind;
-import com.donts.backend.capture.domain.model.CaptureQuery;
-import com.donts.backend.capture.domain.model.CaptureSource;
-import com.donts.backend.capture.domain.model.OrganizationState;
+import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.domain.preview.repository.PreviewRepository;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.common.error.BusinessException;
@@ -36,6 +23,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
 class CaptureFlowTest {
+  /**
+   * 固定的客户端创建操作标识，用于核验幂等回执。
+   */
+  private static final String CLIENT_OPERATION_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+
   /**
    * 收集持久化外部边界，分类、状态机与用例均执行真实实现。
    */
@@ -79,7 +71,7 @@ class CaptureFlowTest {
             Clock.fixed(fractional, ZoneOffset.UTC),
             mock(PreviewRepository.class));
     when(repository.lockOwner("alice")).thenReturn(true);
-    when(repository.findCreation("alice", operation())).thenReturn(Optional.empty());
+    when(repository.findCreation("alice", CLIENT_OPERATION_ID)).thenReturn(Optional.empty());
 
     assertThat(preciseService.create("alice", input("时间精度", null, List.of())).createdAt())
         .isEqualTo(Instant.parse("2026-11-07T08:00:00.123456Z"));
@@ -102,7 +94,7 @@ class CaptureFlowTest {
   @Test
   void createsTextWithoutAssetProviderAndRecordsImmutableCreationReceipt() {
     when(repository.lockOwner("alice")).thenReturn(true);
-    when(repository.findCreation("alice", operation())).thenReturn(Optional.empty());
+    when(repository.findCreation("alice", CLIENT_OPERATION_ID)).thenReturn(Optional.empty());
     CaptureInput input = input("原始想法", null, List.of());
 
     assertThat(service.create("alice", input).rawText()).isEqualTo("原始想法");
@@ -117,12 +109,12 @@ class CaptureFlowTest {
     CaptureInput input = input("最初内容", null, List.of());
     Capture original = Capture.create("alice", input, now);
     when(repository.lockOwner("alice")).thenReturn(true);
-    when(repository.findCreation("alice", operation())).thenReturn(Optional.empty());
+    when(repository.findCreation("alice", CLIENT_OPERATION_ID)).thenReturn(Optional.empty());
     service.create("alice", input);
     ArgumentCaptor<String> digest = ArgumentCaptor.forClass(String.class);
     verify(repository)
         .recordCreation(anyString(), anyString(), digest.capture(), any(Capture.class));
-    when(repository.findCreation("alice", operation()))
+    when(repository.findCreation("alice", CLIENT_OPERATION_ID))
         .thenReturn(Optional.of(new CaptureCreationReceipt(digest.getValue(), original)));
 
     assertThat(service.create("alice", input).revision()).isEqualTo(1);
@@ -139,7 +131,7 @@ class CaptureFlowTest {
   void validatesEveryAssetInOneOwnedBatchBeforeAnyCaptureWrite() {
     String assetId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     when(repository.lockOwner("alice")).thenReturn(true);
-    when(repository.findCreation("alice", operation())).thenReturn(Optional.empty());
+    when(repository.findCreation("alice", CLIENT_OPERATION_ID)).thenReturn(Optional.empty());
     AssetApi api = mock(AssetApi.class);
     when(assets.getIfAvailable()).thenReturn(api);
     when(api.listOwned("alice", List.of(assetId))).thenReturn(List.of());
@@ -266,10 +258,6 @@ class CaptureFlowTest {
   }
 
   private CaptureInput input(String text, String url, List<String> assets) {
-    return new CaptureInput(operation(), text, CaptureSource.WEB, url, null, null, assets);
-  }
-
-  private String operation() {
-    return "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    return new CaptureInput(CLIENT_OPERATION_ID, text, CaptureSource.WEB, url, null, null, assets);
   }
 }

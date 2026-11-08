@@ -1,11 +1,7 @@
 package com.donts.backend.capture.infrastructure.persistence.workflow;
 
 import java.time.Instant;
-import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface CaptureWorkflowMapper {

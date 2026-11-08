@@ -18,12 +18,14 @@ public class MybatisCreations implements CreationRepository {
 
   @Override
   public Optional<CreationReceipt> findOwned(String ownerId, String operationId) {
-    return Optional.ofNullable(mapper.findOwned(ownerId, operationId))
+    CreationRow row = mapper.findOwned(ownerId, operationId);
+    return Optional.ofNullable(row)
         .map(
-            row ->
-                new CreationReceipt(
-                    row.getRequestHash(),
-                    JsonUtils.fromJson(row.getReceiptJson(), Document.class)));
+            saved -> {
+              String requestHash = saved.getRequestHash();
+              Document document = JsonUtils.fromJson(saved.getReceiptJson(), Document.class);
+              return new CreationReceipt(requestHash, document);
+            });
   }
 
   @Override

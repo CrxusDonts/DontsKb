@@ -53,6 +53,13 @@ public class KnowledgeTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  private static String text(Map<String, Object> input, String key) {
+    if (!(input.get(key) instanceof String value) || value.isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return ((String) input.get(key)).strip();
+  }
+
   public Toolkit toolkit(ExecutionLease lease) {
     Toolkit toolkit = new Toolkit();
     toolkit.registerTool(
@@ -66,8 +73,16 @@ public class KnowledgeTools {
               if (q.codePointCount(0, q.length()) > 200) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
               }
-              return search.search(
-                  lease.ownerId(), new KnowledgeSearchApi.Query(q, null, null, null, null, 10));
+              KnowledgeSearchApi.Query query =
+                  KnowledgeSearchApi.Query.builder()
+                      .q(q)
+                      .tag(null)
+                      .rootDocumentId(null)
+                      .updatedAfter(null)
+                      .after(null)
+                      .limit(10)
+                      .build();
+              return search.search(lease.ownerId(), query);
             }));
     toolkit.registerTool(
         tool(
@@ -101,7 +116,7 @@ public class KnowledgeTools {
       Map<String, Object> properties,
       List<String> required,
       Function<Map<String, Object>, Object> action) {
-    return new ToolBase(
+    ToolBase.Builder definition =
         ToolBase.builder()
             .name(name)
             .description(desc)
@@ -116,13 +131,16 @@ public class KnowledgeTools {
                     "required",
                     required,
                     "additionalProperties",
-                    false))) {
+                    false));
+    return new ToolBase(definition) {
       @Override
       public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
         return Mono.fromCallable(
                 () -> {
                   try {
-                    return ToolResultBlock.text(JsonUtils.toJson(action.apply(param.getInput())))
+                    Object result = action.apply(param.getInput());
+                    String resultJson = JsonUtils.toJson(result);
+                    return ToolResultBlock.text(resultJson)
                         .withIdAndName(param.getToolUseBlock().getId(), name);
                   } catch (BusinessException error) {
                     return ToolResultBlock.error(error.getCode().getCode())
@@ -132,12 +150,5 @@ public class KnowledgeTools {
             .subscribeOn(agentBlockingScheduler);
       }
     };
-  }
-
-  private static String text(Map<String, Object> input, String key) {
-    if (!(input.get(key) instanceof String value) || value.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return ((String) input.get(key)).strip();
   }
 }

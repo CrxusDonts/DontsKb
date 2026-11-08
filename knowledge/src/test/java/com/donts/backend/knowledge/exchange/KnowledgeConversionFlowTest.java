@@ -19,16 +19,23 @@ class KnowledgeConversionFlowTest {
     KnowledgeApi knowledge =
         new KnowledgeFacade(null, null, null, null, new CommonMarkMarkdownCodec(), null, null);
     AssetView html =
-        new AssetView(
-            UUID.randomUUID().toString(),
-            "real.html",
-            "text/html",
-            1,
-            "0".repeat(64),
-            Instant.EPOCH);
+        AssetView.builder()
+            .id(UUID.randomUUID().toString())
+            .fileName("real.html")
+            .contentType("text/html")
+            .size(1)
+            .sha256("0".repeat(64))
+            .createdAt(Instant.EPOCH)
+            .build();
     AssetView image =
-        new AssetView(
-            UUID.randomUUID().toString(), "pic.png", "image/png", 1, "1".repeat(64), Instant.EPOCH);
+        AssetView.builder()
+            .id(UUID.randomUUID().toString())
+            .fileName("pic.png")
+            .contentType("image/png")
+            .size(1)
+            .sha256("1".repeat(64))
+            .createdAt(Instant.EPOCH)
+            .build();
     assertThat(knowledge.parseMarkdown("# 标题\n\n真实正文", List.of(html)).content().plainText())
         .contains("真实正文");
     assertThat(

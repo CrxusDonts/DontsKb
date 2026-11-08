@@ -7,8 +7,8 @@ import com.donts.backend.knowledge.domain.content.editor.model.NodeRules;
  * InternalLinkAttributes 的不可变类型化属性。
  *
  * @param targetDocumentId 内部链接目标文档身份；同时保留字段存在性。
- * @param targetBlockId 内部链接目标块身份；同时保留字段存在性。
- * @param label 内部链接显示文字；同时保留字段存在性。
+ * @param targetBlockId    内部链接目标块身份；同时保留字段存在性。
+ * @param label            内部链接显示文字；同时保留字段存在性。
  */
 public record InternalLinkAttributes(
     FieldValue<String> targetDocumentId,

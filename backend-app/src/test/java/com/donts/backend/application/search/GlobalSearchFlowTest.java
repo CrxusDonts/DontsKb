@@ -2,14 +2,8 @@ package com.donts.backend.application.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.application.search.dto.SearchItem;
 import com.donts.backend.application.search.dto.SearchPage;
@@ -43,21 +37,36 @@ class GlobalSearchFlowTest {
   void mergesActualRankingAndUsesOneCursorForBothModulesWithoutOffsetPagination() {
     Instant now = Instant.parse("2026-11-07T00:00:00Z");
     KnowledgeSearchApi.SearchHit first =
-        new KnowledgeSearchApi.SearchHit(
-            "11111111-1111-4111-8111-111111111111", "same", "命中", null, "title", 3, now);
+        KnowledgeSearchApi.SearchHit.builder()
+            .documentId("11111111-1111-4111-8111-111111111111")
+            .title("same")
+            .snippet("命中")
+            .sourceBlockId(null)
+            .matchedBy("title")
+            .score(3)
+            .updatedAt(now)
+            .build();
     KnowledgeSearchApi.SearchHit second =
-        new KnowledgeSearchApi.SearchHit(
-            "22222222-2222-4222-8222-222222222222", "另一个", "same body", "p2", "body", 1, now);
+        KnowledgeSearchApi.SearchHit.builder()
+            .documentId("22222222-2222-4222-8222-222222222222")
+            .title("另一个")
+            .snippet("same body")
+            .sourceBlockId("p2")
+            .matchedBy("body")
+            .score(1)
+            .updatedAt(now)
+            .build();
     CaptureSearchApi.SearchHit capture =
-        new CaptureSearchApi.SearchHit(
-            "33333333-3333-4333-8333-333333333333",
-            "text",
-            "same",
-            "收集",
-            null,
-            "title",
-            3,
-            now.minusSeconds(1));
+        CaptureSearchApi.SearchHit.builder()
+            .captureId("33333333-3333-4333-8333-333333333333")
+            .kind("text")
+            .title("same")
+            .snippet("收集")
+            .sourceUrl(null)
+            .matchedBy("title")
+            .score(3)
+            .updatedAt(now.minusSeconds(1))
+            .build();
     when(documents.search(eq("owner"), any()))
         .thenAnswer(
             call -> {
@@ -69,12 +78,31 @@ class GlobalSearchFlowTest {
     when(captures.search(eq("owner"), eq("same"), isNull(), any(), eq(3))).thenReturn(List.of());
     when(captures.search("owner", "same", null, null, 3)).thenReturn(List.of(capture));
     SearchPage initial =
-        service.search("owner", new SearchQuery(" same ", "all", null, null, null, 2, null));
+        service.search(
+            "owner",
+            SearchQuery.builder()
+                .q(" same ")
+                .scope("all")
+                .tag(null)
+                .rootDocumentId(null)
+                .updatedAfter(null)
+                .limit(2)
+                .cursor(null)
+                .build());
     assertThat(initial.items()).extracting(SearchItem::type).containsExactly("document", "capture");
     assertThat(initial.nextCursor()).isNotBlank();
     SearchPage next =
         service.search(
-            "owner", new SearchQuery("same", "all", null, null, null, 2, initial.nextCursor()));
+            "owner",
+            SearchQuery.builder()
+                .q("same")
+                .scope("all")
+                .tag(null)
+                .rootDocumentId(null)
+                .updatedAfter(null)
+                .limit(2)
+                .cursor(initial.nextCursor())
+                .build());
     assertThat(next.items())
         .extracting(SearchItem::documentId)
         .containsExactly(second.documentId());
@@ -83,12 +111,28 @@ class GlobalSearchFlowTest {
         () ->
             service.search(
                 "another-owner",
-                new SearchQuery("same", "all", null, null, null, 2, initial.nextCursor())));
+                SearchQuery.builder()
+                    .q("same")
+                    .scope("all")
+                    .tag(null)
+                    .rootDocumentId(null)
+                    .updatedAfter(null)
+                    .limit(2)
+                    .cursor(initial.nextCursor())
+                    .build()));
     assertInvalid(
         () ->
             service.search(
                 "owner",
-                new SearchQuery("different", "all", null, null, null, 2, initial.nextCursor())));
+                SearchQuery.builder()
+                    .q("different")
+                    .scope("all")
+                    .tag(null)
+                    .rootDocumentId(null)
+                    .updatedAfter(null)
+                    .limit(2)
+                    .cursor(initial.nextCursor())
+                    .build()));
   }
 
   @Test
@@ -105,20 +149,30 @@ class GlobalSearchFlowTest {
     SearchPage result =
         service.search(
             "owner",
-            new SearchQuery(
-                "same",
-                "all",
-                " Java ",
-                "11111111-1111-4111-8111-111111111111",
-                Instant.EPOCH,
-                20,
-                null));
+            SearchQuery.builder()
+                .q("same")
+                .scope("all")
+                .tag(" Java ")
+                .rootDocumentId("11111111-1111-4111-8111-111111111111")
+                .updatedAfter(Instant.EPOCH)
+                .limit(20)
+                .cursor(null)
+                .build());
     assertThat(result.items()).isEmpty();
     verify(captures, never()).search(any(), any(), any(), any(), anyInt());
     assertInvalid(
         () ->
             service.search(
-                "owner", new SearchQuery("same", "captures", "Java", null, null, 20, null)));
+                "owner",
+                SearchQuery.builder()
+                    .q("same")
+                    .scope("captures")
+                    .tag("Java")
+                    .rootDocumentId(null)
+                    .updatedAfter(null)
+                    .limit(20)
+                    .cursor(null)
+                    .build()));
   }
 
   @Test
@@ -127,19 +181,59 @@ class GlobalSearchFlowTest {
       assertInvalid(
           () ->
               service.search(
-                  "owner", new SearchQuery("same", "all", null, null, null, 20, cursor)));
+                  "owner",
+                  SearchQuery.builder()
+                      .q("same")
+                      .scope("all")
+                      .tag(null)
+                      .rootDocumentId(null)
+                      .updatedAfter(null)
+                      .limit(20)
+                      .cursor(cursor)
+                      .build()));
     }
     for (String query :
         List.of(" ", "x".repeat(201), "bad\u0000value", String.valueOf((char) 0xD800))) {
       assertInvalid(
-          () -> service.search("owner", new SearchQuery(query, "all", null, null, null, 20, null)));
+          () ->
+              service.search(
+                  "owner",
+                  SearchQuery.builder()
+                      .q(query)
+                      .scope("all")
+                      .tag(null)
+                      .rootDocumentId(null)
+                      .updatedAfter(null)
+                      .limit(20)
+                      .cursor(null)
+                      .build()));
     }
     assertInvalid(
         () ->
             service.search(
-                "owner", new SearchQuery("same", "unknown", null, null, null, 20, null)));
+                "owner",
+                SearchQuery.builder()
+                    .q("same")
+                    .scope("unknown")
+                    .tag(null)
+                    .rootDocumentId(null)
+                    .updatedAfter(null)
+                    .limit(20)
+                    .cursor(null)
+                    .build()));
     assertInvalid(
-        () -> service.search("owner", new SearchQuery("same", "all", null, null, null, 101, null)));
+        () ->
+            service.search(
+                "owner",
+                SearchQuery.builder()
+                    .q("same")
+                    .scope("all")
+                    .tag(null)
+                    .rootDocumentId(null)
+                    .updatedAfter(null)
+                    .limit(101)
+                    .cursor(null)
+                    .build()));
     verify(documents, never()).search(any(), any());
     verify(captures, never()).search(any(), any(), any(), any(), anyInt());
   }

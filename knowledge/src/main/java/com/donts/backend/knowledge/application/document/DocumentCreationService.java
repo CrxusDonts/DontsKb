@@ -6,6 +6,7 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.domain.document.model.CreationReceipt;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.repository.CreationRepository;
+import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
@@ -61,8 +62,8 @@ public class DocumentCreationService {
 
     // 2. 正文、历史与位置加入同一事务；无效父页面或位置必须回滚已经创建的正文。
     Document created = documents.create(ownerId, request.title(), request.content());
-    DocumentTree tree =
-        new DocumentTree(navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1));
+    List<NavigationEntry> entries = navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1);
+    DocumentTree tree = new DocumentTree(entries);
     List<NavigationNode> snapshot = tree.nodes();
     int position =
         request.position() == null
@@ -74,7 +75,8 @@ public class DocumentCreationService {
                                 && Objects.equals(node.parentId(), request.parentId()))
                     .count()
             : request.position();
-    navigation.saveOwned(ownerId, tree.move(created.id(), request.parentId(), position));
+    List<NavigationNode> moved = tree.move(created.id(), request.parentId(), position);
+    navigation.saveOwned(ownerId, moved);
 
     // 3. 回执与新文档共同提交；其存储失败不能向客户端确认创建成功。
     if (request.operationId() != null) {

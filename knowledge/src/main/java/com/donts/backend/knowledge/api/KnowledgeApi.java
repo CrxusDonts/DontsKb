@@ -4,6 +4,7 @@ import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 /**
  * 其他业务关联知识页面的公开入口，不暴露正文或知识模块持久化实现。
@@ -41,17 +42,25 @@ public interface KnowledgeApi {
   DocumentSnapshot saveDocument(
       String ownerId, String documentId, long baseRevision, String title, DocumentContent content);
 
-  /** 解析离线文件；元数据由可信模块从已持有字节推导，确认保存仍重新校验真实归属。 */
+  /**
+   * 解析离线文件；元数据由可信模块从已持有字节推导，确认保存仍重新校验真实归属。
+   */
   MarkdownConversion parseMarkdown(String markdown, List<AssetView> metadata);
 
-  /** 从完整正文生成可读交换文本，不修改权威内容。 */
+  /**
+   * 从完整正文生成可读交换文本，不修改权威内容。
+   */
   MarkdownText renderMarkdown(DocumentContent content);
 
-  /** 在一致快照中读取显式选择及可选后代，不静默截断超过100的集合。 */
+  /**
+   * 在一致快照中读取显式选择及可选后代，不静默截断超过100的集合。
+   */
   List<ExportDocument> readExportSnapshot(
       String ownerId, List<String> documentIds, boolean includeDescendants);
 
-  /** 只创建预分配新UUID的整批页面，正文/历史/导航/标签与调用方收据在一个事务中提交。 */
+  /**
+   * 只创建预分配新UUID的整批页面，正文/历史/导航/标签与调用方收据在一个事务中提交。
+   */
   List<DocumentSnapshot> importDocuments(String ownerId, List<ImportDocument> documents);
 
   /**
@@ -61,7 +70,7 @@ public interface KnowledgeApi {
   record ConversionWarning(String code, String desc) {}
 
   /**
-   * @param content 已通过领域校验的原生正文
+   * @param content  已通过领域校验的原生正文
    * @param warnings 可检查的转换告警
    */
   record MarkdownConversion(DocumentContent content, List<ConversionWarning> warnings) {
@@ -81,9 +90,9 @@ public interface KnowledgeApi {
   }
 
   /**
-   * @param document 当前活动正文与标签的一致快照
-   * @param parentId 所选集合内父页面，null为根
-   * @param position 同级0基顺序
+   * @param document      当前活动正文与标签的一致快照
+   * @param parentId      所选集合内父页面，null为根
+   * @param position      同级0基顺序
    * @param attachmentIds 手工附件列表，按绑定顺序保留
    */
   record ExportDocument(
@@ -98,14 +107,15 @@ public interface KnowledgeApi {
   }
 
   /**
-   * @param id 调用方预分配的新UUID，只能新建
-   * @param title 新页面标题
-   * @param content 完整权威正文
-   * @param parentId 本批内部父页面或null
-   * @param position 同批同级0基位置
-   * @param tags 标签名称，最多20个
+   * @param id            调用方预分配的新UUID，只能新建
+   * @param title         新页面标题
+   * @param content       完整权威正文
+   * @param parentId      本批内部父页面或null
+   * @param position      同批同级0基位置
+   * @param tags          标签名称，最多20个
    * @param attachmentIds 要同事务绑定的私有手工附件，最多100个
    */
+  @Builder
   record ImportDocument(
       String id,
       String title,
@@ -133,13 +143,14 @@ public interface KnowledgeApi {
   /**
    * 显式公开的文档快照；消费者不访问知识模块仓储与应用实现。
    *
-   * @param id 文档主键
-   * @param title 当前标题
-   * @param content 已校验版本化正文，原生v4保持完整Tiptap树
-   * @param revision 快照修订
+   * @param id        文档主键
+   * @param title     当前标题
+   * @param content   已校验版本化正文，原生v4保持完整Tiptap树
+   * @param revision  快照修订
    * @param updatedAt 正文更新时间
-   * @param tags 当次归属标签快照
+   * @param tags      当次归属标签快照
    */
+  @Builder
   record DocumentSnapshot(
       String id,
       String title,
@@ -155,7 +166,7 @@ public interface KnowledgeApi {
   /**
    * 关联业务使用的标签快照。
    *
-   * @param id 标签主键
+   * @param id   标签主键
    * @param name 当前名称
    */
   record TagReference(String id, String name) {}
@@ -163,10 +174,10 @@ public interface KnowledgeApi {
   /**
    * 页面关联的稳定公开视图。
    *
-   * @param id 页面标识
-   * @param title 当前标题
+   * @param id       页面标识
+   * @param title    当前标题
    * @param revision 当前正文修订
-   * @param trashed 是否已进入回收站
+   * @param trashed  是否已进入回收站
    */
   record DocumentReference(String id, String title, long revision, boolean trashed) {}
 }

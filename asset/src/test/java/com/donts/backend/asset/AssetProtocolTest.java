@@ -1,12 +1,9 @@
 package com.donts.backend.asset;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.application.AssetService;
@@ -15,8 +12,6 @@ import com.donts.backend.asset.domain.repository.AssetRepository;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.asset.interfaces.http.AssetController;
 import com.donts.backend.common.dto.ApiResponse;
-import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import java.nio.charset.StandardCharsets;
@@ -24,11 +19,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockMultipartHttpServletRequest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 
 class AssetProtocolTest {
@@ -54,27 +49,18 @@ class AssetProtocolTest {
       new AssetController(new AssetService(repository, storage, Clock.systemUTC()), actor);
 
   @Test
-  void multipartCreationReturnsOnlyMetadataAndDownloadsAsSafeUtf8Attachment() throws Exception {
+  void metadataReturnsOnlyPublicFieldsAndDownloadsAsSafeUtf8Attachment() throws Exception {
     when(actor.requireUserId()).thenReturn("alice");
     byte[] original = "<script>private</script>".getBytes(StandardCharsets.UTF_8);
-    MockMultipartFile file = new MockMultipartFile("file", "私有附件.html", "text/html", original);
-    MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
-    request.addFile(file);
-    MockHttpServletResponse createdResponse = new MockHttpServletResponse();
-    ApiResponse<AssetView> created = controller.upload(file, request, createdResponse);
-    assertThat(createdResponse.getStatus()).isEqualTo(201);
-    assertThat(createdResponse.getHeader("Location"))
-        .isEqualTo("/api/v1/assets/" + created.data().id());
+    Asset stored = Asset.create("alice", "私有附件.html", "text/html", original, Instant.now());
+    when(repository.findOwned("alice", stored.id())).thenReturn(Optional.of(stored));
+    ApiResponse<AssetView> created = controller.get(stored.id());
     JsonNode envelope = JsonUtils.fromJson(JsonUtils.toJson(created), JsonNode.class);
     assertThat(envelope.propertyNames()).containsExactlyInAnyOrder("code", "desc", "data");
     assertThat(envelope.get("code").asString()).isEqualTo("success");
     assertThat(envelope.get("data").propertyNames())
         .containsExactlyInAnyOrder("id", "fileName", "contentType", "size", "sha256", "createdAt");
     assertThat(Instant.parse(envelope.get("data").get("createdAt").asString())).isNotNull();
-    ArgumentCaptor<Asset> saved = ArgumentCaptor.forClass(Asset.class);
-    verify(repository).insert(saved.capture());
-    Asset stored = saved.getValue();
-    when(repository.findOwned("alice", stored.id())).thenReturn(Optional.of(stored));
     when(storage.read(stored.objectKey(), stored.size())).thenReturn(original);
 
     MockHttpServletResponse download = new MockHttpServletResponse();
@@ -91,25 +77,12 @@ class AssetProtocolTest {
   }
 
   @Test
-  void rejectsMultipleFilesAndAdditionalFormFieldsBeforeObjectWrite() {
-    when(actor.requireUserId()).thenReturn("alice");
-    MockMultipartFile file =
-        new MockMultipartFile("file", "safe.txt", "text/plain", new byte[] {1});
-    MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
-    request.addFile(file);
-    request.addFile(new MockMultipartFile("other", "second.txt", "text/plain", new byte[] {2}));
-    assertThatThrownBy(() -> controller.upload(file, request, new MockHttpServletResponse()))
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
-
-    MockMultipartHttpServletRequest extraField = new MockMultipartHttpServletRequest();
-    extraField.addFile(file);
-    extraField.addParameter("objectKey", "client-cannot-select-this");
-    assertThatThrownBy(() -> controller.upload(file, extraField, new MockHttpServletResponse()))
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
-    verify(repository, never()).insert(any());
+  void removedMultipartUploadRouteRejectsRawProxyRequests() throws Exception {
+    MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    mvc.perform(
+            multipart("/api/v1/assets")
+                .file(new MockMultipartFile("file", "safe.txt", "text/plain", new byte[] {1})))
+        .andExpect(status().isNotFound());
+    verifyNoInteractions(actor, repository, storage);
   }
 }

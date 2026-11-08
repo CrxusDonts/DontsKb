@@ -36,7 +36,8 @@
 
 媒体类型来自已登记元数据，此检查不等于图像解码、像素预算或实际文件格式鉴定。本轮仍使用已有私有下载接口，先校验归属、长度与摘要，再用octet-stream、attachment、nosniff和no-store输出；不开放受信HTML或SVG内联执行。
 
-`GET /api/v1/documents/{id}/content-assets` 在附件启用时返回正文引用的AssetView数组，按同一个正文快照中的首次出现顺序去重。先检查自己活动文档，再一次批量读取元数据，不读S3字节，不产生N+1。它与手工文档附件列表是两种关系，修改正文不会自动绑定或解绑手工列表。
+`GET /api/v1/documents/{id}/content-assets`
+在附件启用时返回正文引用的AssetView数组，按同一个正文快照中的首次出现顺序去重。先检查自己活动文档，再一次批量读取元数据，不读S3字节，不产生N+1。它与手工文档附件列表是两种关系，修改正文不会自动绑定或解绑手工列表。
 
 ## 一致性和历史
 
@@ -44,8 +45,12 @@ V8新增当前引用表knowledge_document_content_assets和版本引用表knowle
 
 两张表都使用携带owner的资源/文档复合外键；历史引用额外关联同owner的确切文档修订。从当前正文移除资源只移除当前引用，不删除旧快照或原始字节。回收站操作保留当前引用，新历史同样保护资源，恢复历史前仍重新验证归属。没有自动GC、永久删除或可以据此清理孤立对象的生产命令。
 
-Markdown以 `![说明](asset:UUID)` 和 `[文件名](asset:UUID)` 交换资源块，要求独立段落；预览只解释URI，不查询或认领资源，确认保存时再验证归属。不能据预览成功推断资源已上传或可访问；具体降级与告警见[Markdown](markdown.md)。
+Markdown以 `![说明](asset:UUID)` 和 `[文件名](asset:UUID)`
+交换资源块，要求独立段落；预览只解释URI，不查询或认领资源，确认保存时再验证归属。不能据预览成功推断资源已上传或可访问；具体降级与告警见[Markdown](markdown.md)。
 
 ## 可执行验证
 
-[ContentAssetFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/contentasset/ContentAssetFlowTest.java) 集中验证真实资源校验/文档流程，Mockito只替换公开附件、数据库和时钟边界。[DocumentMediaIT](../../backend-app/src/test/java/com/donts/backend/integration/DocumentMediaIT.java) 用本次专用S3/PostgreSQL/Redis和真实JAR验证上传字节、保存/读取/搜索、移除当前引用、恢复历史、软删/恢复、跨归属/MIME拒绝，以及历史引用写入失败后的整体回滚。现有Web私有图片和隔离HTML真实渲染另见[客户端验收](../verification/2026-11-07-java-migration.md)；物理输入法与真机输入未验收。
+[ContentAssetFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/contentasset/ContentAssetFlowTest.java)
+集中验证真实资源校验/文档流程，Mockito只替换公开附件、数据库和时钟边界。[DocumentMediaIT](../../backend-app/src/test/java/com/donts/backend/integration/DocumentMediaIT.java)
+用本次专用S3/PostgreSQL/Redis和真实JAR验证上传字节、保存/读取/搜索、移除当前引用、恢复历史、软删/恢复、跨归属/MIME拒绝，以及历史引用写入失败后的整体回滚。现有Web私有图片和隔离HTML真实渲染另见[客户端验收](../verification/2026-11-07-java-migration.md)
+；物理输入法与真机输入未验收。

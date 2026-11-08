@@ -8,6 +8,7 @@ import com.donts.backend.identity.domain.model.Account;
 import com.donts.backend.identity.domain.repository.AccountRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -81,7 +82,8 @@ public class IdentityService implements IdentityApi {
 
     // 2. 对存在和不存在的账号都验证摘要；错误不暴露账号是否存在。
     Optional<Account> found = accounts.findByUsername(normalized);
-    boolean matches = encoder.matches(password, found.map(Account::passwordHash).orElse(dummyHash));
+    String passwordHash = found.map(Account::passwordHash).orElse(dummyHash);
+    boolean matches = encoder.matches(password, passwordHash);
     if (found.isEmpty() || !matches) {
       throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
     }
@@ -89,11 +91,11 @@ public class IdentityService implements IdentityApi {
     // 3. 摘要验证成功后才创建会话，令牌由 Sa-Token 生成并存入 Redis。
     Account account = found.orElseThrow();
     String token = sessions.login(account.id());
-    return new LoginResult(
-        token,
-        "Bearer",
-        clock.instant().plusSeconds(sessions.remainingSeconds()),
-        new UserView(account.id(), account.username()));
+    Instant issuedAt = clock.instant();
+    long remainingSeconds = sessions.remainingSeconds();
+    Instant expiresAt = issuedAt.plusSeconds(remainingSeconds);
+    UserView user = new UserView(account.id(), account.username());
+    return new LoginResult(token, "Bearer", expiresAt, user);
   }
 
   @Override
@@ -130,8 +132,9 @@ public class IdentityService implements IdentityApi {
     if (accounts.findByUsername(normalized).isPresent()) {
       throw new BusinessException(ErrorCode.ACCOUNT_EXISTS);
     }
-    Account account =
-        new Account(UUID.randomUUID().toString(), normalized, encoder.encode(password));
+    String accountId = UUID.randomUUID().toString();
+    String passwordHash = encoder.encode(password);
+    Account account = new Account(accountId, normalized, passwordHash);
     accounts.insert(account);
     return new UserView(account.id(), account.username());
   }

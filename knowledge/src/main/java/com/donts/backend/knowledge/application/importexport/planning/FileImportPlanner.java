@@ -5,6 +5,7 @@ import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.MarkdownConversion;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan;
@@ -13,26 +14,13 @@ import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedD
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.Warning;
 import java.net.URI;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.ext.task.list.items.TaskListItemsExtension;
-import org.commonmark.node.Heading;
-import org.commonmark.node.Image;
-import org.commonmark.node.Link;
-import org.commonmark.node.Node;
-import org.commonmark.node.Text;
+import org.commonmark.node.*;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.markdown.MarkdownRenderer;
 import org.jsoup.Jsoup;
@@ -43,11 +31,6 @@ import org.jsoup.nodes.Document;
  */
 @RequiredArgsConstructor
 final class FileImportPlanner {
-  /**
-   * Markdown正文转换使用已公开的知识模块边界。
-   */
-  private final KnowledgeApi knowledge;
-
   /**
    * 官方扩展与知识转换一致。
    */
@@ -73,38 +56,10 @@ final class FileImportPlanner {
   private static final MarkdownRenderer RENDERER =
       MarkdownRenderer.builder().extensions(EXTENSIONS).build();
 
-  ImportPlan plan(String hash, Map<String, byte[]> entries, List<Warning> warnings) {
-    PageLayout layout = allocatePages(entries);
-    Map<String, PlannedAsset> selected = new LinkedHashMap<>();
-    List<PlannedDocument> documents = new ArrayList<>();
-    Map<String, Integer> positions = new HashMap<>();
-    for (String path : layout.ids().keySet()) {
-      String parent = parent(path);
-      PlannedContent page =
-          planPage(
-              path, layout.folders().contains(path), entries, layout.ids(), selected, warnings);
-      int position = positions.getOrDefault(parent, 0);
-      positions.put(parent, position + 1);
-      documents.add(
-          new PlannedDocument(
-              layout.ids().get(path),
-              path,
-              page.title(),
-              parent == null ? null : layout.ids().get(parent),
-              position,
-              List.of(),
-              page.content()));
-    }
-    if (selected.size() > 100) {
-      throw ExchangeLimits.tooLarge();
-    }
-    for (String path : entries.keySet()) {
-      if (!isPage(path) && !selected.containsKey(path)) {
-        warnings.add(new Warning(path, "unused_asset", "未被正文引用的文件不会上传"));
-      }
-    }
-    return new ImportPlan(hash, documents, new ArrayList<>(selected.values()), warnings);
-  }
+  /**
+   * Markdown正文转换使用已公开的知识模块边界。
+   */
+  private final KnowledgeApi knowledge;
 
   private static PageLayout allocatePages(Map<String, byte[]> entries) {
     // 所有页面先分配标识，目录页面和正文内相对链接使用同一份索引。
@@ -137,23 +92,6 @@ final class FileImportPlanner {
     return new PageLayout(ids, folders);
   }
 
-  private PlannedContent planPage(
-      String path,
-      boolean folder,
-      Map<String, byte[]> entries,
-      Map<String, String> ids,
-      Map<String, PlannedAsset> selected,
-      List<Warning> warnings) {
-    String title = title(path);
-    if (folder) {
-      return new PlannedContent(title, empty());
-    }
-    if (isHtml(path)) {
-      return htmlPage(path, title, entries, selected, warnings);
-    }
-    return markdownPage(path, title, entries, ids, selected, warnings);
-  }
-
   private static PlannedContent htmlPage(
       String path,
       String title,
@@ -175,41 +113,12 @@ final class FileImportPlanner {
     attrs.put(TiptapAttributes.CAPTION, null);
     attrs.put(TiptapAttributes.HEIGHT, 560);
     attrs.put(TiptapAttributes.EXTERNAL_RESOURCES, false);
-    DocumentContent content =
-        new DocumentContent(
-            4,
-            TiptapNodes.node(
-                "doc",
-                null,
-                null,
-                List.of(TiptapNodes.node("htmlEmbed", attrs, null, null, null)),
-                null));
+    EditorNode htmlEmbed = TiptapNodes.node("htmlEmbed", attrs, null, null, null);
+    EditorNode editor = TiptapNodes.node("doc", null, null, List.of(htmlEmbed), null);
+    DocumentContent content = new DocumentContent(4, editor);
     if (!parsed.select("[src],[href],style,script,iframe").isEmpty()) {
       warnings.add(
           new Warning(path, "html_external_resources_disabled", "HTML原始文件已保留，外部资源默认关闭且预览不执行源码"));
-    }
-    return new PlannedContent(title, content);
-  }
-
-  private PlannedContent markdownPage(
-      String path,
-      String title,
-      Map<String, byte[]> entries,
-      Map<String, String> ids,
-      Map<String, PlannedAsset> selected,
-      List<Warning> warnings) {
-    String markdown = ExchangeLimits.utf8(entries.get(path));
-    Node ast = PARSER.parse(markdown);
-    String heading = firstHeading(ast);
-    if (heading != null && !heading.isBlank()) {
-      title = ImportPlanner.boundedTitle(heading);
-    }
-    rewriteLinks(ast, path, entries, ids, selected, warnings);
-    List<AssetView> metadata = selected.values().stream().map(ImportPlanner::metadata).toList();
-    MarkdownConversion converted = knowledge.parseMarkdown(RENDERER.render(ast), metadata);
-    DocumentContent content = converted.content();
-    for (KnowledgeApi.ConversionWarning warning : converted.warnings()) {
-      warnings.add(new Warning(path, warning.code(), warning.desc()));
     }
     return new PlannedContent(title, content);
   }
@@ -373,26 +282,95 @@ final class FileImportPlanner {
   }
 
   private static DocumentContent empty() {
-    return new DocumentContent(
-        4,
+    EditorNode paragraph =
         TiptapNodes.node(
-            "doc",
+            "paragraph",
+            Map.of(TiptapAttributes.BLOCK_ID, UUID.randomUUID().toString()),
             null,
             null,
-            List.of(
-                TiptapNodes.node(
-                    "paragraph",
-                    Map.of(TiptapAttributes.BLOCK_ID, UUID.randomUUID().toString()),
-                    null,
-                    null,
-                    null)),
-            null));
+            null);
+    EditorNode editor = TiptapNodes.node("doc", null, null, List.of(paragraph), null);
+    return new DocumentContent(4, editor);
+  }
+
+  ImportPlan plan(String hash, Map<String, byte[]> entries, List<Warning> warnings) {
+    PageLayout layout = allocatePages(entries);
+    Map<String, PlannedAsset> selected = new LinkedHashMap<>();
+    List<PlannedDocument> documents = new ArrayList<>();
+    Map<String, Integer> positions = new HashMap<>();
+    for (String path : layout.ids().keySet()) {
+      String parent = parent(path);
+      PlannedContent page =
+          planPage(
+              path, layout.folders().contains(path), entries, layout.ids(), selected, warnings);
+      int position = positions.getOrDefault(parent, 0);
+      positions.put(parent, position + 1);
+      documents.add(
+          new PlannedDocument(
+              layout.ids().get(path),
+              path,
+              page.title(),
+              parent == null ? null : layout.ids().get(parent),
+              position,
+              List.of(),
+              page.content()));
+    }
+    if (selected.size() > 100) {
+      throw ExchangeLimits.tooLarge();
+    }
+    for (String path : entries.keySet()) {
+      if (!isPage(path) && !selected.containsKey(path)) {
+        warnings.add(new Warning(path, "unused_asset", "未被正文引用的文件不会上传"));
+      }
+    }
+    return new ImportPlan(hash, documents, new ArrayList<>(selected.values()), warnings);
+  }
+
+  private PlannedContent planPage(
+      String path,
+      boolean folder,
+      Map<String, byte[]> entries,
+      Map<String, String> ids,
+      Map<String, PlannedAsset> selected,
+      List<Warning> warnings) {
+    String title = title(path);
+    if (folder) {
+      return new PlannedContent(title, empty());
+    }
+    if (isHtml(path)) {
+      return htmlPage(path, title, entries, selected, warnings);
+    }
+    return markdownPage(path, title, entries, ids, selected, warnings);
+  }
+
+  private PlannedContent markdownPage(
+      String path,
+      String title,
+      Map<String, byte[]> entries,
+      Map<String, String> ids,
+      Map<String, PlannedAsset> selected,
+      List<Warning> warnings) {
+    String markdown = ExchangeLimits.utf8(entries.get(path));
+    Node ast = PARSER.parse(markdown);
+    String heading = firstHeading(ast);
+    if (heading != null && !heading.isBlank()) {
+      title = ImportPlanner.boundedTitle(heading);
+    }
+    rewriteLinks(ast, path, entries, ids, selected, warnings);
+    List<AssetView> metadata = selected.values().stream().map(ImportPlanner::metadata).toList();
+    String rewrittenMarkdown = RENDERER.render(ast);
+    MarkdownConversion converted = knowledge.parseMarkdown(rewrittenMarkdown, metadata);
+    DocumentContent content = converted.content();
+    for (KnowledgeApi.ConversionWarning warning : converted.warnings()) {
+      warnings.add(new Warning(path, warning.code(), warning.desc()));
+    }
+    return new PlannedContent(title, content);
   }
 
   /**
    * 页面索引及需要生成空白正文的目录集合。
    *
-   * @param ids 路径到预分配页面标识的有序索引
+   * @param ids     路径到预分配页面标识的有序索引
    * @param folders 需要生成目录页面的相对路径集合
    */
   private record PageLayout(Map<String, String> ids, Set<String> folders) {}
@@ -400,7 +378,7 @@ final class FileImportPlanner {
   /**
    * 单个文件的已确定标题和正文，尚不含树位置。
    *
-   * @param title 已检查的页面标题
+   * @param title   已检查的页面标题
    * @param content 已转换且通过预算校验的正文
    */
   private record PlannedContent(String title, DocumentContent content) {}

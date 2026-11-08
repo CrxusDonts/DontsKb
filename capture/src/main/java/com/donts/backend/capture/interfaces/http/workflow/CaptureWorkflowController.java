@@ -1,11 +1,7 @@
 package com.donts.backend.capture.interfaces.http.workflow;
 
 import com.donts.backend.capture.application.workflow.CaptureWorkflowService;
-import com.donts.backend.capture.application.workflow.dto.BatchInput;
-import com.donts.backend.capture.application.workflow.dto.BatchReceipt;
-import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
-import com.donts.backend.capture.application.workflow.dto.PreviewInput;
-import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
+import com.donts.backend.capture.application.workflow.dto.*;
 import com.donts.backend.capture.domain.workflow.model.CaptureBatchAction;
 import com.donts.backend.capture.domain.workflow.model.CapturePreviewMode;
 import com.donts.backend.capture.domain.workflow.model.CaptureSelection;
@@ -20,12 +16,7 @@ import com.donts.backend.identity.api.CurrentActor;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/captures")
@@ -59,21 +50,24 @@ public class CaptureWorkflowController {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     PreviewInput input =
-        new PreviewInput(
-            request.getClientOperationId(),
-            mode,
-            selections(request.getItems()),
-            request.getTitle(),
-            request.getParentId(),
-            request.getPosition(),
-            request.getTargetDocumentId(),
-            request.getTargetBaseRevision());
-    return ApiResponse.success(workflows.preview(ownerId, input));
+        PreviewInput.builder()
+            .clientOperationId(request.getClientOperationId())
+            .mode(mode)
+            .items(selections(request.getItems()))
+            .title(request.getTitle())
+            .parentId(request.getParentId())
+            .position(request.getPosition())
+            .targetDocumentId(request.getTargetDocumentId())
+            .targetBaseRevision(request.getTargetBaseRevision())
+            .build();
+    PreviewResponse preview = workflows.preview(ownerId, input);
+    return ApiResponse.success(preview);
   }
 
   @GetMapping("/document-previews/{id}")
   public ApiResponse<PreviewResponse> getPreview(@PathVariable String id) {
-    return ApiResponse.success(workflows.getPreview(actor.requireUserId(), id));
+    PreviewResponse preview = workflows.getPreview(actor.requireUserId(), id);
+    return ApiResponse.success(preview);
   }
 
   @PostMapping("/document-previews/{id}/confirm")
@@ -83,7 +77,8 @@ public class CaptureWorkflowController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(workflows.confirm(ownerId, id, request.digest()));
+    ConfirmationReceipt receipt = workflows.confirm(ownerId, id, request.digest());
+    return ApiResponse.success(receipt);
   }
 
   @PostMapping("/batch")
@@ -96,14 +91,14 @@ public class CaptureWorkflowController {
     if (action != CaptureBatchAction.LINK && request.documentIdsProvided()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(
-        workflows.batch(
-            ownerId,
-            new BatchInput(
-                request.getClientOperationId(),
-                selections(request.getItems()),
-                action,
-                request.getDocumentIds())));
+    BatchInput input =
+        new BatchInput(
+            request.getClientOperationId(),
+            selections(request.getItems()),
+            action,
+            request.getDocumentIds());
+    BatchReceipt receipt = workflows.batch(ownerId, input);
+    return ApiResponse.success(receipt);
   }
 
   private List<CaptureSelection> selections(List<SelectionRequest> requests) {

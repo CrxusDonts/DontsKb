@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class MybatisPersonalMemory implements PersonalMemoryStore {
+public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
@@ -32,6 +32,24 @@ public class MybatisPersonalMemory implements PersonalMemoryStore {
    * 权威任务与会话持久化入口，用于归属、状态与锁校验。
    */
   private final AgentMapper agents;
+
+  private static String uuid(String value) {
+    try {
+      return UUID.fromString(value).toString();
+    } catch (RuntimeException e) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static String hash(String data) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
 
   @Override
   public List<PersonalMemory> list(String owner) {
@@ -106,7 +124,9 @@ public class MybatisPersonalMemory implements PersonalMemoryStore {
       if (mapper.revoke(owner, m.id(), m.revision()) != 1) {
         throw new BusinessException(ErrorCode.REVISION_CONFLICT);
       }
-      mapper.redact(owner, m.id(), JsonUtils.toJson(mapper.get(owner, m.id())));
+      PersonalMemory revoked = mapper.get(owner, m.id());
+      String revokedJson = JsonUtils.toJson(revoked);
+      mapper.redact(owner, m.id(), revokedJson);
     }
     mapper.record(owner, op, hash, JsonUtils.toJson(entries.size()));
     return entries.size();
@@ -144,7 +164,8 @@ public class MybatisPersonalMemory implements PersonalMemoryStore {
       return "";
     }
     // 每次从权威记忆生成上下文，不保留独立框架副本，确保更正和撤销即时生效。
-    return list(owner).stream()
+    List<PersonalMemory> memories = list(owner);
+    return memories.stream()
         .map(m -> "[" + m.id() + " r" + m.revision() + "] " + m.content())
         .collect(Collectors.joining("\n"));
   }
@@ -164,23 +185,5 @@ public class MybatisPersonalMemory implements PersonalMemoryStore {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     return null;
-  }
-
-  private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static String hash(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
   }
 }

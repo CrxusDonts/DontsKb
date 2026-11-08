@@ -127,7 +127,7 @@
       "CaptureWebMetadata": {
         "type": "object",
         "additionalProperties": false,
-        "required": [],
+        "required": [ ],
         "properties": {
           "title": {
             "type": [

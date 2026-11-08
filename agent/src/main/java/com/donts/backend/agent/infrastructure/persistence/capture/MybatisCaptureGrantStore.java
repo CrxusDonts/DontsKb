@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class MybatisCaptureGrants implements CaptureGrantStore {
+public class MybatisCaptureGrantStore implements CaptureGrantStore {
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
@@ -62,8 +62,9 @@ public class MybatisCaptureGrants implements CaptureGrantStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     mapper.insert(id, s.ownerId(), c, s.digest(), seconds);
+    List<CaptureGrantView> grants = list(s, c);
     CaptureGrantView grant =
-        list(s, c).stream()
+        grants.stream()
             .filter(g -> g.id().equals(id))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));

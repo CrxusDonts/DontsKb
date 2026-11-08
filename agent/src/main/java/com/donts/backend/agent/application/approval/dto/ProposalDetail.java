@@ -5,21 +5,23 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import java.util.List;
+import lombok.Builder;
 
 /**
  * 供用户审阅的提案详情与变更预览。
  *
- * @param proposal 提案身份、状态与批准摘要
- * @param beforeTitle 操作前标题或目标说明
- * @param beforeMarkdown 操作前的 Markdown 展示内容
- * @param afterTitle 操作后标题或变更说明
- * @param afterMarkdown 待批准的 Markdown 内容或完整外部参数
- * @param beforeContent 编辑前的权威原生正文，非正文编辑提案为 null
- * @param afterContent 编辑后的候选原生正文，非正文编辑提案为 null
+ * @param proposal        提案身份、状态与批准摘要
+ * @param beforeTitle     操作前标题或目标说明
+ * @param beforeMarkdown  操作前的 Markdown 展示内容
+ * @param afterTitle      操作后标题或变更说明
+ * @param afterMarkdown   待批准的 Markdown 内容或完整外部参数
+ * @param beforeContent   编辑前的权威原生正文，非正文编辑提案为 null
+ * @param afterContent    编辑后的候选原生正文，非正文编辑提案为 null
  * @param changedBlockIds 已变更正文块的稳定标识列表
- * @param warnings 预览产生的内容损失或限制说明
+ * @param warnings        预览产生的内容损失或限制说明
  */
 @JsonInclude(Include.ALWAYS)
+@Builder
 public record ProposalDetail(
     ProposalSummary proposal,
     String beforeTitle,

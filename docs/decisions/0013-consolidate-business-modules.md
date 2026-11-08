@@ -12,15 +12,15 @@
 
 保留七个Maven子模块：common、identity、asset、knowledge、capture、blog、backend-app。各业务内部按职责分层、层内按功能分包，不创建全局domain/application/infrastructure工程。
 
-| 归属 | 依据 |
-| --- | --- |
-| common | platform-core的错误码/异常合入common.error；公共DTO与JSON仍是独立包，领域仅允许依赖纯错误包 |
-| identity | 账号偏好归各层preferences功能包；身份与账号设置不依赖知识库 |
-| asset | 多个业务共同使用私有资源，统一归属校验、不可变字节和存储访问规则，值得编译期隔离 |
-| knowledge | 正文、历史、页面组织及导入导出；exchange合入各层importexport功能包，保留操作状态、幂等、安全预检和事务 |
-| capture | 原始材料可长期不成为文档，有独立整理、归档、回收和页面关联生命周期 |
-| blog | publishing改名，当前明确服务博客；公开快照、媒体授权与撤回不随私有文档编辑自动变化 |
-| backend-app | 启动组装及少量跨业务应用编排；全局搜索置于application.search/http.search，只调用知识和收集公开查询API |
+| 归属        | 依据                                                                                                   |
+|-------------|--------------------------------------------------------------------------------------------------------|
+| common      | platform-core的错误码/异常合入common.error；公共DTO与JSON仍是独立包，领域仅允许依赖纯错误包            |
+| identity    | 账号偏好归各层preferences功能包；身份与账号设置不依赖知识库                                            |
+| asset       | 多个业务共同使用私有资源，统一归属校验、不可变字节和存储访问规则，值得编译期隔离                       |
+| knowledge   | 正文、历史、页面组织及导入导出；exchange合入各层importexport功能包，保留操作状态、幂等、安全预检和事务 |
+| capture     | 原始材料可长期不成为文档，有独立整理、归档、回收和页面关联生命周期                                     |
+| blog        | publishing改名，当前明确服务博客；公开快照、媒体授权与撤回不随私有文档编辑自动变化                     |
+| backend-app | 启动组装及少量跨业务应用编排；全局搜索置于application.search/http.search，只调用知识和收集公开查询API  |
 
 跨业务只能依赖公开API或已明确公开的原生正文纯值契约。导入导出仍通过KnowledgeApi复用一致快照和原子创建入口，不因合并工程复制保存规则。common.error只允许JDK、本包和编译期Lombok依赖；domain不能访问common.json/common.dto或框架。
 
@@ -35,4 +35,6 @@
 
 ## 验证
 
-模块拓扑测试从旧十一模块观察RED，再以七模块构建观察GREEN。全量快速测试、ArchUnit、Testcontainers PostgreSQL/Redis/S3、正式Dockerfile启动和现有客户端实际验收检查装配及公开行为。实际执行结果记录在[本次验证](../verification/2026-11-07-module-consolidation.md)，不得以本决策代替运行证据。
+模块拓扑测试从旧十一模块观察RED，再以七模块构建观察GREEN。全量快速测试、ArchUnit、Testcontainers
+PostgreSQL/Redis/S3、正式Dockerfile启动和现有客户端实际验收检查装配及公开行为。实际执行结果记录在[本次验证](../verification/2026-11-07-module-consolidation.md)
+，不得以本决策代替运行证据。

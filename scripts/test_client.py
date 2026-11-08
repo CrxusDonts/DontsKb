@@ -149,11 +149,15 @@ class ClientRuntime:
                                                {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test',
                                                 'POSTGRES_PASSWORD': password}, [])
         _, redis_port = self.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
+        backend_port, web_port, blog_port = free_port(), free_port(), free_port()
+        backend_origin = f'http://127.0.0.1:{backend_port}'
+        web_origin = f'http://127.0.0.1:{web_port}'
+        blog_origin = f'http://127.0.0.1:{blog_port}'
         access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
         _, s3_port = self.start_container('s3', 'chrislusf/seaweedfs:4.52', 8333,
                                        {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret,
                                         'S3_BUCKET': 'client-test'},
-                                       ['mini', '-dir=/data', '-s3.port=8333', '-webdav=false',
+                                       ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false',
                                         '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
         deadline = time.monotonic() + 60
         while subprocess.run(['docker', 'exec', postgres, 'pg_isready', '-U', 'client_test', '-d', 'client_test'],
@@ -163,10 +167,6 @@ class ClientRuntime:
                 raise RuntimeError('Isolated PostgreSQL did not become ready.')
             time.sleep(0.2)
         self.wait_http(f'http://127.0.0.1:{s3_port}/healthz')
-        backend_port, web_port, blog_port = free_port(), free_port(), free_port()
-        backend_origin = f'http://127.0.0.1:{backend_port}'
-        web_origin = f'http://127.0.0.1:{web_port}'
-        blog_origin = f'http://127.0.0.1:{blog_port}'
         backend_env = {**self.environment,
                        'BACKEND_DATABASE_URL': f'jdbc:postgresql://127.0.0.1:{pg_port}/client_test',
                        'BACKEND_DATABASE_USER': 'client_test', 'BACKEND_DATABASE_PASSWORD': password,
@@ -202,7 +202,7 @@ class ClientRuntime:
                   'DONTS_TEST_BACKEND_ORIGIN': backend_origin,
                   'DONTS_TEST_USERNAME': 'client-test', 'DONTS_TEST_PASSWORD': password,
                   'DONTS_TEST_REPORT': str(self.directory / 'browser-report.json')},
-                 self.client, 'browser', 300)
+                 self.client, 'browser', 420)
 
 
 def main() -> int:

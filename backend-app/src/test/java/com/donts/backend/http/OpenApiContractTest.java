@@ -4,14 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.common.error.ErrorCode;
 import java.io.InputStream;
-import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -68,7 +61,7 @@ class OpenApiContractTest {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
       Map<?, ?> paths = (Map<?, ?>) api.get("paths");
-      for (var item : paths.entrySet()) {
+      for (Map.Entry<?, ?> item : paths.entrySet()) {
         String path = item.getKey().toString();
         boolean anonymous =
             path.startsWith("/health/")
@@ -79,10 +72,11 @@ class OpenApiContractTest {
                         "/api/v1/auth/device/token")
                     .contains(path);
         if (!anonymous) continue;
-        for (var value : ((Map<?, ?>) item.getValue()).values()) {
+        for (Object value : ((Map<?, ?>) item.getValue()).values()) {
           if (value instanceof Map<?, ?> operation && operation.containsKey("operationId")) {
-            assertThat(operation.get("security"))
+            assertThat(operation)
                 .as("anonymous operation %s", path)
+                .extracting("security")
                 .isEqualTo(List.of());
           }
         }

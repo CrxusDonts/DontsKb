@@ -3,11 +3,7 @@ package com.donts.backend.agent.infrastructure.mcp.transport;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.io.IOException;
-import java.net.Authenticator;
-import java.net.CookieHandler;
-import java.net.InetAddress;
-import java.net.ProxySelector;
-import java.net.URI;
+import java.net.*;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -59,6 +55,16 @@ public final class BoundedMcpHttpClient extends HttpClient {
     return new Builder(endpoint, local, authorize, dispatch);
   }
 
+  private static <T> HttpResponse.BodyHandler<T> bounded(HttpResponse.BodyHandler<T> target) {
+    return info -> new LimitedSubscriber<>(target.apply(info));
+  }
+
+  public static void release(HttpClient.Builder builder) {
+    if (builder instanceof Builder b && b.built != null) {
+      b.built.shutdownNow();
+    }
+  }
+
   private void verify(HttpRequest request) {
     // 每次请求校验合法路径格式，并限定同一协议、主机与端口，阻止跨源携带凭据。
     URI uri = request.uri();
@@ -71,10 +77,6 @@ public final class BoundedMcpHttpClient extends HttpClient {
     }
     McpEndpointPolicy.parse(
         uri.getScheme() + "://" + uri.getRawAuthority() + uri.getRawPath(), local);
-  }
-
-  private static <T> HttpResponse.BodyHandler<T> bounded(HttpResponse.BodyHandler<T> target) {
-    return info -> new LimitedSubscriber<>(target.apply(info));
   }
 
   @Override
@@ -232,19 +234,8 @@ public final class BoundedMcpHttpClient extends HttpClient {
     }
   }
 
-  public static void release(HttpClient.Builder builder) {
-    if (builder instanceof Builder b && b.built != null) {
-      b.built.shutdownNow();
-    }
-  }
-
   @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
   private static final class Builder implements HttpClient.Builder {
-    /**
-     * 最近构建的客户端，供SDK包装关闭时释放底层资源。
-     */
-    private HttpClient built;
-
     /**
      * 接收SDK构建参数的JDK构建器，安全敏感选项仍由本适配层限制。
      */
@@ -269,6 +260,11 @@ public final class BoundedMcpHttpClient extends HttpClient {
      * 实际写入请求即将发送时通知持久化执行方的回调。
      */
     private final Consumer<byte[]> dispatch;
+
+    /**
+     * 最近构建的客户端，供SDK包装关闭时释放底层资源。
+     */
+    private HttpClient built;
 
     @Override
     public HttpClient.Builder cookieHandler(CookieHandler value) {

@@ -1,10 +1,6 @@
 package com.donts.backend.knowledge.domain.content.editor.model.table;
 
-import com.donts.backend.knowledge.domain.content.editor.model.BlockNode;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
-import com.donts.backend.knowledge.domain.content.editor.model.NodeRules;
+import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.BlockAttributes;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +9,9 @@ import java.util.List;
  * table 原生节点，构造时即保证自身直接结构合法。
  *
  * @param attributes 类型化原生属性；null 保留属性对象缺省。
- * @param text 原生文本字段，仅文字节点允许非空。
- * @param content 原生有序子节点，保留缺省与空集合。
- * @param marks 原生样式集合，保留缺省与空集合。
+ * @param text       原生文本字段，仅文字节点允许非空。
+ * @param content    原生有序子节点，保留缺省与空集合。
+ * @param marks      原生样式集合，保留缺省与空集合。
  */
 public record TableNode(
     BlockAttributes attributes, String text, List<EditorNode> content, List<EditorMark> marks)
@@ -30,16 +26,6 @@ public record TableNode(
     NodeRules.noText(text);
     NodeRules.children(content, true, TableRowNode.class);
     validateGrid(content);
-  }
-
-  @Override
-  public EditorNodeType type() {
-    return EditorNodeType.TABLE;
-  }
-
-  @Override
-  public String blockId() {
-    return attributes.blockId().value();
   }
 
   private static void validateGrid(List<EditorNode> rows) {
@@ -117,12 +103,22 @@ public record TableNode(
     }
   }
 
+  @Override
+  public EditorNodeType type() {
+    return EditorNodeType.TABLE;
+  }
+
+  @Override
+  public String blockId() {
+    return attributes.blockId().value();
+  }
+
   /**
    * 已定位格子的跨度和声明宽度。
    *
-   * @param column 格子的起始列。
+   * @param column  格子的起始列。
    * @param colspan 格子的跨列数量。
-   * @param widths 格子的逐列声明宽度。
+   * @param widths  格子的逐列声明宽度。
    */
   private record PlacedCell(int column, int colspan, List<Integer> widths) {}
 }

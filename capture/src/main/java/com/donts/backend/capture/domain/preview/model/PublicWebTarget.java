@@ -8,7 +8,9 @@ import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** HTTP/HTTPS公共目标策略，不解析DNS也不允许调用方以单个好地址绕过混合解析。 */
+/**
+ * HTTP/HTTPS公共目标策略，不解析DNS也不允许调用方以单个好地址绕过混合解析。
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PublicWebTarget {
   /**

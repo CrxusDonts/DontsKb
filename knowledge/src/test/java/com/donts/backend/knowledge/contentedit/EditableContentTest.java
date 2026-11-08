@@ -22,16 +22,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.table.CellAttribu
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableCellNode;
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableNode;
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableRowNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.BlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.BlockquoteNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HardBreakNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextBlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
+import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +30,43 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
 class EditableContentTest {
+  private static BlockAttributes block(String id) {
+    return new BlockAttributes(FieldValue.of(id));
+  }
+
+  private static ParagraphNode paragraph(String id, String text) {
+    return new ParagraphNode(id, List.of(new TextNode(text, null)));
+  }
+
+  private static ListItemNode item(String id, EditorNode paragraph) {
+    return new ListItemNode(block(id), null, List.of(paragraph), null);
+  }
+
+  private static ColumnsNode columns(String id) {
+    return new ColumnsNode(
+        new ColumnsAttributes(FieldValue.of(id), FieldValue.of(List.of(50, 50))),
+        null,
+        List.of(
+            new ColumnNode(
+                block(id + "-column-a"), null, List.of(paragraph(id + "-p-a", "甲")), null),
+            new ColumnNode(
+                block(id + "-column-b"), null, List.of(paragraph(id + "-p-b", "乙")), null)),
+        null);
+  }
+
+  private static TableCellNode cell(String id, int width) {
+    return new TableCellNode(
+        new CellAttributes(
+            FieldValue.of(id),
+            FieldValue.absent(),
+            FieldValue.absent(),
+            FieldValue.of(List.of(width)),
+            FieldValue.of("center")),
+        null,
+        List.of(paragraph(id + "-paragraph", "格子")),
+        null);
+  }
+
   @Test
   void sequentialStructureEditsPreserveIdentitiesAndAllowTemporaryEmptyContainers() {
     ListItemNode oldItem = item("item", paragraph("old", "原内容"));
@@ -437,42 +465,5 @@ class EditableContentTest {
     edits.setContent("nullable", List.of());
     assertThat(edits.node("nullable").content()).isEmpty();
     assertThat(edits.finish().children().getFirst().content()).isEmpty();
-  }
-
-  private static BlockAttributes block(String id) {
-    return new BlockAttributes(FieldValue.of(id));
-  }
-
-  private static ParagraphNode paragraph(String id, String text) {
-    return new ParagraphNode(id, List.of(new TextNode(text, null)));
-  }
-
-  private static ListItemNode item(String id, EditorNode paragraph) {
-    return new ListItemNode(block(id), null, List.of(paragraph), null);
-  }
-
-  private static ColumnsNode columns(String id) {
-    return new ColumnsNode(
-        new ColumnsAttributes(FieldValue.of(id), FieldValue.of(List.of(50, 50))),
-        null,
-        List.of(
-            new ColumnNode(
-                block(id + "-column-a"), null, List.of(paragraph(id + "-p-a", "甲")), null),
-            new ColumnNode(
-                block(id + "-column-b"), null, List.of(paragraph(id + "-p-b", "乙")), null)),
-        null);
-  }
-
-  private static TableCellNode cell(String id, int width) {
-    return new TableCellNode(
-        new CellAttributes(
-            FieldValue.of(id),
-            FieldValue.absent(),
-            FieldValue.absent(),
-            FieldValue.of(List.of(width)),
-            FieldValue.of("center")),
-        null,
-        List.of(paragraph(id + "-paragraph", "格子")),
-        null);
   }
 }

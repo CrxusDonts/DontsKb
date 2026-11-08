@@ -1,30 +1,44 @@
 package com.donts.backend.integration;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.identity.api.*;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import io.agentscope.core.message.*;
-import io.agentscope.core.tool.*;
-import java.net.*;
-import java.net.http.*;
-import java.util.*;
-import java.util.concurrent.*;
-import org.junit.jupiter.api.*;
+import com.donts.backend.identity.api.IdentityApi;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import reactor.core.publisher.Mono;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
-class AgentMcpAcceptance {
+class AgentMcpAcceptanceIT {
   @Autowired TaskStore tasks;
   @Autowired McpConnectionStore connections;
   @Autowired McpTools tools;
@@ -35,7 +49,39 @@ class AgentMcpAcceptance {
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry registry) {
-    AgentPersistenceAcceptance.environment(registry);
+    AgentPersistenceAcceptanceIT.environment(registry);
+  }
+
+  private static ToolCallParam param(String id, String name, Map<String, Object> input) {
+    return ToolCallParam.builder()
+        .toolUseBlock(
+            ToolUseBlock.builder()
+                .id(id)
+                .name(name)
+                .input(input)
+                .content(JsonUtils.toJson(input))
+                .build())
+        .input(input)
+        .build();
+  }
+
+  private static String text(ToolResultBlock result) {
+    return result.getOutput().stream()
+        .map(b -> ((TextBlock) b).getText())
+        .collect(java.util.stream.Collectors.joining());
+  }
+
+  private static String control(HttpClient client, String action) throws Exception {
+    String endpoint = AgentPersistenceAcceptanceIT.required("TEST_MCP_ENDPOINT");
+    if (!endpoint.matches("http://127[.]0[.]0[.]1:[0-9]+"))
+      throw new IllegalStateException("isolated MCP endpoint required");
+    return client
+        .send(
+            HttpRequest.newBuilder(URI.create(endpoint + "/control/" + action))
+                .timeout(java.time.Duration.ofSeconds(5))
+                .build(),
+            HttpResponse.BodyHandlers.ofString())
+        .body();
   }
 
   @BeforeEach
@@ -107,21 +153,14 @@ class AgentMcpAcceptance {
     String first = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20))),
         second = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20)));
     assertThat(second).isEqualTo(first);
-    assertThatThrownBy(
-            () ->
-                tool.callAsync(
-                        param(
-                            "replay-call",
-                            McpTools.QUERY,
-                            Map.of(
-                                "connectionId",
-                                c.id(),
-                                "tool",
-                                "lookup",
-                                "argsJson",
-                                "{\"q\":\"改变参数\"}")))
-                    .block(java.time.Duration.ofSeconds(10)))
-        .isInstanceOf(BusinessException.class);
+    ToolCallParam changedInput =
+        param(
+            "replay-call",
+            McpTools.QUERY,
+            Map.of("connectionId", c.id(), "tool", "lookup", "argsJson", "{\"q\":\"改变参数\"}"));
+    Mono<ToolResultBlock> changedCall = tool.callAsync(changedInput);
+    Duration timeout = Duration.ofSeconds(10);
+    assertThatThrownBy(() -> changedCall.block(timeout)).isInstanceOf(BusinessException.class);
   }
 
   @Test
@@ -149,10 +188,10 @@ class AgentMcpAcceptance {
                                   "{\"q\":\"不可外发\"}")))
                       .block(java.time.Duration.ofSeconds(20)));
       try {
-        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
-        while (!control(client, "initializing").equals("1") && System.nanoTime() < deadline)
-          Thread.sleep(20);
-        assertThat(control(client, "initializing")).isEqualTo("1");
+        await("MCP 服务已进入受控初始化等待")
+            .atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(20))
+            .untilAsserted(() -> assertThat(control(client, "initializing")).isEqualTo("1"));
         connections.revokeGrant(session, grant.id());
       } finally {
         control(client, "release");
@@ -165,39 +204,7 @@ class AgentMcpAcceptance {
   private com.donts.backend.agent.application.task.dto.ExecutionLease lease() {
     String c = tasks.createConversation(owner, op()).id();
     tasks.enqueue(
-        session, c, op(), "MCP test", AgentPersistenceAcceptance.MODEL, "research", List.of());
+        session, c, op(), "MCP test", AgentPersistenceAcceptanceIT.MODEL, "research", List.of());
     return tasks.claim().orElseThrow();
-  }
-
-  private static ToolCallParam param(String id, String name, Map<String, Object> input) {
-    return ToolCallParam.builder()
-        .toolUseBlock(
-            ToolUseBlock.builder()
-                .id(id)
-                .name(name)
-                .input(input)
-                .content(JsonUtils.toJson(input))
-                .build())
-        .input(input)
-        .build();
-  }
-
-  private static String text(ToolResultBlock result) {
-    return result.getOutput().stream()
-        .map(b -> ((TextBlock) b).getText())
-        .collect(java.util.stream.Collectors.joining());
-  }
-
-  private static String control(HttpClient client, String action) throws Exception {
-    String endpoint = AgentPersistenceAcceptance.required("TEST_MCP_ENDPOINT");
-    if (!endpoint.matches("http://127[.]0[.]0[.]1:[0-9]+"))
-      throw new IllegalStateException("isolated MCP endpoint required");
-    return client
-        .send(
-            HttpRequest.newBuilder(URI.create(endpoint + "/control/" + action))
-                .timeout(java.time.Duration.ofSeconds(5))
-                .build(),
-            HttpResponse.BodyHandlers.ofString())
-        .body();
   }
 }

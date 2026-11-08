@@ -4,6 +4,7 @@ import com.donts.backend.capture.domain.preview.model.CapturePreview;
 import com.donts.backend.capture.domain.preview.model.PreviewJob;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
 import com.donts.backend.capture.domain.preview.repository.PreviewRepository;
+import com.donts.backend.capture.infrastructure.persistence.preview.CapturePreviewMapper.Row;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
 import java.util.List;
@@ -35,17 +36,17 @@ public class MybatisPreviews implements PreviewRepository {
     if (ids.isEmpty()) {
       return List.of();
     }
-    return mapper.listOwned(owner, ids).stream()
+    List<Row> rows = mapper.listOwned(owner, ids);
+    return rows.stream()
         .map(
-            row ->
-                new CapturePreview(
-                    row.captureId(),
-                    row.status(),
-                    row.metadata() == null
-                        ? null
-                        : JsonUtils.fromJson(row.metadata(), WebMetadata.class),
-                    row.errorCode(),
-                    row.checkedAt()))
+            row -> {
+              WebMetadata metadata =
+                  row.metadata() == null
+                      ? null
+                      : JsonUtils.fromJson(row.metadata(), WebMetadata.class);
+              return new CapturePreview(
+                  row.captureId(), row.status(), metadata, row.errorCode(), row.checkedAt());
+            })
         .toList();
   }
 
@@ -57,14 +58,13 @@ public class MybatisPreviews implements PreviewRepository {
 
   @Override
   public boolean complete(PreviewJob job, CapturePreview result) {
+    String ownerId = job.ownerId();
+    String captureId = job.captureId();
+    String leaseId = job.leaseId();
+    String status = result.status();
+    String metadata = result.metadata() == null ? null : JsonUtils.toJson(result.metadata());
     return mapper.complete(
-            job.ownerId(),
-            job.captureId(),
-            job.leaseId(),
-            result.status(),
-            result.metadata() == null ? null : JsonUtils.toJson(result.metadata()),
-            result.errorCode(),
-            result.checkedAt())
+            ownerId, captureId, leaseId, status, metadata, result.errorCode(), result.checkedAt())
         == 1;
   }
 }

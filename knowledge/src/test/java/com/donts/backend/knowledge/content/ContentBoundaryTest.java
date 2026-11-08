@@ -6,23 +6,67 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetUsage;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
+import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
 import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 class ContentBoundaryTest {
+  private static EditorNode columns(String id, EditorNode left, EditorNode right) {
+    return TiptapNodes.node(
+        EditorNodeType.COLUMNS,
+        Map.of("blockId", id, "ratios", List.of(50, 50)),
+        null,
+        List.of(
+            block(EditorNodeType.COLUMN, id + "-left", List.of(left)),
+            block(EditorNodeType.COLUMN, id + "-right", List.of(right))),
+        null);
+  }
+
+  private static EditorNode attachment(
+      String blockId, String assetId, String filename, String alt) {
+    Map<String, Object> attrs = new LinkedHashMap<>();
+    attrs.put("blockId", blockId);
+    attrs.put("assetId", assetId);
+    attrs.put("filename", filename);
+    attrs.put("mimeType", "text/plain");
+    attrs.put("size", 12);
+    if (alt != null) {
+      attrs.put("alt", alt);
+    }
+    return TiptapNodes.node(EditorNodeType.ATTACHMENT, attrs, null, null, null);
+  }
+
+  private static DocumentContent nativeContent(List<EditorNode> blocks) {
+    return new DocumentContent(4, root(blocks));
+  }
+
+  private static EditorNode root(List<EditorNode> blocks) {
+    return TiptapNodes.node(EditorNodeType.DOC, null, null, blocks, null);
+  }
+
+  private static EditorNode paragraph(String id, String text) {
+    List<EditorNode> children =
+        text == null
+            ? List.of()
+            : List.of(TiptapNodes.node(EditorNodeType.TEXT, null, text, null, null));
+    return block(EditorNodeType.PARAGRAPH, id, children);
+  }
+
+  private static EditorNode block(EditorNodeType type, String id, List<EditorNode> children) {
+    return TiptapNodes.node(type, Map.of("blockId", id), null, children, null);
+  }
+
+  private static void assertInvalid(ThrowingCallable action) {
+    assertThatThrownBy(action)
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+  }
+
   @Test
   void requiresNativeDocumentRootAndRejectsUnknownVersions() {
     EditorNode nativeRoot = root(List.of(paragraph("native", "正文")));
@@ -222,57 +266,5 @@ class ContentBoundaryTest {
             prefix + "path\u0085control")) {
       assertInvalid(() -> new EditorMark("link", Map.of("href", href)));
     }
-  }
-
-  private static EditorNode columns(String id, EditorNode left, EditorNode right) {
-    return TiptapNodes.node(
-        EditorNodeType.COLUMNS,
-        Map.of("blockId", id, "ratios", List.of(50, 50)),
-        null,
-        List.of(
-            block(EditorNodeType.COLUMN, id + "-left", List.of(left)),
-            block(EditorNodeType.COLUMN, id + "-right", List.of(right))),
-        null);
-  }
-
-  private static EditorNode attachment(
-      String blockId, String assetId, String filename, String alt) {
-    Map<String, Object> attrs = new LinkedHashMap<>();
-    attrs.put("blockId", blockId);
-    attrs.put("assetId", assetId);
-    attrs.put("filename", filename);
-    attrs.put("mimeType", "text/plain");
-    attrs.put("size", 12);
-    if (alt != null) {
-      attrs.put("alt", alt);
-    }
-    return TiptapNodes.node(EditorNodeType.ATTACHMENT, attrs, null, null, null);
-  }
-
-  private static DocumentContent nativeContent(List<EditorNode> blocks) {
-    return new DocumentContent(4, root(blocks));
-  }
-
-  private static EditorNode root(List<EditorNode> blocks) {
-    return TiptapNodes.node(EditorNodeType.DOC, null, null, blocks, null);
-  }
-
-  private static EditorNode paragraph(String id, String text) {
-    List<EditorNode> children =
-        text == null
-            ? List.of()
-            : List.of(TiptapNodes.node(EditorNodeType.TEXT, null, text, null, null));
-    return block(EditorNodeType.PARAGRAPH, id, children);
-  }
-
-  private static EditorNode block(EditorNodeType type, String id, List<EditorNode> children) {
-    return TiptapNodes.node(type, Map.of("blockId", id), null, children, null);
-  }
-
-  private static void assertInvalid(ThrowingCallable action) {
-    assertThatThrownBy(action)
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
   }
 }

@@ -8,13 +8,14 @@ import java.util.List;
 
 /**
  * 可查询的导入收据；失败不会掩盖已上传但未绑定的资源。
- * @param operationId 客户端唯一操作UUID
- * @param digest 原始输入摘要
- * @param state 上传中、失败或已完成的业务状态
+ *
+ * @param operationId      客户端唯一操作UUID
+ * @param digest           原始输入摘要
+ * @param state            上传中、失败或已完成的业务状态
  * @param uploadedAssetIds 本操作已经确认上传的归属资源
- * @param documents 只有整批提交后才返回新页面
- * @param warnings 本次转换告警
- * @param createdAt 操作登记时间
+ * @param documents        只有整批提交后才返回新页面
+ * @param warnings         本次转换告警
+ * @param createdAt        操作登记时间
  */
 public record ImportOperation(
     String operationId,
@@ -91,8 +92,8 @@ public record ImportOperation(
   }
 
   /**
-   * @param id 新页面UUID
-   * @param path 源文件路径
+   * @param id    新页面UUID
+   * @param path  源文件路径
    * @param title 已确认页面标题
    */
   public record ImportedDocument(String id, String path, String title) {}

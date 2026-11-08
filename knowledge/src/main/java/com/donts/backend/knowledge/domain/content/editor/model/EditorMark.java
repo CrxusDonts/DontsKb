@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * 原生文字样式，属性按样式类型校验，不把链接或颜色降为字符串。
  *
- * @param type 样式编码
+ * @param type  样式编码
  * @param attrs 允许的属性，保留明确空值
  */
 public record EditorMark(String type, Map<String, Object> attrs) {

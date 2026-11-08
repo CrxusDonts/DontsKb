@@ -1,16 +1,20 @@
 package com.donts.backend.asset.application;
 
-import com.donts.backend.asset.api.*;
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.asset.domain.model.Asset;
-import com.donts.backend.asset.domain.repository.*;
+import com.donts.backend.asset.domain.repository.AssetRepository;
+import com.donts.backend.asset.domain.repository.AssetUploadRequests;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
-import com.donts.backend.common.error.*;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.*;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -27,7 +31,7 @@ public class IdempotentAssetUploads implements AssetUploadApi {
       String owner, String operation, String fileName, String mediaType, byte[] input) {
     try {
       UUID.fromString(operation);
-    } catch (RuntimeException error) {
+    } catch (RuntimeException _) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (input == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -64,12 +68,13 @@ public class IdempotentAssetUploads implements AssetUploadApi {
   }
 
   private static AssetApi.AssetView view(Asset asset) {
-    return new AssetApi.AssetView(
-        asset.id(),
-        asset.fileName(),
-        asset.contentType(),
-        asset.size(),
-        asset.sha256(),
-        asset.createdAt());
+    return AssetApi.AssetView.builder()
+        .id(asset.id())
+        .fileName(asset.fileName())
+        .contentType(asset.contentType())
+        .size(asset.size())
+        .sha256(asset.sha256())
+        .createdAt(asset.createdAt())
+        .build();
   }
 }

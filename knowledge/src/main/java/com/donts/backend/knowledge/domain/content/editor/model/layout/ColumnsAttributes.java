@@ -11,7 +11,7 @@ import java.util.Set;
  * ColumnsAttributes 的不可变类型化属性。
  *
  * @param blockId 块的稳定身份；同时保留字段存在性。
- * @param ratios 各分栏宽度的百分比；同时保留字段存在性。
+ * @param ratios  各分栏宽度的百分比；同时保留字段存在性。
  */
 public record ColumnsAttributes(FieldValue<String> blockId, FieldValue<List<Number>> ratios) {
   /**

@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.Nulls;
 /**
  * 一张材料的显式修订。
  *
- * @param id 必填完整卡片标识
+ * @param id           必填完整卡片标识
  * @param baseRevision 必填当前卡片修订，至少为一
  */
 public record SelectionRequest(

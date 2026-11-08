@@ -18,6 +18,7 @@ import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.Query;
+import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,21 +53,34 @@ public class AgentService {
    */
   private final KnowledgeSearchApi search;
 
+  private static String operation(String id) {
+    try {
+      return UUID.fromString(id).toString();
+    } catch (RuntimeException _) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
   public List<ModelView> models() {
     identity.capture();
-    return List.of(engine.model());
+    ModelView model = engine.model();
+    return List.of(model);
   }
 
   public ConversationView create(String operationId) {
-    return store.createConversation(identity.capture().ownerId(), operation(operationId));
+    SessionReference session = identity.capture();
+    String clientOperationId = operation(operationId);
+    return store.createConversation(session.ownerId(), clientOperationId);
   }
 
   public List<ConversationView> conversations() {
-    return store.conversations(identity.capture().ownerId());
+    String ownerId = identity.capture().ownerId();
+    return store.conversations(ownerId);
   }
 
   public ConversationSnapshot snapshot(String id) {
-    return store.snapshot(identity.capture().ownerId(), id);
+    String ownerId = identity.capture().ownerId();
+    return store.snapshot(ownerId, id);
   }
 
   public TaskView submit(
@@ -100,19 +114,21 @@ public class AgentService {
     }
 
     // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
-    if (!engine.model().available()) {
+    ModelView availableModel = engine.model();
+    if (!availableModel.available()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
     List<MaterialContent> context =
         submission.contextIds().stream()
             .map(doc -> materials.freeze(session.ownerId(), doc))
             .toList();
+    ModelView queuedModel = engine.model();
     return store.enqueue(
         session,
         id,
         submission.operationId(),
         submission.goal(),
-        engine.model(),
+        queuedModel,
         submission.kind().getCode(),
         context);
   }
@@ -123,39 +139,49 @@ public class AgentService {
     if (query == null || query.isBlank() || query.codePointCount(0, query.length()) > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return search.search(owner, new Query(query.strip(), null, null, null, null, 10)).stream()
+    Query searchQuery =
+        Query.builder()
+            .q(query.strip())
+            .tag(null)
+            .rootDocumentId(null)
+            .updatedAfter(null)
+            .after(null)
+            .limit(10)
+            .build();
+    List<SearchHit> matches = search.search(owner, searchQuery);
+    return matches.stream()
         .map(hit -> new DocumentCandidate(hit.documentId(), hit.title(), hit.snippet()))
         .toList();
   }
 
   public MaterialPage material(String task, String material, int offset) {
     String owner = identity.capture().ownerId();
-    return materials.page(owner, store.readMaterial(owner, task, material), offset);
+    MaterialContent content = store.readMaterial(owner, task, material);
+    return materials.page(owner, content, offset);
   }
 
   public TaskView steer(String task, String operationId, long revision, String instruction) {
-    return store.steer(
-        identity.capture(), task, operation(operationId), revision, TaskPolicy.goal(instruction));
+    SessionReference session = identity.capture();
+    String clientOperationId = operation(operationId);
+    String normalizedInstruction = TaskPolicy.goal(instruction);
+    return store.steer(session, task, clientOperationId, revision, normalizedInstruction);
   }
 
   public TaskView edit(String task, String operationId, long revision, String goal) {
-    return store.edit(
-        identity.capture(), task, operation(operationId), revision, TaskPolicy.goal(goal));
+    SessionReference session = identity.capture();
+    String clientOperationId = operation(operationId);
+    String normalizedGoal = TaskPolicy.goal(goal);
+    return store.edit(session, task, clientOperationId, revision, normalizedGoal);
   }
 
   public TaskView resume(String task, String operationId, long revision) {
-    return store.resume(identity.capture(), task, operation(operationId), revision);
+    SessionReference session = identity.capture();
+    String clientOperationId = operation(operationId);
+    return store.resume(session, task, clientOperationId, revision);
   }
 
   public TaskView cancel(String id) {
-    return store.cancel(identity.capture().ownerId(), id);
-  }
-
-  private static String operation(String id) {
-    try {
-      return UUID.fromString(id).toString();
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String ownerId = identity.capture().ownerId();
+    return store.cancel(ownerId, id);
   }
 }

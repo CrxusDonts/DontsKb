@@ -7,15 +7,15 @@ import java.util.Set;
 /**
  * AssetImageAttributes 的不可变类型化属性。
  *
- * @param blockId 块的稳定身份；同时保留字段存在性。
- * @param assetId 私有附件资源身份；同时保留字段存在性。
- * @param filename 资源声明文件名；同时保留字段存在性。
- * @param mimeType 资源声明媒体类型；同时保留字段存在性。
- * @param size 资源声明字节数；同时保留字段存在性。
- * @param alt 图片或附件的替代文字；同时保留字段存在性。
+ * @param blockId      块的稳定身份；同时保留字段存在性。
+ * @param assetId      私有附件资源身份；同时保留字段存在性。
+ * @param filename     资源声明文件名；同时保留字段存在性。
+ * @param mimeType     资源声明媒体类型；同时保留字段存在性。
+ * @param size         资源声明字节数；同时保留字段存在性。
+ * @param alt          图片或附件的替代文字；同时保留字段存在性。
  * @param widthPercent 块宽度百分比；同时保留字段存在性。
- * @param alignment 块水平对齐方式；同时保留字段存在性。
- * @param blockHeight 块的固定显示高度；同时保留字段存在性。
+ * @param alignment    块水平对齐方式；同时保留字段存在性。
+ * @param blockHeight  块的固定显示高度；同时保留字段存在性。
  */
 public record AssetImageAttributes(
     FieldValue<String> blockId,

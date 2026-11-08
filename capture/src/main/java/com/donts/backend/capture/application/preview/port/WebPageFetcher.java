@@ -8,9 +8,9 @@ public interface WebPageFetcher {
   FetchedPage fetch(String sourceUrl);
 
   /**
-   * @param url 最后实际响应的安全目标
+   * @param url         最后实际响应的安全目标
    * @param contentType 真实HTML类型及charset
-   * @param bytes 已完整有界读取的原始字节
+   * @param bytes       已完整有界读取的原始字节
    */
   record FetchedPage(URI url, String contentType, byte[] bytes) {
     public FetchedPage {
@@ -19,9 +19,15 @@ public interface WebPageFetcher {
 
     @Override
     public boolean equals(Object value) {
-      // 同类直接比较内部字段，避免record解构调用防御复制访问器而额外克隆整个响应体。
-      return value instanceof FetchedPage other
-          && Objects.equals(url, other.url)
+      if (this == value) {
+        return true;
+      }
+      if (value == null || getClass() != value.getClass()) {
+        return false;
+      }
+      // 类型已严格一致，比较内部字节，不经防御复制访问器分配整份副本。
+      FetchedPage other = (FetchedPage) value;
+      return Objects.equals(url, other.url)
           && Objects.equals(contentType, other.contentType)
           && Arrays.equals(bytes, other.bytes);
     }

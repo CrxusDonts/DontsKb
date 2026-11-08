@@ -9,15 +9,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -35,179 +27,6 @@ public final class EditableContent {
     EditorContent.validate(root);
     Entry stagedRoot = stage(List.of(root), null).getFirst();
     state = inspect(stagedRoot);
-  }
-
-  /**
-   * 返回当前可定位子树；子树若仍处于临时非法结构，不能提前构造成具体节点。
-   */
-  public EditorNode node(String blockId) {
-    return materialize(required(state, blockId));
-  }
-
-  public void insert(String parentBlockId, String beforeBlockId, List<EditorNode> nodes) {
-    mutate(
-        candidate -> {
-          Entry parent =
-              parentBlockId == null ? candidate.root() : required(candidate, parentBlockId);
-          Entry before = anchor(candidate, parent, beforeBlockId);
-          requireBlocks(nodes);
-          List<Entry> inserted = stage(nodes, parent);
-          int position = before == null ? parent.children.size() : parent.children.indexOf(before);
-          parent.children.addAll(position, inserted);
-          parent.contentPresent = true;
-        });
-  }
-
-  public void replace(String blockId, EditorNode node) {
-    mutate(
-        candidate -> {
-          Entry target = required(candidate, blockId);
-          requireBlocks(node == null ? null : List.of(node));
-          if (!target.blockId.equals(node.blockId())) {
-            NodeRules.fail();
-          }
-          Entry replacement = stage(List.of(node), target.parent).getFirst();
-          int position = target.parent.children.indexOf(target);
-          target.parent.children.set(position, replacement);
-        });
-  }
-
-  public void setContent(String blockId, List<EditorNode> content) {
-    mutate(
-        candidate -> {
-          Entry target = required(candidate, blockId);
-          List<Entry> children = stage(content == null ? List.of() : content, target);
-          target.children.clear();
-          target.children.addAll(children);
-          target.contentPresent = content != null;
-        });
-  }
-
-  /**
-   * 仅变更类型化属性；回调接收保留原生有效子结构的原型，不读取或重建独立暂存的子树。
-   * 身份、类型、文字、子内容和marks必须保持，修改后仍立即检查整篇暂存预算。
-   */
-  public void setAttributes(String blockId, UnaryOperator<EditorNode> update) {
-    mutate(
-        candidate -> {
-          Entry target = required(candidate, blockId);
-          EditorNode original = target.prototype;
-          EditorNode changed = update.apply(original);
-          if (changed == null
-              || changed.type() != original.type()
-              || !Objects.equals(changed.blockId(), original.blockId())
-              || !Objects.equals(changed.text(), original.text())
-              || !Objects.equals(changed.content(), original.content())
-              || !Objects.equals(changed.marks(), original.marks())) {
-            NodeRules.fail();
-          }
-          TypedNodeCopies.requireSupported(changed);
-          target.prototype = changed;
-        });
-  }
-
-  public void move(List<String> blockIds, String parentBlockId, String beforeBlockId) {
-    mutate(
-        candidate -> {
-          List<Entry> selected = selection(candidate, blockIds);
-          Entry parent =
-              parentBlockId == null ? candidate.root() : required(candidate, parentBlockId);
-          Entry before = anchor(candidate, parent, beforeBlockId);
-          Set<Entry> selectedSet = new HashSet<>(selected);
-          for (Entry ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
-            if (selectedSet.contains(ancestor)) {
-              NodeRules.fail();
-            }
-          }
-          for (Entry ancestor = before; ancestor != null; ancestor = ancestor.parent) {
-            if (selectedSet.contains(ancestor)) {
-              NodeRules.fail();
-            }
-          }
-
-          // 锚点和环检查全部通过后，再按调用方顺序剪切、插入整棵子树。
-          for (Entry entry : selected) {
-            entry.parent.children.remove(entry);
-          }
-          int position = before == null ? parent.children.size() : parent.children.indexOf(before);
-          for (Entry entry : selected) {
-            entry.parent = parent;
-          }
-          parent.children.addAll(position, selected);
-          parent.contentPresent = true;
-        });
-  }
-
-  public void delete(List<String> blockIds) {
-    mutate(
-        candidate -> {
-          List<Entry> selected = selection(candidate, blockIds);
-          for (Entry entry : selected) {
-            entry.parent.children.remove(entry);
-          }
-        });
-  }
-
-  public void replaceText(
-      String blockId, String text, String replacement, int expectedOccurrences) {
-    NodeRules.unicode(text);
-    NodeRules.unicode(replacement);
-    if (text.isEmpty()
-        || expectedOccurrences < 1
-        || expectedOccurrences > 100
-        || text.length() > EditorContent.MAX_TEXT_LENGTH
-        || replacement.length() > EditorContent.MAX_TEXT_LENGTH) {
-      NodeRules.fail();
-    }
-    mutate(
-        candidate -> {
-          Entry target = required(candidate, blockId);
-          if (!(target.prototype instanceof ParagraphNode)
-              && !(target.prototype instanceof HeadingNode)
-              && !(target.prototype instanceof CodeBlockNode)
-              && !(target.prototype instanceof DetailsSummaryNode)) {
-            NodeRules.fail();
-          }
-
-          // 1. 仅拼接相邻文字，先核对所有非重叠命中。非文字节点始终是匹配边界。
-          List<TextRun> runs = matchingTextRuns(target, text, expectedOccurrences);
-          long projectedLength =
-              candidate.textLength()
-                  + (long) expectedOccurrences * (replacement.length() - text.length());
-          if (projectedLength > EditorContent.MAX_TEXT_LENGTH) {
-            NodeRules.fail();
-          }
-
-          // 2. 保留未命中的原节点；拆分的边缘与替换文本继承其起点节点的字段和marks。
-          for (TextRun run : runs.reversed()) {
-            if (run.matches().isEmpty()) {
-              continue;
-            }
-            List<Entry> source = new ArrayList<>(target.children.subList(run.start(), run.end()));
-            List<Entry> rewritten = new ArrayList<>();
-            int consumed = 0;
-            for (int match : run.matches()) {
-              appendTextRange(source, consumed, match, target, rewritten);
-              if (!replacement.isEmpty()) {
-                int offset = 0;
-                for (Entry entry : source) {
-                  TextNode node = (TextNode) entry.prototype;
-                  if (match < offset + node.text().length()) {
-                    TextNode inserted =
-                        new TextNode(node.attributes(), replacement, node.content(), node.marks());
-                    rewritten.add(new Entry(inserted, target));
-                    break;
-                  }
-                  offset += node.text().length();
-                }
-              }
-              consumed = match + text.length();
-            }
-            appendTextRange(source, consumed, Integer.MAX_VALUE, target, rewritten);
-            target.children.subList(run.start(), run.end()).clear();
-            target.children.addAll(run.start(), rewritten);
-          }
-        });
   }
 
   /**
@@ -247,19 +66,6 @@ public final class EditableContent {
       NodeRules.fail();
     }
     return runs;
-  }
-
-  public EditorNode finish() {
-    EditorNode result = materialize(state.root());
-    EditorContent.validate(result);
-    return result;
-  }
-
-  private void mutate(Consumer<State> operation) {
-    // 候选复制只复制暂存条目，复用不可变具体节点；任何失败均不污染已接受的编辑。
-    State candidate = inspect(copy(state.root()));
-    operation.accept(candidate);
-    state = inspect(candidate.root());
   }
 
   private static Entry required(State candidate, String blockId) {
@@ -472,19 +278,195 @@ public final class EditableContent {
   }
 
   /**
+   * 返回当前可定位子树；子树若仍处于临时非法结构，不能提前构造成具体节点。
+   */
+  public EditorNode node(String blockId) {
+    return materialize(required(state, blockId));
+  }
+
+  public void insert(String parentBlockId, String beforeBlockId, List<EditorNode> nodes) {
+    mutate(
+        candidate -> {
+          Entry parent =
+              parentBlockId == null ? candidate.root() : required(candidate, parentBlockId);
+          Entry before = anchor(candidate, parent, beforeBlockId);
+          requireBlocks(nodes);
+          List<Entry> inserted = stage(nodes, parent);
+          int position = before == null ? parent.children.size() : parent.children.indexOf(before);
+          parent.children.addAll(position, inserted);
+          parent.contentPresent = true;
+        });
+  }
+
+  public void replace(String blockId, EditorNode node) {
+    mutate(
+        candidate -> {
+          Entry target = required(candidate, blockId);
+          requireBlocks(node == null ? null : List.of(node));
+          if (!target.blockId.equals(node.blockId())) {
+            NodeRules.fail();
+          }
+          Entry replacement = stage(List.of(node), target.parent).getFirst();
+          int position = target.parent.children.indexOf(target);
+          target.parent.children.set(position, replacement);
+        });
+  }
+
+  public void setContent(String blockId, List<EditorNode> content) {
+    mutate(
+        candidate -> {
+          Entry target = required(candidate, blockId);
+          List<Entry> children = stage(content == null ? List.of() : content, target);
+          target.children.clear();
+          target.children.addAll(children);
+          target.contentPresent = content != null;
+        });
+  }
+
+  /**
+   * 仅变更类型化属性；回调接收保留原生有效子结构的原型，不读取或重建独立暂存的子树。
+   * 身份、类型、文字、子内容和marks必须保持，修改后仍立即检查整篇暂存预算。
+   */
+  public void setAttributes(String blockId, UnaryOperator<EditorNode> update) {
+    mutate(
+        candidate -> {
+          Entry target = required(candidate, blockId);
+          EditorNode original = target.prototype;
+          EditorNode changed = update.apply(original);
+          if (changed == null
+              || changed.type() != original.type()
+              || !Objects.equals(changed.blockId(), original.blockId())
+              || !Objects.equals(changed.text(), original.text())
+              || !Objects.equals(changed.content(), original.content())
+              || !Objects.equals(changed.marks(), original.marks())) {
+            NodeRules.fail();
+          }
+          TypedNodeCopies.requireSupported(changed);
+          target.prototype = changed;
+        });
+  }
+
+  public void move(List<String> blockIds, String parentBlockId, String beforeBlockId) {
+    mutate(
+        candidate -> {
+          List<Entry> selected = selection(candidate, blockIds);
+          Entry parent =
+              parentBlockId == null ? candidate.root() : required(candidate, parentBlockId);
+          Entry before = anchor(candidate, parent, beforeBlockId);
+          Set<Entry> selectedSet = new HashSet<>(selected);
+          for (Entry ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+            if (selectedSet.contains(ancestor)) {
+              NodeRules.fail();
+            }
+          }
+          for (Entry ancestor = before; ancestor != null; ancestor = ancestor.parent) {
+            if (selectedSet.contains(ancestor)) {
+              NodeRules.fail();
+            }
+          }
+
+          // 锚点和环检查全部通过后，再按调用方顺序剪切、插入整棵子树。
+          for (Entry entry : selected) {
+            entry.parent.children.remove(entry);
+          }
+          int position = before == null ? parent.children.size() : parent.children.indexOf(before);
+          for (Entry entry : selected) {
+            entry.parent = parent;
+          }
+          parent.children.addAll(position, selected);
+          parent.contentPresent = true;
+        });
+  }
+
+  public void delete(List<String> blockIds) {
+    mutate(
+        candidate -> {
+          List<Entry> selected = selection(candidate, blockIds);
+          for (Entry entry : selected) {
+            entry.parent.children.remove(entry);
+          }
+        });
+  }
+
+  public void replaceText(
+      String blockId, String text, String replacement, int expectedOccurrences) {
+    NodeRules.unicode(text);
+    NodeRules.unicode(replacement);
+    if (text.isEmpty()
+        || expectedOccurrences < 1
+        || expectedOccurrences > 100
+        || text.length() > EditorContent.MAX_TEXT_LENGTH
+        || replacement.length() > EditorContent.MAX_TEXT_LENGTH) {
+      NodeRules.fail();
+    }
+    mutate(
+        candidate -> {
+          Entry target = required(candidate, blockId);
+          if (!(target.prototype instanceof ParagraphNode)
+              && !(target.prototype instanceof HeadingNode)
+              && !(target.prototype instanceof CodeBlockNode)
+              && !(target.prototype instanceof DetailsSummaryNode)) {
+            NodeRules.fail();
+          }
+
+          // 1. 仅拼接相邻文字，先核对所有非重叠命中。非文字节点始终是匹配边界。
+          List<TextRun> runs = matchingTextRuns(target, text, expectedOccurrences);
+          long projectedLength =
+              candidate.textLength()
+                  + (long) expectedOccurrences * (replacement.length() - text.length());
+          if (projectedLength > EditorContent.MAX_TEXT_LENGTH) {
+            NodeRules.fail();
+          }
+
+          // 2. 保留未命中的原节点；拆分的边缘与替换文本继承其起点节点的字段和marks。
+          for (TextRun run : runs.reversed()) {
+            if (run.matches().isEmpty()) {
+              continue;
+            }
+            List<Entry> source = new ArrayList<>(target.children.subList(run.start(), run.end()));
+            List<Entry> rewritten = new ArrayList<>();
+            int consumed = 0;
+            for (int match : run.matches()) {
+              appendTextRange(source, consumed, match, target, rewritten);
+              if (!replacement.isEmpty()) {
+                int offset = 0;
+                for (Entry entry : source) {
+                  TextNode node = (TextNode) entry.prototype;
+                  if (match < offset + node.text().length()) {
+                    TextNode inserted =
+                        new TextNode(node.attributes(), replacement, node.content(), node.marks());
+                    rewritten.add(new Entry(inserted, target));
+                    break;
+                  }
+                  offset += node.text().length();
+                }
+              }
+              consumed = match + text.length();
+            }
+            appendTextRange(source, consumed, Integer.MAX_VALUE, target, rewritten);
+            target.children.subList(run.start(), run.end()).clear();
+            target.children.addAll(run.start(), rewritten);
+          }
+        });
+  }
+
+  public EditorNode finish() {
+    EditorNode result = materialize(state.root());
+    EditorContent.validate(result);
+    return result;
+  }
+
+  private void mutate(Consumer<State> operation) {
+    // 候选复制只复制暂存条目，复用不可变具体节点；任何失败均不污染已接受的编辑。
+    State candidate = inspect(copy(state.root()));
+    operation.accept(candidate);
+    state = inspect(candidate.root());
+  }
+
+  /**
    * 暂存条目仅保存结构变动，属性与marks始终留在不可变的具体节点上。
    */
   private static final class Entry {
-    /**
-     * 提供具体类型、属性、文字与marks的不可变节点。
-     */
-    private EditorNode prototype;
-
-    /**
-     * 当前父节点；唯一根为null。
-     */
-    private Entry parent;
-
     /**
      * 暂存子节点的有序集合。
      */
@@ -494,6 +476,16 @@ public final class EditableContent {
      * 块的稳定身份，始终来自具体节点原型。
      */
     private final String blockId;
+
+    /**
+     * 提供具体类型、属性、文字与marks的不可变节点。
+     */
+    private EditorNode prototype;
+
+    /**
+     * 当前父节点；唯一根为null。
+     */
+    private Entry parent;
 
     /**
      * 区分原生content缺省与显式空集合。
@@ -509,22 +501,22 @@ public final class EditableContent {
   }
 
   /**
-   * @param root 独立暂存根
-   * @param blocks 当前块身份索引
+   * @param root       独立暂存根
+   * @param blocks     当前块身份索引
    * @param textLength 包含属性和marks的累计文字预算
    */
   private record State(Entry root, Map<String, Entry> blocks, long textLength) {}
 
   /**
-   * @param node 尚待有界读取的具体节点
+   * @param node   尚待有界读取的具体节点
    * @param parent 暂存目标父节点
-   * @param depth 输入子树内深度
+   * @param depth  输入子树内深度
    */
   private record Incoming(EditorNode node, Entry parent, int depth) {}
 
   /**
    * @param original 原暂存条目
-   * @param copied 对应独立副本
+   * @param copied   对应独立副本
    */
   private record CopyFrame(Entry original, Entry copied) {}
 
@@ -535,8 +527,8 @@ public final class EditableContent {
   private record StagedFrame(Entry entry, int depth) {}
 
   /**
-   * @param start 相邻文字组起始子节点序号
-   * @param end 相邻文字组结束位置，不包含
+   * @param start   相邻文字组起始子节点序号
+   * @param end     相邻文字组结束位置，不包含
    * @param matches 从左至右的非重叠命中位置
    */
   private record TextRun(int start, int end, List<Integer> matches) {}

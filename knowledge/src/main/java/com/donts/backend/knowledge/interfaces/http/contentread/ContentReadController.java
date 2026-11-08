@@ -6,11 +6,7 @@ import com.donts.backend.knowledge.application.contentread.ContentReadService;
 import com.donts.backend.knowledge.application.contentread.dto.ContentBlockResult;
 import com.donts.backend.knowledge.application.contentread.dto.ContentReadResult;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 可信会话下的有界文字和精确原生块读取入口。

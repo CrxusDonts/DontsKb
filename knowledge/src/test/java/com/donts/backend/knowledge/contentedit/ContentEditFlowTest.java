@@ -2,13 +2,8 @@ package com.donts.backend.knowledge.contentedit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -96,6 +91,14 @@ class ContentEditFlowTest {
    */
   private final ContentEditService service =
       new ContentEditService(documents, compiler, validator, navigation, receipts);
+
+  private static ListItemNode listItem(String id, String paragraphId, String text) {
+    return new ListItemNode(
+        new BlockAttributes(FieldValue.of(id)),
+        null,
+        List.of(new ParagraphNode(paragraphId, List.of(new TextNode(text, null)))),
+        null);
+  }
 
   @Test
   void previewsWithoutWritesAndCommitsThroughOneHistoryThenReplaysOriginalResult() {
@@ -189,9 +192,9 @@ class ContentEditFlowTest {
     ContentEditPlan clear =
         JsonUtils.fromJson(
             """
-            {"operationId":"11111111-1111-4111-8111-111111111111","baseRevision":1,
-             "operations":[{"type":"set_content","blockId":"paragraph","content":[]}]}
-            """,
+          {"operationId":"11111111-1111-4111-8111-111111111111","baseRevision":1,
+           "operations":[{"type":"set_content","blockId":"paragraph","content":[]}]}
+          """,
             ContentEditPlan.class);
     EditorNode cleared =
         compiler.compile(current, clear, compiler.requestHash(clear)).content().editor();
@@ -291,14 +294,6 @@ class ContentEditFlowTest {
         1,
         source.createdAt(),
         source.updatedAt());
-  }
-
-  private static ListItemNode listItem(String id, String paragraphId, String text) {
-    return new ListItemNode(
-        new BlockAttributes(FieldValue.of(id)),
-        null,
-        List.of(new ParagraphNode(paragraphId, List.of(new TextNode(text, null)))),
-        null);
   }
 
   private Document setup() {

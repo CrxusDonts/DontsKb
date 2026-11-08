@@ -27,11 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
@@ -39,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class MybatisApprovals implements ApprovalStore {
+public class MybatisApprovalStore implements ApprovalStore {
   /**
    * 收集条目提案与回执的类型编码。
    */
@@ -125,6 +121,16 @@ public class MybatisApprovals implements ApprovalStore {
    */
   private final ObjectProvider<AssetApi> assets;
 
+  private static String sha(String data) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   @Override
   @Transactional
   public ProposalSummary prepare(
@@ -167,7 +173,8 @@ public class MybatisApprovals implements ApprovalStore {
           row.setDigest(digest);
           row.setBody(body);
           mapper.insert(row);
-          return mapper.get(lease.ownerId(), row.getId()).view();
+          ProposalRow saved = mapper.get(lease.ownerId(), row.getId());
+          return saved.view();
         });
   }
 
@@ -209,7 +216,8 @@ public class MybatisApprovals implements ApprovalStore {
           row.setDigest(digest);
           row.setBody(body);
           mapper.insert(row);
-          return require(lease.ownerId(), row.getId()).view();
+          ProposalRow saved = require(lease.ownerId(), row.getId());
+          return saved.view();
         });
   }
 
@@ -272,7 +280,8 @@ public class MybatisApprovals implements ApprovalStore {
       agents.requeue(task.getId());
     }
     events.appendTask(task, RESULT);
-    return require(session.ownerId(), id).view();
+    ProposalRow resolved = require(session.ownerId(), id);
+    return resolved.view();
   }
 
   private void applyCapture(ProposalRow row) {
@@ -280,14 +289,16 @@ public class MybatisApprovals implements ApprovalStore {
     // 使用提案标识作为业务幂等键，收集条目与提案回执在调用方事务中共同提交。
     Snapshot saved = captures.createNote(row.getOwnerId(), row.getId(), note);
     OperationReceipt receipt =
-        new OperationReceipt(
-            CAPTURE,
-            saved.id(),
-            row.getId(),
-            saved.revision(),
-            sha(JsonUtils.toJson(saved)),
-            List.of());
-    mapper.resolve(row.getId(), APPLIED, JsonUtils.toJson(receipt));
+        OperationReceipt.builder()
+            .action(CAPTURE)
+            .targetId(saved.id())
+            .operationId(row.getId())
+            .revision(saved.revision())
+            .resultHash(sha(JsonUtils.toJson(saved)))
+            .changedBlockIds(List.of())
+            .build();
+    String receiptJson = JsonUtils.toJson(receipt);
+    mapper.resolve(row.getId(), APPLIED, receiptJson);
   }
 
   @Override
@@ -301,7 +312,8 @@ public class MybatisApprovals implements ApprovalStore {
 
   @Override
   public ProposalSummary inspect(String owner, String id) {
-    return require(owner, id).view();
+    ProposalRow row = require(owner, id);
+    return row.view();
   }
 
   @Override
@@ -374,21 +386,24 @@ public class MybatisApprovals implements ApprovalStore {
             row.getTargetId(),
             new CommitContentEdit(content.plan(), content.prepared().preview().digest()));
     OperationReceipt receipt =
-        new OperationReceipt(
-            "document_edit",
-            saved.documentId(),
-            saved.operationId(),
-            saved.revision(),
-            saved.resultHash(),
-            saved.changedBlockIds());
+        OperationReceipt.builder()
+            .action("document_edit")
+            .targetId(saved.documentId())
+            .operationId(saved.operationId())
+            .revision(saved.revision())
+            .resultHash(saved.resultHash())
+            .changedBlockIds(saved.changedBlockIds())
+            .build();
     // 4. 编辑回执、确认幂等记录、重新排队和事件与正文修改共同提交。
-    mapper.resolve(id, APPLIED, JsonUtils.toJson(receipt));
+    String receiptJson = JsonUtils.toJson(receipt);
+    mapper.resolve(id, APPLIED, receiptJson);
     mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
     if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
     }
     events.appendTask(task, RESULT);
-    return require(session.ownerId(), id).view();
+    ProposalRow resolved = require(session.ownerId(), id);
+    return resolved.view();
   }
 
   @Override
@@ -410,7 +425,8 @@ public class MybatisApprovals implements ApprovalStore {
     mapper.invalidate(task.getId(), CANCELLED);
     agents.finishTask(task.getId(), "blocked", null, "proposal_rejected");
     events.appendTask(task, "approval");
-    return require(session.ownerId(), id).view();
+    ProposalRow resolved = require(session.ownerId(), id);
+    return resolved.view();
   }
 
   @Override
@@ -419,7 +435,8 @@ public class MybatisApprovals implements ApprovalStore {
     if (task == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return mapper.list(lease.taskId()).stream()
+    List<ProposalRow> rows = mapper.list(lease.taskId());
+    return rows.stream()
         .map(
             row ->
                 new ProposalResolution(
@@ -474,7 +491,8 @@ public class MybatisApprovals implements ApprovalStore {
     mapper.invalidate(row.getTaskId(), CANCELLED);
     agents.finishTask(row.getTaskId(), "blocked", null, reason);
     events.appendTask(agents.task(row.getOwnerId(), row.getTaskId()), "approval");
-    return require(row.getOwnerId(), row.getId()).view();
+    ProposalRow saved = require(row.getOwnerId(), row.getId());
+    return saved.view();
   }
 
   private ProposalRow require(String owner, String id) {
@@ -483,15 +501,5 @@ public class MybatisApprovals implements ApprovalStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return row;
-  }
-
-  private static String sha(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
   }
 }

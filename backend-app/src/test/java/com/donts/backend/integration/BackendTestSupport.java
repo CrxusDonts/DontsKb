@@ -3,6 +3,7 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.donts.backend.asset.domain.model.Asset;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,11 +17,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -69,16 +66,6 @@ abstract class BackendTestSupport {
   protected static final JsonMapper JSON = JsonMapper.builder().build();
 
   /**
-   * 本类创建并负责停止的真实应用进程。
-   */
-  protected static Process application;
-
-  /**
-   * 从实际启动日志中取得的随机本机 HTTP 地址。
-   */
-  protected static String origin;
-
-  /**
    * 仅限隔离测试的 S3 接入标识，不作为开发或生产默认值。
    */
   protected static final String TEST_S3_ACCESS = "integration-access";
@@ -107,6 +94,16 @@ abstract class BackendTestSupport {
           .withEnv("S3_BUCKET", "backend-integration")
           .withExposedPorts(8333)
           .waitingFor(Wait.forHttp("/healthz").forStatusCode(200));
+
+  /**
+   * 本类创建并负责停止的真实应用进程。
+   */
+  protected static Process application;
+
+  /**
+   * 从实际启动日志中取得的随机本机 HTTP 地址。
+   */
+  protected static String origin;
 
   @BeforeAll
   static void startRealApplication() throws Exception {
@@ -192,29 +189,48 @@ abstract class BackendTestSupport {
 
   protected static JsonNode uploadAsset(
       String token, String fileName, String mediaType, byte[] bytes) throws Exception {
-    String boundary = "asset-" + UUID.randomUUID();
-    String prefix =
-        "--"
-            + boundary
-            + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
-            + fileName
-            + "\"\r\nContent-Type: "
-            + mediaType
-            + "\r\n\r\n";
-    HttpRequest upload =
-        HttpRequest.newBuilder(URI.create(origin + "/api/v1/assets"))
-            .timeout(Duration.ofSeconds(30))
-            .header("Authorization", "Bearer " + token)
-            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-            .POST(
-                HttpRequest.BodyPublishers.concat(
-                    HttpRequest.BodyPublishers.ofString(prefix),
-                    HttpRequest.BodyPublishers.ofByteArray(bytes),
-                    HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n")))
-            .build();
-    HttpResponse<String> response = HTTP.send(upload, HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response = uploadResponse(token, fileName, mediaType, bytes, false);
     assertThat(response.statusCode()).isEqualTo(201);
     return responseData(response);
+  }
+
+  protected static HttpResponse<String> uploadResponse(
+      String token, String fileName, String mediaType, byte[] bytes, boolean extraField)
+      throws Exception {
+    Map<String, Object> input = new LinkedHashMap<>();
+    input.put("operationId", UUID.randomUUID().toString());
+    input.put("fileName", fileName);
+    input.put("contentType", mediaType);
+    input.put("size", bytes.length);
+    input.put("sha256", Asset.sha256(bytes));
+    if (extraField) {
+      input.put("unexpected", true);
+    }
+    HttpResponse<String> prepared = request("POST", "/api/v1/assets/uploads", token, input);
+    if (prepared.statusCode() != 201) {
+      return prepared;
+    }
+    JsonNode ticket = responseData(prepared);
+    if (ticket.path("status").asString().equals("pending")) {
+      HttpRequest.Builder put =
+          HttpRequest.newBuilder(URI.create(ticket.path("url").asString()))
+              .timeout(Duration.ofSeconds(30));
+      ticket
+          .path("headers")
+          .properties()
+          .forEach(header -> put.header(header.getKey(), header.getValue().asString()));
+      // 原始HTTP客户端只带签名头，绝不向S3发送应用Bearer。
+      HttpResponse<String> stored =
+          HTTP.send(
+              put.PUT(HttpRequest.BodyPublishers.ofByteArray(bytes)).build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(stored.statusCode()).isIn(200, 201, 204, 412);
+    }
+    return request(
+        "POST",
+        "/api/v1/assets/uploads/" + ticket.path("asset").path("id").asString() + "/complete",
+        token,
+        null);
   }
 
   protected static JsonNode responseData(HttpResponse<String> response) throws Exception {

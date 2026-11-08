@@ -6,13 +6,7 @@ import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
@@ -132,8 +126,8 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
   /**
    * 后序遍历中的协议对象及节点深度，未展开帧负责预算与输入形状检查。
    *
-   * @param json 原始节点对象
-   * @param depth 根节点为零的深度
+   * @param json     原始节点对象
+   * @param depth    根节点为零的深度
    * @param expanded 是否已经安排全部子节点解码
    */
   private record Frame(JsonNode json, int depth, boolean expanded) {}

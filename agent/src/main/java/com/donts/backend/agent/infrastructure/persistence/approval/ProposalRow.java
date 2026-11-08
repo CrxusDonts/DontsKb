@@ -91,17 +91,18 @@ public class ProposalRow {
   private Instant expiresAt;
 
   public ProposalSummary view() {
-    return new ProposalSummary(
-        id,
-        taskId,
-        kind,
-        targetId,
-        baseRevision,
-        goalRevision,
-        summary,
-        digest,
-        status,
-        expiresAt,
-        receipt == null ? null : JsonUtils.fromJson(receipt, OperationReceipt.class));
+    return ProposalSummary.builder()
+        .id(id)
+        .taskId(taskId)
+        .kind(kind)
+        .targetId(targetId)
+        .baseRevision(baseRevision)
+        .goalRevision(goalRevision)
+        .summary(summary)
+        .digest(digest)
+        .status(status)
+        .expiresAt(expiresAt)
+        .receipt(receipt == null ? null : JsonUtils.fromJson(receipt, OperationReceipt.class))
+        .build();
   }
 }

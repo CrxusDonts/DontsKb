@@ -3,6 +3,7 @@ package com.donts.backend.knowledge.application.reference;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.application.document.DocumentService;
+import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.reference.model.Backlink;
 import com.donts.backend.knowledge.domain.reference.model.DocumentLink;
 import com.donts.backend.knowledge.domain.reference.repository.ReferenceRepository;
@@ -33,6 +34,7 @@ public class ReferenceService {
   }
 
   public List<DocumentLink> outbound(String ownerId, String documentId) {
-    return ContentProjection.links(documents.get(ownerId, documentId).content());
+    Document document = documents.get(ownerId, documentId);
+    return ContentProjection.links(document.content());
   }
 }

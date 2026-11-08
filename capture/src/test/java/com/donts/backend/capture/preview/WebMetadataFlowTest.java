@@ -2,8 +2,10 @@ package com.donts.backend.capture.preview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.donts.backend.capture.application.preview.port.WebPageFetcher.FetchedPage;
+import com.donts.backend.capture.domain.preview.model.PreviewError;
 import com.donts.backend.capture.domain.preview.model.PreviewFailure;
 import com.donts.backend.capture.domain.preview.model.PublicWebTarget;
 import com.donts.backend.capture.domain.preview.model.WebMetadata;
@@ -12,6 +14,7 @@ import com.donts.backend.capture.infrastructure.preview.JsoupMetadataParser;
 import com.donts.backend.capture.infrastructure.preview.SafeWebFetcher;
 import com.donts.backend.capture.infrastructure.preview.WebTransport;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -20,7 +23,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -284,35 +293,92 @@ class WebMetadataFlowTest {
   void transportDeadlineIncludesHeadersAndSlowContinuousBodyTogether() throws Exception {
     HttpServer server =
         HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-    server.createContext(
-        "/",
-        exchange -> {
-          try {
-            Thread.sleep(350);
+    AtomicBoolean headersSent = new AtomicBoolean();
+    AtomicInteger chunksSent = new AtomicInteger();
+    CompletableFuture<Void> streamFinished = new CompletableFuture<>();
+    try (ScheduledExecutorService responses = Executors.newSingleThreadScheduledExecutor();
+        ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
+        ApachePinnedTransport transport = new ApachePinnedTransport()) {
+      // 延迟属于被测网络输入：350ms后发响应头，再每10ms发一块，完整响应需超过1秒。
+      server.createContext(
+          "/",
+          exchange -> {
+            responses.schedule(
+                () -> {
+                  try {
+                    exchange.getResponseHeaders().set("Content-Type", "text/html");
+                    exchange.sendResponseHeaders(200, 0);
+                    headersSent.set(true);
+                    responses.scheduleAtFixedRate(
+                        () -> {
+                          if (streamFinished.isDone()) {
+                            return;
+                          }
+                          try {
+                            exchange.getResponseBody().write('x');
+                            exchange.getResponseBody().flush();
+                            if (chunksSent.incrementAndGet() == 100) {
+                              streamFinished.complete(null);
+                              exchange.close();
+                            }
+                          } catch (IOException _) {
+                            // 请求的绝对deadline会关闭socket，停止本次响应生产。
+                            streamFinished.complete(null);
+                            exchange.close();
+                          }
+                        },
+                        0,
+                        10,
+                        TimeUnit.MILLISECONDS);
+                  } catch (IOException failure) {
+                    streamFinished.completeExceptionally(failure);
+                    exchange.close();
+                  }
+                },
+                350,
+                TimeUnit.MILLISECONDS);
+            // 保持处理器存活，直到响应结束或客户端按deadline断开。
+            await().atMost(Duration.ofSeconds(2)).until(streamFinished::isDone);
+          });
+      server.createContext(
+          "/warmup",
+          exchange -> {
             exchange.getResponseHeaders().set("Content-Type", "text/html");
-            exchange.sendResponseHeaders(200, 0);
-            for (int index = 0; index < 100; index++) {
-              exchange.getResponseBody().write('x');
-              exchange.getResponseBody().flush();
-              Thread.sleep(10);
-            }
-          } catch (Exception _) {
-            // 只在本次测试服务器中吞掉客户端deadline关闭连接。
-          } finally {
+            exchange.sendResponseHeaders(200, -1);
             exchange.close();
-          }
-        });
-    server.start();
-    try (ApachePinnedTransport transport = new ApachePinnedTransport()) {
+          });
+      server.start();
+      URI uri = URI.create("http://pinned.example:" + server.getAddress().getPort() + "/");
+      InetAddress address = InetAddress.getLoopbackAddress();
+      // 先完成同一真实传输的初始化，deadline场景不混入首次类加载时间。
+      transport.get(uri.resolve("/warmup"), address, Duration.ofSeconds(2));
+      Duration deadline = Duration.ofMillis(500);
       long started = System.nanoTime();
-      assertThatThrownBy(
-              () ->
-                  transport.get(
-                      URI.create("http://pinned.example:" + server.getAddress().getPort() + "/"),
-                      InetAddress.getLoopbackAddress(),
-                      Duration.ofMillis(500)))
-          .isInstanceOf(Exception.class);
+      CompletableFuture<Throwable> outcome =
+          CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  transport.get(uri, address, deadline);
+                  return null;
+                } catch (Exception failure) {
+                  return failure;
+                }
+              },
+              requests);
+      // 等待真实请求完成；不能用固定等待时间代替完成条件。
+      await()
+          .pollInterval(Duration.ofMillis(10))
+          .atMost(Duration.ofSeconds(2))
+          .until(outcome::isDone);
+      Throwable failure = outcome.join();
+      assertThat(failure).isInstanceOfAny(IOException.class, PreviewFailure.class);
+      if (failure instanceof PreviewFailure previewFailure) {
+        assertThat(previewFailure.getReason()).isEqualTo(PreviewError.NETWORK_ERROR);
+      }
       assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(750));
+      assertThat(headersSent.get()).as("request failure: %s", outcome.join()).isTrue();
+      assertThat(chunksSent.get()).isPositive().isLessThan(100);
+      responses.shutdownNow();
     } finally {
       server.stop(0);
     }

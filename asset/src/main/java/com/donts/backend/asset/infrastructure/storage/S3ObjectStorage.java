@@ -10,11 +10,7 @@ import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.*;
 
 @RequiredArgsConstructor
 public class S3ObjectStorage implements ObjectStorage {
@@ -40,7 +36,8 @@ public class S3ObjectStorage implements ObjectStorage {
               .contentLength((long) bytes.length)
               .ifNoneMatch("*")
               .build();
-      client.putObject(request, RequestBody.fromBytes(bytes));
+      RequestBody body = RequestBody.fromBytes(bytes);
+      client.putObject(request, body);
     } catch (SdkException error) {
       throw storageFailure(error);
     }
@@ -48,7 +45,7 @@ public class S3ObjectStorage implements ObjectStorage {
 
   @Override
   public byte[] read(String objectKey, long expectedSize) {
-    if (expectedSize < 0 || expectedSize > Asset.MAX_BYTES) {
+    if (expectedSize < 0 || expectedSize > Asset.MAX_STORED_BYTES) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
     GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(objectKey).build();
@@ -77,7 +74,9 @@ public class S3ObjectStorage implements ObjectStorage {
   @Override
   public void discardNew(String objectKey) {
     try {
-      client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
+      DeleteObjectRequest request =
+          DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build();
+      client.deleteObject(request);
     } catch (SdkException error) {
       throw storageFailure(error);
     }

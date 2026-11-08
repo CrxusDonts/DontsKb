@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * 只读公开投影与可检查损失。
  *
- * @param html 安全DOM生成的HTML
- * @param text 搜索正文
+ * @param html     安全DOM生成的HTML
+ * @param text     搜索正文
  * @param headings 页内目录
  * @param warnings 固定告警
  */

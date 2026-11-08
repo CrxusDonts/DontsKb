@@ -2,15 +2,8 @@ package com.donts.backend.knowledge.attachment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -30,6 +23,17 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class DocumentAttachmentBatchFlowTest {
+  private static AssetView asset(String id) {
+    return AssetView.builder()
+        .id(id)
+        .fileName("file.txt")
+        .contentType("text/plain")
+        .size(1)
+        .sha256("0".repeat(64))
+        .createdAt(Instant.EPOCH)
+        .build();
+  }
+
   @Test
   void validatesWholeResourceUnionOnceAndPreservesManualOrderWithoutBodyWrites() {
     DocumentService documents = mock(DocumentService.class);
@@ -76,9 +80,5 @@ class DocumentAttachmentBatchFlowTest {
                     "owner", Map.of("page-a", List.of(first), "page-b", List.of(second))))
         .isInstanceOf(BusinessException.class);
     verify(repository, never()).bind(any());
-  }
-
-  private static AssetView asset(String id) {
-    return new AssetView(id, "file.txt", "text/plain", 1, "0".repeat(64), Instant.EPOCH);
   }
 }

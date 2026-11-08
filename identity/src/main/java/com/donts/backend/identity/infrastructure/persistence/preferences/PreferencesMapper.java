@@ -1,10 +1,6 @@
 package com.donts.backend.identity.infrastructure.persistence.preferences;
 
-import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Options;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface PreferencesMapper {
@@ -21,16 +17,16 @@ public interface PreferencesMapper {
   @Select(
       value =
           """
-          INSERT INTO settings_preferences (owner_id, theme, document_font, document_width)
-          VALUES (#{ownerId}, COALESCE(#{theme,jdbcType=VARCHAR}, 'system'),
-                  COALESCE(#{documentFont,jdbcType=VARCHAR}, 'sans'),
-                  COALESCE(#{documentWidth,jdbcType=VARCHAR}, 'standard'))
-          ON CONFLICT (owner_id) DO UPDATE
-          SET theme = COALESCE(#{theme,jdbcType=VARCHAR}, settings_preferences.theme),
-              document_font = COALESCE(#{documentFont,jdbcType=VARCHAR}, settings_preferences.document_font),
-              document_width = COALESCE(#{documentWidth,jdbcType=VARCHAR}, settings_preferences.document_width)
-          RETURNING theme, document_font, document_width
-          """,
+        INSERT INTO settings_preferences (owner_id, theme, document_font, document_width)
+        VALUES (#{ownerId}, COALESCE(#{theme,jdbcType=VARCHAR}, 'system'),
+                COALESCE(#{documentFont,jdbcType=VARCHAR}, 'sans'),
+                COALESCE(#{documentWidth,jdbcType=VARCHAR}, 'standard'))
+        ON CONFLICT (owner_id) DO UPDATE
+        SET theme = COALESCE(#{theme,jdbcType=VARCHAR}, settings_preferences.theme),
+            document_font = COALESCE(#{documentFont,jdbcType=VARCHAR}, settings_preferences.document_font),
+            document_width = COALESCE(#{documentWidth,jdbcType=VARCHAR}, settings_preferences.document_width)
+        RETURNING theme, document_font, document_width
+        """,
       affectData = true)
   @Options(flushCache = Options.FlushCachePolicy.TRUE)
   @Arg(column = "theme", javaType = String.class)

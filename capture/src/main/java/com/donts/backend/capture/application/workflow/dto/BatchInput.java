@@ -12,9 +12,9 @@ import java.util.List;
  * 一次全成或全败的卡片操作。
  *
  * @param clientOperationId 本次批处理的幂等标识
- * @param items 保留用户顺序的卡片与修订
- * @param action 生命周期动作或添加页面关联
- * @param documentIds 仅 link 必填，1..50 个唯一活动目标
+ * @param items             保留用户顺序的卡片与修订
+ * @param action            生命周期动作或添加页面关联
+ * @param documentIds       仅 link 必填，1..50 个唯一活动目标
  */
 public record BatchInput(
     String clientOperationId,

@@ -5,7 +5,9 @@ import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import java.util.List;
 import java.util.Optional;
 
-/** 文档与其修订快照的持久化边界，写操作参与调用方事务。 */
+/**
+ * 文档与其修订快照的持久化边界，写操作参与调用方事务。
+ */
 public interface DocumentRepository {
   Optional<Document> findOwned(String ownerId, String documentId);
 

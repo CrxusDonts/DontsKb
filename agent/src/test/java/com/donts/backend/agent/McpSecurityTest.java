@@ -16,18 +16,19 @@ class McpSecurityTest {
   void credentialDiagnosticsAreRedactedWithoutChangingJsonInput() {
     McpCreateRequest request = new McpCreateRequest("operation", "连接", "profile", "secret-value");
     McpConnectionData connection =
-        new McpConnectionData(
-            "id",
-            "owner",
-            "连接",
-            "profile",
-            "encrypted-value",
-            "[]",
-            1,
-            null,
-            null,
-            null,
-            "fingerprint");
+        McpConnectionData.builder()
+            .id("id")
+            .ownerId("owner")
+            .name("连接")
+            .profile("profile")
+            .credential("encrypted-value")
+            .catalog("[]")
+            .revision(1)
+            .testedAt(null)
+            .errorCode(null)
+            .revokedAt(null)
+            .fingerprint("fingerprint")
+            .build();
 
     assertThat(request.toString()).doesNotContain("secret-value").contains("<redacted>");
     assertThat(connection.toString()).doesNotContain("encrypted-value").contains("<redacted>");

@@ -11,14 +11,7 @@ import com.donts.backend.knowledge.domain.reference.model.DocumentLink;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -70,12 +63,15 @@ public final class ContentProjection {
       EditorNode node = frame.node();
       String block = TEXT_BLOCKS.contains(node.type()) ? node.blockId() : frame.blockId();
       if (node instanceof InternalLinkNode link && block != null) {
-        found.add(
+        String targetDocumentId =
+            UUID.fromString(link.attributes().targetDocumentId().value()).toString();
+        DocumentLink reference =
             new DocumentLink(
                 block,
-                UUID.fromString(link.attributes().targetDocumentId().value()).toString(),
+                targetDocumentId,
                 link.attributes().targetBlockId().value(),
-                excerpts.get(block)));
+                excerpts.get(block));
+        found.add(reference);
       }
       for (EditorMark mark : node.styles()) {
         if (mark.type().equals("link")) {
@@ -128,7 +124,7 @@ public final class ContentProjection {
   /**
    * 原生节点及所在实际文字块。
    *
-   * @param node 当前节点
+   * @param node    当前节点
    * @param blockId 最近的文字块标识
    */
   private record EditorFrame(EditorNode node, String blockId) {}

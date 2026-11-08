@@ -23,6 +23,19 @@ import reactor.core.scheduler.Scheduler;
 @RequiredArgsConstructor
 public class TaskExecutionMiddleware implements MiddlewareBase {
   /**
+   * 研究任务允许的工具白名单，执行前仍检查任务授权和预算。
+   */
+  public static final Set<String> TOOLS =
+      Set.of(
+          "plan_enter",
+          "plan_write",
+          "load_skill_through_path",
+          "search_knowledge",
+          "read_document",
+          McpTools.LIST,
+          McpTools.QUERY);
+
+  /**
    * 权威任务存储，负责租约隔离、执行预算及任务进度。
    */
   private final TaskStore tasks;
@@ -41,19 +54,6 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
    * 承载阻塞调用与事件回调的有界调度器。
    */
   private final Scheduler blocking;
-
-  /**
-   * 研究任务允许的工具白名单，执行前仍检查任务授权和预算。
-   */
-  public static final Set<String> TOOLS =
-      Set.of(
-          "plan_enter",
-          "plan_write",
-          "load_skill_through_path",
-          "search_knowledge",
-          "read_document",
-          McpTools.LIST,
-          McpTools.QUERY);
 
   @Override
   public int order() {

@@ -13,12 +13,12 @@ import java.util.UUID;
  * 创建收集的已校验不可变输入；原文保留原样，用户标题和备注去除两端空白。
  *
  * @param clientOperationId 账号内唯一的创建操作号
- * @param rawText 最多 20000 码点的原始材料，可在提供链接或资源时为空
- * @param source 真实收集入口
- * @param sourceUrl 安全的 HTTP(S) 来源，无凭据且不访问远程
- * @param userTitle 用户标题，null 表示未指定
- * @param note 用户备注，null 表示未指定
- * @param assetIds 不重复且有序的至多二十个私有资源标识
+ * @param rawText           最多 20000 码点的原始材料，可在提供链接或资源时为空
+ * @param source            真实收集入口
+ * @param sourceUrl         安全的 HTTP(S) 来源，无凭据且不访问远程
+ * @param userTitle         用户标题，null 表示未指定
+ * @param note              用户备注，null 表示未指定
+ * @param assetIds          不重复且有序的至多二十个私有资源标识
  */
 public record CaptureInput(
     String clientOperationId,

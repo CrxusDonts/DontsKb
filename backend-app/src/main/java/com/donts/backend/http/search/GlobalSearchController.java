@@ -35,9 +35,18 @@ public class GlobalSearchController {
       @RequestParam(required = false) Instant updatedAfter,
       @RequestParam(defaultValue = "20") int limit,
       @RequestParam(required = false) String cursor) {
-    return ApiResponse.success(
-        search.search(
-            actor.requireUserId(),
-            new SearchQuery(q, scope, tag, rootDocumentId, updatedAfter, limit, cursor)));
+    String ownerId = actor.requireUserId();
+    SearchQuery searchQuery =
+        SearchQuery.builder()
+            .q(q)
+            .scope(scope)
+            .tag(tag)
+            .rootDocumentId(rootDocumentId)
+            .updatedAfter(updatedAfter)
+            .limit(limit)
+            .cursor(cursor)
+            .build();
+    SearchPage result = search.search(ownerId, searchQuery);
+    return ApiResponse.success(result);
   }
 }

@@ -12,11 +12,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
@@ -31,14 +27,45 @@ class DocumentMediaIT extends BackendTestSupport {
           .decode(
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=");
 
-  @Test
-  void savesPrivateImagesAndFilesAndProtectsTheirHistoryAcrossRemovalRestoreAndTrash()
-      throws Exception {
-    String token = login("alice");
-    String other = login("bob");
-    String image = uploadAsset(token, "pixel.png", "image/png", PNG).get("id").asString();
-    byte[] text = "immutable file bytes".getBytes(StandardCharsets.UTF_8);
-    String file = uploadAsset(token, "notes.txt", "text/plain", text).get("id").asString();
+  private static Map<String, Object> mediaBlock(
+      String token, String type, String assetId, String caption, String blockId) throws Exception {
+    // 正向场景使用真实上传元数据；归属/缺失的负向场景提供合法节点以触发服务端归属检查。
+    HttpResponse<String> response = request("GET", "/api/v1/assets/" + assetId, token, null);
+    assertThat(response.statusCode()).isIn(200, 404);
+    JsonNode asset = response.statusCode() == 200 ? responseData(response) : null;
+    return Map.of(
+        "type",
+        type,
+        "attrs",
+        Map.of(
+            "blockId",
+            blockId,
+            "assetId",
+            assetId,
+            "alt",
+            caption,
+            "filename",
+            asset == null ? "missing.png" : asset.get("fileName").asString(),
+            "mimeType",
+            asset == null ? "image/png" : asset.get("contentType").asString(),
+            "size",
+            asset == null ? 12L : asset.get("size").asLong()));
+  }
+
+  private static Map<String, Object> mediaInput(
+      String title, List<Map<String, Object>> blocks, Long revision) {
+    Map<String, Object> input = new LinkedHashMap<>();
+    input.put("title", title);
+    input.put(
+        "content", Map.of("schemaVersion", 4, "editor", Map.of("type", "doc", "content", blocks)));
+    if (revision != null) {
+      input.put("baseRevision", revision);
+    }
+    return input;
+  }
+
+  private static JsonNode createDocumentWithRepeatedImageAndFile(
+      String token, String image, String file) throws Exception {
     Map<String, Object> initial =
         mediaInput(
             "正文媒体",
@@ -49,10 +76,47 @@ class DocumentMediaIT extends BackendTestSupport {
             null);
     HttpResponse<String> created = request("POST", "/api/v1/documents", token, initial);
     assertThat(created.statusCode()).isEqualTo(201);
-    JsonNode document = responseData(created);
+    return responseData(created);
+  }
+
+  private static long referenceCount(String table, String id, Long revision) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement(
+                "SELECT count(*) FROM "
+                    + table
+                    + " WHERE document_id = ?"
+                    + (revision == null ? "" : " AND revision = ?"))) {
+      query.setString(1, id);
+      if (revision != null) {
+        query.setLong(2, revision);
+      }
+      try (ResultSet rows = query.executeQuery()) {
+        rows.next();
+        return rows.getLong(1);
+      }
+    }
+  }
+
+  private static long totalDocumentCount() throws Exception {
+    try (Connection connection = database();
+        Statement query = connection.createStatement();
+        ResultSet rows = query.executeQuery("SELECT count(*) FROM knowledge_documents")) {
+      rows.next();
+      return rows.getLong(1);
+    }
+  }
+
+  @Test
+  void privateMediaAreDeduplicatedSearchableAndRoundTripThroughMarkdown() throws Exception {
+    String token = login("alice");
+    String other = login("bob");
+    String image = uploadAsset(token, "pixel.png", "image/png", PNG).get("id").asString();
+    byte[] text = "immutable file bytes".getBytes(StandardCharsets.UTF_8);
+    String file = uploadAsset(token, "notes.txt", "text/plain", text).get("id").asString();
+    JsonNode document = createDocumentWithRepeatedImageAndFile(token, image, file);
     String id = document.get("id").asString();
     String path = "/api/v1/documents/" + id;
-    JsonNode content = document.get("content");
     JsonNode metadata = responseData(request("GET", path + "/content-assets", token, null));
     assertThat(metadata.size()).isEqualTo(2);
     assertThat(metadata.get(0).get("id").asString()).isEqualTo(image);
@@ -83,7 +147,18 @@ class DocumentMediaIT extends BackendTestSupport {
     assertThat(preview.get("content").get("schemaVersion").asInt()).isEqualTo(4);
     assertThat(preview.get("warnings").size()).isZero();
     assertThat(preview.get("content").toString()).contains("assetImage", "attachment", "图片检索词");
+  }
 
+  @Test
+  void removingMediaPreservesHistoryAndRestoreAndTrashKeepItsReferences() throws Exception {
+    String token = login("alice");
+    String image = uploadAsset(token, "pixel.png", "image/png", PNG).get("id").asString();
+    byte[] text = "immutable file bytes".getBytes(StandardCharsets.UTF_8);
+    String file = uploadAsset(token, "notes.txt", "text/plain", text).get("id").asString();
+    JsonNode document = createDocumentWithRepeatedImageAndFile(token, image, file);
+    String id = document.get("id").asString();
+    String path = "/api/v1/documents/" + id;
+    JsonNode content = document.get("content");
     assertThat(
             request(
                     "PUT",
@@ -247,71 +322,6 @@ class DocumentMediaIT extends BackendTestSupport {
         sql.execute(
             "DROP TRIGGER reject_media_history ON knowledge_document_version_assets; DROP FUNCTION reject_media_history()");
       }
-    }
-  }
-
-  private static Map<String, Object> mediaBlock(
-      String token, String type, String assetId, String caption, String blockId) throws Exception {
-    // 正向场景使用真实上传元数据；归属/缺失的负向场景提供合法节点以触发服务端归属检查。
-    HttpResponse<String> response = request("GET", "/api/v1/assets/" + assetId, token, null);
-    assertThat(response.statusCode()).isIn(200, 404);
-    JsonNode asset = response.statusCode() == 200 ? responseData(response) : null;
-    return Map.of(
-        "type",
-        type,
-        "attrs",
-        Map.of(
-            "blockId",
-            blockId,
-            "assetId",
-            assetId,
-            "alt",
-            caption,
-            "filename",
-            asset == null ? "missing.png" : asset.get("fileName").asString(),
-            "mimeType",
-            asset == null ? "image/png" : asset.get("contentType").asString(),
-            "size",
-            asset == null ? 12L : asset.get("size").asLong()));
-  }
-
-  private static Map<String, Object> mediaInput(
-      String title, List<Map<String, Object>> blocks, Long revision) {
-    Map<String, Object> input = new LinkedHashMap<>();
-    input.put("title", title);
-    input.put(
-        "content", Map.of("schemaVersion", 4, "editor", Map.of("type", "doc", "content", blocks)));
-    if (revision != null) {
-      input.put("baseRevision", revision);
-    }
-    return input;
-  }
-
-  private static long referenceCount(String table, String id, Long revision) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement(
-                "SELECT count(*) FROM "
-                    + table
-                    + " WHERE document_id = ?"
-                    + (revision == null ? "" : " AND revision = ?"))) {
-      query.setString(1, id);
-      if (revision != null) {
-        query.setLong(2, revision);
-      }
-      try (ResultSet rows = query.executeQuery()) {
-        rows.next();
-        return rows.getLong(1);
-      }
-    }
-  }
-
-  private static long totalDocumentCount() throws Exception {
-    try (Connection connection = database();
-        Statement query = connection.createStatement();
-        ResultSet rows = query.executeQuery("SELECT count(*) FROM knowledge_documents")) {
-      rows.next();
-      return rows.getLong(1);
     }
   }
 }

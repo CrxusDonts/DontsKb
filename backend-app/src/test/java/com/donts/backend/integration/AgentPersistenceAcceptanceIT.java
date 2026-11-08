@@ -1,6 +1,7 @@
 package com.donts.backend.integration;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.model.dto.ModelView;
@@ -28,7 +29,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
-class AgentPersistenceAcceptance {
+class AgentPersistenceAcceptanceIT {
   @Autowired TaskStore tasks;
   @Autowired AgentStateStore framework;
   @Autowired IdentityApi identity;
@@ -118,7 +119,8 @@ class AgentPersistenceAcceptance {
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
     assertThatThrownBy(() -> tasks.snapshot("outsider", c)).isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> tasks.events("outsider", c, 0)).isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> tasks.cancel("outsider", first.join().id()))
+    String firstTaskId = first.join().id();
+    assertThatThrownBy(() -> tasks.cancel("outsider", firstTaskId))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -139,8 +141,9 @@ class AgentPersistenceAcceptance {
         .isEqualTo("持久内容");
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    assertThatThrownBy(
-            () -> guarded.saveIfVersion(owner, lease.runId(), "contract", new TextState("旧执行"), 1))
+    String expiredRunId = lease.runId();
+    TextState staleState = new TextState("旧执行");
+    assertThatThrownBy(() -> guarded.saveIfVersion(owner, expiredRunId, "contract", staleState, 1))
         .isInstanceOf(BusinessException.class);
     tasks.finish(lease, "不得提交", null);
     tasks.recoverExpired();
@@ -191,7 +194,8 @@ class AgentPersistenceAcceptance {
                 String.class,
                 lease.taskId()))
         .isEqualTo("answer_presence_v1");
-    assertThatThrownBy(() -> tasks.events(owner, c, after.sequence() + 1))
+    long futureSequence = after.sequence() + 1;
+    assertThatThrownBy(() -> tasks.events(owner, c, futureSequence))
         .isInstanceOf(BusinessException.class);
     jdbc.update(
         "UPDATE agent_events SET expires_at=now()-interval '1 second' WHERE conversation_id=? AND kind='message_delta'",
@@ -286,8 +290,10 @@ class AgentPersistenceAcceptance {
     assertThatThrownBy(() -> tasks.reserveModel(next)).isInstanceOf(BusinessException.class);
     tasks.finish(next, "新版结果", null);
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().answer()).isEqualTo("新版结果");
+    String completedTaskId = original.id();
+    String lateSteeringOperation = UUID.randomUUID().toString();
     assertThatThrownBy(
-            () -> tasks.steer(session, original.id(), UUID.randomUUID().toString(), 2, "迟到引导"))
+            () -> tasks.steer(session, completedTaskId, lateSteeringOperation, 2, "迟到引导"))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -302,8 +308,9 @@ class AgentPersistenceAcceptance {
         .save(owner, lease.runId(), "checkpoint", new TextState("框架断点"));
     tasks.finish(lease, null, "execution_interrupted");
     String operation = UUID.randomUUID().toString();
-    assertThatThrownBy(
-            () -> tasks.resume(new SessionReference("outsider", "x"), original.id(), operation, 1))
+    SessionReference outsiderSession = new SessionReference("outsider", "x");
+    String interruptedTaskId = original.id();
+    assertThatThrownBy(() -> tasks.resume(outsiderSession, interruptedTaskId, operation, 1))
         .isInstanceOf(BusinessException.class);
     assertThat(tasks.resume(session, original.id(), operation, 1).status()).isEqualTo("queued");
     assertThat(tasks.resume(session, original.id(), operation, 1).id()).isEqualTo(original.id());
@@ -315,10 +322,10 @@ class AgentPersistenceAcceptance {
             .get(owner, resumed.runId(), "checkpoint", TextState.class)
             .orElseThrow();
     assertThat(recovered.text()).isEqualTo("框架断点");
-    assertThatThrownBy(
-            () ->
-                new FencedAgentStateStore(framework, tasks, lease)
-                    .save(owner, lease.runId(), "checkpoint", new TextState("旧worker")))
+    FencedAgentStateStore expiredStore = new FencedAgentStateStore(framework, tasks, lease);
+    String expiredRunId = lease.runId();
+    TextState staleState = new TextState("旧worker");
+    assertThatThrownBy(() -> expiredStore.save(owner, expiredRunId, "checkpoint", staleState))
         .isInstanceOf(BusinessException.class);
     for (int n = 0; n < 12; n++) tasks.reserveModel(resumed);
     tasks.finish(resumed, "最终结果", null);
@@ -358,9 +365,12 @@ class AgentPersistenceAcceptance {
             java.util.List.of(materials.freeze(owner, doc.id())));
     var lease = tasks.claim().orElseThrow();
     var frozen = task.materials().getFirst();
-    assertThatThrownBy(() -> tasks.readMaterial("outsider", task.id(), frozen.id()))
+    String taskId = task.id();
+    String materialId = frozen.id();
+    String documentId = doc.id();
+    assertThatThrownBy(() -> tasks.readMaterial("outsider", taskId, materialId))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> materials.freeze("outsider", doc.id()))
+    assertThatThrownBy(() -> materials.freeze("outsider", documentId))
         .isInstanceOf(BusinessException.class);
     knowledge.saveDocument(
         owner,
@@ -401,7 +411,9 @@ class AgentPersistenceAcceptance {
     var edited = tasks.edit(session, task.id(), operation, 1, "编辑后的目标");
     assertThat(edited.goalRevision()).isEqualTo(2);
     assertThat(tasks.edit(session, task.id(), operation, 1, "编辑后的目标").goal()).isEqualTo("编辑后的目标");
-    assertThatThrownBy(() -> tasks.edit(session, task.id(), UUID.randomUUID().toString(), 1, "旧目标"))
+    String taskId = task.id();
+    String staleEditingOperation = UUID.randomUUID().toString();
+    assertThatThrownBy(() -> tasks.edit(session, taskId, staleEditingOperation, 1, "旧目标"))
         .isInstanceOf(BusinessException.class);
     var lease = tasks.claim().orElseThrow();
     assertThat(lease.goal()).isEqualTo("编辑后的目标");
@@ -445,7 +457,9 @@ class AgentPersistenceAcceptance {
     assertThat(result.revision()).isEqualTo(doc.revision() + 1);
     assertThat(edits.receipt(owner, doc.id(), plan.operationId()).orElseThrow().revision())
         .isEqualTo(result.revision());
-    assertThatThrownBy(() -> edits.receipt("outsider", doc.id(), plan.operationId()))
+    String documentId = doc.id();
+    String operationId = plan.operationId();
+    assertThatThrownBy(() -> edits.receipt("outsider", documentId, operationId))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -494,7 +508,8 @@ class AgentPersistenceAcceptance {
                 .receipt())
         .isEqualTo(receipt.receipt());
     assertThat(knowledge.readSnapshot(owner, doc.id()).revision()).isEqualTo(doc.revision() + 1);
-    assertThatThrownBy(() -> approvals.inspect("outsider", proposal.id()))
+    String proposalId = proposal.id();
+    assertThatThrownBy(() -> approvals.inspect("outsider", proposalId))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -539,10 +554,13 @@ class AgentPersistenceAcceptance {
     tasks.finish(another, null, "approval_required");
     tasks.cancel(owner, another.taskId());
     assertThat(approvals.inspect(owner, pending.id()).status()).isEqualTo("cancelled");
+    String pendingProposalId = pending.id();
+    String pendingDigest = pending.digest();
+    String cancelledConfirmationOperation = UUID.randomUUID().toString();
     assertThatThrownBy(
             () ->
                 approvals.confirm(
-                    session, pending.id(), UUID.randomUUID().toString(), pending.digest()))
+                    session, pendingProposalId, cancelledConfirmationOperation, pendingDigest))
         .isInstanceOf(BusinessException.class);
     assertThat(knowledge.readSnapshot(owner, doc.id()).title()).isEqualTo("别人已保存");
   }
@@ -566,7 +584,9 @@ class AgentPersistenceAcceptance {
     assertThat(framework.get(owner, task.id(), "intent", TextState.class).orElseThrow().text())
         .contains("过时");
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().modelRequests()).isEqualTo(1);
-    assertThatThrownBy(() -> oldStore.save(owner, old.runId(), "intent", new TextState("不得写入")))
+    String oldRunId = old.runId();
+    TextState staleState = new TextState("不得写入");
+    assertThatThrownBy(() -> oldStore.save(owner, oldRunId, "intent", staleState))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -604,8 +624,8 @@ class AgentPersistenceAcceptance {
     var receipt =
         approvals.confirm(session, next.id(), UUID.randomUUID().toString(), next.digest());
     assertThat(receipt.receipt().action()).isEqualTo("capture_note");
-    assertThatThrownBy(
-            () -> captureGrants.list(new SessionReference("outsider", session.digest()), c))
+    SessionReference outsiderSession = new SessionReference("outsider", session.digest());
+    assertThatThrownBy(() -> captureGrants.list(outsiderSession, c))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -621,7 +641,8 @@ class AgentPersistenceAcceptance {
     assertThat(approvals.tryAutoCapture(lease, proposal.id())).isFalse();
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    assertThatThrownBy(() -> approvals.tryAutoCapture(lease, proposal.id()))
+    String proposalId = proposal.id();
+    assertThatThrownBy(() -> approvals.tryAutoCapture(lease, proposalId))
         .isInstanceOf(BusinessException.class);
     assertThat(
             jdbc.queryForObject(
@@ -640,10 +661,10 @@ class AgentPersistenceAcceptance {
     assertThat(personalMemory.settings(owner, UUID.randomUUID().toString(), 1, true).enabled())
         .isTrue();
     assertThat(personalMemory.context(owner)).contains("偏好中文回答");
+    String staleMemoryOperation = UUID.randomUUID().toString();
+    String memoryId = original.id();
     assertThatThrownBy(
-            () ->
-                personalMemory.save(
-                    owner, UUID.randomUUID().toString(), original.id(), 2, "更正", null))
+            () -> personalMemory.save(owner, staleMemoryOperation, memoryId, 2, "更正", null))
         .isInstanceOf(BusinessException.class);
     var corrected =
         personalMemory.save(owner, UUID.randomUUID().toString(), original.id(), 1, "偏好简洁回答", null);

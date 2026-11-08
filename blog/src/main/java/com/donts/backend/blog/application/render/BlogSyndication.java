@@ -38,6 +38,12 @@ public class BlogSyndication {
    */
   private final PublishingService publishing;
 
+  private static void text(Document document, Element parent, String name, String value) {
+    Element element = document.createElement(name);
+    element.setTextContent(value);
+    parent.appendChild(element);
+  }
+
   public String feed(String key, String origin) {
     PublishingRules.httpUrl(origin);
     PublicBlogSite site = publishing.publicSite(key);
@@ -128,11 +134,5 @@ public class BlogSyndication {
     } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
-  }
-
-  private static void text(Document document, Element parent, String name, String value) {
-    Element element = document.createElement(name);
-    element.setTextContent(value);
-    parent.appendChild(element);
   }
 }

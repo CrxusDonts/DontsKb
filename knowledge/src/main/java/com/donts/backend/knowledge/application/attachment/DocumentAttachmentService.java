@@ -9,13 +9,7 @@ import com.donts.backend.knowledge.domain.attachment.model.DocumentAttachment;
 import com.donts.backend.knowledge.domain.attachment.repository.DocumentAttachmentRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -25,16 +19,24 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "backend.asset", name = "enabled", havingValue = "true")
 public class DocumentAttachmentService {
-  /** 当前文档归属与活动状态的统一校验入口。 */
+  /**
+   * 当前文档归属与活动状态的统一校验入口。
+   */
   private final DocumentService documents;
 
-  /** 附件模块公开能力，只按可信归属获取元数据。 */
+  /**
+   * 附件模块公开能力，只按可信归属获取元数据。
+   */
   private final AssetApi assets;
 
-  /** 文档附件关联的有界读取、账号行锁及写入边界。 */
+  /**
+   * 文档附件关联的有界读取、账号行锁及写入边界。
+   */
   private final DocumentAttachmentRepository attachments;
 
-  /** 首次绑定时刻的可控业务时钟。 */
+  /**
+   * 首次绑定时刻的可控业务时钟。
+   */
   private final Clock clock;
 
   public List<AssetView> list(String ownerId, String documentId) {
@@ -42,7 +44,9 @@ public class DocumentAttachmentService {
     return assets.listOwned(ownerId, listIds(ownerId, documentId));
   }
 
-  /** 导出一致快照只读取关联标识，所有文件元数据稍后跨页面一次汇总查询。 */
+  /**
+   * 导出一致快照只读取关联标识，所有文件元数据稍后跨页面一次汇总查询。
+   */
   public List<String> listIds(String ownerId, String documentId) {
     documents.get(ownerId, documentId);
     List<String> ids =
@@ -53,7 +57,9 @@ public class DocumentAttachmentService {
     return List.copyOf(ids);
   }
 
-  /** 同事务恢复离线批次的手工附件，完整预检后再写关联，不改变正文修订或历史。 */
+  /**
+   * 同事务恢复离线批次的手工附件，完整预检后再写关联，不改变正文修订或历史。
+   */
   @Transactional
   public void bindBatch(String ownerId, Map<String, List<String>> requested) {
     if (requested == null || requested.isEmpty() || requested.size() > 100) {
@@ -101,7 +107,9 @@ public class DocumentAttachmentService {
     }
   }
 
-  /** 检查整批唯一资源预算，并通过一次元数据查询确认完整归属。 */
+  /**
+   * 检查整批唯一资源预算，并通过一次元数据查询确认完整归属。
+   */
   private void validateBatchAssets(String ownerId, Set<String> uniqueAssets) {
     if (uniqueAssets.size() > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

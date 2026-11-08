@@ -2,9 +2,7 @@ package com.donts.backend.knowledge.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.BusinessException;

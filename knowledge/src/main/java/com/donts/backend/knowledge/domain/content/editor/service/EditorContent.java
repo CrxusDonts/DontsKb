@@ -5,11 +5,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.editor.model.layout.ColumnsNode;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -111,8 +107,8 @@ public final class EditorContent {
   /**
    * 显式预算栈帧，同时携带禁止分栏嵌套的祖先状态。
    *
-   * @param node 当前节点
-   * @param depth 根为零的深度
+   * @param node          当前节点
+   * @param depth         根为零的深度
    * @param insideColumns 是否位于分栏内部
    */
   private record Frame(EditorNode node, int depth, boolean insideColumns) {}

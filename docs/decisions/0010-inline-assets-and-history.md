@@ -1,10 +1,11 @@
 # ADR 0010：正文资源与历史引用保护
 
-
 > 关于保留原型v1–v3的部分已由 [ADR 0012](0012-native-content-only.md) 替代；其余业务与对象设计继续有效。
+
 - 状态：accepted（本轮知识库写作能力补全的工程取舍）
 - 日期：2026-11-07
-- 接续：[0008 附件及生命周期](0008-knowledge-lifecycle-and-infrastructure.md)、[0009 富文本与交换](0009-rich-content-and-markdown.md)
+-
+接续：[0008 附件及生命周期](0008-knowledge-lifecycle-and-infrastructure.md)、[0009 富文本与交换](0009-rich-content-and-markdown.md)
 
 正文v3新增图片与文件块，结构只持有assetId与展示caption。资源上传/下载由asset模块提供，knowledge通过公开API批量校验可信归属；图片用途限制元数据媒体类型，但不声称做过图像解码。无资源文档不依赖对象存储能力。
 

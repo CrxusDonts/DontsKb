@@ -12,6 +12,53 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class PublishingTagsIT extends BackendTestSupport {
+  private static String createDocument(String token) throws Exception {
+    return responseData(request("POST", "/api/v1/documents", token, input("发布来源", "正文", null)))
+        .get("id")
+        .asString();
+  }
+
+  private static String draft(
+      String token, String source, String slug, List<Map<String, String>> tags) throws Exception {
+    JsonNode created =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/publishing/posts/drafts",
+                token,
+                Map.of(
+                    "sourceDocumentId",
+                    source,
+                    "baseRevision",
+                    0,
+                    "metadata",
+                    Map.of(
+                        "title",
+                        slug,
+                        "slug",
+                        slug,
+                        "summary",
+                        "",
+                        "tags",
+                        tags,
+                        "pinned",
+                        false,
+                        "downloadAssetIds",
+                        List.of()))));
+    return created.get("id").asString();
+  }
+
+  private static void publishPreview(String token, String id) throws Exception {
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/publishing/publications",
+                    token,
+                    Map.of("previewId", id, "operationId", UUID.randomUUID().toString()))
+                .statusCode())
+        .isEqualTo(200);
+  }
+
   @Test
   void fullPrivateTagCatalogAndAtomicCasMergeDoNotRewritePublishedSnapshot() throws Exception {
     String token = login("alice");
@@ -128,52 +175,5 @@ class PublishingTagsIT extends BackendTestSupport {
                     Map.of("slug", "new", "posts", List.of(Map.of("id", first, "baseRevision", 4))))
                 .statusCode())
         .isEqualTo(400);
-  }
-
-  private static String createDocument(String token) throws Exception {
-    return responseData(request("POST", "/api/v1/documents", token, input("发布来源", "正文", null)))
-        .get("id")
-        .asString();
-  }
-
-  private static String draft(
-      String token, String source, String slug, List<Map<String, String>> tags) throws Exception {
-    JsonNode created =
-        responseData(
-            request(
-                "POST",
-                "/api/v1/publishing/posts/drafts",
-                token,
-                Map.of(
-                    "sourceDocumentId",
-                    source,
-                    "baseRevision",
-                    0,
-                    "metadata",
-                    Map.of(
-                        "title",
-                        slug,
-                        "slug",
-                        slug,
-                        "summary",
-                        "",
-                        "tags",
-                        tags,
-                        "pinned",
-                        false,
-                        "downloadAssetIds",
-                        List.of()))));
-    return created.get("id").asString();
-  }
-
-  private static void publishPreview(String token, String id) throws Exception {
-    assertThat(
-            request(
-                    "POST",
-                    "/api/v1/publishing/publications",
-                    token,
-                    Map.of("previewId", id, "operationId", UUID.randomUUID().toString()))
-                .statusCode())
-        .isEqualTo(200);
   }
 }

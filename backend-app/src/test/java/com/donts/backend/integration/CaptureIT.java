@@ -20,6 +20,29 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class CaptureIT extends BackendTestSupport {
+  private static Map<String, Object> createInput(String rawText) {
+    return Map.of("clientOperationId", UUID.randomUUID().toString(), "rawText", rawText);
+  }
+
+  private static String document(String token, String title) throws Exception {
+    return responseData(request("POST", "/api/v1/documents", token, input(title, "关联页面正文", null)))
+        .get("id")
+        .asString();
+  }
+
+  private static long creationCount(String operation) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement(
+                "SELECT count(*) FROM capture_creation_receipts WHERE operation_id = ?")) {
+      query.setString(1, operation);
+      try (ResultSet result = query.executeQuery()) {
+        result.next();
+        return result.getLong(1);
+      }
+    }
+  }
+
   @Test
   void concurrentCreateReplaysOriginalReceiptAfterEditAndKeepsOwnersIsolated() throws Exception {
     String token = login("alice");
@@ -312,10 +335,6 @@ class CaptureIT extends BackendTestSupport {
     }
   }
 
-  private static Map<String, Object> createInput(String rawText) {
-    return Map.of("clientOperationId", UUID.randomUUID().toString(), "rawText", rawText);
-  }
-
   @Test
   void removingOneLinkCanRetainExistingTrashedTargetButCannotAddNewTrashedTarget()
       throws Exception {
@@ -373,24 +392,5 @@ class CaptureIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(404);
     assertThat(responseData(request("GET", path, token, null))).isEqualTo(retained);
-  }
-
-  private static String document(String token, String title) throws Exception {
-    return responseData(request("POST", "/api/v1/documents", token, input(title, "关联页面正文", null)))
-        .get("id")
-        .asString();
-  }
-
-  private static long creationCount(String operation) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement(
-                "SELECT count(*) FROM capture_creation_receipts WHERE operation_id = ?")) {
-      query.setString(1, operation);
-      try (ResultSet result = query.executeQuery()) {
-        result.next();
-        return result.getLong(1);
-      }
-    }
   }
 }

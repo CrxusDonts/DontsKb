@@ -1,6 +1,8 @@
 # 正文节点面向对象重构 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Independent owned file groups may execute in parallel as explicitly authorized by the user. Steps use checkbox syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> Independent owned file groups may execute in parallel as explicitly authorized by the user. Steps use checkbox syntax
+> for tracking.
 
 **Goal:** 用具体节点对象封装正文规则，保持现有编辑器及跨模块功能无损。
 
@@ -12,7 +14,10 @@
 
 ## 执行状态
 
-节点OO与枚举实现已完成，实际分阶段证据见[验收记录](../../verification/2026-11-07-content-node-objects.md)。用户在另一并行聊天追加删除原型格式，其计划覆盖本文最初的LegacyContent保留策略；当前正文已收敛为(schemaVersion,editor)。整体native-only的最终真实验收归[删除原型计划](../../plans/2026-11-07-remove-legacy-content.md)，不能把本轮此前的61IT/24浏览器当成之后的重跑。
+节点OO与枚举实现已完成，实际分阶段证据见[验收记录](../../verification/2026-11-07-content-node-objects.md)
+。用户在另一并行聊天追加删除原型格式，其计划覆盖本文最初的LegacyContent保留策略；当前正文已收敛为(schemaVersion,editor)
+。整体native-only的最终真实验收归[删除原型计划](../../plans/2026-11-07-remove-legacy-content.md)
+，不能把本轮此前的61IT/24浏览器当成之后的重跑。
 
 ## Global Constraints
 
@@ -32,9 +37,14 @@
 
 ## Task1：具体节点、类型化属性与协议构造（A独占）
 
-Files: editor/model下接口及按text/list/table/layout/media分包的具体节点、属性与公共原语；api/content/TiptapNodes.java；editor/service/EditorSchema.java（删节点规则，仅保留样式相关稳定原语）。
+Files:
+editor/model下接口及按text/list/table/layout/media分包的具体节点、属性与公共原语；api/content/TiptapNodes.java；editor/service/EditorSchema.java（删节点规则，仅保留样式相关稳定原语）。
 
-Interfaces: EditorNode暴露type():String、content()/children():List<EditorNode>、marks()/styles():List<EditorMark>、text():String、blockId():String、ownTextLength():int、localAssetReferences():List<EditorAssetReference>、appendPlainText(StringBuilder):void。无attrs()/attribute(String)。TiptapNodes.node(String,Map<String,Object>,String,List<EditorNode>,List<EditorMark>):EditorNode；TiptapNodes.attributes(EditorNode):Map<String,Object>。协议工厂按type构造具体对象，结构规则归节点；所有现有节点覆盖，不保留GenericNode兜底。
+Interfaces: EditorNode暴露type():String、content()/children():List<EditorNode>、marks()/styles():List<EditorMark>、text():
+String、blockId():String、ownTextLength():int、localAssetReferences():List<EditorAssetReference>、appendPlainText
+(StringBuilder):void。无attrs()/attribute(String)。TiptapNodes.node(String,Map<String,Object>,String,List<EditorNode>
+,List<EditorMark>):EditorNode；TiptapNodes.attributes(EditorNode):Map<String,Object>
+。协议工厂按type构造具体对象，结构规则归节点；所有现有节点覆盖，不保留GenericNode兜底。
 
 - [x] 增加功能测试证明heading/image/table等实际具体类型和节点自己拒绝错误；先观察失败。
 - [x] 实现28类节点与具体属性，字段存在性和null保持；集合不可变。
@@ -43,9 +53,11 @@ Interfaces: EditorNode暴露type():String、content()/children():List<EditorNode
 
 ## Task2：文档边界与整树规则（B独占）
 
-Files: DocumentContent.java、model/legacy/LegacyContent.java；EditorContent.java；相关document/content测试（不碰NativeEditorFlowTest）。
+Files:
+DocumentContent.java、model/legacy/LegacyContent.java；EditorContent.java；相关document/content测试（不碰NativeEditorFlowTest）。
 
-Interfaces: 消费Task1的blockId/children/ownTextLength/localAssetReferences/appendPlainText。保留EditorContent.validate/assetReferences/plainText公共签名，内部不按字符串处理节点局部规则。具体节点自身constructor保证直接子结构，整树遍历只负责全局约束；祖先分栏上下文用明确类型判断。
+Interfaces:
+消费Task1的blockId/children/ownTextLength/localAssetReferences/appendPlainText。保留EditorContent.validate/assetReferences/plainText公共签名，内部不按字符串处理节点局部规则。具体节点自身constructor保证直接子结构，整树遍历只负责全局约束；祖先分栏上下文用明确类型判断。
 
 - [x] 固定全篇身份/预算、投影/资源及旧格式回归作为前置测试。
 - [x] 旧v1..3规则原样隔离，DocumentContent缩减为版本分派和稳定正文行为。
@@ -54,7 +66,9 @@ Interfaces: 消费Task1的blockId/children/ownTextLength/localAssetReferences/ap
 
 ## Task3：统一JSON模块与模型功能回归（root独占）
 
-Files: knowledge/infrastructure/content/json/、knowledge/src/main/resources/META-INF/services/tools.jackson.databind.JacksonModule；NativeEditorFlowTest与新增ContentNodeObjectsTest；app ArchitectureTest（只允许明确JSON适配器使用Jackson，不允许另造mapper）。
+Files:
+knowledge/infrastructure/content/json/、knowledge/src/main/resources/META-INF/services/tools.jackson.databind.JacksonModule；NativeEditorFlowTest与新增ContentNodeObjectsTest；app
+ArchitectureTest（只允许明确JSON适配器使用Jackson，不允许另造mapper）。
 
 - [x] 先写readValue为EditorNode与具体类型断言/完整fixture严格往返测试，观察RED。
 - [x] 使用实际Jackson3.1.4源码确认SimpleModule/ValueSerializer/ValueDeserializer API；模块注册仅构造serializer/deserializer。
@@ -63,7 +77,8 @@ Files: knowledge/infrastructure/content/json/、knowledge/src/main/resources/MET
 
 ## Task4：实际调用方与构造链路（C独占）
 
-Files: knowledge/infrastructure/content/markdown/*；knowledge/domain/reference/service/ContentProjection.java；capture/exchange/publishing所有相关生产与测试调用；不改核心node/schema/content服务和root模型测试。
+Files: knowledge/infrastructure/content/markdown/*
+；knowledge/domain/reference/service/ContentProjection.java；capture/exchange/publishing所有相关生产与测试调用；不改核心node/schema/content服务和root模型测试。
 
 - [x] 现有new EditorNode构造改为TiptapNodes.node，协议场景attrs改为TiptapNodes.attributes；引用投影blockId等用明确公共行为。
 - [x] 正常业务新建优先使用具体节点；格式转换/ZIP重映射允许协议工厂，不让业务重新实现节点校验。
@@ -80,7 +95,8 @@ Files: knowledge/infrastructure/content/markdown/*；knowledge/domain/reference/
 
 ## Task6：用户追加的节点类型枚举
 
-用户指出ListItemNode#type仍返回String，要求领域节点类型统一枚举。EditorNodeType持有稳定code与中文desc，28节点的type():EditorNodeType；所有领域比较使用枚举，协议边界仅输出getCode，EditorMark/旧原型协议不在此次追加节点类型范围。
+用户指出ListItemNode#type仍返回String，要求领域节点类型统一枚举。EditorNodeType持有稳定code与中文desc，28节点的type():
+EditorNodeType；所有领域比较使用枚举，协议边界仅输出getCode，EditorMark/旧原型协议不在此次追加节点类型范围。
 
 - [x] 以现有类型化节点往返功能组固定type仍为String的RED，再断言枚举及code/desc。
 - [x] 具体节点、TiptapNodes重建/解码、整篇与引用投影、Markdown/发布/交换调用方全部迁移，未知code拒绝。

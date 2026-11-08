@@ -19,7 +19,9 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
-/** 使用成熟中央目录读取器；业务层额外验证路径、CRC和压缩预算。 */
+/**
+ * 使用成熟中央目录读取器；业务层额外验证路径、CRC和压缩预算。
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ZipArchives {
   public static Map<String, byte[]> read(byte[] bytes) {
@@ -106,7 +108,7 @@ public final class ZipArchives {
       for (Map.Entry<String, byte[]> entry : files.entrySet()) {
         String path = ExchangeLimits.path(entry.getKey());
         inflated = Math.addExact(inflated, entry.getValue().length);
-        if (inflated > ExchangeLimits.INPUT_BYTES) {
+        if (inflated > ExchangeLimits.ARCHIVE_BYTES) {
           throw ExchangeLimits.tooLarge();
         }
         ZipArchiveEntry item = new ZipArchiveEntry(path);
@@ -122,7 +124,9 @@ public final class ZipArchives {
     return output.toByteArray();
   }
 
-  /** 输出限额覆盖ZIP目录和头部，而不仅是原文件之和。 */
+  /**
+   * 输出限额覆盖ZIP目录和头部，而不仅是原文件之和。
+   */
   @RequiredArgsConstructor
   private static final class BoundedOutput extends OutputStream {
     /**
@@ -132,7 +136,7 @@ public final class ZipArchives {
 
     @Override
     public void write(int value) {
-      if (output.size() >= ExchangeLimits.INPUT_BYTES) {
+      if (output.size() >= ExchangeLimits.ARCHIVE_BYTES) {
         throw ExchangeLimits.tooLarge();
       }
       output.write(value);
@@ -140,7 +144,7 @@ public final class ZipArchives {
 
     @Override
     public void write(byte[] bytes, int offset, int length) {
-      if (length > ExchangeLimits.INPUT_BYTES - output.size()) {
+      if (length > ExchangeLimits.ARCHIVE_BYTES - output.size()) {
         throw ExchangeLimits.tooLarge();
       }
       output.write(bytes, offset, length);

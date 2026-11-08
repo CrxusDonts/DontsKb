@@ -19,11 +19,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestThrottle {
   /**
-   * 与登录、Sa-Token共用的唯一Redisson客户端。
-   */
-  private final RedissonClient redis;
-
-  /**
    * 所有身份限流使用同一分钟窗口，空闲五分钟后清理关联键。
    */
   private static final Duration INTERVAL = Duration.ofMinutes(1);
@@ -32,6 +27,11 @@ public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestT
    * 空闲清理时间不小于窗口，避免活跃配额提前消失。
    */
   private static final Duration KEEP_ALIVE = Duration.ofMinutes(5);
+
+  /**
+   * 与登录、Sa-Token共用的唯一Redisson客户端。
+   */
+  private final RedissonClient redis;
 
   @Override
   public void check(String username, String remoteAddress) {
@@ -48,11 +48,11 @@ public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestT
   private void acquire(String keyPrefix, String subject, int limit) {
     String hash;
     try {
-      hash =
-          HexFormat.of()
-              .formatHex(
-                  MessageDigest.getInstance("SHA-256")
-                      .digest(subject.getBytes(StandardCharsets.UTF_8)));
+      HexFormat hex = HexFormat.of();
+      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
+      byte[] bytes = subject.getBytes(StandardCharsets.UTF_8);
+      byte[] digest = hasher.digest(bytes);
+      hash = hex.formatHex(digest);
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
     }

@@ -6,14 +6,14 @@ import com.donts.backend.common.error.ErrorCode;
 /**
  * 发布版本独立媒体清单，key与私有assetId不同。
  *
- * @param key 独立公开资源键，空值表示只保留不开放
- * @param assetId 私有资源标识
- * @param filename 下载文件名快照
- * @param mimeType 媒体类型快照
- * @param size 字节数快照
- * @param download 是否强制下载
+ * @param key             独立公开资源键，空值表示只保留不开放
+ * @param assetId         私有资源标识
+ * @param filename        下载文件名快照
+ * @param mimeType        媒体类型快照
+ * @param size            字节数快照
+ * @param download        是否强制下载
  * @param downloadAllowed 是否由用户显式授权下载，与图片内联展示独立
- * @param role image/download/cover/avatar/retained用途
+ * @param role            image/download/cover/avatar/retained用途
  */
 public record MediaBinding(
     String key,

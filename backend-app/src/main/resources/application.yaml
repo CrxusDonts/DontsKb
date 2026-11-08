@@ -8,10 +8,10 @@ spring:
       enabled: true
   servlet:
     multipart:
-      # 私有附件契约为20MiB，应用仍校验声明大小与实际读取预算。
-      max-file-size: 20MB
+      # 私有附件上传契约为6MiB，应用仍校验声明大小与实际读取预算。
+      max-file-size: 6MB
       # 为multipart边界和头部预留2MiB，总请求继续有界。
-      max-request-size: 22MB
+      max-request-size: 8MB
   datasource:
     url: ${BACKEND_DATABASE_URL}
     username: ${BACKEND_DATABASE_USER}
@@ -85,6 +85,7 @@ backend:
   asset:
     enabled: ${BACKEND_ASSET_ENABLED:false}
     endpoint: ${BACKEND_ASSET_ENDPOINT:}
+    upload-endpoint: ${BACKEND_ASSET_UPLOAD_ENDPOINT:}
     region: ${BACKEND_ASSET_REGION:us-east-1}
     bucket: ${BACKEND_ASSET_BUCKET:}
     access-key: ${BACKEND_ASSET_ACCESS_KEY:}

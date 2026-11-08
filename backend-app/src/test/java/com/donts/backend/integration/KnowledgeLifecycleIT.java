@@ -14,11 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -35,6 +31,74 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class KnowledgeLifecycleIT extends BackendTestSupport {
+  private static String createDocument(String token, String title, String text) throws Exception {
+    return responseData(request("POST", "/api/v1/documents", token, input(title, text, null)))
+        .get("id")
+        .asString();
+  }
+
+  private static List<String> nodeIds(JsonNode nodes) {
+    List<String> ids = new ArrayList<>();
+    for (JsonNode node : nodes) {
+      ids.add(node.get("id").asString());
+    }
+    return ids;
+  }
+
+  private static JsonNode node(JsonNode nodes, String id) {
+    for (JsonNode node : nodes) {
+      if (id.equals(node.get("id").asString())) {
+        return node;
+      }
+    }
+    throw new AssertionError("响应缺少本次测试文档");
+  }
+
+  private static HttpResponse<String> upload(
+      String token, String fileName, byte[] bytes, boolean extraField) throws Exception {
+    return uploadResponse(token, fileName, "application/octet-stream", bytes, extraField);
+  }
+
+  private static String storageOrigin() {
+    return "http://" + OBJECTSTORE.getHost() + ":" + OBJECTSTORE.getMappedPort(8333);
+  }
+
+  private static S3Client storageClient() {
+    return S3Client.builder()
+        .endpointOverride(URI.create(storageOrigin()))
+        .region(Region.US_EAST_1)
+        .forcePathStyle(true)
+        .credentialsProvider(
+            StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(TEST_S3_ACCESS, TEST_S3_SECRET)))
+        .httpClientBuilder(
+            UrlConnectionHttpClient.builder()
+                .connectionTimeout(Duration.ofSeconds(3))
+                .socketTimeout(Duration.ofSeconds(5)))
+        .build();
+  }
+
+  private static String assetKey(String assetId) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement("SELECT object_key FROM assets WHERE id = ?")) {
+      query.setString(1, assetId);
+      try (ResultSet result = query.executeQuery()) {
+        assertThat(result.next()).isTrue();
+        return result.getString(1);
+      }
+    }
+  }
+
+  private static long countAssets() throws Exception {
+    try (Connection connection = database();
+        Statement query = connection.createStatement();
+        ResultSet result = query.executeQuery("SELECT count(*) FROM assets")) {
+      result.next();
+      return result.getLong(1);
+    }
+  }
+
   @Test
   void tagsSupportAtomicReplacementCaseInsensitiveUniquenessAndOwnerIsolation() throws Exception {
     String token = login("features");
@@ -296,10 +360,26 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
   }
 
   @Test
-  void invalidUploadAndMetadataFailureDoNotPublishOrLeaveConfirmedNewObjects() throws Exception {
+  void acceptsExactlySixMiBAndRejectsTheNextByteWithoutCreatingMetadata() throws Exception {
+    String token = login("alice");
+    byte[] maximum = new byte[6 * 1024 * 1024];
+    HttpResponse<String> accepted = upload(token, "upload-limit.bin", maximum, false);
+    assertThat(accepted.statusCode()).isEqualTo(201);
+    JsonNode asset = responseData(accepted);
+    assertThat(asset.path("size").asLong()).isEqualTo(maximum.length);
+    long afterAccepted = countAssets();
+    assertThat(
+            upload(token, "upload-limit-over.bin", new byte[maximum.length + 1], false)
+                .statusCode())
+        .isEqualTo(413);
+    assertThat(countAssets()).isEqualTo(afterAccepted);
+  }
+
+  @Test
+  void invalidInputAndFailedConfirmationNeverPublishUnverifiedObjects() throws Exception {
     String token = login("alice");
     long before = countAssets();
-    assertThat(upload(token, "oversized.bin", new byte[20 * 1024 * 1024 + 1], false).statusCode())
+    assertThat(upload(token, "oversized.bin", new byte[6 * 1024 * 1024 + 1], false).statusCode())
         .isEqualTo(413);
     assertThat(upload(token, "unexpected.txt", new byte[] {1}, true).statusCode()).isEqualTo(400);
     try (S3Client s3 = storageClient();
@@ -322,10 +402,27 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
             .isEqualTo(500);
         assertThat(countAssets()).isEqualTo(before);
         assertThat(s3.listObjectsV2(builder -> builder.bucket("backend-integration")).contents())
-            .hasSize(objectCount);
+            .hasSize(objectCount + 1);
+        // 直传对象不能因确认事务失败被删除：保留本人票据和字节，允许同一操作核实重试。
+        String pendingId;
+        try (ResultSet pending =
+            sql.executeQuery(
+                "SELECT asset_id, status FROM asset_direct_uploads WHERE prepared->>'fileName'='metadata-failure.bin'")) {
+          assertThat(pending.next()).isTrue();
+          assertThat(pending.getString("status")).isEqualTo("pending");
+          pendingId = pending.getString("asset_id");
+        }
+        sql.execute(
+            "DROP TRIGGER IF EXISTS reject_asset_metadata ON assets; DROP FUNCTION IF EXISTS reject_asset_metadata()");
+        assertThat(
+                request("POST", "/api/v1/assets/uploads/" + pendingId + "/complete", token, null)
+                    .statusCode())
+            .isEqualTo(201);
+        assertThat(s3.listObjectsV2(builder -> builder.bucket("backend-integration")).contents())
+            .hasSize(objectCount + 1);
       } finally {
         sql.execute(
-            "DROP TRIGGER reject_asset_metadata ON assets; DROP FUNCTION reject_asset_metadata()");
+            "DROP TRIGGER IF EXISTS reject_asset_metadata ON assets; DROP FUNCTION IF EXISTS reject_asset_metadata()");
       }
     }
   }
@@ -391,103 +488,5 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
         .atMost(Duration.ofSeconds(15))
         .pollInterval(Duration.ofMillis(100))
         .until(() -> request("GET", "/health/ready", null, null).statusCode() == 200);
-  }
-
-  private static String createDocument(String token, String title, String text) throws Exception {
-    return responseData(request("POST", "/api/v1/documents", token, input(title, text, null)))
-        .get("id")
-        .asString();
-  }
-
-  private static List<String> nodeIds(JsonNode nodes) {
-    List<String> ids = new ArrayList<>();
-    for (JsonNode node : nodes) {
-      ids.add(node.get("id").asString());
-    }
-    return ids;
-  }
-
-  private static JsonNode node(JsonNode nodes, String id) {
-    for (JsonNode node : nodes) {
-      if (id.equals(node.get("id").asString())) {
-        return node;
-      }
-    }
-    throw new AssertionError("响应缺少本次测试文档");
-  }
-
-  private static HttpResponse<String> upload(
-      String token, String fileName, byte[] bytes, boolean extraField) throws Exception {
-    String boundary = "boundary-" + UUID.randomUUID();
-    String prefix =
-        "--"
-            + boundary
-            + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
-            + fileName
-            + "\"\r\nContent-Type: application/octet-stream\r\n\r\n";
-    String ending =
-        "\r\n"
-            + (extraField
-                ? "--"
-                    + boundary
-                    + "\r\nContent-Disposition: form-data; name=\"unexpected\"\r\n\r\nvalue\r\n"
-                : "")
-            + "--"
-            + boundary
-            + "--\r\n";
-    HttpRequest request =
-        HttpRequest.newBuilder(URI.create(origin + "/api/v1/assets"))
-            .timeout(Duration.ofSeconds(30))
-            .header("Authorization", "Bearer " + token)
-            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-            .POST(
-                HttpRequest.BodyPublishers.concat(
-                    HttpRequest.BodyPublishers.ofString(prefix),
-                    HttpRequest.BodyPublishers.ofByteArray(bytes),
-                    HttpRequest.BodyPublishers.ofString(ending)))
-            .build();
-    HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-    responseData(response);
-    return response;
-  }
-
-  private static String storageOrigin() {
-    return "http://" + OBJECTSTORE.getHost() + ":" + OBJECTSTORE.getMappedPort(8333);
-  }
-
-  private static S3Client storageClient() {
-    return S3Client.builder()
-        .endpointOverride(URI.create(storageOrigin()))
-        .region(Region.US_EAST_1)
-        .forcePathStyle(true)
-        .credentialsProvider(
-            StaticCredentialsProvider.create(
-                AwsBasicCredentials.create(TEST_S3_ACCESS, TEST_S3_SECRET)))
-        .httpClientBuilder(
-            UrlConnectionHttpClient.builder()
-                .connectionTimeout(Duration.ofSeconds(3))
-                .socketTimeout(Duration.ofSeconds(5)))
-        .build();
-  }
-
-  private static String assetKey(String assetId) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement("SELECT object_key FROM assets WHERE id = ?")) {
-      query.setString(1, assetId);
-      try (ResultSet result = query.executeQuery()) {
-        assertThat(result.next()).isTrue();
-        return result.getString(1);
-      }
-    }
-  }
-
-  private static long countAssets() throws Exception {
-    try (Connection connection = database();
-        Statement query = connection.createStatement();
-        ResultSet result = query.executeQuery("SELECT count(*) FROM assets")) {
-      result.next();
-      return result.getLong(1);
-    }
   }
 }

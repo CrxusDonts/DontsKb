@@ -9,6 +9,8 @@ import com.donts.backend.knowledge.application.attachment.DocumentAttachmentServ
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.application.tag.TagService;
 import com.donts.backend.knowledge.domain.document.model.Document;
+import com.donts.backend.knowledge.domain.tag.model.Tag;
+import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
@@ -54,8 +56,9 @@ public class KnowledgeExportService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     // 1. 读取完整活动归属树，不在截断的集合上推断后代。
-    List<NavigationNode> tree =
-        new DocumentTree(navigation.listOwned(owner, DocumentTree.MAX_DOCUMENTS + 1)).nodes();
+    List<NavigationEntry> entries = navigation.listOwned(owner, DocumentTree.MAX_DOCUMENTS + 1);
+    DocumentTree documentTree = new DocumentTree(entries);
+    List<NavigationNode> tree = documentTree.nodes();
     Set<String> available = new HashSet<>();
     for (NavigationNode node : tree) {
       available.add(node.id());
@@ -85,22 +88,23 @@ public class KnowledgeExportService {
         continue;
       }
       Document document = documents.get(owner, node.id());
+      List<Tag> documentTags = tags.listDocumentTags(owner, node.id());
       List<TagReference> names =
-          tags.listDocumentTags(owner, node.id()).stream()
-              .map(tag -> new TagReference(tag.id(), tag.name()))
-              .toList();
-      result.add(
-          new ExportDocument(
-              new DocumentSnapshot(
-                  document.id(),
-                  document.title(),
-                  document.content(),
-                  document.revision(),
-                  document.updatedAt(),
-                  names),
-              selected.contains(node.parentId()) ? node.parentId() : null,
-              node.position(),
-              attachmentService().listIds(owner, document.id())));
+          documentTags.stream().map(tag -> new TagReference(tag.id(), tag.name())).toList();
+      DocumentSnapshot snapshot =
+          DocumentSnapshot.builder()
+              .id(document.id())
+              .title(document.title())
+              .content(document.content())
+              .revision(document.revision())
+              .updatedAt(document.updatedAt())
+              .tags(names)
+              .build();
+      String parentId = selected.contains(node.parentId()) ? node.parentId() : null;
+      List<String> attachmentIds = attachmentService().listIds(owner, document.id());
+      ExportDocument exported =
+          new ExportDocument(snapshot, parentId, node.position(), attachmentIds);
+      result.add(exported);
     }
     return List.copyOf(result);
   }

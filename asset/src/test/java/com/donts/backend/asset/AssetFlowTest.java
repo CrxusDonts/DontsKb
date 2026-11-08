@@ -2,18 +2,8 @@ package com.donts.backend.asset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -139,8 +129,14 @@ class AssetFlowTest {
   @Test
   void downloadValuesCompareContentAndKeepStableHashesAcrossExternalMutation() {
     AssetView metadata =
-        new AssetView(
-            "asset", "private.bin", "application/octet-stream", 3, "digest", clock.instant());
+        AssetView.builder()
+            .id("asset")
+            .fileName("private.bin")
+            .contentType("application/octet-stream")
+            .size(3)
+            .sha256("digest")
+            .createdAt(clock.instant())
+            .build();
     byte[] original = {1, 2, 3};
     AssetDownload first = new AssetDownload(metadata, original);
     AssetDownload same = new AssetDownload(metadata, new byte[] {1, 2, 3});
@@ -153,8 +149,14 @@ class AssetFlowTest {
     assertThat(first.hashCode()).isEqualTo(same.hashCode()).isEqualTo(initialHash);
     assertThat(first).isNotEqualTo(new AssetDownload(metadata, new byte[] {3, 2, 1}));
     AssetView otherMetadata =
-        new AssetView(
-            "other", "private.bin", "application/octet-stream", 3, "digest", clock.instant());
+        AssetView.builder()
+            .id("other")
+            .fileName("private.bin")
+            .contentType("application/octet-stream")
+            .size(3)
+            .sha256("digest")
+            .createdAt(clock.instant())
+            .build();
     assertThat(first).isNotEqualTo(new AssetDownload(otherMetadata, new byte[] {1, 2, 3}));
     assertThat(first.bytes()).containsExactly((byte) 1, (byte) 2, (byte) 3);
     assertThat(first).hasToString("AssetDownload[assetId=asset, bytes=REDACTED]");

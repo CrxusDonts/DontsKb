@@ -11,13 +11,20 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 离线文件边界；不从路径读取本机文件，也不联网补齐资源。 */
+/**
+ * 离线文件边界；不从路径读取本机文件，也不联网补齐资源。
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ExchangeLimits {
   /**
-   * 输入文件与最终ZIP的最大字节数。
+   * HTTP导入原始文件累计预算，为8MiB请求预留multipart头部空间。
    */
-  public static final int INPUT_BYTES = 20 * 1024 * 1024;
+  public static final int INPUT_BYTES = 6 * 1024 * 1024;
+
+  /**
+   * 导出原始内容累计量与最终ZIP的最大字节数，不受上传请求上限影响。
+   */
+  public static final int ARCHIVE_BYTES = 20 * 1024 * 1024;
 
   /**
    * ZIP解压后的累计最大字节数。

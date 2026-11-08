@@ -11,9 +11,13 @@ python3 scripts/dev.py init-user owner
 python3 scripts/dev.py run
 ```
 
-`up` 创建当前仓库专用 PostgreSQL、Redis 和 SeaweedFS S3 服务，只绑定宿主回环 15432 / 16379 / 19000。数据库与 Redis 配置保存在忽略的 `.local/development.env`；新增 S3 随机凭据单独保存在 `.local/assets.env`，两文件权限均为 600。已有配置原样保留，升级已有开发栈时补齐对象存储和私有桶，不重置数据库或重生成原凭据。
+`up` 创建当前仓库专用 PostgreSQL、Redis 和 SeaweedFS S3 服务，只绑定宿主回环 15432 / 16379 / 19000。数据库与 Redis 配置保存在忽略的
+`.local/development.env`；新增 S3 随机凭据单独保存在 `.local/assets.env`，两文件权限均为
+600。已有配置原样保留，升级已有开发栈时补齐对象存储和私有桶，不重置数据库或重生成原凭据。
 
-`init-user` 交互读取密码，只传入初始化子进程环境；已有账号不会覆盖。不要输出凭据文件、完整环境或带凭据的进程参数。`run` 使用本次配置启动已打包 JAR；两个 Java 入口均清除继承的 Spring/JVM 配置覆盖，固定读取 JAR 内配置，完整前提见[开发指南](development.md)。
+`init-user` 交互读取密码，只传入初始化子进程环境；已有账号不会覆盖。不要输出凭据文件、完整环境或带凭据的进程参数。`run`
+使用本次配置启动已打包 JAR；两个 Java 入口均清除继承的 Spring/JVM 配置覆盖，固定读取 JAR
+内配置，完整前提见[开发指南](development.md)。
 
 停止应用后执行 `python3 scripts/dev.py down`，只停止配置所标识的本项目容器，保留全部卷和配置。不删除对象、卷或重建已有数据库来验证日常改动；不要停止归属不明的服务。
 
@@ -23,9 +27,12 @@ python3 scripts/dev.py run
 ./mvnw clean verify -Pintegration
 ```
 
-本入口使用 Testcontainers 专用 PostgreSQL/Redis/SeaweedFS、独立 JVM 和正式 Dockerfile，验收认证、文档保存、并发与回滚、进程重启、回收站、标签、私有附件与文档附件列表。共享隔离设施在 BackendTestSupport；基础 HTTP 与生命周期场景分开组织，具体场景与报告见[测试说明](testing.md)。只清理测试自己的资源；缺少 Docker、镜像或应用未就绪均失败，不跳过。
+本入口使用 Testcontainers 专用 PostgreSQL/Redis/SeaweedFS、独立 JVM 和正式
+Dockerfile，验收认证、文档保存、并发与回滚、进程重启、回收站、标签、私有附件与文档附件列表。共享隔离设施在 BackendTestSupport；基础
+HTTP 与生命周期场景分开组织，具体场景与报告见[测试说明](testing.md)。只清理测试自己的资源；缺少 Docker、镜像或应用未就绪均失败，不跳过。
 
-应用产物是 `backend-app/target/donts-backend.jar`。单独使用 `python3 scripts/smoke_jar.py` 时，必须显式提供专用数据库/Redis，以及启用附件时的 S3 配置；脚本不会创建中间件，启动仍会运行正式迁移，不能指向日常或生产数据库。健康冒烟不代替完整业务验收。
+应用产物是 `backend-app/target/donts-backend.jar`。单独使用 `python3 scripts/smoke_jar.py` 时，必须显式提供专用数据库/Redis，以及启用附件时的
+S3 配置；脚本不会创建中间件，启动仍会运行正式迁移，不能指向日常或生产数据库。健康冒烟不代替完整业务验收。
 
 ## 本地镜像与健康
 
@@ -33,30 +40,55 @@ python3 scripts/dev.py run
 docker build -t donts-backend:local .
 ```
 
-镜像消费本次已验证的 JAR，以 UID 10001 运行，容器内监听 `0.0.0.0:8080`。注入数据库/Redis 配置，启用附件时再注入 S3 endpoint、bucket、region 和独立静态凭据。地址必须从容器可达；容器的 `127.0.0.1` 不指向宿主机。HTTP 只映射到宿主回环；自动化启动示例以 ContainerStartupIT 为准。
+镜像消费本次已验证的 JAR，以 UID 10001 运行，容器内监听 `0.0.0.0:8080`。注入数据库/Redis 配置，启用附件时再注入 S3
+endpoint、bucket、region 和独立静态凭据。地址必须从容器可达；容器的 `127.0.0.1` 不指向宿主机。HTTP 只映射到宿主回环；自动化启动示例以
+ContainerStartupIT 为准。
 
-`/health/ready` 检查数据库和 Redisson 连接；`/health/liveness` 检查进程活性，不检查 S3 可达、桶策略或对象完整性。健康响应不套业务 ApiResponse，UP 不能代替私有上传/下载验收。附件默认关闭；启用但 S3 不可用时可能出现 readiness UP、附件请求 503，两者并不矛盾。
+`/health/ready` 检查数据库和 Redisson 连接；`/health/liveness` 检查进程活性，不检查 S3 可达、桶策略或对象完整性。健康响应不套业务
+ApiResponse，UP 不能代替私有上传/下载验收。附件默认关闭；启用但 S3 不可用时可能出现 readiness UP、附件请求 503，两者并不矛盾。
 
 ## 对象存储与数据边界
 
-本地固定 `chrislusf/seaweedfs:4.52`，开发入口初始化私有桶。手动配置的桶必须由运维预建，应用不会创建桶、改策略或使用默认凭据链。客户端只访问认证后的 API，不获得桶、对象键、签名 URL 或存储凭据。
+本地固定 `chrislusf/seaweedfs:4.52`，开发入口初始化私有桶。手动配置的桶必须由运维预建，应用不会创建桶、改策略或使用默认凭据链。客户端只访问认证后的
+API，不获得桶、对象键、签名 URL 或存储凭据。
 
-上传先写新随机对象，再发布数据库元数据；条件新建不覆盖旧对象。数据库失败只尝试补偿本次确认新建且未发布的键，提交/PUT 结果不明可能留下孤立对象。本轮没有扫描、自动 GC、附件永久删除或生产数据清理命令，不能据失败响应擅自删桶、附件或历史。文档解绑只移除关系，软删除保留关系与字节。
+上传先写新随机对象，再发布数据库元数据；条件新建不覆盖旧对象。数据库失败只尝试补偿本次确认新建且未发布的键，提交/PUT
+结果不明可能留下孤立对象。本轮没有扫描、自动 GC、附件永久删除或生产数据清理命令，不能据失败响应擅自删桶、附件或历史。文档解绑只移除关系，软删除保留关系与字节。
 
 数据库按正式增量迁移保留已有内容，不要改写已应用迁移。数据库与完整对象字节必须联合备份；连接凭据另行安全管理，不写入数据归档。下面的停写工具和隔离演练提供基本恢复入口，不代表已经部署生产备份或制定保留期。
 
+## S3直传端点与CORS
+
+正常附件以JSON准备短时上传票据，浏览器直接PUT到私有S3，再由后端有界读取核验并确认。`BACKEND_ASSET_ENDPOINT`供后端SDK访问；`BACKEND_ASSET_UPLOAD_ENDPOINT`可单独设置浏览器可达的HTTPS origin（本机允许localhost或字面回环HTTP），默认前者。容器内地址、bucket业务路径或带凭据/query的URL不能作为浏览器端点；签名生成后不能通过前端替换host或路径。
+
+桶保持私有，访问仍由短时签名和后端owner控制。为实际Web origin配置CORS，允许PUT及Content-Type/If-None-Match；Host和Content-Length由浏览器自动生成，无需手工设置，客户端也不依赖ETag。可参考[示例JSON](../config/s3-upload-cors.example.json)，替换示例origin并按服务商官方工具配置；示例不包含任何真实凭据，本轮不会自动应用到远端桶。CORS是浏览器访问策略，不代替S3签名或对象归属。
+
+本地SeaweedFS的mini参数 `-s3.allowedOrigins` 限定开发Web/壳origin；`compose.dev.yaml`包含默认本机5173配置，自定义端口同步调整。测试脚本使用本次随机Web origin，不使用通配符，且只启动/回收本次专用容器。应用启动不会自行改写远端桶CORS或公开访问策略，不重写已有开发配置与凭据。
+
+上传URL是临时能力，必须不缓存、不记录或写入checkpoint；SigV4按协议包含访问标识和派生签名，S3 secret-key始终只在后端。应用Bearer/Cookie不能发送到存储服务。已确认附件原始字节不可覆盖，私有读取仍经后端授权。后台只认领过期超过1小时的未完成票据做有界清理；备份前停止应用，也就停止了这项写入/清理。完成态不参与此清理。
+
+配置前对照[官方CORS说明](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html)与[条件写入](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)；实际客户端/存储兼容性通过本次真实浏览器与S3验收确认。
+
 ## 停写式联合备份与空目标恢复
 
-入口是 `scripts/ops/maintenance.py`，使用正式 JAR 内的 `com.donts.backend.maintenance.MaintenanceMain`。PropertiesLauncher直接启动纯工具Main，不创建Spring上下文、不初始化账号、不执行Flyway，也不加载默认连接或AWS凭据链。PostgreSQL归档使用成熟的 `pg_dump --format=custom` 与 `pg_restore --single-transaction --exit-on-error`。官方行为见[pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html)和[pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)。
+入口是 `scripts/ops/maintenance.py`，使用正式 JAR 内的 `com.donts.backend.maintenance.MaintenanceMain`
+。PropertiesLauncher直接启动纯工具Main，不创建Spring上下文、不初始化账号、不执行Flyway，也不加载默认连接或AWS凭据链。PostgreSQL归档使用成熟的
+`pg_dump --format=custom` 与 `pg_restore --single-transaction --exit-on-error`
+。官方行为见[pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html)
+和[pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)。
 
-先停止全部后端写进程和任何外部对象清理，保留PostgreSQL与S3服务运行。开发前台应用可用Ctrl+C停止；此时不能先执行会停止中间件的 `dev.py down`。`--writers-stopped`只是操作者明确的停写声明，不会替你停服务。工具额外检查当前数据库没有其他client连接，但连接快照不能证明整个备份窗口无人写入，不能当作在线一致性锁。
+先停止全部后端写进程和任何外部对象清理，保留PostgreSQL与S3服务运行。开发前台应用可用Ctrl+C停止；此时不能先执行会停止中间件的
+`dev.py down`。`--writers-stopped`只是操作者明确的停写声明，不会替你停服务。工具额外检查当前数据库没有其他client连接，但连接快照不能证明整个备份窗口无人写入，不能当作在线一致性锁。
 
 工具只使用当前子进程显式注入的八个环境变量，不自动读取 `.env` 或开发配置：
 
-- 数据库：`BACKEND_DATABASE_URL`（`jdbc:postgresql://host:port/database`）、`BACKEND_DATABASE_USER`、`BACKEND_DATABASE_PASSWORD`。
-- 对象存储：`BACKEND_ASSET_ENDPOINT`、`BACKEND_ASSET_REGION`、`BACKEND_ASSET_BUCKET`、`BACKEND_ASSET_ACCESS_KEY`、`BACKEND_ASSET_SECRET_KEY`。
+- 数据库：`BACKEND_DATABASE_URL`（`jdbc:postgresql://host:port/database`）、`BACKEND_DATABASE_USER`、
+  `BACKEND_DATABASE_PASSWORD`。
+- 对象存储：`BACKEND_ASSET_ENDPOINT`、`BACKEND_ASSET_REGION`、`BACKEND_ASSET_BUCKET`、`BACKEND_ASSET_ACCESS_KEY`、
+  `BACKEND_ASSET_SECRET_KEY`。
 
-URL不能夹带用户名、密码或任意连接参数；允许显式sslmode。凭据只经环境传给子进程，不放进命令、归档或日志；继承的Spring/JVM覆盖、PGSERVICE等不会进入工具。归档与dump文件权限600、目录700，内容包含全部账号数据和原始私有字节，应保存在所属用户控制的目录。需要Java25、Python3.10+，以及匹配源PostgreSQL版本的官方客户端；`--pg-bin-dir`可指定客户端目录，缺少工具直接失败。
+URL不能夹带用户名、密码或任意连接参数；允许显式sslmode。凭据只经环境传给子进程，不放进命令、归档或日志；继承的Spring/JVM覆盖、PGSERVICE等不会进入工具。归档与dump文件权限600、目录700，内容包含全部账号数据和原始私有字节，应保存在所属用户控制的目录。需要Java25、Python3.10+，以及匹配源PostgreSQL版本的官方客户端；
+`--pg-bin-dir`可指定客户端目录，缺少工具直接失败。
 
 完成打包、停写和显式环境注入后，从仓库根运行：
 
@@ -68,11 +100,14 @@ python3 scripts/ops/maintenance.py backup \
   --writers-stopped
 ```
 
-备份目录必须不存在，父目录由操作者预先建立。过程先核对新后端表与停写连接状态，生成整个数据库自定义归档，再通过AWS SDK分页列举指定完整桶、流式保存所有对象。未发布或孤立对象也包含在内，不按当前页面筛选，因而保留不可变历史所需资源。所有assets元数据中的对象必须存在且长度/SHA256一致，否则不发布完成清单。原始对象键只写入私有manifest，本地采用编号文件，避免把对象键当作磁盘路径。
+备份目录必须不存在，父目录由操作者预先建立。过程先核对新后端表与停写连接状态，生成整个数据库自定义归档，再通过AWS
+SDK分页列举指定完整桶、流式保存所有对象。未发布或孤立对象也包含在内，不按当前页面筛选，因而保留不可变历史所需资源。所有assets元数据中的对象必须存在且长度/SHA256一致，否则不发布完成清单。原始对象键只写入私有manifest，本地采用编号文件，避免把对象键当作磁盘路径。
 
-成功归档包含 `database.dump`、`objects/00000000.bin` 等原始字节、`manifest.json` 和最后写入的 `manifest.sha256`。清单记录dump及每个对象的长度、SHA256和媒体类型。恢复要求完整清单和全部字节校验通过；只有退出码0表示本次备份成功。失败目录保留现场，没有完成标记不能恢复，工具不清理已有备份。SHA用于损坏校验而非来源认证，只恢复可信归档；当前manifest读取上限64MiB，单个维护阶段最多一小时，不是无界归档服务。
+成功归档包含 `database.dump`、`objects/00000000.bin` 等原始字节、`manifest.json` 和最后写入的 `manifest.sha256`
+。清单记录dump及每个对象的长度、SHA256和媒体类型。恢复要求完整清单和全部字节校验通过；只有退出码0表示本次备份成功。失败目录保留现场，没有完成标记不能恢复，工具不清理已有备份。SHA用于损坏校验而非来源认证，只恢复可信归档；当前manifest读取上限64MiB，单个维护阶段最多一小时，不是无界归档服务。
 
-恢复前停写，并将上述环境改为已预建的**全新空数据库与全新私有桶**。不先启动正常应用，否则Flyway会使目标库不再为空。数据库角色与桶由所属运维预建，工具不创建或删除它们。然后运行：
+恢复前停写，并将上述环境改为已预建的**全新空数据库与全新私有桶**
+。不先启动正常应用，否则Flyway会使目标库不再为空。数据库角色与桶由所属运维预建，工具不创建或删除它们。然后运行：
 
 ```bash
 python3 scripts/ops/maintenance.py restore \
@@ -82,13 +117,15 @@ python3 scripts/ops/maintenance.py restore \
   --writers-stopped
 ```
 
-恢复先离线核验清单和全部文件，拒绝路径逃逸/外部符号链接。之后确认目标数据库无用户表、类型、函数、额外schema或large object，同时没有其他客户端，目标桶没有对象；任意不符都在恢复写入前失败。PG恢复单事务，不使用clean/create，不覆盖既有库。S3按原键If-None-Match条件新建，再读回核对长度和SHA256，不删除旧对象或盲目重试结果不明的PUT。整个桶的当前对象被保存；工具不备份S3版本历史、桶策略或服务端配置。
+恢复先离线核验清单和全部文件，拒绝路径逃逸/外部符号链接。之后确认目标数据库无用户表、类型、函数、额外schema或large
+object，同时没有其他客户端，目标桶没有对象；任意不符都在恢复写入前失败。PG恢复单事务，不使用clean/create，不覆盖既有库。S3按原键If-None-Match条件新建，再读回核对长度和SHA256，不删除旧对象或盲目重试结果不明的PUT。整个桶的当前对象被保存；工具不备份S3版本历史、桶策略或服务端配置。
 
 数据库与S3之间没有跨服务原子事务。任何阶段失败都不能启动目标应用；保留失败目标用于核查，另准备全新空目标再恢复，不通过此工具清库、清桶或覆盖续传。来源数据和归档不会因恢复失败被删除。
 
 全部恢复返回0后，才用同版本或兼容升级的正常JAR启动，让正式Flyway先校验/迁移再开放HTTP。复核账号登录、正文、不可变历史、附件绑定及私有字节。Redis会话与限流不在归档内，恢复到新Redis后全部客户端重新登录，不还原旧Bearer。
 
-独立真实验收为 `MaintenanceIT`：只使用本次Testcontainers的源PG/SeaweedFS及新目标PG/Redis和独立桶；在真实JAR中生成正文、历史图片与附件，停止JAR后调用同一个Python入口，使用专用PG容器内的官方dump/restore工具演练，再启动恢复JAR验证业务。还验证源额外连接、非空目标和归档损坏被拒绝。执行由本次集成构建统一安排：
+独立真实验收为 `MaintenanceIT`
+：只使用本次Testcontainers的源PG/SeaweedFS及新目标PG/Redis和独立桶；在真实JAR中生成正文、历史图片与附件，停止JAR后调用同一个Python入口，使用专用PG容器内的官方dump/restore工具演练，再启动恢复JAR验证业务。还验证源额外连接、非空目标和归档损坏被拒绝。执行由本次集成构建统一安排：
 
 ```bash
 ./mvnw verify -Pintegration -Dit.test=MaintenanceIT -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
@@ -100,11 +137,15 @@ python3 -m unittest discover -s scripts/tests
 ## 资源与故障诊断
 
 - Maven 缺依赖时先确认准确版本、仓库配置和网络；腾讯云缺产物时由 Central 补充，不随意降级组件或清空整个缓存。
-- Docker 或镜像不可用时报告具体缺项，不重启 Docker Desktop。最初候选 MinIO 镜像在本次环境拉取失败，当前已选择 SeaweedFS，旧计划不代表仍使用 MinIO。
-- Redis 会话、共享限流和 readiness 共用 Redisson；限流为 RRateLimiter OVERALL，不按旧 Lua 固定窗口推断配额。账号、直接来源地址和 Retry-After 语义见[公开契约](contracts.md)。
-- 日志统一 SLF4J/Logback，不输出正文、密码、令牌、存储键/凭据或数据库连接。排查优先检查退出码、异常类别、HTTP 状态和本次测试日志，不打印完整进程命令或环境。
+- Docker 或镜像不可用时报告具体缺项，不重启 Docker Desktop。最初候选 MinIO 镜像在本次环境拉取失败，当前已选择
+  SeaweedFS，旧计划不代表仍使用 MinIO。
+- Redis 会话、共享限流和 readiness 共用 Redisson；限流为 RRateLimiter OVERALL，不按旧 Lua 固定窗口推断配额。账号、直接来源地址和
+  Retry-After 语义见[公开契约](contracts.md)。
+- 日志统一 SLF4J/Logback，不输出正文、密码、令牌、存储键/凭据或数据库连接。排查优先检查退出码、异常类别、HTTP
+  状态和本次测试日志，不打印完整进程命令或环境。
 - 对象存储故障先核对配置是否启用、容器可达地址、桶存在性与鉴权，再用本次拥有的测试对象核验字节；不能用公开健康页面推断私有读写已通过。
 
 ## 后续生产方案
 
-当前没有生产部署工作流；CI 只构建验证，不发布镜像或部署服务。当前只有上述停写备份/空目标恢复工具及本地隔离演练；生产部署、备份调度、密钥注入、保留期、GC、发布与回滚尚未形成执行方案。提交、推送、发布与生产变更仍分别按当前授权执行。
+当前没有生产部署工作流；CI
+只构建验证，不发布镜像或部署服务。当前只有上述停写备份/空目标恢复工具及本地隔离演练；生产部署、备份调度、密钥注入、保留期、GC、发布与回滚尚未形成执行方案。提交、推送、发布与生产变更仍分别按当前授权执行。

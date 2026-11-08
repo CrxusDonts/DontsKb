@@ -45,6 +45,15 @@ class TrashHttpTest {
           .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
           .build();
 
+  private static Document document(long revision) {
+    EditorNode paragraph =
+        TiptapNodes.node("paragraph", Map.of("blockId", "p"), null, List.of(), null);
+    DocumentContent body =
+        new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
+    Instant now = Instant.parse("2026-11-07T08:00:00Z");
+    return new Document("doc", "alice", "标题", body, revision, now, now);
+  }
+
   @Test
   void listUsesDefaultLimitAndReturnsDeletionTimeInsideEnvelope() throws Exception {
     when(actor.requireUserId()).thenReturn("alice");
@@ -95,14 +104,5 @@ class TrashHttpTest {
             .andExpect(status().isBadRequest());
       }
     }
-  }
-
-  private static Document document(long revision) {
-    EditorNode paragraph =
-        TiptapNodes.node("paragraph", Map.of("blockId", "p"), null, List.of(), null);
-    DocumentContent body =
-        new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
-    Instant now = Instant.parse("2026-11-07T08:00:00Z");
-    return new Document("doc", "alice", "标题", body, revision, now, now);
   }
 }

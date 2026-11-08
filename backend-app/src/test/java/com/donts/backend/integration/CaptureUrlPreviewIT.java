@@ -12,6 +12,17 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class CaptureUrlPreviewIT extends BackendTestSupport {
+  private static JsonNode awaitUnavailable(String token, String id) {
+    return await("后台网页预览在预算内完成")
+        .atMost(Duration.ofSeconds(12))
+        .pollInterval(Duration.ofMillis(100))
+        .until(
+            () ->
+                responseData(
+                    request("GET", "/api/v1/captures/" + id + "/url-preview", token, null)),
+            state -> state.get("status").asString().equals("unavailable"));
+  }
+
   @Test
   void automaticPrivateTargetRejectionPersistsHonestStateWithoutChangingOriginalMaterial()
       throws Exception {
@@ -89,16 +100,5 @@ class CaptureUrlPreviewIT extends BackendTestSupport {
                     null)
                 .statusCode())
         .isEqualTo(404);
-  }
-
-  private static JsonNode awaitUnavailable(String token, String id) {
-    return await("后台网页预览在预算内完成")
-        .atMost(Duration.ofSeconds(12))
-        .pollInterval(Duration.ofMillis(100))
-        .until(
-            () ->
-                responseData(
-                    request("GET", "/api/v1/captures/" + id + "/url-preview", token, null)),
-            state -> state.get("status").asString().equals("unavailable"));
   }
 }

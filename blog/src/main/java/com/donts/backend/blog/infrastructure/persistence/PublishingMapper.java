@@ -5,14 +5,36 @@ import com.donts.backend.blog.domain.model.PublicationSnapshot;
 import com.donts.backend.blog.domain.repository.PublishingRepository.TagCount;
 import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
+import lombok.Builder;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface PublishingMapper {
+  /**
+   * 私有管理列表始终限定owner；过滤在SQL中完成后再分页，不截断后内存筛选。
+   */
+  String MANAGEMENT_FILTER =
+      """
+      FROM publishing_posts p WHERE p.owner_id=#{owner}
+      AND (#{q}='' OR position(lower(#{q}) IN lower(p.metadata->>'title')) > 0)
+      AND (#{status}='' OR (#{status}='published' AND p.current_version_id IS NOT NULL)
+        OR (#{status}='unpublished' AND p.current_version_id IS NULL AND p.fixed_slug IS NULL)
+        OR (#{status}='withdrawn' AND p.current_version_id IS NULL AND p.fixed_slug IS NOT NULL))
+      AND (#{tag}='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.metadata->'tags') t WHERE t->>'slug'=#{tag}))
+      """;
+
+  /**
+   * 匿名读取只能从站点与文章当前指针取得版本，旧版本和撤回均不可见。
+   */
+  String PUBLIC_FILTER =
+      """
+      FROM publishing_sites s JOIN publishing_posts p ON p.site_id=s.id
+      JOIN publishing_versions v ON v.id=p.current_version_id AND v.owner_id=s.owner_id
+      WHERE s.site_key=#{site} AND s.current_version_id IS NOT NULL
+      AND (#{q}='' OR position(lower(#{q}) IN lower((v.snapshot->'metadata'->>'title') || E'\\n' || v.search_text)) > 0)
+      AND (#{tag}='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(v.snapshot->'metadata'->'tags') t WHERE t->>'slug'=#{tag}))
+      """;
+
   @Select("SELECT id FROM identity_accounts WHERE id = #{owner} FOR NO KEY UPDATE")
   String lockOwner(String owner);
 
@@ -62,19 +84,6 @@ public interface PublishingMapper {
       WHERE publishing_posts.owner_id=EXCLUDED.owner_id
       """)
   int savePost(@Param("post") PostRow post);
-
-  /**
-   * 私有管理列表始终限定owner；过滤在SQL中完成后再分页，不截断后内存筛选。
-   */
-  String MANAGEMENT_FILTER =
-      """
-      FROM publishing_posts p WHERE p.owner_id=#{owner}
-      AND (#{q}='' OR position(lower(#{q}) IN lower(p.metadata->>'title')) > 0)
-      AND (#{status}='' OR (#{status}='published' AND p.current_version_id IS NOT NULL)
-        OR (#{status}='unpublished' AND p.current_version_id IS NULL AND p.fixed_slug IS NULL)
-        OR (#{status}='withdrawn' AND p.current_version_id IS NULL AND p.fixed_slug IS NOT NULL))
-      AND (#{tag}='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.metadata->'tags') t WHERE t->>'slug'=#{tag}))
-      """;
 
   @Select("SELECT count(*) " + MANAGEMENT_FILTER)
   long managementCount(
@@ -173,18 +182,6 @@ public interface PublishingMapper {
       @Param("hash") String hash,
       @Param("receipt") String receipt);
 
-  /**
-   * 匿名读取只能从站点与文章当前指针取得版本，旧版本和撤回均不可见。
-   */
-  String PUBLIC_FILTER =
-      """
-      FROM publishing_sites s JOIN publishing_posts p ON p.site_id=s.id
-      JOIN publishing_versions v ON v.id=p.current_version_id AND v.owner_id=s.owner_id
-      WHERE s.site_key=#{site} AND s.current_version_id IS NOT NULL
-      AND (#{q}='' OR position(lower(#{q}) IN lower((v.snapshot->'metadata'->>'title') || E'\\n' || v.search_text)) > 0)
-      AND (#{tag}='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(v.snapshot->'metadata'->'tags') t WHERE t->>'slug'=#{tag}))
-      """;
-
   @Select("SELECT count(*) " + PUBLIC_FILTER)
   long publicCount(@Param("site") String site, @Param("q") String q, @Param("tag") String tag);
 
@@ -244,26 +241,29 @@ public interface PublishingMapper {
 
   /**
    * 私有站点存储行。
-   * @param id 站点标识
-   * @param ownerId 归属
-   * @param revision 修订
-   * @param draft JSON资料
+   *
+   * @param id               站点标识
+   * @param ownerId          归属
+   * @param revision         修订
+   * @param draft            JSON资料
    * @param currentVersionId 当前公开版本
    */
   record SiteRow(String id, String ownerId, long revision, String draft, String currentVersionId) {}
 
   /**
    * 私有文章存储行。
-   * @param id 文章标识
-   * @param ownerId 归属
-   * @param siteId 所属站点
+   *
+   * @param id               文章标识
+   * @param ownerId          归属
+   * @param siteId           所属站点
    * @param sourceDocumentId 来源
-   * @param revision 修订
-   * @param metadata 资料JSON
+   * @param revision         修订
+   * @param metadata         资料JSON
    * @param currentVersionId 公开指针
-   * @param fixedSlug 固定路径
-   * @param publishedAt 首次公开时刻
+   * @param fixedSlug        固定路径
+   * @param publishedAt      首次公开时刻
    */
+  @Builder
   record PostRow(
       String id,
       String ownerId,
@@ -277,16 +277,18 @@ public interface PublishingMapper {
 
   /**
    * 当前已公开版本存储结果。
-   * @param snapshot 不可变快照JSON
-   * @param publishedAt 本版本时刻
+   *
+   * @param snapshot         不可变快照JSON
+   * @param publishedAt      本版本时刻
    * @param firstPublishedAt 首次发布时刻
    */
   record PublishedRow(String snapshot, Instant publishedAt, Instant firstPublishedAt) {}
 
   /**
    * 幂等操作存储结果。
+   *
    * @param requestHash 请求摘要
-   * @param receipt 回执JSON
+   * @param receipt     回执JSON
    */
   record OperationRow(String requestHash, String receipt) {}
 }

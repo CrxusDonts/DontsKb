@@ -25,17 +25,20 @@ public class MybatisDeviceAuthorizations implements DeviceAuthorizationRepositor
 
   @Override
   public Optional<DeviceAuthorization> findByUserHash(String hash) {
-    return Optional.ofNullable(mapper.findByUserHash(hash)).map(this::authorization);
+    DeviceRequestRow row = mapper.findByUserHash(hash);
+    return Optional.ofNullable(row).map(this::authorization);
   }
 
   @Override
   public Optional<DeviceAuthorization> lockByUserHash(String hash) {
-    return Optional.ofNullable(mapper.lockByUserHash(hash)).map(this::authorization);
+    DeviceRequestRow row = mapper.lockByUserHash(hash);
+    return Optional.ofNullable(row).map(this::authorization);
   }
 
   @Override
   public Optional<DeviceAuthorization> lockByDeviceHash(String hash) {
-    return Optional.ofNullable(mapper.lockByDeviceHash(hash)).map(this::authorization);
+    DeviceRequestRow row = mapper.lockByDeviceHash(hash);
+    return Optional.ofNullable(row).map(this::authorization);
   }
 
   @Override
@@ -70,7 +73,8 @@ public class MybatisDeviceAuthorizations implements DeviceAuthorizationRepositor
 
   @Override
   public Optional<DeviceSession> lockOwnedSession(String ownerId, String id) {
-    return Optional.ofNullable(mapper.lockOwnedSession(ownerId, id));
+    DeviceSession session = mapper.lockOwnedSession(ownerId, id);
+    return Optional.ofNullable(session);
   }
 
   @Override

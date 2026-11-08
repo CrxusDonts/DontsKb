@@ -1,10 +1,13 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.infrastructure.mcp.transport.BoundedMcpHttpClient;
-import java.net.*;
-import java.net.http.*;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
 
 class McpTransportTest {

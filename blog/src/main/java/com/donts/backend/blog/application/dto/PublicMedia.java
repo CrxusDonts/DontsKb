@@ -8,7 +8,7 @@ import java.util.Objects;
  * 完成当前清单授权与字节完整性校验后的媒体。
  *
  * @param binding 当前公开清单项
- * @param bytes 不可变资源字节
+ * @param bytes   不可变资源字节
  */
 public record PublicMedia(MediaBinding binding, byte[] bytes) {
   public PublicMedia {
@@ -22,10 +22,15 @@ public record PublicMedia(MediaBinding binding, byte[] bytes) {
 
   @Override
   public boolean equals(Object other) {
-    // 直接读取同类私有字段；record 解构会调用 bytes()，为比较额外复制整份媒体。
-    return other instanceof PublicMedia media
-        && Objects.equals(binding, media.binding)
-        && Arrays.equals(bytes, media.bytes);
+    if (this == other) {
+      return true;
+    }
+    if (other == null || getClass() != other.getClass()) {
+      return false;
+    }
+    // 类型已严格一致，比较内部字节，不经防御复制访问器分配整份副本。
+    PublicMedia media = (PublicMedia) other;
+    return Objects.equals(binding, media.binding) && Arrays.equals(bytes, media.bytes);
   }
 
   @Override

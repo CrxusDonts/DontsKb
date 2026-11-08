@@ -3,7 +3,7 @@ paths:
   "/api/v1/auth/device/authorize":
     post:
       tags:
-      - Auth
+        - Auth
       operationId: authorizeDevice
       summary: 匿名创建十分钟设备授权挑战
       responses:
@@ -34,11 +34,11 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/DeviceAuthorizeRequest"
-      security: []
+      security: [ ]
   "/api/v1/auth/device/token":
     post:
       tags:
-      - Auth
+        - Auth
       operationId: exchangeDeviceToken
       summary: 按五秒间隔轮询并一次性交换设备会话
       responses:
@@ -102,13 +102,13 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/DeviceTokenRequest"
-      security: []
+      security: [ ]
       description: 只在可信登录浏览器allow后签发12小时opaque Bearer，无刷新凭据。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
         device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
   "/api/v1/auth/device/inspect":
     post:
       tags:
-      - Auth
+        - Auth
       operationId: inspectDevice
       summary: 登录后核对设备名称和实际状态
       responses:
@@ -142,7 +142,7 @@ paths:
   "/api/v1/auth/device/decision":
     post:
       tags:
-      - Auth
+        - Auth
       operationId: decideDevice
       summary: 登录后明确允许或拒绝设备
       responses:
@@ -177,7 +177,7 @@ paths:
   "/api/v1/auth/devices":
     get:
       tags:
-      - Auth
+        - Auth
       operationId: listDevices
       summary: 分页列出当前账号授权的设备元数据
       responses:
@@ -203,23 +203,23 @@ paths:
         default:
           "$ref": "#/components/responses/Failure"
       parameters:
-      - in: query
-        name: page
-        schema:
-          type: integer
-          minimum: 1
-          default: 1
-      - in: query
-        name: pageSize
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
   "/api/v1/auth/devices/{id}/revoke":
     post:
       tags:
-      - Auth
+        - Auth
       operationId: revokeDevice
       summary: 撤销当前账号的单个设备会话
       responses:
@@ -245,12 +245,12 @@ paths:
         default:
           "$ref": "#/components/responses/Failure"
       parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
       description: 撤销此deviceType下Sa-Token会话，数据库只保存设备元数据；不注销浏览器或其他设备，重复撤销幂等。
 components:
   schemas:
@@ -258,7 +258,7 @@ components:
       type: object
       additionalProperties: false
       required:
-      - displayName
+        - displayName
       properties:
         displayName:
           type: string
@@ -268,7 +268,7 @@ components:
       type: object
       additionalProperties: false
       required:
-      - deviceCode
+        - deviceCode
       properties:
         deviceCode:
           type: string
@@ -278,7 +278,7 @@ components:
       type: object
       additionalProperties: false
       required:
-      - userCode
+        - userCode
       properties:
         userCode:
           type: string
@@ -287,26 +287,26 @@ components:
       type: object
       additionalProperties: false
       required:
-      - userCode
-      - decision
+        - userCode
+        - decision
       properties:
         userCode:
           type: string
         decision:
           type: string
           enum:
-          - allow
-          - deny
+            - allow
+            - deny
     DeviceGrant:
       type: object
       additionalProperties: false
       required:
-      - deviceCode
-      - userCode
-      - verificationUri
-      - verificationUriComplete
-      - expiresIn
-      - interval
+        - deviceCode
+        - userCode
+        - verificationUri
+        - verificationUriComplete
+        - expiresIn
+        - interval
       properties:
         deviceCode:
           type: string
@@ -330,21 +330,21 @@ components:
       type: object
       additionalProperties: false
       required:
-      - displayName
-      - status
-      - createdAt
-      - expiresAt
+        - displayName
+        - status
+        - createdAt
+        - expiresAt
       properties:
         displayName:
           type: string
         status:
           type: string
           enum:
-          - pending
-          - approved
-          - denied
-          - consumed
-          - expired
+            - pending
+            - approved
+            - denied
+            - consumed
+            - expired
         createdAt:
           "$ref": "#/components/schemas/Instant"
         expiresAt:
@@ -353,22 +353,22 @@ components:
       type: object
       additionalProperties: false
       required:
-      - status
+        - status
       properties:
         status:
           type: string
           enum:
-          - approved
-          - denied
+            - approved
+            - denied
     DeviceSession:
       type: object
       additionalProperties: false
       required:
-      - id
-      - clientName
-      - createdAt
-      - expiresAt
-      - revokedAt
+        - id
+        - clientName
+        - createdAt
+        - expiresAt
+        - revokedAt
       properties:
         id:
           type: string
@@ -381,17 +381,17 @@ components:
           "$ref": "#/components/schemas/Instant"
         revokedAt:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date-time
     DeviceSessionPage:
       type: object
       additionalProperties: false
       required:
-      - items
-      - total
-      - page
-      - pageSize
+        - items
+        - total
+        - page
+        - pageSize
       properties:
         items:
           type: array
@@ -412,9 +412,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
@@ -428,9 +428,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
@@ -444,9 +444,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
@@ -460,9 +460,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string

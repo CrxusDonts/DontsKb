@@ -7,12 +7,12 @@ import com.donts.backend.common.error.ErrorCode;
  * 列表的实际筛选与分页范围，所有筛选同时参与总数和数据查询。
  *
  * @param organizationState 整理状态，null 表示全部
- * @param trashed 是否只查询回收站
- * @param kind 材料类型，null 表示全部
- * @param source 收集入口，null 表示全部
- * @param q 字面子串查询，空字符串表示不筛选
- * @param page 从 1 开始的页码
- * @param pageSize 每页 1..50 条
+ * @param trashed           是否只查询回收站
+ * @param kind              材料类型，null 表示全部
+ * @param source            收集入口，null 表示全部
+ * @param q                 字面子串查询，空字符串表示不筛选
+ * @param page              从 1 开始的页码
+ * @param pageSize          每页 1..50 条
  */
 public record CaptureQuery(
     OrganizationState organizationState,

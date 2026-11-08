@@ -10,9 +10,9 @@ public class SaTokenDeviceSessions implements DeviceSessionGateway {
   @Override
   public String issue(String ownerId, String deviceId, long timeoutSeconds) {
     // 官方API创建服务端会话，不覆盖当前HTTP登录状态，也不自行实现令牌存储。
-    return StpUtil.createLoginSession(
-        ownerId,
-        new SaLoginParameter().setDeviceType("device:" + deviceId).setTimeout(timeoutSeconds));
+    SaLoginParameter parameters =
+        new SaLoginParameter().setDeviceType("device:" + deviceId).setTimeout(timeoutSeconds);
+    return StpUtil.createLoginSession(ownerId, parameters);
   }
 
   @Override

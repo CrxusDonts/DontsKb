@@ -1,10 +1,12 @@
 # Module Consolidation Implementation Plan
 
-> **For agentic workers:** Use superpowers:executing-plans; inline execution, one independent final review. No commit/push/deployment.
+> **For agentic workers:** Use superpowers:executing-plans; inline execution, one independent final review. No
+> commit/push/deployment.
 
 **Goal:** 十一子模块收敛为七个，保持公开行为与真实事务不变。
 
-**Architecture:** Maven按业务能力；全局搜索为app编排，账号偏好归identity，纯错误约定以包边界保留在common；publishing改名blog，exchange并入knowledge.importexport。
+**Architecture:**
+Maven按业务能力；全局搜索为app编排，账号偏好归identity，纯错误约定以包边界保留在common；publishing改名blog，exchange并入knowledge.importexport。
 
 **Tech Stack:** 现有Java25/Maven/Spring/MyBatis/ArchUnit/Mockito/Testcontainers，无新依赖。
 
@@ -27,16 +29,22 @@
 
 ## Tasks
 
-- [x] 1. 在backend-app增加模块拓扑门禁，先观察旧11模块在期望7模块上的RED；同步纯错误/跨业务编排的ArchUnit规则。
-- [x] 2. 移动core→common.error、settings→identity.preferences、search→app功能包、publishing→blog、exchange→knowledge各层importexport；更新实际引用和POM，删除退休工程的已跟踪文件。
-- [x] 3. 同步AGENTS、README、架构、专题、ADR及有效链接；检查OpenAPI/迁移无差异。
-- [x] 4. clean verify全快速和真实IT；独立复核；必要修复后受影响验证与真实客户端验收。
+- [x]
+    1. 在backend-app增加模块拓扑门禁，先观察旧11模块在期望7模块上的RED；同步纯错误/跨业务编排的ArchUnit规则。
+- [x]
+    2.
+    移动core→common.error、settings→identity.preferences、search→app功能包、publishing→blog、exchange→knowledge各层importexport；更新实际引用和POM，删除退休工程的已跟踪文件。
+- [x]
+    3. 同步AGENTS、README、架构、专题、ADR及有效链接；检查OpenAPI/迁移无差异。
+- [x]
+    4. clean verify全快速和真实IT；独立复核；必要修复后受影响验证与真实客户端验收。
 
 ## Execution ledger
 
 - Ruling: 复用已干净的现有codex分支，用户已授权直接收敛；无须新工作树或再次审批模块数量。
 - Ruling: 七模块为本次实际职责审计结果，不作为永久数量目标。
-- Pre-flight: 所有业务直接引用core，合并时必须同步所有import与架构白名单；settings只有app依赖，search已经依赖knowledge/capture且二者不依赖search，迁入app不会产生新Maven环。
+- Pre-flight:
+  所有业务直接引用core，合并时必须同步所有import与架构白名单；settings只有app依赖，search已经依赖knowledge/capture且二者不依赖search，迁入app不会产生新Maven环。
 
 - Ruling: 用户进一步确认七模块；blog表达当前博客业务，exchange的状态和事务保留但不足以独立拆工程，合并到knowledge。公开URL、JSON和数据库不随Java命名调整。
 

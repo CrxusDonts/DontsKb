@@ -1,11 +1,6 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
-import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
-import com.donts.backend.capture.domain.model.CaptureKind;
-import com.donts.backend.capture.domain.model.CaptureQuery;
-import com.donts.backend.capture.domain.model.CaptureSource;
-import com.donts.backend.capture.domain.model.OrganizationState;
+import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.common.json.JsonUtils;
 import java.net.URI;
@@ -35,20 +30,23 @@ public class MybatisCaptures implements CaptureRepository {
     if (row == null) {
       return Optional.empty();
     }
-    Capture original = fromRow(JsonUtils.fromJson(row.snapshotJson(), CaptureRow.class));
+    CaptureRow snapshot = JsonUtils.fromJson(row.snapshotJson(), CaptureRow.class);
+    Capture original = fromRow(snapshot);
     return Optional.of(new CaptureCreationReceipt(row.requestHash(), original));
   }
 
   @Override
   public void recordCreation(
       String ownerId, String operationId, String requestHash, Capture original) {
-    mapper.recordCreation(
-        ownerId, operationId, original.id(), requestHash, JsonUtils.toJson(toRow(original)));
+    CaptureRow snapshot = toRow(original);
+    String snapshotJson = JsonUtils.toJson(snapshot);
+    mapper.recordCreation(ownerId, operationId, original.id(), requestHash, snapshotJson);
   }
 
   @Override
   public void insert(Capture capture) {
-    mapper.insert(toRow(capture));
+    CaptureRow row = toRow(capture);
+    mapper.insert(row);
     if (!capture.assetIds().isEmpty()) {
       mapper.insertAssets(capture.ownerId(), capture.id(), capture.assetIds());
     }
@@ -56,12 +54,14 @@ public class MybatisCaptures implements CaptureRepository {
 
   @Override
   public Optional<Capture> findOwned(String ownerId, String captureId) {
-    return Optional.ofNullable(mapper.findOwned(ownerId, captureId)).map(this::fromRow);
+    CaptureRow row = mapper.findOwned(ownerId, captureId);
+    return Optional.ofNullable(row).map(this::fromRow);
   }
 
   @Override
   public boolean update(Capture capture, long baseRevision) {
-    return mapper.update(toRow(capture), baseRevision) == 1;
+    CaptureRow row = toRow(capture);
+    return mapper.update(row, baseRevision) == 1;
   }
 
   @Override
@@ -79,27 +79,39 @@ public class MybatisCaptures implements CaptureRepository {
 
   @Override
   public List<Capture> listOwned(String ownerId, CaptureQuery query) {
-    return mapper.listOwned(ownerId, query).stream().map(this::fromRow).toList();
+    List<CaptureRow> rows = mapper.listOwned(ownerId, query);
+    return rows.stream().map(this::fromRow).toList();
   }
 
   private Capture fromRow(CaptureRow row) {
+    String id = row.getId();
+    String ownerId = row.getOwnerId();
+    CaptureKind kind = CaptureKind.fromCode(row.getKind());
+    CaptureSource source = CaptureSource.fromCode(row.getSource());
+    OrganizationState organization = OrganizationState.fromCode(row.getOrganizationState());
+    OrganizationState archivedFrom =
+        row.getArchivedFrom() == null ? null : OrganizationState.fromCode(row.getArchivedFrom());
+    String[] assetIds = JsonUtils.fromJson(row.getAssetIdsJson(), String[].class);
+    List<String> assetReferences = Arrays.asList(assetIds);
+    String[] documentIds = JsonUtils.fromJson(row.getDocumentIdsJson(), String[].class);
+    List<String> documentReferences = Arrays.asList(documentIds);
     return new Capture(
-        row.getId(),
-        row.getOwnerId(),
-        CaptureKind.fromCode(row.getKind()),
-        CaptureSource.fromCode(row.getSource()),
+        id,
+        ownerId,
+        kind,
+        source,
         row.getRawText(),
         row.getSourceUrl(),
         row.getUserTitle(),
         row.getNote(),
-        OrganizationState.fromCode(row.getOrganizationState()),
-        row.getArchivedFrom() == null ? null : OrganizationState.fromCode(row.getArchivedFrom()),
+        organization,
+        archivedFrom,
         row.getRevision(),
         row.getTrashedAt(),
         row.getCreatedAt(),
         row.getUpdatedAt(),
-        Arrays.asList(JsonUtils.fromJson(row.getAssetIdsJson(), String[].class)),
-        Arrays.asList(JsonUtils.fromJson(row.getDocumentIdsJson(), String[].class)));
+        assetReferences,
+        documentReferences);
   }
 
   private CaptureRow toRow(Capture capture) {
@@ -122,8 +134,10 @@ public class MybatisCaptures implements CaptureRepository {
     row.setTrashedAt(capture.trashedAt());
     row.setCreatedAt(capture.createdAt());
     row.setUpdatedAt(capture.updatedAt());
-    row.setAssetIdsJson(JsonUtils.toJson(capture.assetIds()));
-    row.setDocumentIdsJson(JsonUtils.toJson(capture.documentIds()));
+    String assetIdsJson = JsonUtils.toJson(capture.assetIds());
+    row.setAssetIdsJson(assetIdsJson);
+    String documentIdsJson = JsonUtils.toJson(capture.documentIds());
+    row.setDocumentIdsJson(documentIdsJson);
     return row;
   }
 }

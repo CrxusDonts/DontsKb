@@ -10,12 +10,7 @@ import com.donts.backend.knowledge.interfaces.http.navigation.dto.DocumentTreeNo
 import com.donts.backend.knowledge.interfaces.http.navigation.dto.MoveDocumentRequest;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/document-tree")
@@ -33,7 +28,9 @@ public class NavigationController {
 
   @GetMapping
   public ApiResponse<List<DocumentTreeNode>> list() {
-    return ApiResponse.success(treeNodes(navigation.list(actor.requireUserId())));
+    List<NavigationNode> nodes = navigation.list(actor.requireUserId());
+    List<DocumentTreeNode> response = treeNodes(nodes);
+    return ApiResponse.success(response);
   }
 
   @PutMapping("/{id}/position")
@@ -43,8 +40,10 @@ public class NavigationController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return ApiResponse.success(
-        treeNodes(navigation.move(ownerId, id, request.parentId(), request.position())));
+    List<NavigationNode> moved =
+        navigation.move(ownerId, id, request.parentId(), request.position());
+    List<DocumentTreeNode> response = treeNodes(moved);
+    return ApiResponse.success(response);
   }
 
   private List<DocumentTreeNode> treeNodes(List<NavigationNode> nodes) {

@@ -29,15 +29,17 @@ public class MybatisTrash implements TrashRepository {
     if (row == null) {
       return Optional.empty();
     }
-    return Optional.of(
+    DocumentContent content = JsonUtils.fromJson(row.contentJson(), DocumentContent.class);
+    Document document =
         new Document(
             row.id(),
             row.ownerId(),
             row.title(),
-            JsonUtils.fromJson(row.contentJson(), DocumentContent.class),
+            content,
             row.revision(),
             row.createdAt(),
-            row.updatedAt()));
+            row.updatedAt());
+    return Optional.of(document);
   }
 
   @Override

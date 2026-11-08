@@ -2,13 +2,8 @@ package com.donts.backend.blog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
@@ -17,15 +12,8 @@ import com.donts.backend.blog.application.PublishingService;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.render.BlogRenderer;
-import com.donts.backend.blog.domain.model.ContentProjection;
-import com.donts.backend.blog.domain.model.MediaBinding;
-import com.donts.backend.blog.domain.model.PostMetadata;
+import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.model.PostMetadata.BlogTag;
-import com.donts.backend.blog.domain.model.PostRecord;
-import com.donts.backend.blog.domain.model.PublicationReceipt;
-import com.donts.backend.blog.domain.model.PublicationSnapshot;
-import com.donts.backend.blog.domain.model.SiteConfig;
-import com.donts.backend.blog.domain.model.SiteRecord;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Operation;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Published;
@@ -256,10 +244,25 @@ class PublishingFlowTest {
             null);
     DocumentContent image = new DocumentContent(4, new DocNode(List.of(imageNode)));
     when(knowledge.readSnapshot("owner", "doc"))
-        .thenReturn(new DocumentSnapshot("doc", "私人", image, 1, clock.instant(), List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id("doc")
+                .title("私人")
+                .content(image)
+                .revision(1)
+                .updatedAt(clock.instant())
+                .tags(List.of())
+                .build());
     when(provider.getIfAvailable()).thenReturn(assets);
     AssetView metadata =
-        new AssetView(assetId, "image.png", "image/png", 3, "a".repeat(64), clock.instant());
+        AssetView.builder()
+            .id(assetId)
+            .fileName("image.png")
+            .contentType("image/png")
+            .size(3)
+            .sha256("a".repeat(64))
+            .createdAt(clock.instant())
+            .build();
     when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(metadata));
     PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
     String key = preview.resources().getFirst().key();
@@ -322,10 +325,25 @@ class PublishingFlowTest {
                     TiptapNodes.node("assetImage", imageAttributes, null, null, null),
                     TiptapNodes.node("attachment", attachmentAttributes, null, null, null))));
     when(knowledge.readSnapshot("owner", "doc"))
-        .thenReturn(new DocumentSnapshot("doc", "私人", content, 1, clock.instant(), List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id("doc")
+                .title("私人")
+                .content(content)
+                .revision(1)
+                .updatedAt(clock.instant())
+                .tags(List.of())
+                .build());
     when(provider.getIfAvailable()).thenReturn(assets);
     AssetView asset =
-        new AssetView(assetId, "image.png", "image/png", 3, "a".repeat(64), clock.instant());
+        AssetView.builder()
+            .id(assetId)
+            .fileName("image.png")
+            .contentType("image/png")
+            .size(3)
+            .sha256("a".repeat(64))
+            .createdAt(clock.instant())
+            .build();
     when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(asset));
 
     // 图片公开不自动授权附件下载；显式选择前，附件只显示文字。
@@ -359,21 +377,22 @@ class PublishingFlowTest {
     assertThat(site.site().name()).isEqualTo("站点");
     verify(store, never()).saveSite(any());
     PublicationSnapshot expired =
-        new PublicationSnapshot(
-            site.id(),
-            site.ownerId(),
-            site.siteId(),
-            null,
-            "site",
-            1,
-            site.siteRevision(),
-            null,
-            null,
-            site.site(),
-            site.projection(),
-            List.of(),
-            1,
-            clock.instant());
+        PublicationSnapshot.builder()
+            .id(site.id())
+            .ownerId(site.ownerId())
+            .siteId(site.siteId())
+            .postId(null)
+            .kind("site")
+            .baseRevision(1)
+            .siteRevision(site.siteRevision())
+            .source(null)
+            .metadata(null)
+            .site(site.site())
+            .projection(site.projection())
+            .resources(List.of())
+            .version(1)
+            .expiresAt(clock.instant())
+            .build();
     when(store.preview("owner", site.id())).thenReturn(Optional.of(expired));
     assertCode(ErrorCode.REVISION_CONFLICT, () -> service.preview("owner", site.id()));
     PostMetadata metadata =
@@ -462,13 +481,14 @@ class PublishingFlowTest {
   }
 
   private DocumentSnapshot snapshot(long revision) {
-    return new DocumentSnapshot(
-        "doc",
-        "私人原标题",
-        body(),
-        revision,
-        clock.instant(),
-        List.of(new KnowledgeApi.TagReference("tag-id", "私人标签")));
+    return DocumentSnapshot.builder()
+        .id("doc")
+        .title("私人原标题")
+        .content(body())
+        .revision(revision)
+        .updatedAt(clock.instant())
+        .tags(List.of(new KnowledgeApi.TagReference("tag-id", "私人标签")))
+        .build();
   }
 
   private DocumentContent body() {
@@ -484,39 +504,39 @@ class PublishingFlowTest {
     DocumentContent content =
         JsonUtils.fromJson(
             """
-            {"schemaVersion":4,"editor":{"type":"doc","content":[
-              {"type":"paragraph","attrs":{"blockId":"styles","textAlign":"right"},
-               "content":[{"type":"text","text":"样式<&>","marks":[
-                 {"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"underline"},
-                 {"type":"highlight","attrs":{"color":"#e8e6e1"}},
-                 {"type":"textColor","attrs":{"color":"#245ea8"}}]}]},
-              {"type":"codeBlock","attrs":{"blockId":"code","language":"java",
-                 "widthPercent":80,"alignment":"center","blockHeight":240},
-               "content":[{"type":"text","text":"if (x < 2) {}"}]},
-              {"type":"orderedList","attrs":{"blockId":"ordered","start":3,"type":"A"},
-               "content":[{"type":"listItem","attrs":{"blockId":"list-item"},
-                 "content":[{"type":"paragraph","attrs":{"blockId":"list-text"},
-                   "content":[{"type":"text","text":"列表"}]}]}]},
-              {"type":"taskList","attrs":{"blockId":"tasks"},"content":[
-                {"type":"taskItem","attrs":{"blockId":"task","checked":true},
-                 "content":[{"type":"paragraph","attrs":{"blockId":"task-text"},
-                   "content":[{"type":"text","text":"已完成"}]}]}]},
-              {"type":"table","attrs":{"blockId":"table"},"content":[
-                {"type":"tableRow","attrs":{"blockId":"row"},"content":[
-                  {"type":"tableHeader","attrs":{"blockId":"header","colspan":2,
-                     "rowspan":1,"align":"center"},"content":[
-                    {"type":"paragraph","attrs":{"blockId":"cell-text"},
-                     "content":[{"type":"text","text":"表头"}]}]}]}]},
-              {"type":"columns","attrs":{"blockId":"columns","ratios":[40,60]},"content":[
-                {"type":"column","attrs":{"blockId":"left"},"content":[
-                  {"type":"paragraph","attrs":{"blockId":"left-text"},
-                   "content":[{"type":"text","text":"左栏"}]}]},
-                {"type":"column","attrs":{"blockId":"right"},"content":[
-                  {"type":"callout","attrs":{"blockId":"tip","kind":"tip"},"content":[
-                    {"type":"paragraph","attrs":{"blockId":"tip-text"},
-                     "content":[{"type":"text","text":"提示"}]}]}]}]}
-            ]}}
-            """,
+          {"schemaVersion":4,"editor":{"type":"doc","content":[
+            {"type":"paragraph","attrs":{"blockId":"styles","textAlign":"right"},
+             "content":[{"type":"text","text":"样式<&>","marks":[
+               {"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"underline"},
+               {"type":"highlight","attrs":{"color":"#e8e6e1"}},
+               {"type":"textColor","attrs":{"color":"#245ea8"}}]}]},
+            {"type":"codeBlock","attrs":{"blockId":"code","language":"java",
+               "widthPercent":80,"alignment":"center","blockHeight":240},
+             "content":[{"type":"text","text":"if (x < 2) {}"}]},
+            {"type":"orderedList","attrs":{"blockId":"ordered","start":3,"type":"A"},
+             "content":[{"type":"listItem","attrs":{"blockId":"list-item"},
+               "content":[{"type":"paragraph","attrs":{"blockId":"list-text"},
+                 "content":[{"type":"text","text":"列表"}]}]}]},
+            {"type":"taskList","attrs":{"blockId":"tasks"},"content":[
+              {"type":"taskItem","attrs":{"blockId":"task","checked":true},
+               "content":[{"type":"paragraph","attrs":{"blockId":"task-text"},
+                 "content":[{"type":"text","text":"已完成"}]}]}]},
+            {"type":"table","attrs":{"blockId":"table"},"content":[
+              {"type":"tableRow","attrs":{"blockId":"row"},"content":[
+                {"type":"tableHeader","attrs":{"blockId":"header","colspan":2,
+                   "rowspan":1,"align":"center"},"content":[
+                  {"type":"paragraph","attrs":{"blockId":"cell-text"},
+                   "content":[{"type":"text","text":"表头"}]}]}]}]},
+            {"type":"columns","attrs":{"blockId":"columns","ratios":[40,60]},"content":[
+              {"type":"column","attrs":{"blockId":"left"},"content":[
+                {"type":"paragraph","attrs":{"blockId":"left-text"},
+                 "content":[{"type":"text","text":"左栏"}]}]},
+              {"type":"column","attrs":{"blockId":"right"},"content":[
+                {"type":"callout","attrs":{"blockId":"tip","kind":"tip"},"content":[
+                  {"type":"paragraph","attrs":{"blockId":"tip-text"},
+                   "content":[{"type":"text","text":"提示"}]}]}]}]}
+          ]}}
+          """,
             DocumentContent.class);
 
     ContentProjection projection =

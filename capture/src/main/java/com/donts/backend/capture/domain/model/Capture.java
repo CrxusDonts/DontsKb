@@ -10,22 +10,22 @@ import java.util.UUID;
 /**
  * 收集卡片正式材料与状态；预览、Agent 处理和页面正文不属于此聚合。
  *
- * @param id 卡片标识
- * @param ownerId 可信账号归属，不通过 HTTP 返回
- * @param kind 原始材料类型
- * @param source 收集入口
- * @param rawText 不可变原文
- * @param sourceUrl 不可变原始来源
- * @param userTitle 用户可修改标题
- * @param note 用户可修改备注
+ * @param id                卡片标识
+ * @param ownerId           可信账号归属，不通过 HTTP 返回
+ * @param kind              原始材料类型
+ * @param source            收集入口
+ * @param rawText           不可变原文
+ * @param sourceUrl         不可变原始来源
+ * @param userTitle         用户可修改标题
+ * @param note              用户可修改备注
  * @param organizationState 整理状态，独立于回收状态
- * @param archivedFrom 归档前状态，仅已归档卡片有值
- * @param revision 单调递增的卡片修订
- * @param trashedAt 回收时刻，null 表示未回收
- * @param createdAt 创建时刻
- * @param updatedAt 用户修改时刻
- * @param assetIds 不可变的有序资源引用
- * @param documentIds 当前页面关联标识
+ * @param archivedFrom      归档前状态，仅已归档卡片有值
+ * @param revision          单调递增的卡片修订
+ * @param trashedAt         回收时刻，null 表示未回收
+ * @param createdAt         创建时刻
+ * @param updatedAt         用户修改时刻
+ * @param assetIds          不可变的有序资源引用
+ * @param documentIds       当前页面关联标识
  */
 public record Capture(
     String id,

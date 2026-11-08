@@ -51,12 +51,9 @@ public class MybatisHistory implements DocumentVersionRepository {
     if (row == null) {
       return Optional.empty();
     }
-    return Optional.of(
-        new DocumentVersion(
-            row.documentId(),
-            row.revision(),
-            row.title(),
-            JsonUtils.fromJson(row.contentJson(), DocumentContent.class),
-            row.savedAt()));
+    DocumentContent content = JsonUtils.fromJson(row.contentJson(), DocumentContent.class);
+    DocumentVersion version =
+        new DocumentVersion(row.documentId(), row.revision(), row.title(), content, row.savedAt());
+    return Optional.of(version);
   }
 }

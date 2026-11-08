@@ -6,10 +6,10 @@ import java.util.List;
 /**
  * 研究任务的完成检查结果。
  *
- * @param covered 回答是否覆盖当前目标
- * @param grounded 回答是否具有已读取材料依据
+ * @param covered     回答是否覆盖当前目标
+ * @param grounded    回答是否具有已读取材料依据
  * @param limitations 回答是否清楚说明限制
- * @param missing 未满足的完成条件列表，缺少检查结果时包含对应原因
+ * @param missing     未满足的完成条件列表，缺少检查结果时包含对应原因
  */
 public record RubricCheck(
     boolean covered, boolean grounded, boolean limitations, List<String> missing) {

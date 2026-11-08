@@ -1,93 +1,16 @@
 package com.donts.backend.knowledge.api.content;
 
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.ALIGN;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.ALIGNMENT;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.ALT;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.ASSET_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.BLOCK_HEIGHT;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.BLOCK_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.CAPTION;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.CHECKED;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.COLSPAN;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.COLWIDTH;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.EXTERNAL_RESOURCES;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.FILENAME;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.HEIGHT;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.KIND;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.LABEL;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.LANGUAGE;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.LEVEL;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.LIST_TYPE;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.MIME_TYPE;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.PREVIEW_ASSET_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.RATIOS;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.ROWSPAN;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.SIZE;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.SOURCE_ASSET_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.START;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.TARGET_BLOCK_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.TARGET_DOCUMENT_ID;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.TEXT_ALIGN;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.TITLE;
-import static com.donts.backend.knowledge.api.content.TiptapAttributes.WIDTH_PERCENT;
+import static com.donts.backend.knowledge.api.content.TiptapAttributes.*;
 
-import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
-import com.donts.backend.knowledge.domain.content.editor.model.FieldValue;
-import com.donts.backend.knowledge.domain.content.editor.model.NodeRules;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.CalloutAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.CalloutNode;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.ColumnNode;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.ColumnsAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.ColumnsNode;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.DetailsContentNode;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.DetailsNode;
-import com.donts.backend.knowledge.domain.content.editor.model.layout.DetailsSummaryNode;
-import com.donts.backend.knowledge.domain.content.editor.model.list.BulletListNode;
-import com.donts.backend.knowledge.domain.content.editor.model.list.ListItemNode;
-import com.donts.backend.knowledge.domain.content.editor.model.list.OrderedListAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.list.OrderedListNode;
-import com.donts.backend.knowledge.domain.content.editor.model.list.TaskItemAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.list.TaskItemNode;
-import com.donts.backend.knowledge.domain.content.editor.model.list.TaskListNode;
-import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
-import com.donts.backend.knowledge.domain.content.editor.model.media.AttachmentAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.media.AttachmentNode;
-import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode;
-import com.donts.backend.knowledge.domain.content.editor.model.media.HtmlEmbedAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.media.HtmlEmbedNode;
-import com.donts.backend.knowledge.domain.content.editor.model.table.CellAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.table.TableCellNode;
-import com.donts.backend.knowledge.domain.content.editor.model.table.TableHeaderNode;
-import com.donts.backend.knowledge.domain.content.editor.model.table.TableNode;
-import com.donts.backend.knowledge.domain.content.editor.model.table.TableRowNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.BlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.BlockquoteNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.EmptyAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HardBreakNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HorizontalRuleNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextBlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
+import com.donts.backend.knowledge.domain.content.editor.model.*;
+import com.donts.backend.knowledge.domain.content.editor.model.layout.*;
+import com.donts.backend.knowledge.domain.content.editor.model.list.*;
+import com.donts.backend.knowledge.domain.content.editor.model.media.*;
+import com.donts.backend.knowledge.domain.content.editor.model.table.*;
+import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -199,7 +122,8 @@ public final class TiptapNodes {
 
   private static Map<String, Object> attributes(EmptyAttributes attrs) {
     if (attrs == null) {
-      return Collections.emptyMap();
+      // null 表示协议中缺失 attrs，空 Map 会额外输出 attrs:{}，不能互换。
+      return null;
     }
     Map<String, Object> result = new LinkedHashMap<>();
     return Collections.unmodifiableMap(result);
@@ -229,7 +153,8 @@ public final class TiptapNodes {
 
   private static Map<String, Object> attributes(TextBlockAttributes attrs) {
     if (attrs == null) {
-      return Collections.emptyMap();
+      // null 表示协议中缺失 attrs，空 Map 会额外输出 attrs:{}，不能互换。
+      return null;
     }
     Map<String, Object> result = new LinkedHashMap<>();
     put(result, BLOCK_ID, attrs.blockId());

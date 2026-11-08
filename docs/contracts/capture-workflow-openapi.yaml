@@ -1,17 +1,17 @@
 ---
 tags:
-- name: CaptureWorkflows
-  description: 非Agent材料整理、显式确认、原生页面追加与批处理
+  - name: CaptureWorkflows
+    description: 非Agent材料整理、显式确认、原生页面追加与批处理
 paths:
   "/api/v1/captures/document-previews":
     post:
       tags:
-      - CaptureWorkflows
+        - CaptureWorkflows
       operationId: previewCaptureDocument
       summary: 冻结收集材料的新建或追加预览
       description: 只保存私有预览，不写正式页面。30分钟有效，同操作同意图重放相同材料/块身份；原文/备注/来源按字面构造原生v4，资源使用真实私有元数据，不联网不AI。
       security:
-      - bearerAuth: []
+        - bearerAuth: [ ]
       responses:
         '200':
           description: 成功，统一响应
@@ -45,12 +45,12 @@ paths:
   "/api/v1/captures/document-previews/{id}":
     get:
       tags:
-      - CaptureWorkflows
+        - CaptureWorkflows
       operationId: getCaptureDocumentPreview
       summary: 读取本人已冻结预览
       description: 读取不重算正文。已过期仍可查看，确认未成功且已过期时返回400。
       security:
-      - bearerAuth: []
+        - bearerAuth: [ ]
       responses:
         '200':
           description: 成功，统一响应
@@ -76,21 +76,21 @@ paths:
         default:
           "$ref": "#/components/responses/Failure"
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
   "/api/v1/captures/document-previews/{id}/confirm":
     post:
       tags:
-      - CaptureWorkflows
+        - CaptureWorkflows
       operationId: confirmCaptureDocument
       summary: 显式确认服务器冻结的材料与正文
       description: 同一事务复用知识创建或保存CAS、卡片修订和关联、独立成功回执。成功重试先回执，不受之后预览过期或材料/页面变化影响；不允许替换正文和标题。
       security:
-      - bearerAuth: []
+        - bearerAuth: [ ]
       responses:
         '200':
           description: 成功，统一响应
@@ -116,12 +116,12 @@ paths:
         default:
           "$ref": "#/components/responses/Failure"
       parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -131,12 +131,12 @@ paths:
   "/api/v1/captures/batch":
     post:
       tags:
-      - CaptureWorkflows
+        - CaptureWorkflows
       operationId: batchCaptures
       summary: 幂等、原子的批量生命周期或添加关联
       description: 先完整校验全部归属/修订/状态/最终关系容量，再写入。任一失败整批回滚；同操作同输入重放最初结果，异输入409。
       security:
-      - bearerAuth: []
+        - bearerAuth: [ ]
       responses:
         '200':
           description: 成功，统一响应
@@ -173,8 +173,8 @@ components:
       type: object
       additionalProperties: false
       required:
-      - id
-      - baseRevision
+        - id
+        - baseRevision
       properties:
         id:
           type: string
@@ -187,9 +187,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - clientOperationId
-      - items
-      - title
+        - clientOperationId
+        - items
+        - title
       properties:
         clientOperationId:
           type: string
@@ -197,7 +197,7 @@ components:
         mode:
           type: string
           enum:
-          - create
+            - create
           default: create
         items:
           type: array
@@ -212,24 +212,24 @@ components:
           maxLength: 200
         parentId:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: uuid
         position:
           type:
-          - integer
-          - 'null'
+            - integer
+            - 'null'
           minimum: 0
           maximum: 10000
     CaptureAppendPreviewRequest:
       type: object
       additionalProperties: false
       required:
-      - clientOperationId
-      - mode
-      - items
-      - targetDocumentId
-      - targetBaseRevision
+        - clientOperationId
+        - mode
+        - items
+        - targetDocumentId
+        - targetBaseRevision
       properties:
         clientOperationId:
           type: string
@@ -237,7 +237,7 @@ components:
         mode:
           type: string
           enum:
-          - append
+            - append
         items:
           type: array
           minItems: 1
@@ -254,24 +254,24 @@ components:
           minimum: 1
     CapturePreviewRequest:
       oneOf:
-      - "$ref": "#/components/schemas/CaptureCreatePreviewRequest"
-      - "$ref": "#/components/schemas/CaptureAppendPreviewRequest"
+        - "$ref": "#/components/schemas/CaptureCreatePreviewRequest"
+        - "$ref": "#/components/schemas/CaptureAppendPreviewRequest"
       description: create缺省；append不接受title/parentId/position，包括显式null；只追加原生schema4页面，不隐式升级旧局部正文
     CapturePreview:
       type: object
       additionalProperties: false
       required:
-      - id
-      - mode
-      - title
-      - parentId
-      - position
-      - targetDocumentId
-      - targetBaseRevision
-      - items
-      - content
-      - digest
-      - expiresAt
+        - id
+        - mode
+        - title
+        - parentId
+        - position
+        - targetDocumentId
+        - targetBaseRevision
+        - items
+        - content
+        - digest
+        - expiresAt
       properties:
         id:
           type: string
@@ -279,31 +279,31 @@ components:
         mode:
           type: string
           enum:
-          - create
-          - append
+            - create
+            - append
         title:
           type: string
           maxLength: 200
         parentId:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: uuid
         position:
           type:
-          - integer
-          - 'null'
+            - integer
+            - 'null'
           minimum: 0
           maximum: 10000
         targetDocumentId:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: uuid
         targetBaseRevision:
           type:
-          - integer
-          - 'null'
+            - integer
+            - 'null'
           format: int64
           minimum: 1
         items:
@@ -325,10 +325,10 @@ components:
       type: object
       additionalProperties: false
       required:
-      - id
-      - revision
-      - organizationState
-      - trashedAt
+        - id
+        - revision
+        - organizationState
+        - trashedAt
       properties:
         id:
           type: string
@@ -340,19 +340,19 @@ components:
         organizationState:
           type: string
           enum:
-          - pending
-          - organized
-          - archived
+            - pending
+            - organized
+            - archived
         trashedAt:
           type:
-          - string
-          - 'null'
+            - string
+            - 'null'
           format: date-time
     CaptureConfirmationRequest:
       type: object
       additionalProperties: false
       required:
-      - digest
+        - digest
       properties:
         digest:
           type: string
@@ -361,9 +361,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - documentId
-      - revision
-      - items
+        - documentId
+        - revision
+        - items
       properties:
         documentId:
           type: string
@@ -381,9 +381,9 @@ components:
       type: object
       additionalProperties: false
       required:
-      - clientOperationId
-      - items
-      - action
+        - clientOperationId
+        - items
+        - action
       properties:
         clientOperationId:
           type: string
@@ -398,18 +398,18 @@ components:
         action:
           type: string
           enum:
-          - archive
-          - unarchive
-          - trash
-          - restore
+            - archive
+            - unarchive
+            - trash
+            - restore
     CaptureBatchLinkRequest:
       type: object
       additionalProperties: false
       required:
-      - clientOperationId
-      - items
-      - action
-      - documentIds
+        - clientOperationId
+        - items
+        - action
+        - documentIds
       properties:
         clientOperationId:
           type: string
@@ -424,7 +424,7 @@ components:
         action:
           type: string
           enum:
-          - link
+            - link
         documentIds:
           type: array
           minItems: 1
@@ -435,16 +435,16 @@ components:
             format: uuid
     CaptureBatchRequest:
       oneOf:
-      - "$ref": "#/components/schemas/CaptureBatchLifecycleRequest"
-      - "$ref": "#/components/schemas/CaptureBatchLinkRequest"
+        - "$ref": "#/components/schemas/CaptureBatchLifecycleRequest"
+        - "$ref": "#/components/schemas/CaptureBatchLinkRequest"
       description: 生命周期操作不能提供documentIds；link向每张卡片添加目标并保留旧关联，只验证至少对一张卡片新增的目标必须活动且归属正确
     CaptureBatchReceipt:
       type: object
       additionalProperties: false
       required:
-      - clientOperationId
-      - action
-      - items
+        - clientOperationId
+        - action
+        - items
       properties:
         clientOperationId:
           type: string
@@ -452,11 +452,11 @@ components:
         action:
           type: string
           enum:
-          - archive
-          - unarchive
-          - trash
-          - restore
-          - link
+            - archive
+            - unarchive
+            - trash
+            - restore
+            - link
         items:
           type: array
           maxItems: 50
@@ -466,53 +466,53 @@ components:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
           enum:
-          - success
+            - success
         desc:
           type: string
           enum:
-          - 成功
+            - 成功
         data:
           "$ref": "#/components/schemas/CapturePreview"
     CaptureConfirmationResponse:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
           enum:
-          - success
+            - success
         desc:
           type: string
           enum:
-          - 成功
+            - 成功
         data:
           "$ref": "#/components/schemas/CaptureConfirmationReceipt"
     CaptureBatchResponse:
       type: object
       additionalProperties: false
       required:
-      - code
-      - desc
-      - data
+        - code
+        - desc
+        - data
       properties:
         code:
           type: string
           enum:
-          - success
+            - success
         desc:
           type: string
           enum:
-          - 成功
+            - 成功
         data:
           "$ref": "#/components/schemas/CaptureBatchReceipt"

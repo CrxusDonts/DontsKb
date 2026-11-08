@@ -1,12 +1,13 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
-import com.donts.backend.agent.infrastructure.persistence.approval.MybatisApprovals;
+import com.donts.backend.agent.infrastructure.persistence.approval.MybatisApprovalStore;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
@@ -73,7 +74,7 @@ class CaptureConfirmReplayTest {
         .finishTask("task", "blocked", null, "proposal_expired");
     when(identity.isActive(any())).thenReturn(true);
     var store =
-        new MybatisApprovals(
+        new MybatisApprovalStore(
             captures,
             mock(CaptureGrantStore.class),
             mapper,

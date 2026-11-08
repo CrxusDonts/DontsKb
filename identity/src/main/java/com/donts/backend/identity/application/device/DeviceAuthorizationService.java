@@ -5,11 +5,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi.LoginResult;
 import com.donts.backend.identity.api.IdentityApi.UserView;
-import com.donts.backend.identity.application.device.dto.DeviceDecision;
-import com.donts.backend.identity.application.device.dto.DeviceGrant;
-import com.donts.backend.identity.application.device.dto.DeviceInspection;
-import com.donts.backend.identity.application.device.dto.DevicePollResult;
-import com.donts.backend.identity.application.device.dto.DeviceSessionView;
+import com.donts.backend.identity.application.device.dto.*;
 import com.donts.backend.identity.domain.device.model.DeviceAuthorization;
 import com.donts.backend.identity.domain.device.model.DeviceSession;
 import com.donts.backend.identity.domain.device.model.DeviceState;
@@ -24,11 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +33,26 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 @Slf4j
 public class DeviceAuthorizationService {
+  /**
+   * 人类确认代码排除容易混淆的I、O、0、1。
+   */
+  private static final String USER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  /**
+   * 挑战有效10分钟，单位秒。
+   */
+  private static final int CHALLENGE_SECONDS = 600;
+
+  /**
+   * 每个挑战最小轮询间隔，单位秒。
+   */
+  private static final int POLL_SECONDS = 5;
+
+  /**
+   * 与普通不透明Bearer相同的12小时有效期，单位秒，不伪造刷新凭据。
+   */
+  private static final long SESSION_SECONDS = 43_200;
+
   /**
    * 挑战状态与可管理设备元数据的原子持久化边界。
    */
@@ -76,26 +88,6 @@ public class DeviceAuthorizationService {
    */
   private final SecureRandom random = new SecureRandom();
 
-  /**
-   * 人类确认代码排除容易混淆的I、O、0、1。
-   */
-  private static final String USER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-  /**
-   * 挑战有效10分钟，单位秒。
-   */
-  private static final int CHALLENGE_SECONDS = 600;
-
-  /**
-   * 每个挑战最小轮询间隔，单位秒。
-   */
-  private static final int POLL_SECONDS = 5;
-
-  /**
-   * 与普通不透明Bearer相同的12小时有效期，单位秒，不伪造刷新凭据。
-   */
-  private static final long SESSION_SECONDS = 43_200;
-
   @Transactional
   public DeviceGrant authorize(String displayName, String remoteAddress) {
     throttle.checkPerMinute("device-authorize", remoteAddress, 10);
@@ -115,11 +107,14 @@ public class DeviceAuthorizationService {
     }
     String userCode = code.substring(0, 4) + "-" + code.substring(4);
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    String requestId = UUID.randomUUID().toString();
+    String deviceHash = digest(deviceCode);
+    String userHash = digest(code.toString());
     DeviceAuthorization request =
         new DeviceAuthorization(
-            UUID.randomUUID().toString(),
-            digest(deviceCode),
-            digest(code.toString()),
+            requestId,
+            deviceHash,
+            userHash,
             name,
             DeviceState.PENDING,
             null,
@@ -130,21 +125,24 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     String verification = properties.appOrigin() + "/authorize-device";
-    return new DeviceGrant(
-        deviceCode,
-        userCode,
-        verification,
-        verification + "?user_code=" + userCode,
-        CHALLENGE_SECONDS,
-        POLL_SECONDS);
+    return DeviceGrant.builder()
+        .deviceCode(deviceCode)
+        .userCode(userCode)
+        .verificationUri(verification)
+        .verificationUriComplete(verification + "?user_code=" + userCode)
+        .expiresIn(CHALLENGE_SECONDS)
+        .interval(POLL_SECONDS)
+        .build();
   }
 
   @Transactional(readOnly = true)
   public DeviceInspection inspect(String ownerId, String userCode) {
     throttle.checkPerMinute("device-inspect", ownerId, 30);
+    String normalizedCode = normalizeUserCode(userCode);
+    String userHash = digest(normalizedCode);
     DeviceAuthorization request =
         store
-            .findByUserHash(digest(normalizeUserCode(userCode)))
+            .findByUserHash(userHash)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (request.ownerId() != null && !request.ownerId().equals(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -161,9 +159,11 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     throttle.checkPerMinute("device-decision", ownerId, 20);
+    String normalizedCode = normalizeUserCode(userCode);
+    String userHash = digest(normalizedCode);
     DeviceAuthorization current =
         store
-            .lockByUserHash(digest(normalizeUserCode(userCode)))
+            .lockByUserHash(userHash)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     DeviceAuthorization changed =
         current.decide(ownerId, "allow".equals(decision), clock.instant());
@@ -177,9 +177,10 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     throttle.checkPerMinute("device-token", remoteAddress, 60);
+    String deviceHash = digest(deviceCode);
     DeviceAuthorization current =
         store
-            .lockByDeviceHash(digest(deviceCode))
+            .lockByDeviceHash(deviceHash)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     if (!current.expiresAt().isAfter(now)) {
@@ -197,7 +198,8 @@ public class DeviceAuthorizationService {
     }
     // 等待结果作为返回值交给HTTP边界，事务先提交轮询时刻，避免抛异常回滚限流窗口。
     if (current.state() == DeviceState.PENDING) {
-      store.saveRequest(current.polled(now));
+      DeviceAuthorization polled = current.polled(now);
+      store.saveRequest(polled);
       return new DevicePollResult(null, ErrorCode.AUTHORIZATION_PENDING);
     }
     String owner = current.ownerId();
@@ -227,13 +229,14 @@ public class DeviceAuthorizationService {
       // 会话只进入Redis；PG仅记设备UUID和时间。PG失败或最终提交回滚时撤销未确认会话。
       String token = sessions.issue(owner, id, SESSION_SECONDS);
       Instant expiresAt = now.plusSeconds(SESSION_SECONDS);
-      store.insertSession(
-          new DeviceSession(id, owner, current.displayName(), now, expiresAt, null));
-      store.saveRequest(current.consume(now));
-      return new DevicePollResult(
-          new LoginResult(
-              token, "Bearer", expiresAt, new UserView(account.id(), account.username())),
-          null);
+      DeviceSession session =
+          new DeviceSession(id, owner, current.displayName(), now, expiresAt, null);
+      store.insertSession(session);
+      DeviceAuthorization consumed = current.consume(now);
+      store.saveRequest(consumed);
+      UserView user = new UserView(account.id(), account.username());
+      LoginResult credentials = new LoginResult(token, "Bearer", expiresAt, user);
+      return new DevicePollResult(credentials, null);
     } catch (RuntimeException failure) {
       revokeUnconfirmed(owner, id);
       throw failure;
@@ -246,8 +249,10 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     long total = store.countOwnedSessions(ownerId);
+    List<DeviceSession> deviceSessions =
+        store.listOwnedSessions(ownerId, pageSize, (long) (page - 1) * pageSize);
     List<DeviceSessionView> items =
-        store.listOwnedSessions(ownerId, pageSize, (long) (page - 1) * pageSize).stream()
+        deviceSessions.stream()
             .map(
                 value ->
                     new DeviceSessionView(
@@ -294,9 +299,11 @@ public class DeviceAuthorizationService {
 
   private String digest(String value) {
     try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+      HexFormat hex = HexFormat.of();
+      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
+      byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+      byte[] digest = hasher.digest(bytes);
+      return hex.formatHex(digest);
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
     }

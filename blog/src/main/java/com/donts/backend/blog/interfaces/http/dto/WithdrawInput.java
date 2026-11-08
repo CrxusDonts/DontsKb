@@ -7,7 +7,7 @@ import com.donts.backend.common.error.ErrorCode;
  * 明确撤回当前文章。
  *
  * @param baseRevision 当前发布管理修订
- * @param operationId 客户端幂等UUID
+ * @param operationId  客户端幂等UUID
  */
 public record WithdrawInput(Long baseRevision, String operationId) {
   public WithdrawInput {

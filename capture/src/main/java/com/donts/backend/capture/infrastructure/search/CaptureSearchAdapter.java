@@ -39,9 +39,8 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     }
 
     // 2. 返回排序后的实际命中，摘要保持码点边界，来源不携带 query 或 fragment。
-    return mapper.search(ownerId, query, updatedAfter, after, limit).stream()
-        .map(this::searchHit)
-        .toList();
+    List<CaptureSearchRow> rows = mapper.search(ownerId, query, updatedAfter, after, limit);
+    return rows.stream().map(this::searchHit).toList();
   }
 
   private SearchHit searchHit(CaptureSearchRow row) {
@@ -66,15 +65,16 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     if (snippet.codePointCount(0, snippet.length()) > 180) {
       snippet = snippet.substring(0, snippet.offsetByCodePoints(0, 180));
     }
-    return new SearchHit(
-        row.getId(),
-        row.getKind(),
-        title,
-        snippet,
-        sourceUrl,
-        matchedBy,
-        row.getScore(),
-        row.getUpdatedAt());
+    return SearchHit.builder()
+        .captureId(row.getId())
+        .kind(row.getKind())
+        .title(title)
+        .snippet(snippet)
+        .sourceUrl(sourceUrl)
+        .matchedBy(matchedBy)
+        .score(row.getScore())
+        .updatedAt(row.getUpdatedAt())
+        .build();
   }
 
   private String displayTitle(CaptureSearchRow row, String sourceUrl) {

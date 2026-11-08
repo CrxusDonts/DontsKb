@@ -71,6 +71,27 @@ class ContentReadFlowTest {
           cursors,
           new ContentReadProjector(new CommonMarkMarkdownCodec(), cursors));
 
+  private static DocumentContent content(String text) {
+    return new DocumentContent(
+        4, new DocNode(List.of(new ParagraphNode("paragraph", List.of(new TextNode(text, null))))));
+  }
+
+  private static DocumentContent nativeFixture() throws Exception {
+    try (InputStream input =
+        ContentReadFlowTest.class.getResourceAsStream("/fixtures/native-editor/complete.json")) {
+      return new DocumentContent(
+          4,
+          JsonUtils.fromJson(
+              new String(input.readAllBytes(), StandardCharsets.UTF_8), EditorNode.class));
+    }
+  }
+
+  private static void expectError(Runnable action, ErrorCode expected) {
+    assertThatThrownBy(action::run)
+        .isInstanceOfSatisfying(
+            BusinessException.class, error -> assertThat(error.getCode()).isEqualTo(expected));
+  }
+
   @Test
   void boundedPagesKeepSurrogatePairsAndReassembleTheSameProjection() {
     String text = "a".repeat(255) + "😀" + "尾".repeat(400);
@@ -256,26 +277,5 @@ class ContentReadFlowTest {
     Document document =
         new Document(id, "alice", "", content, revision, Instant.EPOCH, Instant.EPOCH);
     when(repository.findOwned("alice", id)).thenReturn(Optional.of(document));
-  }
-
-  private static DocumentContent content(String text) {
-    return new DocumentContent(
-        4, new DocNode(List.of(new ParagraphNode("paragraph", List.of(new TextNode(text, null))))));
-  }
-
-  private static DocumentContent nativeFixture() throws Exception {
-    try (InputStream input =
-        ContentReadFlowTest.class.getResourceAsStream("/fixtures/native-editor/complete.json")) {
-      return new DocumentContent(
-          4,
-          JsonUtils.fromJson(
-              new String(input.readAllBytes(), StandardCharsets.UTF_8), EditorNode.class));
-    }
-  }
-
-  private static void expectError(Runnable action, ErrorCode expected) {
-    assertThatThrownBy(action::run)
-        .isInstanceOfSatisfying(
-            BusinessException.class, error -> assertThat(error.getCode()).isEqualTo(expected));
   }
 }

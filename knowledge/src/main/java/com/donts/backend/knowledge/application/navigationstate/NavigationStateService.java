@@ -3,12 +3,14 @@ package com.donts.backend.knowledge.application.navigationstate;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationSnapshot;
+import com.donts.backend.knowledge.domain.navigationstate.model.NavigationStateEntry;
 import com.donts.backend.knowledge.domain.navigationstate.repository.NavigationStateRepository;
 import com.donts.backend.knowledge.domain.navigationstate.service.PersonalNavigation;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,9 @@ public class NavigationStateService {
 
   public NavigationSnapshot list(String ownerId) {
     // 同一查询同时读取正文摘要、树位置和导航状态；不在截断树上计算位置。
-    return PersonalNavigation.from(repository.listActive(ownerId, DocumentTree.MAX_DOCUMENTS + 1));
+    List<NavigationStateEntry> entries =
+        repository.listActive(ownerId, DocumentTree.MAX_DOCUMENTS + 1);
+    return PersonalNavigation.from(entries);
   }
 
   @Transactional

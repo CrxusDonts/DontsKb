@@ -4,11 +4,7 @@ import com.donts.backend.knowledge.domain.reference.model.Backlink;
 import com.donts.backend.knowledge.domain.reference.model.ContentBlock;
 import com.donts.backend.knowledge.domain.reference.model.DocumentLink;
 import java.util.List;
-import org.apache.ibatis.annotations.Delete;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ContentProjectionMapper {

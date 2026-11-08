@@ -16,6 +16,7 @@ import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult
 import com.donts.backend.knowledge.application.tag.TagService;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
+import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.infrastructure.persistence.reference.KnowledgeReferences;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -87,21 +88,21 @@ public class KnowledgeFacade implements KnowledgeApi {
       selected.add(asset);
     }
     MarkdownImportResult result = plan.resolve(selected);
-    return new MarkdownConversion(
-        result.content(),
+    List<ConversionWarning> warnings =
         result.warnings().stream()
             .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
-            .toList());
+            .toList();
+    return new MarkdownConversion(result.content(), warnings);
   }
 
   @Override
   public MarkdownText renderMarkdown(DocumentContent content) {
     MarkdownExportResult result = markdown.render(content);
-    return new MarkdownText(
-        result.markdown(),
+    List<ConversionWarning> warnings =
         result.warnings().stream()
             .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
-            .toList());
+            .toList();
+    return new MarkdownText(result.markdown(), warnings);
   }
 
   @Override
@@ -129,7 +130,8 @@ public class KnowledgeFacade implements KnowledgeApi {
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public DocumentSnapshot readSnapshot(String ownerId, String documentId) {
-    return snapshot(ownerId, documents.get(ownerId, documentId));
+    Document document = documents.get(ownerId, documentId);
+    return snapshot(ownerId, document);
   }
 
   @Override
@@ -141,36 +143,38 @@ public class KnowledgeFacade implements KnowledgeApi {
       DocumentContent content,
       String parentId,
       Integer position) {
-    Document created =
-        creations.create(
-            ownerId, new CreateDocumentCommand(title, content, operationId, parentId, position));
-    return new DocumentSnapshot(
-        created.id(),
-        created.title(),
-        created.content(),
-        created.revision(),
-        created.updatedAt(),
-        List.of());
+    CreateDocumentCommand command =
+        new CreateDocumentCommand(title, content, operationId, parentId, position);
+    Document created = creations.create(ownerId, command);
+    return DocumentSnapshot.builder()
+        .id(created.id())
+        .title(created.title())
+        .content(created.content())
+        .revision(created.revision())
+        .updatedAt(created.updatedAt())
+        .tags(List.of())
+        .build();
   }
 
   @Override
   @Transactional
   public DocumentSnapshot saveDocument(
       String ownerId, String documentId, long baseRevision, String title, DocumentContent content) {
-    return snapshot(ownerId, documents.save(ownerId, documentId, baseRevision, title, content));
+    Document saved = documents.save(ownerId, documentId, baseRevision, title, content);
+    return snapshot(ownerId, saved);
   }
 
   private DocumentSnapshot snapshot(String ownerId, Document document) {
+    List<Tag> documentTags = tags.listDocumentTags(ownerId, document.id());
     List<TagReference> selected =
-        tags.listDocumentTags(ownerId, document.id()).stream()
-            .map(tag -> new TagReference(tag.id(), tag.name()))
-            .toList();
-    return new DocumentSnapshot(
-        document.id(),
-        document.title(),
-        document.content(),
-        document.revision(),
-        document.updatedAt(),
-        selected);
+        documentTags.stream().map(tag -> new TagReference(tag.id(), tag.name())).toList();
+    return DocumentSnapshot.builder()
+        .id(document.id())
+        .title(document.title())
+        .content(document.content())
+        .revision(document.revision())
+        .updatedAt(document.updatedAt())
+        .tags(selected)
+        .build();
   }
 }

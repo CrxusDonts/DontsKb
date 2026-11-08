@@ -2,7 +2,9 @@ package com.donts.backend.capture.domain.preview.model;
 
 import lombok.Getter;
 
-/** 有限失败原因，不附带URL、地址、HTML或底层请求异常。 */
+/**
+ * 有限失败原因，不附带URL、地址、HTML或底层请求异常。
+ */
 @Getter
 public final class PreviewFailure extends RuntimeException {
   /**

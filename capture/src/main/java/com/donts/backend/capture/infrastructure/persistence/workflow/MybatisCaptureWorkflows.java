@@ -20,52 +20,51 @@ public class MybatisCaptureWorkflows implements CaptureWorkflowStore {
   @Override
   public Optional<StoredPreview> findPreview(String ownerId, String operationId) {
     CaptureWorkflowRow row = mapper.findPreview(ownerId, operationId);
-    return row == null
-        ? Optional.empty()
-        : Optional.of(
-            new StoredPreview(
-                row.requestHash(), JsonUtils.fromJson(row.payloadJson(), PreviewResponse.class)));
+    if (row == null) {
+      return Optional.empty();
+    }
+    PreviewResponse preview = JsonUtils.fromJson(row.payloadJson(), PreviewResponse.class);
+    return Optional.of(new StoredPreview(row.requestHash(), preview));
   }
 
   @Override
   public void insertPreview(
       String ownerId, String operationId, String requestHash, PreviewResponse preview) {
-    mapper.insertPreview(
-        ownerId, operationId, requestHash, JsonUtils.toJson(preview), preview.expiresAt());
+    String payload = JsonUtils.toJson(preview);
+    mapper.insertPreview(ownerId, operationId, requestHash, payload, preview.expiresAt());
   }
 
   @Override
   public Optional<ConfirmationReplay> findConfirmation(String ownerId, String operationId) {
     CaptureWorkflowRow row = mapper.findReceipt(ownerId, operationId, "document");
-    return row == null
-        ? Optional.empty()
-        : Optional.of(
-            new ConfirmationReplay(
-                row.requestHash(),
-                JsonUtils.fromJson(row.payloadJson(), ConfirmationReceipt.class)));
+    if (row == null) {
+      return Optional.empty();
+    }
+    ConfirmationReceipt receipt = JsonUtils.fromJson(row.payloadJson(), ConfirmationReceipt.class);
+    return Optional.of(new ConfirmationReplay(row.requestHash(), receipt));
   }
 
   @Override
   public void recordConfirmation(
       String ownerId, String operationId, String digest, ConfirmationReceipt receipt) {
-    mapper.insertReceipt(
-        ownerId, operationId, "document", digest, receipt.documentId(), JsonUtils.toJson(receipt));
+    String payload = JsonUtils.toJson(receipt);
+    mapper.insertReceipt(ownerId, operationId, "document", digest, receipt.documentId(), payload);
   }
 
   @Override
   public Optional<BatchReplay> findBatch(String ownerId, String operationId) {
     CaptureWorkflowRow row = mapper.findReceipt(ownerId, operationId, "batch");
-    return row == null
-        ? Optional.empty()
-        : Optional.of(
-            new BatchReplay(
-                row.requestHash(), JsonUtils.fromJson(row.payloadJson(), BatchReceipt.class)));
+    if (row == null) {
+      return Optional.empty();
+    }
+    BatchReceipt receipt = JsonUtils.fromJson(row.payloadJson(), BatchReceipt.class);
+    return Optional.of(new BatchReplay(row.requestHash(), receipt));
   }
 
   @Override
   public void recordBatch(
       String ownerId, String operationId, String requestHash, BatchReceipt receipt) {
-    mapper.insertReceipt(
-        ownerId, operationId, "batch", requestHash, null, JsonUtils.toJson(receipt));
+    String payload = JsonUtils.toJson(receipt);
+    mapper.insertReceipt(ownerId, operationId, "batch", requestHash, null, payload);
   }
 }

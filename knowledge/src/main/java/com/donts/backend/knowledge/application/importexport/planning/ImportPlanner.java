@@ -10,12 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -29,14 +24,6 @@ public class ImportPlanner {
    * Markdown转换的正式知识模块公开边界。
    */
   private final KnowledgeApi knowledge;
-
-  public ImportPlan plan(List<SourceFile> source) {
-    ImportSourceCollector.Input input = ImportSourceCollector.collect(source);
-    if (input.entries().containsKey("manifest.json")) {
-      return new NativeImportPlanner().plan(input.digest(), input.entries(), input.warnings());
-    }
-    return new FileImportPlanner(knowledge).plan(input.digest(), input.entries(), input.warnings());
-  }
 
   static List<String> checkedTags(List<String> tags) {
     List<String> result = new ArrayList<>();
@@ -89,13 +76,14 @@ public class ImportPlanner {
   }
 
   public static AssetView metadata(PlannedAsset asset) {
-    return new AssetView(
-        asset.id(),
-        asset.filename(),
-        asset.mimeType(),
-        asset.bytes().length,
-        sha256(asset.bytes()),
-        Instant.EPOCH);
+    return AssetView.builder()
+        .id(asset.id())
+        .fileName(asset.filename())
+        .contentType(asset.mimeType())
+        .size(asset.bytes().length)
+        .sha256(sha256(asset.bytes()))
+        .createdAt(Instant.EPOCH)
+        .build();
   }
 
   static String boundedTitle(String title) {
@@ -126,5 +114,13 @@ public class ImportPlanner {
 
   public static String sha256(byte[] bytes) {
     return HexFormat.of().formatHex(sha().digest(bytes));
+  }
+
+  public ImportPlan plan(List<SourceFile> source) {
+    ImportSourceCollector.Input input = ImportSourceCollector.collect(source);
+    if (input.entries().containsKey("manifest.json")) {
+      return new NativeImportPlanner().plan(input.digest(), input.entries(), input.warnings());
+    }
+    return new FileImportPlanner(knowledge).plan(input.digest(), input.entries(), input.warnings());
   }
 }

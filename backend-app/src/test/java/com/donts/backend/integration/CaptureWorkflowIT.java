@@ -7,17 +7,101 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class CaptureWorkflowIT extends BackendTestSupport {
+  private static JsonNode capture(String token, String rawText, List<String> assetIds)
+      throws Exception {
+    HttpResponse<String> result =
+        request(
+            "POST",
+            "/api/v1/captures",
+            token,
+            Map.of(
+                "clientOperationId",
+                UUID.randomUUID().toString(),
+                "rawText",
+                rawText,
+                "assetIds",
+                assetIds));
+    assertThat(result.statusCode()).isEqualTo(201);
+    return responseData(result);
+  }
+
+  private static JsonNode card(String token, String id) throws Exception {
+    return responseData(request("GET", "/api/v1/captures/" + id, token, null));
+  }
+
+  private static Map<String, Object> selection(JsonNode card, long revision) {
+    return Map.of("id", card.get("id").asString(), "baseRevision", revision);
+  }
+
+  private static Map<String, Object> appendInput(
+      String operation,
+      JsonNode material,
+      long cardRevision,
+      String document,
+      long documentRevision) {
+    return Map.of(
+        "clientOperationId",
+        operation,
+        "mode",
+        "append",
+        "items",
+        List.of(selection(material, cardRevision)),
+        "targetDocumentId",
+        document,
+        "targetBaseRevision",
+        documentRevision);
+  }
+
+  private static JsonNode nativeDocument(String token, String title) throws Exception {
+    Map<String, Object> original =
+        Map.of(
+            "type",
+            "paragraph",
+            "attrs",
+            Map.of("blockId", UUID.randomUUID().toString(), "textAlign", "center"),
+            "content",
+            List.of(
+                Map.of(
+                    "type", "text", "text", "保留原生块与样式", "marks", List.of(Map.of("type", "bold")))));
+    HttpResponse<String> result =
+        request(
+            "POST",
+            "/api/v1/documents",
+            token,
+            Map.of(
+                "title",
+                title,
+                "content",
+                Map.of(
+                    "schemaVersion",
+                    4,
+                    "editor",
+                    Map.of("type", "doc", "content", List.of(original)))));
+    assertThat(result.statusCode()).isEqualTo(201);
+    return responseData(result);
+  }
+
+  private static long documentCount(String username) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement(
+                "SELECT count(*) FROM knowledge_documents d JOIN identity_accounts a ON a.id ="
+                    + " d.owner_id WHERE a.username = ?")) {
+      query.setString(1, username);
+      try (ResultSet result = query.executeQuery()) {
+        result.next();
+        return result.getLong(1);
+      }
+    }
+  }
+
   @Test
   void frozenCreatePreviewUsesPrivateResourcesAndConfirmationReplaysAfterLaterChanges()
       throws Exception {
@@ -349,10 +433,10 @@ class CaptureWorkflowIT extends BackendTestSupport {
         PreparedStatement sql =
             connection.prepareStatement(
                 """
-                UPDATE capture_document_previews SET expires_at = now() - interval '1 hour',
-                  payload = jsonb_set(payload, '{expiresAt}', to_jsonb('2000-01-01T00:00:00Z'::text))
-                WHERE operation_id = ?
-                """)) {
+               UPDATE capture_document_previews SET expires_at = now() - interval '1 hour',
+                 payload = jsonb_set(payload, '{expiresAt}', to_jsonb('2000-01-01T00:00:00Z'::text))
+               WHERE operation_id = ?
+               """)) {
       sql.setString(1, expiredOperation);
       assertThat(sql.executeUpdate()).isEqualTo(1);
     }
@@ -373,93 +457,5 @@ class CaptureWorkflowIT extends BackendTestSupport {
                     token,
                     Map.of("digest", preview.get("digest").asString()))))
         .isEqualTo(success);
-  }
-
-  private static JsonNode capture(String token, String rawText, List<String> assetIds)
-      throws Exception {
-    HttpResponse<String> result =
-        request(
-            "POST",
-            "/api/v1/captures",
-            token,
-            Map.of(
-                "clientOperationId",
-                UUID.randomUUID().toString(),
-                "rawText",
-                rawText,
-                "assetIds",
-                assetIds));
-    assertThat(result.statusCode()).isEqualTo(201);
-    return responseData(result);
-  }
-
-  private static JsonNode card(String token, String id) throws Exception {
-    return responseData(request("GET", "/api/v1/captures/" + id, token, null));
-  }
-
-  private static Map<String, Object> selection(JsonNode card, long revision) {
-    return Map.of("id", card.get("id").asString(), "baseRevision", revision);
-  }
-
-  private static Map<String, Object> appendInput(
-      String operation,
-      JsonNode material,
-      long cardRevision,
-      String document,
-      long documentRevision) {
-    return Map.of(
-        "clientOperationId",
-        operation,
-        "mode",
-        "append",
-        "items",
-        List.of(selection(material, cardRevision)),
-        "targetDocumentId",
-        document,
-        "targetBaseRevision",
-        documentRevision);
-  }
-
-  private static JsonNode nativeDocument(String token, String title) throws Exception {
-    Map<String, Object> original =
-        Map.of(
-            "type",
-            "paragraph",
-            "attrs",
-            Map.of("blockId", UUID.randomUUID().toString(), "textAlign", "center"),
-            "content",
-            List.of(
-                Map.of(
-                    "type", "text", "text", "保留原生块与样式", "marks", List.of(Map.of("type", "bold")))));
-    HttpResponse<String> result =
-        request(
-            "POST",
-            "/api/v1/documents",
-            token,
-            Map.of(
-                "title",
-                title,
-                "content",
-                Map.of(
-                    "schemaVersion",
-                    4,
-                    "editor",
-                    Map.of("type", "doc", "content", List.of(original)))));
-    assertThat(result.statusCode()).isEqualTo(201);
-    return responseData(result);
-  }
-
-  private static long documentCount(String username) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement(
-                "SELECT count(*) FROM knowledge_documents d JOIN identity_accounts a ON a.id ="
-                    + " d.owner_id WHERE a.username = ?")) {
-      query.setString(1, username);
-      try (ResultSet result = query.executeQuery()) {
-        result.next();
-        return result.getLong(1);
-      }
-    }
   }
 }

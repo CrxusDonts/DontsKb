@@ -24,25 +24,28 @@ public class MybatisImports implements ImportRepository {
   @Override
   public Optional<ImportOperation> find(String owner, String id) {
     String payload = mapper.find(owner, id);
-    return payload == null
-        ? Optional.empty()
-        : Optional.of(JsonUtils.fromJson(payload, ImportReceipt.class).toOperation());
+    if (payload == null) {
+      return Optional.empty();
+    }
+    ImportReceipt receipt = JsonUtils.fromJson(payload, ImportReceipt.class);
+    ImportOperation operation = receipt.toOperation();
+    return Optional.of(operation);
   }
 
   @Override
   public void insert(String owner, ImportOperation operation) {
-    if (mapper.insert(
-            owner, operation.operationId(), JsonUtils.toJson(ImportReceipt.from(operation)))
-        != 1) {
+    ImportReceipt receipt = ImportReceipt.from(operation);
+    String payload = JsonUtils.toJson(receipt);
+    if (mapper.insert(owner, operation.operationId(), payload) != 1) {
       throw new IllegalStateException("Import operation insert failed");
     }
   }
 
   @Override
   public void update(String owner, ImportOperation operation) {
-    if (mapper.update(
-            owner, operation.operationId(), JsonUtils.toJson(ImportReceipt.from(operation)))
-        != 1) {
+    ImportReceipt receipt = ImportReceipt.from(operation);
+    String payload = JsonUtils.toJson(receipt);
+    if (mapper.update(owner, operation.operationId(), payload) != 1) {
       throw new IllegalStateException("Import operation update failed");
     }
   }

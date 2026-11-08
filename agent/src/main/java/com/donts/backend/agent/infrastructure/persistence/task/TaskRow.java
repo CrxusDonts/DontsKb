@@ -164,32 +164,36 @@ public class TaskRow {
   private Instant updatedAt;
 
   public TaskView view() {
-    return new TaskView(
-        id,
-        conversationId,
-        goal,
-        goalRevision,
-        status,
-        modelId,
-        answer,
-        partialText,
-        blocker,
-        modelRequests,
-        activeMillis,
-        historyTurns,
-        historyOmitted,
-        kind,
-        plan,
-        currentAction,
-        toolCalls,
-        budgetEpoch,
-        List.of(
-            JsonUtils.fromJson(materialsJson == null ? "[]" : materialsJson, MaterialView[].class)),
-        rubric == null ? null : JsonUtils.fromJson(rubric, RubricCheck.class),
-        List.of(
-            JsonUtils.fromJson(
-                proposalsJson == null ? "[]" : proposalsJson, ProposalSummary[].class)),
-        createdAt,
-        updatedAt);
+    return TaskView.builder()
+        .id(id)
+        .conversationId(conversationId)
+        .goal(goal)
+        .goalRevision(goalRevision)
+        .status(status)
+        .modelId(modelId)
+        .answer(answer)
+        .partialText(partialText)
+        .blocker(blocker)
+        .modelRequests(modelRequests)
+        .activeMillis(activeMillis)
+        .historyTurns(historyTurns)
+        .historyOmitted(historyOmitted)
+        .kind(kind)
+        .plan(plan)
+        .currentAction(currentAction)
+        .toolCalls(toolCalls)
+        .authorization(budgetEpoch)
+        .materials(
+            List.of(
+                JsonUtils.fromJson(
+                    materialsJson == null ? "[]" : materialsJson, MaterialView[].class)))
+        .rubric(rubric == null ? null : JsonUtils.fromJson(rubric, RubricCheck.class))
+        .proposals(
+            List.of(
+                JsonUtils.fromJson(
+                    proposalsJson == null ? "[]" : proposalsJson, ProposalSummary[].class)))
+        .createdAt(createdAt)
+        .updatedAt(updatedAt)
+        .build();
   }
 }

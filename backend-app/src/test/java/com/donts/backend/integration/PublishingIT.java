@@ -19,135 +19,23 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class PublishingIT extends BackendTestSupport {
+  private static final byte[] IMAGE_BYTES = {1, 2, 3};
+  private static final byte[] HTML_BYTES =
+      "<script>not-inline</script>".getBytes(StandardCharsets.UTF_8);
+
   @Test
-  void realSnapshotPublicationFreezesPrivateContentAndRevokesEveryOldPublicMediaRoute()
-      throws Exception {
-    String token = login("alice");
-    String other = login("bob");
-    String key = "site-" + UUID.randomUUID().toString().substring(0, 8);
-    byte[] imageBytes = {1, 2, 3};
-    byte[] htmlBytes = "<script>not-inline</script>".getBytes(StandardCharsets.UTF_8);
-    JsonNode image = uploadAsset(token, "image.png", "image/png", imageBytes);
-    JsonNode html = uploadAsset(token, "work.html", "text/html", htmlBytes);
-    JsonNode retained =
-        uploadAsset(
-            token, "private.txt", "text/plain", "private-only".getBytes(StandardCharsets.UTF_8));
-    Map<String, Object> editor =
-        Map.of(
-            "type",
-            "doc",
-            "content",
-            List.of(
-                Map.of(
-                    "type",
-                    "heading",
-                    "attrs",
-                    Map.of("blockId", "heading"),
-                    "content",
-                    List.of(Map.of("type", "text", "text", "冻结标题"))),
-                Map.of(
-                    "type",
-                    "paragraph",
-                    "attrs",
-                    Map.of("blockId", "text"),
-                    "content",
-                    List.of(
-                        Map.of(
-                            "type",
-                            "text",
-                            "text",
-                            "FrozenPublishingNeedle <script>文字</script>",
-                            "marks",
-                            List.of(Map.of("type", "bold"))))),
-                assetNode("assetImage", "image", image, "图片说明"),
-                assetNode("attachment", "html", html, null),
-                assetNode("attachment", "retained", retained, null)));
-    Map<String, Object> content = Map.of("schemaVersion", 4, "editor", editor);
-    HttpResponse<String> created =
-        request(
-            "POST", "/api/v1/documents", token, Map.of("title", "私人标题不会公开", "content", content));
-    assertThat(created.statusCode()).isEqualTo(201);
-    String documentId = responseData(created).get("id").asString();
-    Map<String, Object> about =
-        Map.of(
-            "schemaVersion",
-            4,
-            "editor",
-            Map.of(
-                "type",
-                "doc",
-                "content",
-                List.of(
-                    Map.of(
-                        "type",
-                        "paragraph",
-                        "attrs",
-                        Map.of("blockId", "about"),
-                        "content",
-                        List.of(Map.of("type", "text", "text", "关于作者"))))));
-    Map<String, Object> site = new LinkedHashMap<>();
-    site.put("siteKey", key);
-    site.put("name", "真实公开站点");
-    site.put("tagline", "个人写作");
-    site.put("role", "作者");
-    site.put("introduction", "独立公开快照");
-    site.put("about", about);
-    site.put("avatarAssetId", image.get("id").asString());
-    site.put("links", List.of());
-    assertThat(
-            request(
-                    "PUT",
-                    "/api/v1/publishing/site",
-                    token,
-                    Map.of("baseRevision", 0, "draft", site))
-                .statusCode())
-        .isEqualTo(200);
-    String publicBase = "/api/v1/public/blog/" + key;
-    assertThat(request("GET", publicBase + "/site", null, null).statusCode()).isEqualTo(404);
-    JsonNode sitePreview =
-        responseData(
-                request(
-                    "POST", "/api/v1/publishing/site/previews", token, Map.of("baseRevision", 1)))
-            .get("preview");
-    assertThat(
-            request(
-                    "POST",
-                    "/api/v1/publishing/publications",
-                    token,
-                    Map.of(
-                        "previewId",
-                        sitePreview.get("id").asString(),
-                        "operationId",
-                        UUID.randomUUID().toString()))
-                .statusCode())
-        .isEqualTo(200);
-    JsonNode publishedSite = responseData(request("GET", publicBase + "/site", null, null));
-    assertThat(publishedSite.get("aboutHtml").asString()).contains("关于作者");
-    assertThat(binary(publishedSite.get("avatar").asString()).statusCode()).isEqualTo(200);
-    Map<String, Object> metadata = new LinkedHashMap<>();
-    metadata.put("title", "公开文章标题");
-    metadata.put("slug", "article");
-    metadata.put("summary", "明确确认后的摘要");
-    metadata.put("tags", List.of(Map.of("name", "公开标签", "slug", "public-tag")));
-    metadata.put("pinned", true);
-    metadata.put("coverAssetId", image.get("id").asString());
-    metadata.put("downloadAssetIds", List.of(html.get("id").asString()));
-    JsonNode draft =
-        responseData(
-            request(
-                "POST",
-                "/api/v1/publishing/posts/drafts",
-                token,
-                Map.of("sourceDocumentId", documentId, "baseRevision", 0, "metadata", metadata)));
-    String postId = draft.get("id").asString();
-    JsonNode preview =
-        responseData(
-            request(
-                "POST",
-                "/api/v1/publishing/previews",
-                token,
-                Map.of("postId", postId, "baseRevision", 1, "sourceRevision", 1)));
-    String previewId = preview.get("preview").get("id").asString();
+  void confirmedSnapshotsFreezePrivateContentAndDrivePublicSearchAndDiscovery() throws Exception {
+    PublicationDraft draft = preparePublication("alice");
+    String token = draft.token();
+    String publicBase = "/api/v1/public/blog/" + draft.key();
+    String key = draft.key();
+    String documentId = draft.documentId();
+    JsonNode preview = draft.preview();
+    String previewId = draft.preview().get("preview").get("id").asString();
+    JsonNode image = draft.image();
+    JsonNode html = draft.html();
+    JsonNode retained = draft.retained();
+    String other = login("features");
     assertThat(preview.get("html").asString())
         .contains("/api/v1/publishing/previews/", "FrozenPublishingNeedle")
         .doesNotContain("<script>");
@@ -181,25 +69,6 @@ class PublishingIT extends BackendTestSupport {
             "私人标题不会公开");
     assertThat(published.get("summary").get("tags").get(0).get("name").asString())
         .isEqualTo("公开标签");
-    HttpResponse<byte[]> publicImage = binary(published.get("summary").get("cover").asString());
-    assertThat(publicImage.statusCode()).isEqualTo(200);
-    assertThat(publicImage.body()).containsExactly(imageBytes);
-    assertThat(publicImage.headers().firstValue("Content-Type")).contains("image/png");
-    String download = published.get("downloads").get(0).get("url").asString();
-    HttpResponse<byte[]> publicHtml = binary(download);
-    assertThat(publicHtml.body()).containsExactly(htmlBytes);
-    assertThat(publicHtml.headers().firstValue("content-type"))
-        .contains("application/octet-stream");
-    assertThat(publicHtml.headers().firstValue("content-disposition").orElseThrow())
-        .startsWith("attachment;");
-    assertThat(
-            binary(publicBase + "/media/" + previewId + "/" + image.get("id").asString())
-                .statusCode())
-        .isEqualTo(404);
-    assertThat(
-            binary(publicBase + "/media/" + previewId + "/" + retained.get("id").asString())
-                .statusCode())
-        .isEqualTo(404);
     assertThat(
             request(
                     "PUT",
@@ -242,6 +111,43 @@ class PublishingIT extends BackendTestSupport {
     assertThat(raw(publicBase + "/feed.xml").body()).contains("<rss", "公开文章标题");
     assertThat(raw(publicBase + "/sitemap.xml").body()).contains("sitemap/1.xml");
     assertThat(raw(publicBase + "/sitemap/1.xml").body()).contains("/blog/" + key + "/article");
+  }
+
+  @Test
+  void postWithdrawalRevokesSelectedPublicMediaButKeepsTheSiteAvatar() throws Exception {
+    PublicationDraft draft = preparePublication("bob");
+    String token = draft.token();
+    String publicBase = "/api/v1/public/blog/" + draft.key();
+    String postId = draft.postId();
+    String previewId = draft.preview().get("preview").get("id").asString();
+    JsonNode publishedSite = draft.publishedSite();
+    JsonNode image = draft.image();
+    JsonNode retained = draft.retained();
+    request(
+        "POST",
+        "/api/v1/publishing/publications",
+        token,
+        Map.of("previewId", previewId, "operationId", UUID.randomUUID().toString()));
+    JsonNode published = responseData(request("GET", publicBase + "/posts/article", null, null));
+    String download = published.get("downloads").get(0).get("url").asString();
+    HttpResponse<byte[]> publicImage = binary(published.get("summary").get("cover").asString());
+    assertThat(publicImage.statusCode()).isEqualTo(200);
+    assertThat(publicImage.body()).containsExactly(IMAGE_BYTES);
+    assertThat(publicImage.headers().firstValue("Content-Type")).contains("image/png");
+    HttpResponse<byte[]> publicHtml = binary(download);
+    assertThat(publicHtml.body()).containsExactly(HTML_BYTES);
+    assertThat(publicHtml.headers().firstValue("content-type"))
+        .contains("application/octet-stream");
+    assertThat(publicHtml.headers().firstValue("content-disposition").orElseThrow())
+        .startsWith("attachment;");
+    assertThat(
+            binary(publicBase + "/media/" + previewId + "/" + image.get("id").asString())
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            binary(publicBase + "/media/" + previewId + "/" + retained.get("id").asString())
+                .statusCode())
+        .isEqualTo(404);
     Map<String, Object> withdrawal =
         Map.of("baseRevision", 2, "operationId", UUID.randomUUID().toString());
     assertThat(
@@ -262,6 +168,41 @@ class PublishingIT extends BackendTestSupport {
     assertThat(responseData(request("GET", publicBase + "/tags", null, null)).get("total").asInt())
         .isZero();
     assertThat(binary(publishedSite.get("avatar").asString()).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void siteWithdrawalChecksOwnershipAndRevisionAndInvalidatesPendingPreviews() throws Exception {
+    PublicationDraft draft = preparePublication("outsider");
+    String token = draft.token();
+    String publicBase = "/api/v1/public/blog/" + draft.key();
+    String postId = draft.postId();
+    String previewId = draft.preview().get("preview").get("id").asString();
+    JsonNode publishedSite = draft.publishedSite();
+    request(
+        "POST",
+        "/api/v1/publishing/publications",
+        token,
+        Map.of("previewId", previewId, "operationId", UUID.randomUUID().toString()));
+    String other = login("features");
+    assertThat(publishedSite.get("aboutHtml").asString()).contains("关于作者");
+    assertThat(binary(publishedSite.get("avatar").asString()).statusCode()).isEqualTo(200);
+    // 文章撤回后仍可准备新预览；关闭站点必须使它失效，并保留不可变版本资源。
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/documents/" + draft.documentId(),
+                    token,
+                    input("私人改名", "PrivateChangedNeedle", 1L))
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/publishing/posts/" + postId + "/withdrawals",
+                    token,
+                    Map.of("baseRevision", 2, "operationId", UUID.randomUUID().toString()))
+                .statusCode())
+        .isEqualTo(200);
     String pending =
         responseData(
                 request(
@@ -397,6 +338,145 @@ class PublishingIT extends BackendTestSupport {
         assertThat(rows.getInt(1)).isZero();
       }
     }
+  }
+
+  /**
+   * 一个账号独占的站点、私有来源与文章预览，测试间不共享发布状态。
+   */
+  private record PublicationDraft(
+      String token,
+      String key,
+      String documentId,
+      String postId,
+      JsonNode preview,
+      JsonNode publishedSite,
+      JsonNode image,
+      JsonNode html,
+      JsonNode retained) {}
+
+  private PublicationDraft preparePublication(String username) throws Exception {
+    String token = login(username);
+    String key = "site-" + UUID.randomUUID().toString().substring(0, 8);
+    JsonNode image = uploadAsset(token, "image.png", "image/png", IMAGE_BYTES);
+    JsonNode html = uploadAsset(token, "work.html", "text/html", HTML_BYTES);
+    JsonNode retained =
+        uploadAsset(
+            token, "private.txt", "text/plain", "private-only".getBytes(StandardCharsets.UTF_8));
+    Map<String, Object> editor =
+        Map.of(
+            "type",
+            "doc",
+            "content",
+            List.of(
+                Map.of(
+                    "type",
+                    "heading",
+                    "attrs",
+                    Map.of("blockId", "heading"),
+                    "content",
+                    List.of(Map.of("type", "text", "text", "冻结标题"))),
+                Map.of(
+                    "type",
+                    "paragraph",
+                    "attrs",
+                    Map.of("blockId", "text"),
+                    "content",
+                    List.of(
+                        Map.of(
+                            "type",
+                            "text",
+                            "text",
+                            "FrozenPublishingNeedle <script>文字</script>",
+                            "marks",
+                            List.of(Map.of("type", "bold"))))),
+                assetNode("assetImage", "image", image, "图片说明"),
+                assetNode("attachment", "html", html, null),
+                assetNode("attachment", "retained", retained, null)));
+    Map<String, Object> content = Map.of("schemaVersion", 4, "editor", editor);
+    HttpResponse<String> created =
+        request(
+            "POST", "/api/v1/documents", token, Map.of("title", "私人标题不会公开", "content", content));
+    assertThat(created.statusCode()).isEqualTo(201);
+    String documentId = responseData(created).get("id").asString();
+    Map<String, Object> about =
+        Map.of(
+            "schemaVersion",
+            4,
+            "editor",
+            Map.of(
+                "type",
+                "doc",
+                "content",
+                List.of(
+                    Map.of(
+                        "type",
+                        "paragraph",
+                        "attrs",
+                        Map.of("blockId", "about"),
+                        "content",
+                        List.of(Map.of("type", "text", "text", "关于作者"))))));
+    Map<String, Object> site = new LinkedHashMap<>();
+    site.put("siteKey", key);
+    site.put("name", "真实公开站点");
+    site.put("tagline", "个人写作");
+    site.put("role", "作者");
+    site.put("introduction", "独立公开快照");
+    site.put("about", about);
+    site.put("avatarAssetId", image.get("id").asString());
+    site.put("links", List.of());
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/publishing/site",
+                    token,
+                    Map.of("baseRevision", 0, "draft", site))
+                .statusCode())
+        .isEqualTo(200);
+    String publicBase = "/api/v1/public/blog/" + key;
+    assertThat(request("GET", publicBase + "/site", null, null).statusCode()).isEqualTo(404);
+    JsonNode sitePreview =
+        responseData(
+                request(
+                    "POST", "/api/v1/publishing/site/previews", token, Map.of("baseRevision", 1)))
+            .get("preview");
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/publishing/publications",
+                    token,
+                    Map.of(
+                        "previewId",
+                        sitePreview.get("id").asString(),
+                        "operationId",
+                        UUID.randomUUID().toString()))
+                .statusCode())
+        .isEqualTo(200);
+    JsonNode publishedSite = responseData(request("GET", publicBase + "/site", null, null));
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("title", "公开文章标题");
+    metadata.put("slug", "article");
+    metadata.put("summary", "明确确认后的摘要");
+    metadata.put("tags", List.of(Map.of("name", "公开标签", "slug", "public-tag")));
+    metadata.put("pinned", true);
+    metadata.put("coverAssetId", image.get("id").asString());
+    metadata.put("downloadAssetIds", List.of(html.get("id").asString()));
+    JsonNode draft =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/publishing/posts/drafts",
+                token,
+                Map.of("sourceDocumentId", documentId, "baseRevision", 0, "metadata", metadata)));
+    String postId = draft.get("id").asString();
+    JsonNode preview =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/publishing/previews",
+                token,
+                Map.of("postId", postId, "baseRevision", 1, "sourceRevision", 1)));
+    return new PublicationDraft(
+        token, key, documentId, postId, preview, publishedSite, image, html, retained);
   }
 
   private Map<String, Object> assetNode(String type, String blockId, JsonNode asset, String alt) {

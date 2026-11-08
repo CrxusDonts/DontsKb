@@ -8,7 +8,8 @@ import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.infrastructure.execution.externalaction.ExternalActionWorker;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
-import com.donts.backend.common.error.*;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,15 @@ class ExternalActionWorkerTest {
   final ExternalActionStore operations = mock(ExternalActionStore.class);
   final ApprovalStore proposals = mock(ApprovalStore.class);
   final ExternalActionLease lease =
-      new ExternalActionLease("proposal", "owner", "task", "connection", "session", 1, "write");
+      ExternalActionLease.builder()
+          .proposalId("proposal")
+          .ownerId("owner")
+          .taskId("task")
+          .connectionId("connection")
+          .sessionDigest("session")
+          .fencing(1)
+          .mode("write")
+          .build();
 
   @Test
   void inactiveSessionBeforeGatewayRejectsWithoutInventingAnUnknownWrite() {
@@ -85,19 +94,20 @@ class ExternalActionWorkerTest {
 
   private void execute(McpGateway gateway) {
     var action =
-        new McpActionContent(
-            "connection",
-            "test",
-            "test",
-            "write",
-            "content",
-            "receipt",
-            "catalog",
-            "contract",
-            "resource",
-            1,
-            Map.of(),
-            "hash");
+        McpActionContent.builder()
+            .connectionId("connection")
+            .connectionName("test")
+            .profile("test")
+            .tool("write")
+            .risk("content")
+            .receiptTool("receipt")
+            .catalogHash("catalog")
+            .contractHash("contract")
+            .resourceId("resource")
+            .baseRevision(1)
+            .arguments(Map.of())
+            .inputHash("hash")
+            .build();
     when(proposals.body("owner", "proposal")).thenReturn(JsonUtils.toJson(action));
     var worker = new ExternalActionWorker(operations, proposals, gateway);
     ReflectionTestUtils.setField(worker, "running", true);

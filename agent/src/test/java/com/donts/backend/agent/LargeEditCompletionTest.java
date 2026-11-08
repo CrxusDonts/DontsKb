@@ -1,7 +1,8 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
@@ -15,11 +16,15 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.knowledge.api.*;
-import com.donts.backend.knowledge.api.edit.*;
+import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.api.KnowledgeEditApi;
+import com.donts.backend.knowledge.api.edit.ContentEditOperation;
+import com.donts.backend.knowledge.api.edit.ContentEditPlan;
+import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -43,35 +48,50 @@ class LargeEditCompletionTest {
             "operation", 1, "修改后", List.of(new ContentEditOperation.Text(block, "a", "b", 60000)));
     var prepared =
         new KnowledgeEditApi.PreparedEdit(
-            new KnowledgeApi.DocumentSnapshot(
-                "document", "修改前", content, 1, Instant.now(), List.of()),
+            KnowledgeApi.DocumentSnapshot.builder()
+                .id("document")
+                .title("修改前")
+                .content(content)
+                .revision(1)
+                .updatedAt(Instant.now())
+                .tags(List.of())
+                .build(),
             new KnowledgeEditApi.ProposedDocument("修改后", content),
-            new ContentEditPreview(
-                "document",
-                1,
-                "operation",
-                "digest",
-                "hash",
-                "修改后",
-                List.of(block),
-                1,
-                false,
-                List.of()));
+            ContentEditPreview.builder()
+                .documentId("document")
+                .baseRevision(1)
+                .operationId("operation")
+                .digest("digest")
+                .resultHash("hash")
+                .title("修改后")
+                .changedBlockIds(List.of(block))
+                .changedBlockCount(1)
+                .truncated(false)
+                .warnings(List.of())
+                .build());
     var receipt =
-        new OperationReceipt("document_edit", "document", "operation", 2, "hash", List.of(block));
+        OperationReceipt.builder()
+            .action("document_edit")
+            .targetId("document")
+            .operationId("operation")
+            .revision(2)
+            .resultHash("hash")
+            .changedBlockIds(List.of(block))
+            .build();
     var proposal =
-        new ProposalSummary(
-            "proposal",
-            "task",
-            "document_edit",
-            "document",
-            1,
-            1,
-            "修改正文",
-            "digest",
-            "applied",
-            Instant.now(),
-            receipt);
+        ProposalSummary.builder()
+            .id("proposal")
+            .taskId("task")
+            .kind("document_edit")
+            .targetId("document")
+            .baseRevision(1)
+            .goalRevision(1)
+            .summary("修改正文")
+            .digest("digest")
+            .status("applied")
+            .expiresAt(Instant.now())
+            .receipt(receipt)
+            .build();
     var row = new TaskRow();
     row.setId("task");
     row.setProposalsJson(JsonUtils.toJson(List.of(proposal)));
@@ -88,20 +108,21 @@ class LargeEditCompletionTest {
             tasks,
             mock(ObjectProvider.class));
     var lease =
-        new ExecutionLease(
-            "run",
-            "task",
-            "conversation",
-            "owner",
-            "session",
-            1,
-            "修改正文",
-            1,
-            "model",
-            "v1",
-            HistoryWindow.freeze(List.of()),
-            "edit",
-            "");
+        ExecutionLease.builder()
+            .runId("run")
+            .taskId("task")
+            .conversationId("conversation")
+            .ownerId("owner")
+            .sessionDigest("session")
+            .fencing(1)
+            .goal("修改正文")
+            .goalRevision(1)
+            .modelId("model")
+            .modelVersion("v1")
+            .history(HistoryWindow.freeze(List.of()))
+            .kind("edit")
+            .previousOutput("")
+            .build();
     assertThat(JsonUtils.toJson(prepared).length()).isGreaterThan(48000);
 
     var evidence =

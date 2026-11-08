@@ -8,39 +8,12 @@ import com.donts.backend.knowledge.domain.importexport.model.ImportPlan;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedAsset;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedDocument;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.Warning;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * 原生归档的完整校验与重新规划，不执行上传或页面写入。
  */
 final class NativeImportPlanner {
-  ImportPlan plan(String hash, Map<String, byte[]> entries, List<Warning> warnings) {
-    ArchiveManifest manifest = parseManifest(entries);
-    PageIndex index = indexPages(manifest, entries);
-    Map<String, PlannedAsset> resources = indexResources(manifest, entries);
-    validateHierarchy(manifest.documents(), index.ids());
-    Set<String> used = new LinkedHashSet<>();
-    List<PlannedDocument> documents = planPages(manifest, index, resources, used, warnings);
-    List<PlannedAsset> selected = new ArrayList<>();
-    for (String id : used) {
-      selected.add(resources.get(id));
-    }
-    for (Map.Entry<String, PlannedAsset> item : resources.entrySet()) {
-      if (!used.contains(item.getKey())) {
-        warnings.add(new Warning(item.getValue().path(), "unused_asset", "未被正文引用的文件不会上传"));
-      }
-    }
-    return new ImportPlan(hash, documents, selected, warnings);
-  }
-
   private static ArchiveManifest parseManifest(Map<String, byte[]> entries) {
     ArchiveManifest manifest;
     try {
@@ -133,16 +106,19 @@ final class NativeImportPlanner {
     for (ArchiveManifest.Page page : manifest.documents()) {
       DocumentContent checked = remapper.remap(page);
       List<String> manual = manualAttachments(page, resources, used);
-      documents.add(
+      String title = ImportPlanner.checkedTitle(page.title());
+      List<String> tags = ImportPlanner.checkedTags(page.tags());
+      PlannedDocument document =
           new PlannedDocument(
               index.ids().get(page.id()),
               page.path(),
-              ImportPlanner.checkedTitle(page.title()),
+              title,
               page.parentId() == null ? null : index.ids().get(page.parentId()),
               page.position(),
-              ImportPlanner.checkedTags(page.tags()),
+              tags,
               checked,
-              manual));
+              manual);
+      documents.add(document);
     }
     return documents;
   }
@@ -198,10 +174,29 @@ final class NativeImportPlanner {
     }
   }
 
+  ImportPlan plan(String hash, Map<String, byte[]> entries, List<Warning> warnings) {
+    ArchiveManifest manifest = parseManifest(entries);
+    PageIndex index = indexPages(manifest, entries);
+    Map<String, PlannedAsset> resources = indexResources(manifest, entries);
+    validateHierarchy(manifest.documents(), index.ids());
+    Set<String> used = new LinkedHashSet<>();
+    List<PlannedDocument> documents = planPages(manifest, index, resources, used, warnings);
+    List<PlannedAsset> selected = new ArrayList<>();
+    for (String id : used) {
+      selected.add(resources.get(id));
+    }
+    for (Map.Entry<String, PlannedAsset> item : resources.entrySet()) {
+      if (!used.contains(item.getKey())) {
+        warnings.add(new Warning(item.getValue().path(), "unused_asset", "未被正文引用的文件不会上传"));
+      }
+    }
+    return new ImportPlan(hash, documents, selected, warnings);
+  }
+
   /**
    * 全部页面先分配新页面与块标识，随后跨页面引用才能一致替换。
    *
-   * @param ids 原始页面到新页面的标识索引
+   * @param ids    原始页面到新页面的标识索引
    * @param blocks 按原始页面组织的块标识索引
    */
   private record PageIndex(Map<String, String> ids, Map<String, Map<String, String>> blocks) {}

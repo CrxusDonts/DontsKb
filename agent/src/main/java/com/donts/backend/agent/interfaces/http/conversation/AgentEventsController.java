@@ -13,12 +13,9 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
 
 /**
  * SSE 是公开 JSON envelope 之外的显式流式例外；仅观察，不拥有任务生命周期。
@@ -75,18 +72,18 @@ public class AgentEventsController {
         List<AgentEventView> events = tasks.events(session.ownerId(), id, cursor);
         // 2. 发送成功后才推进本观察者游标；有效游标直接续读，无效游标要求重新同步快照。
         for (AgentEventView event : events) {
-          emitter.send(
-              SseEmitter.event()
-                  .id(Long.toString(event.sequence()))
-                  .name(event.kind())
-                  .data(JsonUtils.toJson(event)));
+          SseEventBuilder message =
+              SseEmitter.event().id(Long.toString(event.sequence())).name(event.kind());
+          String payload = JsonUtils.toJson(event);
+          message.data(payload);
+          emitter.send(message);
           cursor = event.sequence();
         }
         if (events.size() < 200) {
-          emitter.send(
-              SseEmitter.event()
-                  .name("heartbeat")
-                  .data(JsonUtils.toJson(Map.of("sequence", cursor))));
+          SseEventBuilder heartbeat = SseEmitter.event().name("heartbeat");
+          String payload = JsonUtils.toJson(Map.of("sequence", cursor));
+          heartbeat.data(payload);
+          emitter.send(heartbeat);
           Thread.sleep(1000);
         }
       }
@@ -98,11 +95,11 @@ public class AgentEventsController {
       emitter.complete();
     } catch (Exception error) {
       try {
-        emitter.send(
-            SseEmitter.event()
-                .name("error")
-                .data(JsonUtils.toJson(Map.of("code", "agent_resync_required"))));
-      } catch (Exception ignored) {
+        SseEventBuilder message = SseEmitter.event().name("error");
+        String payload = JsonUtils.toJson(Map.of("code", "agent_resync_required"));
+        message.data(payload);
+        emitter.send(message);
+      } catch (Exception _) {
         /* 观察已断开，任务继续由 worker 执行。 */
       }
       emitter.complete();

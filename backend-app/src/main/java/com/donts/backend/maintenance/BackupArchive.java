@@ -17,25 +17,12 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.*;
 
 /**
  * 停写窗口内的完整桶归档；只新建本次文件和目标对象，不删除或覆盖远端数据。
@@ -76,75 +63,6 @@ final class BackupArchive {
    * 本次明确指定的完整私有桶，不推断历史前缀。
    */
   private final String bucket;
-
-  BackupManifest backup(Path directory, Map<String, ExpectedBackupObject> expected)
-      throws IOException {
-    // dump已经在停写后由pg_dump生成；对象键永不直接用作本地路径。
-    Path root = directory.toRealPath();
-    BackupFileDigest database = digestFile(root, DATABASE_FILE);
-    requireDump(root.resolve(DATABASE_FILE));
-    Files.createDirectory(
-        root.resolve("objects"),
-        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-    List<BackupObjectFile> objects = new ArrayList<>();
-    String continuation = null;
-    do {
-      ListObjectsV2Response page =
-          client.listObjectsV2(
-              ListObjectsV2Request.builder()
-                  .bucket(bucket)
-                  .continuationToken(continuation)
-                  .build());
-      for (S3Object object : page.contents()) {
-        String file = "objects/" + String.format(Locale.ROOT, "%08d", objects.size()) + ".bin";
-        objects.add(downloadObject(root, object, file));
-      }
-      continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
-      if (Boolean.TRUE.equals(page.isTruncated())
-          && (continuation == null || continuation.isBlank()))
-        throw new IllegalStateException("object_listing_incomplete");
-    } while (continuation != null);
-    validateMetadata(objects, expected);
-    BackupManifest manifest =
-        new BackupManifest(
-            1, APPLICATION_NAME, Instant.now(), bucket, database, List.copyOf(objects));
-    Path manifestFile = root.resolve(MANIFEST_FILE);
-    createPrivateFile(manifestFile);
-    Files.writeString(manifestFile, JsonUtils.toJson(manifest) + "\n", StandardOpenOption.WRITE);
-    Path checksum = root.resolve(MANIFEST_CHECKSUM_FILE);
-    createPrivateFile(checksum);
-    Files.writeString(
-        checksum, digestFile(root, MANIFEST_FILE).sha256() + "\n", StandardOpenOption.WRITE);
-    return verify(root);
-  }
-
-  /**
-   * 将单个对象下载到受控编号文件，并核对远端声明长度及实际摘要。
-   */
-  private BackupObjectFile downloadObject(Path root, S3Object object, String file)
-      throws IOException {
-    Path target = root.resolve(file);
-    createPrivateFile(target);
-    GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(object.key()).build();
-    GetObjectResponse response;
-    long copied;
-    try (ResponseInputStream<GetObjectResponse> source = client.getObject(request);
-        OutputStream output = Files.newOutputStream(target, StandardOpenOption.WRITE)) {
-      response = source.response();
-      copied = source.transferTo(output);
-    }
-    if (object.size() == null
-        || copied != object.size()
-        || response.contentLength() == null
-        || copied != response.contentLength()) throw new IllegalStateException("object_integrity");
-    BackupFileDigest digest = digestFile(root, file);
-    return new BackupObjectFile(
-        object.key(),
-        file,
-        digest.size(),
-        digest.sha256(),
-        response.contentType() == null ? "application/octet-stream" : response.contentType());
-  }
 
   static BackupManifest verify(Path directory) throws IOException {
     // 所有核验都保持离线；完整通过后，调用者才能检查或修改恢复目标。
@@ -226,44 +144,6 @@ final class BackupArchive {
     }
   }
 
-  void requireEmptyBucket() {
-    ListObjectsV2Response result =
-        client.listObjectsV2(ListObjectsV2Request.builder().bucket(bucket).maxKeys(1).build());
-    if (!result.contents().isEmpty() || Boolean.TRUE.equals(result.isTruncated()))
-      throw new IllegalStateException("target_bucket_not_empty");
-  }
-
-  void restore(Path directory, Map<String, ExpectedBackupObject> expected) throws IOException {
-    BackupManifest manifest = verify(directory);
-    validateMetadata(manifest.objects(), expected);
-    requireEmptyBucket();
-    Path root = directory.toRealPath();
-    for (BackupObjectFile object : manifest.objects()) {
-      // 条件新建同时防止检查后出现的键碰撞，失败不删除既有或结果不明的对象。
-      client.putObject(
-          PutObjectRequest.builder()
-              .bucket(bucket)
-              .key(object.key())
-              .contentLength(object.size())
-              .contentType(object.contentType())
-              .ifNoneMatch("*")
-              .build(),
-          RequestBody.fromFile(safeFile(root, object.file())));
-      MessageDigest digest = sha256();
-      long copied;
-      try (ResponseInputStream<GetObjectResponse> source =
-              client.getObject(
-                  GetObjectRequest.builder().bucket(bucket).key(object.key()).build());
-          DigestOutputStream verifier =
-              new DigestOutputStream(OutputStream.nullOutputStream(), digest)) {
-        copied = source.transferTo(verifier);
-      }
-      if (copied != object.size()
-          || !HexFormat.of().formatHex(digest.digest()).equals(object.sha256()))
-        throw new IllegalStateException("restored_object_integrity");
-    }
-  }
-
   private static void validateMetadata(
       List<BackupObjectFile> objects, Map<String, ExpectedBackupObject> expected) {
     Map<String, BackupObjectFile> byKey = new HashMap<>();
@@ -318,5 +198,114 @@ final class BackupArchive {
   private static void createPrivateFile(Path path) throws IOException {
     Files.createFile(
         path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+  }
+
+  BackupManifest backup(Path directory, Map<String, ExpectedBackupObject> expected)
+      throws IOException {
+    // dump已经在停写后由pg_dump生成；对象键永不直接用作本地路径。
+    Path root = directory.toRealPath();
+    BackupFileDigest database = digestFile(root, DATABASE_FILE);
+    requireDump(root.resolve(DATABASE_FILE));
+    Files.createDirectory(
+        root.resolve("objects"),
+        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+    List<BackupObjectFile> objects = new ArrayList<>();
+    String continuation = null;
+    do {
+      ListObjectsV2Request listRequest =
+          ListObjectsV2Request.builder().bucket(bucket).continuationToken(continuation).build();
+      ListObjectsV2Response page = client.listObjectsV2(listRequest);
+      for (S3Object object : page.contents()) {
+        String file = "objects/" + String.format(Locale.ROOT, "%08d", objects.size()) + ".bin";
+        BackupObjectFile downloaded = downloadObject(root, object, file);
+        objects.add(downloaded);
+      }
+      continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
+      if (Boolean.TRUE.equals(page.isTruncated())
+          && (continuation == null || continuation.isBlank()))
+        throw new IllegalStateException("object_listing_incomplete");
+    } while (continuation != null);
+    validateMetadata(objects, expected);
+    BackupManifest manifest =
+        new BackupManifest(
+            1, APPLICATION_NAME, Instant.now(), bucket, database, List.copyOf(objects));
+    Path manifestFile = root.resolve(MANIFEST_FILE);
+    createPrivateFile(manifestFile);
+    String manifestJson = JsonUtils.toJson(manifest) + "\n";
+    Files.writeString(manifestFile, manifestJson, StandardOpenOption.WRITE);
+    Path checksum = root.resolve(MANIFEST_CHECKSUM_FILE);
+    createPrivateFile(checksum);
+    String manifestChecksum = digestFile(root, MANIFEST_FILE).sha256() + "\n";
+    Files.writeString(checksum, manifestChecksum, StandardOpenOption.WRITE);
+    return verify(root);
+  }
+
+  /**
+   * 将单个对象下载到受控编号文件，并核对远端声明长度及实际摘要。
+   */
+  private BackupObjectFile downloadObject(Path root, S3Object object, String file)
+      throws IOException {
+    Path target = root.resolve(file);
+    createPrivateFile(target);
+    GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(object.key()).build();
+    GetObjectResponse response;
+    long copied;
+    try (ResponseInputStream<GetObjectResponse> source = client.getObject(request);
+        OutputStream output = Files.newOutputStream(target, StandardOpenOption.WRITE)) {
+      response = source.response();
+      copied = source.transferTo(output);
+    }
+    if (object.size() == null
+        || copied != object.size()
+        || response.contentLength() == null
+        || copied != response.contentLength()) throw new IllegalStateException("object_integrity");
+    BackupFileDigest digest = digestFile(root, file);
+    return new BackupObjectFile(
+        object.key(),
+        file,
+        digest.size(),
+        digest.sha256(),
+        response.contentType() == null ? "application/octet-stream" : response.contentType());
+  }
+
+  void requireEmptyBucket() {
+    ListObjectsV2Request listRequest =
+        ListObjectsV2Request.builder().bucket(bucket).maxKeys(1).build();
+    ListObjectsV2Response result = client.listObjectsV2(listRequest);
+    if (!result.contents().isEmpty() || Boolean.TRUE.equals(result.isTruncated()))
+      throw new IllegalStateException("target_bucket_not_empty");
+  }
+
+  void restore(Path directory, Map<String, ExpectedBackupObject> expected) throws IOException {
+    BackupManifest manifest = verify(directory);
+    validateMetadata(manifest.objects(), expected);
+    requireEmptyBucket();
+    Path root = directory.toRealPath();
+    for (BackupObjectFile object : manifest.objects()) {
+      // 条件新建同时防止检查后出现的键碰撞，失败不删除既有或结果不明的对象。
+      PutObjectRequest uploadRequest =
+          PutObjectRequest.builder()
+              .bucket(bucket)
+              .key(object.key())
+              .contentLength(object.size())
+              .contentType(object.contentType())
+              .ifNoneMatch("*")
+              .build();
+      Path sourcePath = safeFile(root, object.file());
+      RequestBody requestBody = RequestBody.fromFile(sourcePath);
+      client.putObject(uploadRequest, requestBody);
+      MessageDigest digest = sha256();
+      long copied;
+      GetObjectRequest downloadRequest =
+          GetObjectRequest.builder().bucket(bucket).key(object.key()).build();
+      try (ResponseInputStream<GetObjectResponse> source = client.getObject(downloadRequest);
+          DigestOutputStream verifier =
+              new DigestOutputStream(OutputStream.nullOutputStream(), digest)) {
+        copied = source.transferTo(verifier);
+      }
+      if (copied != object.size()
+          || !HexFormat.of().formatHex(digest.digest()).equals(object.sha256()))
+        throw new IllegalStateException("restored_object_integrity");
+    }
   }
 }

@@ -55,15 +55,15 @@ final class NativeMarkdownAdapter {
   private static final MarkdownWarning LOSS =
       new MarkdownWarning("lossy_format", "部分结构或文字样式无法由 Markdown 无损表示，已尽量保留文字");
 
+  static void loss(Map<String, MarkdownWarning> warnings) {
+    warnings.putIfAbsent(LOSS.code(), LOSS);
+  }
+
   MarkdownImportPlan prepare(String source) {
     return NativeMarkdownImport.prepare(source);
   }
 
   MarkdownExportResult render(EditorNode editor) {
     return NativeMarkdownExport.render(editor);
-  }
-
-  static void loss(Map<String, MarkdownWarning> warnings) {
-    warnings.putIfAbsent(LOSS.code(), LOSS);
   }
 }

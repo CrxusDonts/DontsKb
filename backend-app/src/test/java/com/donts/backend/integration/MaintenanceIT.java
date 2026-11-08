@@ -14,12 +14,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
@@ -60,6 +57,55 @@ class MaintenanceIT extends BackendTestSupport {
    * 本方法独占的备份、包装器与无敏感输出日志。
    */
   @TempDir Path directory;
+
+  private static S3Client storage() {
+    return S3Client.builder()
+        .endpointOverride(
+            URI.create("http://" + OBJECTSTORE.getHost() + ":" + OBJECTSTORE.getMappedPort(8333)))
+        .region(Region.US_EAST_1)
+        .forcePathStyle(true)
+        .credentialsProvider(
+            StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(TEST_S3_ACCESS, TEST_S3_SECRET)))
+        .build();
+  }
+
+  private static void startRestored(Map<String, String> target) throws Exception {
+    Path log = Files.createTempFile("restored-jar-", ".log");
+    ProcessBuilder builder =
+        process("--server.port=0", "--server.address=127.0.0.1").redirectOutput(log.toFile());
+    builder.environment().putAll(target);
+    builder.environment().put("BACKEND_REDIS_HOST", TARGET_REDIS.getHost());
+    builder.environment().put("BACKEND_REDIS_PORT", TARGET_REDIS.getMappedPort(6379).toString());
+    application = builder.start();
+    awaitReadiness(log);
+  }
+
+  @AfterEach
+  void returnToSourceApplication() throws Exception {
+    stop();
+    start();
+  }
+
+  @Test
+  void backupRejectsAnActiveSourceWriterWithoutPublishingAManifest() throws Exception {
+    stop();
+    Map<String, String> source = new HashMap<>(process().environment());
+    source.put("JAVA_HOME", System.getProperty("java.home"));
+    source.put("BACKEND_DATABASE_URL", POSTGRES.getJdbcUrl().split("\\?", 2)[0]);
+    Path sourceTools =
+        pgTools(
+            "source-tools",
+            POSTGRES.getContainerId(),
+            POSTGRES.getUsername(),
+            POSTGRES.getDatabaseName());
+    Path blocked = directory.resolve("blocked");
+    try (Connection writer = database()) {
+      assertThat(writer.isClosed()).isFalse();
+      assertThat(ops("backup", blocked, source, sourceTools)).isNotZero();
+    }
+    assertThat(blocked.resolve("manifest.sha256")).doesNotExist();
+  }
 
   @Test
   void realJointBackupRestoresOnlyIntoEmptyTargetsAndPreservesHistoricalPrivateBytes()
@@ -167,12 +213,6 @@ class MaintenanceIT extends BackendTestSupport {
             POSTGRES.getContainerId(),
             POSTGRES.getUsername(),
             POSTGRES.getDatabaseName());
-    Path blocked = directory.resolve("blocked");
-    try (Connection writer = database()) {
-      assertThat(writer.isClosed()).isFalse();
-      assertThat(ops("backup", blocked, source, sourceTools)).isNotZero();
-    }
-    assertThat(blocked.resolve("manifest.sha256")).doesNotExist();
     Path backup = directory.resolve("backup");
     assertThat(ops("backup", backup, source, sourceTools)).isZero();
     JsonNode manifest = JSON.readTree(Files.readString(backup.resolve("manifest.json")));
@@ -308,28 +348,5 @@ class MaintenanceIT extends BackendTestSupport {
         child.waitFor();
       }
     }
-  }
-
-  private static S3Client storage() {
-    return S3Client.builder()
-        .endpointOverride(
-            URI.create("http://" + OBJECTSTORE.getHost() + ":" + OBJECTSTORE.getMappedPort(8333)))
-        .region(Region.US_EAST_1)
-        .forcePathStyle(true)
-        .credentialsProvider(
-            StaticCredentialsProvider.create(
-                AwsBasicCredentials.create(TEST_S3_ACCESS, TEST_S3_SECRET)))
-        .build();
-  }
-
-  private static void startRestored(Map<String, String> target) throws Exception {
-    Path log = Files.createTempFile("restored-jar-", ".log");
-    ProcessBuilder builder =
-        process("--server.port=0", "--server.address=127.0.0.1").redirectOutput(log.toFile());
-    builder.environment().putAll(target);
-    builder.environment().put("BACKEND_REDIS_HOST", TARGET_REDIS.getHost());
-    builder.environment().put("BACKEND_REDIS_PORT", TARGET_REDIS.getMappedPort(6379).toString());
-    application = builder.start();
-    awaitReadiness(log);
   }
 }

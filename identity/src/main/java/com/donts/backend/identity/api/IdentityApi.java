@@ -14,7 +14,7 @@ public interface IdentityApi {
   /**
    * 可公开的账号信息。
    *
-   * @param id 账号标识
+   * @param id       账号标识
    * @param username 用户名
    */
   record UserView(String id, String username) {}
@@ -22,10 +22,10 @@ public interface IdentityApi {
   /**
    * 登录结果，令牌仅通过 HTTPS 响应传给调用方。
    *
-   * @param token 不透明会话凭据
+   * @param token     不透明会话凭据
    * @param tokenType 提交凭据所需的认证方案
    * @param expiresAt 本次凭据过期时间
-   * @param user 当前账号的公开信息
+   * @param user      当前账号的公开信息
    */
   record LoginResult(String token, String tokenType, Instant expiresAt, UserView user) {
     @Override

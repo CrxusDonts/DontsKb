@@ -2,16 +2,8 @@ package com.donts.backend.knowledge.exchange;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -33,11 +25,7 @@ import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -87,6 +75,35 @@ class KnowledgeBatchFlowTest {
   private final KnowledgeImportService imports =
       new KnowledgeImportService(documents, navigation, tags, assets, clock, attachmentProvider);
 
+  private static KnowledgeApi.ImportDocument input(
+      String id, String parent, int position, List<String> tags) {
+    return KnowledgeApi.ImportDocument.builder()
+        .id(id)
+        .title("导入")
+        .content(content())
+        .parentId(parent)
+        .position(position)
+        .tags(tags)
+        .build();
+  }
+
+  private static DocumentContent content() {
+    return new DocumentContent(
+        4,
+        TiptapNodes.node(
+            "doc",
+            null,
+            null,
+            List.of(
+                TiptapNodes.node(
+                    "paragraph",
+                    Map.of("blockId", UUID.randomUUID().toString()),
+                    null,
+                    null,
+                    null)),
+            null));
+  }
+
   @BeforeEach
   void setUp() {
     when(navigation.lockOwner("owner")).thenReturn(true);
@@ -130,8 +147,15 @@ class KnowledgeBatchFlowTest {
         imports.create(
             "owner",
             List.of(
-                new KnowledgeApi.ImportDocument(
-                    id, "附件页", content(), null, 0, List.of(), List.of(resource))));
+                KnowledgeApi.ImportDocument.builder()
+                    .id(id)
+                    .title("附件页")
+                    .content(content())
+                    .parentId(null)
+                    .position(0)
+                    .tags(List.of())
+                    .attachmentIds(List.of(resource))
+                    .build()));
     assertThat(result.getFirst().revision()).isEqualTo(1);
     verify(manualAttachments).bindBatch("owner", Map.of(id, List.of(resource)));
     verify(documents).appendVersion(any());
@@ -167,7 +191,14 @@ class KnowledgeBatchFlowTest {
                     "owner",
                     List.of(
                         input(a, null, 0, List.of()),
-                        new KnowledgeApi.ImportDocument(b, "bad", second, null, 1, List.of()))))
+                        KnowledgeApi.ImportDocument.builder()
+                            .id(b)
+                            .title("bad")
+                            .content(second)
+                            .parentId(null)
+                            .position(1)
+                            .tags(List.of())
+                            .build())))
         .isInstanceOf(BusinessException.class);
     verify(documents, never()).insert(any());
     when(documents.findOwned("owner", a))
@@ -222,27 +253,5 @@ class KnowledgeBatchFlowTest {
         .containsExactly("标签");
     assertThatThrownBy(() -> exports.read("owner", List.of("foreign"), false))
         .isInstanceOf(BusinessException.class);
-  }
-
-  private static KnowledgeApi.ImportDocument input(
-      String id, String parent, int position, List<String> tags) {
-    return new KnowledgeApi.ImportDocument(id, "导入", content(), parent, position, tags);
-  }
-
-  private static DocumentContent content() {
-    return new DocumentContent(
-        4,
-        TiptapNodes.node(
-            "doc",
-            null,
-            null,
-            List.of(
-                TiptapNodes.node(
-                    "paragraph",
-                    Map.of("blockId", UUID.randomUUID().toString()),
-                    null,
-                    null,
-                    null)),
-            null));
   }
 }

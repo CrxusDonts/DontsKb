@@ -16,6 +16,13 @@ import lombok.Setter;
 @Setter
 public class PreviewRequest {
   /**
+   * 追踪互斥模式字段的实际出现，不是公开输入属性。
+   */
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
+  private final Set<String> providedFields = new HashSet<>();
+
+  /**
    * 预览与确认共用的幂等操作标识。
    */
   private String clientOperationId;
@@ -61,13 +68,6 @@ public class PreviewRequest {
    */
   @Setter(AccessLevel.NONE)
   private Long targetBaseRevision;
-
-  /**
-   * 追踪互斥模式字段的实际出现，不是公开输入属性。
-   */
-  @Getter(AccessLevel.NONE)
-  @Setter(AccessLevel.NONE)
-  private final Set<String> providedFields = new HashSet<>();
 
   public void setTitle(String title) {
     this.title = title;

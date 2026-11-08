@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -73,6 +74,22 @@ public class ApprovalService {
    */
   private final ObjectProvider<AssetUploadApi> uploads;
 
+  private static String excerpt(String text, int limit) {
+    int end = Math.min(text.length(), limit);
+    if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+      end--;
+    }
+    return text.substring(0, end);
+  }
+
+  private static String uuid(String value) {
+    try {
+      return UUID.fromString(value).toString();
+    } catch (RuntimeException e) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
   public ProposalSummary prepareEdit(
       ExecutionLease lease, String call, String document, ContentEditPlan plan) {
     // 1. 只有编辑任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
@@ -82,11 +99,14 @@ public class ApprovalService {
     Optional<ProposalSummary> existing =
         approvals.byCall(lease.ownerId(), lease.taskId(), lease.goalRevision(), call);
     if (existing.isPresent()) {
-      EditProposalContent original =
-          JsonUtils.fromJson(
-              approvals.body(lease.ownerId(), existing.get().id()), EditProposalContent.class);
-      if (!existing.get().targetId().equals(document)
-          || !JsonUtils.toJson(original.plan()).equals(JsonUtils.toJson(plan))) {
+      String originalBody = approvals.body(lease.ownerId(), existing.get().id());
+      EditProposalContent original = JsonUtils.fromJson(originalBody, EditProposalContent.class);
+      if (!existing.get().targetId().equals(document)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      String originalPlanJson = JsonUtils.toJson(original.plan());
+      String submittedPlanJson = JsonUtils.toJson(plan);
+      if (!originalPlanJson.equals(submittedPlanJson)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
       return tasks.fenced(lease, existing::get);
@@ -95,12 +115,11 @@ public class ApprovalService {
     ProposalSummary proposal =
         tasks.fenced(
             lease,
-            () ->
-                approvals.prepare(
-                    lease,
-                    call,
-                    document,
-                    new EditProposalContent(plan, edits.preview(lease.ownerId(), document, plan))));
+            () -> {
+              PreparedEdit prepared = edits.preview(lease.ownerId(), document, plan);
+              EditProposalContent content = new EditProposalContent(plan, prepared);
+              return approvals.prepare(lease, call, document, content);
+            });
     // 3. 大正文以稳定提案身份幂等卸载，失去租约时不生成另一份提案副本。
     String body = approvals.body(lease.ownerId(), proposal.id());
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -124,7 +143,8 @@ public class ApprovalService {
 
   public ProposalSummary reconcile(
       SessionReference session, String id, String operation, String digest) {
-    return external.reconcile(session, id, uuid(operation), digest);
+    String clientOperationId = uuid(operation);
+    return external.reconcile(session, id, clientOperationId, digest);
   }
 
   public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
@@ -143,42 +163,60 @@ public class ApprovalService {
     // 先校验归属，再按冻结提案类型呈现完整待批准内容；不接受客户端重拼写入命令。
     ProposalSummary proposal = inspect(owner, id);
     if (proposal.kind().equals(VALUE_MCP_ACTION)) {
-      McpActionContent a = JsonUtils.fromJson(approvals.body(owner, id), McpActionContent.class);
-      return new ProposalDetail(
-          proposal,
-          a.connectionName() + " / " + a.tool(),
-          "资源：" + a.resourceId() + "\n基准版本：" + a.baseRevision() + "\n风险：" + a.risk(),
-          "批准后的完整参数",
-          JsonUtils.toCanonicalJson(a.arguments()),
-          null,
-          null,
-          List.of(),
-          List.of());
+      String body = approvals.body(owner, id);
+      McpActionContent a = JsonUtils.fromJson(body, McpActionContent.class);
+      String arguments = JsonUtils.toCanonicalJson(a.arguments());
+      return ProposalDetail.builder()
+          .proposal(proposal)
+          .beforeTitle(a.connectionName() + " / " + a.tool())
+          .beforeMarkdown(
+              "资源：" + a.resourceId() + "\n基准版本：" + a.baseRevision() + "\n风险：" + a.risk())
+          .afterTitle("批准后的完整参数")
+          .afterMarkdown(arguments)
+          .beforeContent(null)
+          .afterContent(null)
+          .changedBlockIds(List.of())
+          .warnings(List.of())
+          .build();
     }
     if (proposal.kind().equals(CAPTURE)) {
-      Note note = JsonUtils.fromJson(approvals.body(owner, id), Note.class);
-      return new ProposalDetail(
-          proposal, "新建条目", "", note.title(), note.text(), null, null, List.of(), List.of());
+      String body = approvals.body(owner, id);
+      Note note = JsonUtils.fromJson(body, Note.class);
+      return ProposalDetail.builder()
+          .proposal(proposal)
+          .beforeTitle("新建条目")
+          .beforeMarkdown("")
+          .afterTitle(note.title())
+          .afterMarkdown(note.text())
+          .beforeContent(null)
+          .afterContent(null)
+          .changedBlockIds(List.of())
+          .warnings(List.of())
+          .build();
     }
-    EditProposalContent content =
-        JsonUtils.fromJson(approvals.body(owner, id), EditProposalContent.class);
+    String body = approvals.body(owner, id);
+    EditProposalContent content = JsonUtils.fromJson(body, EditProposalContent.class);
     PreparedEdit prepared = content.prepared();
-    return new ProposalDetail(
-        proposal,
-        prepared.before().title(),
-        knowledge.renderMarkdown(prepared.before().content()).markdown(),
-        prepared.candidate().title(),
-        knowledge.renderMarkdown(prepared.candidate().content()).markdown(),
-        prepared.before().content(),
-        prepared.candidate().content(),
-        prepared.preview().changedBlockIds(),
-        prepared.preview().warnings());
+    String beforeMarkdown = knowledge.renderMarkdown(prepared.before().content()).markdown();
+    String afterMarkdown = knowledge.renderMarkdown(prepared.candidate().content()).markdown();
+    return ProposalDetail.builder()
+        .proposal(proposal)
+        .beforeTitle(prepared.before().title())
+        .beforeMarkdown(beforeMarkdown)
+        .afterTitle(prepared.candidate().title())
+        .afterMarkdown(afterMarkdown)
+        .beforeContent(prepared.before().content())
+        .afterContent(prepared.candidate().content())
+        .changedBlockIds(prepared.preview().changedBlockIds())
+        .warnings(prepared.preview().warnings())
+        .build();
   }
 
   public List<Object> evidence(ExecutionLease lease) {
     // 仅输出本次目标修订已有权威回执的提案，旧目标或未应用提案不构成完成证据。
+    ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
     TaskView task =
-        tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+        snapshot.tasks().stream()
             .filter(t -> t.id().equals(lease.taskId()))
             .findFirst()
             .orElseThrow();
@@ -191,10 +229,13 @@ public class ApprovalService {
   private Object completionEvidence(String owner, ProposalSummary proposal) {
     // 1. 从已冻结提案读取变更，块身份列表遵循独立的序列化预算。
     String body = approvals.body(owner, proposal.id());
-    String change =
-        proposal.kind().equals("document_edit")
-            ? JsonUtils.toJson(JsonUtils.fromJson(body, EditProposalContent.class).plan())
-            : body;
+    String change;
+    if (proposal.kind().equals("document_edit")) {
+      EditProposalContent content = JsonUtils.fromJson(body, EditProposalContent.class);
+      change = JsonUtils.toJson(content.plan());
+    } else {
+      change = body;
+    }
     ArrayList<String> ids = new ArrayList<String>();
     for (String id : proposal.receipt().changedBlockIds()) {
       ids.add(id);
@@ -231,45 +272,33 @@ public class ApprovalService {
     return evidence;
   }
 
-  private static String excerpt(String text, int limit) {
-    int end = Math.min(text.length(), limit);
-    if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
-      end--;
-    }
-    return text.substring(0, end);
-  }
-
   public ProposalSummary confirm(
       SessionReference session, String id, String operation, String digest) {
     // 按归属检查后的冻结类型路由批准；各端口继续校验会话、摘要、幂等与版本。
-    if (approvals.inspect(session.ownerId(), id).kind().equals(VALUE_MCP_ACTION)) {
-      return external.approve(session, id, uuid(operation), digest);
+    ProposalSummary actionProposal = approvals.inspect(session.ownerId(), id);
+    if (actionProposal.kind().equals(VALUE_MCP_ACTION)) {
+      String clientOperationId = uuid(operation);
+      return external.approve(session, id, clientOperationId, digest);
     }
-    if (approvals.inspect(session.ownerId(), id).kind().equals(CAPTURE)) {
-      return approvals.confirmCapture(session, id, uuid(operation), digest);
+    ProposalSummary captureProposal = approvals.inspect(session.ownerId(), id);
+    if (captureProposal.kind().equals(CAPTURE)) {
+      String clientOperationId = uuid(operation);
+      return approvals.confirmCapture(session, id, clientOperationId, digest);
     }
-    return approvals.confirm(
-        session,
-        id,
-        uuid(operation),
-        digest,
-        JsonUtils.fromJson(approvals.body(session.ownerId(), id), EditProposalContent.class));
+    String clientOperationId = uuid(operation);
+    String body = approvals.body(session.ownerId(), id);
+    EditProposalContent content = JsonUtils.fromJson(body, EditProposalContent.class);
+    return approvals.confirm(session, id, clientOperationId, digest, content);
   }
 
   public ProposalSummary reject(
       SessionReference session, String id, String operation, String digest) {
-    return approvals.reject(session, id, uuid(operation), digest);
+    String clientOperationId = uuid(operation);
+    return approvals.reject(session, id, clientOperationId, digest);
   }
 
   public ProposalSummary operation(String owner, String operation) {
-    return approvals.operation(owner, uuid(operation));
-  }
-
-  private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String clientOperationId = uuid(operation);
+    return approvals.operation(owner, clientOperationId);
   }
 }

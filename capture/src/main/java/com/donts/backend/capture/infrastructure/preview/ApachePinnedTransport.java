@@ -7,11 +7,7 @@ import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.Proxy;
-import java.net.Socket;
-import java.net.URI;
-import java.net.UnknownHostException;
+import java.net.*;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -27,6 +23,7 @@ import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.config.TlsConfig;
 import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
@@ -36,13 +33,16 @@ import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
 import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
+import org.apache.hc.core5.http.config.Registry;
 import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Component;
 
-/** 每跳独立连接，保留原Host/SNI/证书校验；不携带应用凭据、代理或Cookie。 */
+/**
+ * 每跳独立连接，保留原Host/SNI/证书校验；不携带应用凭据、代理或Cookie。
+ */
 @Component
 public class ApachePinnedTransport implements WebTransport, AutoCloseable {
   /**
@@ -130,44 +130,43 @@ public class ApachePinnedTransport implements WebTransport, AutoCloseable {
           protected HttpClientConnectionOperator createConnectionOperator(
               SchemePortResolver schemeResolver, DnsResolver dnsResolver, TlsSocketStrategy tls) {
             // DefaultRoutePlanner不读取HTTP代理；NO_PROXY也明确排除JDK全局SOCKS设置。
+            Registry<TlsSocketStrategy> tlsStrategies =
+                RegistryBuilder.<TlsSocketStrategy>create().register("https", tls).build();
             return new DefaultHttpClientConnectionOperator(
-                proxy -> new Socket(Proxy.NO_PROXY),
-                schemeResolver,
-                dnsResolver,
-                RegistryBuilder.<TlsSocketStrategy>create().register("https", tls).build());
+                proxy -> new Socket(Proxy.NO_PROXY), schemeResolver, dnsResolver, tlsStrategies);
           }
         };
-    return direct
-        .setDnsResolver(pinned)
-        .setMaxConnTotal(1)
-        .setMaxConnPerRoute(1)
-        .setDefaultConnectionConfig(
-            ConnectionConfig.custom().setConnectTimeout(connect).setSocketTimeout(connect).build())
-        .setDefaultSocketConfig(SocketConfig.custom().setSoTimeout(connect).build())
-        .setDefaultTlsConfig(TlsConfig.custom().setHandshakeTimeout(connect).build())
-        .build();
+    direct.setDnsResolver(pinned).setMaxConnTotal(1).setMaxConnPerRoute(1);
+    ConnectionConfig connectionConfig =
+        ConnectionConfig.custom().setConnectTimeout(connect).setSocketTimeout(connect).build();
+    direct.setDefaultConnectionConfig(connectionConfig);
+    SocketConfig socketConfig = SocketConfig.custom().setSoTimeout(connect).build();
+    direct.setDefaultSocketConfig(socketConfig);
+    TlsConfig tlsConfig = TlsConfig.custom().setHandshakeTimeout(connect).build();
+    return direct.setDefaultTlsConfig(tlsConfig).build();
   }
 
   private CloseableHttpClient directClient(
       PoolingHttpClientConnectionManager manager, Timeout connect, Timeout responseTimeout) {
-    return HttpClients.custom()
-        .setConnectionManager(manager)
-        .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
-        .disableAutomaticRetries()
-        .disableRedirectHandling()
-        .disableCookieManagement()
-        .disableAuthCaching()
-        .disableConnectionState()
-        .disableContentCompression()
-        .setDefaultRequestConfig(
-            RequestConfig.custom()
-                .setAuthenticationEnabled(false)
-                .setRedirectsEnabled(false)
-                .setProtocolUpgradeEnabled(false)
-                .setConnectionRequestTimeout(connect)
-                .setResponseTimeout(responseTimeout)
-                .build())
-        .build();
+    HttpClientBuilder client =
+        HttpClients.custom()
+            .setConnectionManager(manager)
+            .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
+            .disableAutomaticRetries()
+            .disableRedirectHandling()
+            .disableCookieManagement()
+            .disableAuthCaching()
+            .disableConnectionState()
+            .disableContentCompression();
+    RequestConfig requestConfig =
+        RequestConfig.custom()
+            .setAuthenticationEnabled(false)
+            .setRedirectsEnabled(false)
+            .setProtocolUpgradeEnabled(false)
+            .setConnectionRequestTimeout(connect)
+            .setResponseTimeout(responseTimeout)
+            .build();
+    return client.setDefaultRequestConfig(requestConfig).build();
   }
 
   private Response readResponse(ClassicHttpResponse response, long end) throws IOException {

@@ -1,6 +1,7 @@
 # Sonar 问题核实与修复
 
-用户授权直接操作IDEA，核实并修复本项目Sonar问题。IDEA SonarQube for IDE完整报告为68文件170条；来源为实际UI可访问树，规则/原行号清单保存在本计划隔离工作目录，不以猜测的规则清单代替扫描。
+用户授权直接操作IDEA，核实并修复本项目Sonar问题。IDEA SonarQube for
+IDE完整报告为68文件170条；来源为实际UI可访问树，规则/原行号清单保存在本计划隔离工作目录，不以猜测的规则清单代替扫描。
 
 ## 边界
 
@@ -14,7 +15,8 @@
 
 1. 博客：blog全部（PublicMedia除外）。优先事务自调用和正则；其余该模块Sonar问题按语义修复。
 2. 收集：capture全部（含WebPageFetcher/WebTransport的数组值语义与异常接口）。保留虚拟轮询改动、有界平台DNS池、网络策略和总deadline；处理复杂流程及语法建议。
-3. 资源/正文：asset全部、PublicMedia字节记录、AssetImageAttributes、TiptapNodes、NativeMarkdownExport及直接对应测试。核实数组值语义和nullable attrs契约。
+3. 资源/正文：asset全部、PublicMedia字节记录、AssetImageAttributes、TiptapNodes、NativeMarkdownExport及直接对应测试。核实数组值语义和nullable
+   attrs契约。
 4. root：backend-app、identity、knowledge的TagMapper/importexport、scripts及文档/IDEA/最终验收；不改前三项归属文件。
 
 ## 验证与交付

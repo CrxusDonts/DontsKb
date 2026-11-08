@@ -1,18 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine.research;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
-import io.agentscope.harness.agent.filesystem.model.EditResult;
-import io.agentscope.harness.agent.filesystem.model.FileData;
-import io.agentscope.harness.agent.filesystem.model.FileDownloadResponse;
-import io.agentscope.harness.agent.filesystem.model.FileUploadResponse;
-import io.agentscope.harness.agent.filesystem.model.GlobResult;
-import io.agentscope.harness.agent.filesystem.model.GrepResult;
-import io.agentscope.harness.agent.filesystem.model.LsResult;
-import io.agentscope.harness.agent.filesystem.model.ReadResult;
-import io.agentscope.harness.agent.filesystem.model.WriteResult;
+import io.agentscope.harness.agent.filesystem.model.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +43,9 @@ public class PlanFilesystem implements AbstractFilesystem {
     if (!valid(ctx, path)) {
       return ReadResult.fail("not_found");
     }
+    ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
     String plan =
-        tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+        snapshot.tasks().stream()
             .filter(t -> t.id().equals(lease.taskId()))
             .findFirst()
             .orElseThrow()

@@ -12,13 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/publishing/tags")
@@ -45,14 +39,15 @@ public class PublishingTagController {
       @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "50") int pageSize) {
-    return ApiResponse.success(service.list(actor.requireUserId(), q, page, pageSize));
+    PageResult<ManagementTag> tags = service.list(actor.requireUserId(), q, page, pageSize);
+    return ApiResponse.success(tags);
   }
 
   @PostMapping("/changes")
   public ApiResponse<List<PostRecord>> change(@RequestBody ChangeInput input) {
-    return ApiResponse.success(
-        service.change(
-            actor.requireUserId(),
-            new TagChange(input.slug(), input.replacement(), input.posts())));
+    String owner = actor.requireUserId();
+    TagChange change = new TagChange(input.slug(), input.replacement(), input.posts());
+    List<PostRecord> posts = service.change(owner, change);
+    return ApiResponse.success(posts);
   }
 }

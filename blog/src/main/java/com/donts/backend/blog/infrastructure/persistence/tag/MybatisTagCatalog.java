@@ -3,6 +3,7 @@ package com.donts.backend.blog.infrastructure.persistence.tag;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Page;
 import com.donts.backend.blog.domain.tag.model.ManagementTag;
 import com.donts.backend.blog.domain.tag.repository.TagCatalog;
+import com.donts.backend.blog.infrastructure.persistence.tag.TagCatalogMapper.Row;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.Arrays;
 import java.util.List;
@@ -20,15 +21,15 @@ public class MybatisTagCatalog implements TagCatalog {
   @Override
   public Page<ManagementTag> list(String owner, String query, int page, int pageSize) {
     long total = mapper.count(owner, query);
+    List<Row> rows = mapper.list(owner, query, pageSize, (long) (page - 1) * pageSize);
     List<ManagementTag> result =
-        mapper.list(owner, query, pageSize, (long) (page - 1) * pageSize).stream()
+        rows.stream()
             .map(
-                row ->
-                    new ManagementTag(
-                        row.name(),
-                        row.slug(),
-                        Arrays.asList(JsonUtils.fromJson(row.names(), String[].class)),
-                        row.count()))
+                row -> {
+                  String[] names = JsonUtils.fromJson(row.names(), String[].class);
+                  return new ManagementTag(
+                      row.name(), row.slug(), Arrays.asList(names), row.count());
+                })
             .toList();
     return new Page<>(result, total, page, pageSize);
   }

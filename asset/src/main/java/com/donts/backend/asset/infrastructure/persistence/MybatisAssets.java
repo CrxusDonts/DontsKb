@@ -47,7 +47,8 @@ public class MybatisAssets implements AssetRepository {
     if (assetIds.isEmpty()) {
       return List.of();
     }
-    return mapper.listOwned(ownerId, assetIds).stream().map(this::toAsset).toList();
+    List<AssetRow> rows = mapper.listOwned(ownerId, assetIds);
+    return rows.stream().map(this::toAsset).toList();
   }
 
   private Asset toAsset(AssetRow row) {

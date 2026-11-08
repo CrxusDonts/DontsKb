@@ -1,9 +1,7 @@
 package com.donts.backend.capture.preview;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.capture.application.preview.CapturePreviewService;
 import com.donts.backend.capture.infrastructure.preview.CapturePreviewRunner;

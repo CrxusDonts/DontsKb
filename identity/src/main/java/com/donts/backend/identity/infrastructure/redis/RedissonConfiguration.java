@@ -15,7 +15,8 @@ import org.springframework.core.env.Environment;
 public class RedissonConfiguration {
   @Bean(destroyMethod = "shutdown")
   public RedissonClient redissonClient(Environment environment) {
-    return Redisson.create(connectionConfiguration(environment));
+    Config configuration = connectionConfiguration(environment);
+    return Redisson.create(configuration);
   }
 
   @Bean

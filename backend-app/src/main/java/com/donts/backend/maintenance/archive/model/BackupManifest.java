@@ -4,12 +4,12 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * @param version 归档格式版本
- * @param application 新后端协议标识
- * @param createdAt 完成时间
+ * @param version      归档格式版本
+ * @param application  新后端协议标识
+ * @param createdAt    完成时间
  * @param sourceBucket 原始完整桶标识
- * @param database 成熟pg_dump生成的自定义归档
- * @param objects 完整桶对象清单，含未发布对象
+ * @param database     成熟pg_dump生成的自定义归档
+ * @param objects      完整桶对象清单，含未发布对象
  */
 public record BackupManifest(
     int version,

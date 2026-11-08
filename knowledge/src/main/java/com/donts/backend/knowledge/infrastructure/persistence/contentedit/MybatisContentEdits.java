@@ -4,6 +4,7 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.domain.document.model.ContentEditReceipt;
 import com.donts.backend.knowledge.domain.document.model.ContentEditResult;
 import com.donts.backend.knowledge.domain.document.repository.ContentEditRepository;
+import com.donts.backend.knowledge.infrastructure.persistence.contentedit.ContentEditMapper.StoredEdit;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -18,24 +19,20 @@ public class MybatisContentEdits implements ContentEditRepository {
 
   @Override
   public Optional<ContentEditReceipt> find(String ownerId, String documentId, String operationId) {
-    return Optional.ofNullable(mapper.find(ownerId, documentId, operationId))
-        .map(
-            row ->
-                new ContentEditReceipt(
-                    row.requestHash(),
-                    row.digest(),
-                    JsonUtils.fromJson(row.resultJson(), ContentEditResult.class)));
+    StoredEdit row = mapper.find(ownerId, documentId, operationId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    ContentEditResult result = JsonUtils.fromJson(row.resultJson(), ContentEditResult.class);
+    ContentEditReceipt receipt = new ContentEditReceipt(row.requestHash(), row.digest(), result);
+    return Optional.of(receipt);
   }
 
   @Override
   public void insert(
       String ownerId, String documentId, String operationId, ContentEditReceipt receipt) {
+    String resultJson = JsonUtils.toJson(receipt.result());
     mapper.insert(
-        ownerId,
-        documentId,
-        operationId,
-        receipt.requestHash(),
-        receipt.digest(),
-        JsonUtils.toJson(receipt.result()));
+        ownerId, documentId, operationId, receipt.requestHash(), receipt.digest(), resultJson);
   }
 }

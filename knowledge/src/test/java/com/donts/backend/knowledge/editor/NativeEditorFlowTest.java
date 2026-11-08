@@ -2,9 +2,7 @@ package com.donts.backend.knowledge.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -370,8 +368,14 @@ class NativeEditorFlowTest {
   }
 
   private AssetView asset(String id, String filename, String mime, long size) {
-    return new AssetView(
-        id, filename, mime, size, "a".repeat(64), Instant.parse("2026-11-07T00:00:00Z"));
+    return AssetView.builder()
+        .id(id)
+        .fileName(filename)
+        .contentType(mime)
+        .size(size)
+        .sha256("a".repeat(64))
+        .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
+        .build();
   }
 
   private void assertError(ThrowingCallable action) {

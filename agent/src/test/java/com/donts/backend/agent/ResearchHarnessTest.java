@@ -1,7 +1,8 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -11,11 +12,17 @@ import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
-import io.agentscope.core.message.*;
-import io.agentscope.core.model.*;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.model.ChatResponse;
+import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.Toolkit;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
@@ -26,20 +33,21 @@ class ResearchHarnessTest {
   void nativePlanAndTrustedSkillsExecuteWithoutShellOrHostFilesystem() {
     var tasks = mock(TaskStore.class);
     var lease =
-        new ExecutionLease(
-            "run",
-            "task",
-            "conversation",
-            "owner",
-            "digest",
-            1,
-            "研究",
-            1,
-            "model",
-            "v1",
-            HistoryWindow.freeze(List.of()),
-            "research",
-            "");
+        ExecutionLease.builder()
+            .runId("run")
+            .taskId("task")
+            .conversationId("conversation")
+            .ownerId("owner")
+            .sessionDigest("digest")
+            .fencing(1)
+            .goal("研究")
+            .goalRevision(1)
+            .modelId("model")
+            .modelVersion("v1")
+            .history(HistoryWindow.freeze(List.of()))
+            .kind("research")
+            .previousOutput("")
+            .build();
     var count = new AtomicInteger();
     Model model =
         new Model() {

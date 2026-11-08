@@ -7,11 +7,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 客户端所需的可信部署地址，不暴露中间件或凭据。 */
+/**
+ * 客户端所需的可信部署地址，不暴露中间件或凭据。
+ */
 @RestController
 @RequiredArgsConstructor
 public class ApplicationController {
-  /** 与设备确认入口共用的受校验部署配置。 */
+  /**
+   * 与设备确认入口共用的受校验部署配置。
+   */
   private final DeviceIdentityProperties deployment;
 
   @GetMapping("/api/v1/application")

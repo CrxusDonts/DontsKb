@@ -42,6 +42,12 @@ class HistoryHttpTest {
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new HistoryController(history, actor)).build();
 
+  private static DocumentContent content() {
+    EditorNode paragraph =
+        TiptapNodes.node("paragraph", Map.of("blockId", "p"), null, List.of(), null);
+    return new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
+  }
+
   @Test
   void listWrapsOrderedSummariesAndUsesDefaultLimit() throws Exception {
     when(actor.requireUserId()).thenReturn("alice");
@@ -94,11 +100,5 @@ class HistoryHttpTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isBadRequest());
-  }
-
-  private static DocumentContent content() {
-    EditorNode paragraph =
-        TiptapNodes.node("paragraph", Map.of("blockId", "p"), null, List.of(), null);
-    return new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
   }
 }

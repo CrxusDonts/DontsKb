@@ -9,11 +9,11 @@ import java.util.UUID;
 /**
  * 创建正文、父子关系及幂等回执的单次输入，归属只来自服务端认证。
  *
- * @param title 标题，空值和首尾空白归一化为空标题
- * @param content 已校验的版本化正文
+ * @param title       标题，空值和首尾空白归一化为空标题
+ * @param content     已校验的版本化正文
  * @param operationId 可选的客户端创建 UUID，同一账号重试必须复用
- * @param parentId 可选的归属父文档 UUID，null 表示根节点
- * @param position 可选的同级位置，null 表示追加末尾
+ * @param parentId    可选的归属父文档 UUID，null 表示根节点
+ * @param position    可选的同级位置，null 表示追加末尾
  */
 public record CreateDocumentCommand(
     String title, DocumentContent content, String operationId, String parentId, Integer position) {

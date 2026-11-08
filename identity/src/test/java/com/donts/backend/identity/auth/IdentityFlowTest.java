@@ -4,10 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -26,22 +23,34 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 class IdentityFlowTest {
-  /** 账号持久化边界替身。 */
+  /**
+   * 账号持久化边界替身。
+   */
   private final AccountRepository accounts = mock(AccountRepository.class);
 
-  /** 会话边界替身，避免快速测试连接 Redis。 */
+  /**
+   * 会话边界替身，避免快速测试连接 Redis。
+   */
   private final SessionGateway sessions = mock(SessionGateway.class);
 
-  /** 登录限流边界替身。 */
+  /**
+   * 登录限流边界替身。
+   */
   private final LoginThrottle throttle = mock(LoginThrottle.class);
 
-  /** 测试使用真实 BCrypt 算法，降低成本参数以加快本地回归。 */
+  /**
+   * 测试使用真实 BCrypt 算法，降低成本参数以加快本地回归。
+   */
   private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
-  /** 独立设备撤销用例；实际数据库和Redis协作由真实集成测试覆盖。 */
+  /**
+   * 独立设备撤销用例；实际数据库和Redis协作由真实集成测试覆盖。
+   */
   private final DeviceAuthorizationService devices = mock(DeviceAuthorizationService.class);
 
-  /** 被测认证业务流程。 */
+  /**
+   * 被测认证业务流程。
+   */
   private final IdentityService service =
       new IdentityService(accounts, sessions, throttle, encoder, Clock.systemUTC(), devices);
 

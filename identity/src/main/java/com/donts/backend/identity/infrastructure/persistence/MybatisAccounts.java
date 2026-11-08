@@ -19,12 +19,14 @@ public class MybatisAccounts implements AccountRepository {
 
   @Override
   public Optional<Account> findByUsername(String username) {
-    return Optional.ofNullable(mapper.findByUsername(username)).map(this::toAccount);
+    AccountRow row = mapper.findByUsername(username);
+    return Optional.ofNullable(row).map(this::toAccount);
   }
 
   @Override
   public Optional<Account> findById(String id) {
-    return Optional.ofNullable(mapper.selectById(id)).map(this::toAccount);
+    AccountRow row = mapper.selectById(id);
+    return Optional.ofNullable(row).map(this::toAccount);
   }
 
   @Override

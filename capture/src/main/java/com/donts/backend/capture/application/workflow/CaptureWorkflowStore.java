@@ -27,14 +27,14 @@ public interface CaptureWorkflowStore {
    * 已冻结预览的读取结果。
    *
    * @param requestHash 初始意图的规范化指纹
-   * @param preview 首次创建的预览，不随当前材料重算
+   * @param preview     首次创建的预览，不随当前材料重算
    */
   record StoredPreview(String requestHash, PreviewResponse preview) {}
 
   /**
    * 已确认页面写入的原始回执。
    *
-   * @param digest 原确认请求的摘要
+   * @param digest  原确认请求的摘要
    * @param receipt 成功结果
    */
   record ConfirmationReplay(String digest, ConfirmationReceipt receipt) {}
@@ -43,7 +43,7 @@ public interface CaptureWorkflowStore {
    * 已成功批处理的原始回执。
    *
    * @param requestHash 原批处理输入摘要
-   * @param receipt 成功结果
+   * @param receipt     成功结果
    */
   record BatchReplay(String requestHash, BatchReceipt receipt) {}
 }

@@ -3,10 +3,7 @@ package com.donts.backend.blog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.blog.application.tag.PublishingTagService;
 import com.donts.backend.blog.domain.model.PostMetadata;
@@ -40,6 +37,19 @@ class PublishingTagFlowTest {
    * 真实批量标签规则。
    */
   private final PublishingTagService service = new PublishingTagService(posts, catalog);
+
+  private static PostRecord post(String id, List<BlogTag> tags) {
+    return new PostRecord(
+        id,
+        "owner",
+        "site",
+        "source",
+        4,
+        new PostMetadata("标题", "post", "", tags, false, null, List.of()),
+        "published-version",
+        "post",
+        null);
+  }
 
   @Test
   void listsFilteredCatalogWithIndependentTotalWithoutReadingPostPage() {
@@ -114,18 +124,5 @@ class PublishingTagFlowTest {
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> service.list("owner", "", 0, 50))
         .isInstanceOf(BusinessException.class);
-  }
-
-  private static PostRecord post(String id, List<BlogTag> tags) {
-    return new PostRecord(
-        id,
-        "owner",
-        "site",
-        "source",
-        4,
-        new PostMetadata("标题", "post", "", tags, false, null, List.of()),
-        "published-version",
-        "post",
-        null);
   }
 }

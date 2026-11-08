@@ -7,11 +7,7 @@ import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -125,12 +121,13 @@ public class AssetService implements AssetApi {
   }
 
   private AssetView view(Asset asset) {
-    return new AssetView(
-        asset.id(),
-        asset.fileName(),
-        asset.contentType(),
-        asset.size(),
-        asset.sha256(),
-        asset.createdAt());
+    return AssetView.builder()
+        .id(asset.id())
+        .fileName(asset.fileName())
+        .contentType(asset.contentType())
+        .size(asset.size())
+        .sha256(asset.sha256())
+        .createdAt(asset.createdAt())
+        .build();
   }
 }

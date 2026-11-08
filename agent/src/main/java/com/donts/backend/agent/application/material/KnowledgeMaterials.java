@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.material;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -68,19 +69,21 @@ public class KnowledgeMaterials {
       ResearchPolicy.materialBytes(text);
       try {
         byte[] b = text.getBytes(StandardCharsets.UTF_8);
-        return new MaterialContent(
-            new MaterialView(
-                UUID.randomUUID().toString(),
-                null,
-                c.title(),
-                c.revision(),
-                HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(b)),
-                text.length(),
-                0,
-                b.length,
-                c.id()),
-            text,
-            null);
+        String materialId = UUID.randomUUID().toString();
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(b));
+        MaterialView metadata =
+            MaterialView.builder()
+                .id(materialId)
+                .documentId(null)
+                .title(c.title())
+                .revision(c.revision())
+                .sha256(digest)
+                .characters(text.length())
+                .readCharacters(0)
+                .byteSize(b.length)
+                .captureId(c.id())
+                .build();
+        return new MaterialContent(metadata, text, null);
       } catch (NoSuchAlgorithmException error) {
         throw new IllegalStateException(error);
       }
@@ -96,27 +99,30 @@ public class KnowledgeMaterials {
     } catch (NoSuchAlgorithmException error) {
       throw new IllegalStateException(error);
     }
-    return new MaterialContent(
-        new MaterialView(
-            UUID.randomUUID().toString(),
-            doc.id(),
-            doc.title(),
-            doc.revision(),
-            digest,
-            body.length(),
-            0,
-            bytes.length),
-        body,
-        null);
+    MaterialView metadata =
+        MaterialView.builder()
+            .id(UUID.randomUUID().toString())
+            .documentId(doc.id())
+            .title(doc.title())
+            .revision(doc.revision())
+            .sha256(digest)
+            .characters(body.length())
+            .readCharacters(0)
+            .byteSize(bytes.length)
+            .build();
+    return new MaterialContent(metadata, body, null);
   }
 
   public MaterialContent freeze(ExecutionLease lease, String document) {
     // 1. 优先复用已冻结材料；新材料先取得持久身份，才允许进行外部上传。
     Optional<MaterialContent> existing = tasks.material(lease, document);
-    MaterialContent material =
-        existing.isPresent()
-            ? existing.get()
-            : tasks.saveMaterial(lease, freeze(lease.ownerId(), document));
+    MaterialContent material;
+    if (existing.isPresent()) {
+      material = existing.get();
+    } else {
+      MaterialContent frozen = freeze(lease.ownerId(), document);
+      material = tasks.saveMaterial(lease, frozen);
+    }
     // 2. 超过 16 KiB 的正文按稳定材料 ID 幂等上传，再由存储端复核租约并关联附件。
     if (material.body() != null && material.metadata().byteSize() > 16384) {
       AssetUploadApi api = uploads.getIfAvailable();
@@ -141,23 +147,22 @@ public class KnowledgeMaterials {
     ResearchPolicy.materialBytes(body);
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-      MaterialContent saved =
-          tasks.saveMaterial(
-              lease,
-              new MaterialContent(
-                  new MaterialView(
-                      id,
-                      null,
-                      title,
-                      1,
-                      HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(bytes)),
-                      body.length(),
-                      0,
-                      bytes.length,
-                      null,
-                      source),
-                  body,
-                  null));
+      String digest = HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(bytes));
+      MaterialView metadata =
+          MaterialView.builder()
+              .id(id)
+              .documentId(null)
+              .title(title)
+              .revision(1)
+              .sha256(digest)
+              .characters(body.length())
+              .readCharacters(0)
+              .byteSize(bytes.length)
+              .captureId(null)
+              .externalSource(source)
+              .build();
+      MaterialContent candidate = new MaterialContent(metadata, body, null);
+      MaterialContent saved = tasks.saveMaterial(lease, candidate);
       // 2. 大正文使用该材料身份稳定上传；租约关联成功后才记录读取证据。
       if (bytes.length > 16384) {
         AssetUploadApi api = uploads.getIfAvailable();
@@ -174,7 +179,8 @@ public class KnowledgeMaterials {
         saved = tasks.materialBlob(lease, saved.metadata().sourceId(), asset.id());
       }
       tasks.recordRead(lease, saved.metadata().id(), 0, saved.metadata().characters());
-      return tasks.material(lease, saved.metadata().sourceId()).orElseThrow();
+      Optional<MaterialContent> stored = tasks.material(lease, saved.metadata().sourceId());
+      return stored.orElseThrow();
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
@@ -198,8 +204,9 @@ public class KnowledgeMaterials {
 
   public List<MaterialPage> evidence(ExecutionLease lease) {
     // 1. 选择当前任务材料，以已记录阅读长度复核证据预算。
+    ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
     TaskView task =
-        tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+        snapshot.tasks().stream()
             .filter(t -> t.id().equals(lease.taskId()))
             .findFirst()
             .orElseThrow();
@@ -210,7 +217,8 @@ public class KnowledgeMaterials {
     ArrayList<MaterialPage> evidence = new ArrayList<MaterialPage>();
     for (MaterialView metadata : task.materials()) {
       MaterialContent material = tasks.readMaterial(lease.ownerId(), lease.taskId(), metadata.id());
-      for (int offset = 0; offset < metadata.readCharacters(); ) {
+      int offset = 0;
+      while (offset < metadata.readCharacters()) {
         MaterialPage page = page(lease.ownerId(), material, offset);
         evidence.add(page);
         offset += page.text().length();

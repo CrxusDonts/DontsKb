@@ -2,19 +2,8 @@ package com.donts.backend.knowledge.contentasset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -259,7 +248,14 @@ class ContentAssetFlowTest {
   }
 
   private AssetView asset(String id, String type) {
-    return new AssetView(id, "资源", type, 3, "a".repeat(64), clock.instant());
+    return AssetView.builder()
+        .id(id)
+        .fileName("资源")
+        .contentType(type)
+        .size(3)
+        .sha256("a".repeat(64))
+        .createdAt(clock.instant())
+        .build();
   }
 
   private void assertError(ErrorCode expected, ThrowingCallable action) {

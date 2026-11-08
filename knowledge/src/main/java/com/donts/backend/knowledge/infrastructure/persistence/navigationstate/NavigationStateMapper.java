@@ -3,12 +3,7 @@ package com.donts.backend.knowledge.infrastructure.persistence.navigationstate;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationStateEntry;
 import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.Arg;
-import org.apache.ibatis.annotations.ConstructorArgs;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface NavigationStateMapper {

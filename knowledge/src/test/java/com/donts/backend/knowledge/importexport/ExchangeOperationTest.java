@@ -2,15 +2,8 @@ package com.donts.backend.knowledge.importexport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
@@ -36,12 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -120,13 +108,14 @@ class ExchangeOperationTest {
             call -> {
               assertThat(stored.get("owner:" + operation).state()).isEqualTo(ImportState.UPLOADING);
               byte[] bytes = call.getArgument(3);
-              return new AssetView(
-                  UUID.randomUUID().toString(),
-                  call.getArgument(1),
-                  call.getArgument(2),
-                  bytes.length,
-                  ImportPlanner.sha256(bytes),
-                  Instant.EPOCH);
+              return AssetView.builder()
+                  .id(UUID.randomUUID().toString())
+                  .fileName(call.getArgument(1))
+                  .contentType(call.getArgument(2))
+                  .size(bytes.length)
+                  .sha256(ImportPlanner.sha256(bytes))
+                  .createdAt(Instant.EPOCH)
+                  .build();
             });
     ImportOperation result = importer.confirm("owner", files, plan.digest(), operation);
     ImportOperation replay = importer.confirm("owner", files, plan.digest(), operation);
@@ -154,13 +143,14 @@ class ExchangeOperationTest {
     String uploaded = UUID.randomUUID().toString();
     when(assets.upload(anyString(), anyString(), anyString(), any()))
         .thenReturn(
-            new AssetView(
-                uploaded,
-                "a.html",
-                "text/html",
-                8,
-                ImportPlanner.sha256("<p>A</p>".getBytes(StandardCharsets.UTF_8)),
-                Instant.EPOCH))
+            AssetView.builder()
+                .id(uploaded)
+                .fileName("a.html")
+                .contentType("text/html")
+                .size(8)
+                .sha256(ImportPlanner.sha256("<p>A</p>".getBytes(StandardCharsets.UTF_8)))
+                .createdAt(Instant.EPOCH)
+                .build())
         .thenThrow(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE));
     assertThatThrownBy(() -> importer.confirm("owner", files, plan.digest(), operation))
         .isInstanceOf(BusinessException.class);
@@ -263,13 +253,14 @@ class ExchangeOperationTest {
                 null));
     String id = UUID.randomUUID().toString();
     KnowledgeApi.DocumentSnapshot document =
-        new KnowledgeApi.DocumentSnapshot(
-            id,
-            "标题",
-            content,
-            7,
-            Instant.EPOCH,
-            List.of(new KnowledgeApi.TagReference("tag", "标签")));
+        KnowledgeApi.DocumentSnapshot.builder()
+            .id(id)
+            .title("标题")
+            .content(content)
+            .revision(7)
+            .updatedAt(Instant.EPOCH)
+            .tags(List.of(new KnowledgeApi.TagReference("tag", "标签")))
+            .build();
     when(knowledge.readExportSnapshot("owner", List.of(id), false))
         .thenReturn(List.of(new KnowledgeApi.ExportDocument(document, null, 0)));
     when(knowledge.renderMarkdown(content))

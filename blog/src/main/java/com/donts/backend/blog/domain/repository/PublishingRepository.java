@@ -59,34 +59,38 @@ public interface PublishingRepository {
 
   /**
    * 操作回执与请求摘要，防止操作号复用到不同输入。
+   *
    * @param requestHash 请求摘要
-   * @param receipt 已提交回执
+   * @param receipt     已提交回执
    */
   record Operation(String requestHash, PublicationReceipt receipt) {}
 
   /**
    * 已经当前公开指针授权的独立快照。
-   * @param snapshot 不可变版本
-   * @param publishedAt 本次公开时刻
+   *
+   * @param snapshot         不可变版本
+   * @param publishedAt      本次公开时刻
    * @param firstPublishedAt 文章首次公开时刻
    */
   record Published(PublicationSnapshot snapshot, Instant publishedAt, Instant firstPublishedAt) {}
 
   /**
    * 当前公开标签计数。
-   * @param name 标签显示名称
-   * @param slug 稳定筛选路径
+   *
+   * @param name  标签显示名称
+   * @param slug  稳定筛选路径
    * @param count 当前公开文章数量
    */
   record TagCount(String name, String slug, long count) {}
 
   /**
    * 仓储查询的纯Java分页值，不让领域依赖HTTP公共DTO。
-   * @param items 当前页
-   * @param total 总量
-   * @param page 页码
+   *
+   * @param items    当前页
+   * @param total    总量
+   * @param page     页码
    * @param pageSize 每页数量
-   * @param <T> 领域读值
+   * @param <T>      领域读值
    */
   record Page<T>(List<T> items, long total, int page, int pageSize) {
     public Page {

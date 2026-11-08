@@ -13,12 +13,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -28,6 +23,99 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class WorkspaceExchangeIT extends BackendTestSupport {
+  private static Map<String, Object> page(
+      String id,
+      String title,
+      String parent,
+      int position,
+      String path,
+      Map<String, Object> content) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("id", id);
+    result.put("title", title);
+    result.put("parentId", parent);
+    result.put("position", position);
+    result.put("tags", List.of("离线标签"));
+    result.put("path", path);
+    result.put("content", content);
+    return result;
+  }
+
+  private static HttpResponse<String> multipart(
+      String token, String path, Map<String, byte[]> files, Map<String, String> fields)
+      throws Exception {
+    String boundary = "exchange-" + UUID.randomUUID();
+    List<HttpRequest.BodyPublisher> parts = new ArrayList<>();
+    for (Map.Entry<String, String> field : fields.entrySet()) {
+      parts.add(
+          HttpRequest.BodyPublishers.ofString(
+              "--"
+                  + boundary
+                  + "\r\nContent-Disposition: form-data; name=\""
+                  + field.getKey()
+                  + "\"\r\n\r\n"
+                  + field.getValue()
+                  + "\r\n"));
+    }
+    for (Map.Entry<String, byte[]> file : files.entrySet()) {
+      parts.add(
+          HttpRequest.BodyPublishers.ofString(
+              "--"
+                  + boundary
+                  + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\""
+                  + file.getKey()
+                  + "\"\r\nContent-Type: application/octet-stream\r\n\r\n"));
+      parts.add(HttpRequest.BodyPublishers.ofByteArray(file.getValue()));
+      parts.add(HttpRequest.BodyPublishers.ofString("\r\n"));
+    }
+    parts.add(HttpRequest.BodyPublishers.ofString("--" + boundary + "--\r\n"));
+    HttpRequest input =
+        HttpRequest.newBuilder(URI.create(origin + "/api/v1/exchange" + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(
+                HttpRequest.BodyPublishers.concat(parts.toArray(HttpRequest.BodyPublisher[]::new)))
+            .build();
+    HttpResponse<String> response = HTTP.send(input, HttpResponse.BodyHandlers.ofString());
+    responseData(response);
+    return response;
+  }
+
+  private static byte[] zip(Map<String, byte[]> files) throws Exception {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(output)) {
+      for (Map.Entry<String, byte[]> file : files.entrySet()) {
+        zip.putNextEntry(new ZipEntry(file.getKey()));
+        zip.write(file.getValue());
+        zip.closeEntry();
+      }
+    }
+    return output.toByteArray();
+  }
+
+  private static Map<String, byte[]> unzip(byte[] bytes) throws Exception {
+    Map<String, byte[]> result = new LinkedHashMap<>();
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        result.put(entry.getName(), zip.readAllBytes());
+      }
+    }
+    return result;
+  }
+
+  private static long countTitle(String title) throws Exception {
+    try (Connection connection = database();
+        PreparedStatement query =
+            connection.prepareStatement("SELECT count(*) FROM knowledge_documents WHERE title=?")) {
+      query.setString(1, title);
+      try (ResultSet result = query.executeQuery()) {
+        result.next();
+        return result.getLong(1);
+      }
+    }
+  }
+
   @Test
   void actualNativeArchivePreviewsThenAtomicallyCreatesRekeysTagsResourcesAndExportsSelection()
       throws Exception {
@@ -558,99 +646,6 @@ class WorkspaceExchangeIT extends BackendTestSupport {
       } finally {
         statement.execute("DROP TRIGGER exchange_test_reject ON knowledge_document_attachments");
         statement.execute("DROP FUNCTION exchange_test_reject()");
-      }
-    }
-  }
-
-  private static Map<String, Object> page(
-      String id,
-      String title,
-      String parent,
-      int position,
-      String path,
-      Map<String, Object> content) {
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("id", id);
-    result.put("title", title);
-    result.put("parentId", parent);
-    result.put("position", position);
-    result.put("tags", List.of("离线标签"));
-    result.put("path", path);
-    result.put("content", content);
-    return result;
-  }
-
-  private static HttpResponse<String> multipart(
-      String token, String path, Map<String, byte[]> files, Map<String, String> fields)
-      throws Exception {
-    String boundary = "exchange-" + UUID.randomUUID();
-    List<HttpRequest.BodyPublisher> parts = new ArrayList<>();
-    for (Map.Entry<String, String> field : fields.entrySet()) {
-      parts.add(
-          HttpRequest.BodyPublishers.ofString(
-              "--"
-                  + boundary
-                  + "\r\nContent-Disposition: form-data; name=\""
-                  + field.getKey()
-                  + "\"\r\n\r\n"
-                  + field.getValue()
-                  + "\r\n"));
-    }
-    for (Map.Entry<String, byte[]> file : files.entrySet()) {
-      parts.add(
-          HttpRequest.BodyPublishers.ofString(
-              "--"
-                  + boundary
-                  + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\""
-                  + file.getKey()
-                  + "\"\r\nContent-Type: application/octet-stream\r\n\r\n"));
-      parts.add(HttpRequest.BodyPublishers.ofByteArray(file.getValue()));
-      parts.add(HttpRequest.BodyPublishers.ofString("\r\n"));
-    }
-    parts.add(HttpRequest.BodyPublishers.ofString("--" + boundary + "--\r\n"));
-    HttpRequest input =
-        HttpRequest.newBuilder(URI.create(origin + "/api/v1/exchange" + path))
-            .header("Authorization", "Bearer " + token)
-            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-            .POST(
-                HttpRequest.BodyPublishers.concat(parts.toArray(HttpRequest.BodyPublisher[]::new)))
-            .build();
-    HttpResponse<String> response = HTTP.send(input, HttpResponse.BodyHandlers.ofString());
-    responseData(response);
-    return response;
-  }
-
-  private static byte[] zip(Map<String, byte[]> files) throws Exception {
-    ByteArrayOutputStream output = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(output)) {
-      for (Map.Entry<String, byte[]> file : files.entrySet()) {
-        zip.putNextEntry(new ZipEntry(file.getKey()));
-        zip.write(file.getValue());
-        zip.closeEntry();
-      }
-    }
-    return output.toByteArray();
-  }
-
-  private static Map<String, byte[]> unzip(byte[] bytes) throws Exception {
-    Map<String, byte[]> result = new LinkedHashMap<>();
-    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-      ZipEntry entry;
-      while ((entry = zip.getNextEntry()) != null) {
-        result.put(entry.getName(), zip.readAllBytes());
-      }
-    }
-    return result;
-  }
-
-  private static long countTitle(String title) throws Exception {
-    try (Connection connection = database();
-        PreparedStatement query =
-            connection.prepareStatement("SELECT count(*) FROM knowledge_documents WHERE title=?")) {
-      query.setString(1, title);
-      try (ResultSet result = query.executeQuery()) {
-        result.next();
-        return result.getLong(1);
       }
     }
   }

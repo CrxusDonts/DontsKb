@@ -7,20 +7,11 @@ import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.application.navigationstate.NavigationStateService;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationItem;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationSnapshot;
-import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.FavoriteReceipt;
-import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.FavoriteRequest;
-import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.NavigationItemResponse;
-import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.NavigationResponse;
-import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.VisitReceipt;
+import com.donts.backend.knowledge.interfaces.http.navigationstate.dto.*;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
@@ -38,8 +29,10 @@ public class NavigationStateController {
   @GetMapping("/api/v1/navigation")
   public ApiResponse<NavigationResponse> list() {
     NavigationSnapshot snapshot = navigation.list(actor.requireUserId());
-    return ApiResponse.success(
-        new NavigationResponse(items(snapshot.favorites()), items(snapshot.recent())));
+    List<NavigationItemResponse> favorites = items(snapshot.favorites());
+    List<NavigationItemResponse> recent = items(snapshot.recent());
+    NavigationResponse response = new NavigationResponse(favorites, recent);
+    return ApiResponse.success(response);
   }
 
   @PutMapping("/api/v1/documents/{id}/favorite")
@@ -63,14 +56,15 @@ public class NavigationStateController {
     return items.stream()
         .map(
             item ->
-                new NavigationItemResponse(
-                    item.id(),
-                    item.title(),
-                    item.revision(),
-                    item.updatedAt(),
-                    item.parentId(),
-                    item.position(),
-                    item.visitedAt()))
+                NavigationItemResponse.builder()
+                    .id(item.id())
+                    .title(item.title())
+                    .revision(item.revision())
+                    .updatedAt(item.updatedAt())
+                    .parentId(item.parentId())
+                    .position(item.position())
+                    .visitedAt(item.visitedAt())
+                    .build())
         .toList();
   }
 }

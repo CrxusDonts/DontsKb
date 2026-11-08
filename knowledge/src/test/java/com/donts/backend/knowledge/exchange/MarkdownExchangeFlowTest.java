@@ -2,11 +2,7 @@ package com.donts.backend.knowledge.exchange;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -78,6 +74,24 @@ class MarkdownExchangeFlowTest {
       MockMvcBuilders.standaloneSetup(controller)
           .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
           .build();
+
+  private static MarkdownImportPlan plan(MarkdownImportResult result) {
+    return new MarkdownImportPlan() {
+      @Override
+      public List<String> assetIds() {
+        return List.of();
+      }
+
+      @Override
+      public MarkdownImportResult resolve(List<AssetView> metadata) {
+        return result;
+      }
+    };
+  }
+
+  private static DocumentContent content() {
+    return new DocumentContent(4, new DocNode(List.of(new ParagraphNode("paragraph", List.of()))));
+  }
 
   @Test
   void authenticatedPreviewPreservesConversionWarningsWithoutReadingOrWritingDocuments()
@@ -203,13 +217,14 @@ class MarkdownExchangeFlowTest {
     when(api.listOwned("alice", List.of(id)))
         .thenReturn(
             List.of(
-                new AssetView(
-                    id,
-                    "image.png",
-                    "image/png",
-                    3,
-                    "a".repeat(64),
-                    Instant.parse("2026-11-07T00:00:00Z"))));
+                AssetView.builder()
+                    .id(id)
+                    .fileName("image.png")
+                    .contentType("image/png")
+                    .size(3)
+                    .sha256("a".repeat(64))
+                    .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
+                    .build()));
     MarkdownExchangeService service =
         new MarkdownExchangeService(new CommonMarkMarkdownCodec(), documents, assets);
     MarkdownImportResult result = service.preview("alice", "![说明](asset:" + id + ")");
@@ -229,23 +244,5 @@ class MarkdownExchangeFlowTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             failure -> assertThat(failure.getCode()).isEqualTo(ErrorCode.DEPENDENCY_UNAVAILABLE));
-  }
-
-  private static MarkdownImportPlan plan(MarkdownImportResult result) {
-    return new MarkdownImportPlan() {
-      @Override
-      public List<String> assetIds() {
-        return List.of();
-      }
-
-      @Override
-      public MarkdownImportResult resolve(List<AssetView> metadata) {
-        return result;
-      }
-    };
-  }
-
-  private static DocumentContent content() {
-    return new DocumentContent(4, new DocNode(List.of(new ParagraphNode("paragraph", List.of()))));
   }
 }

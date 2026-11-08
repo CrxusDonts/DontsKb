@@ -1,6 +1,6 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
@@ -12,11 +12,11 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.mcp.ExternalActionMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper;
-import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisExternalActions;
+import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisExternalActionStore;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.util.*;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ExternalActionBudgetTest {
@@ -26,7 +26,15 @@ class ExternalActionBudgetTest {
     var approvals = mock(ApprovalMapper.class);
     var agents = mock(AgentMapper.class);
     var lease =
-        new ExternalActionLease("proposal", "owner", "task", "connection", "session", 1, "write");
+        ExternalActionLease.builder()
+            .proposalId("proposal")
+            .ownerId("owner")
+            .taskId("task")
+            .connectionId("connection")
+            .sessionDigest("session")
+            .fencing(1)
+            .mode("write")
+            .build();
     var row = new ProposalRow();
     row.setId("proposal");
     row.setRunId("run");
@@ -40,14 +48,21 @@ class ExternalActionBudgetTest {
     when(mapper.expiring()).thenReturn(List.of());
     when(mapper.candidate())
         .thenReturn(
-            new ExternalActionLease(
-                "proposal", "owner", "task", "connection", "session", 0, "write"));
+            ExternalActionLease.builder()
+                .proposalId("proposal")
+                .ownerId("owner")
+                .taskId("task")
+                .connectionId("connection")
+                .sessionDigest("session")
+                .fencing(0)
+                .mode("write")
+                .build());
     when(mapper.claim("proposal")).thenReturn(1);
     when(mapper.rejectBeforeDispatch(eq(lease), anyString())).thenReturn(1);
     when(approvals.get("owner", "proposal")).thenReturn(row);
     when(agents.task("owner", "task")).thenReturn(task);
     var store =
-        new MybatisExternalActions(
+        new MybatisExternalActionStore(
             mapper,
             approvals,
             agents,

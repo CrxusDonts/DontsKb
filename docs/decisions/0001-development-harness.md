@@ -14,7 +14,8 @@
 
 在桌面建立独立 DontsKb-server 仓库。采用 Java 25、Maven Wrapper 3.9.16、Spring Boot 4.1.2 作为初始化工程基线，这些具体版本由执行者选择并验证。
 
-实际应用只启用 Web/Actuator，建立 HTTP 测试、架构检查、专用 PostgreSQL 测试设施、JAR 冒烟、CI 和文档导航。腾讯云作为依赖和插件首选源，Central 作为补充，不修改全局 Maven 配置。
+实际应用只启用 Web/Actuator，建立 HTTP 测试、架构检查、专用 PostgreSQL 测试设施、JAR 冒烟、CI 和文档导航。腾讯云作为依赖和插件首选源，Central
+作为补充，不修改全局 Maven 配置。
 
 ## 后果与验证
 

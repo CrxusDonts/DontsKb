@@ -1,10 +1,12 @@
 # Agent 分包、职责与可读性整理计划
 
-> **For agentic workers:** 使用 superpowers:subagent-driven-development 执行独立目录任务；主 Agent 负责统一迁移、集成与验证。沿用已确认的编码规范，不引入新产品设计。
+> **For agentic workers:** 使用 superpowers:subagent-driven-development 执行独立目录任务；主 Agent
+> 负责统一迁移、集成与验证。沿用已确认的编码规范，不引入新产品设计。
 
 **Goal:** 新增 Agent 模块遵守既有功能分包、完整职责、显式类型和中文字段/流程注释约定。
 
-**Architecture:** 保留 application/domain/infrastructure/interfaces 分层，在层内按实际功能分包。框架执行、产品完成判定和权威持久化继续分离；只抽取有完整职责的协作者，不新增通用基类或逐步转发对象。
+**Architecture:** 保留 application/domain/infrastructure/interfaces
+分层，在层内按实际功能分包。框架执行、产品完成判定和权威持久化继续分离；只抽取有完整职责的协作者，不新增通用基类或逐步转发对象。
 
 **Tech Stack:** 现有 Java 25、Spring MVC、AgentScope Java 2.0.4、MyBatis、PostgreSQL、统一 JsonUtils；不新增依赖。
 
@@ -19,15 +21,15 @@
 
 ## 目录与职责
 
-| 层 | 实际功能 |
-| --- | --- |
-| application | task、conversation、material、approval、capture、mcp、memory、model；DTO/port 归所属功能 |
-| domain | task、mcp、memory；纯模型与策略分别放 model/service |
-| infrastructure.engine | 执行装配，以及 model、checkpoint、completion、research、contentedit、capture、mcp、memory |
-| infrastructure.persistence | task、conversation、material、approval、capture、mcp、memory、model |
-| infrastructure.execution | task、externalaction 两类后台生命周期 |
-| infrastructure.mcp | 连接协调，以及 transport、credential |
-| interfaces.http | conversation、approval、capture、mcp、memory；请求 DTO 随功能归属 |
+| 层                         | 实际功能                                                                                  |
+|----------------------------|-------------------------------------------------------------------------------------------|
+| application                | task、conversation、material、approval、capture、mcp、memory、model；DTO/port 归所属功能  |
+| domain                     | task、mcp、memory；纯模型与策略分别放 model/service                                       |
+| infrastructure.engine      | 执行装配，以及 model、checkpoint、completion、research、contentedit、capture、mcp、memory |
+| infrastructure.persistence | task、conversation、material、approval、capture、mcp、memory、model                       |
+| infrastructure.execution   | task、externalaction 两类后台生命周期                                                     |
+| infrastructure.mcp         | 连接协调，以及 transport、credential                                                      |
+| interfaces.http            | conversation、approval、capture、mcp、memory；请求 DTO 随功能归属                         |
 
 ## 检查重点
 

@@ -11,14 +11,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
@@ -44,56 +37,70 @@ public class McpConnectionController {
   @GetMapping("/connection-profiles")
   public ApiResponse<List<String>> profiles() {
     identity.capture();
-    return ApiResponse.success(connections.profiles());
+    List<String> profiles = connections.profiles();
+    return ApiResponse.success(profiles);
   }
 
   @GetMapping("/connections")
   public ApiResponse<List<McpConnectionView>> list() {
-    return ApiResponse.success(connections.list(identity.capture().ownerId()));
+    SessionReference session = identity.capture();
+    List<McpConnectionView> connectionViews = connections.list(session.ownerId());
+    return ApiResponse.success(connectionViews);
   }
 
   @PostMapping("/connections")
   public ApiResponse<McpConnectionView> create(@RequestBody McpCreateRequest request) {
-    return ApiResponse.success(
+    SessionReference session = identity.capture();
+    McpConnectionView connection =
         connections.create(
-            identity.capture(),
+            session,
             request.operationId(),
             request.name(),
             request.profile(),
-            request.credential()));
+            request.credential());
+    return ApiResponse.success(connection);
   }
 
   @PostMapping("/connections/{id}/probe")
   public CompletableFuture<ApiResponse<McpConnectionView>> probe(@PathVariable String id) {
     // 先捕获可信会话，再将有界网络探测调度到后台；异步代码不回读请求上下文。
     SessionReference session = identity.capture();
-    return Mono.fromCallable(() -> ApiResponse.success(connections.probe(session, id)))
+    return Mono.fromCallable(
+            () -> {
+              McpConnectionView connection = connections.probe(session, id);
+              return ApiResponse.success(connection);
+            })
         .subscribeOn(agentBlockingScheduler)
         .toFuture();
   }
 
   @DeleteMapping("/connections/{id}")
   public ApiResponse<Void> revoke(@PathVariable String id) {
-    connections.revoke(identity.capture(), id);
+    SessionReference session = identity.capture();
+    connections.revoke(session, id);
     return ApiResponse.success(null);
   }
 
   @GetMapping("/connections/{id}/grants")
   public ApiResponse<List<McpGrantView>> grants(@PathVariable String id) {
-    return ApiResponse.success(connections.grants(identity.capture(), id));
+    SessionReference session = identity.capture();
+    List<McpGrantView> connectionGrants = connections.grants(session, id);
+    return ApiResponse.success(connectionGrants);
   }
 
   @PutMapping("/connections/{id}/grants")
   public ApiResponse<McpGrantView> grant(
       @PathVariable String id, @RequestBody McpGrantRequest request) {
-    return ApiResponse.success(
-        connections.grant(
-            identity.capture(), id, request.operationId(), request.tool(), request.seconds()));
+    SessionReference session = identity.capture();
+    McpGrantView grant =
+        connections.grant(session, id, request.operationId(), request.tool(), request.seconds());
+    return ApiResponse.success(grant);
   }
 
   @DeleteMapping("/connection-grants/{id}")
   public ApiResponse<Void> revokeGrant(@PathVariable String id) {
-    connections.revokeGrant(identity.capture(), id);
+    SessionReference session = identity.capture();
+    connections.revokeGrant(session, id);
     return ApiResponse.success(null);
   }
 }

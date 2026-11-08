@@ -2,16 +2,8 @@ package com.donts.backend.identity.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.error.BusinessException;
@@ -45,28 +37,44 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class DeviceAuthorizationFlowTest {
-  /** 固定业务时间，轮询窗口和授权过期不依赖真实等待。 */
+  /**
+   * 固定业务时间，轮询窗口和授权过期不依赖真实等待。
+   */
   private static final Instant NOW = Instant.parse("2026-11-07T00:00:00Z");
 
-  /** 外部持久化边界，服务与领域规则执行真实实现。 */
+  /**
+   * 外部持久化边界，服务与领域规则执行真实实现。
+   */
   private final DeviceAuthorizationRepository store = mock(DeviceAuthorizationRepository.class);
 
-  /** 已由浏览器批准的真实账号查询边界。 */
+  /**
+   * 已由浏览器批准的真实账号查询边界。
+   */
   private final AccountRepository accounts = mock(AccountRepository.class);
 
-  /** 成熟Sa-Token会话创建/按设备撤销的边界。 */
+  /**
+   * 成熟Sa-Token会话创建/按设备撤销的边界。
+   */
   private final DeviceSessionGateway sessions = mock(DeviceSessionGateway.class);
 
-  /** 共享Redis限流仅在外部边界隔离。 */
+  /**
+   * 共享Redis限流仅在外部边界隔离。
+   */
   private final IdentityRequestThrottle throttle = mock(IdentityRequestThrottle.class);
 
-  /** 可推进的业务时钟。 */
+  /**
+   * 可推进的业务时钟。
+   */
   private final Clock clock = mock(Clock.class);
 
-  /** 保存本次真实生成的授权状态，Mockito只模拟持久化读写。 */
+  /**
+   * 保存本次真实生成的授权状态，Mockito只模拟持久化读写。
+   */
   private final AtomicReference<DeviceAuthorization> request = new AtomicReference<>();
 
-  /** 完整设备授权用例入口。 */
+  /**
+   * 完整设备授权用例入口。
+   */
   private final DeviceAuthorizationService service =
       new DeviceAuthorizationService(
           store,

@@ -36,17 +36,6 @@ class ArchitectureTest {
               "com.donts.backend.agent.interfaces.http.dto..");
 
   /**
-   * 运行时业务模块；应用组装与公共基础不属于互相访问实现的业务模块。
-   */
-  private static final Set<String> BUSINESS_MODULES =
-      Set.of("identity", "asset", "knowledge", "capture", "blog", "agent");
-
-  /**
-   * 项目运行代码的统一包前缀，用于区分业务模块与第三方类型。
-   */
-  private static final String BASE_PACKAGE = "com.donts.backend.";
-
-  /**
    * 运行代码不能依赖测试库。
    */
   @ArchTest
@@ -254,6 +243,17 @@ class ArchitectureTest {
   @ArchTest
   static final ArchRule productionMustNotWriteSystemErr =
       noClasses().should().accessField(System.class, "err");
+
+  /**
+   * 运行时业务模块；应用组装与公共基础不属于互相访问实现的业务模块。
+   */
+  private static final Set<String> BUSINESS_MODULES =
+      Set.of("identity", "asset", "knowledge", "capture", "blog", "agent");
+
+  /**
+   * 项目运行代码的统一包前缀，用于区分业务模块与第三方类型。
+   */
+  private static final String BASE_PACKAGE = "com.donts.backend.";
 
   /**
    * 搜索HTTP与应用编排属于同一应用功能；对业务仍只能访问公开契约。

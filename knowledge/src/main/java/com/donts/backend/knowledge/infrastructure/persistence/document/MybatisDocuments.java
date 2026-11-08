@@ -36,12 +36,14 @@ public class MybatisDocuments implements DocumentRepository {
 
   @Override
   public Optional<Document> findOwned(String ownerId, String documentId) {
-    return Optional.ofNullable(mapper.findOwned(ownerId, documentId)).map(this::toDocument);
+    DocumentRow row = mapper.findOwned(ownerId, documentId);
+    return Optional.ofNullable(row).map(this::toDocument);
   }
 
   @Override
   public List<DocumentSummary> listOwned(String ownerId, int limit) {
-    return mapper.listOwned(ownerId, limit).stream()
+    List<DocumentRow> rows = mapper.listOwned(ownerId, limit);
+    return rows.stream()
         .map(
             row ->
                 new DocumentSummary(
@@ -51,14 +53,16 @@ public class MybatisDocuments implements DocumentRepository {
 
   @Override
   public void insert(Document document) {
-    mapper.insert(toRow(document));
+    DocumentRow row = toRow(document);
+    mapper.insert(row);
     replaceCurrentAssets(document);
     replaceProjections(document);
   }
 
   @Override
   public boolean update(Document document, long expectedRevision) {
-    if (mapper.update(toRow(document), expectedRevision) != 1) {
+    DocumentRow row = toRow(document);
+    if (mapper.update(row, expectedRevision) != 1) {
       return false;
     }
     replaceCurrentAssets(document);
@@ -68,7 +72,8 @@ public class MybatisDocuments implements DocumentRepository {
 
   @Override
   public void appendVersion(Document document) {
-    mapper.appendVersion(toRow(document));
+    DocumentRow row = toRow(document);
+    mapper.appendVersion(row);
     List<String> assetIds =
         document.content().assetReferences().stream().map(ContentAssetReference::assetId).toList();
     if (!assetIds.isEmpty()) {
@@ -107,11 +112,12 @@ public class MybatisDocuments implements DocumentRepository {
   }
 
   private Document toDocument(DocumentRow row) {
+    DocumentContent content = JsonUtils.fromJson(row.getContentJson(), DocumentContent.class);
     return new Document(
         row.getId(),
         row.getOwnerId(),
         row.getTitle(),
-        JsonUtils.fromJson(row.getContentJson(), DocumentContent.class),
+        content,
         row.getRevision(),
         row.getCreatedAt(),
         row.getUpdatedAt());

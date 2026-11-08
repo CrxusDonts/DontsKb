@@ -1,6 +1,7 @@
 package com.donts.backend.integration;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -10,17 +11,19 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.*;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
-class AgentMaterialStorageAcceptance {
+class AgentMaterialStorageAcceptanceIT {
   @Autowired TaskStore tasks;
   @Autowired KnowledgeMaterials materials;
   @Autowired KnowledgeApi knowledge;
@@ -30,8 +33,8 @@ class AgentMaterialStorageAcceptance {
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry registry) {
-    AgentPersistenceAcceptance.environment(registry);
-    String endpoint = AgentPersistenceAcceptance.required("TEST_ASSET_ENDPOINT");
+    AgentPersistenceAcceptanceIT.environment(registry);
+    String endpoint = AgentPersistenceAcceptanceIT.required("TEST_ASSET_ENDPOINT");
     if (!endpoint.matches("http://127[.]0[.]0[.]1:[0-9]+"))
       throw new IllegalStateException("Isolated TEST_ASSET_ENDPOINT required");
     registry.add("backend.asset.endpoint", () -> endpoint);
@@ -39,10 +42,10 @@ class AgentMaterialStorageAcceptance {
     registry.add("backend.asset.region", () -> "us-east-1");
     registry.add(
         "backend.asset.access-key",
-        () -> AgentPersistenceAcceptance.required("TEST_ASSET_ACCESS_KEY"));
+        () -> AgentPersistenceAcceptanceIT.required("TEST_ASSET_ACCESS_KEY"));
     registry.add(
         "backend.asset.secret-key",
-        () -> AgentPersistenceAcceptance.required("TEST_ASSET_SECRET_KEY"));
+        () -> AgentPersistenceAcceptanceIT.required("TEST_ASSET_SECRET_KEY"));
   }
 
   @Test
@@ -71,7 +74,7 @@ class AgentMaterialStorageAcceptance {
             conversation,
             UUID.randomUUID().toString(),
             "恢复材料",
-            AgentPersistenceAcceptance.MODEL,
+            AgentPersistenceAcceptanceIT.MODEL,
             "research",
             List.of(frozen));
     var lease = tasks.claim().orElseThrow();
@@ -84,7 +87,9 @@ class AgentMaterialStorageAcceptance {
             frozen.body().getBytes(StandardCharsets.UTF_8));
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    assertThatThrownBy(() -> tasks.materialBlob(lease, doc.id(), uploaded.id()))
+    String documentId = doc.id();
+    String uploadedAssetId = uploaded.id();
+    assertThatThrownBy(() -> tasks.materialBlob(lease, documentId, uploadedAssetId))
         .isInstanceOf(BusinessException.class);
     tasks.recoverExpired();
     tasks.resume(session, task.id(), UUID.randomUUID().toString(), 1);

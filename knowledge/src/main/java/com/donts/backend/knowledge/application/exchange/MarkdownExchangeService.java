@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.application.exchange;
 
 import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.application.document.DocumentService;
@@ -40,7 +41,8 @@ public class MarkdownExchangeService {
     if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    return plan.resolve(api.listOwned(ownerId, plan.assetIds()));
+    List<AssetView> metadata = api.listOwned(ownerId, plan.assetIds());
+    return plan.resolve(metadata);
   }
 
   public MarkdownDocumentExport export(String ownerId, String documentId) {

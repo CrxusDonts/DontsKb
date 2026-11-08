@@ -25,13 +25,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -81,6 +75,147 @@ public class BlogRenderer {
    */
   private static final String MARK_TEXT_COLOR = "textColor";
 
+  /**
+   * 所有可见块共享身份与布局，格式专属属性由各格式方法负责。
+   */
+  private static void attributes(EditorNode node, Element output) {
+    if (node.blockId() != null) {
+      output.setAttribute("id", anchor(node.blockId()));
+    }
+    Map<String, Object> attrs = TiptapNodes.attributes(node);
+    if (attrs != null) {
+      layoutAttributes(node.type(), attrs, output);
+    }
+  }
+
+  /**
+   * 布局样式以原有顺序输出，保留文字对齐、媒体尺寸和分栏比例。
+   */
+  private static void layoutAttributes(
+      EditorNodeType type, Map<String, Object> attrs, Element output) {
+    StringBuilder style = new StringBuilder();
+    for (String name : List.of(TiptapAttributes.TEXT_ALIGN, TiptapAttributes.ALIGNMENT)) {
+      if (attrs.get(name) != null) {
+        style.append("text-align:").append(attrs.get(name)).append(';');
+      }
+    }
+    if (attrs.get(TiptapAttributes.WIDTH_PERCENT) != null) {
+      style.append("width:").append(attrs.get(TiptapAttributes.WIDTH_PERCENT)).append("%;");
+    }
+    if (attrs.get(TiptapAttributes.BLOCK_HEIGHT) != null) {
+      style
+          .append("max-height:")
+          .append(attrs.get(TiptapAttributes.BLOCK_HEIGHT))
+          .append("px;overflow:auto;");
+    }
+    if (type == EditorNodeType.COLUMNS) {
+      style.append("display:grid;grid-template-columns:");
+      for (Object ratio : (List<?>) attrs.get(TiptapAttributes.RATIOS)) {
+        style.append(ratio).append("fr ");
+      }
+      style.append(';');
+    }
+    if (!style.isEmpty()) {
+      output.setAttribute("style", style.toString());
+    }
+  }
+
+  private static String inlineText(EditorNode node) {
+    StringBuilder result = new StringBuilder();
+    for (EditorNode child : node.children()) {
+      if (child.text() != null) {
+        result.append(child.text());
+      } else if (child instanceof InternalLinkNode link) {
+        result.append(link.attributes().label().value());
+      }
+    }
+    return result.toString();
+  }
+
+  private static Element element(Context context, String tag, Node parent) {
+    Element element = context.document().createElement(tag);
+    parent.appendChild(element);
+    return element;
+  }
+
+  private static String documentTarget(String href) {
+    try {
+      URI uri = URI.create(href);
+      if (uri.isAbsolute()) {
+        return null;
+      }
+      String path = uri.getPath();
+      return path != null && path.matches("/documents/[0-9a-fA-F-]{36}")
+          ? path.substring(11)
+          : null;
+    } catch (IllegalArgumentException _) {
+      return null;
+    }
+  }
+
+  private static String publicHref(String href, Context context) {
+    String target = documentTarget(href);
+    if (target == null) {
+      return ContentLinkRules.isSafeHref(href) ? href : null;
+    }
+    String link = context.links().get(target);
+    if (link == null) {
+      context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
+      return null;
+    }
+    String query = URI.create(href).getRawQuery();
+    if (query != null) {
+      for (String parameter : query.split("&")) {
+        if (parameter.startsWith("block=") && parameter.length() > 6) {
+          return link
+              + "#"
+              + anchor(URLDecoder.decode(parameter.substring(6), StandardCharsets.UTF_8));
+        }
+      }
+    }
+    return link;
+  }
+
+  private static String anchor(String blockId) {
+    try {
+      return "block-"
+          + HexFormat.of()
+              .formatHex(
+                  MessageDigest.getInstance("SHA-256")
+                      .digest(blockId.getBytes(StandardCharsets.UTF_8)))
+              .substring(0, 24);
+    } catch (NoSuchAlgorithmException _) {
+      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+    }
+  }
+
+  public static Document document() throws ParserConfigurationException {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
+    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+    return factory.newDocumentBuilder().newDocument();
+  }
+
+  public static String serialize(Document document, boolean html) throws TransformerException {
+    TransformerFactory factory = TransformerFactory.newDefaultInstance();
+    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+    Transformer transformer = factory.newTransformer();
+    transformer.setOutputProperty(OutputKeys.METHOD, html ? "html" : "xml");
+    transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, html ? "yes" : "no");
+    transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+    StringWriter output = new StringWriter();
+    transformer.transform(new DOMSource(document), new StreamResult(output));
+    return output.toString();
+  }
+
+  private static Object attribute(EditorNode node, String name) {
+    Map<String, Object> attributes = TiptapNodes.attributes(node);
+    return attributes == null ? null : attributes.get(name);
+  }
+
   public ContentProjection render(
       DocumentContent content,
       String mediaPrefix,
@@ -103,11 +238,9 @@ public class BlogRenderer {
           new Context(
               document, mediaPrefix, media, links, new ArrayList<>(), new LinkedHashSet<>());
       nativeNode(content.editor(), root, context);
+      String html = serialize(document, true);
       return new ContentProjection(
-          serialize(document, true),
-          content.plainText(),
-          context.headings(),
-          List.copyOf(context.warnings()));
+          html, content.plainText(), context.headings(), List.copyOf(context.warnings()));
     } catch (BusinessException failure) {
       throw failure;
     } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
@@ -413,148 +546,12 @@ public class BlogRenderer {
   }
 
   /**
-   * 所有可见块共享身份与布局，格式专属属性由各格式方法负责。
-   */
-  private static void attributes(EditorNode node, Element output) {
-    if (node.blockId() != null) {
-      output.setAttribute("id", anchor(node.blockId()));
-    }
-    Map<String, Object> attrs = TiptapNodes.attributes(node);
-    if (attrs != null) {
-      layoutAttributes(node.type(), attrs, output);
-    }
-  }
-
-  /**
-   * 布局样式以原有顺序输出，保留文字对齐、媒体尺寸和分栏比例。
-   */
-  private static void layoutAttributes(
-      EditorNodeType type, Map<String, Object> attrs, Element output) {
-    StringBuilder style = new StringBuilder();
-    for (String name : List.of(TiptapAttributes.TEXT_ALIGN, TiptapAttributes.ALIGNMENT)) {
-      if (attrs.get(name) != null) {
-        style.append("text-align:").append(attrs.get(name)).append(';');
-      }
-    }
-    if (attrs.get(TiptapAttributes.WIDTH_PERCENT) != null) {
-      style.append("width:").append(attrs.get(TiptapAttributes.WIDTH_PERCENT)).append("%;");
-    }
-    if (attrs.get(TiptapAttributes.BLOCK_HEIGHT) != null) {
-      style
-          .append("max-height:")
-          .append(attrs.get(TiptapAttributes.BLOCK_HEIGHT))
-          .append("px;overflow:auto;");
-    }
-    if (type == EditorNodeType.COLUMNS) {
-      style.append("display:grid;grid-template-columns:");
-      for (Object ratio : (List<?>) attrs.get(TiptapAttributes.RATIOS)) {
-        style.append(ratio).append("fr ");
-      }
-      style.append(';');
-    }
-    if (!style.isEmpty()) {
-      output.setAttribute("style", style.toString());
-    }
-  }
-
-  private static String inlineText(EditorNode node) {
-    StringBuilder result = new StringBuilder();
-    for (EditorNode child : node.children()) {
-      if (child.text() != null) {
-        result.append(child.text());
-      } else if (child instanceof InternalLinkNode link) {
-        result.append(link.attributes().label().value());
-      }
-    }
-    return result.toString();
-  }
-
-  private static Element element(Context context, String tag, Node parent) {
-    Element element = context.document().createElement(tag);
-    parent.appendChild(element);
-    return element;
-  }
-
-  private static String documentTarget(String href) {
-    try {
-      URI uri = URI.create(href);
-      if (uri.isAbsolute()) {
-        return null;
-      }
-      String path = uri.getPath();
-      return path != null && path.matches("/documents/[0-9a-fA-F-]{36}")
-          ? path.substring(11)
-          : null;
-    } catch (IllegalArgumentException _) {
-      return null;
-    }
-  }
-
-  private static String publicHref(String href, Context context) {
-    String target = documentTarget(href);
-    if (target == null) {
-      return ContentLinkRules.isSafeHref(href) ? href : null;
-    }
-    String link = context.links().get(target);
-    if (link == null) {
-      context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
-      return null;
-    }
-    String query = URI.create(href).getRawQuery();
-    if (query != null) {
-      for (String parameter : query.split("&")) {
-        if (parameter.startsWith("block=") && parameter.length() > 6) {
-          return link
-              + "#"
-              + anchor(URLDecoder.decode(parameter.substring(6), StandardCharsets.UTF_8));
-        }
-      }
-    }
-    return link;
-  }
-
-  private static String anchor(String blockId) {
-    try {
-      return "block-"
-          + HexFormat.of()
-              .formatHex(
-                  MessageDigest.getInstance("SHA-256")
-                      .digest(blockId.getBytes(StandardCharsets.UTF_8)))
-              .substring(0, 24);
-    } catch (NoSuchAlgorithmException _) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-    }
-  }
-
-  public static Document document() throws ParserConfigurationException {
-    DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
-    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-    return factory.newDocumentBuilder().newDocument();
-  }
-
-  public static String serialize(Document document, boolean html) throws TransformerException {
-    TransformerFactory factory = TransformerFactory.newDefaultInstance();
-    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-    Transformer transformer = factory.newTransformer();
-    transformer.setOutputProperty(OutputKeys.METHOD, html ? "html" : "xml");
-    transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, html ? "yes" : "no");
-    transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
-    StringWriter output = new StringWriter();
-    transformer.transform(new DOMSource(document), new StreamResult(output));
-    return output.toString();
-  }
-
-  /**
    * 单次DOM构造的局部状态，不共享可变的解析器或文档。
    *
    * @param document 输出文档
-   * @param prefix 已验证资源路由前缀
-   * @param media 显式资源清单
-   * @param links 已公开来源的映射
+   * @param prefix   已验证资源路由前缀
+   * @param media    显式资源清单
+   * @param links    已公开来源的映射
    * @param headings 目录
    * @param warnings 可检查警告编码
    */
@@ -565,9 +562,4 @@ public class BlogRenderer {
       Map<String, String> links,
       List<Heading> headings,
       Set<String> warnings) {}
-
-  private static Object attribute(EditorNode node, String name) {
-    Map<String, Object> attributes = TiptapNodes.attributes(node);
-    return attributes == null ? null : attributes.get(name);
-  }
 }

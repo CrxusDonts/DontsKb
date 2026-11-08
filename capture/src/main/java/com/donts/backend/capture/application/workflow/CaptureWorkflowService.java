@@ -5,12 +5,7 @@ import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.BatchReplay;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.ConfirmationReplay;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.StoredPreview;
-import com.donts.backend.capture.application.workflow.dto.BatchInput;
-import com.donts.backend.capture.application.workflow.dto.BatchReceipt;
-import com.donts.backend.capture.application.workflow.dto.CaptureChange;
-import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
-import com.donts.backend.capture.application.workflow.dto.PreviewInput;
-import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
+import com.donts.backend.capture.application.workflow.dto.*;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAction;
 import com.donts.backend.capture.domain.model.CaptureInput;
@@ -31,13 +26,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageA
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AttachmentAttributes;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AttachmentNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HardBreakNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextBlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
+import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -45,15 +34,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -87,22 +68,35 @@ public class CaptureWorkflowService {
    */
   private final Clock clock;
 
+  private static String digest(Object value) {
+    try {
+      HexFormat hex = HexFormat.of();
+      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
+      String json = JsonUtils.toJson(value);
+      byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+      byte[] digest = hasher.digest(bytes);
+      return hex.formatHex(digest);
+    } catch (NoSuchAlgorithmException error) {
+      throw new IllegalStateException("Required SHA-256 digest unavailable", error);
+    }
+  }
+
   @Transactional
   public PreviewResponse preview(String ownerId, PreviewInput input) {
     // 1. 先按账号串行化，并重放已经冻结的同输入预览，不重新生成块身份或材料。
     if (!cards.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    String requestHash =
-        digest(
-            new PreviewFingerprint(
-                input.mode().getCode(),
-                input.items(),
-                input.title(),
-                input.parentId(),
-                input.position(),
-                input.targetDocumentId(),
-                input.targetBaseRevision()));
+    PreviewFingerprint fingerprint =
+        new PreviewFingerprint(
+            input.mode().getCode(),
+            input.items(),
+            input.title(),
+            input.parentId(),
+            input.position(),
+            input.targetDocumentId(),
+            input.targetBaseRevision());
+    String requestHash = digest(fingerprint);
     Optional<StoredPreview> previous = workflows.findPreview(ownerId, input.clientOperationId());
     if (previous.isPresent()) {
       if (!previous.get().requestHash().equals(requestHash)) {
@@ -124,15 +118,16 @@ public class CaptureWorkflowService {
       DocNode existing = (DocNode) target.content().editor();
       List<EditorNode> children = new ArrayList<>(existing.children());
       children.addAll(generated);
-      content =
-          new DocumentContent(
-              4, new DocNode(existing.attributes(), existing.text(), children, existing.marks()));
+      DocNode document =
+          new DocNode(existing.attributes(), existing.text(), children, existing.marks());
+      content = new DocumentContent(4, document);
       title = target.title();
     } else {
       if (input.parentId() != null) {
         knowledge.requireActiveDocuments(ownerId, List.of(input.parentId()));
       }
-      content = new DocumentContent(4, new DocNode(null, null, generated, null));
+      DocNode document = new DocNode(null, null, generated, null);
+      content = new DocumentContent(4, document);
     }
     if (content.assetReferences().size() > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -141,31 +136,33 @@ public class CaptureWorkflowService {
     // 3. 只保存有有效期的私有预览，不创建正式页面；摘要包含最终完整原生正文。
     Instant expiresAt = clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(1800);
     PreviewResponse unsigned =
-        new PreviewResponse(
-            input.clientOperationId(),
-            input.mode().getCode(),
-            title,
-            input.parentId(),
-            input.position(),
-            input.targetDocumentId(),
-            input.targetBaseRevision(),
-            input.items(),
-            content,
-            "",
-            expiresAt);
+        PreviewResponse.builder()
+            .id(input.clientOperationId())
+            .mode(input.mode().getCode())
+            .title(title)
+            .parentId(input.parentId())
+            .position(input.position())
+            .targetDocumentId(input.targetDocumentId())
+            .targetBaseRevision(input.targetBaseRevision())
+            .items(input.items())
+            .content(content)
+            .digest("")
+            .expiresAt(expiresAt)
+            .build();
     PreviewResponse result =
-        new PreviewResponse(
-            unsigned.id(),
-            unsigned.mode(),
-            unsigned.title(),
-            unsigned.parentId(),
-            unsigned.position(),
-            unsigned.targetDocumentId(),
-            unsigned.targetBaseRevision(),
-            unsigned.items(),
-            unsigned.content(),
-            digest(unsigned),
-            unsigned.expiresAt());
+        PreviewResponse.builder()
+            .id(unsigned.id())
+            .mode(unsigned.mode())
+            .title(unsigned.title())
+            .parentId(unsigned.parentId())
+            .position(unsigned.position())
+            .targetDocumentId(unsigned.targetDocumentId())
+            .targetBaseRevision(unsigned.targetBaseRevision())
+            .items(unsigned.items())
+            .content(unsigned.content())
+            .digest(digest(unsigned))
+            .expiresAt(unsigned.expiresAt())
+            .build();
     workflows.insertPreview(ownerId, input.clientOperationId(), requestHash, result);
     return result;
   }
@@ -275,8 +272,9 @@ public class CaptureWorkflowService {
     if (!cards.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    String requestHash =
-        digest(new BatchFingerprint(input.items(), input.action().getCode(), input.documentIds()));
+    BatchFingerprint fingerprint =
+        new BatchFingerprint(input.items(), input.action().getCode(), input.documentIds());
+    String requestHash = digest(fingerprint);
     Optional<BatchReplay> previous = workflows.findBatch(ownerId, input.clientOperationId());
     if (previous.isPresent()) {
       if (!previous.get().requestHash().equals(requestHash)) {
@@ -370,20 +368,17 @@ public class CaptureWorkflowService {
     List<EditorNode> result = new ArrayList<>();
     for (int index = 0; index < selected.size(); index++) {
       Capture card = selected.get(index);
-      result.add(
-          new HeadingNode(
-              new HeadingAttributes(
-                  FieldValue.of(UUID.randomUUID().toString()),
-                  FieldValue.absent(),
-                  FieldValue.of(2)),
+      HeadingAttributes headingAttributes =
+          new HeadingAttributes(
+              FieldValue.of(UUID.randomUUID().toString()), FieldValue.absent(), FieldValue.of(2));
+      TextNode headingText =
+          new TextNode(
               null,
-              List.of(
-                  new TextNode(
-                      null,
-                      card.userTitle() == null ? "收集材料 " + (index + 1) : card.userTitle(),
-                      null,
-                      null)),
-              null));
+              card.userTitle() == null ? "收集材料 " + (index + 1) : card.userTitle(),
+              null,
+              null);
+      HeadingNode heading = new HeadingNode(headingAttributes, null, List.of(headingText), null);
+      result.add(heading);
       if (!card.rawText().isEmpty()) {
         result.add(literalParagraph(card.rawText()));
       }
@@ -400,13 +395,12 @@ public class CaptureWorkflowService {
             card.sourceUrl().length() <= 2048
                 ? List.of(new EditorMark("link", Map.of("href", card.sourceUrl())))
                 : null;
-        result.add(
-            new ParagraphNode(
-                new TextBlockAttributes(
-                    FieldValue.of(UUID.randomUUID().toString()), FieldValue.absent()),
-                null,
-                List.of(new TextNode(null, card.sourceUrl(), null, marks)),
-                null));
+        TextBlockAttributes sourceAttributes =
+            new TextBlockAttributes(
+                FieldValue.of(UUID.randomUUID().toString()), FieldValue.absent());
+        TextNode sourceText = new TextNode(null, card.sourceUrl(), null, marks);
+        ParagraphNode source = new ParagraphNode(sourceAttributes, null, List.of(sourceText), null);
+        result.add(source);
       }
     }
     return result;
@@ -443,7 +437,7 @@ public class CaptureWorkflowService {
         Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
     String blockId = UUID.randomUUID().toString();
     if (imageTypes.contains(asset.contentType())) {
-      return new AssetImageNode(
+      AssetImageAttributes attributes =
           new AssetImageAttributes(
               FieldValue.of(blockId),
               FieldValue.of(asset.id()),
@@ -453,22 +447,18 @@ public class CaptureWorkflowService {
               FieldValue.of(asset.fileName()),
               FieldValue.absent(),
               FieldValue.absent(),
-              FieldValue.absent()),
-          null,
-          null,
-          null);
+              FieldValue.absent());
+      return new AssetImageNode(attributes, null, null, null);
     } else {
-      return new AttachmentNode(
+      AttachmentAttributes attributes =
           new AttachmentAttributes(
               FieldValue.of(blockId),
               FieldValue.of(asset.id()),
               FieldValue.of(asset.fileName()),
               FieldValue.of(asset.contentType()),
               FieldValue.of(asset.size()),
-              FieldValue.of(asset.fileName())),
-          null,
-          null,
-          null);
+              FieldValue.of(asset.fileName()));
+      return new AttachmentNode(attributes, null, null, null);
     }
   }
 
@@ -483,33 +473,20 @@ public class CaptureWorkflowService {
         children.add(new TextNode(null, lines[index], null, null));
       }
     }
-    return new ParagraphNode(
-        new TextBlockAttributes(FieldValue.of(UUID.randomUUID().toString()), FieldValue.absent()),
-        null,
-        children,
-        null);
-  }
-
-  private static String digest(Object value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(JsonUtils.toJson(value).getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException("Required SHA-256 digest unavailable", error);
-    }
+    TextBlockAttributes attributes =
+        new TextBlockAttributes(FieldValue.of(UUID.randomUUID().toString()), FieldValue.absent());
+    return new ParagraphNode(attributes, null, children, null);
   }
 
   /**
    * 预览意图指纹；模式使用稳定业务编码。
    *
-   * @param mode 整理模式
-   * @param items 有序材料
-   * @param title 新建标题
-   * @param parentId 新建父页面
-   * @param position 新建位置
-   * @param targetDocumentId 追加目标
+   * @param mode               整理模式
+   * @param items              有序材料
+   * @param title              新建标题
+   * @param parentId           新建父页面
+   * @param position           新建位置
+   * @param targetDocumentId   追加目标
    * @param targetBaseRevision 追加修订
    */
   private record PreviewFingerprint(
@@ -524,8 +501,8 @@ public class CaptureWorkflowService {
   /**
    * 批处理意图指纹。
    *
-   * @param items 有序材料
-   * @param action 动作稳定编码
+   * @param items       有序材料
+   * @param action      动作稳定编码
    * @param documentIds 添加的页面关系
    */
   private record BatchFingerprint(

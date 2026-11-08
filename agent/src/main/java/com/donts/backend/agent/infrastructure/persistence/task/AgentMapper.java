@@ -5,11 +5,7 @@ import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.infrastructure.persistence.conversation.EventRow;
 import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Options;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface AgentMapper {

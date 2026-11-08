@@ -1,6 +1,8 @@
 package com.donts.backend.integration;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
@@ -11,28 +13,46 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.identity.api.*;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import java.util.*;
-import org.junit.jupiter.api.*;
+import com.donts.backend.identity.api.IdentityApi;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
-class AgentExternalActionAcceptance {
+class AgentExternalActionAcceptanceIT {
+  /**
+   * 记录锁竞态中启动的操作，清理前等待其完成，避免跨测试遗留数据库操作。
+   */
+  final List<CompletableFuture<Void>> inFlight = new ArrayList<>();
+
   @Autowired TaskStore tasks;
   @Autowired McpConnectionStore connections;
   @Autowired ExternalActionStore external;
   @Autowired ApprovalStore proposals;
   @Autowired IdentityApi identity;
   @Autowired McpGateway gateway;
-  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
-  @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-  final java.util.List<java.util.concurrent.CompletableFuture<Void>> inFlight =
-      new java.util.ArrayList<>();
+  @Autowired JdbcTemplate jdbc;
+  @Autowired PlatformTransactionManager transactions;
   SessionReference session;
   ExecutionLease task;
   ProposalSummary proposal;
@@ -40,7 +60,7 @@ class AgentExternalActionAcceptance {
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry r) {
-    AgentPersistenceAcceptance.environment(r);
+    AgentPersistenceAcceptanceIT.environment(r);
   }
 
   String op() {
@@ -70,7 +90,7 @@ class AgentExternalActionAcceptance {
         conversation,
         op(),
         "外部正式操作",
-        AgentPersistenceAcceptance.MODEL,
+        AgentPersistenceAcceptanceIT.MODEL,
         "action",
         List.of());
     task = tasks.claim().orElseThrow();
@@ -84,19 +104,28 @@ class AgentExternalActionAcceptance {
   }
 
   @AfterEach
-  void release() {
-    for (var future : inFlight)
-      try {
-        future.get(10, java.util.concurrent.TimeUnit.SECONDS);
-      } catch (Exception ignored) {
+  void release() throws TimeoutException {
+    try {
+      for (CompletableFuture<Void> future : inFlight) {
+        try {
+          future.get(10, TimeUnit.SECONDS);
+        } catch (ExecutionException failure) {
+          // 授权被取消或租约失效是本类竞态测试明确断言的业务拒绝，其他失败必须暴露。
+          assertThat(failure.getCause()).isInstanceOf(BusinessException.class);
+        } catch (InterruptedException failure) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("等待外部操作清理时被中断", failure);
+        }
       }
-    if (session != null) {
-      jdbc.update(
-          "UPDATE agent_runs SET status='blocked' WHERE task_id IN (SELECT id FROM agent_tasks WHERE owner_id=?) AND status='running'",
-          session.ownerId());
-      jdbc.update(
-          "UPDATE agent_tasks SET status='cancelled' WHERE owner_id=? AND status IN ('queued','running','waiting_confirmation','stopping')",
-          session.ownerId());
+    } finally {
+      if (session != null) {
+        jdbc.update(
+            "UPDATE agent_runs SET status='blocked' WHERE task_id IN (SELECT id FROM agent_tasks WHERE owner_id=?) AND status='running'",
+            session.ownerId());
+        jdbc.update(
+            "UPDATE agent_tasks SET status='cancelled' WHERE owner_id=? AND status IN ('queued','running','waiting_confirmation','stopping')",
+            session.ownerId());
+      }
     }
   }
 
@@ -155,7 +184,9 @@ class AgentExternalActionAcceptance {
     assertThat(approved.status()).isEqualTo("executing");
     assertThat(external.approve(session, proposal.id(), decision, proposal.digest()))
         .isEqualTo(approved);
-    assertThatThrownBy(() -> external.approve(session, proposal.id(), decision, "a".repeat(64)))
+    String proposalId = proposal.id();
+    String changedDigest = "a".repeat(64);
+    assertThatThrownBy(() -> external.approve(session, proposalId, decision, changedDigest))
         .isInstanceOf(BusinessException.class);
     var lease = external.claim().orElseThrow();
     var sent = new java.util.concurrent.atomic.AtomicInteger();
@@ -194,7 +225,9 @@ class AgentExternalActionAcceptance {
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("unknown");
     external.finish(lease, committed);
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("unknown");
-    assertThatThrownBy(() -> tasks.steer(session, task.taskId(), op(), 1, "换一个操作"))
+    String taskId = task.taskId();
+    String steeringOperation = op();
+    assertThatThrownBy(() -> tasks.steer(session, taskId, steeringOperation, 1, "换一个操作"))
         .isInstanceOf(BusinessException.class);
     String check = op();
     external.reconcile(session, proposal.id(), check, proposal.digest());
@@ -225,7 +258,11 @@ class AgentExternalActionAcceptance {
     assertThat(tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst().status())
         .isEqualTo("cancelled");
     var stranger = new SessionReference("other", session.digest());
-    assertThatThrownBy(() -> external.approve(stranger, proposal.id(), op(), proposal.digest()))
+    String proposalId = proposal.id();
+    String approvalOperation = op();
+    String proposalDigest = proposal.digest();
+    assertThatThrownBy(
+            () -> external.approve(stranger, proposalId, approvalOperation, proposalDigest))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -322,37 +359,32 @@ class AgentExternalActionAcceptance {
     assertThat(resumed.activeMillis()).isGreaterThanOrEqualTo(360000);
   }
 
-  private java.util.concurrent.CompletableFuture<Void> whileHoldingConversation(
-      Runnable action, Runnable mutation) {
-    return new org.springframework.transaction.support.TransactionTemplate(transactions)
+  private CompletableFuture<Void> whileHoldingConversation(Runnable action, Runnable mutation) {
+    return new TransactionTemplate(transactions)
         .execute(
             tx -> {
               jdbc.queryForObject(
                   "SELECT id FROM agent_conversations WHERE id=? FOR UPDATE",
                   String.class,
                   task.conversationId());
-              var future = java.util.concurrent.CompletableFuture.runAsync(action);
+              CompletableFuture<Void> future = CompletableFuture.runAsync(action);
               inFlight.add(future);
-              long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
-              while (System.nanoTime() < deadline) {
-                jdbc.execute("SELECT pg_stat_clear_snapshot()");
-                Integer waiting =
-                    jdbc.queryForObject(
-                        "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%agent_conversations%'",
-                        Integer.class);
-                if (waiting != null && waiting > 0) {
-                  mutation.run();
-                  return future;
-                }
-                try {
-                  Thread.sleep(10);
-                } catch (InterruptedException e) {
-                  Thread.currentThread().interrupt();
-                  throw new IllegalStateException(e);
-                }
-              }
-              throw new AssertionError(
-                  "Concurrent operation did not reach the actual PostgreSQL conversation lock");
+              // 同线程轮询保留持锁事务；只有真实等待会话锁后才提交取消或租约变更。
+              await("并发操作等待真实 PostgreSQL 会话锁")
+                  .pollInSameThread()
+                  .atMost(Duration.ofSeconds(10))
+                  .pollInterval(Duration.ofMillis(10))
+                  .untilAsserted(
+                      () -> {
+                        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                        Integer waiting =
+                            jdbc.queryForObject(
+                                "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%agent_conversations%'",
+                                Integer.class);
+                        assertThat(waiting).isNotNull().isPositive();
+                      });
+              mutation.run();
+              return future;
             });
   }
 

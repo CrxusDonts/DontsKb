@@ -105,11 +105,8 @@ public class ContentEditService {
             false);
 
     // 3. 回执失败向外传播，正文、搜索/链接/资源投影与历史随事务整体回滚。
-    receipts.insert(
-        ownerId,
-        documentId,
-        plan.operationId(),
-        new ContentEditReceipt(requestHash, request.digest(), result));
+    ContentEditReceipt receipt = new ContentEditReceipt(requestHash, request.digest(), result);
+    receipts.insert(ownerId, documentId, plan.operationId(), receipt);
     return result;
   }
 }

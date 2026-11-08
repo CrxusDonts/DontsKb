@@ -1,31 +1,38 @@
 # Java非Agent基本迁移本地验收
 
-日期：2026-11-07。后端目录`DontsKb-server`，客户端目录`DontsKb`。结果来自本轮实际执行；未提交、推送或部署，未访问旧数据。范围见[迁移矩阵](../plans/2026-11-07-non-agent-migration.md)。
+日期：2026-11-07。后端目录`DontsKb-server`，客户端目录`DontsKb`
+。结果来自本轮实际执行；未提交、推送或部署，未访问旧数据。范围见[迁移矩阵](../plans/2026-11-07-non-agent-migration.md)。
 
 ## 已交付形态
 
-Maven十一模块、一个可执行Spring Boot应用。知识库原生Tiptap v4写入、幂等创建、CAS历史与恢复、树与导航、标签与偏好、全文及收集检索、私有资源、收集整理、普通网页元信息、快照发布、Markdown/HTML/原生ZIP交换均已实现。现有Web与Astro reader接入Java；SDK、CLI和MV3扩展使用明确的新协议与凭据命名空间。Agent入口关闭，源码保留。
+Maven十一模块、一个可执行Spring Boot应用。知识库原生Tiptap
+v4写入、幂等创建、CAS历史与恢复、树与导航、标签与偏好、全文及收集检索、私有资源、收集整理、普通网页元信息、快照发布、Markdown/HTML/原生ZIP交换均已实现。现有Web与Astro
+reader接入Java；SDK、CLI和MV3扩展使用明确的新协议与凭据命名空间。Agent入口关闭，源码保留。
 
-统一业务响应为`{code,desc,data}`，二进制/XML下载使用显式媒体协议。OpenAPI当前83个路径、210个schema；契约测试检查全部本地引用、operationId唯一及错误码枚举与正式ErrorCode完全一致。客户端vendored OpenAPI及生成类型已同步。
+统一业务响应为`{code,desc,data}`
+，二进制/XML下载使用显式媒体协议。OpenAPI当前83个路径、210个schema；契约测试检查全部本地引用、operationId唯一及错误码枚举与正式ErrorCode完全一致。客户端vendored
+OpenAPI及生成类型已同步。
 
 ## 实际执行
 
-| 本轮命令或入口 | 结果与证据 |
-| --- | --- |
-| `./mvnw -B -ntp spotless:apply clean verify -Pintegration` | 十一模块通过，300项快速回归及59项真实集成通过；含正式Dockerfile镜像启动。日志`/tmp/donts-wave5-full.log` |
-| `./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=DeviceAuthorizationIT,MaintenanceIT,WorkspaceExchangeIT` | 最终设备注销回归4项及交换4项通过；首次MaintenanceIT因测试附件字段映射失败，修正夹具后按下一行重跑，不将这次命令整体记为成功。日志`/tmp/donts-final-adapters.log` |
-| `./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=MaintenanceIT` | 306项快速回归及真实维护恢复1项全部通过。日志`/tmp/donts-maintenance-repaired.log` |
-| `./mvnw -B -ntp spotless:apply verify` | 最后仅清理Jsoup Document全路径引用后，306项快速回归及JAR打包再次通过。日志`/tmp/donts-final-package.log` |
-| `python3 scripts/test_client.py --client-root /Users/donts/Desktop/DontsKb --skip-blog-build` | 本轮reader已构建；真实客户端23组全部通过，无业务API拦截。报告`.local/client-tests/d9d4aa216f0a/browser-report.json` |
-| `corepack pnpm --filter @dontskb/web test` | 172个文件、1134项全部通过。日志`/tmp/donts-java-web-all-repaired.log`；设备标签文案修改后又跑对应8项通过 |
-| 客户端各包`check`、build及实际产物测试 | Web、API client、SDK、CLI、扩展类型检查通过；SDK120项、CLI170项、扩展35项，相关产物测试通过。API client最终9项通过。Astro39项、check与build通过 |
-| `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked` | 桌面Rust12项通过。日志`/tmp/donts-java-desktop-test.log` |
-| Android debug实际构建 | Web/Vite、Rust、Gradle成功，APK位于客户端`apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`。日志`/tmp/donts-java-mobile-debug-build2.log` |
-| `python3 -m unittest discover -s scripts/tests` | Python21项通过，覆盖文档、开发/验收隔离与维护入口 |
+| 本轮命令或入口                                                                                                         | 结果与证据                                                                                                                                                                                |
+|------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `./mvnw -B -ntp spotless:apply clean verify -Pintegration`                                                             | 十一模块通过，300项快速回归及59项真实集成通过；含正式Dockerfile镜像启动。日志`/tmp/donts-wave5-full.log`                                                                                  |
+| `./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=DeviceAuthorizationIT,MaintenanceIT,WorkspaceExchangeIT` | 最终设备注销回归4项及交换4项通过；首次MaintenanceIT因测试附件字段映射失败，修正夹具后按下一行重跑，不将这次命令整体记为成功。日志`/tmp/donts-final-adapters.log`                          |
+| `./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=MaintenanceIT`                                           | 306项快速回归及真实维护恢复1项全部通过。日志`/tmp/donts-maintenance-repaired.log`                                                                                                         |
+| `./mvnw -B -ntp spotless:apply verify`                                                                                 | 最后仅清理Jsoup Document全路径引用后，306项快速回归及JAR打包再次通过。日志`/tmp/donts-final-package.log`                                                                                  |
+| `python3 scripts/test_client.py --client-root /Users/donts/Desktop/DontsKb --skip-blog-build`                          | 本轮reader已构建；真实客户端23组全部通过，无业务API拦截。报告`.local/client-tests/d9d4aa216f0a/browser-report.json`                                                                       |
+| `corepack pnpm --filter @dontskb/web test`                                                                             | 172个文件、1134项全部通过。日志`/tmp/donts-java-web-all-repaired.log`；设备标签文案修改后又跑对应8项通过                                                                                  |
+| 客户端各包`check`、build及实际产物测试                                                                                 | Web、API client、SDK、CLI、扩展类型检查通过；SDK120项、CLI170项、扩展35项，相关产物测试通过。API client最终9项通过。Astro39项、check与build通过                                           |
+| `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked`                                                | 桌面Rust12项通过。日志`/tmp/donts-java-desktop-test.log`                                                                                                                                  |
+| Android debug实际构建                                                                                                  | Web/Vite、Rust、Gradle成功，APK位于客户端`apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`。日志`/tmp/donts-java-mobile-debug-build2.log` |
+| `python3 -m unittest discover -s scripts/tests`                                                                        | Python21项通过，覆盖文档、开发/验收隔离与维护入口                                                                                                                                         |
 
-当前Failsafe报告覆盖17个集成类、61项，失败/错误/跳过均为0。它们来自上述完整执行和受影响部分重跑，**不是声称最后一次重新运行了全部61项**。Mockito测试按功能组织；数据库事务、Redis会话及S3行为另用自建Testcontainers与实际JAR验证。
+当前Failsafe报告覆盖17个集成类、61项，失败/错误/跳过均为0。它们来自上述完整执行和受影响部分重跑，
+**不是声称最后一次重新运行了全部61项**。Mockito测试按功能组织；数据库事务、Redis会话及S3行为另用自建Testcontainers与实际JAR验证。
 
-最终JAR SHA-256：`79c72dcf4ac7d92badce234b925a9344740812fe6db552368237a05e5180f4d7`。真实客户端23组使用最后一次无行为变化的import清理之前冻结的JAR；清理后重新通过快速回归并打包。
+最终JAR SHA-256：`79c72dcf4ac7d92badce234b925a9344740812fe6db552368237a05e5180f4d7`
+。真实客户端23组使用最后一次无行为变化的import清理之前冻结的JAR；清理后重新通过快速回归并打包。
 
 ## 真实客户端23组
 
@@ -55,9 +62,11 @@ Maven十一模块、一个可执行Spring Boot应用。知识库原生Tiptap v4�
 
 ## 维护与隔离
 
-[维护工具](../operations.md)真实验收联合PostgreSQL和S3备份，恢复到新角色/新库名与空桶，核对当前与历史正文、手工附件、资源字节，并拒绝损坏归档和非空目标。恢复后重新启动JAR与新Redis，旧令牌失效，账号可重新登录。
+[维护工具](../operations.md)
+真实验收联合PostgreSQL和S3备份，恢复到新角色/新库名与空桶，核对当前与历史正文、手工附件、资源字节，并拒绝损坏归档和非空目标。恢复后重新启动JAR与新Redis，旧令牌失效，账号可重新登录。
 
-所有真实测试只使用本次专用容器、账号、进程和随机回环端口，不读取客户端`.env`、不回退日常数据库，不使用生产或旧配置。客户端脚本退出后已清理自身容器、进程、临时凭据和冻结JAR；保留权限受限的诊断日志和不含凭据的报告。未启用认证trace/HAR。
+所有真实测试只使用本次专用容器、账号、进程和随机回环端口，不读取客户端`.env`
+、不回退日常数据库，不使用生产或旧配置。客户端脚本退出后已清理自身容器、进程、临时凭据和冻结JAR；保留权限受限的诊断日志和不含凭据的报告。未启用认证trace/HAR。
 
 ## 验收边界
 

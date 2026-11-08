@@ -1,12 +1,8 @@
 package com.donts.backend.blog.infrastructure.persistence;
 
-import com.donts.backend.blog.domain.model.PostMetadata;
-import com.donts.backend.blog.domain.model.PostRecord;
-import com.donts.backend.blog.domain.model.PublicationReceipt;
-import com.donts.backend.blog.domain.model.PublicationSnapshot;
-import com.donts.backend.blog.domain.model.SiteConfig;
-import com.donts.backend.blog.domain.model.SiteRecord;
+import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
+import com.donts.backend.blog.infrastructure.persistence.PublishingMapper.OperationRow;
 import com.donts.backend.blog.infrastructure.persistence.PublishingMapper.PostRow;
 import com.donts.backend.blog.infrastructure.persistence.PublishingMapper.PublishedRow;
 import com.donts.backend.blog.infrastructure.persistence.PublishingMapper.SiteRow;
@@ -37,23 +33,26 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public Optional<SiteRecord> site(String owner) {
-    return Optional.ofNullable(mapper.site(owner)).map(this::site);
+    SiteRow row = mapper.site(owner);
+    return Optional.ofNullable(row).map(this::site);
   }
 
   @Override
   public Optional<SiteRecord> siteByKey(String key) {
-    return Optional.ofNullable(mapper.siteByKey(key)).map(this::site);
+    SiteRow row = mapper.siteByKey(key);
+    return Optional.ofNullable(row).map(this::site);
   }
 
   @Override
   public void saveSite(SiteRecord site) {
     try {
+      String draftJson = JsonUtils.toJson(site.draft());
       mapper.saveSite(
           site.id(),
           site.ownerId(),
           site.draft().siteKey(),
           site.revision(),
-          JsonUtils.toJson(site.draft()),
+          draftJson,
           site.currentVersionId());
     } catch (DataIntegrityViolationException _) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
@@ -62,28 +61,33 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public Optional<PostRecord> post(String owner, String id) {
-    return Optional.ofNullable(mapper.post(owner, id)).map(this::post);
+    PostRow row = mapper.post(owner, id);
+    return Optional.ofNullable(row).map(this::post);
   }
 
   @Override
   public Optional<PostRecord> postForSource(String owner, String id) {
-    return Optional.ofNullable(mapper.postForSource(owner, id)).map(this::post);
+    PostRow row = mapper.postForSource(owner, id);
+    return Optional.ofNullable(row).map(this::post);
   }
 
   @Override
   public void savePost(PostRecord post) {
     try {
-      mapper.savePost(
-          new PostRow(
-              post.id(),
-              post.ownerId(),
-              post.siteId(),
-              post.sourceDocumentId(),
-              post.revision(),
-              JsonUtils.toJson(post.metadata()),
-              post.currentVersionId(),
-              post.fixedSlug(),
-              post.publishedAt()));
+      String metadataJson = JsonUtils.toJson(post.metadata());
+      PostRow row =
+          PostRow.builder()
+              .id(post.id())
+              .ownerId(post.ownerId())
+              .siteId(post.siteId())
+              .sourceDocumentId(post.sourceDocumentId())
+              .revision(post.revision())
+              .metadata(metadataJson)
+              .currentVersionId(post.currentVersionId())
+              .fixedSlug(post.fixedSlug())
+              .publishedAt(post.publishedAt())
+              .build();
+      mapper.savePost(row);
     } catch (DataIntegrityViolationException _) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
@@ -92,23 +96,22 @@ public class MybatisPublishing implements PublishingRepository {
   @Override
   public Page<PostRecord> managementPosts(
       String owner, String query, String status, String tag, int page, int size) {
-    return new Page<>(
-        mapper.management(owner, query, status, tag, size, (long) (page - 1) * size).stream()
-            .map(this::post)
-            .toList(),
-        mapper.managementCount(owner, query, status, tag),
-        page,
-        size);
+    List<PostRow> rows =
+        mapper.management(owner, query, status, tag, size, (long) (page - 1) * size);
+    List<PostRecord> posts = rows.stream().map(this::post).toList();
+    long total = mapper.managementCount(owner, query, status, tag);
+    return new Page<>(posts, total, page, size);
   }
 
   @Override
   public void savePreview(PublicationSnapshot preview) {
+    String previewJson = JsonUtils.toJson(preview);
     mapper.preview(
         preview.id(),
         preview.ownerId(),
         preview.siteId(),
         preview.postId(),
-        JsonUtils.toJson(preview),
+        previewJson,
         preview.expiresAt());
     if (!preview.resources().isEmpty()) {
       mapper.previewAssets(preview.id(), preview.ownerId(), preview.resources());
@@ -117,7 +120,8 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public Optional<PublicationSnapshot> preview(String owner, String id) {
-    return Optional.ofNullable(mapper.previewOwned(owner, id))
+    String snapshot = mapper.previewOwned(owner, id);
+    return Optional.ofNullable(snapshot)
         .map(value -> JsonUtils.fromJson(value, PublicationSnapshot.class));
   }
 
@@ -128,7 +132,8 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public void saveVersion(PublicationSnapshot snapshot, Instant published) {
-    mapper.version(snapshot, JsonUtils.toJson(snapshot), published);
+    String snapshotJson = JsonUtils.toJson(snapshot);
+    mapper.version(snapshot, snapshotJson, published);
     if (!snapshot.resources().isEmpty()) {
       mapper.versionAssets(snapshot.id(), snapshot.ownerId(), snapshot.resources());
     }
@@ -136,7 +141,8 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public Optional<PublicationSnapshot> version(String owner, String id) {
-    return Optional.ofNullable(mapper.versionOwned(owner, id))
+    String snapshot = mapper.versionOwned(owner, id);
+    return Optional.ofNullable(snapshot)
         .map(value -> JsonUtils.fromJson(value, PublicationSnapshot.class));
   }
 
@@ -147,79 +153,82 @@ public class MybatisPublishing implements PublishingRepository {
 
   @Override
   public Optional<Operation> operation(String owner, String operation) {
-    return Optional.ofNullable(mapper.operation(owner, operation))
+    OperationRow operationRow = mapper.operation(owner, operation);
+    return Optional.ofNullable(operationRow)
         .map(
-            row ->
-                new Operation(
-                    row.requestHash(),
-                    JsonUtils.fromJson(row.receipt(), PublicationReceipt.class)));
+            row -> {
+              PublicationReceipt receipt =
+                  JsonUtils.fromJson(row.receipt(), PublicationReceipt.class);
+              return new Operation(row.requestHash(), receipt);
+            });
   }
 
   @Override
   public void saveOperation(
       String owner, String operation, String hash, PublicationReceipt receipt) {
-    mapper.operationSave(owner, operation, hash, JsonUtils.toJson(receipt));
+    String receiptJson = JsonUtils.toJson(receipt);
+    mapper.operationSave(owner, operation, hash, receiptJson);
   }
 
   @Override
   public Page<Published> publicPosts(
       String site, String query, String tag, boolean chronological, int page, int size) {
-    return new Page<>(
-        mapper.publicPosts(site, query, tag, chronological, size, (long) (page - 1) * size).stream()
-            .map(this::published)
-            .toList(),
-        mapper.publicCount(site, query, tag),
-        page,
-        size);
+    List<PublishedRow> rows =
+        mapper.publicPosts(site, query, tag, chronological, size, (long) (page - 1) * size);
+    List<Published> posts = rows.stream().map(this::published).toList();
+    long total = mapper.publicCount(site, query, tag);
+    return new Page<>(posts, total, page, size);
   }
 
   @Override
   public Optional<Published> publicPost(String site, String slug) {
-    return Optional.ofNullable(mapper.publicPost(site, slug)).map(this::published);
+    PublishedRow row = mapper.publicPost(site, slug);
+    return Optional.ofNullable(row).map(this::published);
   }
 
   @Override
   public Optional<Published> publicVersion(String site, String id) {
-    return Optional.ofNullable(mapper.publicVersion(site, id)).map(this::published);
+    PublishedRow row = mapper.publicVersion(site, id);
+    return Optional.ofNullable(row).map(this::published);
   }
 
   @Override
   public Page<TagCount> publicTags(String site, int page, int size) {
-    return new Page<>(
-        mapper.tags(site, size, (long) (page - 1) * size), mapper.tagsCount(site), page, size);
+    List<TagCount> tags = mapper.tags(site, size, (long) (page - 1) * size);
+    long total = mapper.tagsCount(site);
+    return new Page<>(tags, total, page, size);
   }
 
   @Override
   public List<PostRecord> publishedTargets(String owner, List<String> ids) {
-    return ids.isEmpty() ? List.of() : mapper.targets(owner, ids).stream().map(this::post).toList();
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+    List<PostRow> rows = mapper.targets(owner, ids);
+    return rows.stream().map(this::post).toList();
   }
 
   private SiteRecord site(SiteRow row) {
-    return new SiteRecord(
-        row.id(),
-        row.ownerId(),
-        row.revision(),
-        JsonUtils.fromJson(row.draft(), SiteConfig.class),
-        row.currentVersionId());
+    SiteConfig draft = JsonUtils.fromJson(row.draft(), SiteConfig.class);
+    return new SiteRecord(row.id(), row.ownerId(), row.revision(), draft, row.currentVersionId());
   }
 
   private PostRecord post(PostRow row) {
+    PostMetadata metadata = JsonUtils.fromJson(row.metadata(), PostMetadata.class);
     return new PostRecord(
         row.id(),
         row.ownerId(),
         row.siteId(),
         row.sourceDocumentId(),
         row.revision(),
-        JsonUtils.fromJson(row.metadata(), PostMetadata.class),
+        metadata,
         row.currentVersionId(),
         row.fixedSlug(),
         row.publishedAt());
   }
 
   private Published published(PublishedRow row) {
-    return new Published(
-        JsonUtils.fromJson(row.snapshot(), PublicationSnapshot.class),
-        row.publishedAt(),
-        row.firstPublishedAt());
+    PublicationSnapshot snapshot = JsonUtils.fromJson(row.snapshot(), PublicationSnapshot.class);
+    return new Published(snapshot, row.publishedAt(), row.firstPublishedAt());
   }
 }

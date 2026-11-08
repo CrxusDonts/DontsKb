@@ -14,7 +14,7 @@ import java.util.Map;
  * 当前唯一正文协议：经过完整校验的不可变原生编辑器树。
  *
  * @param schemaVersion 正文协议版本，当前仅支持4
- * @param editor 原生编辑器根节点，不允许为空
+ * @param editor        原生编辑器根节点，不允许为空
  */
 public record DocumentContent(int schemaVersion, EditorNode editor) {
   public DocumentContent {

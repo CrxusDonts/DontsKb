@@ -5,7 +5,8 @@
 ## 范围与实际边界
 
 - Spring Boot官方配置为HTTP请求启用虚拟线程；显式限定Tomcat连接数200及accept队列100，Hikari10不变。
-- 网页预览轮询使用一个命名虚拟线程，首次及每次任务结束后等待1秒；失败继续；停止会请求中断，轮询观察到停止状态后不再启动下一轮，重复启动不产生额外线程。stop不等待线程终止，已进入执行边界的任务可能按原租约校验收尾，延续旧shutdownNow语义。
+-
+网页预览轮询使用一个命名虚拟线程，首次及每次任务结束后等待1秒；失败继续；停止会请求中断，轮询观察到停止状态后不再启动下一轮，重复启动不产生额外线程。stop不等待线程终止，已进入执行边界的任务可能按原租约校验收尾，延续旧shutdownNow语义。
 - 不可中断DNS所在的4平台线程隔离池、无队列、15秒总deadline及socket取消定时器保持原实现；任务30秒租约与数据库事务不变。
 - 不改API/JSON或数据库迁移，不提供生产线程探测端点；不增加并发消费者、并行导入或Agent实现。
 
@@ -24,12 +25,16 @@
 
 ## 当前真实运行证据
 
-- `python3 scripts/test_client.py --client-root /Users/donts/Desktop/DontsKb --skip-blog-build`：26/26通过，实际观察64类业务请求；证据位于忽略目录 `.local/client-tests/e72c3018c533/browser-report.json`。本次没有修改客户端，复用已构建博客。
+- `python3 scripts/test_client.py --client-root /Users/donts/Desktop/DontsKb --skip-blog-build`
+  ：26/26通过，实际观察64类业务请求；证据位于忽略目录 `.local/client-tests/e72c3018c533/browser-report.json`
+  。本次没有修改客户端，复用已构建博客。
 - 正式JAR包含启用虚拟线程的application.yaml，未包含测试探针类；OpenAPI与全部数据库迁移无差异。
 - `python3 scripts/check_docs.py`：76份Markdown、0处失效本地链接；`git diff --check`通过。
 
 ## 首轮初始化失败记录
 
-首轮完整IT中KnowledgeLifecycleIT在alice初始化阶段返回进程退出码1，测试尚未进入8个业务场景。原辅助日志固定为initialize-alice.log，随后被其他组覆盖，无法追溯该次退出的具体原因；不据此宣称是环境波动或虚拟线程回归。辅助入口已改用每次唯一的UUID日志文件名，失败断言仍保留完整路径和原退出状态，不自动重试。首轮命令以失败结束（18组、63次测试、1次初始化失败），其余17组62个场景通过。随后执行 `./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=KnowledgeLifecycleIT`，BUILD SUCCESS：363项快速测试及该组8项业务集成场景通过，重新初始化账号与数据库/S3协作均成功。该次初始化失败未复现，原始退出原因未确认；日志文件名修复只解决诊断覆盖，不声称已修复未知退出原因。没有自动重试或放宽失败断言。
+首轮完整IT中KnowledgeLifecycleIT在alice初始化阶段返回进程退出码1，测试尚未进入8个业务场景。原辅助日志固定为initialize-alice.log，随后被其他组覆盖，无法追溯该次退出的具体原因；不据此宣称是环境波动或虚拟线程回归。辅助入口已改用每次唯一的UUID日志文件名，失败断言仍保留完整路径和原退出状态，不自动重试。首轮命令以失败结束（18组、63次测试、1次初始化失败），其余17组62个场景通过。随后执行
+`./mvnw -B -ntp spotless:apply verify -Pintegration -Dit.test=KnowledgeLifecycleIT`，BUILD
+SUCCESS：363项快速测试及该组8项业务集成场景通过，重新初始化账号与数据库/S3协作均成功。该次初始化失败未复现，原始退出原因未确认；日志文件名修复只解决诊断覆盖，不声称已修复未知退出原因。没有自动重试或放宽失败断言。
 
 最终检查：当前18个IT报告合计70个业务场景，0失败/错误/跳过，证据来自首轮17组及一次定向重跑；新的独立初始化日志已实际生成并保留。生产代码在客户端验收后未再改动，后续变化仅为测试日志文件名与文档。所有本次变更未提交、推送或部署。

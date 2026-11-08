@@ -66,13 +66,13 @@ public final class TrustedSkills implements AgentSkillRepository {
     return "dontskb-trusted-v1";
   }
 
+  public boolean isWriteable() {
+    return false;
+  }
+
   public void setWriteable(boolean value) {
     if (value) {
       throw new UnsupportedOperationException();
     }
-  }
-
-  public boolean isWriteable() {
-    return false;
   }
 }

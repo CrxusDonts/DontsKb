@@ -120,7 +120,15 @@ class CaptureWorkflowHttpTest {
     DocumentContent original =
         new DocumentContent(4, TiptapNodes.node("doc", null, null, List.of(paragraph), null));
     when(knowledge.readSnapshot("alice", target()))
-        .thenReturn(new DocumentSnapshot(target(), "目标原标题", original, 5, now, List.of()));
+        .thenReturn(
+            DocumentSnapshot.builder()
+                .id(target())
+                .title("目标原标题")
+                .content(original)
+                .revision(5)
+                .updatedAt(now)
+                .tags(List.of())
+                .build());
     mvc.perform(
             post("/api/v1/captures/document-previews")
                 .contentType(MediaType.APPLICATION_JSON)

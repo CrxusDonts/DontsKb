@@ -15,12 +15,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.table.CellAttribu
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableCellNode;
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableNode;
 import com.donts.backend.knowledge.domain.content.editor.model.table.TableRowNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.BlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockAttributes;
-import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
-import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
+import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +23,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class NodeBehaviorGroupsTest {
+  private static BlockAttributes block(String id) {
+    return new BlockAttributes(FieldValue.of(id));
+  }
+
+  private static TableRowNode row(String id, EditorNode... cells) {
+    return new TableRowNode(block(id), null, List.of(cells), null);
+  }
+
+  private static TableCellNode cell(String id, int rowspan, List<Integer> widths) {
+    CellAttributes attrs =
+        new CellAttributes(
+            FieldValue.of(id),
+            FieldValue.absent(),
+            FieldValue.of(rowspan),
+            FieldValue.of(widths),
+            FieldValue.absent());
+    return new TableCellNode(attrs, null, List.of(new ParagraphNode(id + "-p", List.of())), null);
+  }
+
   @Test
   void typedConstructorsOwnTheirLocalStructureWithoutDocumentValidation() {
     ParagraphNode paragraph = new ParagraphNode("paragraph", List.of());
@@ -125,24 +139,5 @@ class NodeBehaviorGroupsTest {
               assertThat(reference.usage()).isEqualTo(EditorAssetUsage.IMAGE);
               assertThat(reference.size()).isEqualTo(12L);
             });
-  }
-
-  private static BlockAttributes block(String id) {
-    return new BlockAttributes(FieldValue.of(id));
-  }
-
-  private static TableRowNode row(String id, EditorNode... cells) {
-    return new TableRowNode(block(id), null, List.of(cells), null);
-  }
-
-  private static TableCellNode cell(String id, int rowspan, List<Integer> widths) {
-    CellAttributes attrs =
-        new CellAttributes(
-            FieldValue.of(id),
-            FieldValue.absent(),
-            FieldValue.of(rowspan),
-            FieldValue.of(widths),
-            FieldValue.absent());
-    return new TableCellNode(attrs, null, List.of(new ParagraphNode(id + "-p", List.of())), null);
   }
 }

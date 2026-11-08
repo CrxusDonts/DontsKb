@@ -1,7 +1,7 @@
 package com.donts.backend.agent;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -11,10 +11,15 @@ import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.*;
-import io.agentscope.core.model.*;
+import io.agentscope.core.model.ChatResponse;
+import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.InMemoryAgentStateStore;
-import io.agentscope.core.tool.*;
-import java.util.*;
+import io.agentscope.core.tool.SchemaOnlyTool;
+import io.agentscope.core.tool.Toolkit;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
@@ -23,20 +28,21 @@ class EditHarnessTest {
   @Test
   void formalWriteToolSuspendsAtNativePermissionBoundary() {
     var lease =
-        new ExecutionLease(
-            "run",
-            "task",
-            "conversation",
-            "owner",
-            "digest",
-            1,
-            "修改",
-            1,
-            "m",
-            "v",
-            HistoryWindow.freeze(List.of()),
-            "edit",
-            "");
+        ExecutionLease.builder()
+            .runId("run")
+            .taskId("task")
+            .conversationId("conversation")
+            .ownerId("owner")
+            .sessionDigest("digest")
+            .fencing(1)
+            .goal("修改")
+            .goalRevision(1)
+            .modelId("m")
+            .modelVersion("v")
+            .history(HistoryWindow.freeze(List.of()))
+            .kind("edit")
+            .previousOutput("")
+            .build();
     var toolkit = new Toolkit();
     toolkit.registerTool(
         new SchemaOnlyTool(

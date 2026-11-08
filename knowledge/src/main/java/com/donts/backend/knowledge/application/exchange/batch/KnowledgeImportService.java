@@ -16,14 +16,7 @@ import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -65,6 +58,40 @@ public class KnowledgeImportService {
    */
   private final ObjectProvider<DocumentAttachmentService> attachments;
 
+  private static List<String> normalizeTags(List<String> tags) {
+    List<String> names = new ArrayList<>();
+    Set<String> uniqueNames = new HashSet<>();
+    for (String name : tags) {
+      String normalized = Tag.normalizeName(name);
+      if (!uniqueNames.add(normalized.toLowerCase(Locale.ROOT))) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      names.add(normalized);
+    }
+    return names;
+  }
+
+  private static List<NavigationNode> planNavigation(
+      List<ImportDocument> input, List<NavigationNode> existing, Map<String, Document> prepared) {
+    List<NavigationEntry> combined = new ArrayList<>();
+    for (NavigationNode node : existing) {
+      combined.add(new NavigationEntry(node.id(), node.title(), node.parentId(), node.position()));
+    }
+    int roots = (int) existing.stream().filter(node -> node.parentId() == null).count();
+    for (ImportDocument item : input) {
+      if (item.parentId() != null && !prepared.containsKey(item.parentId())) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      combined.add(
+          new NavigationEntry(
+              item.id(),
+              prepared.get(item.id()).title(),
+              item.parentId(),
+              item.position() + (item.parentId() == null ? roots : 0)));
+    }
+    return new DocumentTree(combined).nodes();
+  }
+
   @Transactional
   public List<DocumentSnapshot> create(String owner, List<ImportDocument> input) {
     if (input == null || input.isEmpty() || input.size() > 100) {
@@ -74,8 +101,8 @@ public class KnowledgeImportService {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     // 1. 原有批次、正文资源和整树预检都在首次写入前完成。
-    DocumentTree current =
-        new DocumentTree(navigation.listOwned(owner, DocumentTree.MAX_DOCUMENTS + 1));
+    List<NavigationEntry> entries = navigation.listOwned(owner, DocumentTree.MAX_DOCUMENTS + 1);
+    DocumentTree current = new DocumentTree(entries);
     List<NavigationNode> existing = current.nodes();
     if (existing.size() + input.size() > DocumentTree.MAX_DOCUMENTS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -131,40 +158,6 @@ public class KnowledgeImportService {
     return new PreparedBatch(prepared, normalizedTags);
   }
 
-  private static List<String> normalizeTags(List<String> tags) {
-    List<String> names = new ArrayList<>();
-    Set<String> uniqueNames = new HashSet<>();
-    for (String name : tags) {
-      String normalized = Tag.normalizeName(name);
-      if (!uniqueNames.add(normalized.toLowerCase(Locale.ROOT))) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      names.add(normalized);
-    }
-    return names;
-  }
-
-  private static List<NavigationNode> planNavigation(
-      List<ImportDocument> input, List<NavigationNode> existing, Map<String, Document> prepared) {
-    List<NavigationEntry> combined = new ArrayList<>();
-    for (NavigationNode node : existing) {
-      combined.add(new NavigationEntry(node.id(), node.title(), node.parentId(), node.position()));
-    }
-    int roots = (int) existing.stream().filter(node -> node.parentId() == null).count();
-    for (ImportDocument item : input) {
-      if (item.parentId() != null && !prepared.containsKey(item.parentId())) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      combined.add(
-          new NavigationEntry(
-              item.id(),
-              prepared.get(item.id()).title(),
-              item.parentId(),
-              item.position() + (item.parentId() == null ? roots : 0)));
-    }
-    return new DocumentTree(combined).nodes();
-  }
-
   private void restoreManualAttachments(String owner, List<ImportDocument> input) {
     // 新页面先入库，附件用例才能校验其实际归属；失败仍由外层事务整批回滚。
     Map<String, List<String>> manual = new LinkedHashMap<>();
@@ -208,14 +201,16 @@ public class KnowledgeImportService {
         tags.replaceDocumentTags(owner, item.id(), ids);
       }
       Document document = batch.documents().get(item.id());
-      result.add(
-          new DocumentSnapshot(
-              document.id(),
-              document.title(),
-              document.content(),
-              document.revision(),
-              document.updatedAt(),
-              selected));
+      DocumentSnapshot snapshot =
+          DocumentSnapshot.builder()
+              .id(document.id())
+              .title(document.title())
+              .content(document.content())
+              .revision(document.revision())
+              .updatedAt(document.updatedAt())
+              .tags(selected)
+              .build();
+      result.add(snapshot);
     }
     return List.copyOf(result);
   }
@@ -223,7 +218,7 @@ public class KnowledgeImportService {
   /**
    * 本次批次的已校验页面与标签，用于后续整树规划和原子持久化。
    *
-   * @param documents 按输入顺序登记的新页面
+   * @param documents      按输入顺序登记的新页面
    * @param normalizedTags 按页面标识登记的规范化标签名
    */
   private record PreparedBatch(

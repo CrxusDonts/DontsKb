@@ -7,14 +7,15 @@ import java.util.List;
 
 /**
  * 可编辑的站点资料；About继续使用公开版本化正文契约。
- * @param siteKey 匿名路由的稳定标识
- * @param name 站点名称
- * @param tagline 简短标语
- * @param role 个人身份说明
- * @param introduction 个人简介
- * @param about 关于页正文
+ *
+ * @param siteKey       匿名路由的稳定标识
+ * @param name          站点名称
+ * @param tagline       简短标语
+ * @param role          个人身份说明
+ * @param introduction  个人简介
+ * @param about         关于页正文
  * @param avatarAssetId 可选私有头像资源
- * @param links 公开外部链接
+ * @param links         公开外部链接
  */
 public record SiteConfig(
     String siteKey,
@@ -42,8 +43,9 @@ public record SiteConfig(
 
   /**
    * 站点的明确外部链接，不接受脚本或应用凭据地址。
+   *
    * @param label 显示文字
-   * @param url HTTP(S)目标
+   * @param url   HTTP(S)目标
    */
   public record SiteLink(String label, String url) {
     public SiteLink {

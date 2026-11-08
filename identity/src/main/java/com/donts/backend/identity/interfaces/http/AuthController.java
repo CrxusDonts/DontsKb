@@ -9,17 +9,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
-  /** 认证模块公开用例入口。 */
+  /**
+   * 认证模块公开用例入口。
+   */
   private final IdentityApi identity;
 
   @PostMapping("/login")
@@ -31,13 +29,15 @@ public class AuthController {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     servletResponse.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    return ApiResponse.success(
-        identity.login(request.username(), request.password(), servletRequest.getRemoteAddr()));
+    IdentityApi.LoginResult credentials =
+        identity.login(request.username(), request.password(), servletRequest.getRemoteAddr());
+    return ApiResponse.success(credentials);
   }
 
   @GetMapping("/me")
   public ApiResponse<IdentityApi.UserView> me() {
-    return ApiResponse.success(identity.currentUser());
+    IdentityApi.UserView user = identity.currentUser();
+    return ApiResponse.success(user);
   }
 
   @PostMapping("/logout")

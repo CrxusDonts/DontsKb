@@ -1,11 +1,16 @@
 package com.donts.backend.knowledge.api;
 
-import com.donts.backend.knowledge.api.edit.*;
+import com.donts.backend.knowledge.api.edit.CommitContentEdit;
+import com.donts.backend.knowledge.api.edit.ContentEditPlan;
+import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.List;
 import java.util.Optional;
+import lombok.Builder;
 
-/** 经校验的不可变候选与正式CAS写入；调用方不能绕过正文历史和资源归属。 */
+/**
+ * 经校验的不可变候选与正式CAS写入；调用方不能绕过正文历史和资源归属。
+ */
 public interface KnowledgeEditApi {
   PreparedEdit preview(String owner, String document, ContentEditPlan plan);
 
@@ -22,6 +27,7 @@ public interface KnowledgeEditApi {
       ProposedDocument candidate,
       ContentEditPreview preview) {}
 
+  @Builder
   record EditReceipt(
       String documentId,
       String operationId,

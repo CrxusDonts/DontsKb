@@ -26,6 +26,16 @@ import reactor.core.scheduler.Scheduler;
 @RequiredArgsConstructor
 public class CaptureTools {
   /**
+   * 读取本人收集卡片并冻结为材料的工具名称。
+   */
+  public static final String READ = "read_capture";
+
+  /**
+   * 创建收集条目提案的工具名称，执行仍由产品授权控制。
+   */
+  public static final String CREATE = "create_capture_note";
+
+  /**
    * 收集卡片标识字段名。
    */
   private static final String CAPTURE_ID = "captureId";
@@ -51,16 +61,6 @@ public class CaptureTools {
   private static final String TEXT = "text";
 
   /**
-   * 读取本人收集卡片并冻结为材料的工具名称。
-   */
-  public static final String READ = "read_capture";
-
-  /**
-   * 创建收集条目提案的工具名称，执行仍由产品授权控制。
-   */
-  public static final String CREATE = "create_capture_note";
-
-  /**
    * 收集模块公开API，校验新建纯文字条目的业务规则。
    */
   private final CaptureAgentApi captures;
@@ -80,23 +80,36 @@ public class CaptureTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
+    return Map.of(
+        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
+  }
+
+  private static String text(Map<String, Object> input, String key) {
+    if (!(input.get(key) instanceof String s) || s.isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return (String) input.get(key);
+  }
+
   public Toolkit toolkit(ExecutionLease lease) {
     Toolkit toolkit = new Toolkit();
+    ToolBase.Builder readDefinition =
+        ToolBase.builder()
+            .name(READ)
+            .description("读取本人已保存收集卡片并冻结为材料；不能修改现有卡片。offset从0开始，每页最多12000字符。")
+            .readOnly(true)
+            .concurrencySafe(false)
+            .inputSchema(
+                schema(
+                    Map.of(
+                        CAPTURE_ID,
+                        Map.of(TYPE, STRING),
+                        OFFSET,
+                        Map.of(TYPE, "integer", "minimum", 0)),
+                    List.of(CAPTURE_ID, OFFSET)));
     toolkit.registerTool(
-        new ToolBase(
-            ToolBase.builder()
-                .name(READ)
-                .description("读取本人已保存收集卡片并冻结为材料；不能修改现有卡片。offset从0开始，每页最多12000字符。")
-                .readOnly(true)
-                .concurrencySafe(false)
-                .inputSchema(
-                    schema(
-                        Map.of(
-                            CAPTURE_ID,
-                            Map.of(TYPE, STRING),
-                            OFFSET,
-                            Map.of(TYPE, "integer", "minimum", 0)),
-                        List.of(CAPTURE_ID, OFFSET)))) {
+        new ToolBase(readDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
             return Mono.fromCallable(
@@ -138,17 +151,5 @@ public class CaptureTools {
         approvals.prepareCapture(
             l, call.getId(), captures.validateNote((String) title, text(call.getInput(), TEXT)));
     return approvals.tryAutoCapture(l, p.id());
-  }
-
-  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
-    return Map.of(
-        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
-  }
-
-  private static String text(Map<String, Object> input, String key) {
-    if (!(input.get(key) instanceof String s) || s.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return (String) input.get(key);
   }
 }

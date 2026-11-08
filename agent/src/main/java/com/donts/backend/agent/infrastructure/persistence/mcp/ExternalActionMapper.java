@@ -2,12 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.mcp;
 
 import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Options;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ExternalActionMapper {

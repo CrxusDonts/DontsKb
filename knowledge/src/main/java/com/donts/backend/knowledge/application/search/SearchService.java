@@ -4,6 +4,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import com.donts.backend.knowledge.infrastructure.persistence.search.SearchMapper;
+import com.donts.backend.knowledge.infrastructure.persistence.search.SearchRow;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,8 @@ public class SearchService {
     }
 
     // 2. 将可信账号作为查询条件，只映射可公开的摘要；存储失败不能伪装为空结果。
-    return mapper.searchOwned(ownerId, normalized, limit).stream()
+    List<SearchRow> rows = mapper.searchOwned(ownerId, normalized, limit);
+    return rows.stream()
         .map(row -> new DocumentSummary(row.id(), row.title(), row.revision(), row.updatedAt()))
         .toList();
   }

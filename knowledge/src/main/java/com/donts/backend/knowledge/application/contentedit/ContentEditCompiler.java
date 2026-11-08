@@ -20,15 +20,7 @@ import com.donts.backend.knowledge.domain.document.model.Document;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,6 +34,16 @@ public class ContentEditCompiler {
    * 复用正式Markdown转换及私有资源元数据解析，不复制转换规则。
    */
   private final MarkdownExchangeService markdown;
+
+  private static String sha256(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException failure) {
+      throw new IllegalStateException("JDK SHA-256 unavailable", failure);
+    }
+  }
 
   public String requestHash(ContentEditPlan plan) {
     if (plan == null
@@ -208,18 +210,20 @@ public class ContentEditCompiler {
     List<String> changed =
         ids.stream().filter(id -> !Objects.equals(before.get(id), after.get(id))).toList();
     int count = changed.size();
+    List<MarkdownWarning> distinctWarnings = warnings.stream().distinct().toList();
     ContentEditPreview preview =
-        new ContentEditPreview(
-            current.id(),
-            current.revision(),
-            plan.operationId(),
-            digest,
-            resultHash,
-            candidate.title(),
-            changed.subList(0, Math.min(200, count)),
-            count,
-            count > 200,
-            warnings.stream().distinct().toList());
+        ContentEditPreview.builder()
+            .documentId(current.id())
+            .baseRevision(current.revision())
+            .operationId(plan.operationId())
+            .digest(digest)
+            .resultHash(resultHash)
+            .title(candidate.title())
+            .changedBlockIds(changed.subList(0, Math.min(200, count)))
+            .changedBlockCount(count)
+            .truncated(count > 200)
+            .warnings(distinctWarnings)
+            .build();
     return new CompiledContentEdit(candidate.title(), content, preview);
   }
 
@@ -261,29 +265,21 @@ public class ContentEditCompiler {
     return result;
   }
 
-  private static String sha256(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException failure) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", failure);
-    }
-  }
-
   /**
    * 原生块与其直接位置，用于识别移动和子树变化。
-   * @param node 完整原生节点
+   *
+   * @param node          完整原生节点
    * @param parentBlockId 直接父块，根子项为空
-   * @param position 直接子序
+   * @param position      直接子序
    */
   private record BlockState(EditorNode node, String parentBlockId, int position) {}
 
   /**
    * 有界树遍历帧。
-   * @param node 原生节点
+   *
+   * @param node          原生节点
    * @param parentBlockId 直接父块
-   * @param position 直接子序
+   * @param position      直接子序
    */
   private record Frame(EditorNode node, String parentBlockId, int position) {}
 }

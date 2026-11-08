@@ -17,32 +17,34 @@ import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 class RichContentIT extends BackendTestSupport {
+  private static final String RICH_MARKDOWN =
+      """
+      # 富文本真实验收
+
+      > 引用中的 **粗体**
+      >
+      > - 嵌套列表检索词
+      > - 第二项
+
+      7. 第七项
+      8. 第八项
+
+      ```java
+      String value = "代码保留";
+      ```
+
+      ---
+
+      [标签检索词](https://example.com/UrlMustNotBeIndexed "链接说明") 和 ~~删除线~~
+      """;
+
   @Test
-  void previewsWithoutWritingThenPersistsSearchesRestoresAndExportsRichContent() throws Exception {
+  void previewsWithoutWritingThenPersistsAndIndexesRichContent() throws Exception {
     String token = login("alice");
-    String markdown =
-        """
-        # 富文本真实验收
-
-        > 引用中的 **粗体**
-        >
-        > - 嵌套列表检索词
-        > - 第二项
-
-        7. 第七项
-        8. 第八项
-
-        ```java
-        String value = "代码保留";
-        ```
-
-        ---
-
-        [标签检索词](https://example.com/UrlMustNotBeIndexed "链接说明") 和 ~~删除线~~
-        """;
     int before = documentCount();
     HttpResponse<String> previewResponse =
-        request("POST", "/api/v1/documents/markdown/preview", token, Map.of("markdown", markdown));
+        request(
+            "POST", "/api/v1/documents/markdown/preview", token, Map.of("markdown", RICH_MARKDOWN));
     assertThat(previewResponse.statusCode()).isEqualTo(200);
     assertThat(previewResponse.headers().firstValue("cache-control")).contains("no-store");
     JsonNode preview = responseData(previewResponse);
@@ -89,7 +91,29 @@ class RichContentIT extends BackendTestSupport {
             .doesNotContain("UrlMustNotBeIndexed");
       }
     }
+  }
 
+  @Test
+  void restoresRichHistoryAsANewRevisionAndExportsReparseableMarkdown() throws Exception {
+    String token = login("alice");
+    int before = documentCount();
+    JsonNode content =
+        responseData(
+                request(
+                    "POST",
+                    "/api/v1/documents/markdown/preview",
+                    token,
+                    Map.of("markdown", RICH_MARKDOWN)))
+            .get("content");
+    String id =
+        responseData(
+                request(
+                    "POST",
+                    "/api/v1/documents",
+                    token,
+                    Map.of("title", "交换验收", "content", content)))
+            .get("id")
+            .asString();
     // 保存为基础正文再恢复富文本历史，历史快照不被重写，恢复继续走修订CAS。
     assertThat(
             request("PUT", "/api/v1/documents/" + id, token, input("临时内容", "替换", 1L)).statusCode())
@@ -117,7 +141,15 @@ class RichContentIT extends BackendTestSupport {
     assertThat(reparsed.statusCode()).isEqualTo(200);
     assertThat(responseData(reparsed).get("warnings").size()).isZero();
     assertThat(documentCount()).isEqualTo(before + 1);
+  }
 
+  @Test
+  void adjacentTextWithMatchingMarksExportsWithoutExtraStyleDelimiters() throws Exception {
+    String token = login("alice");
+    String id =
+        responseData(request("POST", "/api/v1/documents", token, input("交换验收", "初稿", null)))
+            .get("id")
+            .asString();
     // 编辑器可以把相同样式拆成相邻文本；导出再读不得凭空增加样式分隔符。
     Map<String, Object> splitContent =
         Map.of(
@@ -155,7 +187,7 @@ class RichContentIT extends BackendTestSupport {
                     "PUT",
                     "/api/v1/documents/" + id,
                     token,
-                    Map.of("title", "交换验收", "baseRevision", 3, "content", splitContent))
+                    Map.of("title", "交换验收", "baseRevision", 1, "content", splitContent))
                 .statusCode())
         .isEqualTo(200);
     JsonNode splitExport =
@@ -171,7 +203,7 @@ class RichContentIT extends BackendTestSupport {
         splitPreview.get("content").get("editor").get("content").get(0).get("content").get(0);
     assertThat(textNode.get("text").asString()).isEqualTo("ab");
     assertThat(textNode.get("marks").get(0).get("type").asString()).isEqualTo("bold");
-    assertThat(countVersions(id)).isEqualTo(4);
+    assertThat(countVersions(id)).isEqualTo(2);
   }
 
   @Test

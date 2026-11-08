@@ -45,85 +45,6 @@ public class ContentReadProjector {
    */
   private final ContentReadCursorCodec cursors;
 
-  ContentReadResult read(String documentId, Document document, ContentReadCursor request) {
-    String effectiveView = request.view();
-    String effectiveBlockId = request.blockId();
-    int effectiveLimit = request.limit();
-    int offset = request.offset();
-
-    // 1. 原生文本沿用节点语义；Markdown仅包装合法普通块，绝不伪造结构节点的JSON。
-    EditorNode selected = document.content().editor();
-    if (effectiveBlockId != null) {
-      selected = locate(selected, effectiveBlockId).node();
-    }
-    String projection;
-    List<MarkdownWarning> warnings = List.of();
-    switch (effectiveView) {
-      case TEXT_VIEW -> {
-        StringBuilder text = new StringBuilder();
-        selected.appendPlainText(text);
-        projection = text.toString();
-      }
-      case "markdown" -> {
-        DocumentContent content = document.content();
-        if (effectiveBlockId != null) {
-          if (!(selected instanceof BlockNode)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-          }
-          content = new DocumentContent(content.schemaVersion(), new DocNode(List.of(selected)));
-        }
-        MarkdownExportResult rendered = markdown.render(content);
-        projection = rendered.markdown();
-        warnings = rendered.warnings();
-      }
-      case "outline" -> projection = outline(selected);
-      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-
-    // 2. 游标偏移必须落在有效字符边界；分页末端后退一单元以保留完整代理对。
-    if (offset > projection.length()
-        || (offset > 0 && offset == projection.length())
-        || splitsSurrogate(projection, offset)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    int end = Math.min(projection.length(), offset + effectiveLimit);
-    if (splitsSurrogate(projection, end)) {
-      end--;
-    }
-    String nextCursor = null;
-    if (end < projection.length()) {
-      nextCursor =
-          cursors.encode(
-              new ContentReadCursor(
-                  1,
-                  documentId,
-                  document.revision(),
-                  effectiveView,
-                  effectiveBlockId,
-                  effectiveLimit,
-                  end));
-    }
-    return new ContentReadResult(
-        documentId,
-        document.revision(),
-        document.content().schemaVersion(),
-        effectiveView,
-        effectiveBlockId,
-        projection.substring(offset, end),
-        nextCursor,
-        warnings);
-  }
-
-  ContentBlockResult block(String documentId, Document document, String blockId) {
-    LocatedBlock located = locate(document.content().editor(), blockId);
-    return new ContentBlockResult(
-        documentId,
-        document.revision(),
-        document.content().schemaVersion(),
-        located.parentBlockId(),
-        located.node());
-  }
-
   private static LocatedBlock locate(EditorNode root, String blockId) {
     if (blockId == null || !blockId.matches("[A-Za-z0-9_-]{1,64}")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -204,10 +125,91 @@ public class ContentReadProjector {
         && Character.isLowSurrogate(text.charAt(offset));
   }
 
+  ContentReadResult read(String documentId, Document document, ContentReadCursor request) {
+    String effectiveView = request.view();
+    String effectiveBlockId = request.blockId();
+    int effectiveLimit = request.limit();
+    int offset = request.offset();
+
+    // 1. 原生文本沿用节点语义；Markdown仅包装合法普通块，绝不伪造结构节点的JSON。
+    EditorNode selected = document.content().editor();
+    if (effectiveBlockId != null) {
+      selected = locate(selected, effectiveBlockId).node();
+    }
+    String projection;
+    List<MarkdownWarning> warnings = List.of();
+    switch (effectiveView) {
+      case TEXT_VIEW -> {
+        StringBuilder text = new StringBuilder();
+        selected.appendPlainText(text);
+        projection = text.toString();
+      }
+      case "markdown" -> {
+        DocumentContent content = document.content();
+        if (effectiveBlockId != null) {
+          if (!(selected instanceof BlockNode)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+          }
+          DocNode selectedRoot = new DocNode(List.of(selected));
+          content = new DocumentContent(content.schemaVersion(), selectedRoot);
+        }
+        MarkdownExportResult rendered = markdown.render(content);
+        projection = rendered.markdown();
+        warnings = rendered.warnings();
+      }
+      case "outline" -> projection = outline(selected);
+      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+
+    // 2. 游标偏移必须落在有效字符边界；分页末端后退一单元以保留完整代理对。
+    if (offset > projection.length()
+        || (offset > 0 && offset == projection.length())
+        || splitsSurrogate(projection, offset)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    int end = Math.min(projection.length(), offset + effectiveLimit);
+    if (splitsSurrogate(projection, end)) {
+      end--;
+    }
+    String nextCursor = null;
+    if (end < projection.length()) {
+      ContentReadCursor continuation =
+          new ContentReadCursor(
+              1,
+              documentId,
+              document.revision(),
+              effectiveView,
+              effectiveBlockId,
+              effectiveLimit,
+              end);
+      nextCursor = cursors.encode(continuation);
+    }
+    return ContentReadResult.builder()
+        .documentId(documentId)
+        .revision(document.revision())
+        .schemaVersion(document.content().schemaVersion())
+        .view(effectiveView)
+        .blockId(effectiveBlockId)
+        .text(projection.substring(offset, end))
+        .nextCursor(nextCursor)
+        .warnings(warnings)
+        .build();
+  }
+
+  ContentBlockResult block(String documentId, Document document, String blockId) {
+    LocatedBlock located = locate(document.content().editor(), blockId);
+    return new ContentBlockResult(
+        documentId,
+        document.revision(),
+        document.content().schemaVersion(),
+        located.parentBlockId(),
+        located.node());
+  }
+
   /**
    * 显式遍历栈中的节点与直接父块信息。
    *
-   * @param node 当前原生节点
+   * @param node          当前原生节点
    * @param parentBlockId 直接父节点块标识，根下节点为null
    */
   private record LocatedBlock(EditorNode node, String parentBlockId) {}
@@ -215,7 +217,7 @@ public class ContentReadProjector {
   /**
    * 大纲遍历的原生节点与缩进层级。
    *
-   * @param node 当前原生节点
+   * @param node  当前原生节点
    * @param depth 当前块相对选定子树的层级
    */
   private record OutlineEntry(EditorNode node, int depth) {}
