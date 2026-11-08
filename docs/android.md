@@ -1,5 +1,7 @@
 # Android 客户端
 
+> 历史发行与旧联调记录：当前 Java 构建入口见 [移动端 README](../apps/mobile/README.md)。旧 Node Android 验收脚本已退役，历史截图不能作为本轮 Java 真机验收。
+
 [返回文档导航](README.md)
 
 Android 客户端位于 `apps/mobile`，使用 Tauri 2、Android WebView 和 Kotlin 原生桥接。首版随 APK 打包 React 工作区和 Tiptap 编辑器，通过原生网络层连接构建时指定的 HTTPS 知识库，默认 `https://kb.ddonts.com`。与 macOS 的远端页面加载方式不同，Android 界面更新需要安装新 APK。

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 const ignoreHTTPSErrors = process.env.E2E_IGNORE_HTTPS_ERRORS === 'true';
 const browserSelection = process.env.E2E_BROWSER ?? 'chromium';
 

@@ -1,5 +1,7 @@
 ---
-interface Props { siteKey: string }
+interface Props {
+  siteKey: string;
+}
 const { siteKey } = Astro.props;
 ---
 <dialog data-site-key={siteKey} class="search-dialog" aria-labelledby="search-dialog-title">

@@ -39,7 +39,7 @@ jobs:
       - name: Verify shared desktop client
         run: |
           corepack pnpm --filter @dontskb/web check
-          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth tests/unit/config/vite-config.test.ts tests/unit/features/agent/agent-markdown.test.tsx tests/unit/features/agent/agent-markdown-resource.test.tsx
+          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth tests/unit/config/vite-config.test.ts tests/unit/features/personal-agent
           corepack pnpm --filter @dontskb/web build
           corepack pnpm --filter @dontskb/desktop shell:check
           corepack pnpm --filter @dontskb/desktop shell:build

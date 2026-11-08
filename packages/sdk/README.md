@@ -1,6 +1,6 @@
 # @dontskb/sdk
 
-Java 后端使用独立入口 `@dontskb/sdk/java`。凭据为最长 12 小时的不透明 Bearer，没有 JWT、刷新凭据或 workspaceId。SDK 不认领旧 Nest 会话；CLI 与扩展也使用独立 Java 存储。旧根入口及 browser 入口保留源代码供迁移前测试使用，新业务请只导入 Java 入口。
+根入口 `@dontskb/sdk` 与 `@dontskb/sdk/java` 都导出同一套 Java 客户端。凭据为最长 12 小时的不透明 Bearer，没有 JWT、刷新凭据或 workspaceId。SDK 不认领旧 Nest 会话；CLI 与扩展也使用独立 Java 存储。旧根入口实现、JWT/refresh transport、browser 协议入口与测试已删除；`/java` 路径保留现有客户端导入稳定性，不是第二套后端协议。
 
 ```ts
 import { createJavaClient } from '@dontskb/sdk/java';
@@ -32,7 +32,7 @@ SDK 按五秒下限轮询，尊重 pending、slow_down、共享限流的 Retry-A
 
 写请求不自动重试。创建正文与收集请冻结 operationId/clientOperationId 后重试；保存必须带最近真实 baseRevision。错误通过 SdkError 返回 status/code，不拼接正文、密码和凭据。私有字节只通过同源鉴权接口，省略 Cookie 并拒绝重定向。
 
-Java入口已提供content.read/block与edits.preview/commit，支持有界读取、原生块、语义计划、候选摘要和持久幂等。CLI的prepare/preview/commit与媒体准备复用此协议；Agent运行时仍延后。旧compile/changes协议不兼容，不回退旧服务。
+Java入口已提供content.read/block与edits.preview/commit，支持有界读取、原生块、语义计划、候选摘要和持久幂等。CLI的prepare/preview/commit与媒体准备复用此协议；个人 Agent 由 Java 服务端模块负责，生产开关仍关闭，SDK 不嵌入运行时。旧compile/changes协议不兼容，不回退旧服务。
 
 ```sh
 corepack pnpm --filter @dontskb/sdk build

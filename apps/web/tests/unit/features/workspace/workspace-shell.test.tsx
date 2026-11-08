@@ -183,7 +183,11 @@ it('shows the current document and save status without adding dashboard chrome',
 });
 
 it('consolidates workspace utilities and returns focus to their persistent trigger', async () => {
-  const trashApi = { list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 50 })), restore: vi.fn(), trash: vi.fn() };
+  const trashApi = {
+    list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 50 })),
+    restore: vi.fn(),
+    trash: vi.fn(),
+  };
   const guardDeparture = vi.fn(async () => true);
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -382,4 +386,15 @@ it('closes the mobile directory after selecting a heading', async () => {
   await userEvent.click(screen.getByRole('button', { name: '移动目录' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '页面详情' })).toBeNull());
   expect(open).toHaveBeenCalledWith('doc-1', 'h-1');
+});
+
+it('keeps the shared primary navigation across knowledge and inbox views', () => {
+  const view = render(<WorkspaceShell contentLayout="home" editor={<div />} />);
+  expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings');
+  expect(screen.queryByRole('button', { name: '个人 Agent' })).not.toBeInTheDocument();
+  view.rerender(<WorkspaceShell contentLayout="collection" editor={<div />} />);
+  expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getAllByRole('link', { name: '收集箱' })).toHaveLength(1);
 });

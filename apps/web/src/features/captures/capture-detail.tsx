@@ -2,7 +2,6 @@ import { ArrowLeftIcon, ArrowUpRightIcon, DotsThreeIcon, FileTextIcon } from '@p
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { legacyAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
@@ -27,7 +26,6 @@ import {
 import { CaptureImage, captureKindLabels, captureSourceLabels } from './capture-card';
 import { createCaptureDocumentApi } from './capture-document-api';
 import { CaptureDocumentDialog } from './capture-document-dialog';
-import { CaptureEnrichmentPanel, enrichmentActive } from './capture-enrichment';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from './capture-undo';
 import { CaptureUrlPreviewPanel } from './capture-url-preview';
 import './capture-detail.css';
@@ -52,8 +50,6 @@ export function CaptureDetail({
     queryKey: captureKeys.detail(id),
     queryFn: ({ signal }) => api.get(id, signal),
     refetchOnWindowFocus: false,
-    refetchInterval: query =>
-      !query.state.data?.trashedAt && enrichmentActive(query.state.data?.enrichment?.status) ? 3000 : false,
   });
   return (
     <section className="capture-detail min-w-0 text-foreground [overflow-wrap:anywhere]" aria-label="卡片详情">
@@ -203,7 +199,6 @@ function CaptureDetailForm({
     };
     next.displayTitle =
       next.userTitle ??
-      next.enrichment?.title ??
       next.previewTitle ??
       next.rawText
         .split(/\r?\n/u)
@@ -480,9 +475,6 @@ function CaptureDetailForm({
               }}
             />
           </div>
-          {legacyAgentEnabled && capture.enrichment !== undefined ? (
-            <CaptureEnrichmentPanel key={capture.id} id={capture.id} trashed={Boolean(capture.trashedAt)} />
-          ) : null}
           <section className="capture-detail-connections" aria-label="关联页面">
             <h2>关联页面</h2>
             {!(capture.documentLinks ?? []).length ? (

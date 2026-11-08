@@ -1,5 +1,5 @@
 .settings-workspace {
-  height: 100dvh;
+  height: calc(100dvh - var(--app-navigation-height, 0px));
   overflow: auto;
   background: var(--surface-base);
   color: var(--text-primary);
@@ -738,4 +738,27 @@
     border-color: CanvasText;
     box-shadow: none;
   }
+}
+
+.agent-settings-content .settings-subtabs {
+  margin-bottom: 20px;
+}
+.agent-settings-panel > header h2,
+.agent-settings-panel > h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.agent-settings-panel {
+  margin-bottom: 20px;
+}
+.agent-permissions-picker {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+
+.agent-settings-panel p {
+  color: var(--text-secondary);
 }

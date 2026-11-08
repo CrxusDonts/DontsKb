@@ -21,12 +21,7 @@ async function workspacePackageDirectories() {
   return new Map(entries);
 }
 
-for (const dockerfilePath of [
-  'apps/api/Dockerfile',
-  'apps/web/Dockerfile',
-  'ops/backup.Dockerfile',
-  'apps/blog/Dockerfile',
-]) {
+for (const dockerfilePath of ['apps/web/Dockerfile', 'apps/blog/Dockerfile']) {
   test(`${dockerfilePath} supplies workspace manifests required by every copied manifest`, async () => {
     const dockerfile = await readFile(join(repositoryRoot, dockerfilePath), 'utf8');
     const beforeInstall = dockerfile.split('RUN corepack pnpm install')[0];
@@ -46,7 +41,7 @@ for (const dockerfilePath of [
     }
   });
 }
-for (const appDirectory of ['apps/api', 'apps/web', 'apps/blog']) {
+for (const appDirectory of ['apps/web', 'apps/blog']) {
   test(`${appDirectory} Dockerfile copies every direct workspace dependency before building`, async () => {
     const [manifestText, dockerfile, workspaceDirectories] = await Promise.all([
       readFile(join(repositoryRoot, appDirectory, 'package.json'), 'utf8'),

@@ -793,12 +793,6 @@
   }
 }
 @media (min-width: 1180px) and (max-width: 1439px) {
-  .stitch-workspace.agent-open {
-    grid-template-columns: var(--page-tree-width, 256px) minmax(0, 1fr) auto;
-  }
-  .stitch-workspace.agent-open.pages-collapsed {
-    grid-template-columns: 0 minmax(0, 1fr) auto;
-  }
 }
 
 /* The document examples in W02/W03 use an opaque ink code surface. */

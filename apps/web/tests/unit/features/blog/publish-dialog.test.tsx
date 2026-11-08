@@ -11,7 +11,7 @@ import { BlogApiError } from '../../../../src/features/blog/blog-api';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
 
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), GET: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useApiClient: () => mocks, useBackendClient: () => mocks }));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => mocks }));
 vi.mock('../../../../src/features/blog/blog-metadata-assistant', () => ({
   BlogMetadataAssistant: class {
     generate = mocks.generate;
@@ -112,57 +112,6 @@ it('explains an empty title on click instead of silently disabling the preview b
   await screen.findByText('请填写公开标题。');
   expect(screen.getByLabelText('公开标题')).toHaveFocus();
   expect(api.savePost).not.toHaveBeenCalled();
-});
-it('keeps edits typed while AI is running and preserves an already published address', async () => {
-  let finish!: (value: unknown) => void;
-  mocks.generate.mockImplementation(
-    () =>
-      new Promise(resolve => {
-        finish = resolve;
-      }),
-  );
-  const { api } = fixture({
-    id: 'post',
-    revision: 4,
-    status: 'published',
-    slug: 'fixed-address',
-    metadata: {
-      title: '原公开标题',
-      slug: 'fixed-address',
-      summary: '原摘要',
-      tags: [],
-      pinned: false,
-      coverAssetId: null,
-      downloadAssetIds: [],
-    },
-  });
-  await screen.findByDisplayValue('原摘要');
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
-  fireEvent.change(screen.getByLabelText('摘要'), { target: { value: '我的手动修改' } });
-  finish({ title: 'AI 标题', summary: 'AI 摘要', slug: 'changed', tags: [{ name: '架构', slug: 'architecture' }] });
-  await screen.findByDisplayValue('AI 标题');
-  expect(screen.getByLabelText('摘要')).toHaveValue('我的手动修改');
-  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
-  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
-  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ slug: 'fixed-address', summary: '我的手动修改' });
-});
-it('retains usable defaults and reports AI failure without blocking preview', async () => {
-  const { api } = fixture();
-  await screen.findByDisplayValue('这是正在编辑的最新正文。');
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
-  await screen.findByText('AI 暂时不可用');
-  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
-  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
-});
-
-it('cancels a possibly accepted AI request when closing after a network failure', async () => {
-  fixture();
-  await screen.findByText('AI 暂时不可用');
-  mocks.cancel.mockClear();
-  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-  await waitFor(() => expect(mocks.cancel).toHaveBeenCalledOnce());
 });
 
 async function toPreview() {
@@ -340,48 +289,6 @@ it('reuses the managed tag address after a display-name rename instead of invent
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
   expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ tags: [{ name: '智能工具', slug: 'ai-tools' }] });
-});
-
-it('deduplicates AI suggestions after baseline and catalog names resolve to the same canonical slug', async () => {
-  mocks.generate.mockResolvedValue({
-    title: 'AI 标题',
-    summary: 'AI 摘要',
-    slug: 'fixed-address',
-    tags: [
-      { name: '人工智能', slug: 'tag-chinese-ai' },
-      { name: 'AI', slug: 'ai' },
-    ],
-  });
-  const { api } = fixture(
-    {
-      id: 'post',
-      revision: 4,
-      status: 'published',
-      slug: 'fixed-address',
-      metadata: {
-        title: '原公开标题',
-        slug: 'fixed-address',
-        summary: '原摘要',
-        tags: [{ name: '人工智能', slug: 'ai' }],
-        pinned: false,
-        coverAssetId: null,
-        downloadAssetIds: [],
-      },
-    },
-    undefined,
-    [{ id: 'known', metadata: { tags: [{ name: 'AI', slug: 'ai' }] } }],
-  );
-  await screen.findByDisplayValue('原摘要');
-  await waitFor(() => expect(api.tags).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理' }));
-  await screen.findByDisplayValue('AI 标题');
-  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
-  await waitFor(() => expect(api.savePost).toHaveBeenCalledOnce());
-  const saved = api.savePost.mock.calls[0]?.[2] as { tags: { name: string; slug: string }[] };
-  expect(saved.tags).toHaveLength(1);
-  expect(saved.tags[0]).toMatchObject({ slug: 'ai' });
-  expect(api.publish).not.toHaveBeenCalled();
 });
 
 it('keeps a pasted tag name when Enter arrives before its authoritative lookup and while the response is pending', async () => {

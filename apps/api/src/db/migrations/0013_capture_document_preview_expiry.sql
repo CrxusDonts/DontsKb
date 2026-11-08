@@ -1,1 +1,0 @@
-CREATE INDEX "capture_document_previews_unsubmitted_expiry_idx" ON "capture_document_previews" USING btree ("workspace_id","actor_id","created_at","client_operation_id") WHERE "capture_document_previews"."receipt" IS NULL;

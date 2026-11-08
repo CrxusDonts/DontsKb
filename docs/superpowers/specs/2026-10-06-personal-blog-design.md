@@ -302,11 +302,11 @@ SEO 使用真实 HTML 正文、canonical、标题 / 描述、Article 结构化�
 | 依据 | 对本设计的影响 |
 | --- | --- |
 | [产品共识](../../product.md)、[架构](../../architecture.md) | 单用户知识工作区、分层模块、Tiptap 权威数据与同事务组合边界 |
-| [AppModule](../../../apps/api/src/app.module.ts) | 当前默认全路由认证；公共读取须明确列出例外 |
-| [knowledge 事务边界](../../../apps/api/src/modules/knowledge/public/transactions.ts) | 现有跨模块事务接入，不引用私有存储实现 |
+| [AppModule](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/app.module.ts) | 当前默认全路由认证；公共读取须明确列出例外 |
+| [knowledge 事务边界](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/knowledge/public/transactions.ts) | 现有跨模块事务接入，不引用私有存储实现 |
 | [内容契约](../../content-contracts.md)、[内容 schema 扩展](../../../packages/editor/src/tiptap/create-content-extensions.ts) | 版本 8、HTML / 图表 / 分栏和历史版本，不假定任意 Markdown 无损 |
 | [保存控制器](../../../apps/web/src/features/documents/save-controller.ts) | 区分 saved / dirty / saving / offline / conflict / storage-error，复用草稿保护顺序 |
-| [附件 API](../../assets-api.md)、[资源清理器](../../../apps/api/src/modules/assets/infrastructure/drizzle-asset-cleanup-repository.ts) | private local / S3、不可变字节、清理引用集及工作区锁需要纳入博客 |
-| [现有 Caddy 路由](../../../ops/Caddyfile)、[Compose](../../../compose.yaml) | 现有单入口按路径代理，独立博客域名需要明确 Host 分流 |
+| [附件 API](../../assets-api.md)、[资源清理器](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/assets/infrastructure/drizzle-asset-cleanup-repository.ts) | private local / S3、不可变字节、清理引用集及工作区锁需要纳入博客 |
+| [现有 Caddy 路由](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/ops/Caddyfile)、[Compose](../../../compose.yaml) | 现有单入口按路径代理，独立博客域名需要明确 Host 分流 |
 
 外部技术依据：[Pure 仓库与许可证](https://github.com/cworld1/astro-theme-pure)、[Astro 按需渲染](https://docs.astro.build/en/guides/on-demand-rendering/)、[官方 Node adapter](https://docs.astro.build/en/guides/integrations-guide/node/)。依赖版本与上游提交在实施时固定，文档不替代届时的兼容验证。

@@ -2,8 +2,6 @@ export type MobilePanel = 'pages' | 'context' | null;
 export type ResponsiveViewport = 'narrow' | 'medium' | 'wide';
 
 export interface WorkspacePanelState {
-  agentOpen: boolean;
-  agentMounted: boolean;
   mobilePanel: MobilePanel;
   navigationTab: 'pages' | 'outline';
   outlineFloating: boolean;
@@ -13,8 +11,6 @@ export interface WorkspacePanelState {
 }
 
 export type WorkspacePanelAction =
-  | { type: 'agent/open' }
-  | { type: 'agent/close' }
   | { type: 'pages/open'; viewport: ResponsiveViewport }
   | { type: 'context/open'; viewport: ResponsiveViewport }
   | { type: 'overlay/dismiss' }
@@ -28,8 +24,6 @@ export type WorkspacePanelAction =
 
 export function createWorkspacePanelState(searchOpen: boolean): WorkspacePanelState {
   return {
-    agentOpen: false,
-    agentMounted: false,
     mobilePanel: null,
     navigationTab: 'pages',
     outlineFloating: false,
@@ -41,21 +35,9 @@ export function createWorkspacePanelState(searchOpen: boolean): WorkspacePanelSt
 
 export function workspacePanelReducer(state: WorkspacePanelState, action: WorkspacePanelAction): WorkspacePanelState {
   switch (action.type) {
-    case 'agent/open':
-      return {
-        ...state,
-        agentOpen: true,
-        agentMounted: true,
-        mobilePanel: null,
-        mediumContextOpen: false,
-        outlineFloating: false,
-      };
-    case 'agent/close':
-      return { ...state, agentOpen: false };
     case 'pages/open':
       return {
         ...state,
-        agentOpen: false,
         mobilePanel: action.viewport === 'narrow' ? 'pages' : null,
         mediumContextOpen: false,
         outlineFloating: false,
@@ -63,7 +45,6 @@ export function workspacePanelReducer(state: WorkspacePanelState, action: Worksp
     case 'context/open':
       return {
         ...state,
-        agentOpen: false,
         mobilePanel: action.viewport === 'narrow' ? 'context' : null,
         mediumContextOpen: action.viewport === 'medium',
         outlineFloating: false,

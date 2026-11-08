@@ -1,6 +1,6 @@
 # Web 工作区
 
-现有 React/Tiptap 界面的非 Agent 功能已接入独立 Java 后端，保留页面树、编辑器、收集工作台、发布向导和设置界面。Agent 源码保留，生产入口、provider 初始化、快捷键与自动 AI 请求关闭；测试显式启用旧 Agent 源码不表示 Java 已支持该功能。
+React/Tiptap 工作区仅接入同级 Java 后端，保留页面树、编辑器、收集工作台、发布向导和统一设置。个人 Agent 位于 features/personal-agent，生产开关关闭，本地显式 VITE_AGENT_PREVIEW=true 可预览。旧 Nest/Pi Agent、旧模型设置与请求路径已删除。
 
 在相邻 `DontsKb-server` 按其开发指南构建并初始化后，回到仓库根目录执行 `corepack pnpm dev`，访问 `http://localhost:5173`。该统一入口启动 Web、Java8080 和 Astro4321；`/api` 代理 Java，`/blog`、`/blog-preview`、`/_astro` 代理 reader，不读取旧根 `.env`。直接 `corepack pnpm --filter @dontskb/web dev` 只启动 Vite，所需服务须另行就绪。
 

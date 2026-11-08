@@ -3,7 +3,7 @@ import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useApiClient } from '../../src/app/providers';
+import { useBackendClient } from '../../src/app/providers';
 import { AssetContentProvider, createAssetContent } from '../../src/features/assets/asset-content';
 import { createBlogApi } from '../../src/features/blog/blog-api';
 import { PublishAction } from '../../src/features/blog/publish-dialog';
@@ -252,7 +252,7 @@ const assets = createAssetContent({
   subscribe: () => () => {},
 });
 function Fixture() {
-  const defaultClient = useApiClient();
+  const defaultClient = useBackendClient();
   useMemo(() => Object.assign(defaultClient, { GET: client.GET, POST: client.POST, PUT: client.PUT }), [defaultClient]);
   const [value, setValue] = useState(content);
   const api = useMemo(() => createBlogApi(client), []);

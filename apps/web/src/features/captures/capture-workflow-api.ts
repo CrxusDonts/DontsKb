@@ -1,10 +1,4 @@
-import {
-  BackendApiError,
-  type BackendComponents,
-  backendData,
-  type components,
-  type createBackendClient,
-} from '@dontskb/api-client';
+import { BackendApiError, type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { capturePreviewContent, createCaptureDocumentApi } from './capture-document-api';
 
@@ -33,8 +27,6 @@ export type MergeReceipt = {
   documentId: string;
   webPath: string;
 };
-/** Deferred Agent UI only; no Java endpoint is pretended to support suggestions. */
-export type Suggestion = components['schemas']['CaptureSuggestionDto'];
 export class CaptureWorkflowRejected extends Error {}
 export class CaptureWorkflowConflict extends Error {}
 export interface CaptureWorkflowApi {
@@ -47,10 +39,6 @@ export interface CaptureWorkflowApi {
     targetDocumentId: string;
   }): Promise<MergePreview>;
   confirm(preview: MergePreview): Promise<MergeReceipt>;
-  suggest(id: string): Promise<Suggestion>;
-  suggestion(id: string): Promise<Suggestion>;
-  adopt(id: string): Promise<MergePreview>;
-  cancel(id: string): Promise<Suggestion>;
 }
 export function createCaptureWorkflowApi(client: ReturnType<typeof createBackendClient>): CaptureWorkflowApi {
   const read = async <T>(request: Promise<{ data?: T; error?: unknown; response: Response }>) => {
@@ -63,9 +51,6 @@ export function createCaptureWorkflowApi(client: ReturnType<typeof createBackend
         throw new CaptureWorkflowRejected(error instanceof BackendApiError ? error.desc : '操作被拒绝，请重新读取。');
       throw error;
     }
-  };
-  const agentUnavailable = async (): Promise<never> => {
-    throw new CaptureWorkflowRejected('Agent 功能尚未启用，原始材料保持不变。');
   };
   return {
     pages: createCaptureDocumentApi(client).pages,
@@ -126,9 +111,5 @@ export function createCaptureWorkflowApi(client: ReturnType<typeof createBackend
       );
       return { ...value, clientOperationId: preview.clientOperationId, webPath: `/documents/${value.documentId}` };
     },
-    suggest: agentUnavailable,
-    suggestion: agentUnavailable,
-    adopt: agentUnavailable,
-    cancel: agentUnavailable,
   };
 }

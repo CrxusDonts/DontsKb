@@ -1,1 +1,0 @@
-ALTER TABLE "documents" ADD COLUMN "manual_sort_order" boolean DEFAULT false NOT NULL;

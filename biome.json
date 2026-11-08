@@ -8,15 +8,14 @@
   "files": {
     "includes": [
       "**",
-      "!packages/api-client/openapi.json",
-      "!packages/api-client/src/schema.d.ts",
       "!packages/api-client/src/backend-schema.d.ts",
-      "!apps/api/src/db/migrations",
-      "!apps/cli/src/intent-schema.generated.ts",
       "!packages/editor/tests/fixtures",
       "!.stitch/designs",
       "!.stitch/settings-comparison.html",
-      "!**/__snapshots__"
+      "!**/__snapshots__",
+      "!docs/superpowers/specs/agent-redesign-prototype",
+      "!apps/cli/src/java-content-schema.generated.ts",
+      "!docs/superpowers/reports/*-evidence"
     ]
   },
   "formatter": {
@@ -55,62 +54,6 @@
     }
   },
   "overrides": [
-    {
-      "includes": ["apps/api/src/modules/*/domain/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "@nestjs/common": "领域层保持纯 TypeScript：协议映射属于 interfaces/http。",
-                  "@nestjs/core": "领域层保持纯 TypeScript：协议映射属于 interfaces/http。",
-                  "@nestjs/swagger": "领域层保持纯 TypeScript：OpenAPI 标注属于 interfaces/http。",
-                  "@nestjs/testing": "领域层保持纯 TypeScript。",
-                  "@nestjs/express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
-                  "@nestjs/platform-express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
-                  "express": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。",
-                  "drizzle-orm": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
-                  "drizzle-kit": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
-                  "pg": "领域层保持纯 TypeScript：存储访问属于 infrastructure。",
-                  "@dontskb/api-client": "领域层不依赖自己发布的 HTTP 契约。",
-                  "node:process": "领域层不读环境变量：配置由外层注入。",
-                  "node:http": "领域层保持纯 TypeScript：HTTP 属于 interfaces/http。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/api/src/modules/*/application/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "@nestjs/common": "应用层只协调用例：NestJS 属于 interfaces/http 或模块装配。",
-                  "@nestjs/core": "应用层只协调用例：NestJS 属于 interfaces/http 或模块装配。",
-                  "@nestjs/swagger": "应用层不描述 HTTP/OpenAPI 协议。",
-                  "@nestjs/testing": "应用层不依赖框架测试工具。",
-                  "@nestjs/express": "应用层不依赖 HTTP 适配器。",
-                  "@nestjs/platform-express": "应用层不依赖 HTTP 适配器。",
-                  "express": "应用层不依赖 HTTP 协议。",
-                  "drizzle-orm": "应用层通过端口访问存储，Drizzle 属于 infrastructure。",
-                  "drizzle-kit": "应用层不管理数据库结构。",
-                  "pg": "应用层通过端口访问存储，PostgreSQL 属于 infrastructure。",
-                  "node:process": "应用层不读环境变量，配置由模块装配注入。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     {
       "includes": ["apps/blog/**/*.astro"],
       "linter": {

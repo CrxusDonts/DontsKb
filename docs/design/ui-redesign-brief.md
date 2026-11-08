@@ -561,4 +561,4 @@ Toast 不承担需要认真审阅的决定。菜单打开时明确归属，不�
 
 功能入口：[产品共识](../product.md)、[使用指南](../user-guide.md)、[收集卡片](../capture-cards.md)、[内置助手](../internal-agent.md)、[个人博客管理及发布](../personal-blog.md)。
 
-代码入口：[Web 路由](../../apps/web/src/app/app.tsx)、[工作区](../../apps/web/src/features/workspace/workspace-shell.tsx)、[设置](../../apps/web/src/features/settings/settings-page.tsx)、[收集工作台](../../apps/web/src/features/captures/capture-workbench.tsx)、[助手](../../apps/web/src/features/agent/agent-panel.tsx)、[博客发布](../../apps/web/src/features/blog/publish-dialog.tsx)。这些入口用于核对功能边界，不要求设计软件能读取代码。
+代码入口：[Web 路由](../../apps/web/src/app/app.tsx)、[工作区](../../apps/web/src/features/workspace/workspace-shell.tsx)、[设置](../../apps/web/src/features/settings/settings-page.tsx)、[收集工作台](../../apps/web/src/features/captures/capture-workbench.tsx)、[助手](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/web/src/features/agent/agent-panel.tsx)、[博客发布](../../apps/web/src/features/blog/publish-dialog.tsx)。这些入口用于核对功能边界，不要求设计软件能读取代码。

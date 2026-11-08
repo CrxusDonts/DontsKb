@@ -17,6 +17,8 @@ import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, ver
 import { isValidProfileName } from './paths.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
+export const CLI_VERSION = '0.4.0-java';
+
 interface Config {
   protocol: 'java-opaque-v1';
   currentProfile: string;
@@ -187,7 +189,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     const nullable = (key: string) => (text(key) === 'null' ? null : text(key));
     const ids = (key: string): string[] => (values[key] as string[] | undefined) ?? [];
     if (values.version) {
-      stdout('0.4.0-java\n');
+      stdout(`${CLI_VERSION}\n`);
       return 0;
     }
     if (values.help || parsed.positionals.length === 0) {

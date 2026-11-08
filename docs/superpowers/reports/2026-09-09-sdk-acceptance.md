@@ -29,7 +29,7 @@
 - 两种存储最终 revision 均为 2，持久提交回执均为 1。历史为 initial/revision 1、before-change/revision 1、change/revision 2，没有重复变更快照。
 - MinIO 额外验证上传下载字节一致、匿名对象请求、条件 PUT 成功响应丢失后 412 安全完成、图表 preview 失败后复用 source。
 
-使用随机测试数据库与私有临时目录，未访问生产 R2 或日常数据库。自己启动的 API 已退出，临时 MinIO 已删除；测试数据库与私有诊断目录保留。复现命令见 [SDK 集成验证](../../../packages/sdk/tests/integration/README.md)。
+使用随机测试数据库与私有临时目录，未访问生产 R2 或日常数据库。自己启动的 API 已退出，临时 MinIO 已删除；测试数据库与私有诊断目录保留。复现命令见 [SDK 集成验证](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/packages/sdk/tests/integration/README.md)。
 
 ## 保留边界
 

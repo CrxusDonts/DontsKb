@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './backend-schema.js';
 
-/** Java API has its own generated schema; legacy Nest callers remain separate during migration. */
+/** Client for the authoritative Java HTTP contract. */
 export function createBackendClient(baseUrl: string, fetch?: typeof globalThis.fetch) {
   const origin = new URL(baseUrl);
   if (

@@ -2,6 +2,7 @@
 html[data-platform="mobile"] .personal-agent-center:not(.personal-agent-embedded) {
   height: calc(
     100dvh -
+    var(--app-navigation-height, 0px) -
     var(--mobile-safe-top, 0px) -
     max(var(--mobile-safe-bottom, 0px), var(--mobile-keyboard-overlap, 0px))
   );
@@ -26,7 +27,7 @@ html[data-platform="mobile"] .personal-agent-screen {
 /* Production layout follows the approved prototype; every surface/color uses shared tokens. */
 .personal-agent-center {
   display: flex;
-  height: 100dvh;
+  height: calc(100dvh - var(--app-navigation-height, 0px));
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -41,47 +42,6 @@ html[data-platform="mobile"] .personal-agent-screen {
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
-}
-.personal-global-rail {
-  display: flex;
-  width: 56px;
-  flex: 0 0 56px;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 7px;
-  border-right: 1px solid var(--border-subtle);
-  background: var(--surface-panel);
-}
-.personal-global-rail > a {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  color: var(--text-muted);
-  text-decoration: none;
-}
-.personal-global-rail > a:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-.personal-global-rail > a[aria-current] {
-  background: var(--accent-surface);
-  color: var(--accent);
-}
-.personal-global-rail > .personal-rail-logo {
-  width: 34px;
-  height: 34px;
-  margin-bottom: 16px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font:
-    700 18px Georgia,
-    serif;
-}
-.personal-global-rail .personal-rail-settings {
-  margin-top: auto;
 }
 .personal-history {
   display: flex;
@@ -191,7 +151,6 @@ html[data-platform="mobile"] .personal-agent-screen {
   font-size: 11px;
   font-weight: 400;
 }
-.personal-history-limit,
 .personal-history-empty {
   color: var(--text-muted);
   font-size: 12px;
@@ -920,7 +879,6 @@ html[data-platform="mobile"] .personal-agent-screen {
   }
 }
 @media (max-width: 767px) {
-  .personal-global-rail,
   .personal-history {
     display: none;
   }
@@ -1306,4 +1264,15 @@ html[data-platform="mobile"] .personal-agent-screen {
 }
 .personal-approval-panel .personal-approval-reload {
   margin-left: auto;
+}
+
+.personal-history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 7px;
+}
+.personal-history-empty p {
+  margin: 0;
 }

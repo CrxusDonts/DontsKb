@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +36,21 @@ test('Non-root production Caddy serves remote Web with a private checkout umask'
     if (id) execFileSync('docker', ['rm', '--force', id], { stdio: 'ignore' });
     execFileSync('docker', ['image', 'rm', image], { stdio: 'ignore' });
   });
-  const container = execFileSync('docker', ['run', '-d', '-p', '127.0.0.1:0:80', image], { encoding: 'utf8' }).trim();
+  const container = execFileSync(
+    'docker',
+    [
+      'run',
+      '-d',
+      '-e',
+      'JAVA_API_UPSTREAM=127.0.0.1:9',
+      '-e',
+      'BLOG_UPSTREAM=127.0.0.1:9',
+      '-p',
+      '127.0.0.1:0:80',
+      image,
+    ],
+    { encoding: 'utf8' },
+  ).trim();
   if (!/^[a-f0-9]{64}$/.test(container)) throw new Error('Invalid dedicated container identity');
   id = container;
   const port = execFileSync('docker', ['port', id, '80/tcp'], { encoding: 'utf8' }).trim().split(':').at(-1);
@@ -49,4 +64,8 @@ test('Non-root production Caddy serves remote Web with a private checkout umask'
     }
   }
   await verifyRemoteServing(base);
+  for (const endpoint of ['/api/v1/unavailable', '/blog-preview']) {
+    const response = await fetch(base + endpoint);
+    assert.equal(response.status, 502, `${endpoint} must reach its configured upstream rather than the SPA`);
+  }
 });

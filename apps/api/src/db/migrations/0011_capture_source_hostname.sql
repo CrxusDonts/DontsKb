@@ -1,2 +1,0 @@
-ALTER TABLE "captures" ADD COLUMN "source_hostname" text;--> statement-breakpoint
-CREATE INDEX "captures_missing_source_hostname_idx" ON "captures" USING btree ("workspace_id","id") WHERE "captures"."source_url" IS NOT NULL AND "captures"."source_hostname" IS NULL;

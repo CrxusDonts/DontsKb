@@ -24,6 +24,6 @@
 
 ## 证据
 
-[桌面浅色](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-1082-light.png) · [手机暗色](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-375-dark.png) · [200% 文字](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-200-percent.png)
+桌面浅色（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-1082-light.png`） · 手机暗色（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-375-dark.png`） · 200% 文字（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/sidebar-footer-implementation/menu-200-percent.png`）
 
 原有博客文档修改未纳入本次工作。

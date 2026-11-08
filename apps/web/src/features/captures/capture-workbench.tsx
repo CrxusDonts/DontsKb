@@ -13,7 +13,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { legacyAgentEnabled, personalAgentEnabled } from '../../app/capabilities';
+import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
@@ -23,10 +23,8 @@ import { InlineNotice } from '../../ui/inline-notice';
 import { Input } from '../../ui/input';
 import { PagePicker } from '../../ui/page-picker';
 import { Select } from '../../ui/select';
-import { attachSelectionToAgent } from '../agent/agent-provider';
-import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
-import { authSession } from '../auth/auth-client';
 import { useLogoutDeparture } from '../auth/logout-button';
+import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
 import { captureCardCopy, captureKindLabels, captureSourceLabels } from './capture-card';
 import { CaptureComposerHost, CaptureMobileCollectButton } from './capture-compose-surface';
@@ -42,9 +40,7 @@ import {
   createCaptureWorkflowApi,
   type MergePreview,
   type MergeReceipt,
-  type Suggestion,
 } from './capture-workflow-api';
-
 export function CaptureWorkbench({
   filters: rawFilters,
   onFiltersChange,
@@ -61,7 +57,7 @@ export function CaptureWorkbench({
   inlineNavigation?: boolean | undefined;
 }) {
   const nativeMobile = getPlatform().kind === 'mobile';
-  const [agentOpen,setAgentOpen]=useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   const filters = useMemo(
     () =>
       rawFilters.trashed
@@ -77,7 +73,10 @@ export function CaptureWorkbench({
   const selectionScope = JSON.stringify(captureKeys.list(filters));
   const selectionCacheKey = ['captures', 'workbench', 'selection'] as const;
   const [checked, setChecked] = useState<string[]>(() => {
-    const saved = cache.getQueryData<{ scope: string; checked: string[] }>(selectionCacheKey);
+    const saved = cache.getQueryData<{
+      scope: string;
+      checked: string[];
+    }>(selectionCacheKey);
     return saved?.scope === selectionScope ? saved.checked : [];
   });
   const [mobileInspector, setMobileInspector] = useState(Boolean(initialId));
@@ -88,8 +87,6 @@ export function CaptureWorkbench({
   const [documentId, setDocumentId] = useState('');
   const [preview, setPreview] = useState<MergePreview | null>(null);
   const [result, setResult] = useState<MergeReceipt | null>(null);
-  const [aiSeed, setAiSeed] = useState<MergePreview | null>(null);
-  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -98,7 +95,10 @@ export function CaptureWorkbench({
   const [confirmUnknown, setConfirmUnknown] = useState(false);
   const router = useRouter({ warn: false });
   const registerLogoutDeparture = useLogoutDeparture();
-  const readingPosition = useRef<{ top: number; id: string } | null>(null);
+  const readingPosition = useRef<{
+    top: number;
+    id: string;
+  } | null>(null);
   const departure = useRef<() => Promise<boolean>>(async () => true);
   const alive = useRef(true);
   useEffect(() => {
@@ -129,14 +129,13 @@ export function CaptureWorkbench({
   const selected = checked
     .map(id => cache.getQueryData<Capture>(captureKeys.detail(id)) ?? items.find(item => item.id === id))
     .filter((item): item is Capture => !!item);
-  const aiRunning = suggestion !== null && ['queued', 'running'].includes(suggestion.status);
-  const frozen = busy || aiRunning || !!command || confirmUnknown || !!(aiSeed && !suggestion);
+  const frozen = busy || !!command || confirmUnknown;
   const frozenRef = useRef(frozen);
   frozenRef.current = frozen;
   const leave = useRef(async () => true);
   leave.current = async () => {
     if (frozenRef.current) {
-      setError('请先确认当前操作结果或停止 AI 生成，再离开。');
+      setError('请先确认当前操作结果，再离开。');
       return false;
     }
     return departure.current();
@@ -162,9 +161,8 @@ export function CaptureWorkbench({
     await cache.invalidateQueries({ queryKey: ['document-tree'] });
   };
   const resetReview = () => {
-    setAiSeed(null);
     setPreview(null);
-    setSuggestion(null);
+
     setError(null);
     setResult(null);
     setStatus('');
@@ -232,31 +230,10 @@ export function CaptureWorkbench({
       resetReview();
     } else cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
   }, [filterKey, checked]);
-  useEffect(() => {
-    if (!aiRunning || !suggestion) return;
-    let stopped = false;
-    const poll = async () => {
-      try {
-        const next = await api.suggestion(suggestion.clientOperationId);
-        if (!stopped) {
-          setSuggestion(next);
-          setError(null);
-        }
-      } catch (failure) {
-        if (!stopped) setError(failure instanceof Error ? failure.message : '无法读取 AI 建议，请重试。');
-      }
-    };
-    const timer = window.setInterval(() => void poll(), 2000);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [api, aiRunning, suggestion?.clientOperationId]);
   const fail = (failure: unknown) => {
     if (failure instanceof CaptureWorkflowRejected) {
       setCommand(null);
       setConfirmUnknown(false);
-      setAiSeed(null);
     }
     if (!alive.current) return;
     setError(failure instanceof Error ? failure.message : '操作未完成，请重试。');
@@ -305,15 +282,13 @@ export function CaptureWorkbench({
       if (alive.current) setBusy(false);
     }
   };
-  const prepare = async (ai = false) => {
-    if (ai && !legacyAgentEnabled) return;
+  const prepare = async () => {
     if (!selected.length || (mode === 'append' ? !documentId : !title.trim()) || needsRefresh) return;
     setBusy(true);
     setError(null);
     try {
       const next =
-        (ai ? aiSeed : null) ??
-        (mode === 'append' && api.appendPreview
+        mode === 'append' && api.appendPreview
           ? await api.appendPreview({
               clientOperationId: crypto.randomUUID(),
               items: selected.map(item => ({ id: item.id, baseRevision: item.revision })),
@@ -324,33 +299,9 @@ export function CaptureWorkbench({
               items: selected.map(item => ({ id: item.id, baseRevision: item.revision })),
               title: title.trim(),
               parentId: parentId || null,
-            }));
+            });
       if (!alive.current) return;
-      if (ai) {
-        setAiSeed(next);
-        setPreview(null);
-        setSuggestion(await api.suggest(next.clientOperationId));
-      } else {
-        setSuggestion(null);
-        setPreview(next);
-      }
-    } catch (failure) {
-      fail(failure);
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  };
-  const adopt = async () => {
-    if (!suggestion) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await api.adopt(suggestion.clientOperationId);
-      if (alive.current) {
-        setPreview(next);
-        setSuggestion(null);
-        setAiSeed(null);
-      }
+      setPreview(next);
     } catch (failure) {
       fail(failure);
     } finally {
@@ -419,23 +370,6 @@ export function CaptureWorkbench({
     resetReview();
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
     if (initialId && router) await router.navigate({ to: '/captures', search: filters, resetScroll: false });
-  };
-  const handToAgent = async () => {
-    const capture = current.data;
-    const isCurrentAccount = authSession.createSessionGuard();
-    if (!capture || !(await guard()) || !alive.current || !isCurrentAccount()) return;
-    // Source material stays distinct from link previews and AI enrichment.
-    const text = [
-      `原始输入\n${capture.rawText || '（此卡片没有文字输入）'}`,
-      ...(capture.sourceUrl ? [`来源网址\n${capture.sourceUrl}`] : []),
-      ...(capture.note ? [`我的备注\n${capture.note}`] : []),
-      `收集卡片\n${getPlatform().apiOrigin}/captures/${capture.id}`,
-    ].join('\n\n');
-    if (text.length > 100_000) {
-      setError('原始内容超过 Agent 单份材料长度上限，请先选择需要处理的部分。');
-      return;
-    }
-    attachSelectionToAgent({ title: capture.displayTitle.slice(0, 300), text });
   };
   return (
     <div
@@ -666,8 +600,6 @@ export function CaptureWorkbench({
                         const next = [...checked];
                         [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
                         setChecked(next);
-                        setSuggestion(null);
-                        setAiSeed(null);
                       }}
                     >
                       ↑
@@ -681,8 +613,6 @@ export function CaptureWorkbench({
                         const next = [...checked];
                         [next[index], next[index + 1]] = [next[index + 1]!, next[index]!];
                         setChecked(next);
-                        setSuggestion(null);
-                        setAiSeed(null);
                       }}
                     >
                       ↓
@@ -695,8 +625,6 @@ export function CaptureWorkbench({
                       onClick={() => {
                         if (checked.length === 1) setMobileInspector(false);
                         setChecked(checked.filter(id => id !== capture.id));
-                        setSuggestion(null);
-                        setAiSeed(null);
                       }}
                     >
                       移出
@@ -745,10 +673,6 @@ export function CaptureWorkbench({
                   ) : command ? (
                     <Button disabled={busy} onClick={() => void batch(command.action)}>
                       重试同一操作
-                    </Button>
-                  ) : aiSeed && !suggestion ? (
-                    <Button disabled={busy} onClick={() => void prepare(true)}>
-                      重试同一 AI 任务
                     </Button>
                   ) : undefined
                 }
@@ -898,8 +822,6 @@ export function CaptureWorkbench({
                                 disabled={frozen}
                                 onChange={event => {
                                   setTitle(event.target.value);
-                                  setSuggestion(null);
-                                  setAiSeed(null);
                                 }}
                               />
                             </label>
@@ -911,8 +833,6 @@ export function CaptureWorkbench({
                                 disabled={frozen || pages.isPending}
                                 onValueChange={value => {
                                   setParentId(value);
-                                  setSuggestion(null);
-                                  setAiSeed(null);
                                 }}
                               >
                                 <option value="">工作区根目录</option>
@@ -932,70 +852,7 @@ export function CaptureWorkbench({
                         >
                           {mode === 'append' ? '预览追加结果' : '预览原文合并'}
                         </Button>
-                        <section
-                          hidden={!legacyAgentEnabled}
-                          style={legacyAgentEnabled ? undefined : { display: 'none' }}
-                          className="border-0 border-t border-solid border-subtle pt-4"
-                          aria-label="AI 整理建议"
-                        >
-                          <h3 className="mt-0 text-sm">AI 建议</h3>
-                          <p className="text-xs leading-6 text-muted">
-                            帮你梳理主题和结构。采用后还需预览确认，原文随整理页保留。
-                          </p>
-                          {suggestion ? (
-                            <>
-                              <p role="status" className="text-sm">
-                                {aiRunning
-                                  ? '正在生成整理建议…'
-                                  : suggestion.status === 'completed'
-                                    ? '建议已生成，等待你采用'
-                                    : '本次未生成可采用的草稿，可重新尝试。'}
-                              </p>
-                              {suggestion.markdown ? <CaptureDocumentContent markdown={suggestion.markdown} /> : null}
-                              <div className="mt-3 flex flex-wrap gap-2">
-                                {suggestion.markdown ? (
-                                  <Button disabled={busy} onClick={() => void adopt()}>
-                                    采用建议并预览
-                                  </Button>
-                                ) : null}
-                                {aiRunning ? (
-                                  <Button
-                                    disabled={busy}
-                                    onClick={() => {
-                                      setBusy(true);
-                                      void api
-                                        .cancel(suggestion.clientOperationId)
-                                        .then(setSuggestion)
-                                        .catch(fail)
-                                        .finally(() => setBusy(false));
-                                    }}
-                                  >
-                                    停止生成
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    disabled={busy}
-                                    variant="ghost"
-                                    onClick={() => {
-                                      setSuggestion(null);
-                                      setAiSeed(null);
-                                    }}
-                                  >
-                                    放弃此建议
-                                  </Button>
-                                )}
-                                <span className="text-xs leading-6 text-muted">本次建议也保存在助手历史中。</span>
-                              </div>
-                            </>
-                          ) : (
-                            <Button
-                              disabled={frozen || needsRefresh || !title.trim()}
-                              onClick={() => void prepare(true)}
-                            >
-                              生成 AI 整理建议
-                            </Button>
-                          )}
-                        </section>
+
                         <Button variant="ghost" disabled={frozen} onClick={() => setMode('overview')}>
                           返回整理方式
                         </Button>
@@ -1019,22 +876,14 @@ export function CaptureWorkbench({
                   <span className="text-xs text-muted">
                     {current.data ? captureStateLabels[current.data.organizationState] : '卡片详情'}
                   </span>
-                  {personalAgentEnabled() && current.data && !current.data.trashedAt ? <Button size="sm" disabled={frozen} onClick={()=>setAgentOpen(true)}>在 Agent 中处理</Button> : null}
+                  {personalAgentEnabled() && current.data && !current.data.trashedAt ? (
+                    <Button size="sm" disabled={frozen} onClick={() => setAgentOpen(true)}>
+                      在 Agent 中处理
+                    </Button>
+                  ) : null}
                   {current.data && !current.data.trashedAt ? (
                     <>
-                      {nativeMobile && !inlineNavigation && (
-                        <Button
-                          hidden={!legacyAgentEnabled}
-                          style={legacyAgentEnabled ? undefined : { display: 'none' }}
-                          className="capture-agent-handoff"
-                          size="sm"
-                          disabled={frozen}
-                          onClick={() => void handToAgent()}
-                        >
-                          <SparkleIcon size={18} aria-hidden="true" />
-                          交给 Agent
-                        </Button>
-                      )}
+                      {nativeMobile && !inlineNavigation && null}
                       <Button
                         size="sm"
                         disabled={frozen}
@@ -1046,7 +895,7 @@ export function CaptureWorkbench({
                           } else void beginSingle();
                         }}
                       >
-                        {current.data.organizationState === 'archived' ? '恢复' : '整理 / AI 建议'}
+                        {current.data.organizationState === 'archived' ? '恢复' : '整理'}
                       </Button>
                       {current.data.organizationState !== 'archived' ? (
                         <Button
@@ -1108,7 +957,12 @@ export function CaptureWorkbench({
             )}
           </div>
         </aside>
-        {agentOpen && current.data ? <ContextAgentSidebar capture={{id:current.data.id,title:current.data.displayTitle,revision:current.data.revision}} onClose={()=>setAgentOpen(false)} />:null}
+        {agentOpen && current.data ? (
+          <ContextAgentSidebar
+            capture={{ id: current.data.id, title: current.data.displayTitle, revision: current.data.revision }}
+            onClose={() => setAgentOpen(false)}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -7,11 +7,13 @@ export function ContextAgentSidebar({
   document,
   capture,
   onClose,
+  onOpenSettings,
   beforeConfirm,
 }: {
   capture?: { id: string; title: string; revision: number } | undefined;
   document?: { id: string; title: string; revision: number } | undefined;
   onClose: () => void;
+  onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
 }) {
   return (
@@ -26,6 +28,7 @@ export function ContextAgentSidebar({
       <Suspense fallback={<p className="p-5">正在读取 Agent…</p>}>
         <AgentCenter
           embedded
+          onOpenSettings={onOpenSettings}
           currentDocument={document}
           currentCapture={capture}
           onClose={onClose}

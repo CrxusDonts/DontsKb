@@ -1,5 +1,10 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { type ContentSchemaVersion, CURRENT_CONTENT_SCHEMA_VERSION, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
+import {
+  type ContentSchemaVersion,
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  type EditorDocument,
+  parseEditorDocument,
+} from '@dontskb/editor';
 
 export interface DocumentSnapshot {
   id: string;

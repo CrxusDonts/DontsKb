@@ -1,6 +1,3 @@
-import { ToolPage } from '../features/tool-plugin/tool-page';
-import { ToolBridge } from '../features/tool-plugin/tool-bridge';
-import { parseToolSearch } from '../features/tool-plugin/protocol';
 import {
   createBrowserHistory,
   createRootRouteWithContext,
@@ -14,8 +11,6 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { backendCapabilities } from './capabilities';
-import { AgentProvider } from '../features/agent/agent-provider';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
 import { MobileShareInbox } from '../features/captures/mobile-share-inbox';
@@ -24,7 +19,16 @@ import { useDocumentHistoryDepartureGuard } from '../features/documents/use-docu
 import { ImportDialog } from '../features/imports/import-dialog';
 import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
 import { SettingsPage } from '../features/settings/settings-page';
+import {
+  initialSettingsSection,
+  parseSettingsSearch,
+  settingsSectionSearch,
+} from '../features/settings/settings-search';
+import { parseToolSearch } from '../features/tool-plugin/protocol';
+import { ToolBridge } from '../features/tool-plugin/tool-bridge';
+import { ToolPage } from '../features/tool-plugin/tool-page';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
+import { backendCapabilities } from './capabilities';
 
 export { createPage } from '../features/documents/use-create-page';
 
@@ -43,8 +47,8 @@ import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/use-document-tree';
 import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
-import { getPlatform } from '../platform/runtime';
 import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
+import { getPlatform } from '../platform/runtime';
 import { Button } from '../ui/button';
 import { PreferencesBoundary } from './preferences-boundary';
 
@@ -149,12 +153,10 @@ function SessionRoot() {
       loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : undefined}
     >
       <PreferencesBoundary session={sessionAuth}>
-        <AgentProvider>
-          <Outlet />
-          <NotificationViewport />
-          <MobileShareInbox />
-          <FavoriteUndoNotice />
-        </AgentProvider>
+        <Outlet />
+        <NotificationViewport />
+        <MobileShareInbox />
+        <FavoriteUndoNotice />
       </PreferencesBoundary>
     </SessionBoundary>
   );
@@ -225,8 +227,24 @@ const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
   beforeLoad: requireSession,
-  component: SettingsPage,
+  validateSearch: parseSettingsSearch,
+  component: SettingsRoute,
 });
+
+function SettingsRoute() {
+  const search = settingsRoute.useSearch();
+  const navigate = useNavigate({ from: '/settings' });
+  return (
+    <SettingsPage
+      initialSection={initialSettingsSection(search.section)}
+      agentTab={search.tab}
+      conversation={search.conversation}
+      returnTo={search.returnTo}
+      onSectionChange={section => void navigate({ search: { ...search, section: settingsSectionSearch(section) } })}
+      onAgentTabChange={tab => void navigate({ search: { ...search, section: 'agent', tab } })}
+    />
+  );
+}
 
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -543,9 +561,17 @@ const personalAgentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/agent',
   beforeLoad: requireSession,
-  component: () => (backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true'))
-    ? <Suspense fallback={<p>正在加载 Agent…</p>}><PersonalAgentCenter /></Suspense>
-    : <main className="p-8"><p>Agent 尚未开放。</p><a href="/">返回知识库</a></main>,
+  component: () =>
+    backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true') ? (
+      <Suspense fallback={<p>正在加载 Agent…</p>}>
+        <PersonalAgentCenter />
+      </Suspense>
+    ) : (
+      <main className="p-8">
+        <p>Agent 尚未开放。</p>
+        <a href="/">返回知识库</a>
+      </main>
+    ),
 });
 
 const routeTree = rootRoute.addChildren([

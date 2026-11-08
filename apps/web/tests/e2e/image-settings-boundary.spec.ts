@@ -63,17 +63,3 @@ test('image settings fit narrow screens and flip above a low trigger', async ({ 
   await page.mouse.click(190, 20);
   await expect(panel).toBeHidden();
 });
-
-test('assistant accepts a natural request without asking for a work mode', async ({ page }) => {
-  await page.goto('/tests/e2e/fixtures/agent-chat.html?contextual&empty');
-  const composer = page.locator('[data-slot="prompt-input"]');
-  await expect(page.getByRole('group', { name: '助手工作方式' })).toHaveCount(0);
-  const input = composer.getByRole('textbox', { name: '给助手的问题' });
-  await input.fill('先解释这篇文章，再帮我精简重复内容');
-  await composer.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.agentFixture.submissions.length)).toBe(1);
-  const request = await page.evaluate(() => window.agentFixture.submissions[0]);
-  expect(request?.mode).toBe('auto');
-  expect(request?.editTargetDocumentId).toBe('current');
-  expect(request?.text).toBe('先解释这篇文章，再帮我精简重复内容');
-});

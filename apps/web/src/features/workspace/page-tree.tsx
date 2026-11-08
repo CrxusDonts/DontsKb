@@ -9,6 +9,7 @@ import { useDocumentTree } from './use-document-tree';
 import './navigation-fidelity.css';
 
 interface PageTreeProps {
+  heading?: string;
   hidden?: boolean;
   resizeHandle?: ReactNode;
   footer?: ReactNode;
@@ -97,6 +98,7 @@ function ConnectedPageTree({
 }
 
 export function PageTree({
+  heading,
   hidden = false,
   resizeHandle,
   footer,
@@ -154,14 +156,16 @@ export function PageTree({
     >
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="workspace-identity flex min-w-0 items-center gap-2.5">
-          <span
-            className="workspace-monogram grid size-7 place-items-center rounded-lg border border-solid border-subtle bg-raised text-accent font-serif text-lg"
-            aria-hidden="true"
-          >
-            D
-          </span>
+          {!heading && (
+            <span
+              className="workspace-monogram grid size-7 place-items-center rounded-lg border border-solid border-subtle bg-raised text-accent font-serif text-lg"
+              aria-hidden="true"
+            >
+              D
+            </span>
+          )}
           <span className="workspace-brand-copy">
-            <span className="workspace-name text-base font-semibold tracking-tight">DontsKb</span>
+            <span className="workspace-name text-base font-semibold tracking-tight">{heading ?? 'DontsKb'}</span>
             <span className="workspace-brand-caption">个人知识工作区</span>
           </span>
         </span>

@@ -6,7 +6,7 @@
 
 ## 方法与取舍
 
-按 [ui-ux-pro-max](/Users/donts/.codex/skills/ui-ux-pro-max/SKILL.md) 的可访问性、触控、性能、响应式、表单反馈顺序检查。运行设计系统检索和 UX 专项检索；检索返回的营销页面大标题、蓝色和手写字体与本产品不符，因此不套用。继续使用当前 Web token、轻量工具栏与内容优先布局，不将原 HTML 的配色强制改为知识库主题。
+按 ui-ux-pro-max（历史本地路径：`/Users/donts/.codex/skills/ui-ux-pro-max/SKILL.md`） 的可访问性、触控、性能、响应式、表单反馈顺序检查。运行设计系统检索和 UX 专项检索；检索返回的营销页面大标题、蓝色和手写字体与本产品不符，因此不套用。继续使用当前 Web token、轻量工具栏与内容优先布局，不将原 HTML 的配色强制改为知识库主题。
 
 这是 React Web 原型，使用 Web 键盘、浏览器布局和移动触控检查；Skill 中 React Native 的系统导航与 Dynamic Type 条目不作为本项目已经实现的能力。
 

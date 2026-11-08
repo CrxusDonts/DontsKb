@@ -8,14 +8,14 @@ import {
   UploadSimpleIcon,
 } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
-import { legacyAgentEnabled } from '../../app/capabilities';
+import { personalAgentEnabled } from '../../app/capabilities';
 import { Button } from '../../ui/button';
 
-export const settingsSections = ['通用', 'AI 与助手', '数据管理', '连接与授权', '博客'] as const;
+export const settingsSections = ['通用', 'Agent', '数据管理', '连接与授权', '博客'] as const;
 export type SettingsSection = (typeof settingsSections)[number];
 const icons = {
   '通用': MonitorIcon,
-  'AI 与助手': SparkleIcon,
+  'Agent': SparkleIcon,
   '数据管理': UploadSimpleIcon,
   '连接与授权': TerminalWindowIcon,
   '博客': GlobeIcon,
@@ -60,7 +60,7 @@ export function SettingsNavigation({
         }}
       >
         {settingsSections
-          .filter(name => name !== 'AI 与助手' || legacyAgentEnabled)
+          .filter(name => name !== 'Agent' || personalAgentEnabled())
           .map(name => {
             const Icon = icons[name];
             return (

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -75,7 +75,7 @@ test('rejects an unknown E2E_BROWSER value before running tests', async () => {
 
 test('keeps the localhost HTTP base URL and TLS verification defaults', async () => {
   const configuration = await loadConfig();
-  assert.equal(configuration.baseURL, 'http://localhost:8080');
+  assert.equal(configuration.baseURL, 'http://localhost:5173');
   assert.equal(configuration.ignoreHTTPSErrors, false);
   assert.deepEqual(configuration.projects, ['chromium']);
 });

@@ -24,6 +24,6 @@
 
 ## 预览与证据
 
-[浏览模式截图](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/document-topbar-ux/browse.png) · [编辑模式截图](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/document-topbar-ux/edit.png)
+浏览模式截图（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/document-topbar-ux/browse.png`） · 编辑模式截图（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/document-topbar-ux/edit.png`）
 
 日志保存在同目录。原有博客文档修改未纳入本次改动。

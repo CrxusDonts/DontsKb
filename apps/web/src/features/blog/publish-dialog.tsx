@@ -8,14 +8,12 @@ import {
   GlobeIcon,
   ImageIcon,
   PlusIcon,
-  SparkleIcon,
   UploadSimpleIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { legacyAgentEnabled } from '../../app/capabilities';
-import { useApiClient, useBackendClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { InlineNotice } from '../../ui/inline-notice';
 import './publish-dialog.css';
@@ -28,8 +26,6 @@ import { Textarea } from '../../ui/textarea';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
-import { BlogMetadataAssistant } from './blog-metadata-assistant';
-import { canonicalBlogTags } from './blog-tags';
 import { PreviewFrame } from './preview-frame';
 import { PublicationResult } from './publication-result';
 import { publicationStorage } from './publication-storage';
@@ -42,7 +38,6 @@ const publishSteps = [
   { value: 'scope', label: '发布范围' },
   { value: 'preview', label: '预览确认' },
 ] as const;
-
 export function PublishAction({
   documentId,
   title,
@@ -58,7 +53,6 @@ export function PublishAction({
   disabledReason?: string | undefined;
   apiOverride?: ReturnType<typeof createBlogApi>;
 }) {
-  const client = useApiClient();
   const assetClient = useBackendClient();
   const api = useMemo(() => apiOverride ?? createBlogApi(assetClient), [assetClient, apiOverride]);
   const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
@@ -82,12 +76,6 @@ export function PublishAction({
   const [knownTags, setKnownTags] = useState<BlogMetadata['tags']>([]);
   const tagCatalog = useRef(knownTags);
   tagCatalog.current = knownTags;
-  const [sourceRevision, setSourceRevision] = useState(1);
-  const [generating, setGenerating] = useState(false);
-  const [aiNotice, setAiNotice] = useState('');
-  const assistant = useMemo(() => new BlogMetadataAssistant(client), [client]);
-  const aiRequest = useRef<AbortController | null>(null);
-  const aiContent = useRef('');
   const coverInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const slugInput = useRef<HTMLInputElement>(null);
@@ -133,7 +121,6 @@ export function PublishAction({
   useEffect(() => {
     if (open && loaded && !unknown) titleInput.current?.focus();
   }, [open, loaded, unknown]);
-
   useEffect(() => {
     if (flow.pending) return;
     flow.invalidate();
@@ -151,7 +138,10 @@ export function PublishAction({
     setFocusStep(focus);
     setStep(value);
   };
-  const attachments: { id: string; filename: string }[] = [];
+  const attachments: {
+    id: string;
+    filename: string;
+  }[] = [];
   const collect = (node: EditorBlock) => {
     if (node.type === 'attachment' && typeof node.attrs?.assetId === 'string')
       attachments.push({ id: node.attrs.assetId, filename: String(node.attrs.filename) });
@@ -181,98 +171,16 @@ export function PublishAction({
       setBusy(false);
     }
   };
-  const stopAssistant = () => {
-    aiRequest.current?.abort();
-    aiRequest.current = null;
-    setGenerating(false);
-    void assistant.cancel();
-  };
-  useEffect(
-    () => () => {
-      aiRequest.current?.abort();
-      aiRequest.current = null;
-      void assistant.cancel();
-    },
-    [assistant, documentId],
-  );
-  useEffect(() => {
-    if ((aiRequest.current || assistant.hasPending) && aiContent.current !== JSON.stringify({ title, content })) {
-      stopAssistant();
-      setAiNotice('文章已变化，请重新使用 AI 整理。已填写的信息已保留。');
-    }
-  }, [title, content]);
-  const generateMetadata = async (
-    baseline = inputs.current.metadata,
-    revision = sourceRevision,
-    fixedAddress = Boolean(post?.slug),
-  ) => {
-    if (!legacyAgentEnabled || aiRequest.current || flow.pending) return;
-    const controller = new AbortController();
-    aiRequest.current = controller;
-    const snapshot = structuredClone(article.current);
-    aiContent.current = JSON.stringify(snapshot);
-    setGenerating(true);
-    setAiNotice('正在阅读当前草稿并整理发布信息…');
-    const timeout = setTimeout(() => controller.abort(new Error('AI 整理超时，可以重试或直接预览。')), 180000);
-    try {
-      const suggestion = await assistant.generate(
-        { documentId, title: snapshot.title, content: snapshot.content, sourceRevision: revision },
-        controller.signal,
-      );
-      const suggestedCatalog = (
-        await Promise.all(
-          suggestion.tags.map(tag =>
-            api
-              .tags({ q: tag.name })
-              .then(page => page.items.map(({ name, slug }) => ({ name, slug })))
-              .catch(() => []),
-          ),
-        )
-      ).flat();
-      if (
-        aiRequest.current !== controller ||
-        controller.signal.aborted ||
-        article.current.title !== snapshot.title ||
-        JSON.stringify(article.current.content) !== JSON.stringify(snapshot.content)
-      )
-        return;
-      setMetadata(current => ({
-        ...current,
-        title: current.title === baseline.title ? suggestion.title : current.title,
-        summary: current.summary === baseline.summary ? suggestion.summary : current.summary,
-        tags:
-          JSON.stringify(current.tags) === JSON.stringify(baseline.tags)
-            ? canonicalBlogTags(suggestion.tags, baseline.tags, [...tagCatalog.current, ...suggestedCatalog])
-            : current.tags,
-        slug:
-          !fixedAddress && current.slug === baseline.slug
-            ? automaticPostSlug(suggestion.slug || suggestion.title, current.slug)
-            : current.slug,
-      }));
-      setAiNotice('AI 已整理发布信息。你在等待期间修改的字段已保留，请检查后预览。');
-    } catch (error) {
-      if (aiRequest.current === controller) {
-        setAiNotice(error instanceof Error ? error.message : 'AI 暂时不可用，已填写的信息仍可继续使用。');
-        if (controller.signal.aborted) void assistant.cancel();
-      }
-    } finally {
-      clearTimeout(timeout);
-      if (aiRequest.current === controller) {
-        aiRequest.current = null;
-        setGenerating(false);
-      }
-    }
-  };
   const start = () => {
     setOpen(true);
     setResultUrl(null);
     if (flow.pending) return;
     setStep('information');
     setFocusStep(false);
-    stopAssistant();
+
     setLoaded(false);
     setKnownTags([]);
-    setAiNotice('');
+
     void run(async () => {
       const source = await api.source(documentId);
       const value = source.post?.metadata ?? initialBlogMetadata(title, content);
@@ -280,7 +188,6 @@ export function PublishAction({
       setSiteKey(source.siteKey);
       setPost(source.post);
       setIsUpdate(source.post?.status === 'published');
-      setSourceRevision(source.sourceRevision);
       setMetadata(value);
       setLoaded(true);
       void api
@@ -289,7 +196,6 @@ export function PublishAction({
         .catch(() => {
           /* Existing tags are optional; typing a new tag remains available. */
         });
-      if (legacyAgentEnabled && !source.post) void generateMetadata(value, source.sourceRevision, false);
     });
   };
   const next = () => {
@@ -298,7 +204,7 @@ export function PublishAction({
       titleInput.current?.focus();
       return;
     }
-    stopAssistant();
+
     moveTo('scope');
   };
   const prepare = () => {
@@ -318,7 +224,7 @@ export function PublishAction({
       slugInput.current?.focus();
       return;
     }
-    stopAssistant();
+
     void run(async () => {
       const value = await flow.prepare(() => inputs.current.beforePublish());
       setPreviewReady(false);
@@ -358,8 +264,7 @@ export function PublishAction({
         open={open}
         onOpenChange={value => {
           if (!busy && !unknown) {
-            if (!value) stopAssistant();
-            setOpen(value);
+            if (!value) setOpen(value);
           }
         }}
         className="publish-dialog overflow-hidden p-0 [&[open]]:flex [&[open]]:flex-col"
@@ -394,7 +299,6 @@ export function PublishAction({
               title={unknown ? '请先确认本次发布结果' : busy ? '正在处理，请稍候' : '关闭'}
               disabled={busy || unknown}
               onClick={() => {
-                stopAssistant();
                 setOpen(false);
               }}
             >
@@ -421,7 +325,6 @@ export function PublishAction({
                           (item.value === 'preview' && !preview)
                         }
                         onClick={() => {
-                          stopAssistant();
                           moveTo(item.value, false);
                         }}
                       >
@@ -471,43 +374,7 @@ export function PublishAction({
           ) : (
             <>
               <section hidden={step !== 'information'} className="publish-form-card">
-                <section
-                  hidden={!legacyAgentEnabled}
-                  style={legacyAgentEnabled ? undefined : { display: 'none' }}
-                  className="publish-information-heading"
-                  aria-label="AI 发布信息"
-                >
-                  <h3 ref={step === 'information' ? stepHeading : undefined} tabIndex={-1}>
-                    文章信息
-                  </h3>
-                  <div className="flex items-center gap-1">
-                    {generating && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          stopAssistant();
-                          setAiNotice('已停止 AI 整理，仍可使用当前信息继续预览。');
-                        }}
-                      >
-                        停止整理
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      busy={generating}
-                      disabled={busy || unknown}
-                      onClick={() => void generateMetadata()}
-                    >
-                      <SparkleIcon size={15} aria-hidden="true" />
-                      AI 整理
-                    </Button>
-                  </div>
-                </section>
-                <p className="publish-ai-status" role="status">
-                  {aiNotice || '已从正文填写默认信息，可直接修改；AI 整理会保留手动编辑。'}
-                </p>
+                <p className="publish-ai-status" role="status"></p>
                 <fieldset disabled={busy || unknown} className="publish-fields m-0 grid min-w-0 gap-3 border-0 p-0">
                   <Field label="公开标题" className="publish-field">
                     {props => (
@@ -785,12 +652,10 @@ export function PublishAction({
     </>
   );
 }
-
 function PendingPublicationGuard() {
   useBlocker({ enableBeforeUnload: true, shouldBlockFn: () => true });
   return null;
 }
-
 function PublishTags({
   tags,
   suggestions,
@@ -807,7 +672,11 @@ function PublishTags({
   'aria-describedby': string | undefined;
 }) {
   const [name, setName] = useState('');
-  const [lookup, setLookup] = useState<{ query: string; items: BlogMetadata['tags']; failed: boolean } | null>(null);
+  const [lookup, setLookup] = useState<{
+    query: string;
+    items: BlogMetadata['tags'];
+    failed: boolean;
+  } | null>(null);
   const [retry, setRetry] = useState(0);
   const matches = lookup?.items ?? suggestions;
   const lookupReady = lookup?.query === name && !lookup.failed;

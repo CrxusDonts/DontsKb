@@ -6,7 +6,6 @@ import {
 } from '@dontskb/editor';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { legacyAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
@@ -20,7 +19,6 @@ import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
-import type { AgentSelectionCommand, AgentSelectionSnapshot } from './agent-selection';
 import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
 import { BlockControls } from './block-controls';
 import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
@@ -68,9 +66,6 @@ interface DocumentEditorProps {
   focusOnReady?: boolean;
   ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
-  onAgentSelection?:
-    | ((snapshot: AgentSelectionSnapshot, command: AgentSelectionCommand) => void | Promise<void>)
-    | undefined;
   internalLinkItems?: readonly InternalLinkItem[];
   onOpenInternalLink?: (documentId: string, blockId?: string) => void;
   targetBlockId?: string | undefined;
@@ -106,7 +101,6 @@ export function DocumentEditor({
   focusOnReady = false,
   ariaLabel = '正文编辑器',
   onCompositionChange,
-  onAgentSelection,
   internalLinkItems = emptyInternalLinkItems,
   onOpenInternalLink,
   targetBlockId,
@@ -973,12 +967,7 @@ export function DocumentEditor({
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
         {editable || documentId ? (
-          <SelectionToolbar
-            editor={editor}
-            documentId={documentId}
-            isComposing={isComposing}
-            onAgentSelection={legacyAgentEnabled ? onAgentSelection : undefined}
-          />
+          <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />
         ) : null}
         {editable ? <BlockControls documentId={documentId} editor={editor} isComposing={isComposing} /> : null}
         {!slashMenuOpen || slashSession === null ? null : (

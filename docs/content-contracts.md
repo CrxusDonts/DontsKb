@@ -1,6 +1,6 @@
 # 内容定义与分层校验
 
-正文仍是带版本的 ProseMirror JSON。当前写入版本为 10；版本 1–9 按各自 schema 解释，历史不批量重写。
+本专题描述客户端本地编辑器模型，当前版本为 10。本地版本不是 Java HTTP 的 schemaVersion：Java 权威传输封装固定为 {schemaVersion:4,editor:...}，通过 document-contract 显式适配；不将旧 Node 数据或版本库迁移给 Java。下文历史版本解释仅属于本地编辑/草稿库，不构成旧服务端兼容 API。
 
 ## 职责
 

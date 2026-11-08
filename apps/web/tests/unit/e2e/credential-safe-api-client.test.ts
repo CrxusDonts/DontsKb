@@ -1,11 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import {
-  createCredentialSafeApiClient,
-  type CredentialSafeApiClient,
-} from '../../e2e/support/credential-safe-api-client';
+import { type CredentialSafeApiClient, createCredentialSafeApiClient } from '../../support/credential-safe-api-client';
 
-const accessSentinel = 'ACCESS.JWT.TRANSPORT.SENTINEL';
+const accessSentinel = 'ACCESS.OPAQUE.TRANSPORT.SENTINEL';
 
 async function requestBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];

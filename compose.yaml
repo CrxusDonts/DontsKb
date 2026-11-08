@@ -1,195 +1,26 @@
-name: dontskb
-
+# Client-only composition. Java API and its data services are managed by DontsKb-server.
+# This new project name does not adopt the retired Node stack or its volumes.
+name: dontskb-java-clients
 services:
-  postgres:
-    image: postgres:${POSTGRES_MAJOR_VERSION:-17}-alpine
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-dontskb}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      POSTGRES_DB: ${POSTGRES_DB:-dontskb}
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 2s
-      timeout: 2s
-      retries: 20
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    restart: unless-stopped
-    networks: [backend]
-
-  migrate:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-      target: migrate
-    command: ["corepack", "pnpm", "--filter", "@dontskb/api", "db:migrate"]
-    environment:
-      NODE_ENV: production
-      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      POSTGRES_MAJOR_VERSION: ${POSTGRES_MAJOR_VERSION:-17}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-    networks: [backend]
-
-  api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    environment:
-      NODE_ENV: production
-      AGENT_ENVIRONMENT: ${AGENT_ENVIRONMENT:-production}
-      BLOG_ORIGIN: ${BLOG_ORIGIN:-}
-      BLOG_HOST: ${BLOG_HOST:-}
-      APP_RELEASE: ${APP_RELEASE:-unknown}
-      PORT: "3000"
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
-      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
-      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://jp.cloud.langfuse.com}
-      AI_PROVIDER_DNS_MODE: ${AI_PROVIDER_DNS_MODE:-system}
-      ASSET_STORAGE_PATH: /data/assets/files
-      ASSET_STORAGE_DRIVER: ${ASSET_STORAGE_DRIVER:-local}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_REGION: ${S3_REGION:-}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      S3_PREFIX: ${S3_PREFIX:-}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
-      ASSET_UPLOAD_URL_TTL_SECONDS: ${ASSET_UPLOAD_URL_TTL_SECONDS:-600}
-      ASSET_READ_URL_TTL_SECONDS: ${ASSET_READ_URL_TTL_SECONDS:-86400}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health/live').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
-    volumes:
-      - asset-data:/data/assets
-    restart: unless-stopped
-    networks: [backend, edge]
-
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost/"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8081}:80"
+    environment:
+      JAVA_API_UPSTREAM: ${JAVA_API_UPSTREAM:?Set the reachable Java API host:port}
+      BLOG_UPSTREAM: blog:4321
+    depends_on:
+      - blog
     restart: unless-stopped
-    networks: [edge]
-
   blog:
-    profiles: ["blog"]
     build:
       context: .
       dockerfile: apps/blog/Dockerfile
     environment:
-      NODE_ENV: production
-      HOST: "0.0.0.0"
-      PORT: "4321"
-      APP_RELEASE: ${APP_RELEASE:-unknown}
-      BLOG_ORIGIN: ${BLOG_ORIGIN:-}
-      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
-      BLOG_API_ORIGIN: http://api:3000
-    depends_on:
-      api:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4321/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 8s
-      retries: 20
+      BLOG_API_ORIGIN: http://${JAVA_API_UPSTREAM:?Set the reachable Java API host:port}
+      APP_ORIGIN: ${APP_ORIGIN:?Set the public Web origin}
+      BLOG_ORIGIN: ${BLOG_ORIGIN:-${APP_ORIGIN:?Set the public Web origin}}
+      APP_ORIGINS: ${APP_ORIGINS:-${APP_ORIGIN:?Set the public Web origin}}
     restart: unless-stopped
-    networks: [edge]
-
-  caddy:
-    build:
-      context: .
-      dockerfile: ops/Dockerfile
-    environment:
-      BLOG_HOST: ${BLOG_HOST:-blog.disabled.invalid}
-      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN is required}
-    ports:
-      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
-    depends_on:
-      api:
-        condition: service_healthy
-      web:
-        condition: service_healthy
-      blog:
-        condition: service_healthy
-        required: false
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:2019/config/"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-    networks: [edge]
-
-  operations:
-    profiles: ["operations"]
-    build:
-      context: .
-      dockerfile: ops/backup.Dockerfile
-      args:
-        POSTGRES_MAJOR_VERSION: ${POSTGRES_MAJOR_VERSION:-17}
-    environment:
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      ASSET_STORAGE_PATH: /data/assets/files
-      ASSET_STORAGE_DRIVER: ${ASSET_STORAGE_DRIVER:-local}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_REGION: ${S3_REGION:-}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      S3_PREFIX: ${S3_PREFIX:-}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
-      ASSET_UPLOAD_URL_TTL_SECONDS: ${ASSET_UPLOAD_URL_TTL_SECONDS:-600}
-      ASSET_READ_URL_TTL_SECONDS: ${ASSET_READ_URL_TTL_SECONDS:-86400}
-      RESTORE_DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      RESTORE_ASSET_STORAGE_PATH: /data/assets/files
-      NODE_ENV: production
-      RESTORE_ASSET_STORAGE_DRIVER: ${RESTORE_ASSET_STORAGE_DRIVER:-local}
-      RESTORE_S3_ENDPOINT: ${RESTORE_S3_ENDPOINT:-}
-      RESTORE_S3_REGION: ${RESTORE_S3_REGION:-}
-      RESTORE_S3_BUCKET: ${RESTORE_S3_BUCKET:-}
-      RESTORE_S3_ACCESS_KEY_ID: ${RESTORE_S3_ACCESS_KEY_ID:-}
-      RESTORE_S3_SECRET_ACCESS_KEY: ${RESTORE_S3_SECRET_ACCESS_KEY:-}
-      RESTORE_S3_PREFIX: ${RESTORE_S3_PREFIX:-}
-      RESTORE_S3_FORCE_PATH_STYLE: ${RESTORE_S3_FORCE_PATH_STYLE:-false}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-    volumes:
-      - asset-data:/data/assets
-      - type: bind
-        source: ${BACKUP_DIRECTORY:-./backups}
-        target: /backups
-    networks: [backend, edge]
-
-volumes:
-  postgres-data:
-  asset-data:
-
-networks:
-  backend:
-    internal: true
-  edge:

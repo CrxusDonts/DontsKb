@@ -1,8 +1,8 @@
 import { Button } from '@dontskb/ui/button';
-import { Dialog } from '@dontskb/ui/dialog';
 import { Input } from '@dontskb/ui/input';
 import { Select } from '@dontskb/ui/select';
 import { useEffect, useState } from 'react';
+import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
 
@@ -19,10 +19,12 @@ export function ConnectionSettingsPanel({
   api,
   scope,
   close,
+  presentation = 'dialog',
 }: {
   api: PersonalAgentApi;
   scope: string;
   close: () => void;
+  presentation?: 'dialog' | 'page';
 }) {
   const [profiles, setProfiles] = useState<string[]>([]),
     [rows, setRows] = useState<Connection[]>([]),
@@ -130,17 +132,15 @@ export function ConnectionSettingsPanel({
     });
   }
   return (
-    <Dialog
-      open
-      aria-label="服务连接"
-      onOpenChange={open => {
-        if (!open) close();
-      }}
+    <AgentSettingsSurface
+      title="服务连接"
+      presentation={presentation}
+      close={close}
       className="personal-agent-settings personal-agent-screen m-0 flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-xl"
     >
       <header className="flex items-center justify-between">
         <h2>服务连接</h2>
-        <Button onClick={close}>关闭连接</Button>
+        {presentation === 'dialog' ? <Button onClick={close}>关闭连接</Button> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto py-3">
         <p className="text-sm leading-7">
@@ -253,6 +253,6 @@ export function ConnectionSettingsPanel({
           重新读取连接
         </Button>
       </footer>
-    </Dialog>
+    </AgentSettingsSurface>
   );
 }

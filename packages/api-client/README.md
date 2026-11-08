@@ -8,4 +8,4 @@ Regenerate explicitly from the Java backend's static contract:
 corepack pnpm --filter @dontskb/api-client backend:generate --source /absolute/path/to/DontsKb-server/backend-app/src/main/resources/static/openapi.yaml
 ```
 
-Commit `backend-openapi.yaml` and `src/backend-schema.d.ts` together. Do not hand-edit generated types. Non-Agent client features now use this Java contract. The old `createApiClient` and `schema.d.ts` remain for deferred Agent sources and explicitly marked legacy fixtures; the Nest generator writes only the old contract and cannot overwrite the Java snapshot/types.
+Commit `backend-openapi.yaml` and `src/backend-schema.d.ts` together. Do not hand-edit generated types. All clients and personal Agent use this Java contract. The old createApiClient, schema.d.ts, openapi.json and Nest generator have been retired. Do not restore a second transport or hand-edit generated declarations.

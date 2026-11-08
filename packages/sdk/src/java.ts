@@ -6,7 +6,7 @@ import {
   createBackendClient,
 } from '@dontskb/api-client';
 import { SdkError } from './errors.js';
-import { normalizeBaseUrl } from './transport.js';
+import { normalizeBaseUrl } from './base-url.js';
 
 export { SdkError } from './errors.js';
 export type JavaFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };

@@ -27,7 +27,7 @@
 
 ## 证据
 
-[实际设置页面暗色截图](/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/account-preferences/settings-account-dark.png)。
+实际设置页面暗色截图（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/06/01a10f65-e9d4-78d2-b667-5fe51fa73179/account-preferences/settings-account-dark.png`）。
 
 本次浏览器报告位于 `/private/tmp/account-preferences-e2e-accepted`；执行日志使用 `/private/tmp/preferences-*`。临时路径只用于本次验收，不作为长期测试输入。
 

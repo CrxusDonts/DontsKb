@@ -178,8 +178,8 @@ File Diff 的代码行语义不适合 Tiptap 块修改，保留现有文档差�
 ## 10. 本轮交付与验证
 
 - [交互预览](http://127.0.0.1:43827/)：Agent / 通用组件两个范围；桌面、手机、浅深色；七种状态，包括“已应用但等待验收”与独立的“任务完成”。本地预览服务仅提供样稿目录。
-- [HTML 文件](/Users/donts/.codex/visualizations/2026/10/07/01a11560-2e1d-7a52-b864-bde1d140b39a/beui-agent-design/index.html)及同目录截图可离线查看。
+- HTML 文件（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/07/01a11560-2e1d-7a52-b864-bde1d140b39a/beui-agent-design/index.html`）及同目录截图可离线查看。
 - 本轮 Chromium 样稿检查覆盖 320/375/768/1024/1440/1920px × 七种状态，无页面横向溢出，输入区在容器内；另验证审阅切换/核验禁用、历史搜索与焦点返回、候选键盘选择、右键菜单导航/焦点、普通通知替换与独立撤销。375px 根字号 200% 与 reduced-motion 检查仅针对样稿。
-- [验证记录](/Users/donts/.codex/visualizations/2026/10/07/01a11560-2e1d-7a52-b864-bde1d140b39a/beui-agent-design/verification.json)。未运行产品 BeUI 组件或业务测试，未进行物理中文输入法、WebKit 或实际模型流验收。
+- 验证记录（历史本地路径：`/Users/donts/.codex/visualizations/2026/10/07/01a11560-2e1d-7a52-b864-bde1d140b39a/beui-agent-design/verification.json`）。未运行产品 BeUI 组件或业务测试，未进行物理中文输入法、WebKit 或实际模型流验收。
 
 实施记录：已在架构整改合并 `970f75a0` 后开始，当前状态与限制见[Agent 验收](../reports/2026-10-07-beui-agent-ui-acceptance.md)。Pi 事件规范化、observer 拥塞恢复、结构/正文独立水位及 controller 持久阅读位置是执行时核实后的必要适配。

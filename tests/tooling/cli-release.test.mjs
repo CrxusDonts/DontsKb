@@ -29,9 +29,9 @@ test('CLI release workflow is tag-only and publishes checksummed installer asset
 
 test('CLI package and executable report the same release version', async () => {
   const packageJson = JSON.parse(await readFile(resolve(repositoryRoot, 'apps/cli/package.json'), 'utf8'));
-  const source = await readFile(resolve(repositoryRoot, 'apps/cli/src/cli.ts'), 'utf8');
+  const source = await readFile(resolve(repositoryRoot, 'apps/cli/src/java-cli.ts'), 'utf8');
   const match = source.match(/CLI_VERSION = '([^']+)'/);
-  assert.ok(match, 'CLI_VERSION must be declared in cli.ts');
+  assert.ok(match, 'CLI_VERSION must be declared in java-cli.ts');
   assert.equal(match[1], packageJson.version);
 });
 
@@ -40,4 +40,10 @@ test('release validation checks the Skill contract and every target archive befo
   assert.match(workflow, /turbo run test --filter=@dontskb\/cli/);
   assert.match(workflow, /DONTKSB_CLI_RELEASE_DIR:.*dontskb-cli-release/);
   assert.ok(workflow.indexOf('cli-binary-smoke.test.mjs') < workflow.indexOf('gh release create'));
+});
+
+test('Java CLI release keeps its opaque-session process regression suite', async () => {
+  const source = await readFile(resolve(repositoryRoot, 'apps/cli/tests/process/cli-process.test.ts'), 'utf8');
+  assert.match(source, /javaPaths/);
+  assert.match(source, /java-opaque-v1/);
 });

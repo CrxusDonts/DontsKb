@@ -3,8 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it, vi } from 'vitest';
-import { main } from '../../src/cli.js';
+import { describe, expect, it } from 'vitest';
+import { main } from '../../src/java-cli.js';
 
 const execFileAsync = promisify(execFile);
 const skillUrl = new URL('../../skills/dontskb-capture/SKILL.md', import.meta.url);
@@ -12,20 +12,6 @@ const example = `printf '%s' "$CAPTURE_TEXT" | dontskb captures create --text-fi
 
 async function skill() {
   return readFile(skillUrl, 'utf8').catch(() => '');
-}
-
-async function schema(command: string) {
-  let stdout = '';
-  const writer = vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
-    stdout += String(chunk);
-    return true;
-  });
-  try {
-    expect(await main(['schema', command])).toBe(0);
-    return JSON.parse(stdout).data;
-  } finally {
-    writer.mockRestore();
-  }
 }
 
 describe('portable capture Skill contract', () => {
@@ -66,19 +52,20 @@ describe('portable capture Skill contract', () => {
     expect(source).toContain(example);
   });
 
-  it('uses the actual command schema for its stdin example and receipt fields', async () => {
+  it('documents supported Java CLI flags without retired schema commands', async () => {
     const source = await skill();
-    expect(source).toContain(example);
-    const contract = await schema('captures.create');
-    for (const flag of example.matchAll(/--([a-z-]+)/g)) expect(contract.options).toHaveProperty(flag[1]!);
-    expect(contract.constraints).toContainEqual({ kind: 'exactlyOne', options: ['url', 'text-file'] });
-    expect(contract.options['operation-id']).toMatchObject({
-      type: 'string',
-      description: expect.stringContaining('UUID'),
-    });
-    expect(contract.options['asset-id']).toMatchObject({ multiple: true });
-    for (const field of contract.output.stdout.properties.data.required) expect(source).toContain(field);
-    expect((await schema('assets.upload')).positionals).toBe('<file>');
+    let help = '';
+    expect(
+      await main(['--help'], {
+        stdout: text => {
+          help += text;
+        },
+      }),
+    ).toBe(0);
+    for (const flag of example.matchAll(/--([a-z-]+)/g)) expect(help).toContain('--' + flag[1]);
+    expect(source).not.toContain('schema captures.create');
+    expect(source).toContain('schema edits');
+    expect(source).toContain('data.id');
   });
 
   it('passes hostile forwarded text through the documented shell example byte-for-byte', async () => {

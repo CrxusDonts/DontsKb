@@ -1,10 +1,11 @@
-import { Button } from '../../ui/button';
-import { PopoverSurface } from '../../ui/popover';
+import { backendData } from '@dontskb/api-client';
 import type { Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useApiClient } from '../../app/providers';
+import { useBackendClient } from '../../app/providers';
+import { Button } from '../../ui/button';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { PopoverSurface } from '../../ui/popover';
 import { authSession } from '../auth/auth-client';
 import './page-preview.css';
 
@@ -34,14 +35,14 @@ function summary(content: unknown): string {
 }
 
 export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
-  const client = useApiClient();
+  const client = useBackendClient();
   const loader = useMemo(
     () =>
       loadDocument ??
       (async (id: string, signal: AbortSignal) => {
-        const { data } = await client.GET('/api/v1/documents/{id}', { params: { path: { id } }, signal });
-        if (!data) throw new Error('Unavailable');
-        return { title: data.title, content: data.content };
+        const result = await client.GET('/api/v1/documents/{id}', { params: { path: { id } }, signal });
+        const data = backendData(result);
+        return { title: data.title, content: data.content.editor };
       }),
     [client, loadDocument],
   );

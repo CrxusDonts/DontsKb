@@ -1,6 +1,6 @@
 # 文档导航
 
-[返回项目首页](../README.md)
+[返回项目首页](../README.md) · [Java-only 边界与退役记录](java-only.md)
 
 这里是仓库知识的入口。按任务进入对应专题；需要判断产品范围或体验取舍时阅读[产品与工程共识](product.md)，无需为每次修改通读文档。
 
@@ -24,15 +24,15 @@
 | [DontsTool 知识库插件](tool-plugin.md) | 紧凑文章编辑、收集箱、快速收集与 WKWebView bridge |
 | [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
 | [Android 客户端](android.md) | 折叠屏布局、系统分享、本地草稿、Keystore 与签名 APK |
-| [开发指南](development.md) | 首次初始化、MinIO、环境变量、数据库与内容升级 |
-| [架构与数据模型](architecture.md) | 模块和包职责、ER 图、保存与附件授权时序 |
+| [开发指南](development.md) | Java 联调、协议生成、客户端验证与工作树边界 |
+| [架构与数据模型](architecture.md) | 唯一 Java 后端、客户端包职责、保存与资源边界 |
 | [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
 | [Git 提交规范](commit-convention.md) | 中文提交格式、类型、scope、拆分原则与本地 hook |
-| [生产运维手册](operations.md) | 部署、S3、备份恢复与过期上传清理 |
+| [生产运维手册](operations.md) | 显式 Java 上游、停写联合备份与空目标恢复 |
 | [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
 | [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
-| [收集卡片 API](captures-api.md) | 卡片创建、状态流水线、原子批量与合并、AI 建议、回执及回收站 |
+| [收集卡片 API](captures-api.md) | Java 卡片、预览、手工整理、回执及回收站 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
 | [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |

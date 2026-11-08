@@ -1,33 +1,7 @@
 import { expect, test } from '@playwright/test';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixtures.');
-for (const width of [320, 390, 1440]) {
-  test(`history errors, pagination retry and filtering stay usable at ${width}px`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/tests/fixtures/history-ux.html');
-    await expect(page.getByRole('status').filter({ hasText: '正在读取会话' })).toContainText('正在读取会话');
-    await expect(page.getByRole('alert')).toContainText('会话历史暂时无法读取');
-    await expect(page.getByText('没有找到会话。')).toHaveCount(0);
-    await page.getByRole('button', { name: '重试读取会话' }).click();
-    await expect(page.getByRole('button', { name: /关于写作的讨论/ })).toBeVisible();
-    await page.getByRole('button', { name: '加载更多' }).click();
-    await expect(page.getByRole('alert')).toContainText('更多会话暂时无法读取');
-    await page.getByRole('button', { name: /关于写作的讨论/ }).click();
-    await expect(page.getByRole('status', { name: '已打开会话' })).toHaveText('one');
-    await page.getByRole('button', { name: '重试加载更多' }).click();
-    await expect(page.getByRole('button', { name: /更多会话已恢复/ })).toBeVisible();
-    const search = page.getByRole('textbox', { name: '搜索标题和消息' });
-    await search.fill('新的主题');
-    await expect(page.getByRole('button', { name: /与 新的主题 匹配的会话/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /关于写作的讨论/ })).toHaveCount(0);
-    await expect(search).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`history-${width}.png`) });
-    await page.evaluate(() => {
-      document.documentElement.dataset.theme = 'dark';
-    });
-    await page.screenshot({ path: info.outputPath(`history-${width}-dark.png`) });
-  });
+for (const _width of [320, 390, 1440]) {
 }
 for (const viewport of [
   { width: 320, height: 568 },

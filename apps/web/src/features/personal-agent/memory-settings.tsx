@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/button';
-import { Dialog } from '@dontskb/ui/dialog';
 import { Textarea } from '@dontskb/ui/textarea';
 import { useEffect, useState } from 'react';
+import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
 
@@ -20,11 +20,13 @@ export function MemorySettingsPanel({
   scope,
   conversation,
   close,
+  presentation = 'dialog',
 }: {
   api: PersonalAgentApi;
   scope: string;
   conversation: string | null;
   close: () => void;
+  presentation?: 'dialog' | 'page';
 }) {
   const key = JSON.stringify(['dontskb:memory-intent:v1', scope]);
   const [rows, setRows] = useState<Memory[]>([]),
@@ -94,17 +96,15 @@ export function MemorySettingsPanel({
     }
   }
   return (
-    <Dialog
-      open
-      aria-label="个人记忆"
-      onOpenChange={open => {
-        if (!open) close();
-      }}
+    <AgentSettingsSurface
+      title="个人记忆"
+      presentation={presentation}
+      close={close}
       className="personal-agent-settings personal-agent-screen m-0 flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-xl"
     >
       <header className="flex items-center justify-between">
         <h2>个人记忆</h2>
-        <Button onClick={close}>关闭记忆</Button>
+        {presentation === 'dialog' ? <Button onClick={close}>关闭记忆</Button> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto py-3">
         <p className="text-sm leading-7">
@@ -208,6 +208,6 @@ export function MemorySettingsPanel({
           重新读取记忆
         </Button>
       </footer>
-    </Dialog>
+    </AgentSettingsSurface>
   );
 }

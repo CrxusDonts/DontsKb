@@ -1,5 +1,5 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -51,68 +51,6 @@ describe('SelectionToolbar', () => {
     size.apply({ availableWidth: 720, elements: { floating } } as unknown as Parameters<typeof size.apply>[0]);
     expect(floating.style.getPropertyValue('--selection-toolbar-available-width')).toBe('720px');
     expect(floating).not.toHaveAttribute('data-compact');
-  });
-
-  it('quotes selected text to the assistant without changing the selection', async () => {
-    const currentEditor = renderToolbar(
-      {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            attrs: { blockId: 'quoted-block' },
-            content: [{ type: 'text', text: 'Selected text' }],
-          },
-        ],
-      },
-      'document-1',
-    );
-    const received: unknown[] = [];
-    window.addEventListener('dontskb:agent-context', event => received.push((event as CustomEvent).detail), {
-      once: true,
-    });
-    currentEditor.commands.focus();
-    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
-    await waitFor(() => expect(screen.getByRole('button', { name: '引用到助手' })).toBeVisible());
-
-    await userEvent.click(screen.getByRole('button', { name: '引用到助手' }));
-
-    expect(received).toEqual([
-      { kind: 'selection', documentId: 'document-1', text: 'Selected', blockIds: ['quoted-block'] },
-    ]);
-    expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });
-  });
-
-  it('closes the current selection toolbar with Escape and exposes a keyboard quote action', async () => {
-    const currentEditor = renderToolbar(
-      {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            attrs: { blockId: 'keyboard-block' },
-            content: [{ type: 'text', text: 'Keyboard selection' }],
-          },
-        ],
-      },
-      'document-1',
-    );
-    const received: unknown[] = [];
-    window.addEventListener('dontskb:agent-context', event => received.push((event as CustomEvent).detail), {
-      once: true,
-    });
-    currentEditor.commands.focus();
-    currentEditor.commands.setTextSelection({ from: 1, to: 9 });
-    const quote = await screen.findByRole('button', { name: '引用到助手' });
-    expect(quote).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+A Meta+Shift+A');
-
-    fireEvent.keyDown(document, { key: 'a', ctrlKey: true, shiftKey: true });
-    expect(received).toEqual([
-      { kind: 'selection', documentId: 'document-1', text: 'Keyboard', blockIds: ['keyboard-block'] },
-    ]);
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('button', { name: '引用到助手' })).not.toBeInTheDocument());
   });
 
   it('does not show text formatting for a selected image node', async () => {

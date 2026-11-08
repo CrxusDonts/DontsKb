@@ -4,11 +4,8 @@ import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { DialogSurface } from '../../ui/dialog';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { affectedDocumentIds } from '../agent/agent-application-policy';
-import { applicationIsPending, useOptionalAgentSessionStore } from '../agent/agent-provider';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
-import { startAgentSelectionCommand } from '../editor/agent-selection-command';
 import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
@@ -181,28 +178,7 @@ function LoadedDocumentPage({
   const documentTree = useDocumentTree(api, document.ownerId ?? document.workspaceId);
   const internalLinkItems = useMemo(() => createInternalLinkItems(documentTree.items), [documentTree.items]);
   const backlinks = useBacklinks(document.id, api);
-  const agentSession = useOptionalAgentSessionStore();
-  const agentApplication =
-    agentSession?.application && affectedDocumentIds(agentSession.application.proposal).includes(document.id)
-      ? agentSession.application
-      : null;
-  const agentApplying = applicationIsPending(agentApplication) ? document.id : null;
-  const personalWrite = useAgentDocumentWrite(document.id);
-  const externalWrite = useMemo(
-    () =>
-      personalWrite ??
-      (agentApplication
-        ? {
-            operationId: agentApplication.proposal.id,
-            status: applicationIsPending(agentApplication)
-              ? ('pending' as const)
-              : agentApplication.proposal.status === 'applied'
-                ? ('applied' as const)
-                : ('finished' as const),
-          }
-        : null),
-    [agentApplication, personalWrite],
-  );
+  const externalWrite = useAgentDocumentWrite(document.id);
   const {
     content,
     title,
@@ -238,7 +214,6 @@ function LoadedDocumentPage({
     beforePublish,
     beforeTrash,
     beforeExternalWrite: beforeAgentApply,
-    prepareAgentEdit,
     exportDisabledReason,
     retryDraftRead,
     continueWithServer,
@@ -254,7 +229,6 @@ function LoadedDocumentPage({
   } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
   const [viewMode, setViewMode] = useState<'browse' | 'edit'>(initialViewMode);
   const [editorComposing, setEditorComposing] = useState(false);
-  const [agentSelectionError, setAgentSelectionError] = useState('');
   const viewModeLockedReason = hasPendingUploads
     ? '有文件正在上传，完成或移除后才能切换模式。'
     : editorComposing
@@ -369,20 +343,9 @@ function LoadedDocumentPage({
             !editingDisabled &&
             !preparingCreation &&
             !createPageBusy &&
-            agentApplying !== document.id
+            externalWrite?.status !== 'pending'
           }
           onCompositionChange={handleCompositionChange}
-          onAgentSelection={(snapshot, command) =>
-            startAgentSelectionCommand({
-              documentId: document.id,
-              title,
-              baseRevision: saveState.revision,
-              snapshot,
-              command,
-              prepareEdit: prepareAgentEdit,
-              onError: setAgentSelectionError,
-            })
-          }
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
           targetBlockId={targetBlockId}
@@ -394,7 +357,6 @@ function LoadedDocumentPage({
             onPendingUploadsChange?.(pending);
           }}
         />
-        {agentSelectionError ? <p role="alert">{agentSelectionError}</p> : null}
         {draftCheckState === 'checking' ? (
           <span className="sr-only" role="status">
             正在检查本地草稿…
@@ -469,7 +431,7 @@ function LoadedDocumentPage({
         searchApi={searchApi}
         documentContent={content}
         documentEditingDisabled={
-          editingDisabled || preparingCreation || createPageBusy || agentApplying === document.id
+          editingDisabled || preparingCreation || createPageBusy || externalWrite?.status === 'pending'
         }
         history={
           <VersionHistory
@@ -481,7 +443,7 @@ function LoadedDocumentPage({
             }}
             onRestore={restoreHistory}
             restoreDisabledReason={
-              agentApplying === document.id
+              externalWrite?.status === 'pending'
                 ? '文章修改结果尚待核实，请完成后再操作。'
                 : unsupportedDraftError === undefined
                   ? hasPendingUploads
@@ -496,7 +458,6 @@ function LoadedDocumentPage({
         exportApi={exportApi}
         beforeExport={beforeExport}
         beforeAgentApply={beforeAgentApply}
-        prepareAgentEdit={prepareAgentEdit}
         exportDisabledReason={exportDisabledReason}
         importApi={importApi}
         trashApi={trashApi}

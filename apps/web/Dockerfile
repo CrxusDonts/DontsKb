@@ -8,7 +8,6 @@ ENV PNPM_CONFIG_NETWORK_CONCURRENCY=8
 RUN corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
-COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/blog/package.json apps/blog/package.json
 COPY packages/blog-content/package.json packages/blog-content/package.json

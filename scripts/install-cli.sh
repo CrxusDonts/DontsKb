@@ -22,14 +22,15 @@ else
 fi
 
 version=${tag#v}
-major=${version%%.*}
-remainder=${version#*.}
+numeric_version=${version%-java}
+major=${numeric_version%%.*}
+remainder=${numeric_version#*.}
 minor=${remainder%%.*}
 patch=${remainder#*.}
 is_digits() {
   case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac
 }
-if [ "$tag" != "v$major.$minor.$patch" ] || ! is_digits "$major" || ! is_digits "$minor" || ! is_digits "$patch"; then
+if [ "$tag" != "v$version" ] || [ "$numeric_version" != "$major.$minor.$patch" ] || ! is_digits "$major" || ! is_digits "$minor" || ! is_digits "$patch"; then
   printf 'Invalid DontsKb CLI release tag: %s\n' "$tag" >&2
   exit 1
 fi
@@ -98,6 +99,15 @@ if [ "$installed_version" != "$version" ]; then
   printf 'Release version mismatch: tag=%s binary=%s.\n' "$version" "$installed_version" >&2
   exit 1
 fi
+
+installed_help=$("$extract_dir/dontskb" --help)
+case "$installed_help" in
+  'DontsKb Java CLI ('*) ;;
+  *)
+    printf 'Release %s is not a Java backend CLI; existing installation is unchanged.\n' "$tag" >&2
+    exit 1
+    ;;
+esac
 
 # Stage every bundled file before replacing the installed binary. A failed Skill
 # directory/copy/chmod leaves the existing CLI untouched.

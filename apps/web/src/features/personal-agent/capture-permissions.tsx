@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/button';
-import { Dialog } from '@dontskb/ui/dialog';
 import { useEffect, useState } from 'react';
+import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
 export function CapturePermissions({
@@ -8,11 +8,13 @@ export function CapturePermissions({
   conversation,
   scope,
   close,
+  presentation = 'dialog',
 }: {
   api: PersonalAgentApi;
   conversation: string;
   scope: string;
   close: () => void;
+  presentation?: 'dialog' | 'page';
 }) {
   const [grants, setGrants] = useState<Awaited<ReturnType<PersonalAgentApi['captureGrants']>>>([]);
   const [busy, setBusy] = useState(false),
@@ -66,12 +68,10 @@ export function CapturePermissions({
     }
   }
   return (
-    <Dialog
-      open
-      aria-label="收集授权"
-      onOpenChange={open => {
-        if (!open) close();
-      }}
+    <AgentSettingsSurface
+      title="收集授权"
+      presentation={presentation}
+      close={close}
       className="flex max-h-[90dvh] flex-col"
     >
       <h2>新建收集条目授权</h2>
@@ -103,8 +103,8 @@ export function CapturePermissions({
         <Button disabled={busy} onClick={() => void load().catch(() => setError('读取失败，请重试。'))}>
           重新读取
         </Button>
-        <Button onClick={close}>关闭</Button>
+        {presentation === 'dialog' ? <Button onClick={close}>关闭</Button> : null}
       </footer>
-    </Dialog>
+    </AgentSettingsSurface>
   );
 }

@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const packages = [
-  'apps/api',
   'apps/browser-extension',
   'apps/cli',
   'apps/web',
@@ -101,7 +100,6 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   assert.deepEqual(selected(), ['@dontskb/web#test']);
   await change('packages/editor/src/change.ts');
   assert.deepEqual(selected(), [
-    '@dontskb/api#test',
     '@dontskb/api-client#build',
     '@dontskb/cli#test',
     '@dontskb/editor#test',
@@ -109,15 +107,9 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
     '@dontskb/web#test',
   ]);
   await change('apps/cli/src/change.ts');
-  assert.deepEqual(selectedTests(), [
-    '@dontskb/api#test',
-    '@dontskb/cli#test',
-    '@dontskb/editor#test',
-    '@dontskb/web#test',
-  ]);
+  assert.deepEqual(selectedTests(), ['@dontskb/cli#test', '@dontskb/editor#test', '@dontskb/web#test']);
   await change('packages/sdk/src/change.ts');
   assert.deepEqual(selectedTests(), [
-    '@dontskb/api#test',
     '@dontskb/browser-extension#test',
     '@dontskb/cli#test',
     '@dontskb/editor#test',
@@ -128,7 +120,6 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   assert.deepEqual(
     selectedTests(),
     [
-      '@dontskb/api#test',
       '@dontskb/api-client#test',
       '@dontskb/browser-extension#test',
       '@dontskb/cli#test',

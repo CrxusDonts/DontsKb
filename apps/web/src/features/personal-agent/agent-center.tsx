@@ -14,20 +14,18 @@ import {
   MagnifyingGlassIcon,
   PlusIcon,
   RobotIcon,
-  TrayIcon,
   WarningCircleIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { agentSettingsHref } from '../settings/settings-search';
+import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { AgentComposer } from './agent-composer';
-import { CapturePermissions } from './capture-permissions';
-import { ConnectionSettingsPanel } from './connection-settings';
 import { type ConversationFilter, matchesConversationFilter, taskCounts } from './conversation-filter';
 import { MaterialViewer } from './material-viewer';
-import { MemorySettingsPanel } from './memory-settings';
 import type { ActionOutcome } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
 import { ProposalViewer } from './proposal-viewer';
@@ -518,14 +516,18 @@ export default function AgentCenter({
   currentCapture,
   beforeConfirm,
   onClose,
+  onOpenSettings,
 }: {
   embedded?: boolean;
+  onOpenSettings?: ((href: string) => void) | undefined;
   currentCapture?: { id: string; title: string; revision: number } | undefined;
   currentDocument?: { id: string; title: string; revision: number } | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   onClose?: (() => void) | undefined;
 }) {
   const agent = usePersonalAgent();
+  const navigate = useNavigate();
+  const settingsHref = agentSettingsHref(agent.conversationId, window.location.pathname);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useState<ConversationFilter>('all');
@@ -535,10 +537,6 @@ export default function AgentCenter({
     kind: 'answer' | 'research' | 'edit';
     text: string;
   }>();
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
-  const [connectionsOpen, setConnectionsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const available = agent.models.data?.some(model => model.available) ?? false;
   const tasks = agent.snapshot?.tasks ?? [];
   const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
@@ -607,37 +605,41 @@ export default function AgentCenter({
         <PlusIcon aria-hidden />
         新建会话
       </Button>
-      <div className="personal-history-search">
-        <MagnifyingGlassIcon aria-hidden />
-        <Input
-          type="search"
-          aria-label="搜索会话"
-          placeholder="搜索最近会话"
-          value={historyQuery}
-          onChange={event => setHistoryQuery(event.target.value)}
-        />
-      </div>
-      <div className="personal-history-filters" role="group" aria-label="筛选会话">
-        {(
-          [
-            ['all', '全部'],
-            ['active', '进行中'],
-            ['approval', '待确认'],
-            ['completed', '已完成'],
-          ] as const
-        ).map(([value, label]) => (
-          <Button
-            key={value}
-            size="sm"
-            variant="ghost"
-            aria-pressed={historyFilter === value}
-            onClick={() => setHistoryFilter(value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <p className="personal-history-label">最近会话</p>
+      {Boolean((agent.list.data ?? []).length) && (
+        <>
+          <div className="personal-history-search">
+            <MagnifyingGlassIcon aria-hidden />
+            <Input
+              type="search"
+              aria-label="搜索会话"
+              placeholder="搜索最近会话"
+              value={historyQuery}
+              onChange={event => setHistoryQuery(event.target.value)}
+            />
+          </div>
+          <div className="personal-history-filters" role="group" aria-label="筛选会话">
+            {(
+              [
+                ['all', '全部'],
+                ['active', '进行中'],
+                ['approval', '待确认'],
+                ['completed', '已完成'],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant="ghost"
+                aria-pressed={historyFilter === value}
+                onClick={() => setHistoryFilter(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="personal-history-label">会话</p>
       <nav aria-label="Agent 会话" className="personal-history-list">
         {visibleHistory.map(conversation => (
           <Button
@@ -660,112 +662,50 @@ export default function AgentCenter({
             </time>
           </Button>
         ))}
-      </nav>
-      {!agent.list.isPending && !visibleHistory.length ? (
-        <p className="personal-history-empty">最近会话中没有匹配项</p>
-      ) : null}
-      {agent.list.isError ? <Button onClick={() => void agent.list.refetch()}>重试读取会话</Button> : null}
-      <p className="personal-history-limit">显示最近 50 个会话</p>
-      <Link className="inline-flex min-h-11 items-center text-sm text-muted" to="/">
-        返回知识库
-      </Link>
-    </>
-  );
-  return (
-    <main className={`personal-agent-center ${embedded ? 'personal-agent-embedded' : ''}`}>
-      {!embedded ? (
-        <nav className="personal-global-rail" aria-label="工作区导航">
-          <Link to="/" className="personal-rail-logo" aria-label="DontsKb 知识库">
-            D
-          </Link>
-          <Link to="/" aria-label="知识库文章">
-            <BookOpenTextIcon aria-hidden />
-          </Link>
-          <Link to="/captures" aria-label="收集箱">
-            <TrayIcon aria-hidden />
-          </Link>
-          <Link to="/agent" aria-label="Agent 中心" aria-current="page">
-            <RobotIcon aria-hidden />
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="personal-rail-settings"
-            aria-label="Agent 设置"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <GearSixIcon aria-hidden />
-          </Button>
-        </nav>
-      ) : null}
-      <aside className="personal-history">{history}</aside>
-      {settingsOpen ? (
-        <Dialog
-          open
-          aria-label="Agent 设置"
-          onOpenChange={setSettingsOpen}
-          className="personal-agent-settings personal-settings-menu"
-        >
-          <span className="personal-settings-glyph">
-            <GearSixIcon aria-hidden />
-          </span>
-          <h2>Agent 设置</h2>
-          <p className="personal-settings-intro">管理你的服务连接、记忆与任务授权。</p>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              onClick={() => {
-                setSettingsOpen(false);
-                setMemoryOpen(true);
-              }}
-            >
-              个人记忆
+        {agent.list.isPending ? (
+          <p className="personal-history-empty" role="status">
+            正在读取会话…
+          </p>
+        ) : agent.list.isError ? (
+          <div className="personal-history-empty" role="alert">
+            <p>会话暂时无法读取</p>
+            <Button size="sm" variant="ghost" onClick={() => void agent.list.refetch()}>
+              重试读取会话
             </Button>
-            <Button
-              onClick={() => {
-                setSettingsOpen(false);
-                setConnectionsOpen(true);
-              }}
-            >
-              服务连接
-            </Button>
-            {agent.conversationId ? (
+          </div>
+        ) : !visibleHistory.length ? (
+          <div className="personal-history-empty">
+            <p>
+              {!(agent.list.data ?? []).length
+                ? '还没有会话'
+                : historyQuery
+                  ? '没有找到相关会话'
+                  : historyFilter === 'completed'
+                    ? '还没有已完成的会话'
+                    : historyFilter === 'approval'
+                      ? '没有待确认的会话'
+                      : '没有进行中的会话'}
+            </p>
+            {(agent.list.data ?? []).length ? (
               <Button
+                size="sm"
+                variant="ghost"
                 onClick={() => {
-                  setSettingsOpen(false);
-                  setPermissionsOpen(true);
+                  if (historyQuery) setHistoryQuery('');
+                  else setHistoryFilter('all');
                 }}
               >
-                收集授权
+                {historyQuery ? '清除搜索' : '查看全部会话'}
               </Button>
             ) : null}
-            <Button onClick={() => setSettingsOpen(false)}>关闭设置</Button>
           </div>
-        </Dialog>
-      ) : null}
-      {connectionsOpen ? (
-        <ConnectionSettingsPanel
-          api={agent.proposalApi}
-          scope={agent.approvalScope}
-          close={() => setConnectionsOpen(false)}
-        />
-      ) : null}
-      {memoryOpen ? (
-        <MemorySettingsPanel
-          api={agent.proposalApi}
-          scope={agent.approvalScope}
-          conversation={agent.conversationId}
-          close={() => setMemoryOpen(false)}
-        />
-      ) : null}
-      {permissionsOpen && agent.conversationId ? (
-        <CapturePermissions
-          key={agent.conversationId}
-          api={agent.proposalApi}
-          conversation={agent.conversationId}
-          scope={agent.approvalScope}
-          close={() => setPermissionsOpen(false)}
-        />
-      ) : null}
+        ) : null}
+      </nav>
+    </>
+  );
+  const center = (
+    <main className={`personal-agent-center ${embedded ? 'personal-agent-embedded' : ''}`}>
+      <aside className="personal-history">{history}</aside>
       <section className="personal-task-main">
         <header className="personal-task-topbar">
           <Button
@@ -778,7 +718,7 @@ export default function AgentCenter({
             <ListIcon aria-hidden />
           </Button>
           <div className="personal-topbar-copy">
-            <h2>{agent.snapshot?.conversation.title ?? '个人 Agent'}</h2>
+            <h2>{agent.snapshot?.conversation.title ?? 'Agent'}</h2>
             <p>{currentTask ? '任务执行 · 跨端同步' : '问答、研究与个人事务'}</p>
           </div>
           {agent.conversationId ? (
@@ -786,9 +726,16 @@ export default function AgentCenter({
               {agent.connected ? '已同步' : '正在连接'}
             </span>
           ) : null}
-          <Button variant="ghost" size="icon" aria-label="设置" onClick={() => setSettingsOpen(true)}>
-            <GearSixIcon aria-hidden />
-          </Button>
+          {embedded ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="设置"
+              onClick={() => (onOpenSettings ? onOpenSettings(settingsHref) : void navigate({ href: settingsHref }))}
+            >
+              <GearSixIcon aria-hidden />
+            </Button>
+          ) : null}
           {onClose ? (
             <Button variant="ghost" size="icon" aria-label="关闭 Agent" onClick={onClose}>
               <XIcon aria-hidden />
@@ -893,5 +840,15 @@ export default function AgentCenter({
         </Dialog>
       ) : null}
     </main>
+  );
+  return (
+    <WorkspaceAppFrame
+      active="agent"
+      embedded={embedded}
+      settingsHref={settingsHref}
+      onNavigate={href => void navigate({ href })}
+    >
+      {center}
+    </WorkspaceAppFrame>
   );
 }

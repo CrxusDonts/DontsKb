@@ -21,3 +21,7 @@ test-results
 playwright-report
 **/playwright-report
 *.log
+
+# Retired/private local artifacts are not client build inputs.
+apps/api
+.local

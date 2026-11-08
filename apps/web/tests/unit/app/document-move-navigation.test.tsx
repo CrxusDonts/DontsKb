@@ -15,7 +15,7 @@ import { deferred } from '../../support/deferred';
 let apiClient: ReturnType<typeof createBackendClient>;
 // Inject only the HTTP transport. The generated client, Router, editor,
 // SaveController, query caches and IndexedDB DraftStore all run unchanged.
-vi.mock('../../../src/app/providers', () => ({ useApiClient: () => apiClient, useBackendClient: () => apiClient }));
+vi.mock('../../../src/app/providers', () => ({ useBackendClient: () => apiClient }));
 
 function body(blockId: string, text: string): EditorDocument {
   return { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId }, content: [{ type: 'text', text }] }] };

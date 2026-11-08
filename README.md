@@ -31,7 +31,7 @@
 
 DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编辑器。你可以把收集的资料整理成页面，通过引用和搜索查找相关内容。选定的文章经预览、确认后，可发布到独立的个人博客。
 
-现有 Web 工作区、Tauri 共用界面、Chromium 扩展和 `dontskb` CLI 的非 Agent 功能已接入独立 Java 后端。正文、附件、历史和发布快照保存在自己的服务上，由部署者初始化个人账号，不开放注册。Agent 源码保留，入口与自动调用关闭，等待后续迁移。
+现有 Web 工作区、Tauri 共用界面、Chromium 扩展和 `dontskb` CLI 的非 Agent 功能已接入独立 Java 后端。正文、附件、历史和发布快照保存在自己的服务上，由部署者初始化个人账号，不开放注册。个人 Agent 已接入 Java；生产开关仍关闭，本地可显式预览。旧 Nest/Pi 后端与部署链已退役。
 
 2026-11-07 的隔离真实环境完成 23 组客户端验收，覆盖 Java、PostgreSQL、Redis、S3、现有 Web UI、Astro reader、实际构建 CLI 和 MV3 扩展。该结果不代表原生真机、生产切换或公开发行已验收；本轮未执行这些交付。
 
@@ -42,7 +42,7 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 | 收集与整理 | 保存链接、网页摘录、想法和图片，按条件筛选、关联页面或归档。多张卡片可预览后新建页面或追加到已有页面。普通网页元数据来自真实抓取状态，失败可显式重试，不自动生成 AI 摘要 |
 | 写作与排版 | 块编辑器支持标题、列表、表格、折叠块和分栏，可用斜杠菜单、块拖拽和查找替换编辑。正文可插入图片、附件、Mermaid 和 Draw.io 图表，代码支持语法高亮 |
 | 页面组织与关系 | 用页面树、收藏、标签、最近访问和中文检索查找内容。“引用”显示本页引用的页面，“反向链接”显示引用本页的页面。两类关系都可展开上下文、定位引用段落 |
-| Agent（延后） | 保留旧源码与功能回归，当前 Java 客户端关闭入口、provider 初始化及自动 AI 请求 |
+| 个人 Agent（生产关闭） | Java AgentScope 会话、问答、研究、文章/收集审批、MCP 与记忆；实际验证边界见 [Agent 运行](docs/agent-runtime.md) |
 | 个人博客 | 在 `/blog/{siteKey}` 展示个人资料和选定文章，提供归档、标签、搜索、RSS 与 sitemap。每次发布或更新都需确认，已公开的文章可以撤回 |
 | 保存与恢复 | 自动保存编辑内容，保留本地草稿，提示修订冲突。可通过历史检查点、版本对比和回收站恢复内容；支持 Markdown/HTML/原生 ZIP 预览确认导入、原生正文与附件 ZIP 导出及应用内结构化复制 |
 | 私有存储 | PostgreSQL 保存已提交数据，S3 保存不可变私有字节。新环境的备份、恢复与清理以独立后端运维说明为准，旧栈运维工具不自动适用于新库 |
@@ -70,54 +70,17 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 
 新环境使用新的账号、opaque Bearer 会话与原生正文契约，不读取旧 Nest 凭据，不把旧数据库或附件目录直接当作 Java 数据。本轮未切换生产部署。
 
-<details>
-<summary>旧 Nest 部署参考（既有生产与历史试用流程，非当前 Java 入口）</summary>
-
-以下保留原部署说明，供已有旧服务排查；不是本轮 Java 安装或验收步骤。
-
-### 旧栈本机试用
-
-需要 Git、Docker Engine 和 Compose，且本机 `8080` 端口可用。
-
-```bash
-git clone https://github.com/CrxusDonts/DontsKb.git
-cd DontsKb
-
-docker compose --env-file .env.test.example up -d --build --wait
-```
-
-服务启动后，初始化所有者账号：
-
-```bash
-docker compose --env-file .env.test.example run --rm migrate \
-  corepack pnpm --filter @dontskb/api user:bootstrap --email owner@dontskb.local
-```
-
-按提示输入密码，然后访问 [localhost:8080](http://localhost:8080) 登录。初始化命令不会重置已有账号密码。
-
-测试模板只监听本机，使用 `dontskb-test` Compose 项目，附件默认保存在本地持久化卷。数据库迁移在 API 启动前执行，停止容器保留数据。模板中的固定测试凭据仅供本机试用。
-
-### 旧栈服务器部署
-
-从 [.env.production.example](.env.production.example) 准备私有配置，设置独立凭据、公网 HTTPS 和回源保护。执行 Compose 命令时，用 `--env-file` 指定该文件。完整步骤见[生产运维手册](docs/operations.md)，外部 PostgreSQL 见[外部数据库部署](docs/operations.md#external-postgresql)。
-
-助手和博客可以按需开启：
-
-- 启用内置助手时，先配置独立的 `SETTINGS_ENCRYPTION_KEY`，再到应用设置中填写模型连接。网页检索与提取需要 Tavily 配置。见[内置助手](docs/internal-agent.md)。
-- 启用个人博客时，配置独立博客域名，并启用 `blog` Compose profile，再在设置中预览、发布站点资料。见[个人博客部署](docs/personal-blog.md#可选生产部署)。
-
-</details>
 
 ## 本地开发
 
-现有客户端的非 Agent 功能已接入独立 Java 后端，Agent 延后；本轮未切换生产部署。当前本地默认入口使用Node.js ≥22.22、Corepack、JDK25、Python3及Docker，pnpm版本由仓库固定。先在相邻`DontsKb-server`按其开发指南构建、启动专用中间件并初始化账号，再回本仓库运行：
+现有客户端与个人 Agent 只使用 Java 后端；生产 Agent 开关仍关闭，本轮不切换生产部署。当前本地默认入口使用Node.js ≥22.22、Corepack、JDK25、Python3及Docker，pnpm版本由仓库固定。先在相邻`DontsKb-server`按其开发指南构建、启动专用中间件并初始化账号，再回本仓库运行：
 
 ```bash
 corepack pnpm install
 corepack pnpm dev
 ```
 
-打开 [localhost:5173](http://localhost:5173)。该入口启动现有Web、构建后的Astro reader及Java JAR，不加载旧`.env`或启动Nest。后端不在相邻默认目录时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。旧`dev:infra`及旧部署工具供既有旧服务使用，不用于新Java环境。桌面端开发另需Rust与Xcode。
+打开 [localhost:5173](http://localhost:5173)。该入口启动现有Web、构建后的Astro reader及Java JAR，不加载旧`.env`或启动Nest。后端不在相邻默认目录时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。根 Compose 只编排客户端，显式连接已有 Java API；后端数据服务与备份恢复由服务端仓库管理。桌面端开发另需Rust与Xcode。
 
 按影响范围执行 `corepack pnpm test:changed`、`corepack pnpm check:changed`；跨包检查使用 `corepack pnpm verify`。真实数据库、浏览器和恢复演练另按[测试与环境说明](docs/testing-and-environments.md)选择。
 
@@ -188,3 +151,5 @@ docs/                    当前专题文档与历史设计记录
 - 单独 Markdown 交换可能损失复杂排版并返回告警；原生 ZIP manifest 保留完整正文、层级、标签和引用资源。页面导出不能代替数据库与附件的联合备份。Draw.io 使用官方在线嵌入画布编辑，需要联网，图表内容会加载到该页面。
 
 本轮完成本地集成及隔离验收，没有发布新客户端产物、推送或部署生产；Android debug 构建不代表真机体验验收。
+
+旧后端、旧 SDK/协议与运维链的清理范围、保留数据和验证见 [Java-only 边界](docs/java-only.md)。

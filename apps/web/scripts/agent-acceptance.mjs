@@ -18,6 +18,19 @@ const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
 page.setDefaultTimeout(25000);
+async function openAgentSettings(target, tab) {
+  const contextSettings = target.getByRole('button', { name: '设置', exact: true });
+  if (await contextSettings.isVisible()) await contextSettings.click();
+  else
+    await target.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置', exact: true }).click();
+  await expect(target.locator('.settings-workspace')).toBeVisible();
+  await expect(target.locator('.settings-navigation')).toBeAttached();
+  await expect(target.getByRole('dialog', { name: 'Agent 设置', exact: true })).toHaveCount(0);
+  await target.getByRole('tab', { name: tab, exact: true }).click();
+}
+async function returnFromSettings(target) {
+  await target.locator('.settings-return').click();
+}
 const checks = [];
 const layoutMeasurements = [];
 const errors = [];
@@ -37,7 +50,9 @@ try {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.waitForURL(url => url.pathname !== '/login');
   await page.goto(origin + '/agent');
-  await expect(page.getByRole('heading', { name: 'Agent', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agent', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  await expect(page.getByText('显示最近 50 个会话', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '新建会话', exact: true }).first().click();
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await expect(input).toBeVisible();
@@ -332,7 +347,7 @@ try {
   await approval.getByRole('button', { name: '关闭提案' }).click();
   await articlePage.bringToFront();
   await expect(title).toHaveValue('浏览器并发保存的标题');
-  await articlePage.getByRole('button', { name: '个人 Agent', exact: true }).click();
+  await articlePage.getByRole('button', { name: '与 Agent 讨论这篇文章', exact: true }).click();
   const contextual = articlePage.getByRole('dialog', { name: '情境 Agent', exact: true });
   await expect(contextual.getByRole('button', { name: '附加当前文章' })).toBeVisible();
   await contextual.getByRole('button', { name: '附加当前文章' }).click();
@@ -365,13 +380,12 @@ try {
   await expect(captureApproval.getByRole('status')).toContainText('已创建收集条目');
   await captureApproval.getByRole('button', { name: '关闭提案' }).click();
   await expect(collectRow.getByRole('status').first()).toHaveText('条目已收集');
-  await captureSide.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '收集授权', exact: true }).click();
-  let capturePermissions = page.getByRole('dialog', { name: '收集授权', exact: true });
+  await openAgentSettings(page, '收集授权');
+  let capturePermissions = page.getByRole('region', { name: '收集授权', exact: true });
   await capturePermissions.getByRole('button', { name: '授权此设备一小时' }).click();
   await expect(capturePermissions.getByText('已授权新建文字条目', { exact: true }).first()).toBeVisible();
-  await capturePermissions.getByRole('button', { name: '关闭', exact: true }).click();
-  await captureSide.getByRole('button', { name: '关闭 Agent', exact: true }).click();
+  await returnFromSettings(page);
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
   await page.goto(origin + '/agent');
   await expect(page.locator('main article[data-row-key]').last().getByRole('status').first()).toHaveText('条目已收集');
   const sibling = await browser.newContext({
@@ -406,14 +420,10 @@ try {
     await expect(siblingPage.locator('main article[data-row-key]').last().getByRole('status').first()).toHaveText(
       '条目已收集',
     );
-    await siblingPage.getByRole('button', { name: '设置', exact: true }).click();
-    await siblingPage
-      .getByRole('dialog', { name: 'Agent 设置' })
-      .getByRole('button', { name: '收集授权', exact: true })
-      .click();
-    const siblingPermissions = siblingPage.getByRole('dialog', { name: '收集授权', exact: true });
+    await openAgentSettings(siblingPage, '收集授权');
+    const siblingPermissions = siblingPage.getByRole('region', { name: '收集授权', exact: true });
     await expect(siblingPermissions.getByText(/其他设备 · 到期/).first()).toBeVisible();
-    await siblingPermissions.getByRole('button', { name: '关闭', exact: true }).click();
+    await returnFromSettings(siblingPage);
     await siblingPage.getByRole('combobox', { name: '任务类型', exact: true }).click();
     await siblingPage.getByRole('option', { name: '收集整理', exact: true }).click();
     await siblingPage
@@ -429,20 +439,18 @@ try {
     await sibling.close();
   }
   await page.bringToFront();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '收集授权', exact: true }).click();
-  capturePermissions = page.getByRole('dialog', { name: '收集授权', exact: true });
+  await openAgentSettings(page, '收集授权');
+  capturePermissions = page.getByRole('region', { name: '收集授权', exact: true });
   await capturePermissions.getByRole('button', { name: '撤销授权', exact: true }).click();
   await expect(capturePermissions.getByText('已撤销', { exact: true }).first()).toBeVisible();
-  await capturePermissions.getByRole('button', { name: '关闭', exact: true }).click();
+  await returnFromSettings(page);
   checks.push(
     'saved capture context and real creation receipt; distinct authenticated browser session restores same tasks and cannot inherit originating-device capture grant',
   );
 
   // User-confirmed memory is real server data and is correctable/revocable.
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '个人记忆', exact: true }).click();
-  const memoryPanel = page.getByRole('dialog', { name: '个人记忆', exact: true });
+  await openAgentSettings(page, '个人记忆');
+  const memoryPanel = page.getByRole('region', { name: '个人记忆', exact: true });
   await memoryPanel.getByRole('textbox', { name: '新增记忆' }).fill('浏览器确认的回答偏好');
   await memoryPanel.getByRole('button', { name: '确认保存记忆', exact: true }).click();
   await expect(memoryPanel.getByRole('button', { name: '纠正记忆', exact: true }).last()).toBeEnabled();
@@ -459,12 +467,11 @@ try {
   await expect(memoryPanel.getByText('浏览器纠正后的偏好', { exact: true })).toBeVisible();
   await memoryPanel.getByRole('button', { name: '撤销记忆', exact: true }).last().click();
   await expect(memoryPanel.getByText('浏览器纠正后的偏好', { exact: true })).toHaveCount(0);
-  await memoryPanel.getByRole('button', { name: '关闭记忆', exact: true }).click();
+  await returnFromSettings(page);
   checks.push('real memory create, source, CAS correction and revocation in full-screen mobile settings');
 
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '服务连接', exact: true }).click();
-  const connectionPanel = page.getByRole('dialog', { name: '服务连接', exact: true });
+  await openAgentSettings(page, '服务连接');
+  const connectionPanel = page.getByRole('region', { name: '服务连接', exact: true });
   await connectionPanel.getByRole('textbox', { name: '连接名称' }).fill('浏览器服务连接');
   await connectionPanel.getByRole('combobox', { name: '部署连接' }).click();
   await page.getByRole('option', { name: 'contract', exact: true }).click();
@@ -482,7 +489,7 @@ try {
     await page.evaluate(() => !Object.values(localStorage).some(value => value.includes('synthetic-mcp-only'))),
   );
   await page.screenshot({ path: join(screenshots, 'mcp-directory-mobile-dark.png') });
-  await connectionPanel.getByRole('button', { name: '关闭连接', exact: true }).click();
+  await returnFromSettings(page);
   await page.getByRole('combobox', { name: '任务类型', exact: true }).click();
   await page.getByRole('option', { name: '知识研究', exact: true }).click();
   await input.fill('MCP_QUERY 查询并引用连接证据');
@@ -495,17 +502,15 @@ try {
       .getByRole('button', { name: /lookup/ })
       .first(),
   ).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '服务连接', exact: true }).click();
+  await openAgentSettings(page, '服务连接');
   await connectionSection.getByRole('button', { name: '撤销工具授权', exact: true }).click();
   await expect(connectionSection.getByText(/lookup · 此设备 · 已撤销/)).toBeVisible();
-  await connectionPanel.getByRole('button', { name: '关闭连接', exact: true }).click();
+  await returnFromSettings(page);
   checks.push(
     'real encrypted connection creation, native MCP catalog and server risk policy, explicit grant, actual protocol evidence and revoke through mobile UI',
   );
 
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Agent 设置' }).getByRole('button', { name: '服务连接', exact: true }).click();
+  await openAgentSettings(page, '服务连接');
   await connectionPanel.getByRole('textbox', { name: '连接名称' }).fill('服务操作验收连接');
   await connectionPanel.getByRole('combobox', { name: '部署连接' }).click();
   await page.getByRole('option', { name: 'actions', exact: true }).click();
@@ -518,7 +523,7 @@ try {
   await expect(actionSection.getByText('publish_note · 高风险动作', { exact: true })).toBeVisible();
   await actionSection.getByRole('button', { name: '允许此设备提出操作申请 update_note', exact: true }).click();
   await expect(actionSection.getByText(/update_note · 此设备 · 有效至/)).toBeVisible();
-  await connectionPanel.getByRole('button', { name: '关闭连接', exact: true }).click();
+  await returnFromSettings(page);
   await page.getByRole('combobox', { name: '任务类型', exact: true }).click();
   await page.getByRole('option', { name: '服务操作', exact: true }).click();
   await input.fill('MCP_ACTION:browser-normal');

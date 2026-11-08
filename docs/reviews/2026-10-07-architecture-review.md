@@ -38,7 +38,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R02 Agent 审批缺少稳定操作身份
 
-[use-agent-conversation.ts](../../apps/web/src/features/agent/use-agent-conversation.ts#L237) 的 `decide` 每次生成新的 `clientOperationId`。[agent-proposal-service.ts](../../apps/api/src/modules/agent/application/agent-proposal-service.ts#L63) 首次审批将该 ID 和请求 hash 持久绑定到 proposal，后续必须匹配才能重放或核实。前端 [verifyReceipt](../../apps/web/src/features/agent/agent-panel.tsx#L505) 再调用 `decide`，恰好破坏后端的恢复契约。
+[use-agent-conversation.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/web/src/features/agent/use-agent-conversation.ts#L237) 的 `decide` 每次生成新的 `clientOperationId`。[agent-proposal-service.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-proposal-service.ts#L63) 首次审批将该 ID 和请求 hash 持久绑定到 proposal，后续必须匹配才能重放或核实。前端 [verifyReceipt](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/web/src/features/agent/agent-panel.tsx#L505) 再调用 `decide`，恰好破坏后端的恢复契约。
 
 触发条件是审批 intent 已落库，而正文写入或回执确认发生异常，proposal 留在 `executing`。用户点击核实结果会得到操作身份冲突；GET 只能查看状态，不能完成该 intent。若服务端已把 proposal 标为 applied，刷新可以解除锁，所以并非每次丢响应都会卡住。
 
@@ -46,15 +46,15 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R03 Task 完成投影绕过验收项
 
-[agent-task-completion.ts](../../apps/api/src/modules/agent/application/agent-task-completion.ts#L7) 的 `projectAgentTaskProposalStatus` 只根据同目标版本结果中的 proposal 状态推导 completed，没有检查 `unmetCriteria`、验收项是否全部分类及最终交付。第 59 行的 `checkAgentTaskBoundary` 则执行这些检查。
+[agent-task-completion.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-task-completion.ts#L7) 的 `projectAgentTaskProposalStatus` 只根据同目标版本结果中的 proposal 状态推导 completed，没有检查 `unmetCriteria`、验收项是否全部分类及最终交付。第 59 行的 `checkAgentTaskBoundary` 则执行这些检查。
 
-同一输入已用当前纯函数复现：任务仍有 `unmetCriteria=['must finish A']`，必要建议稿均 applied 且有回执，boundary 返回 `repair`，proposal 投影却把 blocked Task 改成 completed。投影不仅用于审批；[snapshot 的 recover](../../apps/api/src/modules/agent/application/agent-service.ts#L166) 也会对 Run 执行它。因此它可能把修复次数耗尽的任务或失败任务重新标为完成。
+同一输入已用当前纯函数复现：任务仍有 `unmetCriteria=['must finish A']`，必要建议稿均 applied 且有回执，boundary 返回 `repair`，proposal 投影却把 blocked Task 改成 completed。投影不仅用于审批；[snapshot 的 recover](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-service.ts#L166) 也会对 Run 执行它。因此它可能把修复次数耗尽的任务或失败任务重新标为完成。
 
 建议完成条件只有一个权威实现。审批只更新相关事实，再依照当前目标、完整验收和回执计算状态；不要把已应用建议稿等同于整个任务完成。测试需要同一输入对运行结束、审批、snapshot/recovery 得出一致结论。
 
 ### R04 Run 恢复没有同步 Task 状态
 
-[agent-service.ts](../../apps/api/src/modules/agent/application/agent-service.ts#L129) 把租约过期 Run 标为 interrupted，把已撤销会话的活跃 Run 标为 cancelled，但没有对应 Task 状态变更。随后调用的 [proposal 状态投影](../../apps/api/src/modules/agent/application/agent-task-completion.ts#L13) 在没有必要 proposal ID 时直接返回。
+[agent-service.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-service.ts#L129) 把租约过期 Run 标为 interrupted，把已撤销会话的活跃 Run 标为 cancelled，但没有对应 Task 状态变更。随后调用的 [proposal 状态投影](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-task-completion.ts#L13) 在没有必要 proposal ID 时直接返回。
 
 普通回答或尚未生成建议稿的结构化任务因此可能出现 Run 已结束、Task 仍 active 的矛盾。建议统一 Run/Task 终态转换，覆盖宿主丢失、排队期间撤销和无建议稿失败，显式决定 blocked/cancelled 状态及继续入口。本项来自确定代码路径审查，未做进程重启端到端复现。
 
@@ -66,7 +66,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R06 multipart 上传失败遗留对象
 
-[asset-service.ts](../../apps/api/src/modules/assets/application/asset-service.ts#L71) 先写对象，再保存 assets 元数据，中间没有 pending 记录。数据库失败或进程在两步间退出后，对象既不在 `assets`，也不在 `asset_uploads`，现有两个清理流程无法枚举它。
+[asset-service.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/assets/application/asset-service.ts#L71) 先写对象，再保存 assets 元数据，中间没有 pending 记录。数据库失败或进程在两步间退出后，对象既不在 `assets`，也不在 `asset_uploads`，现有两个清理流程无法枚举它。
 
 当前代码的内存故障注入结果为 `remainingObjects=1, cleanupCalls=0`。用户重试生成新 UUID，旧字节继续占用 local/S3 空间。这不同于有 assets 行的未引用附件，后者已有正常清理机制。
 
@@ -74,7 +74,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R07 直传生命周期在锁内访问对象存储
 
-[drizzle-asset-upload-repository.ts](../../apps/api/src/modules/assets/infrastructure/drizzle-asset-upload-repository.ts#L16) 在行锁事务中调用 activate；[activate](../../apps/api/src/modules/assets/application/asset-service.ts#L139) 执行 S3 HEAD 和完整 GET。S3 请求各自允许 30 秒，慢请求会长时间占据数据库连接和申请行锁。
+[drizzle-asset-upload-repository.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/assets/infrastructure/drizzle-asset-upload-repository.ts#L16) 在行锁事务中调用 activate；[activate](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/assets/application/asset-service.ts#L139) 执行 S3 HEAD 和完整 GET。S3 请求各自允许 30 秒，慢请求会长时间占据数据库连接和申请行锁。
 
 同仓库第 60 行的过期清理一次锁最多 100 条申请，再串行调用外部 DELETE。每次删除若缓慢但成功，整批事务可能持续数十分钟；任意一条异常也使此前数据库删除回滚，形成已删对象但待清理行仍在的重试状态。
 
@@ -82,7 +82,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R08 博客管理列表把截断结果当作完整集合
 
-[drizzle-publishing-store.ts](../../apps/api/src/modules/publishing/infrastructure/drizzle-publishing-store.ts#L206) 管理列表固定按 UUID 排序并 limit 1000；管理 HTTP 返回普通数组，没有 total、cursor 或截断标识，公开列表不受此限制。
+[drizzle-publishing-store.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/publishing/infrastructure/drizzle-publishing-store.ts#L206) 管理列表固定按 UUID 排序并 limit 1000；管理 HTTP 返回普通数组，没有 total、cursor 或截断标识，公开列表不受此限制。
 
 文章超过 1000 后，UUID 排序后的一部分文章从文章管理和标签管理消失，但仍可公开访问。来源文档已经删除的文章尤其难以找到撤回入口。标签计数和批量修改也只看到部分集合。
 
@@ -90,13 +90,13 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R09 反向链接按每处引用重复读取完整正文
 
-[drizzle-document-link-repository.ts](../../apps/api/src/modules/knowledge/infrastructure/drizzle-document-link-repository.ts#L17) 每条引用 join 的结果包含完整 sourceContent。同一 1 MiB 来源文章有 100 处引用时，结果中的正文量可接近 100 MiB。第 37 行的 Map 只减少解析次数，不能减少数据库传输和驱动构造结果的内存。最终每处摘录最多 240 字符。
+[drizzle-document-link-repository.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/knowledge/infrastructure/drizzle-document-link-repository.ts#L17) 每条引用 join 的结果包含完整 sourceContent。同一 1 MiB 来源文章有 100 处引用时，结果中的正文量可接近 100 MiB。第 37 行的 Map 只减少解析次数，不能减少数据库传输和驱动构造结果的内存。最终每处摘录最多 240 字符。
 
 建议读取现有 `document_search.blocks` 投影中的摘录，或先查询引用关系，再按唯一来源文档各读一次。保留分组、每处出现和目标块定位，不能通过只返回一条引用掩盖问题。
 
 ### R10 搜索请求同步执行全部旧数据回填
 
-[postgres-search-adapter.ts](../../apps/api/src/modules/search/infrastructure/postgres-search-adapter.ts#L241) 在混合搜索前等待 hostname 回填。[capture-source-hostname-projection.ts](../../apps/api/src/modules/search/infrastructure/capture-source-hostname-projection.ts#L15) 虽然每事务只更新 100 条，但无限循环到整个工作区处理完毕；请求级没有总行数、时间预算或取消边界。
+[postgres-search-adapter.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/search/infrastructure/postgres-search-adapter.ts#L241) 在混合搜索前等待 hostname 回填。[capture-source-hostname-projection.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/search/infrastructure/capture-source-hostname-projection.ts#L15) 虽然每事务只更新 100 条，但无限循环到整个工作区处理完毕；请求级没有总行数、时间预算或取消边界。
 
 大量旧卡片工作区的第一次搜索会承担所有迁移事务，多次同时搜索还会等待相同行锁。这是明确的规模风险，不是已测量的当前生产延迟。
 
@@ -112,7 +112,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R12 Agent 历史流绕过分页窗口
 
-[use-agent-conversation.ts](../../apps/web/src/features/agent/use-agent-conversation.ts#L158) 初始化 SSE 游标为 0，首次 refresh 不采用权威 snapshot.sequence，随后仍请求 `events?after=0`。第 192 行将历史 text_delta 无条件写入 live；refresh 只清除当前消息窗口中已有 assistant 的 Run。[agent-panel.ts](../../apps/web/src/features/agent/agent-panel.tsx#L204) 则把不在窗口中的 live 答案追加到消息尾部。
+[use-agent-conversation.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/web/src/features/agent/use-agent-conversation.ts#L158) 初始化 SSE 游标为 0，首次 refresh 不采用权威 snapshot.sequence，随后仍请求 `events?after=0`。第 192 行将历史 text_delta 无条件写入 live；refresh 只清除当前消息窗口中已有 assistant 的 Run。[agent-panel.ts](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/web/src/features/agent/agent-panel.tsx#L204) 则把不在窗口中的 live 答案追加到消息尾部。
 
 临时 hook 故障注入已复现：快照 sequence 为 100，旧事件 sequence 为 2，历史 Run 不在最近消息窗口；旧答案仍进入 live，再次 refresh 后仍保留。长对话中尚在事件保留期的旧回答会绕过历史分页，被误展示为尾部回复。测试使用模拟 HTTP 和真实 hook，没有连接服务。
 
@@ -120,7 +120,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R13 旧 checkpoint 接口没有运行消费者
 
-[AgentStore](../../apps/api/src/modules/agent/application/agent-store.ts#L49) 仍要求 saveCheckpoint/loadCheckpoint；[DrizzleAgentStore](../../apps/api/src/modules/agent/infrastructure/drizzle-agent-store.ts#L558) 还维护递归链、哈希复用和旧两张表，AgentState 仍携带 checkpoints。当前源码没有调用这两个方法，相关测试明确断言新引擎不调用它们。
+[AgentStore](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/application/agent-store.ts#L49) 仍要求 saveCheckpoint/loadCheckpoint；[DrizzleAgentStore](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/infrastructure/drizzle-agent-store.ts#L558) 还维护递归链、哈希复用和旧两张表，AgentState 仍携带 checkpoints。当前源码没有调用这两个方法，相关测试明确断言新引擎不调用它们。
 
 这是运行接口残留，不是新旧 checkpoint 正在双写。建议移除无消费者的抽象方法、运行实现和状态字段，调整仅服务旧接口的测试。数据库历史表是否保留或归档是独立数据决策，不应为清理接口擅自删除历史，也不应重写已应用迁移。
 
@@ -130,7 +130,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 **编辑会话的编排职责过多。** useDocumentEditingSession 管理编辑快照、草稿恢复、冲突对比/副本、历史恢复、Agent 写入、移动/删除、缓存和离开保护。建议沿现有 SaveController 的唯一顺序边界提取草稿恢复和有回执的页面操作。判断依据是 R01/R05 已有状态和失败语义分歧，不是文件行数。
 
-**Pi 适配器仍有完整日志重放成本。** [PiPostgresStorage.open](../../apps/api/src/modules/agent/infrastructure/pi-postgres-storage.ts#L76) 在锁定存储头的事务中读取全部提交，再解析并重建 MemoryStorage。每个新 Run 重新打开会话时都承担累计日志成本；模型上下文压缩不会自动缩小这份日志。当前文档已诚实记录这一限制。后续应量测提交数、字节量、open 耗时和内存，再设计可校验快照与安全压缩；不要破坏官方 Storage 的原子提交与 fencing。
+**Pi 适配器仍有完整日志重放成本。** [PiPostgresStorage.open](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/agent/infrastructure/pi-postgres-storage.ts#L76) 在锁定存储头的事务中读取全部提交，再解析并重建 MemoryStorage。每个新 Run 重新打开会话时都承担累计日志成本；模型上下文压缩不会自动缩小这份日志。当前文档已诚实记录这一限制。后续应量测提交数、字节量、open 耗时和内存，再设计可校验快照与安全压缩；不要破坏官方 Storage 的原子提交与 fencing。
 
 **同 Run 恢复能力尚未贯穿应用入口。** 引擎支持同 requestId 恢复；应用 recover 把租约过期 Run 标 interrupted，用户 resume 创建新 Run，新 requestId 会终止残留 live run。没有看到应用为旧 Run 接管租约并重新 launch 的入口。[Agent 运行文档](../agent-runtime.md#pi-durable-会话) 中“同 Run 在新的 fenced 宿主恢复”应与实际宿主接管策略对齐，并通过应用进程重启测试验证；引擎单测不能代替整个应用的恢复证明。
 

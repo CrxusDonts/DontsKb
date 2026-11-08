@@ -3,10 +3,14 @@ import { useRouter } from '@tanstack/react-router';
 import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { Capture, CaptureFilters } from './capture-api';
-import { enrichmentLabels } from './capture-enrichment';
 
 export const captureKindLabels = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
-export const captureSourceLabels = { web: '网页', cli: 'AI / CLI', extension: '浏览器插件', agent: '个人助手' } as const;
+export const captureSourceLabels = {
+  web: '网页',
+  cli: 'AI / CLI',
+  extension: '浏览器插件',
+  agent: '个人助手',
+} as const;
 const kindIcons = { note: NoteIcon, link: LinkIcon, quote: QuotesIcon, image: ImageIcon };
 
 export function captureCardCopy(capture: Capture): { title: string; summary: string } {
@@ -30,12 +34,7 @@ export function captureCardCopy(capture: Capture): { title: string; summary: str
     '无标题卡片';
   const raw = capture.rawText.trim();
   const sourcePath = source ? `${source.pathname}${source.search}` : '';
-  const candidates = [
-    capture.note?.trim(),
-    capture.enrichment?.summary?.trim(),
-    capture.previewDescription?.trim(),
-    raw,
-  ];
+  const candidates = [capture.note?.trim(), capture.previewDescription?.trim(), raw];
   const summary =
     candidates.find(
       value => value && value !== title && value !== capture.sourceUrl && value !== capture.displayTitle,
@@ -165,11 +164,7 @@ export function CaptureCard({
               </time>{' '}
               · {captureSourceLabels[capture.source]}
             </span>
-            {capture.enrichment ? (
-              <span className="ml-auto truncate">{enrichmentLabels[capture.enrichment.status]}</span>
-            ) : capture.previewStatus === 'pending' ? (
-              <span className="ml-auto truncate">正在补齐预览</span>
-            ) : null}
+            {capture.previewStatus === 'pending' ? <span className="ml-auto truncate">正在补齐预览</span> : null}
           </div>
           <div className="capture-card-body">
             <div className="min-w-0 flex-1">

@@ -25,11 +25,11 @@ export default defineConfig({
         changeOrigin: true,
         configure(proxy) {
           // 公开构建资源供opaque-origin预览iframe加载；此处不传递应用凭据。
-          proxy.on('proxyReq', (request) => {
+          proxy.on('proxyReq', request => {
             request.removeHeader('authorization');
             request.removeHeader('cookie');
           });
-          proxy.on('proxyRes', (response) => {
+          proxy.on('proxyRes', response => {
             response.headers['access-control-allow-origin'] = '*';
           });
         },

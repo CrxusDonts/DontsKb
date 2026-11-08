@@ -3,7 +3,6 @@ import {
   EraserIcon,
   HighlighterIcon,
   LinkSimpleIcon,
-  SparkleIcon,
   TextBIcon,
   TextItalicIcon,
   TextStrikethroughIcon,
@@ -11,33 +10,25 @@ import {
 } from '@phosphor-icons/react';
 import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../ui/button';
 import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
-
 import { LinkPopover } from './link-popover';
-import { captureAgentSelection, type AgentSelectionCommand, type AgentSelectionSnapshot } from './agent-selection';
 
 interface SelectionToolbarProps {
   editor: Editor;
   isComposing: () => boolean;
   documentId?: string | undefined;
-  onAgentSelection?:
-    | ((snapshot: AgentSelectionSnapshot, command: AgentSelectionCommand) => void | Promise<void>)
-    | undefined;
 }
-
 interface ToolbarButtonProps {
   label: string;
   active: boolean;
   onSelect: () => void;
   children: React.ReactNode;
 }
-
 const selectionToolbarPluginKey = 'selectionToolbar';
 const compactToolbarWidth = 26 * 16;
 type BubbleMenuOptions = NonNullable<BubbleMenuProps['options']>;
-
 export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePointer: boolean): BubbleMenuOptions {
   const topbarHeight = boundary?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().height ?? 0;
   const padding = { top: Math.ceil(topbarHeight) + 8, right: 8, bottom: 8, left: 8 };
@@ -65,7 +56,6 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
     scrollTarget: window,
   };
 }
-
 function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps) {
   return (
     <Button
@@ -82,11 +72,9 @@ function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps
     </Button>
   );
 }
-
-export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelection }: SelectionToolbarProps) {
+export function SelectionToolbar({ editor, isComposing, documentId }: SelectionToolbarProps) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [dismissedSelection, setDismissedSelection] = useState('');
-  const shortcutHintId = useId();
   const workspaceMain = editor.view.dom.closest<HTMLElement>('.workspace-main');
   const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
   const active = useEditorState({
@@ -103,29 +91,7 @@ export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelec
       to: currentEditor.state.selection.to,
     }),
   });
-
   const canFormat = () => editor.isEditable && !isComposing();
-  const runAgentCommand = (command: AgentSelectionCommand) => {
-    if (!documentId || isComposing() || editor.state.selection.empty) return;
-    void onAgentSelection?.(captureAgentSelection(editor), command);
-  };
-  const quoteToAgent = useCallback(() => {
-    if (!documentId || isComposing()) return;
-    const { from, to } = editor.state.selection;
-    if (from >= to) return;
-    const text = editor.state.doc.textBetween(from, to, '\n');
-    const blockIds = new Set<string>();
-    editor.state.doc.nodesBetween(from, to, node => {
-      if (typeof node.attrs.blockId === 'string') blockIds.add(node.attrs.blockId);
-    });
-    window.dispatchEvent(
-      new CustomEvent('dontskb:agent-context', {
-        detail: { kind: 'selection', documentId, text, blockIds: [...blockIds] },
-      }),
-    );
-    window.dispatchEvent(new Event('dontskb:agent-focus'));
-  }, [documentId, editor, isComposing]);
-
   const selectionKey = `${active.from}:${active.to}`;
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -136,21 +102,10 @@ export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelec
         setLinkOpen(false);
         return;
       }
-      if (
-        documentId &&
-        active.from < active.to &&
-        (event.metaKey || event.ctrlKey) &&
-        event.shiftKey &&
-        event.key.toLowerCase() === 'a'
-      ) {
-        event.preventDefault();
-        quoteToAgent();
-      }
     };
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [active.from, active.to, documentId, quoteToAgent, selectionKey]);
-
+  }, [active.from, active.to, documentId, selectionKey]);
   useEffect(() => {
     if (workspaceMain === null || globalThis.ResizeObserver === undefined) return;
     let frame = 0;
@@ -170,15 +125,12 @@ export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelec
       observer.disconnect();
     };
   }, [editor, workspaceMain]);
-
   const runFormatCommand = (command: () => void) => {
     if (canFormat()) {
       command();
     }
   };
-
   if (dismissedSelection === selectionKey) return null;
-
   return (
     <BubbleMenu
       editor={editor}
@@ -189,7 +141,7 @@ export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelec
       updateDelay={120}
       resizeDelay={100}
       shouldShow={({ editor: currentEditor, element, from, state, to, view }) =>
-        Boolean(documentId || currentEditor.isEditable) &&
+        currentEditor.isEditable &&
         isTextSelection(state.selection) &&
         from < to &&
         dismissedSelection !== `${from}:${to}` &&
@@ -198,50 +150,6 @@ export function SelectionToolbar({ editor, isComposing, documentId, onAgentSelec
       }
       options={selectionToolbarOptions(workspaceMain, coarsePointer)}
     >
-      {documentId ? (
-        <UiToolbarButton
-          className="selection-agent-action"
-          type="button"
-          aria-describedby={shortcutHintId}
-          aria-keyshortcuts="Control+Shift+A Meta+Shift+A"
-          onPointerDown={event => event.preventDefault()}
-          onClick={quoteToAgent}
-        >
-          <SparkleIcon aria-hidden size={17} />
-          引用到助手
-          <kbd className="selection-agent-shortcut" aria-hidden="true">
-            ⌘/Ctrl ⇧ A
-          </kbd>
-        </UiToolbarButton>
-      ) : null}
-      {documentId && onAgentSelection ? (
-        <>
-          <UiToolbarButton
-            type="button"
-            onPointerDown={event => event.preventDefault()}
-            onClick={() => runAgentCommand('ask')}
-          >
-            问选区
-          </UiToolbarButton>
-          <UiToolbarButton
-            type="button"
-            onPointerDown={event => event.preventDefault()}
-            onClick={() => runAgentCommand('polish')}
-          >
-            润色
-          </UiToolbarButton>
-          <UiToolbarButton
-            type="button"
-            onPointerDown={event => event.preventDefault()}
-            onClick={() => runAgentCommand('shorten')}
-          >
-            精简
-          </UiToolbarButton>
-        </>
-      ) : null}
-      <span className="sr-only" id={shortcutHintId}>
-        快捷键：Command 或 Control、Shift、A；Escape 关闭选区浮层。
-      </span>
       {editor.isEditable ? (
         <ToolbarButton
           label="加粗"

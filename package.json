@@ -14,36 +14,28 @@
     "format:check": "biome format .",
     "test": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --concurrency=2",
     "dev": "node scripts/dev-java.mjs",
-    "dev:infra": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait && node --env-file=.env scripts/init-local-s3.mjs",
-    "dev:infra:stop": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml stop",
-    "dev:infra:status": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml ps",
-    "dev:db": "docker compose --env-file .env -p dontskb-dev -f compose.dev.yaml up -d --wait postgres",
     "test:unit": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --concurrency=2",
-    "test:integration": "node scripts/test-database.mjs integration",
-    "test:auth": "node scripts/test-database.mjs auth",
-    "test:backup": "node --test tests/operations/backup-retention.test.mjs tests/operations/backup.test.mjs tests/operations/s3-backup.test.mjs tests/operations/s3-operations.test.mjs",
-    "test:restore": "node scripts/restore-smoke.mjs",
+    "test:integration": "node scripts/test-java.mjs client",
     "test:tooling": "node --test tests/tooling/*.test.mjs",
-    "test:docker": "node --test tests/operations/migrate-image.test.mjs",
-    "test:artifact": "corepack pnpm --filter @dontskb/api test:artifact && corepack pnpm --filter @dontskb/sdk build && corepack pnpm --filter @dontskb/sdk test:artifact",
-    "test:e2e": "corepack pnpm --filter @dontskb/web test:e2e",
-    "test:e2e:chromium": "E2E_BROWSER=chromium corepack pnpm --filter @dontskb/web test:e2e",
-    "test:e2e:webkit": "E2E_BROWSER=webkit corepack pnpm --filter @dontskb/web test:e2e",
-    "verify": "corepack pnpm lint && corepack pnpm format:check && corepack pnpm check:deprecations && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:backup && corepack pnpm test:tooling",
+    "test:artifact": "corepack pnpm --filter @dontskb/sdk build && corepack pnpm --filter @dontskb/sdk test:artifact",
+    "test:e2e": "node scripts/test-java.mjs client",
+    "test:e2e:chromium": "E2E_BROWSER=chromium corepack pnpm test:e2e:fixtures",
+    "test:e2e:webkit": "E2E_BROWSER=webkit corepack pnpm test:e2e:fixtures",
+    "verify": "corepack pnpm lint && corepack pnpm format:check && corepack pnpm check:deprecations && corepack pnpm check:docs && corepack pnpm test:unit && corepack pnpm check && corepack pnpm build && corepack pnpm test:artifact:built && corepack pnpm test:tooling",
     "test:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check --filter=...[HEAD] --concurrency=2",
-    "test:artifact:built": "corepack pnpm --filter @dontskb/api exec node --test tests/artifact/production-artifact.test.mjs && corepack pnpm --filter @dontskb/sdk test:artifact",
+    "test:artifact:built": "corepack pnpm --filter @dontskb/sdk test:artifact",
     "desktop:dev": "corepack pnpm --filter @dontskb/desktop desktop:dev",
     "desktop:local": "corepack pnpm --filter @dontskb/desktop desktop:local",
-    "desktop:build": "corepack pnpm --filter @dontskb/desktop desktop:build"
+    "desktop:build": "corepack pnpm --filter @dontskb/desktop desktop:build",
+    "test:agent": "node scripts/test-java.mjs agent",
+    "test:e2e:fixtures": "corepack pnpm --filter @dontskb/web test:e2e",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",
     "turbo": "2.10.12",
     "typescript": "5.9.3",
     "vitest": "5.0.0"
-  },
-  "dependencies": {
-    "@aws-sdk/client-s3": "3.1127.0"
   }
 }
