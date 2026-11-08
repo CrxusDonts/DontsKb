@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+
+const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
+test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the existing Java test backend.');
+test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+
+test('general settings fit desktop and mobile without writing account preferences', async ({ page }) => {
+  let preferenceWrites = 0;
+  await page.route('**/api/v1/settings/preferences', async route => {
+    if (route.request().method() !== 'GET') {
+      preferenceWrites++;
+      await route.abort();
+    } else await route.continue();
+  });
+  await page.goto('/login');
+  await page.getByLabel('密码', { exact: true }).waitFor();
+  // Set secrets outside action diagnostics. Never save authenticated state or traces.
+  await page.evaluate(password => {
+    const input = document.querySelector<HTMLInputElement>('#login-password')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, process.env.DONTSKB_TEST_PASSWORD!);
+  await page.getByLabel('用户名', { exact: true }).fill('owner');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page
+    .waitForURL(url => url.pathname !== '/login')
+    .catch(async () => {
+      await page.locator('#login-password').fill('');
+      throw new Error('Login failed; credential fields cleared before diagnostics');
+    });
+  await page.goto('/settings?section=general');
+  const settings = page.getByRole('region', { name: '设置', exact: true });
+  await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  await expect(settings.getByRole('status', { name: '账号偏好保存状态' })).toHaveText('已保存');
+  const selected = await settings.getByRole('radio', { checked: true }).allTextContents();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const categories = settings.getByRole('navigation', { name: '设置分类' });
+  await expect(categories).toHaveCSS('width', '190px');
+  await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(settings.getByRole('link', { name: '返回', exact: true })).toHaveAttribute('href', '/');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/settings\?section=general$/);
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(237, 243, 239)',
+  );
+  await page.screenshot({ path: `${shots}/settings-general-1280-light.png` });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(44, 58, 51)',
+  );
+  await expect(
+    settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
+  ).toHaveCSS('background-color', 'rgb(35, 42, 38)');
+  await page.screenshot({ path: `${shots}/settings-general-1280-dark.png` });
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await page.setViewportSize({ width: 375, height: 800 });
+  const select = settings.getByRole('combobox', { name: '设置分类' });
+  await expect(select).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: `${shots}/settings-general-375-light.png` });
+  await select.focus();
+  await select.dispatchEvent('compositionstart');
+  await select.dispatchEvent('keydown', { key: 'Enter', isComposing: true, keyCode: 229 });
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await select.dispatchEvent('compositionend');
+  await select.click();
+  const list = page.getByRole('listbox');
+  await list.dispatchEvent('compositionstart');
+  await list.dispatchEvent('keydown', { key: 'Escape', isComposing: true, keyCode: 229 });
+  await expect(list).toBeVisible();
+  await list.dispatchEvent('compositionend');
+  await page.getByRole('option', { name: '数据管理', exact: true }).click();
+  await expect(settings.getByRole('heading', { name: '数据管理', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/section=data/);
+  await page.setViewportSize({ width: 375, height: 360 });
+  const content = settings
+    .getByRole('heading', { name: '数据管理', exact: true })
+    .locator('xpath=ancestor::section[1]');
+  await content.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+  });
+  expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await select.click();
+  await page.getByRole('option', { name: '通用', exact: true }).click();
+  await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  expect(
+    await settings
+      .getByRole('heading', { name: '通用', exact: true })
+      .evaluate(element => element.closest('section')!.scrollTop),
+  ).toBe(0);
+  expect(await settings.getByRole('radio', { checked: true }).allTextContents()).toEqual(selected);
+  expect(preferenceWrites).toBe(0);
+});

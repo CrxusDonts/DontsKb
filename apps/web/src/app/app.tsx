@@ -238,8 +238,14 @@ function SettingsRoute() {
       agentTab={search.tab}
       conversation={search.conversation}
       returnTo={search.returnTo}
-      onSectionChange={section => void navigate({ search: { ...search, section: settingsSectionSearch(section) } })}
-      onAgentTabChange={tab => void navigate({ search: { ...search, section: 'agent', tab } })}
+      onSectionChange={section =>
+        void navigate({
+          search: parseSettingsSearch({ ...search, section: settingsSectionSearch(section), tab: undefined }),
+        })
+      }
+      onAgentTabChange={tab =>
+        void navigate({ search: { ...search, section: tab === 'memory' ? 'agent' : 'connections', tab } })
+      }
     />
   );
 }
