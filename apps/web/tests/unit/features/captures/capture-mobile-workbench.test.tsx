@@ -1,7 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
+import {
+  CaptureFilterNavigationContext,
+  filtersFromSearch,
+  useCaptureFilterController,
+} from '../../../../src/features/captures/capture-filter-model';
 import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
 import { confirmAction } from '../../../../src/ui/confirm-action';
 import { captureFixture } from './capture-fixture';
@@ -164,4 +170,126 @@ it('keeps unsupported Agent handoff out of the compact plugin inspector', async 
   await screen.findByRole('button', { name: '返回收集箱' });
   await screen.findByRole('heading', { level: 1, name: '站点标题' });
   expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument();
+});
+
+it('routes sidebar filters through the real detail departure guard and clears selection on acceptance', async () => {
+  const capture = captureFixture();
+  const onFiltersChange = vi.fn();
+  backend.GET.mockResolvedValue({
+    data: { code: 'success', desc: '成功', data: { ...capture, linkedDocuments: [] } },
+    response: new Response(),
+  });
+  const captureApi = { list: async () => ({ items: [capture], nextCursor: null, total: 1 }) };
+  function Demo() {
+    const controller = useCaptureFilterController();
+    return (
+      <CaptureFilterNavigationContext.Provider value={controller}>
+        <InboxSidebar api={captureApi} filters={filtersFromSearch({})} onFiltersChange={controller.changeFilters} />
+        <CaptureWorkbench api={captureApi} filters={{}} initialId={capture.id} onFiltersChange={onFiltersChange} />
+      </CaptureFilterNavigationContext.Provider>
+    );
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Demo />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的标题' } });
+  fireEvent.click(screen.getByRole('button', { name: /^已整理/ }));
+  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  expect(onFiltersChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的标题');
+  vi.mocked(confirmAction).mockResolvedValue(true);
+  fireEvent.click(screen.getByRole('button', { name: /^已整理/ }));
+  await waitFor(() => expect(onFiltersChange).toHaveBeenCalledWith({ organizationState: 'organized' }));
+  expect(screen.queryByRole('textbox', { name: '我的标题' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '选择已加载卡片' }));
+  await screen.findByRole('button', { name: '取消选择' });
+  fireEvent.click(screen.getByRole('button', { name: /^已归档/ }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '取消选择' })).not.toBeInTheDocument());
+});
+
+it('offers the three compact kit filters in plugin workbenches', () => {
+  const capture = captureFixture();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CaptureWorkbench
+        compactFilters
+        inlineNavigation
+        filters={{ source: 'agent' }}
+        onFiltersChange={vi.fn()}
+        api={{ list: async () => ({ items: [capture], nextCursor: null }) }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('combobox', { name: '整理状态' })).toHaveTextContent('未整理');
+  expect(screen.getByRole('combobox', { name: '按种类筛选' })).toHaveTextContent('全部种类');
+  expect(screen.getByRole('combobox', { name: '按来源筛选' })).toHaveTextContent('Agent');
+});
+
+it('defers search URL changes until composition ends', async () => {
+  const onFiltersChange = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CaptureWorkbench
+        filters={{}}
+        onFiltersChange={onFiltersChange}
+        api={{ list: async () => ({ items: [], nextCursor: null }) }}
+      />
+    </QueryClientProvider>,
+  );
+  const search = screen.getByRole('searchbox', { name: '搜索收集' });
+  fireEvent.compositionStart(search);
+  await act(async () => {
+    fireEvent.change(search, { target: { value: '输入' } });
+  });
+  expect(onFiltersChange).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(search, { data: '输入' });
+  await waitFor(() =>
+    expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ organizationState: 'pending', query: '输入' }),
+  );
+});
+
+it('restores the active search after detail departure is rejected', async () => {
+  setup(true);
+  fireEvent.change(await screen.findByRole('textbox', { name: '我的标题' }), { target: { value: '未保存的标题' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索收集' }), { target: { value: '被拒绝的筛选' } });
+  await waitFor(() => expect(confirmAction).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole('searchbox', { name: '搜索收集' })).toHaveValue(''));
+  expect(screen.getByRole('textbox', { name: '我的标题' })).toHaveValue('未保存的标题');
+});
+
+it('disables every sidebar filter while an unknown batch command is frozen', async () => {
+  const capture = captureFixture();
+  const captureApi = { list: async () => ({ items: [capture], nextCursor: null, total: 1 }) };
+  const workflowApi = {
+    pages: async () => [],
+    batch: async () => {
+      throw new Error('unknown outcome');
+    },
+    preview: vi.fn(),
+    confirm: vi.fn(),
+  };
+  function Demo() {
+    const controller = useCaptureFilterController();
+    return (
+      <CaptureFilterNavigationContext.Provider value={controller}>
+        <InboxSidebar api={captureApi} filters={filtersFromSearch({})} onFiltersChange={controller.changeFilters} />
+        <CaptureWorkbench api={captureApi} workflowApi={workflowApi} filters={{}} onFiltersChange={vi.fn()} />
+      </CaptureFilterNavigationContext.Provider>
+    );
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Demo />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('link', { name: '打开卡片：站点标题' });
+  fireEvent.click(screen.getByRole('button', { name: '选择已加载卡片' }));
+  fireEvent.click(await screen.findByRole('button', { name: '批量归档' }));
+  const sidebar = within(screen.getByRole('navigation', { name: '收集箱筛选' }));
+  await waitFor(() => {
+    for (const control of [...sidebar.getAllByRole('button'), ...sidebar.getAllByRole('radio')])
+      expect(control).toBeDisabled();
+  });
 });

@@ -1,28 +1,28 @@
 import {
-  ArchiveIcon,
-  ArrowRightIcon,
-  CardsIcon,
-  CheckCircleIcon,
-  LinkIcon,
-  PlusCircleIcon,
-  SparkleIcon,
-  StackIcon,
-  TrayIcon,
-  XIcon,
-} from '@phosphor-icons/react';
+  Archive as ArchiveIcon,
+  ArrowRight as ArrowRightIcon,
+  Combine as CardsIcon,
+  CheckCircle as CheckCircleIcon,
+  Link2 as LinkIcon,
+  PlusCircle as PlusCircleIcon,
+  Sparkles as SparkleIcon,
+  Layers as StackIcon,
+  Inbox as TrayIcon,
+  X as XIcon,
+} from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
-import { Checkbox } from '../../ui/checkbox';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { InlineNotice } from '../../ui/inline-notice';
-import { Input } from '../../ui/input';
+import { Input } from '@dontskb/ui/kit/input';
 import { PagePicker } from '../../ui/page-picker';
-import { Select } from '../../ui/select';
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@dontskb/ui/kit/select';
 import { useLogoutDeparture } from '../auth/logout-button';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
@@ -30,7 +30,16 @@ import { captureCardCopy, captureKindLabels, captureSourceLabels } from './captu
 import { CaptureComposerHost, CaptureMobileCollectButton } from './capture-compose-surface';
 import { CaptureDetail } from './capture-detail';
 import { CaptureDocumentContent } from './capture-document-dialog';
-import { captureStateLabels } from './capture-filters';
+import {
+  CaptureFilterNavigationContext,
+  captureFiltersFromState,
+  captureKindNames,
+  captureSourceNames,
+  captureStateNames as captureStateLabels,
+  filtersFromSearch,
+  searchFromFilters,
+} from './capture-filter-model';
+import { invalidateCaptureCounts } from './capture-cache';
 import { CaptureInbox } from './capture-inbox';
 import {
   type BatchInput,
@@ -48,6 +57,7 @@ export function CaptureWorkbench({
   workflowApi: override,
   initialId,
   inlineNavigation = false,
+  compactFilters = false,
 }: {
   filters: CaptureFilters;
   onFiltersChange: (value: CaptureFilters) => void;
@@ -55,16 +65,18 @@ export function CaptureWorkbench({
   workflowApi?: CaptureWorkflowApi | undefined;
   initialId?: string | undefined;
   inlineNavigation?: boolean | undefined;
+  compactFilters?: boolean | undefined;
 }) {
   const nativeMobile = getPlatform().kind === 'mobile';
   const [agentOpen, setAgentOpen] = useState(false);
-  const filters = useMemo(
-    () =>
-      rawFilters.trashed
-        ? rawFilters
-        : { ...rawFilters, organizationState: rawFilters.organizationState ?? ('pending' as const) },
-    [rawFilters],
-  );
+  const filterState = useMemo(() => filtersFromSearch({ ...rawFilters }), [rawFilters]);
+  const filters = useMemo(() => captureFiltersFromState(filterState), [filterState]);
+  const filterController = useContext(CaptureFilterNavigationContext);
+  const [searchInput, setSearchInput] = useState(filters.query ?? '');
+  const composingSearch = useRef(false);
+  useEffect(() => {
+    if (!composingSearch.current) setSearchInput(filters.query ?? '');
+  }, [filters.query]);
   const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWorkflowApi(client), [override, client]);
   const detailApi = useCaptureDetailApi();
@@ -130,6 +142,11 @@ export function CaptureWorkbench({
     .map(id => cache.getQueryData<Capture>(captureKeys.detail(id)) ?? items.find(item => item.id === id))
     .filter((item): item is Capture => !!item);
   const frozen = busy || !!command || confirmUnknown;
+  const setSidebarFrozen = filterController?.setFrozen;
+  useEffect(() => {
+    setSidebarFrozen?.(frozen);
+    return () => setSidebarFrozen?.(false);
+  }, [setSidebarFrozen, frozen]);
   const frozenRef = useRef(frozen);
   frozenRef.current = frozen;
   const leave = useRef(async () => true);
@@ -157,6 +174,7 @@ export function CaptureWorkbench({
     return () => window.removeEventListener('beforeunload', before);
   }, []);
   const invalidate = async () => {
+    invalidateCaptureCounts(cache);
     await cache.invalidateQueries({ queryKey: ['captures'] });
     await cache.invalidateQueries({ queryKey: ['document-tree'] });
   };
@@ -196,20 +214,29 @@ export function CaptureWorkbench({
       await router.navigate({
         to: '/captures/$captureId',
         params: { captureId: capture.id },
-        search: filters,
+        search: searchFromFilters(filterState),
         resetScroll: false,
       });
     else setActiveId(capture.id);
   };
   const changeFilters = async (value: CaptureFilters) => {
-    if (!(await guard())) return;
+    if (!(await guard())) return false;
     setMobileInspector(false);
     resetReview();
     setChecked([]);
     setActiveId(null);
     setNeedsRefresh(false);
     onFiltersChange(value);
+    return true;
   };
+  const changeSearch = async (query: string) => {
+    if (!(await changeFilters({ ...filters, query }))) setSearchInput(filters.query ?? '');
+  };
+  useEffect(() =>
+    filterController?.register(async next => {
+      await changeFilters(captureFiltersFromState(next));
+    }),
+  );
   const filterKey = JSON.stringify(filters);
   const previousInitialId = useRef(initialId);
   useEffect(() => {
@@ -352,7 +379,7 @@ export function CaptureWorkbench({
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked: [] });
     setActiveId(null);
     if (initialId && router) {
-      await router.navigate({ to: '/captures', search: filters, resetScroll: false });
+      await router.navigate({ to: '/captures', search: searchFromFilters(filterState), resetScroll: false });
     }
     const position = readingPosition.current;
     if (position)
@@ -369,7 +396,8 @@ export function CaptureWorkbench({
     setActiveId(null);
     resetReview();
     cache.setQueryData(selectionCacheKey, { scope: selectionScope, checked });
-    if (initialId && router) await router.navigate({ to: '/captures', search: filters, resetScroll: false });
+    if (initialId && router)
+      await router.navigate({ to: '/captures', search: searchFromFilters(filterState), resetScroll: false });
   };
   return (
     <div
@@ -396,15 +424,13 @@ export function CaptureWorkbench({
         </div>
         <div className="capture-heading-actions">
           {nativeMobile && (
-            <Button
+            <IconButton
               variant="ghost"
-              size="icon"
-              aria-label="待提交分享"
+              label="待提交分享"
+              icon={<TrayIcon size={20} aria-hidden="true" />}
               title="待提交分享"
               onClick={() => window.dispatchEvent(new Event('dontskb:mobile-shares-open'))}
-            >
-              <TrayIcon size={20} aria-hidden="true" />
-            </Button>
+            />
           )}
           {!nativeMobile && (
             <Button
@@ -422,7 +448,7 @@ export function CaptureWorkbench({
           )}
           <Button
             variant="ghost"
-            size={nativeMobile ? 'icon' : 'md'}
+            size="md"
             aria-label="选择已加载卡片"
             title="选择已加载卡片"
             disabled={frozen || !items.length || Boolean(filters.trashed)}
@@ -433,83 +459,106 @@ export function CaptureWorkbench({
         </div>
       </div>
 
-      <div className="capture-workbench-filters" aria-label="收集整理筛选">
-        <div className="capture-kind-tabs" role="group" aria-label="按类型筛选">
-          {Object.entries({ '': '全部', ...captureKindLabels }).map(([kind, label]) => (
-            <Button
-              key={kind}
-              size="sm"
-              variant="ghost"
-              aria-pressed={(filters.kind ?? '') === kind}
+      <div className="flex flex-wrap items-center gap-2 py-2">
+        {compactFilters && (
+          <>
+            <Select
+              value={filterState.trashed ? 'trashed' : filterState.state}
               disabled={frozen}
-              onClick={() => {
-                const next = { ...filters };
-                if (kind) next.kind = kind as Capture['kind'];
-                else delete next.kind;
-                void changeFilters(next);
+              onValueChange={state =>
+                void changeFilters(
+                  captureFiltersFromState({
+                    ...filterState,
+                    trashed: state === 'trashed',
+                    state: state === 'trashed' ? filterState.state : (state as typeof filterState.state),
+                  }),
+                )
+              }
+            >
+              <SelectTrigger aria-label="整理状态">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries({ ...captureStateLabels, trashed: '收集回收站' }).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filterState.kind ?? 'all'}
+              disabled={frozen}
+              onValueChange={kind => {
+                const { kind: _kind, ...rest } = filters;
+                void changeFilters(kind === 'all' ? rest : { ...rest, kind: kind as Capture['kind'] });
               }}
             >
-              {label}
-            </Button>
-          ))}
-        </div>
-        <Select
-          aria-label="整理状态"
-          value={filters.trashed ? 'trashed' : (filters.organizationState ?? 'pending')}
-          disabled={frozen}
-          onValueChange={state => {
-            const { trashed: _trashed, unorganized: _unorganized, ...rest } = filters;
-            void changeFilters(
-              state === 'trashed'
-                ? { ...rest, trashed: true }
-                : { ...rest, organizationState: state as keyof typeof captureStateLabels },
-            );
-          }}
-        >
-          {Object.entries(captureStateLabels).map(([state, label]) => (
-            <option key={state} value={state}>
-              {label}
-            </option>
-          ))}
-          <option value="trashed">收集回收站</option>
-        </Select>
-        <Select
-          aria-label="按来源筛选"
-          value={filters.source ?? ''}
-          disabled={frozen}
-          onValueChange={source => {
-            const next = { ...filters };
-            if (source) next.source = source as Capture['source'];
-            else delete next.source;
-            void changeFilters(next);
-          }}
-        >
-          <option value="">全部来源</option>
-          {Object.entries(captureSourceLabels).map(([source, label]) => (
-            <option key={source} value={source}>
-              {label}
-            </option>
-          ))}
-        </Select>
+              <SelectTrigger aria-label="按种类筛选">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries({ all: '全部种类', ...captureKindNames }).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filterState.source ?? 'all'}
+              disabled={frozen}
+              onValueChange={source => {
+                const { source: _source, ...rest } = filters;
+                void changeFilters(source === 'all' ? rest : { ...rest, source: source as Capture['source'] });
+              }}
+            >
+              <SelectTrigger aria-label="按来源筛选">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries({ all: '全部来源', ...captureSourceNames }).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        )}
         <label className="capture-workbench-search">
           <span className="sr-only">搜索收集</span>
           <Input
             type="search"
-            value={filters.query ?? ''}
+            value={searchInput}
             disabled={frozen}
             placeholder="搜索收集内容或原网址…"
-            onChange={event => void changeFilters({ ...filters, query: event.target.value })}
+            onCompositionStart={() => {
+              composingSearch.current = true;
+            }}
+            onCompositionEnd={event => {
+              composingSearch.current = false;
+              void changeSearch(event.currentTarget.value);
+            }}
+            onChange={event => {
+              setSearchInput(event.target.value);
+              if (!composingSearch.current && !(event.nativeEvent as InputEvent).isComposing)
+                void changeSearch(event.target.value);
+            }}
           />
         </label>
       </div>
       {checked.length ? (
         <div className="capture-selection-bar" role="group" aria-label="批量整理操作">
           <Checkbox
-            checked={checked.length === Math.min(items.length, 50)}
-            mixed={checked.length > 0 && checked.length < Math.min(items.length, 50)}
+            checked={
+              checked.length > 0 && checked.length < Math.min(items.length, 50)
+                ? 'indeterminate'
+                : checked.length === Math.min(items.length, 50)
+            }
             aria-label="全选已加载卡片"
             disabled={frozen}
-            onChange={() => void (checked.length === Math.min(items.length, 50) ? back() : selectLoaded())}
+            onCheckedChange={() => void (checked.length === Math.min(items.length, 50) ? back() : selectLoaded())}
           />
           <span className="capture-selection-count">
             已选择 {checked.length} 张卡片 <small>（上限 50）</small>
@@ -553,16 +602,14 @@ export function CaptureWorkbench({
             <ArchiveIcon size={16} aria-hidden="true" />
             {selected.every(item => item.organizationState === 'archived') ? '恢复选中' : '批量归档'}
           </Button>
-          <Button
+          <IconButton
             className="capture-selection-dismiss"
             variant="ghost"
-            size="icon"
-            aria-label="取消选择"
+            label="取消选择"
+            icon={<XIcon size={18} aria-hidden="true" />}
             disabled={frozen}
             onClick={() => void back()}
-          >
-            <XIcon size={18} aria-hidden="true" />
-          </Button>
+          />
         </div>
       ) : null}
       <div
@@ -705,7 +752,12 @@ export function CaptureWorkbench({
                   {...(preview.content ? { content: preview.content } : { markdown: preview.markdown ?? '' })}
                 />
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button variant="primary" busy={busy} disabled={busy || needsRefresh} onClick={() => void confirm()}>
+                  <Button
+                    variant="primary"
+                    aria-busy={busy}
+                    disabled={busy || needsRefresh}
+                    onClick={() => void confirm()}
+                  >
                     {confirmUnknown ? '重试同一预览' : preview.mode === 'append' ? '确认追加到页面' : '确认生成页面'}
                   </Button>
                   <Button disabled={busy || confirmUnknown} onClick={() => setPreview(null)}>

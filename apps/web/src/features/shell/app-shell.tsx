@@ -12,6 +12,7 @@ export interface AppShellProps {
   topBar?: ReactNode;
   children: ReactNode;
   rightPanel?: ReactNode;
+  rightPanelOpen?: boolean;
   rightPanelLabel?: string;
   onCloseRightPanel?: () => void;
   layout: ShellLayout;
@@ -53,6 +54,7 @@ export function AppShell({
   topBar,
   children,
   rightPanel,
+  rightPanelOpen,
   rightPanelLabel = '右侧面板',
   onCloseRightPanel,
   layout,
@@ -63,7 +65,7 @@ export function AppShell({
 }: AppShellProps) {
   const { desktop, wide } = useShellBreakpoints();
   const reducedMotion = usePrefersReducedMotion();
-  const panelOpen = layout.rightPanel !== null && rightPanel != null;
+  const panelOpen = (rightPanelOpen ?? (layout.rightPanel !== null)) && rightPanel != null;
   const drawerOpen = !desktop && layout.mobileDrawerOpen;
   const panelModal = !wide && panelOpen && !drawerOpen;
   const drawerTrigger = useRef<HTMLElement | null>(null);

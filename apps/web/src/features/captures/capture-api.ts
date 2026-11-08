@@ -1,5 +1,6 @@
 import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { useMemo } from 'react';
+import { useCaptureCountEvents } from './capture-count-events';
 import { useBackendClient } from '../../app/providers';
 
 type BackendCapture = BackendComponents['schemas']['Capture'];
@@ -165,6 +166,7 @@ export function createCaptureApi(client: Client): CaptureApi {
   };
 }
 export function useCaptureApi(override?: CaptureApi) {
+  useCaptureCountEvents(captureCreatedEvent);
   const client = useBackendClient();
   return useMemo(() => override ?? createCaptureApi(client), [override, client]);
 }

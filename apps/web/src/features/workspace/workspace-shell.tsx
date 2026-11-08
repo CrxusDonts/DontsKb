@@ -5,6 +5,8 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
 import { AccountMenu } from '../shell/account-menu';
 import { PageActionSlotContext } from '../shell/page-action-slot';
+import type { AppShellProps } from '../shell/app-shell';
+import { CollectionPanelSlotContext, type CollectionPanelRequest } from '../shell/collection-panel-slot';
 import { AppShell } from '../shell/app-shell';
 import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
 import { Sidebar } from '../shell/sidebar';
@@ -53,6 +55,7 @@ import './workspace-redesign.css';
 import './mobile-workspace.css';
 export interface WorkspaceShellProps {
   editor: ReactNode;
+  sidebarContext?: ReactNode;
   contentLayout?: 'document' | 'collection' | 'home' | 'settings';
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -95,6 +98,7 @@ export interface WorkspaceShellProps {
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 export function WorkspaceShell({
   editor,
+  sidebarContext,
   contentLayout = 'document',
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
@@ -131,6 +135,28 @@ export function WorkspaceShell({
   beforeAgentApply,
   importApi,
 }: WorkspaceShellProps) {
+  const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
+  const [collectionContainer] = useState(() => {
+    const container = globalThis.document?.createElement('div') ?? null;
+    if (container) container.className = 'flex h-full min-h-0 flex-col';
+    return container;
+  });
+  const mountCollectionPanel = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (container && collectionContainer) container.appendChild(collectionContainer);
+    },
+    [collectionContainer],
+  );
+  const openCollectionPanel = useCallback((request: CollectionPanelRequest) => setCollectionPanel(request), []);
+  const closeCollectionPanel = useCallback(() => setCollectionPanel(null), []);
+  const collectionPanelProps: Partial<AppShellProps> = contentLayout === 'collection'
+    ? {
+        rightPanel: <div ref={mountCollectionPanel} className="flex h-full min-h-0 flex-col" />,
+        rightPanelOpen: collectionPanel !== null,
+        rightPanelLabel: collectionPanel?.label ?? '收集详情',
+        onCloseRightPanel: () => collectionPanel?.onClose(),
+      }
+    : {};
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
   const htmlDocumentApi = useDocumentApi(api);
@@ -487,6 +513,7 @@ export function WorkspaceShell({
           />
         }
         context={
+          contentLayout === 'collection' && sidebarContext != null ? sidebarContext :
           contentLayout === 'home' || documentLayout ? (
             <KnowledgeSidebar
               isHome={contentLayout === 'home'}
@@ -757,6 +784,7 @@ export function WorkspaceShell({
                 />
               ) : null
             }
+            {...collectionPanelProps}
           >
             {documentLayout && (
               <div className="editor-toolbar-host sticky top-0 z-30 shrink-0 border-b border-kb-line bg-kb-surface">
@@ -854,7 +882,11 @@ export function WorkspaceShell({
         returnFocus: () => moreTrigger.current?.focus({ preventScroll: true }),
       }}
     >
+      <CollectionPanelSlotContext.Provider
+        value={{ container: collectionContainer, open: openCollectionPanel, close: closeCollectionPanel }}
+      >
       {shell}
+      </CollectionPanelSlotContext.Provider>
     </PageActionSlotContext.Provider>
   );
 }

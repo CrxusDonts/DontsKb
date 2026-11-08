@@ -1110,7 +1110,10 @@ it('opens the capture inbox with URL filters and marks its workspace navigation 
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('heading', { name: '收集整理工作台', level: 2 })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '整理状态' })).toHaveTextContent('未整理');
+  expect(screen.getByRole('button', { name: /^未整理/ })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('combobox', { name: '整理状态' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /^已整理/ }));
+  await waitFor(() => expect(appRouter.state.location.search).toMatchObject({ organizationState: 'organized' }));
   expect(screen.getByRole('searchbox', { name: '搜索收集' })).toHaveValue('设计');
   await waitFor(() =>
     expect(list).toHaveBeenCalledWith(

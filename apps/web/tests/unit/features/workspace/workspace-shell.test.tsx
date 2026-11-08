@@ -6,6 +6,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
+import { CollectionPanelPortal } from '../../../../src/features/shell/collection-panel-slot';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
@@ -491,4 +492,46 @@ it('hands focus to the import dialog opened by a palette command', async () => {
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
   await userEvent.click(screen.getByRole('option', { name: '导入 Markdown' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '选择文件' })).toHaveFocus());
+});
+
+it('renders collection sidebar context only for collection layouts', () => {
+  const view = render(<WorkspaceShell contentLayout="collection" sidebarContext={<div>收集箱筛选上下文</div>} editor={<div />} />);
+  expect(screen.getByText('收集箱筛选上下文')).toBeVisible();
+  view.unmount();
+  render(<WorkspaceShell sidebarContext={<div>收集箱筛选上下文</div>} editor={<div />} />);
+  expect(screen.queryByText('收集箱筛选上下文')).not.toBeInTheDocument();
+});
+
+it('keeps collection detail form mounted through parent renders and closes its portal', async () => {
+  const onClose = vi.fn();
+  function Detail({ open }: { open: boolean }) { return <CollectionPanelPortal request={open ? { label: '收集详情', onClose } : null}><input autoFocus aria-label="面板备注" defaultValue="原始备注" /></CollectionPanelPortal>; }
+  const view = render(<WorkspaceShell contentLayout="collection" editor={<Detail open />} />);
+  const input = await screen.findByRole('textbox', { name: '面板备注' });
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: '未保存备注' } });
+  view.rerender(<WorkspaceShell contentLayout="collection" editor={<Detail open />} />);
+  expect(screen.getByRole('textbox', { name: '面板备注' })).toBe(input);
+  expect(input).toHaveValue('未保存备注');
+  view.rerender(<WorkspaceShell contentLayout="collection" editor={<Detail open={false} />} />);
+  await waitFor(() => expect(screen.queryByRole('complementary', { name: '收集详情' })).not.toBeInTheDocument());
+});
+
+it('preserves the collection detail form when crossing the panel overlay breakpoint', async () => {
+  let width = 1280;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', vi.fn((media: string) => ({
+    get matches() { return media === '(min-width: 768px)' ? width >= 768 : media === '(min-width: 1180px)' ? width >= 1180 : false; },
+    media, addEventListener: (_name: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_name: string, listener: () => void) => listeners.delete(listener),
+  })));
+  try {
+    render(<WorkspaceShell contentLayout="collection" editor={<CollectionPanelPortal request={{ label: '收集详情', onClose: vi.fn() }}><input aria-label="跨断点备注" defaultValue="" /></CollectionPanelPortal>} />);
+    const input = await screen.findByRole('textbox', { name: '跨断点备注' });
+    fireEvent.change(input, { target: { value: '不可丢失的草稿' } });
+    act(() => { width = 900; for (const listener of listeners) listener(); });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
+    expect(input).toHaveValue('不可丢失的草稿');
+    act(() => { width = 1280; for (const listener of listeners) listener(); });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
+  } finally { vi.unstubAllGlobals(); }
 });
