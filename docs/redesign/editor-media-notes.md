@@ -86,3 +86,11 @@
 计划适配：`html-page-dialog.tsx` 只调用共用 HtmlDialog、没有自己的外框，因此无需修改；旧 CSS 因并行边界保留并覆盖。新建 HTML fixture、对应 E2E 和本说明均在任务明确允许范围内，没有边界外改动，也没有删除行为测试。
 
 提交类型适配：计划指定的 `style(web)` 被现有 commit-msg hook 拒绝，仓库提交规范只允许 feat/fix/refactor 等类型；使用 `refactor(web): 重绘媒体与嵌入块`，保留指定 Co-Authored-By，不绕过 hook、不修改提交规则。
+
+## Claude 验收记录（2026-11-09）
+
+- 改动范围在并行边界内；改过的源文件无 `@phosphor-icons/react`。
+- 重跑：`check` 通过；单测 166 个文件、1161 个用例通过；全量 fixture E2E 208 通过、23 失败、12 跳过。失败全部在主线 03-01～03-03 的区域（`code-reading-layout`、`editor-controls-layout`、`empty-editor-hint-layout`、`navigation-fidelity`、`outline-layout`、`page-creation-layout`、`selection-toolbar-layout`、`workspace-motion`），媒体块相关 spec 全部通过。主线 03-06 负责修复，合并后再全量复验。
+- 登录截图核对：图片、附件、Draw.io、Mermaid、HTML 块外框统一，暗色可读。待合并后复查：Draw.io、Mermaid、HTML 块头标题左侧约 76px 的空白，疑似 `blocks-fidelity.css` 旧规则，删除上文清单中的旧选择器后确认。
+- 测试数据：本任务与验收留下的“03-05 媒体块验收”“媒体块验收”文档已移入回收站。
+- 环境限制：对象存储 CORS 只允许原有端口，5177 上浏览器直传图片失败；与代码无关。
