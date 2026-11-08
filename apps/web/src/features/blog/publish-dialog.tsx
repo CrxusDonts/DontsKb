@@ -1,19 +1,21 @@
+import { Button as KitButton } from '@dontskb/ui/kit/button';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-  ClockIcon,
-  FileIcon,
-  GlobeIcon,
-  ImageIcon,
-  PlusIcon,
-  UploadSimpleIcon,
-  XIcon,
-} from '@phosphor-icons/react';
+  ArrowLeft as ArrowLeftIcon,
+  ArrowRight as ArrowRightIcon,
+  Check as CheckIcon,
+  Clock as ClockIcon,
+  File as FileIcon,
+  Globe,
+  Globe as GlobeIcon,
+  Image as ImageIcon,
+  Plus as PlusIcon,
+  Upload as UploadSimpleIcon,
+  X as XIcon,
+} from 'lucide-react';
 import { useBlocker } from '@tanstack/react-router';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
+import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -247,22 +249,23 @@ export function PublishAction({
       // The publication receipt is authoritative. A later source read must not turn success into failure.
       moveTo('complete');
     }, '正在确认发布…');
+  const TriggerButton = actionSlot ? KitButton : Button;
   return (
     <>
       {unknown && <PendingPublicationGuard />}
       <PageActionTrigger>
-        <Button
+        <TriggerButton
           ref={triggerButton}
           variant="ghost"
-          className="shrink-0 gap-1.5 border-subtle px-3 font-normal"
+          className={actionSlot ? documentPageMenuItemClass : 'shrink-0 gap-1.5 border-subtle px-3 font-normal'}
           onClick={start}
           aria-label="发布到博客"
           title={disabledReason ?? '发布到博客'}
           disabled={Boolean(disabledReason)}
         >
-          <GlobeIcon size={18} className="shrink-0" aria-hidden="true" />
+          <Globe size={16} className="shrink-0" aria-hidden="true" />
           发布
-        </Button>
+        </TriggerButton>
       </PageActionTrigger>
       <Dialog
         open={open}

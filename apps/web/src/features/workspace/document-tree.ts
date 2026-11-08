@@ -1,3 +1,4 @@
+import { getPlatform } from '../../platform/runtime';
 import { orderDocumentSiblings } from '@dontskb/shared';
 
 export interface DocumentTreeItem {
@@ -151,4 +152,17 @@ export function projectDocumentDrop(input: {
   }
 
   return { targetParentId, beforeDocumentId };
+}
+
+export function documentMoveTargets(items: readonly DocumentTreeItem[], documentId: string): DocumentTreeNode[] {
+  const all = flattenDocumentTree(items, new Set());
+  const index = all.findIndex(item => item.id === documentId);
+  if (index < 0) return [];
+  let end = index + 1;
+  while (end < all.length && all[end]!.depth > all[index]!.depth) end++;
+  return all.filter((_item, position) => position < index || position >= end);
+}
+
+export async function copyDocumentPageLink(documentId: string): Promise<void> {
+  await navigator.clipboard.writeText(new URL(`/documents/${documentId}`, getPlatform().apiOrigin).href);
 }

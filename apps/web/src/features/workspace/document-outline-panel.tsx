@@ -1,12 +1,11 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { ListBulletsIcon } from '@phosphor-icons/react';
+import { List as ListBulletsIcon } from 'lucide-react';
 import { type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { EmptyState } from '../../ui/empty-state';
 import { deriveDocumentOutline } from '../documents/document-outline';
 import { useActiveHeading } from './use-active-heading';
 import { useWorkspaceLiveContent } from './workspace-live-content';
-import './navigation-fidelity.css';
 
 export function DocumentOutlinePanel({
   documentId,
@@ -39,33 +38,25 @@ export function DocumentOutlinePanel({
     <nav
       ref={panelRef}
       aria-label="本文目录"
-      className="document-outline-panel min-h-0 [@media(max-height:600px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain py-1 text-sm"
+      className="document-outline-panel relative min-h-0 [@media(max-height:600px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain pb-2 text-[13px] [scrollbar-width:thin]"
     >
-      <div className="document-outline-heading">
-        <h2>
-          <ListBulletsIcon size={16} aria-hidden="true" />
-          目录与大纲树
-        </h2>
-        <span>{entries.length} 个锚点</span>
-      </div>
       {entries.length ? (
-        <ol className="document-outline-list m-0 grid list-none gap-1 p-0">
+        <ol className="document-outline-list m-0 grid grid-cols-[minmax(0,1fr)] list-none gap-1 p-0">
           {entries.map(entry => (
-            <li key={entry.blockId} data-outline-level={entry.level - firstLevel}>
+            <li className="min-w-0" key={entry.blockId} data-outline-level={entry.level - firstLevel}>
               <Button
                 variant="ghost"
                 size="sm"
                 type="button"
                 aria-current={active === entry.blockId ? 'location' : undefined}
-                className="document-outline-link min-h-8 w-full justify-start cursor-pointer break-words rounded-md border-0 bg-transparent py-1.5 pr-2 text-left text-[13px] leading-5 font-normal text-muted hover:bg-hover hover:text-foreground aria-[current=location]:bg-selected aria-[current=location]:text-accent [@media(pointer:coarse)]:min-h-11"
+                className="document-outline-link min-h-8 h-auto min-w-0 max-w-full w-full justify-start gap-2 cursor-pointer rounded-[9px] py-1.5 pr-2 text-left text-[13px] leading-5 font-normal text-kb-fg-muted hover:bg-kb-subtle aria-[current=location]:font-semibold aria-[current=location]:text-kb-primary forced-colors:aria-[current=location]:outline pointer-coarse:min-h-11"
                 title={entry.title}
-                style={{ paddingLeft: `${10 + (entry.level - firstLevel) * 14}px` }}
+                style={{ paddingLeft: `${10 + (entry.level - firstLevel) * 12}px` }}
                 onClick={() => {
                   if (documentId) void onOpen?.(documentId, entry.blockId);
                 }}
               >
-                <span className="document-outline-dot" aria-hidden="true" />
-                <span className="document-outline-label">{entry.title}</span>
+                <span className="min-w-0 flex-1 truncate">{entry.title}</span>
               </Button>
             </li>
           ))}
@@ -97,7 +88,7 @@ export function DocumentOutlineToggle({
     <Button
       variant="ghost"
       size="sm"
-      className="outline-reveal icon-button"
+      className="rounded-kb-control px-2"
       type="button"
       aria-label={expanded ? '收起本文目录' : '展开本文目录'}
       aria-expanded={expanded}

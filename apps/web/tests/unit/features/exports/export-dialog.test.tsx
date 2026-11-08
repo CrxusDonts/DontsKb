@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
@@ -274,8 +274,10 @@ describe('ExportDialog', () => {
     await user.click(await screen.findByRole('checkbox', { name: '读书' }));
     const submit = screen.getByRole('button', { name: '下载 ZIP' });
     submit.focus();
-    fireEvent.keyDown(submit, { key: 'Tab' });
+    await user.tab();
     expect(screen.getByRole('button', { name: '关闭' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('searchbox', { name: '搜索页面' })).toHaveFocus();
 
     await user.click(submit);
     await user.click(screen.getByRole('button', { name: '取消' }));
@@ -295,9 +297,10 @@ it('keeps export errors persistent and retries the native save from the confirme
   render(<NotificationViewport />);
   await userEvent.click(await screen.findByRole('checkbox', { name: '项目' }));
   await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
-  await screen.findByRole('button', { name: '重试保存' });
+  const dialog = within(screen.getByRole('dialog', { name: '导出 Markdown 与附件' }));
+  await dialog.findByRole('button', { name: '重试保存' });
   expect(screen.getByRole('checkbox', { name: '项目' })).toBeChecked();
-  await userEvent.click(screen.getByRole('button', { name: '重试保存' }));
+  await userEvent.click(dialog.getByRole('button', { name: '重试保存' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(download).toHaveBeenCalledTimes(1);
   expect(nativeSave).toHaveBeenCalledTimes(2);

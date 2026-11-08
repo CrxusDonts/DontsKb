@@ -261,7 +261,10 @@ export function AppShell({
               side="right"
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
-              className={cn('w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%]', sheetTransition)}
+              className={cn(
+                'w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden',
+                sheetTransition,
+              )}
               onOpenAutoFocus={() => rememberFocus(panelTrigger)}
               onEscapeKeyDown={guardSheetEscape}
               onCloseAutoFocus={event => restoreFocus(event, panelTrigger)}

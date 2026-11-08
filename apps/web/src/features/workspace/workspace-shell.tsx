@@ -24,6 +24,8 @@ import { useDocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { AskAgentContext } from '../editor/ask-agent-context';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/format-toolbar';
+import { ExportDialog } from '../exports/export-dialog';
+import { DocumentPageMoreMenu } from './document-page-more-menu';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { HtmlPageDialog } from '../html/html-page-dialog';
@@ -131,6 +133,9 @@ export function WorkspaceShell({
   currentPageAction,
   beforeAgentApply,
   importApi,
+  exportApi,
+  beforeExport,
+  exportDisabledReason,
 }: WorkspaceShellProps) {
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
@@ -141,6 +146,8 @@ export function WorkspaceShell({
   const agentEnabled = personalAgentEnabled();
   const [theme, changeTheme] = useThemePreference();
   const [importOpen, setImportOpen] = useState(false);
+  const [exportDocumentId, setExportDocumentId] = useState<string | null>(null);
+  const [trashActionContainer, setTrashActionContainer] = useState<HTMLDivElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pageActionContainer, setPageActionContainer] = useState<HTMLDivElement | null>(null);
   const moreTrigger = useRef<HTMLButtonElement>(null);
@@ -508,8 +515,27 @@ export function WorkspaceShell({
       />
     </div>
   );
+  const closeMore = (transferFocus = false) => {
+    moreFocusTransfer.current = transferFocus;
+    setMoreOpen(false);
+  };
   const overlays = (
     <>
+      {exportDocumentId && (
+        <ExportDialog
+          key={exportDocumentId}
+          treeApi={htmlDocumentApi}
+          api={exportApi}
+          workspaceId={accountScope}
+          initialDocumentIds={[exportDocumentId]}
+          returnFocusTo={moreTrigger.current}
+          beforeExport={beforeExport}
+          disabledReason={exportDisabledReason}
+          onClose={() => {
+            setExportDocumentId(null);
+          }}
+        />
+      )}
       {htmlWorkspace && queryClient && router && (
         <HtmlPageDialog
           workspaceId={htmlWorkspace}
@@ -660,7 +686,13 @@ export function WorkspaceShell({
                           />
                         </Tooltip>
                       </div>
-                      <Popover modal open={moreOpen} onOpenChange={setMoreOpen}>
+                      <Popover
+                        modal
+                        open={moreOpen}
+                        onOpenChange={open => {
+                          if (!toolbarBinding?.isComposing()) setMoreOpen(open);
+                        }}
+                      >
                         <PopoverTrigger asChild>
                           <IconButton
                             ref={moreTrigger}
@@ -672,7 +704,17 @@ export function WorkspaceShell({
                         <PopoverContent
                           aria-label="更多页面操作"
                           align="end"
-                          className="grid w-auto min-w-48 gap-1.5 p-2"
+                          className="w-60 p-1.5"
+                          onKeyDownCapture={event => {
+                            if (
+                              event.nativeEvent.isComposing ||
+                              event.keyCode === 229 ||
+                              toolbarBinding?.isComposing()
+                            ) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                            }
+                          }}
                           onCloseAutoFocus={event => {
                             if (moreFocusTransfer.current) {
                               event.preventDefault();
@@ -690,35 +732,52 @@ export function WorkspaceShell({
                               event.preventDefault();
                           }}
                         >
-                          <div className="flex items-center gap-2 md:hidden">
-                            {accountScope && currentDocumentId && (
-                              <FavoriteButton
-                                workspaceId={accountScope}
-                                documentId={currentDocumentId}
-                                disabled={documentLoading}
-                              />
-                            )}
-                            <IconButton
-                              label="页面详情"
-                              icon={<Info aria-hidden="true" />}
-                              onClick={() => {
-                                moreFocusTransfer.current = true;
-                                setMoreOpen(false);
-                                dispatch({ type: 'togglePanel', panel: 'details' });
-                              }}
-                            />
-                          </div>
-                          <div ref={setPageActionContainer} className="grid gap-1.5" />
-                          <Button
-                            variant="ghost"
-                            className="justify-start"
-                            onClick={() => {
-                              setMoreOpen(false);
-                              openShortcuts();
+                          <DocumentPageMoreMenu
+                            documentId={currentDocumentId}
+                            api={htmlDocumentApi}
+                            workspaceId={accountScope}
+                            onMoveDocument={onMoveDocument}
+                            binding={toolbarBinding}
+                            onHistory={() => {
+                              selectContextTab('History');
+                              expandContext();
+                              requestAnimationFrame(() =>
+                                shellRef.current
+                                  ?.querySelector<HTMLElement>('[data-tab=History] [role=tab][aria-selected=true]')
+                                  ?.focus({ preventScroll: true }),
+                              );
                             }}
-                          >
-                            键盘快捷键
-                          </Button>
+                            onExport={() => {
+                              if (currentDocumentId) setExportDocumentId(currentDocumentId);
+                            }}
+                            onShortcuts={() => {
+                              shortcutReturnFocus.current = moreTrigger.current;
+                              setShortcutsOpen(true);
+                            }}
+                            close={closeMore}
+                            publishContainer={setPageActionContainer}
+                            trashContainer={setTrashActionContainer}
+                            mobileActions={
+                              <div className="flex items-center gap-2 md:hidden">
+                                {accountScope && currentDocumentId && (
+                                  <FavoriteButton
+                                    workspaceId={accountScope}
+                                    documentId={currentDocumentId}
+                                    disabled={documentLoading}
+                                  />
+                                )}
+                                <IconButton
+                                  label="页面详情"
+                                  icon={<Info aria-hidden="true" />}
+                                  onClick={() => {
+                                    moreFocusTransfer.current = true;
+                                    setMoreOpen(false);
+                                    dispatch({ type: 'togglePanel', panel: 'details' });
+                                  }}
+                                />
+                              </div>
+                            }
+                          />
                         </PopoverContent>
                       </Popover>
                     </>
@@ -735,6 +794,7 @@ export function WorkspaceShell({
                   onCollapse={closePanel}
                   editorRoot={shellRef}
                   documentId={documentLoading ? undefined : currentDocumentId}
+                  documentRevision={documentLoading ? undefined : documentRevision}
                   backlinks={backlinks}
                   referenceTargets={referenceTargets}
                   tagsApi={tagsApi}
@@ -849,6 +909,7 @@ export function WorkspaceShell({
     <PageActionSlotContext.Provider
       value={{
         container: pageActionContainer,
+        destructiveContainer: trashActionContainer,
         onAction: () => {
           moreFocusTransfer.current = true;
           setMoreOpen(false);

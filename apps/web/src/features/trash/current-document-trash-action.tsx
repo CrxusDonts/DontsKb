@@ -1,8 +1,8 @@
-import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
+import { Ellipsis as DotsThreeIcon, Trash2 as TrashIcon } from 'lucide-react';
 import { Button as KitButton } from '@dontskb/ui/kit/button';
 import { Trash2 } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import { PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
+import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { Button } from '../../ui/button';
 import { DialogSurface } from '../../ui/dialog';
 import { MenuItem, MenuSurface } from '../../ui/menu';
@@ -94,11 +94,11 @@ export function CurrentDocumentTrashAction({
   return (
     <div className="page-action relative">
       {inline ? (
-        <PageActionTrigger>
+        <PageActionTrigger destructive>
           <KitButton
             ref={trigger}
             variant="ghost"
-            className="w-full justify-start"
+            className={`${documentPageMenuItemClass} text-kb-danger`}
             onClick={() => {
               setConfirmOpen(true);
               setError(null);
@@ -121,7 +121,7 @@ export function CurrentDocumentTrashAction({
           aria-controls={menuOpen ? menuId : undefined}
           onClick={() => setMenuOpen(value => !value)}
         >
-          <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
+          <DotsThreeIcon aria-hidden="true" size={20} />
         </Button>
       )}
       {!menuOpen ? null : (

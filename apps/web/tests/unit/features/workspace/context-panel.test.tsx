@@ -66,3 +66,16 @@ describe('ContextPanel outline and history', () => {
     expect(screen.getByText('Historical snapshots')).toBeVisible();
   });
 });
+
+it('uses pill tabs without explanatory paragraphs and honors a controlled tab', async () => {
+  const change = vi.fn();
+  const view = render(<ContextPanel onCollapse={() => {}} activeTab="Backlinks" onActiveTabChange={change} />);
+  expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tablist', { name: '页面详情分类' })).toHaveAttribute('data-variant', 'pill');
+  expect(screen.queryByText('从其他文章回到这里的引用。')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: '历史' }));
+  expect(change).toHaveBeenCalledWith('History');
+  expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
+  view.rerender(<ContextPanel onCollapse={() => {}} activeTab="History" onActiveTabChange={change} />);
+  expect(screen.getByRole('tab', { name: '历史' })).toHaveAttribute('aria-selected', 'true');
+});

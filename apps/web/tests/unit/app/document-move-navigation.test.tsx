@@ -237,8 +237,9 @@ function fixture({
 
 async function enterEditMode() {
   // The first document initializes its editor and IndexedDB asynchronously on cold CI workers.
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  await waitFor(
+    () => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+    { timeout: 5_000 },
   );
 }
 

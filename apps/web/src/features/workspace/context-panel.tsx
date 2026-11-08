@@ -1,10 +1,9 @@
 import { IconButton } from '@dontskb/ui/kit/button';
-import { X } from 'lucide-react';
+import { History, Info, PanelRight, X } from 'lucide-react';
 import type { EditorDocument } from '@dontskb/editor';
-import { ClockCounterClockwiseIcon, InfoIcon, SidebarSimpleIcon } from '@phosphor-icons/react';
-import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../ui/empty-state';
-import { Tabs } from '../../ui/tabs';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@dontskb/ui/kit/tabs';
 import { BacklinksPanel } from '../documents/backlinks-panel';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesPanel } from '../documents/references-panel';
@@ -13,7 +12,6 @@ import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
 import { DocumentOutlinePanel } from './document-outline-panel';
 import { useContextPanelMotion } from './use-context-panel-motion';
-import './navigation-fidelity.css';
 
 export type ContextTab = 'Outline' | 'References' | 'Backlinks' | 'Properties' | 'History';
 
@@ -24,6 +22,7 @@ interface ContextPanelProps {
   editorRoot?: RefObject<HTMLElement | null> | undefined;
   activeBlockId?: string | undefined;
   documentId?: string | undefined;
+  documentRevision?: number | undefined;
   backlinks?: BacklinksState | undefined;
   referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
@@ -42,13 +41,6 @@ const tabLabels: Record<ContextTab, string> = {
   History: '历史',
 };
 const contextTabs = Object.keys(tabLabels) as ContextTab[];
-const tabDescriptions: Record<ContextTab, string> = {
-  Outline: '沿着文章结构，定位到想读的段落。',
-  References: '这篇文章连接到的页面与引用位置。',
-  Backlinks: '从其他文章回到这里的引用。',
-  Properties: '用标签整理这篇文章。',
-  History: '查看内容变化，比较或恢复历史版本。',
-};
 
 const emptyBacklinks: BacklinksState = {
   items: [],
@@ -63,6 +55,7 @@ export function ContextPanel({
   onCollapse,
   editorRoot,
   documentId,
+  documentRevision,
   content,
   referenceTargets,
   backlinks = emptyBacklinks,
@@ -76,7 +69,6 @@ export function ContextPanel({
   const present = useContextPanelMotion(open, panelRef);
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
-  const tabsId = useId();
   const selectTab = (tab: ContextTab) => {
     setLocalActiveTab(tab);
     onActiveTabChange?.(tab);
@@ -101,65 +93,75 @@ export function ContextPanel({
       className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-surface text-kb-fg"
     >
       <div className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line px-4">
-        <span className="panel-title context-panel-title text-sm font-medium tracking-tight">
-          <SidebarSimpleIcon size={19} aria-hidden="true" /> 页面详情与关系
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          <PanelRight size={16} aria-hidden="true" /> 页面详情与关系
         </span>
         <IconButton label="关闭页面详情面板" icon={<X aria-hidden="true" />} onClick={onCollapse} />
       </div>
 
-      <Tabs
-        id={tabsId}
-        label="页面详情分类"
-        value={activeTab}
-        onValueChange={selectTab}
-        items={contextTabs.map(tab => ({ value: tab, label: tabLabels[tab] }))}
-        className="context-tabs state-switch mx-3 mt-3 mb-2 min-w-0 shrink-0 flex-nowrap overflow-x-auto [scrollbar-width:thin] [&>[role=tab]]:min-w-11 [&>[role=tab]]:flex-none [&>[role=tab]]:px-2"
-      />
-
-      <div
-        className={`context-content state-switch-panel min-h-0 flex-1 overflow-auto overscroll-contain text-sm leading-7 text-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${activeTab === 'Outline' ? 'flex flex-col px-2 pb-3' : 'px-4 pb-6'}`}
-        role="tabpanel"
-        id={`${tabsId}-panel`}
-        aria-labelledby={`${tabsId}-${activeTab}`}
-        tabIndex={0}
-      >
-        {activeTab !== 'Outline' ? (
-          <div className="context-section-intro">
-            <h2>{tabLabels[activeTab]}</h2>
-            <p>{tabDescriptions[activeTab]}</p>
-          </div>
-        ) : null}
-        {activeTab === 'Outline' && editorRoot && (
-          <DocumentOutlinePanel
-            documentId={documentId}
-            content={content}
-            editorRoot={editorRoot}
-            onOpen={onOpenDocument}
-          />
-        )}
-        {activeTab === 'References' && (
-          <ReferencesPanel
-            key={documentId ?? 'no-document'}
-            documentId={documentId}
-            content={content}
-            targets={referenceTargets}
-            onOpenDocument={onOpenDocument}
-          />
-        )}
-        {activeTab === 'Backlinks' && (
-          <BacklinksPanel key={documentId ?? 'no-document'} backlinks={backlinks} onOpenDocument={onOpenDocument} />
-        )}
-        {activeTab === 'Properties' &&
-          (documentId === undefined ? (
-            <EmptyState icon={<InfoIcon size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
-          ) : (
-            <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+      <Tabs value={activeTab} onValueChange={value => selectTab(value as ContextTab)} className="min-h-0 flex-1 gap-2">
+        <TabsList
+          onKeyDownCapture={event => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+          aria-label="页面详情分类"
+          variant="pill"
+          className="mx-3 mt-3 max-w-[calc(100%-1.5rem)] shrink-0 overflow-x-auto [scrollbar-width:thin]"
+        >
+          {contextTabs.map(tab => (
+            <TabsTrigger key={tab} value={tab} className="px-2 text-xs">
+              {tabLabels[tab]}
+            </TabsTrigger>
           ))}
-        {activeTab === 'History' &&
-          (history ?? (
-            <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>
-          ))}
-      </div>
+        </TabsList>
+        {contextTabs.map(tab => (
+          <TabsContent
+            key={tab}
+            value={tab}
+            className={`min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-6 text-kb-fg-muted ${tab === 'Outline' ? 'flex flex-col px-3 pb-3 data-[state=inactive]:hidden' : 'px-4 pb-6'}`}
+          >
+            {tab === 'Outline' && editorRoot && (
+              <DocumentOutlinePanel
+                documentId={documentId}
+                content={content}
+                editorRoot={editorRoot}
+                onOpen={onOpenDocument}
+              />
+            )}
+            {tab === 'References' && (
+              <ReferencesPanel
+                key={documentId ?? 'no-document'}
+                documentId={documentId}
+                content={content}
+                targets={referenceTargets}
+                onOpenDocument={onOpenDocument}
+              />
+            )}
+            {tab === 'Backlinks' && (
+              <BacklinksPanel key={documentId ?? 'no-document'} backlinks={backlinks} onOpenDocument={onOpenDocument} />
+            )}
+            {tab === 'Properties' &&
+              (documentId === undefined ? (
+                <EmptyState icon={<Info size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
+              ) : (
+                <>
+                  {documentRevision !== undefined && (
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
+                      <dt className="text-kb-fg-muted">当前版本</dt>
+                      <dd className="m-0 text-kb-fg">第 {documentRevision} 版</dd>
+                    </dl>
+                  )}
+                  <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+                </>
+              ))}
+            {tab === 'History' &&
+              (history ?? <EmptyState icon={<History size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>)}
+          </TabsContent>
+        ))}
+      </Tabs>
     </Container>
   );
 }

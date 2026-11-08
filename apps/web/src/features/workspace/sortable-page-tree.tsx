@@ -20,7 +20,6 @@ import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@h
 import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getPlatform } from '../../platform/runtime';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -29,6 +28,8 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { isUnnamedDocument } from '../navigation/document-display-title';
 import {
+  copyDocumentPageLink,
+  documentMoveTargets,
   type DocumentTreeItem,
   type DocumentTreeNode,
   flattenDocumentTree,
@@ -256,8 +257,7 @@ function PageTreeMenu({
               role="menuitem"
               onSelect={event => {
                 event.preventDefault();
-                void navigator.clipboard
-                  .writeText(new URL(`/documents/${state.item.id}`, getPlatform().apiOrigin).href)
+                void copyDocumentPageLink(state.item.id)
                   .then(() => setCopyStatus('页面链接已复制'))
                   .catch(() => setCopyStatus('无法复制链接，请检查浏览器剪贴板权限'));
               }}
@@ -739,13 +739,7 @@ export function SortablePageTree({
         {menu ? (
           <PageTreeMenu
             state={menu}
-            moveTargets={(() => {
-              const all = flattenDocumentTree(items, new Set());
-              const index = all.findIndex(item => item.id === menu.item.id);
-              let end = index + 1;
-              while (end < all.length && all[end]!.depth > menu.item.depth) end++;
-              return all.filter((_item, position) => position < index || position >= end);
-            })()}
+            moveTargets={documentMoveTargets(items, menu.item.id)}
             onMove={targetParentId => {
               if (targetParentId === menu.item.parentId) return;
               const active = menu.item;
