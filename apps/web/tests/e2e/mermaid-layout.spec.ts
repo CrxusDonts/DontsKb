@@ -1,4 +1,3 @@
-import { setViewMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory editor fixture.');
@@ -64,9 +63,9 @@ test('read-only diagrams fit a narrow viewport and source remains available', as
 });
 
 for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
-  test(`${id} scales to the resized block in editing and reading views`, async ({ page }) => {
+  test(`${id} scales to the resized block and preserves source access while editing`, async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
-    await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid&view-mode');
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
     const block = page.locator(`[data-blockid="${id}"]`);
     const image = block.getByRole('img', { name: 'Mermaid 图表' });
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
@@ -125,15 +124,15 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
     expect(large.width).toBeGreaterThan(small.width * 2);
     expect(large.height).toBeGreaterThan(small.height * 2);
     await expect(image).toHaveAttribute('src', sourceUrl!);
-    await setViewMode(page, 'browse');
     await expect.poll(() => fitSize()).toMatchObject({ fillsAvailableSpace: true, contained: true });
-    await expect(block.getByRole('button', { name: '拖动调整Mermaid高度' })).toHaveCount(0);
+    await expect(block.getByRole('button', { name: '拖动调整Mermaid高度' })).toBeVisible();
     await block.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).click();
     const viewer = page.getByRole('dialog', { name: 'Mermaid 图表', exact: true });
     await expect(viewer).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
-    await block.getByRole('button', { name: '查看源码', exact: true }).click();
+    await block.getByRole('button', { name: 'Mermaid 更多操作', exact: true }).click();
+    await page.getByRole('menuitem', { name: '查看嵌入式 Mermaid DSL 片段', exact: true }).click();
     await expect(block.locator('pre code')).toBeVisible();
   });
 }

@@ -1,4 +1,4 @@
-import { enterEditMode, setViewMode } from './support/edit-mode';
+import { enterEditMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 import { prepareNativeClipboard } from './support/clipboard';
 
@@ -134,24 +134,13 @@ test('insert menu creates columns and Draw.io blocks without losing existing tex
 });
 
 for (const width of [1600, 1152, 375]) {
-  test(`browse header has no empty row and edit commands appear immediately at ${width}px`, async ({
-    page,
-  }, testInfo) => {
+  test(`edit commands appear immediately at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/tests/e2e/fixtures/editor-controls.html?host&view-mode&readonly');
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?host');
     const host = page.locator('.editor-toolbar-host');
-    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-    await expect(editor).toHaveAttribute('contenteditable', 'false');
-    await expect(host).not.toBeVisible();
-    await expect.poll(() => host.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath(`toolbar-${width}-browse.png`) });
-    if (width < 720) {
-      await page.getByLabel('更多页面操作', { exact: true }).click();
-      await page.getByRole('button', { name: '编辑页面', exact: true }).click();
-    } else {
-      await enterEditMode(page);
-    }
+    await enterEditMode(page);
+    await expect(host).toBeVisible();
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
     await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toBeVisible();
     const left = (await toolbar.getByRole('button', { name: '撤销', exact: true }).boundingBox())!.x;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Textarea } from '../../ui/textarea';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 
 export function DocumentTitleInput({
   title,
@@ -62,13 +62,13 @@ export function DocumentTitleInput({
   return (
     <Textarea
       ref={input}
-      variant="plain"
-      className="document-title-input"
+      className="document-title-input m-0 mb-1.5 block min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0.5 font-kb-ui text-[28px] font-[650] leading-[1.3] tracking-[-0.01em] text-kb-fg whitespace-pre-wrap [overflow-wrap:anywhere] placeholder:text-kb-fg-faint focus-visible:border-0 focus-visible:ring-0 focus-visible:shadow-[inset_0_-2px_0_var(--kb-ring)]"
       aria-label="页面标题"
       rows={1}
-      placeholder="请输入标题"
+      placeholder="未命名页面"
       defaultValue={initialValue}
-      disabled={disabled}
+      readOnly={disabled}
+      aria-readonly={!!disabled}
       onCompositionStart={() => {
         composing.current = true;
         onCompositionChange(true);
@@ -89,7 +89,14 @@ export function DocumentTitleInput({
         commit(event.currentTarget);
       }}
       onKeyDown={event => {
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing || composing.current || commitFrame.current) return;
+        if (
+          event.key !== 'Enter' ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229 ||
+          composing.current ||
+          commitFrame.current
+        )
+          return;
         event.preventDefault();
         onEnter();
       }}

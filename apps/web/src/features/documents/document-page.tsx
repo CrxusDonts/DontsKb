@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { Button } from '../../ui/button';
-import { DialogSurface } from '../../ui/dialog';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
@@ -63,12 +63,10 @@ interface DocumentPageProps {
   importApi?: WorkspaceImportApi | undefined;
   trashApi?: TrashApi | undefined;
   onTrashed?: (() => void) | undefined;
-  initialViewMode?: ('browse' | 'edit') | undefined;
 }
 
 interface LoadedDocumentPageProps {
   onControllerMounted: () => () => void;
-  initialViewMode: 'browse' | 'edit';
   document: DocumentSnapshot;
   api: DocumentApi;
   tagsApi?: DocumentTagsApi | undefined;
@@ -110,28 +108,27 @@ function RecoveryDialog({
   error: string | undefined;
 }) {
   return (
-    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <DialogSurface
-        className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] max-sm:p-5"
+    <Dialog open>
+      <DialogContent
+        onEscapeKeyDown={event => event.preventDefault()}
+        onPointerDownOutside={event => event.preventDefault()}
+        className="document-dialog max-w-lg max-h-[88dvh] max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="recovery-dialog-title"
         onKeyDown={containModalFocus}
       >
-        <div className="document-dialog-kicker text-xs font-medium text-subtle">未确认的本地修改</div>
-        <h2 id="recovery-dialog-title" className="mt-2 mb-3 text-xl font-semibold tracking-tight">
-          发现本地草稿
-        </h2>
-        <p className="my-3 text-sm leading-7 text-muted">
+        <div className="document-dialog-kicker text-xs font-medium text-kb-fg-faint">未确认的本地修改</div>
+        <DialogTitle className="mt-2 mb-3 text-xl font-semibold tracking-tight">发现本地草稿</DialogTitle>
+        <DialogDescription className="my-3 text-sm leading-7 text-kb-fg-muted">
           继续编辑会载入本机草稿，随后按保存状态同步；使用服务器版本会放弃这份本机草稿。
-        </p>
+        </DialogDescription>
         {comparison}
         {error === undefined ? null : (
-          <p className="my-3 text-sm leading-6 text-danger" role="alert">
+          <p className="my-3 text-sm leading-6 text-kb-danger" role="alert">
             {error}
           </p>
         )}
-        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
           <Button variant="primary" type="button" disabled={busy} onClick={onRestore} autoFocus>
             继续编辑本机草稿
           </Button>
@@ -139,14 +136,13 @@ function RecoveryDialog({
             放弃本机草稿，使用服务器版本
           </Button>
         </div>
-      </DialogSurface>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function LoadedDocumentPage({
   onControllerMounted,
-  initialViewMode,
   document,
   api,
   tagsApi,
@@ -227,20 +223,6 @@ function LoadedDocumentPage({
     applicationReadError,
     retryExternalWrite,
   } = useDocumentEditingSession({ document, api, drafts, saveDelayMs, reload, versionApi, trashApi, externalWrite });
-  const [viewMode, setViewMode] = useState<'browse' | 'edit'>(initialViewMode);
-  const [editorComposing, setEditorComposing] = useState(false);
-  const viewModeLockedReason = hasPendingUploads
-    ? '有文件正在上传，完成或移除后才能切换模式。'
-    : editorComposing
-      ? '正在输入文字，请结束输入后再切换模式。'
-      : undefined;
-  const handleCompositionChange = (composing: boolean) => {
-    setEditorComposing(composing);
-    updateCompositionState(composing);
-  };
-  const changeViewMode = (mode: 'browse' | 'edit') => {
-    setViewMode(mode);
-  };
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
   const creationInProgress = useRef(false);
@@ -338,14 +320,8 @@ function LoadedDocumentPage({
           workspaceId={document.ownerId ?? document.workspaceId}
           content={content}
           onChange={edit}
-          editable={
-            viewMode === 'edit' &&
-            !editingDisabled &&
-            !preparingCreation &&
-            !createPageBusy &&
-            externalWrite?.status !== 'pending'
-          }
-          onCompositionChange={handleCompositionChange}
+          editable={!editingDisabled && !preparingCreation && !createPageBusy && externalWrite?.status !== 'pending'}
+          onCompositionChange={updateCompositionState}
           internalLinkItems={internalLinkItems}
           onOpenInternalLink={(documentId, blockId) => void openDocument(documentId, blockId)}
           targetBlockId={targetBlockId}
@@ -419,10 +395,7 @@ function LoadedDocumentPage({
         createPageBusy={createPageBusy || preparingCreation}
         createPageError={createPageError}
         onDocumentTitleChange={rename}
-        onDocumentTitleCompositionChange={handleCompositionChange}
-        viewMode={viewMode}
-        onViewModeChange={changeViewMode}
-        viewModeChangeDisabledReason={viewModeLockedReason}
+        onDocumentTitleCompositionChange={updateCompositionState}
         backlinks={backlinks}
         referenceTargets={documentTree}
         tagsApi={tagsApi}
@@ -561,7 +534,6 @@ function DocumentPageEntry({
   importApi,
   trashApi: providedTrashApi,
   onTrashed,
-  initialViewMode = 'edit',
 }: DocumentPageProps) {
   const apiClient = useBackendClient();
   const defaultTrashApi = useMemo(() => createTrashApi(apiClient), [apiClient]);
@@ -657,7 +629,6 @@ function DocumentPageEntry({
     <LoadedDocumentPage
       key={documentId}
       onControllerMounted={onControllerMounted}
-      initialViewMode={initialViewMode}
       document={documentQuery.data}
       api={api}
       tagsApi={tagsApi}

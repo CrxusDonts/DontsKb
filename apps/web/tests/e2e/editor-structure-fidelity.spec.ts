@@ -6,7 +6,7 @@ for (const width of [1600, 1280, 375]) {
   test(`structured editor and special blocks share the designed paper at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/api/v1/assets/config', route => route.fulfill({ json: { htmlPreviewMode: 'sandbox' } }));
-    await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity&view-mode');
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     const callout = editor.locator('[data-blockid="structure-callout"]');
     await callout.getByRole('button', { name: '切换为警告框' }).click();

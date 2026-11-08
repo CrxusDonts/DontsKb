@@ -1,7 +1,6 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
-import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
 import { AccountMenu } from '../shell/account-menu';
@@ -83,9 +82,6 @@ export interface WorkspaceShellProps {
   hasDocumentContent?: boolean | undefined;
   history?: ReactNode | undefined;
   documentEditingDisabled?: boolean | undefined;
-  viewMode?: ('browse' | 'edit') | undefined;
-  onViewModeChange?: ((mode: 'browse' | 'edit') => void) | undefined;
-  viewModeChangeDisabledReason?: string | undefined;
   activeContextTab?: ContextTab | undefined;
   onActiveContextTabChange?: ((tab: ContextTab) => void) | undefined;
   exportApi?: WorkspaceExportApi | undefined;
@@ -128,9 +124,6 @@ export function WorkspaceShell({
   hasDocumentContent,
   history,
   documentEditingDisabled = false,
-  viewMode,
-  onViewModeChange,
-  viewModeChangeDisabledReason,
   activeContextTab,
   onActiveContextTabChange,
   trashApi,
@@ -161,7 +154,6 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [trashOpen, setTrashOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [titleComposing, setTitleComposing] = useState(false);
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
@@ -174,8 +166,6 @@ export function WorkspaceShell({
   const shortcutReturnFocus = useRef<HTMLElement | null>(null);
   const trashReturnFocus = useRef<HTMLElement | null>(null);
   const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
-  const viewModeSwitchLockedReason =
-    viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
   const selectedContextTab = activeContextTab ?? localContextTab;
   const selectContextTab = (tab: ContextTab) => {
     setLocalContextTab(tab);
@@ -206,7 +196,6 @@ export function WorkspaceShell({
     requestAnimationFrame(() => trashReturnFocus.current?.focus({ preventScroll: true }));
   }, []);
   useEffect(() => {
-    setTitleComposing(false);
     dispatch({ type: 'setDrawer', open: false });
   }, [currentDocumentId]);
   useEffect(() => {
@@ -223,7 +212,7 @@ export function WorkspaceShell({
     ...(documentLayout ? { onDetails: () => toggleRightPanel('details') } : {}),
     ...(agentEnabled && documentLayout ? { onAgent: () => toggleRightPanel('agent') } : {}),
   });
-  const captureReadingAnchor = useCallback(() => {
+  const captureScrollAnchor = useCallback(() => {
     const main = shellRef.current?.querySelector<HTMLElement>('main');
     const top = shellRef.current?.querySelector<HTMLElement>('header')?.getBoundingClientRect().bottom ?? 0;
     const anchor = main
@@ -237,7 +226,7 @@ export function WorkspaceShell({
       scrollY: main?.scrollTop ?? 0,
     };
   }, []);
-  const restoreReadingAnchor = useCallback((anchor: { blockId?: string; offset: number; scrollY: number }) => {
+  const restoreScrollAnchor = useCallback((anchor: { blockId?: string; offset: number; scrollY: number }) => {
     const main = shellRef.current?.querySelector<HTMLElement>('main');
     const restored = anchor.blockId
       ? main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchor.blockId)}"]`)
@@ -247,41 +236,17 @@ export function WorkspaceShell({
   }, []);
   useEffect(() => {
     const remember = () => {
-      pendingWidthAnchor.current = captureReadingAnchor();
+      pendingWidthAnchor.current = captureScrollAnchor();
     };
     window.addEventListener(readingWidthWillChangeEvent, remember);
     return () => window.removeEventListener(readingWidthWillChangeEvent, remember);
-  }, [captureReadingAnchor]);
-  useEffect(() => {
-    if (!nativeMobile || viewMode === 'edit') return;
-    let anchor = captureReadingAnchor();
-    let frame = 0;
-    const remember = () => {
-      if (!frame) anchor = captureReadingAnchor();
-    };
-    const resize = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        restoreReadingAnchor(anchor);
-        frame = 0;
-        anchor = captureReadingAnchor();
-      });
-    };
-    const scrollRoot = shellRef.current?.querySelector<HTMLElement>('main');
-    scrollRoot?.addEventListener('scroll', remember, { passive: true });
-    window.addEventListener('resize', resize);
-    return () => {
-      cancelAnimationFrame(frame);
-      scrollRoot?.removeEventListener('scroll', remember);
-      window.removeEventListener('resize', resize);
-    };
-  }, [nativeMobile, viewMode, captureReadingAnchor, restoreReadingAnchor]);
+  }, [captureScrollAnchor]);
   useLayoutEffect(() => {
     const anchor = pendingWidthAnchor.current;
     if (!anchor) return;
     pendingWidthAnchor.current = null;
-    restoreReadingAnchor(anchor);
-  }, [readingWidth, readingFont, restoreReadingAnchor]);
+    restoreScrollAnchor(anchor);
+  }, [readingWidth, readingFont, restoreScrollAnchor]);
   useLayoutEffect(() => {
     if (!currentDocumentId) return;
     const raw = globalThis.sessionStorage?.getItem(readingReturnAnchorKey);
@@ -295,11 +260,11 @@ export function WorkspaceShell({
       };
       if (saved.documentId !== currentDocumentId) return;
       globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
-      requestAnimationFrame(() => restoreReadingAnchor(saved));
+      requestAnimationFrame(() => restoreScrollAnchor(saved));
     } catch {
       globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
     }
-  }, [currentDocumentId, restoreReadingAnchor]);
+  }, [currentDocumentId, restoreScrollAnchor]);
   const navigate = async (href: string) => {
     if (workspaceNavigationPending.current) return;
     workspaceNavigationPending.current = true;
@@ -308,7 +273,7 @@ export function WorkspaceShell({
       if (href.startsWith('/settings') && currentDocumentId) {
         globalThis.sessionStorage?.setItem(
           readingReturnAnchorKey,
-          JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
+          JSON.stringify({ documentId: currentDocumentId, ...captureScrollAnchor() }),
         );
       }
       if (!router) return;
@@ -352,11 +317,6 @@ export function WorkspaceShell({
           })();
         }
       : undefined;
-  const preserveReadingAnchor = (change: () => void) => {
-    const anchor = captureReadingAnchor();
-    change();
-    requestAnimationFrame(() => restoreReadingAnchor(anchor));
-  };
   useEffect(() => {
     const cycleRegions = (event: KeyboardEvent) => {
       if (
@@ -380,7 +340,7 @@ export function WorkspaceShell({
       const index = regions.findIndex(region => region.contains(document.activeElement));
       const next = regions[(index + (event.shiftKey ? -1 : 1) + regions.length) % regions.length];
       const target = next?.matches('main')
-        ? (next.querySelector<HTMLElement>('.document-title-input:not(:disabled)') ??
+        ? (next.querySelector<HTMLElement>('.document-title-input:not(:disabled):not([readonly])') ??
           next.querySelector<HTMLElement>('.editor-slot [role="textbox"]:not([contenteditable="false"])') ??
           next.querySelector<HTMLElement>('article'))
         : (next?.querySelector<HTMLElement>('[aria-label="搜索或执行命令"]') ??
@@ -401,7 +361,7 @@ export function WorkspaceShell({
       documentLoading ||
       documentPreparing ||
       documentEditingDisabled ||
-      viewMode !== 'edit' ||
+      onDocumentTitleChange === undefined ||
       documentRevision !== 1 ||
       documentTitle !== '未命名页面'
     )
@@ -416,7 +376,7 @@ export function WorkspaceShell({
     documentLoading,
     documentPreparing,
     documentEditingDisabled,
-    viewMode,
+    onDocumentTitleChange,
     documentRevision,
     documentTitle,
   ]);
@@ -668,26 +628,6 @@ export function WorkspaceShell({
                 actions={
                   documentLayout ? (
                     <>
-                      {viewMode !== undefined && onViewModeChange && !documentLoading && (
-                        <fieldset
-                          disabled={!!viewModeSwitchLockedReason}
-                          title={viewModeSwitchLockedReason}
-                          className="m-0 hidden border-0 p-0 md:block"
-                        >
-                          <Segmented
-                            value={viewMode}
-                            onValueChange={mode => {
-                              if (!viewModeSwitchLockedReason) preserveReadingAnchor(() => onViewModeChange(mode));
-                            }}
-                            aria-label="页面模式"
-                            options={[
-                              { value: 'browse', label: '浏览' },
-                              { value: 'edit', label: '编辑' },
-                            ]}
-                            size="sm"
-                          />
-                        </fieldset>
-                      )}
                       {accountScope &&
                         currentDocumentId &&
                         (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
@@ -768,21 +708,6 @@ export function WorkspaceShell({
                             />
                           </div>
                           <div ref={setPageActionContainer} className="grid gap-1.5" />
-                          {viewMode !== undefined && onViewModeChange && (
-                            <Button
-                              variant="ghost"
-                              className="justify-start"
-                              disabled={!!viewModeSwitchLockedReason || documentLoading}
-                              onClick={() => {
-                                setMoreOpen(false);
-                                preserveReadingAnchor(() =>
-                                  onViewModeChange(viewMode === 'browse' ? 'edit' : 'browse'),
-                                );
-                              }}
-                            >
-                              {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
-                            </Button>
-                          )}
                           <Button
                             variant="ghost"
                             className="justify-start"
@@ -867,31 +792,26 @@ export function WorkspaceShell({
                     ? 'workspace-home-canvas w-full min-w-0'
                     : contentLayout === 'collection'
                       ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
-                      : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-12 md:px-[88px] pt-9 [&_.document-title-input]:text-[28px] [&_.document-title-input]:font-[650] ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[720px]'}`
+                      : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
               }
               data-reading-width={readingWidth}
               data-reading-font={readingFont}
               data-document-id={currentDocumentId}
               tabIndex={-1}
             >
-              {contentLayout !== 'document' ? null : !documentLoading &&
-                (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
-                <h1 className="mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-normal">
-                  {documentTitle}
-                </h1>
-              ) : (
+              {contentLayout === 'document' && (
                 <DocumentTitleInput
                   title={documentTitle}
                   documentId={currentDocumentId}
-                  disabled={documentLoading || documentEditingDisabled}
+                  disabled={documentLoading || documentEditingDisabled || onDocumentTitleChange === undefined}
                   onCompositionChange={composing => {
-                    setTitleComposing(composing);
                     onDocumentTitleCompositionChange?.(composing);
                   }}
                   onEnter={() => {
                     shellRef.current
                       ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
                       ?.focus();
+                    if (toolbarBinding?.editor.isEditable) toolbarBinding.editor.commands.focus('start');
                   }}
                   onChange={onDocumentTitleChange}
                 />
@@ -910,7 +830,7 @@ export function WorkspaceShell({
               )}
               <div
                 aria-busy={documentLoading || documentPreparing}
-                className="editor-slot min-h-64 text-base leading-[1.75] text-foreground"
+                className="editor-slot min-h-64 text-base leading-[1.8] text-kb-fg"
               >
                 {editor}
               </div>

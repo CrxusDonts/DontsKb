@@ -7,7 +7,7 @@ test('untouched editor adopts external content; saved editor retains local undo 
   page,
 }) => {
   await page.goto('/tests/e2e/fixtures/external-revision.html');
-  // The routed document page lands in browse mode; editing needs the explicit switch.
+  // Wait for local draft checks before typing.
   await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await expect(editor).toHaveAttribute('contenteditable', 'true');

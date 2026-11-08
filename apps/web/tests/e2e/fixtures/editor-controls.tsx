@@ -211,8 +211,6 @@ function Fixture() {
   );
   const [title, setTitle] = useState(fixtureTitle);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const exposesViewMode = parameters.has('view-mode');
-  const [viewMode, setViewMode] = useState<'browse' | 'edit'>(parameters.has('readonly') ? 'browse' : 'edit');
   const Surface = parameters.has('host') ? WorkspaceContent : WorkspaceShell;
   return (
     <>
@@ -223,8 +221,7 @@ function Fixture() {
           document.documentElement.dataset.titleChanges = JSON.stringify([...changes, value]);
           setTitle(value);
         }}
-        viewMode={exposesViewMode ? viewMode : undefined}
-        onViewModeChange={exposesViewMode ? setViewMode : undefined}
+        documentEditingDisabled={parameters.has('readonly')}
         onOpenDocument={(_documentId, blockId) => {
           setTargetBlockId(blockId);
           setNavigationToken(value => value + 1);
@@ -243,7 +240,7 @@ function Fixture() {
               documentId="fixture"
               content={content}
               onChange={setContent}
-              editable={exposesViewMode ? viewMode === 'edit' : !parameters.has('readonly')}
+              editable={!parameters.has('readonly')}
             />
           </AssetContentProvider>
         }

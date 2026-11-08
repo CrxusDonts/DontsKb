@@ -16,6 +16,8 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
+import * as agentDocumentWrite from '../../../../src/features/personal-agent/use-agent-document-write';
+import { ReferencesSummary } from '../../../../src/features/documents/references-summary';
 import { DocumentPage } from '../../../../src/features/documents/document-page';
 import {
   type DocumentDraft,
@@ -117,7 +119,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   const rendered = render(view('doc-1'));
   await screen.findByRole('textbox', { name: '正文编辑器' });
   const title = screen.getByRole('textbox', { name: '页面标题' });
-  await waitFor(() => expect(title).not.toBeDisabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   const sidebar = screen.getByRole('region', { name: '页面' });
   expect(screen.queryByRole('region', { name: '收藏页面' })).not.toBeInTheDocument();
   const favorite = screen.getByRole('button', { name: '收藏页面' });
@@ -126,7 +128,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   rendered.rerender(view('doc-2'));
   expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
   expect(title).toHaveValue('Page two');
-  expect(title).toBeDisabled();
+  expect(title).toHaveAttribute('readonly');
   expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: '页面' })).toBe(sidebar);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
@@ -137,7 +139,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   expect(breadcrumb.querySelector('[aria-current="page"]')).toBeNull();
 
   await act(async () => pending.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
-  await waitFor(() => expect(title).not.toBeDisabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
   expect(screen.getByRole('button', { name: '更多页面操作' })).not.toBeDisabled();
@@ -161,12 +163,12 @@ it('updates the target title from arriving tree metadata before the body loads',
   expect(title).toHaveValue('正在打开页面');
   await act(async () => pendingTree.resolve(api.tree));
   await waitFor(() => expect(title).toHaveValue('Page two'));
-  expect(title).toBeDisabled();
+  expect(title).toHaveAttribute('readonly');
   const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
   expect(within(breadcrumb).getByRole('button', { name: 'Today' })).toBeVisible();
   expect(screen.getByRole('button', { name: '收藏页面' })).toBeDisabled();
   await act(async () => pendingDocument.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
-  await waitFor(() => expect(title).not.toBeDisabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
 });
 
 it('keeps the server canvas mounted but read-only while checking local drafts', async () => {
@@ -177,7 +179,7 @@ it('keeps the server canvas mounted but read-only while checking local drafts', 
   const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   expect(editor).toHaveTextContent('Server content');
   expect(editor).toHaveAttribute('contenteditable', 'false');
-  expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('readonly');
   await act(async () => pendingDraft.resolve(undefined));
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
@@ -429,12 +431,10 @@ function renderPage({
   versionApi,
   trashApi,
   onTrashed,
-  initialViewMode,
 }: {
   documentId?: string;
   queryClient?: QueryClient;
   api: DocumentApi;
-  initialViewMode?: 'browse' | 'edit';
   tagsApi?: DocumentTagsApi;
   drafts: DraftRepository;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
@@ -467,7 +467,6 @@ function renderPage({
         versionApi={versionApi}
         trashApi={trashApi}
         onTrashed={onTrashed}
-        initialViewMode={initialViewMode}
       />
     </QueryClientProvider>,
   );
@@ -507,6 +506,105 @@ afterEach(() => {
 });
 
 describe('DocumentPage', () => {
+  it('opens the body and title for editing without a mode switch', async () => {
+    renderPage({ api: new TestDocumentApi(), drafts: new MemoryDraftRepository() });
+    const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('aria-readonly', 'false');
+    expect(screen.queryByRole('radio', { name: /^(浏览|编辑)$/ })).not.toBeInTheDocument();
+  });
+
+  it('protects body and title while an external write is pending', async () => {
+    const write = vi
+      .spyOn(agentDocumentWrite, 'useAgentDocumentWrite')
+      .mockReturnValue({ operationId: 'pending', status: 'pending' });
+    try {
+      renderPage({ api: new TestDocumentApi(), drafts: new MemoryDraftRepository() });
+      const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+      expect(editor).toHaveAttribute('contenteditable', 'false');
+      const title = screen.getByRole('textbox', { name: '页面标题' });
+      expect(title).toHaveAttribute('readonly');
+      expect(title).toHaveAttribute('aria-readonly', 'true');
+      await userEvent.type(title, 'unsafe');
+      expect(title).toHaveValue('Today');
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('hides metadata until all counts are ready and omits empty references', async () => {
+    const api = new TestDocumentApi();
+    const ready = { items: api.tree, isPending: false, error: null, retry: vi.fn() };
+    const backlinks = { items: [], isPending: false, error: null, retry: vi.fn() };
+    const view = render(
+      <ReferencesSummary
+        documentId="doc-1"
+        content={serverContent}
+        targets={{ ...ready, isPending: true }}
+        backlinks={backlinks}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('navigation', { name: '页面引用关系' })).not.toBeInTheDocument();
+    view.rerender(
+      <ReferencesSummary
+        documentId="doc-1"
+        content={serverContent}
+        targets={ready}
+        backlinks={backlinks}
+        onOpen={vi.fn()}
+      />,
+    );
+    const meta = screen.getByRole('navigation', { name: '页面引用关系' });
+    expect(meta).toHaveTextContent('13 字');
+    expect(within(meta).queryByRole('button')).not.toBeInTheDocument();
+    expect(meta).not.toHaveTextContent('分钟阅读');
+  });
+
+  it('opens the backlinks tab from its metadata count', async () => {
+    const api = new TestDocumentApi();
+    api.backlinks = [
+      { sourceDocumentId: 'doc-2', sourceTitle: 'Page two', sourceBlockId: 'source', targetBlockId: null },
+    ];
+    renderPage({ api, drafts: new MemoryDraftRepository() });
+    await userEvent.click(await screen.findByRole('button', { name: '1 个反向链接' }));
+    expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens the references tab from a nonzero metadata count', async () => {
+    const api = new TestDocumentApi();
+    api.document = documentSnapshot({
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'links' },
+            content: [
+              {
+                type: 'internalLink',
+                attrs: { targetDocumentId: targetDocumentId, targetBlockId: null, label: 'Page two' },
+              },
+              {
+                type: 'internalLink',
+                attrs: {
+                  targetDocumentId: '22222222-2222-4222-8222-222222222222',
+                  targetBlockId: null,
+                  label: 'Third page',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    api.tree[1] = { ...api.tree[1]!, id: targetDocumentId };
+    api.tree.push({ ...api.tree[1]!, id: '22222222-2222-4222-8222-222222222222', title: 'Third page' });
+    renderPage({ api, drafts: new MemoryDraftRepository() });
+    await userEvent.click(await screen.findByRole('button', { name: '2 个引用' }));
+    expect(screen.getByRole('tab', { name: '引用' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('pauses a pending save during title composition and saves only the committed title', async () => {
     const api = new RevisionCheckingDocumentApi();
     const drafts = new MemoryDraftRepository();
@@ -543,7 +641,7 @@ describe('DocumentPage', () => {
       });
       await waitForEditorText('Server content');
       const title = screen.getByRole('textbox', { name: '页面标题' });
-      await waitFor(() => expect(title).toBeEnabled());
+      await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
       fireEvent.change(title, { target: { value: 'Protected local edit' } });
       await waitFor(() =>
         expect(screen.getByLabelText('保存状态')).toHaveTextContent(
@@ -567,7 +665,7 @@ describe('DocumentPage', () => {
       const { unmount, queryClient } = renderPage({ api, drafts });
       await waitForEditorText('Server content');
       const title = screen.getByRole('textbox', { name: '页面标题' });
-      await waitFor(() => expect(title).toBeEnabled());
+      await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
       fireEvent.change(title, { target: { value: 'Late private edit' } });
       await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
       expect(queryClient.getQueryData(['document', 'doc-1'])).toBeDefined();
@@ -657,7 +755,7 @@ describe('DocumentPage', () => {
     window.addEventListener('dontskb:document-restored', restoredFeedback, { once: true });
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
     expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
-    expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('readonly');
     await act(async () => finishRestore());
     await waitFor(() =>
       expect(restoredFeedback).toHaveBeenCalledWith(expect.objectContaining({ detail: { documentId: 'doc-1' } })),
@@ -788,7 +886,7 @@ describe('DocumentPage', () => {
     );
     await waitForEditorText('Server content');
 
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).not.toHaveAttribute('readonly'));
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'Saved after replay' } });
 
     await waitFor(() => expect(api.document.title).toBe('Saved after replay'));
@@ -1313,7 +1411,7 @@ describe('DocumentPage', () => {
     });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
-    await waitFor(() => expect(title).toBeEnabled());
+    await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
     await userEvent.clear(title);
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
@@ -1341,7 +1439,7 @@ describe('DocumentPage', () => {
     renderPage({ api, drafts, saveDelayMs: 60_000, trashApi, onTrashed });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
-    await waitFor(() => expect(title).toBeEnabled());
+    await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
     await userEvent.clear(title);
     await userEvent.type(title, 'Ready for trash');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
@@ -1437,7 +1535,7 @@ describe('DocumentPage', () => {
     });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
-    await waitFor(() => expect(title).toBeEnabled());
+    await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
     await userEvent.type(title, ' remains local');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
@@ -1560,7 +1658,7 @@ describe('DocumentPage', () => {
     expect(screen.getByRole('button', { name: '重试读取草稿' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '继续编辑' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '页面标题' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('readonly');
     await userEvent.type(screen.getByRole('textbox', { name: '页面标题' }), ' unsafe edit');
     expect(api.updates).toEqual([]);
 
@@ -1690,7 +1788,7 @@ describe('DocumentPage', () => {
     const { queryClient } = renderPage({ api, drafts, saveDelayMs: 0 });
     await waitForEditorText('Server content');
     const title = screen.getByRole('textbox', { name: '页面标题' });
-    await waitFor(() => expect(title).toBeEnabled());
+    await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
     api.document = documentSnapshot({
       title: 'Another device',
       content: documentWithText('latest', 'Latest remote body'),
@@ -1848,7 +1946,7 @@ it('retains dirty content and its draft when a refetch discovers an external rev
   const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts, saveDelayMs: 60_000 });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
-  await waitFor(() => expect(title).toBeEnabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   await userEvent.type(title, ' local');
   api.document = documentSnapshot({ revision: 4, title: 'External title', content: localContent });
   await act(async () => {
@@ -1866,7 +1964,7 @@ it('retains saved local editing history and makes a recoverable copy on external
   const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
-  await waitFor(() => expect(title).toBeEnabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   await userEvent.type(title, ' local');
   await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
   api.document = documentSnapshot({ revision: 40, title: 'External title', content: localContent });
@@ -1883,7 +1981,7 @@ it('updates the local conflict comparison after a delayed recovery draft becomes
   const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts, saveDelayMs: 0 });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
-  await waitFor(() => expect(title).toBeEnabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   fireEvent.change(title, { target: { value: 'Saved local title' } });
   await waitFor(() => expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存'));
   const put = drafts.put.bind(drafts);
@@ -1954,7 +2052,7 @@ it('keeps a newer server snapshot and local draft when an earlier save response 
   const drafts = new MemoryDraftRepository();
   const { queryClient } = renderPage({ api, drafts });
   const title = await screen.findByRole('textbox', { name: '页面标题' });
-  await waitFor(() => expect(title).toBeEnabled());
+  await waitFor(() => expect(title).not.toHaveAttribute('readonly'));
   fireEvent.change(title, { target: { value: 'Local title' } });
   await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
   api.document = documentSnapshot({ revision: 40, title: 'External title', content: localContent });

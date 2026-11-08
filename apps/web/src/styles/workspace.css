@@ -542,42 +542,6 @@
     flex-wrap: wrap;
   }
 
-  .document-title-input {
-    margin: 0 0 var(--space-6);
-    letter-spacing: 0;
-    display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
-    min-block-size: 1.1em;
-    border: 0;
-    /* Leave room for glyph descenders outside the tight title line box. */
-    padding: 2px 0;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: clamp(1.625rem, 2.5vw, 2rem);
-    font-weight: 600;
-    line-height: 1.3;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    resize: none;
-    white-space: pre-wrap;
-    field-sizing: content;
-  }
-
-  .document-title-input:focus {
-    outline: none;
-  }
-
-  .document-title-input:focus-visible {
-    box-shadow: inset 0 -2px 0 var(--focus-ring);
-  }
-
-  .document-title-input:disabled {
-    cursor: wait;
-    opacity: 0.72;
-  }
-
   /* Wide reading intentionally uses the complete document column for all content. */
   @media (min-width: 960px) {
     .writing-canvas[data-reading-width="wide"] > :is(h1, .document-title-input),

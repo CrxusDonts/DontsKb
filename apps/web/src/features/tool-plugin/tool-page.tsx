@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
 import { LogoutButton, useLogoutDeparture } from '../auth/logout-button';
 import { LoginPage } from '../auth/login-page';
 import { CaptureComposer } from '../captures/capture-composer';
@@ -44,7 +44,6 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
     if (props.documentTitle === '未命名页面' && !props.documentEditingDisabled && !props.documentLoading)
       header.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
   }, [props.currentDocumentId, props.documentEditingDisabled, props.documentLoading]);
-  const [composing, setComposing] = useState(false);
   return (
     <section className="tool-document">
       <header ref={header} className="tool-document-header">
@@ -54,7 +53,6 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
           disabled={props.documentEditingDisabled || props.documentLoading}
           onChange={props.onDocumentTitleChange}
           onCompositionChange={value => {
-            setComposing(value);
             props.onDocumentTitleCompositionChange?.(value);
           }}
           onEnter={() => editor.current?.querySelector<HTMLElement>('[contenteditable=true]')?.focus()}
@@ -70,16 +68,6 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
                   ? '重试本地保存'
                   : '保存中…'}
         </Button>
-        {props.onViewModeChange ? (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={composing || !!props.viewModeChangeDisabledReason}
-            onClick={() => props.onViewModeChange?.(props.viewMode === 'edit' ? 'browse' : 'edit')}
-          >
-            {props.viewMode === 'edit' ? '预览' : '编辑'}
-          </Button>
-        ) : null}
       </header>
       {['offline', 'conflict', 'storage-error'].includes(props.saveStatus ?? '') && props.saveStatusDescription ? (
         <p role="status" className="my-3 text-sm leading-6 text-danger">
@@ -346,7 +334,6 @@ function AuthenticatedToolPage({
           <DocumentPage
             documentId={search.documentId}
             api={api}
-            initialViewMode="edit"
             assetApi={assetApi}
             versionApi={versionApi}
             targetBlockId={search.blockId}

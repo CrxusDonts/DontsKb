@@ -255,7 +255,6 @@ function mutableNavigationApi() {
 }
 
 async function enterEditMode() {
-  await userEvent.click(await screen.findByRole('radio', { name: '编辑' }));
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
@@ -370,7 +369,7 @@ it('blocks browser back and forward while an upload owns file bytes, then dispos
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole('heading', { name: 'History B' })).toBeVisible();
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
   await enterEditMode();
   await startPendingImage();
   expect(uploads.signals[0]?.aborted).toBe(false);
@@ -433,7 +432,7 @@ it('prompts once for an explicit page switch with an unfinished upload', async (
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByRole('heading', { name: 'History B' })).toBeVisible();
+  expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
   await enterEditMode();
   await startPendingImage();
 
@@ -477,11 +476,11 @@ it('opens a cached page without waiting for its saved predecessor checkpoint', a
   );
 
   try {
-    expect(await screen.findByRole('heading', { name: 'History B' })).toBeVisible();
+    expect(await screen.findByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
     await userEvent.click(screen.getByRole('button', { name: 'History A' }));
 
     await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-a'));
-    expect(screen.getByRole('heading', { name: 'History A' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History A');
     expect(versions.checkpoints).toEqual([{ documentId: 'history-b', baseRevision: 1 }]);
   } finally {
     finishCheckpoint();
@@ -1020,7 +1019,7 @@ it.each(['search result', 'backlink'] as const)(
   },
 );
 
-it('opens existing documents in browse mode and enters edit only via the toggle', async () => {
+it('opens existing documents ready to edit without mode controls', async () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
@@ -1034,18 +1033,16 @@ it('opens existing documents in browse mode and enters edit only via the toggle'
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByRole('heading', { name: 'History A' })).toBeVisible();
-  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
-  expect(editor).toHaveAttribute('contenteditable', 'false');
-  expect(screen.queryByRole('textbox', { name: '页面标题' })).not.toBeInTheDocument();
-
-  await userEvent.click(screen.getByRole('radio', { name: '编辑' }));
+  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History A');
+  expect(screen.queryByRole('radio', { name: /^(浏览|编辑)$/ })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '更多页面操作' }));
+  expect(screen.queryByRole('button', { name: '编辑页面' })).not.toBeInTheDocument();
   expect(editor).not.toHaveFocus();
 });
 
-it('applies the create-page edit intent once and strips it from the URL', async () => {
+it('strips the legacy edit intent and keeps subsequent documents editable', async () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
@@ -1066,8 +1063,10 @@ it('applies the create-page edit intent once and strips it from the URL', async 
 
   await userEvent.click(await screen.findByRole('button', { name: 'History B' }));
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
-  expect(screen.queryByRole('textbox', { name: '页面标题' })).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  );
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
 });
 
 it('navigates a newly created page into edit mode through the one-time intent', async () => {
@@ -1093,6 +1092,7 @@ it('navigates a newly created page into edit mode through the one-time intent', 
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('');
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveFocus());
   await waitFor(() => expect(appRouter.state.location.search).not.toContain('mode'));
 });
 

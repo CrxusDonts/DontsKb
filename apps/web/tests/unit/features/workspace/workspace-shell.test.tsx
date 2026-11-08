@@ -173,7 +173,8 @@ it('shows the current document and save status without adding dashboard chrome',
     <WorkspaceShell editor={<div aria-label="正文编辑器" />} documentTitle="Recovered notes" saveStatus="offline" />,
   );
 
-  expect(screen.getByRole('heading', { name: 'Recovered notes' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Recovered notes');
+  expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('aria-readonly', 'true');
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 

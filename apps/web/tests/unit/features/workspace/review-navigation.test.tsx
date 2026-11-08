@@ -25,7 +25,6 @@ it('focuses a fresh unnamed title once and Enter moves to the body', () => {
     currentDocumentId: 'fresh',
     documentRevision: 1,
     documentTitle: '未命名页面',
-    viewMode: 'edit' as const,
     onDocumentTitleChange: vi.fn(),
     documentContent: createEmptyDocument('first'),
   };
@@ -62,7 +61,6 @@ it('keeps title preedit in the input and publishes only the committed candidate'
     editor: <div contentEditable role="textbox" aria-label="正文编辑器" />,
     currentDocumentId: 'fresh',
     documentTitle: '未命名页面',
-    viewMode: 'edit' as const,
     onDocumentTitleChange: rename,
   };
   const view = render(<WorkspaceShell {...props} />);
@@ -97,7 +95,6 @@ it('reuses the title input safely when the document is replaced during compositi
     editor: <div contentEditable role="textbox" aria-label="正文编辑器" />,
     currentDocumentId: 'first',
     documentTitle: '原页面',
-    viewMode: 'edit' as const,
     onDocumentTitleChange: rename,
   };
   const view = render(<WorkspaceShell {...props} />);

@@ -61,13 +61,13 @@ test('pending page creation disables body and title until final navigation', asy
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '延迟创建响应' }).click();
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
-  await expect(title(page)).toBeDisabled();
+  await expect(title(page)).not.toBeEditable();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'false');
   await page.getByRole('button', { name: '完成创建响应' }).click();
   await expect(title(page)).toHaveValue('');
-  await expect(title(page)).toHaveAttribute('placeholder', '请输入标题');
+  await expect(title(page)).toHaveAttribute('placeholder', '未命名页面');
   await expect(title(page)).toBeFocused();
-  await expect(title(page)).toBeEnabled();
+  await expect(title(page)).toBeEditable();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
 });
 

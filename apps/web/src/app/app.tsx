@@ -50,12 +50,11 @@ import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
 import { getPlatform } from '../platform/runtime';
-import { Button } from '../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { PreferencesBoundary } from './preferences-boundary';
 
 interface DocumentWorkspaceProps {
   documentId: string;
-  initialViewMode?: ('browse' | 'edit') | undefined;
   api?: DocumentApi;
   drafts?: DraftStore;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
@@ -76,7 +75,6 @@ interface DocumentWorkspaceProps {
 
 export function DocumentWorkspace({
   documentId,
-  initialViewMode,
   api,
   drafts,
   onOpenDocument,
@@ -97,7 +95,6 @@ export function DocumentWorkspace({
   return (
     <DocumentPage
       documentId={documentId}
-      initialViewMode={initialViewMode}
       api={api}
       drafts={drafts}
       onOpenDocument={onOpenDocument}
@@ -454,16 +451,7 @@ function DocumentRoute() {
     registerHistoryGuard,
   });
 
-  // A `?mode=edit` search param is the one-time edit intent raised by page
-  // creation. Capture it into state immediately (render-phase adjustment is
-  // StrictMode-safe), then strip the param so refresh and history traversal
-  // never re-apply the intent to an already existing page.
-  const [previousDocumentId, setPreviousDocumentId] = useState(documentId);
-  const [editIntentDocumentId, setEditIntentDocumentId] = useState<string | null>(mode === 'edit' ? documentId : null);
-  if (previousDocumentId !== documentId) {
-    setPreviousDocumentId(documentId);
-    setEditIntentDocumentId(mode === 'edit' ? documentId : null);
-  }
+  // Legacy creation links keep their one-time URL cleanup.
   useEffect(() => {
     if (mode !== 'edit') return;
     void navigate({
@@ -482,7 +470,6 @@ function DocumentRoute() {
   return (
     <DocumentWorkspace
       documentId={documentId}
-      initialViewMode={editIntentDocumentId === documentId ? 'edit' : 'browse'}
       api={api}
       targetBlockId={block}
       blockNavigationToken={blockNavigationToken}
