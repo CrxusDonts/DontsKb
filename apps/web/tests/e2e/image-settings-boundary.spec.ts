@@ -1,5 +1,5 @@
-import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
+import { openDetails } from './support/shell';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
@@ -9,10 +9,10 @@ for (const width of [1280, 1920]) {
     await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity');
     await openDetails(page);
     const image = page.locator('[data-blockid="image"]');
-    const trigger = image.locator('summary');
+    const trigger = image.getByRole('button', { name: '图片设置', exact: true });
     await image.hover();
     await trigger.click();
-    const panel = image.getByRole('group', { name: '图片尺寸与对齐' });
+    const panel = page.getByRole('dialog', { name: '图片尺寸与对齐' });
     await expect(panel).toBeVisible();
     await expect
       .poll(async () => {
@@ -29,9 +29,8 @@ for (const width of [1280, 1920]) {
     await panel.getByRole('button', { name: '75%', exact: true }).click();
     await expect(image.locator('.image-presentation-frame')).toHaveCSS('width', /px$/);
     await expect(image.locator('.image-presentation-frame')).toHaveAttribute('style', 'width: 75%;');
-    await panel.getByRole('combobox', { name: '图片对齐', exact: true }).click();
-    await page.getByRole('option', { name: '右对齐', exact: true }).click();
-    await expect(image.locator('details')).toHaveAttribute('open', '');
+    await panel.getByRole('radio', { name: '右对齐', exact: true }).click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await panel.getByRole('spinbutton', { name: '图片宽度百分比' }).focus();
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
@@ -44,15 +43,15 @@ test('image settings fit narrow screens and flip above a low trigger', async ({ 
   await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity');
   const image = page.locator('[data-blockid="image"]');
   await image.hover();
-  await image.locator('summary').click();
-  const panel = image.getByRole('group', { name: '图片尺寸与对齐' });
+  await image.getByRole('button', { name: '图片设置', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: '图片尺寸与对齐' });
   await expect
     .poll(async () => {
       const bounds = (await panel.boundingBox())!;
       return bounds.x >= 0 && bounds.x + bounds.width <= 375 && bounds.y >= 0 && bounds.y + bounds.height <= 700;
     })
     .toBe(true);
-  const trigger = image.locator('summary');
+  const trigger = image.getByRole('button', { name: '图片设置', exact: true });
   await trigger.evaluate(element =>
     element.closest('main')!.scrollBy(0, element.getBoundingClientRect().bottom - innerHeight + 24),
   );
@@ -63,6 +62,6 @@ test('image settings fit narrow screens and flip above a low trigger', async ({ 
       return bounds.y >= 0 && bounds.y + bounds.height <= anchor.y;
     })
     .toBe(true);
-  await page.mouse.click(190, 20);
+  await page.mouse.click(2, 2);
   await expect(panel).toBeHidden();
 });

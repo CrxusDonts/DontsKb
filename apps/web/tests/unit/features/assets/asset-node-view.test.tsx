@@ -1,14 +1,13 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { Editor, EditorContent } from '@tiptap/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
 import {
   createAssetNodeViewExtensions,
   ImageReplacementServicesProvider,
 } from '../../../../src/features/assets/asset-node-view';
-import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
 
 let fail = false;
 const blobs = new Map<string, Blob>();
@@ -93,6 +92,8 @@ describe('asset node views', () => {
         </ImageReplacementServicesProvider>
       </AssetContentProvider>,
     );
+    await userEvent.click(screen.getByRole('button', { name: '图片设置' }));
+    expect(screen.getByLabelText('图片替代文字')).toHaveValue('保留说明');
     fireEvent.change(screen.getByLabelText('替换图片文件'), {
       target: { files: [new File(['png'], 'new.png', { type: 'image/png' })] },
     });
@@ -141,6 +142,7 @@ describe('asset node views', () => {
           </ImageReplacementServicesProvider>
         </AssetContentProvider>,
       );
+      await userEvent.click(screen.getByRole('button', { name: '图片设置' }));
       fireEvent.change(screen.getByLabelText('替换图片文件'), {
         target: { files: [new File(['png'], 'new.png', { type: 'image/png' })] },
       });

@@ -1,6 +1,6 @@
-import { ArrowDownIcon, ArrowUpIcon, DotsSixVerticalIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
 import type { Editor } from '@tiptap/react';
-import { Button } from '../../ui/button';
+import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 
 export function MediaBlockActions({
   editor,
@@ -22,40 +22,40 @@ export function MediaBlockActions({
     <Button
       type="button"
       variant="ghost"
-      size="icon"
-      className="size-7 p-0 pointer-coarse:size-11"
+      size="sm"
+      className="size-7 rounded-[7px] p-0 pointer-coarse:size-11"
       draggable
       data-media-drag-handle
       aria-label={`拖动移动${label}`}
       title={`拖动移动${label}`}
     >
-      <DotsSixVerticalIcon size={18} aria-hidden="true" />
+      <GripVertical size={18} aria-hidden="true" />
     </Button>
   ) : (
     <>
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="sm"
         aria-label={`${label}上移`}
         onPointerDown={event => {
           if (event.button === 0) event.preventDefault();
         }}
         onClick={() => move('up')}
       >
-        <ArrowUpIcon size={16} aria-hidden="true" />
+        <ArrowUp size={16} aria-hidden="true" />
       </Button>
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="sm"
         aria-label={`${label}下移`}
         onPointerDown={event => {
           if (event.button === 0) event.preventDefault();
         }}
         onClick={() => move('down')}
       >
-        <ArrowDownIcon size={16} aria-hidden="true" />
+        <ArrowDown size={16} aria-hidden="true" />
       </Button>
     </>
   );

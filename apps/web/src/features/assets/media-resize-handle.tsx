@@ -1,5 +1,5 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useRef } from 'react';
-import { ToolbarButton } from '../../ui/toolbar-button';
 
 /** Preview during a gesture, persist once on release. Capture keeps iframes out of the gesture. */
 export function MediaResizeHandle({
@@ -41,10 +41,11 @@ export function MediaResizeHandle({
     return cancel;
   }, [gestureKey, value]);
   return (
-    <ToolbarButton
+    <Button
+      variant="ghost"
       type="button"
       contentEditable={false}
-      className={`image-resize-handle media-resize-${edge} absolute min-h-0 border-0 p-0 pointer-coarse:min-h-0`}
+      className={`image-resize-handle media-resize-${edge} absolute h-auto min-h-0 border-0 p-0 pointer-coarse:min-h-0`}
       aria-label={label}
       title={`${label}；方向键微调，Esc 取消`}
       onClick={event => {

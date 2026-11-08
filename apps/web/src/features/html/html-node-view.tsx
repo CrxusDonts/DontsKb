@@ -1,28 +1,23 @@
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import {
-  ArrowsOutIcon,
-  CodeIcon,
-  DownloadSimpleIcon,
-  PauseIcon,
-  PencilSimpleIcon,
-  PlayIcon,
-  XIcon,
-} from '@phosphor-icons/react';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem as MenuItem,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
-import { DialogFrame } from '../../ui/dialog';
-import { MenuItem } from '../../ui/menu';
-import { Textarea } from '../../ui/textarea';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { formatAssetSize } from '../assets/asset-node-view';
 import { ImagePresentationFrame } from '../assets/image-controls';
 import { authSession } from '../auth/auth-client';
-import { BlockOptionsMenu } from '../editor/block-options-menu';
 import { useEditorEditable } from '../editor/editability-context';
 import { HtmlDialog, rememberHtmlDialogTrigger } from './html-dialog';
 import type { HtmlDraft } from './html-draft-store';
@@ -68,7 +63,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const [actionError, setActionError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const downloadUrl = useRef<string | null>(null);
   const current =
     loaded.assetId === attrs.assetId && loaded.owner === owner ? loaded : { assetId: attrs.assetId, owner };
@@ -133,7 +128,6 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   useEffect(() => {
     if (!expanded) return;
     const previous = document.activeElement;
-    dialog.current?.showModal();
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
@@ -234,8 +228,8 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     }
   };
   const toolbar = (
-    <div className="html-block-toolbar flex items-center border-0 border-b border-solid border-subtle">
-      <div className="html-block-identity">
+    <div className="html-block-toolbar flex flex-nowrap items-center gap-1 border-b border-kb-line bg-kb-subtle px-2 py-1 font-kb-ui text-kb-fg">
+      <div className="html-block-identity flex min-w-0 flex-1 items-center gap-1 [&>strong]:truncate [&>strong]:text-[13px] [&>strong]:font-medium">
         <strong>{attrs.title}</strong>
       </div>
       <div role="group" aria-label="HTML 查看方式">
@@ -255,15 +249,15 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           aria-label="源码"
           onClick={() => setMode('source')}
         >
-          <CodeIcon size={16} aria-hidden="true" />
+          <Code size={16} aria-hidden="true" />
           源码
         </Button>
       </div>
-      <div className="html-block-actions">
-        <div className="html-primary-actions">
+      <div className="html-block-actions flex shrink-0 items-center gap-1">
+        <div className="html-primary-actions flex shrink-0 items-center gap-1">
           {editable && services && (
             <Button
-              size="icon"
+              size="sm"
               variant="ghost"
               className="size-7 p-0 pointer-coarse:size-11"
               onClick={event => {
@@ -272,83 +266,97 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
               }}
               disabled={!ready}
             >
-              <PencilSimpleIcon size={16} aria-hidden="true" />
+              <Pencil size={16} aria-hidden="true" />
               <span className="sr-only">编辑 HTML</span>
             </Button>
           )}
           <Button
-            size="icon"
+            size="sm"
             variant="ghost"
             className="size-7 p-0 pointer-coarse:size-11"
             onClick={() => setExpanded(value => !value)}
             disabled={!ready}
             aria-label={expanded ? '关闭展开 HTML' : '展开 HTML'}
           >
-            {expanded ? <XIcon size={16} aria-hidden="true" /> : <ArrowsOutIcon size={16} aria-hidden="true" />}
+            {expanded ? <X size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
           </Button>
         </div>
-        <BlockOptionsMenu label="HTML 更多操作">
-          <MenuItem onClick={() => setMode(value => (value === 'preview' ? 'source' : 'preview'))}>
-            <CodeIcon size={16} aria-hidden="true" />
-            {mode === 'preview' ? '查看 HTML 源码' : '返回 HTML 预览'}
-          </MenuItem>
-          {editable && services && (
-            <MenuItem
-              disabled={!ready}
-              onClick={event => {
-                rememberHtmlDialogTrigger(event.currentTarget);
-                openEditor();
-              }}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="block-options-trigger size-7 rounded-[7px] p-0"
+              aria-label="HTML 更多操作"
             >
-              <PencilSimpleIcon size={16} aria-hidden="true" />
-              编辑 HTML
+              <Ellipsis size={18} aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuItem onSelect={() => setMode(value => (value === 'preview' ? 'source' : 'preview'))}>
+              <Code size={16} aria-hidden="true" />
+              {mode === 'preview' ? '查看 HTML 源码' : '返回 HTML 预览'}
             </MenuItem>
-          )}
-          <MenuItem disabled={!ready} onClick={() => setExpanded(value => !value)}>
-            <ArrowsOutIcon size={16} aria-hidden="true" />
-            {expanded ? '收起 HTML 画布' : '展开 HTML 画布'}
-          </MenuItem>
+            {editable && services && (
+              <MenuItem
+                disabled={!ready}
+                onSelect={() => {
+                  rememberHtmlDialogTrigger(
+                    container.current?.querySelector<HTMLElement>('[aria-label="HTML 更多操作"]') ?? container.current!,
+                  );
+                  openEditor();
+                }}
+              >
+                <Pencil size={16} aria-hidden="true" />
+                编辑 HTML
+              </MenuItem>
+            )}
+            <MenuItem disabled={!ready} onClick={() => setExpanded(value => !value)}>
+              <Maximize2 size={16} aria-hidden="true" />
+              {expanded ? '收起 HTML 画布' : '展开 HTML 画布'}
+            </MenuItem>
 
-          {mode === 'preview' && (
-            <MenuItem
-              onClick={() => setPaused(value => !value)}
-              disabled={!ready}
-              aria-label={paused ? '重新运行预览' : '暂停预览'}
-            >
-              {paused ? <PlayIcon size={16} aria-hidden="true" /> : <PauseIcon size={16} aria-hidden="true" />}
-              {paused ? '重新运行' : '暂停'}
+            {mode === 'preview' && (
+              <MenuItem
+                onClick={() => setPaused(value => !value)}
+                disabled={!ready}
+                aria-label={paused ? '重新运行预览' : '暂停预览'}
+              >
+                {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+                {paused ? '重新运行' : '暂停'}
+              </MenuItem>
+            )}
+            {mode === 'preview' && !paused && (
+              <MenuItem onClick={() => setRuntimeVersion(value => value + 1)} disabled={!ready}>
+                重启预览
+              </MenuItem>
+            )}
+            {mode === 'source' && (
+              <MenuItem
+                disabled={!ready}
+                onClick={() => {
+                  if (current.source !== undefined)
+                    void navigator.clipboard
+                      .writeText(current.source)
+                      .catch(() => setActionError('复制失败，请选择源码复制。'));
+                }}
+              >
+                复制源码
+              </MenuItem>
+            )}
+            <MenuItem onClick={() => void download()} disabled={!ready} aria-label={`下载 ${attrs.filename}`}>
+              <Download size={16} aria-hidden="true" />
+              下载
             </MenuItem>
-          )}
-          {mode === 'preview' && !paused && (
-            <MenuItem onClick={() => setRuntimeVersion(value => value + 1)} disabled={!ready}>
-              重启预览
-            </MenuItem>
-          )}
-          {mode === 'source' && (
-            <MenuItem
-              disabled={!ready}
-              onClick={() => {
-                if (current.source !== undefined)
-                  void navigator.clipboard
-                    .writeText(current.source)
-                    .catch(() => setActionError('复制失败，请选择源码复制。'));
-              }}
-            >
-              复制源码
-            </MenuItem>
-          )}
-          <MenuItem onClick={() => void download()} disabled={!ready} aria-label={`下载 ${attrs.filename}`}>
-            <DownloadSimpleIcon size={16} aria-hidden="true" />
-            下载
-          </MenuItem>
 
-          <div className="border-t border-solid border-subtle px-3 py-2 text-xs leading-5 text-muted">
-            <div>
-              {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
+            <div className="border-t border-solid border-kb-line px-3 py-2 text-xs leading-5 text-kb-fg-muted">
+              <div>
+                {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
+              </div>
+              <div>隔离运行 · {attrs.externalResources ? '允许经检查的外部资源' : '禁用外部网络资源'}</div>
             </div>
-            <div>隔离运行 · {attrs.externalResources ? '允许经检查的外部资源' : '禁用外部网络资源'}</div>
-          </div>
-        </BlockOptionsMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
@@ -359,7 +367,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           readOnly
           aria-label="HTML 源码"
           spellCheck={false}
-          className="box-border block min-h-70 w-full resize-none border-0 bg-surface p-4 font-mono text-base leading-6 text-foreground focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+          className="box-border block min-h-70 w-full resize-none border-0 bg-kb-surface p-4 font-mono text-base leading-6 text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary sm:text-sm"
           style={{ height: expanded ? '100%' : shownHeight }}
           value={current.source}
         />
@@ -381,7 +389,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
         />
       )
     ) : (
-      <p className="m-0 p-4 text-sm leading-6 text-muted" role={current.error ? 'alert' : 'status'}>
+      <p className="m-0 p-4 text-sm leading-6 text-kb-fg-muted" role={current.error ? 'alert' : 'status'}>
         {current.error ?? (signedOut ? '登录已结束，请重新登录。' : '正在加载 HTML…')}
         {current.error && !signedOut && (
           <Button size="sm" onClick={() => setAttempt(value => value + 1)}>
@@ -423,7 +431,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
         {shownHeight => (
           <div
             ref={container}
-            className="html-embed-card min-w-0 overflow-hidden rounded-xl border border-solid border-subtle bg-panel"
+            className="html-embed-card min-w-0 overflow-hidden rounded-[10px] border border-kb-line bg-kb-surface"
           >
             {!expanded && (
               <>
@@ -431,32 +439,37 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
                 <div className="media-block-viewport">{content(shownHeight !== undefined ? '100%' : attrs.height)}</div>
               </>
             )}
-            {expanded && <p className="m-0 p-4 text-sm text-muted">HTML 已在展开画布中显示。</p>}
+            {expanded && <p className="m-0 p-4 text-sm text-kb-fg-muted">HTML 已在展开画布中显示。</p>}
             {actionError && (
-              <p role="alert" className="m-0 p-3 text-sm text-danger">
+              <p role="alert" className="m-0 p-3 text-sm text-kb-danger">
                 {actionError}
               </p>
             )}
           </div>
         )}
       </ImagePresentationFrame>
-      {expanded &&
-        createPortal(
-          <DialogFrame
+      {expanded && (
+        <Dialog
+          open
+          onOpenChange={open => {
+            if (!open) setExpanded(false);
+          }}
+        >
+          <DialogContent
             ref={dialog}
             aria-label={`${attrs.title} · 展开 HTML`}
-            className="fixed inset-0 m-0 h-dvh max-h-dvh w-screen max-w-full border-0 bg-surface p-0 text-foreground open:flex open:flex-col"
-            onCancel={event => {
-              event.preventDefault();
-              setExpanded(false);
+            className="flex h-dvh max-h-dvh w-screen max-w-full flex-col gap-0 rounded-none border-0 p-0 [&>[data-slot=dialog-close]]:hidden"
+            aria-describedby={undefined}
+            onEscapeKeyDown={event => {
+              if (event.isComposing || event.keyCode === 229) event.preventDefault();
             }}
           >
             {toolbar}
             <div className="min-h-0 flex-1 overflow-auto">{content()}</div>
-            <p className="m-0 p-3 text-xs leading-5 text-muted">暂停、重启或退出画布后，临时交互状态会重置。</p>
-          </DialogFrame>,
-          document.body,
-        )}
+            <p className="m-0 p-3 text-xs leading-5 text-kb-fg-muted">暂停、重启或退出画布后，临时交互状态会重置。</p>
+          </DialogContent>
+        </Dialog>
+      )}
       {editTarget && services && (
         <HtmlDialog
           draftKey={editTarget.initial.key}

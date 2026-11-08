@@ -1,11 +1,11 @@
 import { AssetImage, Attachment, buildImageReplacement, parseAssetBlockAttributes } from '@dontskb/editor';
-import { DownloadSimpleIcon, FileIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { Download, FileArchive, FileText } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
 import type { AssetApi } from './asset-api';
@@ -109,7 +109,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         actions={
           <>
             {editable && services && (
-              <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-subtle pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-danger">
+              <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-kb-line pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-kb-danger">
                 <input
                   ref={picker}
                   hidden
@@ -122,13 +122,28 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
                     if (file) void replace(file);
                   }}
                 />
-                <Button size="sm" type="button" busy={busy} onClick={() => picker.current?.click()}>
+                <Button
+                  size="sm"
+                  type="button"
+                  disabled={busy}
+                  aria-busy={busy}
+                  onClick={() => picker.current?.click()}
+                >
                   {busy ? '正在替换…' : '替换图片'}
                 </Button>
+                <label className="grid w-full gap-1.5 text-[13px] text-kb-fg">
+                  替代文字
+                  <Input
+                    aria-label="图片替代文字"
+                    value={alt}
+                    placeholder="描述图片内容"
+                    onChange={event => updateAttributes({ alt: event.currentTarget.value })}
+                  />
+                </label>
                 {error && <p role="alert">{error}</p>}
               </div>
             )}
-            <div className="asset-image-metadata">
+            <div className="asset-image-metadata flex flex-wrap justify-between gap-x-3 gap-y-1 py-1 text-[12px] leading-relaxed text-kb-fg-muted [overflow-wrap:anywhere]">
               <span>{asset.filename}</span>
               <span>
                 {formatAssetSize(asset.size)} · {asset.mimeType}
@@ -183,7 +198,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         </div>
 
         {editable ? (
-          <label className="asset-image-caption mt-1 block text-center text-sm text-muted">
+          <label className="asset-image-caption mt-1 block text-center text-sm text-kb-fg-muted">
             <span className="sr-only">图片说明</span>
             <Input
               className="min-h-7 border-transparent bg-transparent py-1 text-center text-base sm:text-sm"
@@ -195,7 +210,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
             />
           </label>
         ) : alt.length > 0 ? (
-          <figcaption title={alt} className="mt-2 text-center text-sm leading-6 text-muted">
+          <figcaption title={alt} className="mt-2 text-center text-sm leading-6 text-kb-fg-muted">
             {alt}
           </figcaption>
         ) : null}
@@ -265,28 +280,39 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper
-      className="asset-attachment fidelity-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-solid border-subtle bg-panel p-4 text-sm"
+      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-[10px] border border-solid border-kb-line bg-kb-surface p-3 text-[13px]"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       role="group"
       aria-label={`附件 ${asset.filename}`}
       contentEditable={false}
     >
-      <span className="asset-attachment-icon">
-        <FileIcon size={22} aria-hidden="true" />
+      <span className="asset-attachment-icon grid size-10 shrink-0 place-items-center rounded-[10px] bg-kb-subtle text-kb-primary">
+        {/zip|gzip|tar|rar|7z/i.test(asset.mimeType + asset.filename) ? (
+          <FileArchive size={22} aria-hidden="true" />
+        ) : (
+          <FileText size={22} aria-hidden="true" />
+        )}
       </span>
-      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-1 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:text-muted">
+      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-1 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:text-kb-fg-muted">
         <strong>{asset.filename}</strong>
         <span>
           {formatAssetSize(asset.size)} · {asset.mimeType}
         </span>
       </span>
-      <Button size="sm" type="button" busy={busy} onClick={() => void download()} aria-label={`下载 ${asset.filename}`}>
-        <DownloadSimpleIcon size={16} aria-hidden="true" />
+      <Button
+        size="sm"
+        type="button"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => void download()}
+        aria-label={`下载 ${asset.filename}`}
+      >
+        <Download size={16} aria-hidden="true" />
         {busy ? '下载中…' : '下载'}
       </Button>
       {error === null ? null : (
-        <span className="w-full text-xs leading-6 text-danger" role="alert">
+        <span className="w-full text-xs leading-6 text-kb-danger" role="alert">
           {error}
         </span>
       )}

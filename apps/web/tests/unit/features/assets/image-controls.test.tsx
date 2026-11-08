@@ -1,7 +1,8 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { clampImageWidth, ImagePresentationFrame } from '../../../../src/features/assets/image-controls';
+import { ZoomableImage } from '../../../../src/features/media/image-viewer';
 
 describe('image presentation controls', () => {
   it('bounds width and supports presets, keyboard and alignment', async () => {
@@ -11,12 +12,13 @@ describe('image presentation controls', () => {
         <img alt="demo" />
       </ImagePresentationFrame>,
     );
+    await userEvent.click(screen.getByRole('button', { name: '图片设置' }));
+    expect(screen.getByRole('dialog', { name: '图片尺寸与对齐' })).toBeVisible();
     fireEvent.click(screen.getByText('50%'));
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 50 });
     fireEvent.keyDown(screen.getByLabelText('拖动图片右边调整宽度'), { key: 'ArrowLeft' });
     expect(change).toHaveBeenLastCalledWith({ widthPercent: 95 });
-    await userEvent.click(screen.getByRole('combobox', { name: '图片对齐' }));
-    await userEvent.click(screen.getByRole('option', { name: /^居中$/ }));
+    await userEvent.click(screen.getByRole('radio', { name: '居中' }));
     expect(change).toHaveBeenLastCalledWith({ alignment: 'center' });
     expect(clampImageWidth(-20)).toBe(20);
     expect(clampImageWidth(500)).toBe(100);
@@ -61,4 +63,16 @@ it('previews pointer movement, commits once on release and cancels with Escape',
   expect(change).toHaveBeenCalledTimes(1);
   expect(frame).toHaveStyle({ width: '100%' });
   vi.unstubAllGlobals();
+});
+
+it('opens a viewer and returns focus to its trigger after Escape', async () => {
+  const overflow = document.body.style.overflow;
+  render(<ZoomableImage src="blob:fixture" alt="媒体测试图" onError={() => {}} />);
+  const trigger = screen.getByRole('button', { name: '放大查看：媒体测试图' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: '媒体测试图' })).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.body.style.overflow).toBe(overflow);
+  await waitFor(() => expect(trigger).toHaveFocus());
 });

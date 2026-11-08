@@ -1,10 +1,10 @@
-import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
-import { SlidersHorizontalIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Segmented } from '@dontskb/ui/kit/segmented';
 import type { Editor } from '@tiptap/react';
+import { Settings2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
-import { Select } from '../../ui/select';
 import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
@@ -46,57 +46,7 @@ export function ImagePresentationFrame({
   gestureKey,
   allowEditing = false,
 }: Props) {
-  const settings = useRef<HTMLDetailsElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  useEffect(() => {
-    const anchor = settings.current?.querySelector('summary');
-    const floating = panel.current;
-    if (!settingsOpen || !anchor || !floating) return;
-    const boundary = settings.current?.closest<HTMLElement>('.workspace-main');
-    const limits = { padding: 8, ...(boundary ? { boundary } : {}) };
-    let active = true;
-    const cleanup = autoUpdate(anchor, floating, () => {
-      void computePosition(anchor, floating, {
-        placement: 'bottom-end',
-        middleware: [
-          offset(8),
-          flip(limits),
-          shift({ ...limits, crossAxis: true }),
-          size({
-            ...limits,
-            apply({ availableWidth, availableHeight, elements }) {
-              Object.assign(elements.floating.style, {
-                maxWidth: `${Math.max(0, availableWidth)}px`,
-                maxHeight: `${Math.max(0, availableHeight)}px`,
-              });
-            },
-          }),
-        ],
-      }).then(({ x, y }) => {
-        if (active) Object.assign(floating.style, { left: `${x}px`, top: `${y}px`, right: 'auto' });
-      });
-    });
-    return () => {
-      active = false;
-      cleanup();
-    };
-  }, [settingsOpen, editable]);
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        !settings.current?.open ||
-        !(target instanceof Element) ||
-        settings.current.contains(target) ||
-        target.closest('.brand-select-content')
-      )
-        return;
-      settings.current.open = false;
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, []);
   const container = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<number | null>(null);
@@ -141,7 +91,7 @@ export function ImagePresentationFrame({
   return (
     <div
       ref={container}
-      className="image-presentation relative w-full min-w-0 font-sans"
+      className="image-presentation relative w-full min-w-0 font-kb-ui"
       data-alignment={alignment}
       {...(!allowEditing ? { contentEditable: false } : {})}
     >
@@ -156,7 +106,7 @@ export function ImagePresentationFrame({
           {typeof children === 'function' ? children(shownHeight ?? undefined) : children}
         </div>
         {(preview !== null || heightPreview !== null) && (
-          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-md border border-solid border-subtle bg-raised px-2 py-1 text-xs text-foreground shadow-[var(--shadow-float)]">
+          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-md border border-solid border-kb-line bg-kb-surface px-2 py-1 text-xs text-kb-fg shadow-kb-overlay">
             块 {measuredWidth} × {Math.round(shownHeight ?? naturalHeight)}
           </output>
         )}
@@ -208,43 +158,42 @@ export function ImagePresentationFrame({
         )}
         {editable && (
           <div
-            className="image-presentation-tools"
+            className="image-presentation-tools kb-glass rounded-xl border border-kb-line p-1 shadow-kb-overlay"
+            data-settings-open={settingsOpen || undefined}
             contentEditable={false}
             role="group"
             aria-label={`${label}快捷排版`}
           >
             {editor && getPos && <MediaBlockActions editor={editor} getPos={getPos} label={label} mode="drag" />}
-            <details
-              ref={settings}
-              className="image-presentation-controls relative text-sm text-muted"
-              onMouseDown={event => {
-                // Summary/SVG descendants otherwise reach ProseMirror; Safari also leaves buttons unfocused.
-                event.stopPropagation();
-                const control =
-                  event.target instanceof Element ? event.target.closest<HTMLElement>('button, summary') : null;
-                if (event.button === 0 && control && !control.matches(':disabled')) {
-                  event.preventDefault();
-                  control.focus({ preventScroll: true });
-                }
-              }}
-              onToggle={event => setSettingsOpen(event.currentTarget.open)}
-              onKeyDown={event => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  event.currentTarget.open = false;
-                  event.currentTarget.querySelector('summary')?.focus();
-                }
-              }}
-            >
-              <summary aria-label={`${label}设置`} title={`${label}设置`} className="image-settings-trigger">
-                <SlidersHorizontalIcon size={16} aria-hidden="true" />
-              </summary>
-              <div
-                ref={panel}
-                className="image-settings-panel absolute right-0 top-[calc(100%+8px)] z-28 box-border flex w-[min(320px,calc(100vw-16px))] flex-wrap items-center gap-2 overflow-auto rounded-xl border border-solid border-subtle bg-raised p-4 shadow-[var(--shadow-float)]"
-                role="group"
+            <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`${label}设置`}
+                  title={`${label}设置`}
+                  className="image-settings-trigger size-7 rounded-[7px] p-0"
+                  onMouseDown={event => event.stopPropagation()}
+                >
+                  <Settings2 size={16} aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={8}
+                collisionPadding={8}
+                {...(container.current?.closest<HTMLElement>('.workspace-main')
+                  ? { collisionBoundary: container.current.closest<HTMLElement>('.workspace-main')! }
+                  : {})}
                 aria-label={`${label}尺寸与对齐`}
+                className="image-settings-panel box-border flex w-[320px] max-w-[calc(100vw-16px)] flex-wrap items-center gap-2 p-4"
+                onMouseDown={event => event.stopPropagation()}
+                onKeyDown={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation();
+                }}
+                onEscapeKeyDown={event => {
+                  if (event.isComposing || event.keyCode === 229) event.preventDefault();
+                }}
               >
                 <label className="flex w-full items-center gap-2 text-sm">
                   宽度{' '}
@@ -267,7 +216,7 @@ export function ImagePresentationFrame({
                   <Button
                     type="button"
                     size="sm"
-                    className="min-w-0 flex-1 aria-pressed:border-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
+                    className="min-w-0 flex-1 aria-pressed:border-transparent aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
                     key={value}
                     aria-pressed={width === value}
                     onClick={() => onChange({ widthPercent: value })}
@@ -275,21 +224,21 @@ export function ImagePresentationFrame({
                     {value}%
                   </Button>
                 ))}
-                <label className="mt-2 flex w-full items-center gap-2 text-sm">
+                <div className="mt-2 flex w-full items-center gap-2 text-sm">
                   对齐{' '}
-                  <Select
+                  <Segmented
                     size="sm"
-                    className="ml-auto min-w-0 flex-1"
                     aria-label={`${label}对齐`}
                     value={alignment}
-                    onValueChange={value => onChange({ alignment: value as Alignment })}
-                  >
-                    <option value="left">左对齐</option>
-                    <option value="center">居中</option>
-                    <option value="right">右对齐</option>
-                  </Select>
-                </label>
-                <p className="m-0 w-full text-xs text-muted">尺寸包含整个块的标题、内容与说明。</p>
+                    onValueChange={value => onChange({ alignment: value })}
+                    options={[
+                      { value: 'left', label: '左对齐' },
+                      { value: 'center', label: '居中' },
+                      { value: 'right', label: '右对齐' },
+                    ]}
+                  />
+                </div>
+                <p className="m-0 w-full text-xs text-kb-fg-muted">尺寸包含整个块的标题、内容与说明。</p>
                 <label className="flex w-full items-center gap-2 text-sm">
                   块高度
                   <Input
@@ -322,14 +271,14 @@ export function ImagePresentationFrame({
                   恢复自动高度
                 </Button>
                 {editor && getPos && (
-                  <div className="mt-2 flex w-full items-center gap-2 border-t border-solid border-subtle pt-2">
+                  <div className="mt-2 flex w-full items-center gap-2 border-t border-solid border-kb-line pt-2">
                     <span className="mr-auto">移动块</span>
                     <MediaBlockActions editor={editor} getPos={getPos} label={label} />
                   </div>
                 )}
                 {actions}
-              </div>
-            </details>
+              </PopoverContent>
+            </Popover>
           </div>
         )}
       </div>

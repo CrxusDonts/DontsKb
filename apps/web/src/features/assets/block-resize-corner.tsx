@@ -1,5 +1,5 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useRef } from 'react';
-import { ToolbarButton } from '../../ui/toolbar-button';
 
 type Size = { widthPercent: number; blockHeight: number };
 
@@ -47,10 +47,11 @@ export function BlockResizeCorner({
     return cancel;
   }, [gestureKey, width, height]);
   return (
-    <ToolbarButton
+    <Button
+      variant="ghost"
       type="button"
       contentEditable={false}
-      className="image-resize-handle media-resize-corner absolute min-h-0 border-0 p-0 pointer-coarse:min-h-0"
+      className="image-resize-handle media-resize-corner absolute h-auto min-h-0 border-0 p-0 pointer-coarse:min-h-0"
       aria-label={`拖动调整${label}块尺寸`}
       title="拖动调整整个块的宽高；方向键微调，Esc 取消"
       onClick={event => {

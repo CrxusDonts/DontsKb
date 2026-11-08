@@ -40,23 +40,33 @@ export function MermaidPreview({
   if (!active) return null;
 
   if (!source.trim())
-    return <p className="mermaid-message block-feedback">在源码中输入 Mermaid 语法，再切换到图表。</p>;
+    return (
+      <p className="mermaid-message block-feedback rounded-[10px] bg-kb-subtle p-4 text-[13px] text-kb-fg-muted">
+        在源码中输入 Mermaid 语法，再切换到图表。
+      </p>
+    );
   if (!preview || preview.source !== source)
     return (
-      <p className="mermaid-message block-feedback" role="status">
+      <p
+        className="mermaid-message block-feedback rounded-[10px] bg-kb-subtle p-4 text-[13px] text-kb-fg-muted"
+        role="status"
+      >
         正在绘制图表…
       </p>
     );
   if ('error' in preview)
     return (
-      <p className="mermaid-message block-feedback block-feedback-error" role="alert">
+      <p
+        className="mermaid-message block-feedback block-feedback-error rounded-[10px] bg-kb-danger-tint p-4 text-[13px] text-kb-danger"
+        role="alert"
+      >
         无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
       </p>
     );
 
   // An SVG image cannot execute diagram scripts or affect the surrounding page.
   return (
-    <div className="mermaid-preview">
+    <div className="mermaid-preview rounded-[10px] border border-kb-line bg-kb-surface">
       <ZoomableImage
         key={preview.url}
         previewSizing="intrinsic"

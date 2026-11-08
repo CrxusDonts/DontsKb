@@ -118,10 +118,9 @@ test('replacing an image preserves presentation and caption and is one undo step
   await page.goto('/tests/e2e/fixtures/rich-media.html');
   const figure = page.locator('figure[data-blockid="image-fixture"]');
   await figure.hover();
-  await figure.locator('summary').click();
+  await figure.getByRole('button', { name: '图片设置', exact: true }).click();
   await page.getByRole('button', { name: '50%', exact: true }).click();
-  await page.getByLabel('图片对齐', { exact: true }).click();
-  await page.getByRole('option', { name: '居中', exact: true }).click();
+  await page.getByRole('radio', { name: '居中', exact: true }).click();
   const before = await page.getByLabel('文档数据').textContent();
   await page
     .getByLabel('替换图片文件')

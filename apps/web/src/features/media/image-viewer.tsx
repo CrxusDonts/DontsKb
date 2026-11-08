@@ -1,9 +1,7 @@
-import { ArrowsOutIcon, MinusIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
+import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button } from '../../ui/button';
-import { DialogFrame } from '../../ui/dialog';
-import './image-viewer.css';
 
 type ImageProps = {
   src: string;
@@ -28,7 +26,7 @@ export function ZoomableImage({
     <>
       <button
         type="button"
-        className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-xl border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
+        className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-[10px] border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
         aria-label={`${onSelect ? '选中图片' : '放大查看'}：${props.alt}`}
         title={onSelect ? '点击选中图片' : '点击放大查看'}
         onClick={event => {
@@ -40,16 +38,16 @@ export function ZoomableImage({
         }}
       >
         <img
-          className={`block h-auto ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
+          className={`block h-auto rounded-[10px] ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
           {...props}
           draggable={false}
         />
         {!onSelect && (
           <span
-            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-subtle bg-raised text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-kb-line bg-kb-surface text-kb-fg-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
             aria-hidden="true"
           >
-            <ArrowsOutIcon size={18} />
+            <Maximize2 size={18} />
           </span>
         )}
       </button>
@@ -57,7 +55,7 @@ export function ZoomableImage({
         <Button
           type="button"
           variant="secondary"
-          size="icon"
+          size="sm"
           className="media-view-action absolute top-2 z-3 size-9 p-0 pointer-coarse:size-11"
           style={{ right: 'min(40px, max(8px, calc(100% - 44px)))' }}
           aria-label="查看原图"
@@ -66,7 +64,7 @@ export function ZoomableImage({
             setOpen(true);
           }}
         >
-          <ArrowsOutIcon size={18} aria-hidden="true" />
+          <Maximize2 size={18} aria-hidden="true" />
         </Button>
       )}
       {open && <ImageViewer {...props} returnFocus={returnTarget} onClose={() => setOpen(false)} />}
@@ -79,9 +77,9 @@ function ImageViewer({
   returnFocus,
   ...image
 }: ImageProps & { onClose: () => void; returnFocus: HTMLButtonElement | null }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const media = useRef<HTMLImageElement>(null);
   const titleId = useId();
   const [natural, setNatural] = useState({ width: 0, height: 0 });
@@ -96,7 +94,7 @@ function ImageViewer({
   scaleRef.current = scale;
 
   const zoomAt = (next: number, clientX?: number, clientY?: number) => {
-    const area = viewport.current;
+    const area = viewport;
     const imageElement = media.current;
     const current = scaleRef.current;
     const bounded = Math.max(0.1, Math.min(4, Math.round(next * 100) / 100));
@@ -120,30 +118,28 @@ function ImageViewer({
   };
 
   useEffect(() => {
-    const element = dialog.current!;
+    const area = viewport;
+    if (!area) return;
     const previous = returnFocus;
     const overflow = document.body.style.overflow;
-    element.showModal();
     closeButton.current?.focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
-    const area = viewport.current!;
     const measure = () => setAvailable({ width: area.clientWidth, height: area.clientHeight });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     return () => {
       observer.disconnect();
-      if (element.open) element.close();
       document.body.style.overflow = overflow;
       if (previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true });
         requestAnimationFrame(() => previous.isConnected && previous.focus({ preventScroll: true }));
       }
     };
-  }, [returnFocus]);
+  }, [returnFocus, viewport]);
 
   useEffect(() => {
-    const area = viewport.current;
+    const area = viewport;
     if (!area) return;
     let gestureStart = scaleRef.current;
     const wheel = (event: WheelEvent) => {
@@ -182,119 +178,133 @@ function ImageViewer({
     window.setTimeout(() => window.requestAnimationFrame(() => target?.focus({ preventScroll: true })), 0);
   };
   const requestClose = () => {
-    dialog.current?.close();
     finishClose();
   };
-  return createPortal(
-    <DialogFrame
-      ref={dialog}
-      className="image-viewer fixed inset-0 m-auto box-border h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none overflow-hidden rounded-2xl border border-solid border-subtle bg-surface p-0 text-foreground shadow-[var(--shadow-overlay)] open:flex open:flex-col max-[719px]:h-dvh max-[719px]:w-screen max-[719px]:rounded-none"
-      aria-labelledby={titleId}
-      onCancel={event => {
-        event.preventDefault();
-        requestClose();
-      }}
-      onKeyDown={event => {
-        event.stopPropagation();
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === '+' || event.key === '=') {
-          event.preventDefault();
-          changeZoom(0.25);
-        }
-        if (event.key === '-') {
-          event.preventDefault();
-          changeZoom(-0.25);
-        }
+  return (
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) requestClose();
       }}
     >
-      <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-subtle bg-panel p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
-        <span
-          id={titleId}
-          className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
-          title={image.alt}
-        >
-          {image.alt}
-        </span>
-        <div
-          className="image-viewer-actions flex flex-wrap items-center justify-center gap-1 max-[719px]:order-3 max-[719px]:w-full"
-          role="group"
-          aria-label="缩放图片"
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            aria-label="缩小"
-            disabled={scale <= 0.1}
-            onClick={() => changeZoom(-0.25)}
-          >
-            <MinusIcon aria-hidden="true" size={18} />
-          </Button>
-          <output className="min-w-12 text-center text-xs tabular-nums text-muted" aria-label="缩放比例">
-            {Math.round(scale * 100)}%
-          </output>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            aria-label="放大"
-            disabled={scale >= 4}
-            onClick={() => changeZoom(0.25)}
-          >
-            <PlusIcon aria-hidden="true" size={18} />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="aria-pressed:bg-selected aria-pressed:text-foreground"
-            type="button"
-            aria-pressed={zoom === null}
-            onClick={() => setZoom(null)}
-          >
-            适应窗口
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="aria-pressed:bg-selected aria-pressed:text-foreground"
-            type="button"
-            aria-pressed={zoom === 1}
-            onClick={() => setZoom(1)}
-          >
-            原始大小
-          </Button>
-        </div>
-        <Button
-          ref={closeButton}
-          variant="ghost"
-          size="icon"
-          type="button"
-          aria-label="关闭查看器"
-          onClick={requestClose}
-        >
-          <XIcon aria-hidden="true" size={20} />
-        </Button>
-      </header>
-      <div
-        className="image-viewer-canvas min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
-        ref={viewport}
-        tabIndex={0}
-        aria-label="图片画布，可滚动查看"
+      <DialogContent
+        ref={dialog}
+        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl p-0 max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        aria-labelledby={titleId}
+        aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          closeButton.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={event => event.preventDefault()}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+        }}
+        onKeyDown={event => {
+          event.stopPropagation();
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === '+' || event.key === '=') {
+            event.preventDefault();
+            changeZoom(0.25);
+          }
+          if (event.key === '-') {
+            event.preventDefault();
+            changeZoom(-0.25);
+          }
+        }}
       >
-        <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
-          <img
-            ref={media}
-            className="m-auto block shrink-0 max-w-none object-contain"
-            {...image}
-            draggable={false}
-            style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
-            onLoad={event =>
-              setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-            }
-          />
+        <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
+          <span
+            id={titleId}
+            className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
+            title={image.alt}
+          >
+            {image.alt}
+          </span>
+          <div
+            className="image-viewer-actions flex flex-wrap items-center justify-center gap-1 max-[719px]:order-3 max-[719px]:w-full"
+            role="group"
+            aria-label="缩放图片"
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className="size-8 p-0 pointer-coarse:size-11"
+              type="button"
+              aria-label="缩小"
+              disabled={scale <= 0.1}
+              onClick={() => changeZoom(-0.25)}
+            >
+              <ZoomOut aria-hidden="true" size={18} />
+            </Button>
+            <output className="min-w-12 text-center text-xs tabular-nums text-kb-fg-muted" aria-label="缩放比例">
+              {Math.round(scale * 100)}%
+            </output>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="size-8 p-0 pointer-coarse:size-11"
+              type="button"
+              aria-label="放大"
+              disabled={scale >= 4}
+              onClick={() => changeZoom(0.25)}
+            >
+              <ZoomIn aria-hidden="true" size={18} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+              type="button"
+              aria-pressed={zoom === null}
+              onClick={() => setZoom(null)}
+            >
+              <RotateCcw size={16} aria-hidden="true" />
+              适应窗口
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+              type="button"
+              aria-pressed={zoom === 1}
+              onClick={() => setZoom(1)}
+            >
+              原始大小
+            </Button>
+          </div>
+          <Button
+            ref={closeButton}
+            variant="ghost"
+            size="sm"
+            className="size-8 p-0 pointer-coarse:size-11"
+            type="button"
+            aria-label="关闭查看器"
+            onClick={requestClose}
+          >
+            <X aria-hidden="true" size={20} />
+          </Button>
+        </header>
+        <div
+          className="image-viewer-canvas bg-black/90 min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
+          ref={setViewport}
+          tabIndex={0}
+          aria-label="图片画布，可滚动查看"
+        >
+          <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
+            <img
+              ref={media}
+              className="m-auto block shrink-0 max-w-none object-contain"
+              {...image}
+              draggable={false}
+              style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
+              onLoad={event =>
+                setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+              }
+            />
+          </div>
         </div>
-      </div>
-    </DialogFrame>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }

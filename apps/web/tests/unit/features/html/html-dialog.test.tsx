@@ -1,10 +1,12 @@
 import 'fake-indexeddb/auto';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { HtmlDialog } from '../../../../src/features/html/html-dialog';
-import { HtmlDraftStore } from '../../../../src/features/html/html-draft-store';
-import { getHtmlDraftAccount } from '../../../../src/features/html/html-draft-account';
 import type { AssetUploadOptions } from '../../../../src/features/assets/asset-api';
+import { HtmlDialog } from '../../../../src/features/html/html-dialog';
+import { getHtmlDraftAccount } from '../../../../src/features/html/html-draft-account';
+import { HtmlDraftStore } from '../../../../src/features/html/html-draft-store';
+
 vi.mock('../../../../src/features/html/html-draft-account', () => ({ getHtmlDraftAccount: vi.fn() }));
 const asset = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -509,7 +511,7 @@ it('accepts a complete paste, derives its title and previews without uploading o
     clipboardData: { getData: () => '```html\n<title>季度 &amp; 复盘</title><h1>报告</h1>\n```' },
   });
   expect(screen.getByLabelText('标题')).toHaveValue('季度 & 复盘');
-  expect(screen.getByRole('region', { name: 'HTML 预览' })).toBeVisible();
+  expect(screen.getByRole('tabpanel', { name: '预览' })).toBeVisible();
   expect(screen.getByLabelText('加载外部资源')).not.toBeVisible();
   expect(screen.getByRole('button', { name: '插入文章' })).toBeEnabled();
   expect(upload).not.toHaveBeenCalled();
@@ -531,7 +533,7 @@ it('saves typed HTML with a fallback title and keeps the chosen destination thro
   );
   fireEvent.click(await screen.findByRole('button', { name: '粘贴代码' }));
   fireEvent.change(screen.getByLabelText('HTML 代码'), { target: { value: '<h1>报告</h1>' } });
-  fireEvent.click(screen.getByRole('combobox', { name: '保存到' }));
+  await userEvent.click(screen.getByRole('combobox', { name: '保存到' }));
   fireEvent.click(await screen.findByRole('option', { name: '项目笔记' }));
   fireEvent.click(screen.getByRole('button', { name: '保存并打开' }));
   expect(await screen.findByText('响应待确认')).toBeVisible();
@@ -582,4 +584,24 @@ it('updates an automatic title after recovering a draft but preserves a manually
   await choose('第五份');
   await choose('第六份');
   expect(screen.getByLabelText('标题')).toHaveValue('第六份');
+});
+
+it('exposes source and preview tabs without losing unsaved source', async () => {
+  const repository = new HtmlDraftStore('html-tabs-' + crypto.randomUUID());
+  render(
+    <HtmlDialog
+      draftKey="media-tabs"
+      store={repository}
+      assetApi={{ upload: vi.fn() }}
+      onSubmit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const source = await openCodeInput();
+  fireEvent.change(source, { target: { value: '<h1>媒体预览</h1>' } });
+  fireEvent.click(screen.getByRole('button', { name: '查看效果' }));
+  expect(screen.getByRole('tab', { name: '预览', selected: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: '源码' }));
+  expect(screen.getByLabelText('HTML 代码')).toHaveValue('<h1>媒体预览</h1>');
+  expect(screen.getByRole('dialog', { name: '插入 HTML' })).toHaveAttribute('data-slot', 'dialog-content');
 });
