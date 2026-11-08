@@ -1,21 +1,22 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { AskAgentContext } from '../../../../src/features/editor/ask-agent-context';
 import { SelectionToolbar, selectionToolbarOptions } from '../../../../src/features/editor/selection-toolbar';
 
 let editor: Editor | undefined;
 
-function renderToolbar(content: EditorDocument, documentId?: string) {
+function renderToolbar(content: EditorDocument, documentId?: string, isComposing = () => false) {
   editor = new Editor({ extensions: createEditorExtensions(), content });
   render(
     <main className="workspace-main">
-      <header className="workspace-topbar" />
+      <header data-shell-top-bar />
       <button type="button">侧栏操作</button>
       <EditorContent editor={editor} />
-      <SelectionToolbar editor={editor} documentId={documentId} isComposing={() => false} />
+      <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />
     </main>,
   );
   return editor;
@@ -30,7 +31,7 @@ describe('SelectionToolbar', () => {
   it('uses the visible workspace column for collision and available-width calculations', () => {
     const boundary = document.createElement('main');
     const topbar = document.createElement('header');
-    topbar.className = 'workspace-topbar';
+    topbar.dataset.shellTopBar = '';
     topbar.getBoundingClientRect = () => ({ height: 48 }) as DOMRect;
     boundary.append(topbar);
 
@@ -160,7 +161,8 @@ describe('SelectionToolbar', () => {
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
     await waitFor(() => expect(screen.getByLabelText('文字格式')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: '高亮' }));
+    await userEvent.click(screen.getByRole('button', { name: '更多格式' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '高亮' }));
 
     expect(currentEditor.isFocused).toBe(true);
     expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });
@@ -169,4 +171,204 @@ describe('SelectionToolbar', () => {
       content: [{ text: 'Selected', marks: [{ type: 'highlight' }] }, { text: ' text' }],
     });
   });
+});
+
+const textDocument: EditorDocument = {
+  type: 'doc',
+  content: [
+    { type: 'paragraph', attrs: { blockId: 'format-block' }, content: [{ type: 'text', text: 'Selected text' }] },
+  ],
+};
+async function selectParagraph(isComposing = () => false) {
+  const current = renderToolbar(textDocument, 'document-1', isComposing);
+  act(() => {
+    current.view.focus();
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  return current;
+}
+it('exposes a text formatting toolbar only for a focused text selection', async () => {
+  await selectParagraph();
+  expect(await screen.findByRole('toolbar', { name: '文字格式' })).toBeVisible();
+});
+it.each([
+  ['正文', 'paragraph', undefined],
+  ['一级标题', 'heading', 1],
+  ['二级标题', 'heading', 2],
+  ['三级标题', 'heading', 3],
+  ['引用', 'blockquote', undefined],
+  ['无序列表', 'bulletList', undefined],
+  ['有序列表', 'orderedList', undefined],
+  ['待办列表', 'taskList', undefined],
+  ['代码块', 'codeBlock', undefined],
+] as const)('paragraph menu executes %s and retains block identity', async (label, type, level) => {
+  const current = await selectParagraph();
+  if (type === 'paragraph')
+    act(() => {
+      current.commands.setHeading({ level: 2 });
+    });
+  await userEvent.click(await screen.findByRole('button', { name: '段落类型' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: label }));
+  expect(current.getJSON().content?.[0]).toMatchObject({ type, ...(level ? { attrs: { level } } : {}) });
+  expect(current.getHTML()).toContain('data-blockid="format-block"');
+  expect(current.isFocused).toBe(true);
+});
+it.each([
+  ['下划线', 'underline'],
+  ['删除线', 'strike'],
+  ['行内代码', 'code'],
+  ['高亮', 'highlight'],
+  ['文字色：蓝色', 'textColor'],
+] as const)('more formatting executes %s on the retained selection', async (label, mark) => {
+  const current = await selectParagraph();
+  await userEvent.click(await screen.findByRole('button', { name: '更多格式' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: label }));
+  expect(current.isActive(mark)).toBe(true);
+  if (mark === 'textColor') expect(current.getAttributes(mark).color).toBe('#245ea8');
+  expect(current.state.selection).toMatchObject({ from: 1, to: 9 });
+});
+it.each([
+  ['左对齐', 'left'],
+  ['居中对齐', 'center'],
+  ['右对齐', 'right'],
+] as const)('more formatting executes %s', async (label, align) => {
+  const current = await selectParagraph();
+  await userEvent.click(await screen.findByRole('button', { name: '更多格式' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: label }));
+  expect(current.getAttributes('paragraph').textAlign).toBe(align);
+});
+it('clears selected marks from more formatting without altering text or block ids', async () => {
+  const current = await selectParagraph();
+  act(() => {
+    current.chain().toggleBold().toggleUnderline().run();
+  });
+  await userEvent.click(await screen.findByRole('button', { name: '更多格式' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '清除文字格式' }));
+  expect(current.state.doc.firstChild?.firstChild?.marks).toHaveLength(0);
+  expect(current.getText()).toBe('Selected text');
+  expect(current.getJSON().content?.[0]?.attrs?.blockId).toBe('format-block');
+});
+it('applies italic and quote from the main buttons', async () => {
+  const current = await selectParagraph();
+  await userEvent.click(await screen.findByRole('button', { name: '斜体' }));
+  expect(current.isActive('italic')).toBe(true);
+  await userEvent.click(screen.getByRole('button', { name: '引用' }));
+  expect(current.isActive('blockquote')).toBe(true);
+});
+it('suppresses the toolbar and formatting during composition', async () => {
+  const current = await selectParagraph(() => true);
+  await waitFor(() => expect(screen.queryByRole('toolbar', { name: '文字格式' })).not.toBeInTheDocument());
+  expect(current.getHTML()).not.toContain('<strong>');
+});
+it('dismisses with Escape while retaining the editor selection and focus', async () => {
+  const current = await selectParagraph();
+  await screen.findByRole('toolbar', { name: '文字格式' });
+  fireEvent.keyDown(current.view.dom, { key: 'Escape', keyCode: 229 });
+  expect(screen.getByRole('toolbar', { name: '文字格式' })).toBeVisible();
+  fireEvent.keyDown(current.view.dom, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('toolbar', { name: '文字格式' })).not.toBeInTheDocument());
+  expect(current.isFocused).toBe(true);
+  expect(current.state.selection).toMatchObject({ from: 1, to: 9 });
+});
+
+it('shows Ask Agent only with context and passes the selected text and range', async () => {
+  editor = new Editor({ extensions: createEditorExtensions(), content: textDocument });
+  const current = editor;
+  const askAgent = vi.fn();
+  const { rerender } = render(
+    <>
+      <EditorContent editor={current} />
+      <SelectionToolbar editor={current} isComposing={() => false} />
+    </>,
+  );
+  act(() => {
+    current.view.focus();
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  await screen.findByRole('toolbar', { name: '文字格式' });
+  expect(screen.queryByRole('button', { name: '问 Agent' })).not.toBeInTheDocument();
+  rerender(
+    <AskAgentContext.Provider value={{ askAgent }}>
+      <EditorContent editor={current} />
+      <SelectionToolbar editor={current} isComposing={() => false} />
+    </AskAgentContext.Provider>,
+  );
+  act(() => {
+    current.view.focus();
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  await userEvent.click(await screen.findByRole('button', { name: '问 Agent' }));
+  expect(askAgent).toHaveBeenCalledWith({ text: 'Selected', from: 1, to: 9 });
+});
+
+it('hides an already visible toolbar immediately when composition starts', async () => {
+  const current = await selectParagraph();
+  await screen.findByRole('toolbar', { name: '文字格式' });
+  fireEvent.compositionStart(current.view.dom);
+  await waitFor(() => expect(screen.queryByRole('toolbar', { name: '文字格式' })).not.toBeInTheDocument());
+});
+
+it('shows the toolbar when a previously dismissed range is selected again', async () => {
+  const current = await selectParagraph();
+  await screen.findByRole('toolbar', { name: '文字格式' });
+  fireEvent.keyDown(current.view.dom, { key: 'Escape' });
+  act(() => {
+    current.commands.setTextSelection(1);
+  });
+  act(() => {
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  expect(await screen.findByRole('toolbar', { name: '文字格式' })).toBeVisible();
+});
+
+it.each(['一级标题', '正文', '无序列表', '有序列表', '待办列表', '引用'])(
+  'preserves every block id when converting multiple paragraphs to %s',
+  async label => {
+    const current = renderToolbar({
+      type: 'doc',
+      content: [
+        {
+          type: label === '正文' ? 'heading' : 'paragraph',
+          attrs: { blockId: 'multi-a', level: 2 },
+          content: [{ type: 'text', text: 'First' }],
+        },
+        {
+          type: label === '正文' ? 'heading' : 'paragraph',
+          attrs: { blockId: 'multi-b', level: 2 },
+          content: [{ type: 'text', text: 'Second' }],
+        },
+      ],
+    });
+    act(() => {
+      current.view.focus();
+      current.commands.setTextSelection({ from: 1, to: 13 });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: '段落类型' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: label }));
+    const ids: string[] = [];
+    current.state.doc.descendants(node => {
+      if (node.isTextblock && node.textContent) ids.push(node.attrs.blockId);
+    });
+    expect(ids).toEqual(['multi-a', 'multi-b']);
+  },
+);
+
+it('copies a readonly selection as a quote without changing content', async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const current = renderToolbar(textDocument, 'readonly-document');
+  act(() => {
+    current.setEditable(false);
+    const range = document.createRange();
+    const text = current.view.dom.querySelector('p')!.firstChild!;
+    range.setStart(text, 0);
+    range.setEnd(text, 8);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  const before = current.getJSON();
+  await user.click(await screen.findByRole('button', { name: '引用选区' }));
+  expect(writeText).toHaveBeenCalledWith('> Selected');
+  expect(current.getJSON()).toEqual(before);
 });

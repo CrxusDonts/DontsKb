@@ -1,23 +1,16 @@
+import { backendData } from '@dontskb/api-client';
+import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Ellipsis, Info, Sparkles } from 'lucide-react';
-import { AccountMenu } from '../shell/account-menu';
-import { PageActionSlotContext } from '../shell/page-action-slot';
-import { AppShell } from '../shell/app-shell';
-import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
-import { Sidebar } from '../shell/sidebar';
-import { useShellLayout } from '../shell/shell-layout-state';
-import { TopBar } from '../shell/top-bar';
-import { useShellShortcuts } from '../shell/use-shell-shortcuts';
-import { backendData } from '@dontskb/api-client';
-import type { EditorDocument } from '@dontskb/editor';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
+import { Ellipsis, Info, Sparkles } from 'lucide-react';
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
+import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { useAccountId } from '../auth/account-scope';
@@ -29,18 +22,26 @@ import type { BacklinksState } from '../documents/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentApi } from '../documents/use-document';
 import type { DocumentTagsApi } from '../documents/use-document-tags';
-import { EditorToolbarHost, FormatToolbarView, type ToolbarBinding } from '../editor/format-toolbar';
+import { AskAgentContext } from '../editor/ask-agent-context';
+import { EditorToolbarHost, type ToolbarBinding } from '../editor/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
+import { ImportDialog } from '../imports/import-dialog';
 import { FavoriteButton } from '../navigation/favorite-pages';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
-import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
-import { MobileNav } from '../shell/mobile-nav';
-import { useThemePreference } from '../../app/theme';
-import { ImportDialog } from '../imports/import-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
+import { AccountMenu } from '../shell/account-menu';
+import { AppShell } from '../shell/app-shell';
+import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
+import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
+import { MobileNav } from '../shell/mobile-nav';
+import { PageActionSlotContext } from '../shell/page-action-slot';
+import { useShellLayout } from '../shell/shell-layout-state';
+import { Sidebar } from '../shell/sidebar';
+import { TopBar } from '../shell/top-bar';
+import { useShellShortcuts } from '../shell/use-shell-shortcuts';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
 import { TrashDialog } from '../trash/trash-dialog';
@@ -758,17 +759,6 @@ export function WorkspaceShell({
               ) : null
             }
           >
-            {documentLayout && (
-              <div className="editor-toolbar-host sticky top-0 z-30 shrink-0 border-b border-kb-line bg-kb-surface">
-                {currentDocumentId || toolbarBinding ? (
-                  <FormatToolbarView
-                    binding={
-                      !documentLoading && toolbarBinding?.documentId === currentDocumentId ? toolbarBinding : null
-                    }
-                  />
-                ) : null}
-              </div>
-            )}
             {htmlOpenError && (
               <p role="alert" className="px-6 text-kb-danger">
                 {htmlOpenError}
@@ -832,7 +822,19 @@ export function WorkspaceShell({
                 aria-busy={documentLoading || documentPreparing}
                 className="editor-slot min-h-64 text-base leading-[1.8] text-kb-fg"
               >
-                {editor}
+                <AskAgentContext.Provider
+                  value={
+                    agentEnabled && documentLayout
+                      ? {
+                          askAgent: () => {
+                            if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
+                          },
+                        }
+                      : null
+                  }
+                >
+                  {editor}
+                </AskAgentContext.Provider>
               </div>
             </article>
           </AppShell>

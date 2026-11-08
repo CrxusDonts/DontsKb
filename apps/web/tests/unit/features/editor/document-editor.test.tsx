@@ -97,36 +97,50 @@ afterEach(() => {
 });
 
 describe('DocumentEditor', () => {
-  it('selects an image from the slash menu and keeps editing at the mapped upload position', async () => {
-    const pending = deferred<AssetMetadata>();
-    const onChange = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <DocumentEditor
-        content={createEmptyDocument('block-1')}
-        onChange={onChange}
-        assetApi={{ upload: () => pending.promise }}
-      />,
-    );
-    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  it.each(['image', 'attachment'] as const)(
+    'selects %s from the slash menu and keeps editing at the mapped upload position',
+    async kind => {
+      const pending = deferred<AssetMetadata>();
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <DocumentEditor
+          content={createEmptyDocument('block-1')}
+          onChange={onChange}
+          assetApi={{ upload: () => pending.promise }}
+        />,
+      );
+      const editor = screen.getByRole('textbox', { name: '正文编辑器' });
 
-    await user.click(editor);
-    await user.keyboard('/image{Enter}');
-    const picker = document.querySelector<HTMLInputElement>('input[type="file"][data-asset-kind="image"]');
-    expect(picker).not.toBeNull();
-    await user.upload(picker!, new File(['png-bytes'], 'workspace.png', { type: 'image/png' }));
+      await user.click(editor);
+      await user.keyboard(`/${kind}{Enter}`);
+      const picker = document.querySelector<HTMLInputElement>(`input[type="file"][data-asset-kind="${kind}"]`);
+      expect(picker).not.toBeNull();
+      await user.upload(
+        picker!,
+        kind === 'image'
+          ? new File(['png-bytes'], 'workspace.png', { type: 'image/png' })
+          : new File(['file-bytes'], 'notes.txt', { type: 'text/plain' }),
+      );
 
-    expect(screen.getByRole('status', { name: '图片上传状态' })).toHaveTextContent('上传中');
-    await user.click(editor);
-    await user.keyboard('上传时继续写');
-    expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
-    pending.resolve(uploadedImage);
+      expect(
+        screen.getByRole('status', { name: kind === 'image' ? '图片上传状态' : '附件上传状态' }),
+      ).toHaveTextContent('上传中');
+      await user.click(editor);
+      await user.keyboard('上传时继续写');
+      expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
+      pending.resolve(
+        kind === 'image' ? uploadedImage : { ...uploadedImage, filename: 'notes.txt', mimeType: 'text/plain' },
+      );
 
-    await waitFor(() => expect(lastDocument(onChange).content?.[0]?.type).toBe('assetImage'));
-    expect(editor).toHaveTextContent('上传时继续写');
-    expect(editor).toHaveFocus();
-    expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
-  });
+      await waitFor(() =>
+        expect(lastDocument(onChange).content?.[0]?.type).toBe(kind === 'image' ? 'assetImage' : 'attachment'),
+      );
+      expect(editor).toHaveTextContent('上传时继续写');
+      expect(editor).toHaveFocus();
+      expect(JSON.stringify(lastDocument(onChange))).not.toContain('blob:');
+    },
+  );
 
   it('starts a pasted image upload and warns before leaving while file bytes are pending', async () => {
     const pending = deferred<AssetMetadata>();
@@ -879,4 +893,90 @@ describe('DocumentEditor', () => {
 
     expect(onOpenInternalLink).toHaveBeenCalledWith(architectureId, 'target-block');
   });
+});
+
+it('inserts a Mermaid code block by typing mer in the slash menu and pressing Enter', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(<DocumentEditor content={createEmptyDocument('mermaid-menu-block')} onChange={onChange} editable />);
+  await user.click(screen.getByRole('textbox', { name: '正文编辑器' }));
+  await user.keyboard('/mer');
+  expect(await screen.findByRole('option', { name: /Mermaid 图表/ })).toBeVisible();
+  await user.keyboard('{Enter}');
+  expect(lastDocument(onChange).content?.[0]).toMatchObject({
+    type: 'codeBlock',
+    attrs: { language: 'mermaid', blockId: 'mermaid-menu-block' },
+  });
+});
+it('opens find with Mod F only from the focused editor and ignores composition keyCode 229', async () => {
+  render(<DocumentEditor content={createEmptyDocument('find-block')} onChange={vi.fn()} editable />);
+  const body = screen.getByRole('textbox', { name: '正文编辑器' });
+  fireEvent.keyDown(document, { key: 'f', metaKey: true });
+  expect(screen.queryByRole('region', { name: '查找与替换' })).not.toBeInTheDocument();
+  body.focus();
+  fireEvent.keyDown(body, { key: 'f', metaKey: true, keyCode: 229 });
+  expect(screen.queryByRole('region', { name: '查找与替换' })).not.toBeInTheDocument();
+  fireEvent.keyDown(body, { key: 'f', metaKey: true });
+  expect(await screen.findByRole('region', { name: '查找与替换' })).toBeVisible();
+});
+
+it('unfolds a details block from block actions while preserving its contents and ids', async () => {
+  const user = userEvent.setup();
+  render(
+    <DocumentEditor
+      content={{
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            attrs: { blockId: 'details-menu' },
+            content: [
+              { type: 'detailsSummary', content: [{ type: 'text', text: '摘要' }] },
+              {
+                type: 'detailsContent',
+                content: [
+                  {
+                    type: 'paragraph',
+                    attrs: { blockId: 'details-text' },
+                    content: [{ type: 'text', text: '保留正文' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }}
+      onChange={vi.fn()}
+    />,
+  );
+  const dom = screen.getByRole('textbox', { name: '正文编辑器' }) as HTMLElement & { editor: Editor };
+  dom.editor.commands.setNodeSelection(0);
+  await user.click(visibleBlockActions());
+  await user.click(await screen.findByRole('menuitem', { name: '取消折叠，保留内容' }));
+  expect(dom.querySelector('[data-type="details"]')).toBeNull();
+  expect(dom.querySelector('[data-blockid="details-text"]')).toHaveTextContent('保留正文');
+});
+it.each([
+  ['一级标题', 'heading'],
+  ['无序列表', 'bulletList'],
+  ['有序列表', 'orderedList'],
+  ['待办列表', 'taskList'],
+  ['Draw.io 图表', 'diagram'],
+  ['双列排版', 'columns'],
+  ['三列排版', 'columns'],
+  ['折叠块', 'details'],
+  ['表格', 'table'],
+  ['代码块', 'codeBlock'],
+  ['提示块', 'callout'],
+  ['分隔线', 'horizontalRule'],
+])('slash entry executes %s', async (label, type) => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(<DocumentEditor content={createEmptyDocument('slash-insert')} onChange={onChange} />);
+  await user.click(screen.getByRole('textbox', { name: '正文编辑器' }));
+  await user.keyboard('/');
+  const option = screen.getAllByRole('option').find(item => item.textContent?.includes(label));
+  expect(option).toBeDefined();
+  await user.click(option!);
+  expect(lastDocument(onChange).content?.some(node => node.type === type)).toBe(true);
 });

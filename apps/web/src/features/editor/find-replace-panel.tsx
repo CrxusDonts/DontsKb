@@ -1,6 +1,6 @@
-import { Checkbox } from '../../ui/checkbox';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
+import { Button } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
+import { Input } from '@dontskb/ui/kit/input';
 import { closeHistory } from '@tiptap/pm/history';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
@@ -77,15 +77,17 @@ export function FindReplacePanel({
     revealCurrent();
   };
   const close = () => {
+    if (composing.current || isComposing()) return;
     onClose();
     editor.view.focus();
   };
   return (
     <section
-      className="find-replace-panel my-2 max-h-[min(18rem,40dvh)] overflow-y-auto grid gap-3 rounded-xl border border-solid border-subtle bg-panel p-3 text-xs text-muted"
-      aria-label="文档内查找替换"
+      data-find-replace
+      className="find-replace-panel kb-glass absolute top-3 right-4 z-30 grid box-border w-80 max-w-[calc(100%-2rem)] max-h-[min(28rem,70dvh)] gap-3 overflow-y-auto rounded-xl border border-kb-line p-3 text-xs text-kb-fg-muted shadow-kb-overlay max-md:inset-x-2 max-md:top-2 max-md:w-auto max-md:max-w-none"
+      aria-label="查找与替换"
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || composing.current) return;
+        if (event.nativeEvent.isComposing || event.keyCode === 229 || composing.current || isComposing()) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
@@ -97,7 +99,7 @@ export function FindReplacePanel({
         }
       }}
     >
-      <div className="find-row flex flex-wrap items-center gap-2 [&>label:not(.find-case)]:grid [&>label:not(.find-case)]:min-w-0 [&>label:not(.find-case)]:flex-1 [&>label:not(.find-case)]:gap-1.5 [&>output]:shrink-0">
+      <div className="grid grid-cols-2 items-center gap-2 [&>label]:col-span-2 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-1.5 [&>output]:col-span-2">
         <label>
           查找
           <Input
@@ -131,11 +133,12 @@ export function FindReplacePanel({
         <Button size="sm" type="button" disabled={!state.results.length} onClick={() => navigate(1)}>
           下一处
         </Button>
-        <label className="find-case inline-flex shrink-0 items-center gap-1.5 [&>input]:accent-accent">
+        <label className="!col-span-1 !flex items-center gap-1.5">
           <Checkbox
             checked={state.caseSensitive}
-            onChange={event => {
-              editor.commands.setCaseSensitive(event.target.checked);
+            onCheckedChange={checked => {
+              if (composing.current || isComposing()) return;
+              editor.commands.setCaseSensitive(checked === true);
               revealCurrent();
             }}
           />
@@ -145,7 +148,7 @@ export function FindReplacePanel({
           关闭
         </Button>
       </div>
-      <div className="find-row flex flex-wrap items-center gap-2 [&>label:not(.find-case)]:grid [&>label:not(.find-case)]:min-w-0 [&>label:not(.find-case)]:flex-1 [&>label:not(.find-case)]:gap-1.5 [&>output]:shrink-0">
+      <div className="grid grid-cols-2 items-center gap-2 [&>label]:col-span-2 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-1.5 [&>span]:col-span-2">
         <label>
           替换为
           <Input

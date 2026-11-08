@@ -1,4 +1,3 @@
-import { MenuItem } from '../../ui/menu';
 import {
   type BlockConversion,
   type BlockDirection,
@@ -7,10 +6,11 @@ import {
   NodeRangeSelection,
   supportsBlockConversion,
 } from '@dontskb/editor';
+import { Button as MenuItem } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { DotsSixVerticalIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
+import { GripVertical, Plus, Trash } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
@@ -58,6 +58,7 @@ interface BlockActionsMenuProps {
   onOutdent: () => void;
   onClose: () => void;
   onConvert: (type: BlockConversion, level?: 1 | 2 | 3) => void;
+  onUnfold?: (() => void) | undefined;
   onDuplicate: () => void;
   onDelete: () => void;
 }
@@ -108,6 +109,7 @@ export function BlockActionsMenu({
   onOutdent,
   onClose,
   onConvert,
+  onUnfold,
   onDuplicate,
   onDelete,
 }: BlockActionsMenuProps) {
@@ -164,11 +166,12 @@ export function BlockActionsMenu({
   return (
     <div
       ref={ref}
-      className="block-menu"
+      className="block-menu kb-glass fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-lg [&>button]:bg-transparent [&>button]:px-3 [&>button]:py-2 [&>button]:text-left [&>button:hover]:bg-kb-tint [&>button:focus-visible]:bg-kb-tint"
       style={anchorRef ? { visibility: 'hidden' } : undefined}
       role="menu"
       aria-label="块操作菜单"
       onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape' || event.key === 'Tab') {
           event.preventDefault();
           event.stopPropagation();
@@ -213,9 +216,14 @@ export function BlockActionsMenu({
       <MenuItem type="button" role="menuitem" onClick={onOutdent}>
         减少缩进
       </MenuItem>
+      {onUnfold ? (
+        <MenuItem type="button" role="menuitem" onClick={onUnfold}>
+          取消折叠，保留内容
+        </MenuItem>
+      ) : null}
       {canConvert ? (
         <>
-          <div className="block-menu-label">转换为</div>
+          <div className="px-2 py-1 text-xs font-medium text-kb-fg-muted">转换为</div>
           <MenuItem type="button" role="menuitem" onClick={() => onConvert('paragraph')}>
             正文
           </MenuItem>
@@ -240,14 +248,14 @@ export function BlockActionsMenu({
           <MenuItem type="button" role="menuitem" onClick={() => onConvert('blockquote')}>
             引用
           </MenuItem>
-          <div className="block-menu-separator" role="separator" />
+          <div className="my-1 h-px bg-kb-line" role="separator" />
         </>
       ) : null}
       <MenuItem type="button" role="menuitem" onClick={onDuplicate}>
         复制块
       </MenuItem>
-      <MenuItem className="block-menu-danger" type="button" role="menuitem" onClick={onDelete}>
-        <TrashIcon aria-hidden size={15} />
+      <MenuItem className="text-kb-danger" type="button" role="menuitem" onClick={onDelete}>
+        <Trash aria-hidden size={15} />
         删除块
       </MenuItem>
     </div>
@@ -358,7 +366,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
           title="在下方添加块"
           onClick={addBlock}
         >
-          <PlusIcon aria-hidden size={16} weight="bold" />
+          <Plus aria-hidden size={16} />
         </button>
         <button
           ref={gripRef}
@@ -370,7 +378,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
           aria-expanded={menuOpen}
           onClick={toggleMenu}
         >
-          <DotsSixVerticalIcon aria-hidden size={18} weight="bold" />
+          <GripVertical aria-hidden size={18} />
         </button>
         {message ? (
           <span className="block-action-status" role="status">
@@ -380,6 +388,18 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         {menuOpen
           ? createPortal(
               <BlockActionsMenu
+                onUnfold={
+                  menuTarget?.node.type.name === 'details' || editor.isActive('details')
+                    ? () =>
+                        runAction(() =>
+                          editor
+                            .chain()
+                            .setTextSelection((menuTarget?.pos ?? 0) + 2)
+                            .unsetDetails()
+                            .run(),
+                        )
+                    : undefined
+                }
                 anchorRef={gripRef}
                 onDismiss={closeMenu}
                 onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}

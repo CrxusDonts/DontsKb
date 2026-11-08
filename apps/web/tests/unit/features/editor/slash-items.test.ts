@@ -28,7 +28,11 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(19);
+    expect(filterSlashItems('')).toHaveLength(20);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
+});
+
+it('finds Mermaid diagrams by mer', () => {
+  expect(filterSlashItems('mer').map(item => item.label)).toContain('Mermaid 图表');
 });

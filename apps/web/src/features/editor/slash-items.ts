@@ -9,6 +9,7 @@ export type SlashItemId =
   | 'quote'
   | 'callout'
   | 'code-block'
+  | 'mermaid'
   | 'diagram'
   | 'columns-2'
   | 'columns-3'
@@ -108,6 +109,13 @@ export const slashItems: readonly SlashItem[] = [
     category: 'advanced',
   },
   {
+    id: 'mermaid',
+    label: 'Mermaid 图表',
+    description: '用代码绘制流程图与架构图',
+    keywords: ['mermaid', '图表', '流程图'],
+    category: 'advanced',
+  },
+  {
     id: 'columns-2',
     label: '双列排版',
     description: '将内容排列为两列',
@@ -202,7 +210,7 @@ export function filterSlashItems(query: string): SlashItem[] {
     return [...slashItems];
   }
 
-  return slashItems.filter(item => {
+  const matches = slashItems.filter(item => {
     const searchValues = [item.id, item.label, ...item.keywords];
     const queryWords = query
       .trim()
@@ -223,4 +231,7 @@ export function filterSlashItems(query: string): SlashItem[] {
 
     return searchValues.some(value => fuzzyIncludes(normalize(value), normalizedQuery));
   });
+  const directMatch = (item: SlashItem) =>
+    [item.id, item.label, ...item.keywords].some(value => normalize(value).startsWith(normalizedQuery));
+  return matches.sort((a, b) => Number(directMatch(b)) - Number(directMatch(a)));
 }

@@ -2,11 +2,13 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useContext } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
+import { AskAgentContext } from '../../../../src/features/editor/ask-agent-context';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
+import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 
@@ -491,4 +493,29 @@ it('hands focus to the import dialog opened by a palette command', async () => {
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
   await userEvent.click(screen.getByRole('option', { name: '导入 Markdown' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '选择文件' })).toHaveFocus());
+});
+
+it('provides Ask Agent only on enabled document pages and keeps an open Agent panel open', async () => {
+  function Probe() {
+    const context = useContext(AskAgentContext);
+    return context ? (
+      <button onClick={() => context.askAgent({ text: '选区', from: 1, to: 3 })}>选区问 Agent</button>
+    ) : (
+      <span>无选区 Agent</span>
+    );
+  }
+  const view = render(<WorkspaceShell editor={<Probe />} />);
+  expect(screen.queryByRole('button', { name: '选区问 Agent' })).not.toBeInTheDocument();
+  vi.stubEnv('VITE_AGENT_PREVIEW', 'true');
+  try {
+    view.rerender(<WorkspaceShell editor={<Probe />} />);
+    await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
+    expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
+    expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+    view.rerender(<WorkspaceShell contentLayout="collection" editor={<Probe />} />);
+    expect(screen.queryByRole('button', { name: '选区问 Agent' })).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

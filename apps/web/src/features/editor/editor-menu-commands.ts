@@ -135,6 +135,8 @@ export function runSlashCommand(
       return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     case 'callout':
       return chain.wrapIn('callout', { kind: 'note' }).run();
+    case 'mermaid':
+      return chain.setCodeBlock({ language: 'mermaid', ...idAttributes }).run();
     case 'code-block':
       return chain.setNode('codeBlock', idAttributes).run();
     case 'image':

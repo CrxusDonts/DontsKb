@@ -1,8 +1,8 @@
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
@@ -315,7 +315,6 @@ function LoadedDocumentPage({
           </p>
         ) : null}
         <DocumentEditor
-          showToolbar
           documentId={document.id}
           workspaceId={document.ownerId ?? document.workspaceId}
           content={content}

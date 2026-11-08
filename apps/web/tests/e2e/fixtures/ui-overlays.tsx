@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CommandPalette } from '../../../src/features/shell/command-palette';
 import type { DocumentSearchApi } from '../../../src/features/search/use-document-search';
+import { CommandPalette } from '../../../src/features/shell/command-palette';
 import { Select } from '../../../src/ui/select';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
@@ -69,7 +69,6 @@ function Fixture() {
         onOpenCapture={id => setOpened(`/captures/${id}`)}
         onOpenDocument={setOpened}
       />
-      <div className="editor-toolbar-host is-loading" aria-label="加载中的编辑工具栏" />
       <button onClick={() => dialog.current?.showModal()}>打开筛选弹窗</button>
       <dialog ref={dialog} aria-label="筛选检查" style={{ padding: 32, background: 'var(--surface-raised)' }}>
         <Select aria-label="筛选范围" value={value} onValueChange={setValue}>

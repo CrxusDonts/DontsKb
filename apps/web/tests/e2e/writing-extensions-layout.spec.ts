@@ -13,21 +13,45 @@ for (const width of [1600, 375]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html');
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-    const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+    const toolbar = page.getByRole('toolbar', { name: '文字格式' });
     await editor.locator('p').first().click();
-    await toolbar.locator('summary').filter({ hasText: '更多' }).click();
-    await toolbar.getByRole('button', { name: '居中对齐', exact: true }).click();
+    await editor
+      .locator('p')
+      .first()
+      .evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        selection.addRange(range);
+      });
+    await toolbar.getByRole('button', { name: '更多格式' }).click();
+    await page.getByRole('menuitem', { name: '居中对齐' }).click();
     await expect(editor.locator('p').first()).toHaveCSS('text-align', 'center');
-    await toolbar.locator('summary').filter({ hasText: '插入' }).click();
-    await toolbar.getByRole('button', { name: '插入折叠块', exact: true }).click();
+    await expect(editor).toBeFocused();
+    await editor
+      .locator('p')
+      .first()
+      .click({ position: { x: 1, y: 5 } });
+    await expect
+      .poll(() =>
+        editor.evaluate(
+          el => (el as HTMLElement & { editor: import('@tiptap/react').Editor }).editor.state.selection.empty,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.type('/');
+    await page.getByRole('option', { name: /^折叠块/ }).click();
+    await expect(editor).toBeFocused();
     await page.keyboard.type('More');
     const details = editor.locator('[data-type="details"]').first();
     await expect(details.locator('summary')).toHaveText('More');
     await details.getByRole('button', { name: '展开折叠块', exact: true }).click();
     await expect(details.locator('p')).toHaveText('First paragraph');
     await expect(details.locator('p')).toHaveAttribute('data-blockid', 'first');
-    await toolbar.locator('summary').filter({ hasText: '折叠块操作' }).click();
-    await toolbar.getByRole('button', { name: '取消折叠，保留内容' }).click();
+    await details.locator('summary').hover();
+    await page.getByRole('button', { name: '块操作', exact: true }).click();
+    await page.getByRole('menuitem', { name: '取消折叠，保留内容' }).click();
     await expect(editor.locator('[data-type="details"]')).toHaveCount(0);
     await expect(editor.locator('[data-blockid="first"]')).toHaveText('First paragraph');
     await expect(editor.locator('[data-blockid="first"]')).toHaveCSS('text-align', 'center');
@@ -41,7 +65,7 @@ for (const width of [1600, 375]) {
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     await editor.locator('p').first().click();
     await page.keyboard.press('ControlOrMeta+f');
-    const panel = page.getByRole('region', { name: '文档内查找替换' });
+    const panel = page.getByRole('region', { name: '查找与替换' });
     await panel.getByRole('textbox', { name: '查找', exact: true }).fill('alpha');
     await expect(panel.getByLabel('查找结果')).toHaveText('1 / 3');
     await panel.getByRole('checkbox', { name: '区分大小写' }).check();
@@ -68,17 +92,17 @@ for (const width of [1600, 375]) {
 test('header table tools merge and split selected cells without losing text', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?table');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-  const toolbar = page.getByRole('group', { name: '编辑工具栏' });
+  const toolbar = page.getByRole('group', { name: '表格操作' });
   const cells = editor.locator('th');
   await cells.first().click();
   await cells.nth(1).click({ modifiers: ['Shift'] });
   await expect(editor.locator('.selectedCell')).toHaveCount(2);
-  await toolbar.locator('summary').filter({ hasText: '表格操作' }).click();
+  await toolbar.getByLabel('更多表格操作').click();
   await toolbar.getByRole('button', { name: '合并单元格' }).click();
   await expect(editor.locator('th')).toHaveCount(1);
   await expect(editor.locator('th')).toContainText('Name');
   await expect(editor.locator('th')).toContainText('Value');
-  await toolbar.locator('summary').filter({ hasText: '表格操作' }).click();
+  await toolbar.getByLabel('更多表格操作').click();
   await toolbar.getByRole('button', { name: '拆分单元格' }).click();
   await expect(editor.locator('th')).toHaveCount(2);
   await page.keyboard.press('ControlOrMeta+z');

@@ -5,7 +5,7 @@ import {
   repairMissingBlockIds,
 } from '@dontskb/editor';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
@@ -39,7 +39,8 @@ import {
   slashQuery,
   slashTextInRange,
 } from './editor-menu-commands';
-import { FormatToolbar } from './format-toolbar';
+import { FindReplacePanel } from './find-replace-panel';
+import { EditorToolbarHost } from './format-toolbar';
 import {
   captureHtmlInsertionTarget,
   type HtmlInsertionTarget,
@@ -62,7 +63,6 @@ interface DocumentEditorProps {
   content: EditorDocument;
   onChange: (document: EditorDocument) => void;
   editable?: boolean;
-  showToolbar?: boolean;
   focusOnReady?: boolean;
   ariaLabel?: string;
   onCompositionChange?: (isComposing: boolean) => void;
@@ -97,7 +97,6 @@ export function DocumentEditor({
   content,
   onChange,
   editable = true,
-  showToolbar = editable,
   focusOnReady = false,
   ariaLabel = '正文编辑器',
   onCompositionChange,
@@ -109,6 +108,8 @@ export function DocumentEditor({
   assetApi,
   onPendingUploadsChange,
 }: DocumentEditorProps) {
+  const publishToolbar = useContext(EditorToolbarHost);
+  const [findOpen, setFindOpen] = useState(false);
   const apiClient = useBackendClient();
   const defaultAssetApi = useMemo(() => createAssetApi(apiClient), [apiClient]);
   const [uploadController] = useState(() => new AssetUploadController(assetApi ?? defaultAssetApi));
@@ -272,13 +273,6 @@ export function DocumentEditor({
     },
     [],
   );
-  const requestHtml = useCallback(
-    (trigger: HTMLElement) => {
-      void openHtml({ trigger });
-    },
-    [openHtml],
-  );
-
   const isComposing = useCallback(() => composingRef.current, []);
   const requestAsset = useCallback((kind: AssetUploadKind) => {
     (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
@@ -461,6 +455,7 @@ export function DocumentEditor({
         return false;
       },
       handleDOMEvents: {
+        keydown: (_view, event) => event.isComposing || event.keyCode === 229 || composingRef.current,
         compositionstart: () => {
           composingRef.current = true;
           onCompositionChangeRef.current?.(true);
@@ -859,6 +854,37 @@ export function DocumentEditor({
     slashMenuOpen,
   ]);
 
+  const openFind = useCallback(() => {
+    if (editor?.isEditable && !editor.isDestroyed && !isComposing()) setFindOpen(true);
+  }, [editor, isComposing]);
+  useLayoutEffect(() => {
+    if (!publishToolbar || !editor || !editable) return;
+    const binding = { editor, isComposing, openFind };
+    publishToolbar(binding);
+    return () => publishToolbar(current => (current === binding ? null : current));
+  }, [publishToolbar, editor, editable, isComposing, openFind, documentId]);
+  useEffect(() => {
+    setFindOpen(false);
+  }, [documentId, editable]);
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (!editor?.isEditable || editor.isDestroyed || event.isComposing || event.keyCode === 229 || isComposing())
+        return;
+      const inPanel = document.activeElement?.closest('[data-find-replace]');
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'f' &&
+        (editor.view.hasFocus() || editor.view.dom.parentElement?.contains(inPanel ?? null))
+      ) {
+        event.preventDefault();
+        openFind();
+      }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [editor, isComposing, openFind]);
+
   const selectSlashItem = (item: SlashItem, trigger?: HTMLElement) => {
     const session = slashSessionRef.current;
     if (session === null || composingRef.current || !editor.isEditable) {
@@ -920,15 +946,8 @@ export function DocumentEditor({
             />
           </>
         ) : null}
-        {showToolbar ? (
-          <FormatToolbar
-            enabled={editable}
-            documentId={documentId}
-            editor={editor}
-            isComposing={isComposing}
-            requestAsset={requestAsset}
-            requestHtml={requestHtml}
-          />
+        {findOpen && editable ? (
+          <FindReplacePanel editor={editor} isComposing={isComposing} onClose={() => setFindOpen(false)} />
         ) : null}
         <DiagramServicesProvider value={diagramServices}>
           <ImageReplacementServicesProvider value={diagramServices}>

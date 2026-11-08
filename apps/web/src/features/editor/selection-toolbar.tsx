@@ -1,36 +1,43 @@
+import { Button } from '@dontskb/ui/kit/button';
 import {
-  CodeIcon,
-  EraserIcon,
-  HighlighterIcon,
-  LinkSimpleIcon,
-  TextBIcon,
-  TextItalicIcon,
-  TextStrikethroughIcon,
-  TextUnderlineIcon,
-} from '@phosphor-icons/react';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
-import { useEffect, useState } from 'react';
-import { Button } from '../../ui/button';
-import { ToolbarButton as UiToolbarButton } from '../../ui/toolbar-button';
+import { Bold, ChevronDown, Italic, Link, Quote, Sparkles } from 'lucide-react';
+import { useContext, useEffect, useState } from 'react';
+import { AskAgentContext } from './ask-agent-context';
 import { LinkPopover } from './link-popover';
+import { SelectionToolbarMore } from './selection-toolbar-more';
 
 interface SelectionToolbarProps {
   editor: Editor;
   isComposing: () => boolean;
   documentId?: string | undefined;
 }
-interface ToolbarButtonProps {
-  label: string;
-  active: boolean;
-  onSelect: () => void;
-  children: React.ReactNode;
-}
+export const selectionButtonClass =
+  'h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg pointer-coarse:min-w-11';
+const paragraphTypes = [
+  ['正文', 'paragraph'],
+  ['一级标题', 'heading', 1],
+  ['二级标题', 'heading', 2],
+  ['三级标题', 'heading', 3],
+  ['无序列表', 'bulletList'],
+  ['有序列表', 'orderedList'],
+  ['待办列表', 'taskList'],
+  ['引用', 'blockquote'],
+  ['代码块', 'codeBlock'],
+] as const;
 const selectionToolbarPluginKey = 'selectionToolbar';
 const compactToolbarWidth = 26 * 16;
 type BubbleMenuOptions = NonNullable<BubbleMenuProps['options']>;
 export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePointer: boolean): BubbleMenuOptions {
-  const topbarHeight = boundary?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().height ?? 0;
+  const topbarHeight =
+    boundary?.querySelector<HTMLElement>('[data-shell-top-bar]')?.getBoundingClientRect().height ?? 0;
   const padding = { top: Math.ceil(topbarHeight) + 8, right: 8, bottom: 8, left: 8 };
   const boundaryOption = boundary === null ? {} : { boundary };
   return {
@@ -56,56 +63,72 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
     scrollTarget: window,
   };
 }
-function ToolbarButton({ label, active, onSelect, children }: ToolbarButtonProps) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="editor-toolbar-button size-8 rounded-md aria-pressed:bg-selected aria-pressed:text-accent"
-      type="button"
-      aria-label={label}
-      aria-pressed={active}
-      onPointerDown={event => event.preventDefault()}
-      onClick={onSelect}
-    >
-      {children}
-    </Button>
-  );
-}
-export function SelectionToolbar({ editor, isComposing, documentId }: SelectionToolbarProps) {
+export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps) {
+  const agent = useContext(AskAgentContext);
+  const [quoteNotice, setQuoteNotice] = useState('');
+  const [composing, setComposing] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [dismissedSelection, setDismissedSelection] = useState('');
   const workspaceMain = editor.view.dom.closest<HTMLElement>('.workspace-main');
   const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const active = useEditorState({
+  const state = useEditorState({
     editor,
-    selector: ({ editor: currentEditor }) => ({
-      bold: currentEditor.isActive('bold'),
-      italic: currentEditor.isActive('italic'),
-      underline: currentEditor.isActive('underline'),
-      strike: currentEditor.isActive('strike'),
-      code: currentEditor.isActive('code'),
-      highlight: currentEditor.isActive('highlight'),
-      link: currentEditor.isActive('link'),
-      from: currentEditor.state.selection.from,
-      to: currentEditor.state.selection.to,
+    selector: ({ editor: current }) => ({
+      editable: current.isEditable,
+      bold: current.isActive('bold'),
+      italic: current.isActive('italic'),
+      link: current.isActive('link'),
+      quote: current.isActive('blockquote'),
+      paragraph:
+        [...paragraphTypes].reverse().find(([, type, level]) => current.isActive(type, level ? { level } : {}))?.[0] ??
+        '正文',
+      from: current.state.selection.from,
+      to: current.state.selection.to,
     }),
   });
-  const canFormat = () => editor.isEditable && !isComposing();
-  const selectionKey = `${active.from}:${active.to}`;
+  const selectionKey = `${state.from}:${state.to}`;
+  useEffect(() => {
+    setDismissedSelection('');
+  }, [selectionKey]);
+  const run = (command: () => unknown) => {
+    if (editor.isEditable && !editor.isDestroyed && !isComposing()) command();
+  };
+  useEffect(() => {
+    const start = () => {
+      setComposing(true);
+      setLinkOpen(false);
+      setMenuOpen(false);
+      setMoreOpen(false);
+    };
+    const end = () => setComposing(false);
+    const dom = editor.view.dom;
+    dom.addEventListener('compositionstart', start);
+    dom.addEventListener('compositionend', end);
+    return () => {
+      dom.removeEventListener('compositionstart', start);
+      dom.removeEventListener('compositionend', end);
+    };
+  }, [editor]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
-      if (event.key === 'Escape' && active.from < active.to) {
-        event.preventDefault();
-        setDismissedSelection(selectionKey);
-        setLinkOpen(false);
+      if (event.isComposing || event.keyCode === 229 || isComposing()) {
+        if (event.key === 'Escape' && editor.view.hasFocus()) event.stopPropagation();
         return;
       }
+      if (event.key === 'Escape' && editor.view.hasFocus() && state.from < state.to) {
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissedSelection(selectionKey);
+        setLinkOpen(false);
+        setMenuOpen(false);
+        editor.view.focus();
+      }
     };
-    document.addEventListener('keydown', keydown);
-    return () => document.removeEventListener('keydown', keydown);
-  }, [active.from, active.to, documentId, selectionKey]);
+    document.addEventListener('keydown', keydown, true);
+    return () => document.removeEventListener('keydown', keydown, true);
+  }, [editor, isComposing, selectionKey, state.from, state.to]);
   useEffect(() => {
     if (workspaceMain === null || globalThis.ResizeObserver === undefined) return;
     let frame = 0;
@@ -118,111 +141,186 @@ export function SelectionToolbar({ editor, isComposing, documentId }: SelectionT
     };
     const observer = new ResizeObserver(updatePosition);
     observer.observe(workspaceMain);
-    const topbar = workspaceMain.querySelector<HTMLElement>('.workspace-topbar');
+    const topbar = workspaceMain.querySelector<HTMLElement>('[data-shell-top-bar]');
     if (topbar) observer.observe(topbar);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [editor, workspaceMain]);
-  const runFormatCommand = (command: () => void) => {
-    if (canFormat()) {
-      command();
-    }
-  };
-  if (dismissedSelection === selectionKey) return null;
+  const button = (label: string, icon: React.ReactNode, active: boolean, command: () => unknown, shortcut?: string) => (
+    <Tooltip content={label} {...(shortcut ? { shortcut } : {})}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={selectionButtonClass}
+        aria-label={label}
+        aria-pressed={active}
+        onPointerDown={event => event.preventDefault()}
+        onClick={() => run(command)}
+      >
+        {icon}
+      </Button>
+    </Tooltip>
+  );
+  if (dismissedSelection === selectionKey || composing || isComposing()) return null;
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey={selectionToolbarPluginKey}
-      {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-      className="selection-toolbar"
-      aria-label={editor.isEditable ? '文字格式' : '引用选区'}
-      updateDelay={120}
-      resizeDelay={100}
-      shouldShow={({ editor: currentEditor, element, from, state, to, view }) =>
-        currentEditor.isEditable &&
-        isTextSelection(state.selection) &&
-        from < to &&
-        dismissedSelection !== `${from}:${to}` &&
-        (view.hasFocus() || element.contains(document.activeElement)) &&
-        !isComposing()
-      }
-      options={selectionToolbarOptions(workspaceMain, coarsePointer)}
-    >
-      {editor.isEditable ? (
-        <ToolbarButton
-          label="加粗"
-          active={active.bold}
-          onSelect={() => runFormatCommand(() => editor.chain().focus().toggleBold().run())}
-        >
-          <TextBIcon aria-hidden size={17} weight="bold" />
-        </ToolbarButton>
-      ) : null}
-      {editor.isEditable ? (
-        <>
-          <ToolbarButton
-            label="斜体"
-            active={active.italic}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().toggleItalic().run())}
-          >
-            <TextItalicIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="下划线"
-            active={active.underline}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().toggleUnderline().run())}
-          >
-            <TextUnderlineIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="删除线"
-            active={active.strike}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().toggleStrike().run())}
-          >
-            <TextStrikethroughIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="行内代码"
-            active={active.code}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().toggleCode().run())}
-          >
-            <CodeIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="高亮"
-            active={active.highlight}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().toggleHighlight().run())}
-          >
-            <HighlighterIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="清除文字格式"
-            active={false}
-            onSelect={() => runFormatCommand(() => editor.chain().focus().unsetAllMarks().run())}
-          >
-            <EraserIcon aria-hidden size={17} />
-          </ToolbarButton>
-          <div className="selection-toolbar-link">
-            <UiToolbarButton
-              size="icon"
-              className="editor-toolbar-button size-8 rounded-md aria-pressed:bg-selected aria-pressed:text-accent"
-              type="button"
-              aria-label={active.link ? '编辑链接' : '添加链接'}
-              aria-pressed={active.link}
-              aria-haspopup="dialog"
-              aria-expanded={linkOpen}
+    <TooltipProvider>
+      <BubbleMenu
+        editor={editor}
+        pluginKey={selectionToolbarPluginKey}
+        {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
+        className="selection-toolbar kb-glass z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-xl border border-kb-line p-1 font-kb-ui text-kb-fg shadow-kb-overlay"
+        role="toolbar"
+        aria-label={editor.isEditable ? '文字格式' : '引用选区'}
+        updateDelay={120}
+        resizeDelay={100}
+        shouldShow={({ element, from, state: current, to, view }) =>
+          isTextSelection(current.selection) &&
+          from < to &&
+          current.doc.textBetween(from, to).trim().length > 0 &&
+          dismissedSelection !== `${from}:${to}` &&
+          !isComposing() &&
+          (view.hasFocus() ||
+            element.contains(document.activeElement) ||
+            menuOpen ||
+            moreOpen ||
+            linkOpen ||
+            (!editor.isEditable && view.dom.contains(window.getSelection()?.anchorNode ?? null)))
+        }
+        options={selectionToolbarOptions(workspaceMain, coarsePointer)}
+      >
+        {editor.isEditable ? (
+          <>
+            <DropdownMenu
+              modal={false}
+              onOpenChange={open => {
+                if (!open || !isComposing()) setMenuOpen(open);
+              }}
+              open={menuOpen}
+            >
+              <Tooltip content="段落类型">
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className={selectionButtonClass} aria-label="段落类型">
+                    {state.paragraph}
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent
+                aria-label="段落类型"
+                collisionPadding={8}
+                onCloseAutoFocus={event => {
+                  event.preventDefault();
+                  if (!editor.isDestroyed && !isComposing()) editor.view.focus();
+                }}
+                onKeyDownCapture={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229 || isComposing()) event.stopPropagation();
+                }}
+              >
+                {paragraphTypes.map(([label, type, level]) => (
+                  <DropdownMenuItem
+                    key={label}
+                    className={state.paragraph === label ? 'bg-kb-tint text-kb-tint-fg' : undefined}
+                    onSelect={() =>
+                      run(() => {
+                        return type === 'codeBlock'
+                          ? editor.chain().focus().setCodeBlock().run()
+                          : editor.chain().focus().convertSelectedBlocks(type, level).run();
+                      })
+                    }
+                  >
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {button('加粗', <Bold aria-hidden />, state.bold, () => editor.chain().focus().toggleBold().run(), '⌘B')}
+            {button(
+              '斜体',
+              <Italic aria-hidden />,
+              state.italic,
+              () => editor.chain().focus().toggleItalic().run(),
+              '⌘I',
+            )}
+            <LinkPopover
+              editor={editor}
+              open={linkOpen}
+              onOpenChange={open => {
+                if (!open || !isComposing()) setLinkOpen(open);
+              }}
+              isComposing={isComposing}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                className={selectionButtonClass}
+                aria-label={state.link ? '编辑链接' : '添加链接'}
+                aria-pressed={state.link}
+              >
+                <Link aria-hidden />
+              </Button>
+            </LinkPopover>
+            {button('引用', <Quote aria-hidden />, state.quote, () => editor.chain().focus().toggleBlockquote().run())}
+            <SelectionToolbarMore editor={editor} isComposing={isComposing} onOpenChange={setMoreOpen} />
+            {agent ? (
+              <>
+                <span role="separator" className="mx-1 h-4 w-px bg-kb-line" />
+                <Tooltip content="问 Agent">
+                  <Button
+                    size="sm"
+                    className={`${selectionButtonClass} bg-kb-tint text-kb-tint-fg`}
+                    aria-label="问 Agent"
+                    onPointerDown={event => event.preventDefault()}
+                    onClick={() => {
+                      if (!isComposing())
+                        agent.askAgent({
+                          text: editor.state.doc.textBetween(state.from, state.to, '\n'),
+                          from: state.from,
+                          to: state.to,
+                        });
+                    }}
+                  >
+                    <Sparkles aria-hidden />问 Agent
+                  </Button>
+                </Tooltip>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <Tooltip content="引用选区">
+            <Button
+              size="sm"
+              className={selectionButtonClass}
+              aria-label="引用选区"
               onPointerDown={event => event.preventDefault()}
-              onClick={() => {
-                if (canFormat()) setLinkOpen(current => !current);
+              onClick={async () => {
+                if (isComposing()) return;
+                try {
+                  await navigator.clipboard.writeText(
+                    editor.state.doc
+                      .textBetween(state.from, state.to, '\n')
+                      .split('\n')
+                      .map(line => `> ${line}`)
+                      .join('\n'),
+                  );
+                  setQuoteNotice('已复制引用');
+                } catch {
+                  setQuoteNotice('无法复制引用，请检查剪贴板权限');
+                }
               }}
             >
-              <LinkSimpleIcon aria-hidden size={17} />
-            </UiToolbarButton>
-            <LinkPopover editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
-          </div>
-        </>
-      ) : null}
-    </BubbleMenu>
+              <Quote aria-hidden />
+              引用选区
+            </Button>
+          </Tooltip>
+        )}
+        {quoteNotice ? (
+          <span role="status" className="max-w-full text-xs text-kb-fg-muted">
+            {quoteNotice}
+          </span>
+        ) : null}
+      </BubbleMenu>
+    </TooltipProvider>
   );
 }

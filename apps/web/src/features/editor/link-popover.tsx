@@ -1,14 +1,17 @@
-import { PopoverSurface } from '../../ui/popover';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
 import { normalizeSafeLink } from '@dontskb/editor';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import type { Editor } from '@tiptap/react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 interface LinkPopoverProps {
   editor: Editor;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  children?: ReactNode;
+  isComposing?: () => boolean;
 }
 
 type SelectionBookmark = ReturnType<Editor['state']['selection']['getBookmark']>;
@@ -18,7 +21,9 @@ function activeHref(editor: Editor): string {
   return typeof href === 'string' ? href : '';
 }
 
-export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
+export function LinkPopover({ editor, open, onOpenChange, children, isComposing = () => false }: LinkPopoverProps) {
+  const inputComposing = useRef(false);
+  const composing = () => inputComposing.current || isComposing();
   const inputRef = useRef<HTMLInputElement>(null);
   const bookmarkRef = useRef<SelectionBookmark | null>(null);
   const [value, setValue] = useState(() => activeHref(editor));
@@ -44,8 +49,6 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
     };
   }, [editor, open]);
 
-  if (!open) return null;
-
   const restoreSelection = (): boolean => {
     const bookmark = bookmarkRef.current;
     if (bookmark === null) return false;
@@ -59,12 +62,14 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
   };
 
   const closeAndFocus = () => {
+    if (composing()) return;
     restoreSelection();
     editor.view.focus();
     onOpenChange(false);
   };
 
   const applyLink = () => {
+    if (!editor.isEditable || composing()) return;
     const href = normalizeSafeLink(value);
     if (href === null) {
       setError('请输入有效的 HTTP、HTTPS 或邮件链接');
@@ -81,6 +86,7 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
   };
 
   const removeLink = () => {
+    if (!editor.isEditable || composing()) return;
     if (restoreSelection()) {
       editor.chain().focus().unsetLink().run();
       editor.view.focus();
@@ -91,63 +97,95 @@ export function LinkPopover({ editor, open, onOpenChange }: LinkPopoverProps) {
   };
 
   return (
-    <PopoverSurface
-      className="link-popover absolute top-[calc(100%+0.5rem)] right-0 z-40 w-[min(22rem,calc(var(--selection-toolbar-available-width,100vw)-1.5rem))] max-w-[calc(100vw-2rem)] rounded-xl border border-solid border-subtle bg-raised p-4 text-sm text-foreground shadow-[var(--shadow-overlay)] [&_label]:mb-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted [&_p]:text-danger max-[700px]:[.format-toolbar_&]:fixed max-[700px]:[.format-toolbar_&]:inset-x-2 max-[700px]:[.format-toolbar_&]:top-[150px] max-[700px]:[.format-toolbar_&]:w-auto"
-      role="dialog"
-      aria-label="编辑链接"
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeAndFocus();
-        }
+    <Popover
+      open={open}
+      onOpenChange={next => {
+        if (!composing()) onOpenChange(next);
       }}
     >
-      <form
-        onSubmit={event => {
+      {children ? (
+        <Tooltip content={activeHref(editor) ? '编辑链接' : '添加链接'}>
+          <PopoverTrigger asChild>{children}</PopoverTrigger>
+        </Tooltip>
+      ) : null}
+      <PopoverContent
+        className="w-80 p-4 [&_label]:mb-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-kb-fg-muted [&_p]:text-kb-danger"
+        aria-label="编辑链接"
+        collisionPadding={8}
+        onOpenAutoFocus={event => {
           event.preventDefault();
-          applyLink();
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (!editor.isDestroyed && !isComposing()) editor.view.focus();
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229 || composing()) {
+            event.preventDefault();
+            return;
+          }
+          event.preventDefault();
+          closeAndFocus();
+        }}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229 || composing()) event.stopPropagation();
         }}
       >
-        <label htmlFor="editor-link-address">链接地址</label>
-        <Input
-          ref={inputRef}
-          id="editor-link-address"
-          type="text"
-          inputMode="url"
-          value={value}
-          aria-invalid={error === null ? undefined : true}
-          aria-describedby={error === null ? undefined : 'editor-link-error'}
-          placeholder="https://example.com"
-          onChange={event => {
-            setValue(event.currentTarget.value);
-            setError(null);
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            applyLink();
           }}
-        />
-        {error === null ? null : (
-          <p id="editor-link-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="link-popover-actions mt-4 flex flex-wrap justify-end gap-2">
-          {activeHref(editor).length > 0 ? (
-            <Button
-              size="sm"
-              type="button"
-              variant="danger"
-              className="link-popover-remove mr-auto"
-              onClick={removeLink}
-            >
-              移除链接
+        >
+          <label htmlFor="editor-link-address">链接地址</label>
+          <Input
+            ref={inputRef}
+            id="editor-link-address"
+            type="text"
+            inputMode="url"
+            value={value}
+            aria-invalid={error === null ? undefined : true}
+            aria-describedby={error === null ? undefined : 'editor-link-error'}
+            placeholder="https://example.com"
+            onCompositionStart={() => {
+              inputComposing.current = true;
+            }}
+            onCompositionEnd={() => {
+              inputComposing.current = false;
+            }}
+            onChange={event => {
+              setValue(event.currentTarget.value);
+              setError(null);
+            }}
+          />
+          {error === null ? null : (
+            <p id="editor-link-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="link-popover-actions mt-4 flex flex-wrap justify-end gap-2">
+            {activeHref(editor).length > 0 ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="danger"
+                className="link-popover-remove mr-auto"
+                onClick={removeLink}
+              >
+                移除链接
+              </Button>
+            ) : null}
+            <Button size="sm" type="button" onClick={closeAndFocus}>
+              取消
             </Button>
-          ) : null}
-          <Button size="sm" type="button" onClick={closeAndFocus}>
-            取消
-          </Button>
-          <Button size="sm" variant="primary" type="submit">
-            应用链接
-          </Button>
-        </div>
-      </form>
-    </PopoverSurface>
+            <Button size="sm" variant="primary" type="submit">
+              应用链接
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }

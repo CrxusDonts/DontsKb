@@ -1,5 +1,5 @@
 import { createEditorExtensions, type EditorDocument } from '@dontskb/editor';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -108,6 +108,10 @@ describe('block menu navigation', () => {
       />,
     );
     expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('menu', { name: '块操作菜单' }), { key: 'ArrowDown', isComposing: true });
+    expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('menu', { name: '块操作菜单' }), { key: 'Escape', keyCode: 229 });
+    expect(close).not.toHaveBeenCalled();
     await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: '在下方插入块' })).toHaveFocus();
     await user.keyboard('{End}');

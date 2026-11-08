@@ -34,9 +34,11 @@ async function fill() {
   fireEvent.change(await screen.findByLabelText('HTML 代码'), { target: { value: '<h1>交互报告</h1>' } });
   fireEvent.change(screen.getByLabelText('标题'), { target: { value: '报告' } });
 }
-async function openToolbar() {
-  fireEvent.click(screen.getByText('插入'));
-  fireEvent.click(await screen.findByRole('button', { name: '插入 HTML' }));
+async function openSlashHtml() {
+  const user = userEvent.setup();
+  act(() => instance().view.focus());
+  await user.keyboard('/html');
+  await user.click(await screen.findByRole('option', { name: /^HTML/ }));
 }
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -84,7 +86,7 @@ it('keeps slash text on cancellation and confirms HTML plus slash removal in one
   expect(upload).toHaveBeenCalledTimes(1);
 });
 
-it('maps the captured toolbar selection through intervening text transactions', async () => {
+it('maps the captured slash insertion selection through intervening text transactions', async () => {
   render(
     <DocumentEditor
       workspaceId="html-map-workspace"
@@ -96,7 +98,7 @@ it('maps the captured toolbar selection through intervening text transactions', 
   );
   const editor = instance();
   act(() => editor.commands.setTextSelection(3));
-  await openToolbar();
+  await openSlashHtml();
   await fill();
   act(() => editor.commands.insertContentAt(1, '更早的内容'));
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
@@ -132,7 +134,7 @@ it('refuses a deleted insertion anchor while retaining the confirmed source for 
   );
   const editor = instance();
   act(() => editor.commands.setTextSelection(3));
-  await openToolbar();
+  await openSlashHtml();
   await fill();
   act(() => editor.commands.deleteRange({ from: 0, to: editor.state.doc.firstChild!.nodeSize }));
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
@@ -158,7 +160,7 @@ it.each(['document', 'readonly'] as const)(
       assetApi: { upload },
     };
     const result = render(<DocumentEditor {...props} />);
-    await openToolbar();
+    await openSlashHtml();
     await fill();
     fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
     await screen.findByRole('button', { name: '正在上传…' });
@@ -261,9 +263,9 @@ it('keeps immediate typing after HTML confirmation in its own undo event', async
     />,
   );
   const editor = instance();
-  const initialDocument = editor.getJSON();
   act(() => editor.commands.setTextSelection(3));
-  await openToolbar();
+  await openSlashHtml();
+  const initialDocument = editor.getJSON();
   await fill();
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() => expect(editor.getJSON().content?.some(node => node.type === 'htmlEmbed')).toBe(true));
@@ -288,7 +290,7 @@ it('asks before replacing an unfinished insertion draft with a dropped HTML file
     />,
   );
   const editor = instance();
-  await openToolbar();
+  await openSlashHtml();
   await fill();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '插入 HTML' })).toBeNull());

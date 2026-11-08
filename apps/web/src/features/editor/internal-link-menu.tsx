@@ -1,8 +1,7 @@
 import type { VirtualElement } from '@floating-ui/dom';
-import { FileTextIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
-
+import { FileText, Search } from 'lucide-react';
 import type { InternalLinkItem } from './internal-link-items';
-import './structure-fidelity.css';
+import { commandHintsClass, commandItemClass, commandMenuClass, commandQueryClass } from './slash-menu';
 import { useCommandMenuPosition } from './use-command-menu-position';
 
 interface InternalLinkMenuProps {
@@ -19,7 +18,7 @@ export function InternalLinkMenu({ items, selectedIndex, anchor, onSelect, query
     <div
       id="internal-link-menu"
       ref={ref}
-      className="internal-link-menu"
+      className={commandMenuClass}
       role="listbox"
       aria-label="链接到页面"
       aria-activedescendant={
@@ -27,20 +26,20 @@ export function InternalLinkMenu({ items, selectedIndex, anchor, onSelect, query
       }
       style={{ visibility: 'hidden' }}
     >
-      <div className="editor-command-query" aria-hidden="true">
-        <MagnifyingGlassIcon size={16} />
+      <div className={commandQueryClass} aria-hidden="true">
+        <Search size={16} />
         <span>{query || '搜索知识节点…'}</span>
         <kbd>Esc</kbd>
       </div>
-      <div className="internal-link-menu-label">链接到页面</div>
+      <div className="px-2 py-1.5 text-xs font-medium text-kb-fg-muted">链接到页面</div>
       {items.length === 0 ? (
-        <div className="internal-link-menu-empty" role="status">
+        <div className="p-4 text-center text-[13px] text-kb-fg-muted" role="status">
           没有找到匹配的页面
         </div>
       ) : (
         items.map((item, index) => (
           <button
-            className="internal-link-menu-item"
+            className={commandItemClass}
             id={`internal-link-item-${item.documentId}`}
             key={item.documentId}
             type="button"
@@ -49,14 +48,14 @@ export function InternalLinkMenu({ items, selectedIndex, anchor, onSelect, query
             onPointerDown={event => event.preventDefault()}
             onClick={() => onSelect(item)}
           >
-            <span className="internal-link-menu-icon">
-              <FileTextIcon aria-hidden="true" size={18} />
+            <span className="grid size-8 place-items-center rounded-lg border border-kb-line bg-kb-subtle text-kb-fg-muted">
+              <FileText aria-hidden="true" size={18} />
             </span>
-            <span className="internal-link-menu-item-label">{item.label}</span>
+            <span className="block text-[13px] font-medium">{item.label}</span>
           </button>
         ))
       )}
-      <div className="editor-command-hints" aria-hidden="true">
+      <div className={commandHintsClass} aria-hidden="true">
         <span>↑ ↓ 选择</span>
         <span>↵ 引用</span>
       </div>
