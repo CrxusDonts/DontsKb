@@ -332,5 +332,9 @@
    ```
    - 全量 E2E 必须 0 失败。
    - 如果 `@dontskb/ui` 没有 test 脚本，以 `package.json` 为准。
-5. **文档**
+5. **后端端到端脚本的浏览器阶段**：DontsKb-server 的 `scripts/test_agent.py` 会调用本仓库的 Agent 浏览器验收脚本（`agent-acceptance.mjs`，用 `grep -rn agent-acceptance` 查找位置）。其中第 106 行附近断言旧颜色 `rgb(28, 31, 30)`，旧会话栏和任务类型菜单的断言也已过时。按新界面改为角色与名称断言，然后用以下命令验证完整脚本（含浏览器阶段）退出码为 0：
+   ```bash
+   python3 /Users/donts/Desktop/DontsKb-server-agent-auto/scripts/test_agent.py --client-root /Users/donts/Desktop/DontsKb-redesign
+   ```
+6. **文档**
    - 更新 `docs/design/design-system.md`（Agent 组件一节）、`docs/user-guide.md`（Agent 使用：⌘J、附件、提案确认、自动判断任务类型）、`docs/agent-runtime.md`（前端提交 `kind=auto`）。
