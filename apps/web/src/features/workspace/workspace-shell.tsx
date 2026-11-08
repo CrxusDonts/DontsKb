@@ -1,11 +1,6 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@dontskb/ui/kit/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
@@ -40,7 +35,10 @@ import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { FavoriteButton } from '../navigation/favorite-pages';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
-import { SearchDialog } from '../search/search-dialog';
+import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
+import { MobileNav } from '../shell/mobile-nav';
+import { useThemePreference } from '../../app/theme';
+import { ImportDialog } from '../imports/import-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
@@ -136,6 +134,7 @@ export function WorkspaceShell({
   trashApi,
   currentPageAction,
   beforeAgentApply,
+  importApi,
 }: WorkspaceShellProps) {
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
@@ -144,12 +143,17 @@ export function WorkspaceShell({
   const shellRef = useRef<HTMLDivElement>(null);
   const [layout, dispatch] = useShellLayout();
   const agentEnabled = personalAgentEnabled();
+  const [theme, changeTheme] = useThemePreference();
+  const [importOpen, setImportOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
   const contextOpen = documentLayout && layout.rightPanel === 'details';
   const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
   const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
   const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
+  const searchSelection = useRef(false);
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [trashOpen, setTrashOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -447,6 +451,58 @@ export function WorkspaceShell({
       </span>
     </Tooltip>
   );
+  const paletteCommands: PaletteCommand[] = [
+    ...(onCreatePage
+      ? [{ id: 'create', label: '新建页面', group: '创建' as const, run: () => onCreatePage(null) }]
+      : []),
+    {
+      id: 'import',
+      label: '导入 Markdown',
+      group: '创建',
+      run: () => {
+        void (async () => {
+          if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) setImportOpen(true);
+        })();
+      },
+    },
+    ...[
+      { id: 'home', label: '首页', href: '/' },
+      { id: 'captures', label: '收集箱', href: '/captures' },
+      ...(agentEnabled ? [{ id: 'agent', label: 'Agent', href: '/agent' }] : []),
+      { id: 'settings', label: '设置', href: '/settings' },
+    ].map(item => ({
+      id: item.id,
+      label: item.label,
+      group: '前往' as const,
+      run: () => {
+        void navigate(item.href);
+      },
+    })),
+    {
+      id: 'trash',
+      label: '回收站',
+      group: '前往',
+      run: () => {
+        void (async () => {
+          if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) openTrash();
+        })();
+      },
+    },
+    ...(
+      [
+        { value: 'light', label: '浅色' },
+        { value: 'dark', label: '暗色' },
+        { value: 'system', label: '跟随系统' },
+      ] as const
+    ).map(item => ({
+      id: `theme:${item.value}`,
+      label: item.label,
+      group: '外观' as const,
+      checked: theme === item.value,
+      run: () => changeTheme(item.value),
+    })),
+    { id: 'shortcuts', label: '键盘快捷键', group: '帮助', shortcut: '⌘/', run: openShortcuts },
+  ];
   const sidebar = (
     <div data-shell-sidebar className="h-full min-h-0">
       <Sidebar
@@ -507,27 +563,41 @@ export function WorkspaceShell({
         />
       )}
       {searchMounted && (
-        <SearchDialog
+        <CommandPalette
           open={searchOpen}
           query={searchInput}
           workspaceId={accountScope}
           documentApi={api}
           tagsApi={tagsApi}
-          api={searchApi}
-          onOpen={openSearch}
+          searchApi={searchApi}
+          commands={paletteCommands}
           onQueryChange={query => {
             setSearchInput(query);
             onSearchQueryChange?.(query.length ? query : undefined);
           }}
-          onClose={options => {
-            setSearchOpen(false);
-            setSearchInput('');
-            if (options?.clearQuery !== false) onSearchQueryChange?.(undefined);
+          onOpenChange={open => {
+            setSearchOpen(open);
+            if (!open) {
+              setSearchInput('');
+              if (!searchSelection.current) onSearchQueryChange?.(undefined);
+              searchSelection.current = false;
+            }
           }}
-          onOpenCapture={id => navigate('/captures/' + id)}
+          onOpenCapture={id => {
+            searchSelection.current = true;
+            return navigate('/captures/' + id);
+          }}
           onOpenDocument={async (id, blockId) => {
+            searchSelection.current = true;
             await onOpenDocument?.(id, blockId);
           }}
+        />
+      )}
+      {importOpen && (
+        <ImportDialog
+          open
+          {...(importApi === undefined ? {} : { api: importApi })}
+          onClose={() => setImportOpen(false)}
         />
       )}
       {queryClient && (
@@ -546,6 +616,23 @@ export function WorkspaceShell({
       <TooltipProvider>
         <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
           <AppShell
+            mobileNav={
+              <MobileNav
+                active={
+                  searchOpen
+                    ? 'search'
+                    : contentLayout === 'collection'
+                      ? 'captures'
+                      : contentLayout === 'settings'
+                        ? 'settings'
+                        : 'knowledge'
+                }
+                onNavigate={href => {
+                  void navigate(href);
+                }}
+                onSearch={openSearch}
+              />
+            }
             overlays={overlays}
             sidebar={sidebar}
             layout={layout}
@@ -562,7 +649,7 @@ export function WorkspaceShell({
                         workspaceId={accountScope}
                         onOpen={openFromPanel}
                       />
-                      <span className="truncate font-medium">{documentTitle}</span>
+                      <span className="truncate font-medium">{documentTitle || '未命名页面'}</span>
                     </div>
                   ) : contentLayout === 'home' ? (
                     '首页'
@@ -599,11 +686,13 @@ export function WorkspaceShell({
                       {accountScope &&
                         currentDocumentId &&
                         (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
-                          <FavoriteButton
-                            workspaceId={accountScope}
-                            documentId={currentDocumentId}
-                            disabled={documentLoading}
-                          />
+                          <div className="hidden md:block">
+                            <FavoriteButton
+                              workspaceId={accountScope}
+                              documentId={currentDocumentId}
+                              disabled={documentLoading}
+                            />
+                          </div>
                         )}
                       {agentEnabled && (
                         <Tooltip content="Agent" shortcut="⌘J">
@@ -615,37 +704,96 @@ export function WorkspaceShell({
                           />
                         </Tooltip>
                       )}
-                      <Tooltip content="详情" shortcut="⌘⇧I">
-                        <IconButton
-                          label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                          icon={<Info aria-hidden="true" />}
-                          aria-expanded={contextOpen}
-                          onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
-                        />
-                      </Tooltip>
-                      {documentLoading ? (
-                        <IconButton label="页面操作" icon={<Ellipsis aria-hidden="true" />} disabled />
-                      ) : (
-                        <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
+                      <div className="hidden md:block">
+                        <Tooltip content="详情" shortcut="⌘⇧I">
+                          <IconButton
+                            label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                            icon={<Info aria-hidden="true" />}
+                            aria-expanded={contextOpen}
+                            onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                          />
+                        </Tooltip>
+                      </div>
+                      <div className="hidden md:contents">
+                        {documentLoading ? (
+                          <IconButton label="页面操作" icon={<Ellipsis aria-hidden="true" />} disabled />
+                        ) : (
+                          <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                        )}
+                      </div>
+                      <Popover modal open={moreOpen} onOpenChange={setMoreOpen}>
+                        <PopoverTrigger asChild>
                           <IconButton label="更多页面操作" icon={<Ellipsis aria-hidden="true" />} />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        </PopoverTrigger>
+                        <PopoverContent
+                          aria-label="更多页面操作"
+                          align="end"
+                          className="grid w-auto min-w-48 gap-1.5 p-2"
+                          onCloseAutoFocus={event => {
+                            if (moreFocusTransfer.current) {
+                              event.preventDefault();
+                              moreFocusTransfer.current = false;
+                            }
+                          }}
+                          onEscapeKeyDown={event => {
+                            if (
+                              event.isComposing ||
+                              event.keyCode === 229 ||
+                              (event.target instanceof Element &&
+                                event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
+                                  'popover-content')
+                            )
+                              event.preventDefault();
+                          }}
+                        >
+                          <div className="flex items-center gap-2 md:hidden">
+                            {accountScope && currentDocumentId && (
+                              <FavoriteButton
+                                workspaceId={accountScope}
+                                documentId={currentDocumentId}
+                                disabled={documentLoading}
+                              />
+                            )}
+                            <IconButton
+                              label="页面详情"
+                              icon={<Info aria-hidden="true" />}
+                              onClick={() => {
+                                moreFocusTransfer.current = true;
+                                setMoreOpen(false);
+                                dispatch({ type: 'togglePanel', panel: 'details' });
+                              }}
+                            />
+                            {!documentLoading && (
+                              <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                            )}
+                          </div>
                           {viewMode !== undefined && onViewModeChange && (
-                            <DropdownMenuItem
+                            <Button
+                              variant="ghost"
+                              className="justify-start"
                               disabled={!!viewModeSwitchLockedReason || documentLoading}
-                              onSelect={() =>
-                                preserveReadingAnchor(() => onViewModeChange(viewMode === 'browse' ? 'edit' : 'browse'))
-                              }
+                              onClick={() => {
+                                setMoreOpen(false);
+                                preserveReadingAnchor(() =>
+                                  onViewModeChange(viewMode === 'browse' ? 'edit' : 'browse'),
+                                );
+                              }}
                             >
                               {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
-                            </DropdownMenuItem>
+                            </Button>
                           )}
-                          <DropdownMenuItem onSelect={openShortcuts}>键盘快捷键</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          <Button
+                            variant="ghost"
+                            className="justify-start"
+                            onClick={() => {
+                              setMoreOpen(false);
+                              openShortcuts();
+                            }}
+                          >
+                            键盘快捷键
+                          </Button>
+                        </PopoverContent>
+                      </Popover>
                     </>
                   ) : undefined
                 }

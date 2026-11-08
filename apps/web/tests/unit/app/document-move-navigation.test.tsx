@@ -314,16 +314,18 @@ it.each([
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editorA);
     if (entry === 'search') {
       await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
-      const searchInput = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
+      const searchInput = await screen.findByRole('combobox', { name: '搜索页面、卡片或命令' });
       await userEvent.type(searchInput, 'Body');
       const results = await screen.findByRole('listbox', { name: '搜索结果' });
-      await waitFor(() => expect(within(results).getByRole('option', { name: /Page B/ })).toBeEnabled());
+      await waitFor(() =>
+        expect(within(results).getByRole('option', { name: /Page B/ })).toHaveAttribute('aria-disabled', 'false'),
+      );
       // A slow typing/render cycle can expose results for a partial query first.
       await userEvent.type(searchInput, ' B');
       // Stale results intentionally stay visible but cannot navigate until current.
       await waitFor(() => expect(results).toHaveAttribute('aria-busy', 'false'));
       const target = within(results).getByRole('option', { name: /Page B/ });
-      expect(target).toBeEnabled();
+      expect(target).toHaveAttribute('aria-disabled', 'false');
       await userEvent.click(target);
     } else if (entry === 'backlink') {
       const reveal = screen.queryByRole('button', { name: '展开页面详情' });

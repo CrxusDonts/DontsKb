@@ -10,7 +10,7 @@ import type {
   DocumentVersionSnapshot,
 } from '../../../src/features/documents/use-document-versions';
 import { VersionHistory } from '../../../src/features/documents/version-history';
-import { SearchDialog } from '../../../src/features/search/search-dialog';
+import { CommandPalette } from '../../../src/features/shell/command-palette';
 import { TrashDialog, type TrashDialogApi } from '../../../src/features/trash/trash-dialog';
 import { Button } from '../../../src/ui/button';
 import '../../../src/styles/tailwind.css';
@@ -146,17 +146,17 @@ function Fixture() {
           onClose={() => setOpen(false)}
         />
       ) : (
-        <SearchDialog
+        <CommandPalette
           open={open}
           query={query}
           onQueryChange={setQuery}
-          onOpen={() => setOpen(true)}
-          onClose={() => setOpen(false)}
+          onOpenChange={setOpen}
+          commands={[]}
           onOpenDocument={async id => {
             setResult(`已打开${id}`);
             setOpen(false);
           }}
-          api={{
+          searchApi={{
             searchDocuments: async () => ({
               items: [
                 {

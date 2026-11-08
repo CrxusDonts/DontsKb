@@ -46,7 +46,7 @@ for (const width of [375, 1280]) {
   test(`search result supports keyboard open at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/tests/e2e/fixtures/document-review.html?view=search');
-    const input = page.getByRole('combobox', { name: '搜索页面和卡片' });
+    const input = page.getByRole('combobox', { name: '搜索页面、卡片或命令' });
     await expect(input).toBeFocused();
     await expect(page.getByRole('option')).toHaveCount(1);
     await input.press('ArrowDown');

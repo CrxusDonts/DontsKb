@@ -261,8 +261,7 @@ it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow s
   expect(page).toHaveAttribute('aria-current', 'page');
   await userEvent.click(page);
   expect(openDocument).toHaveBeenCalledWith('doc-1', undefined);
-  if (width === 375) expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument();
-  else expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
 });
 
 it('opens the workspace search dialog from the real sidebar action', async () => {
@@ -275,8 +274,8 @@ it('opens the workspace search dialog from the real sidebar action', async () =>
 
   await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
 
-  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
+  expect(screen.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' })).toHaveFocus();
 });
 
 it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () => {
@@ -287,11 +286,11 @@ it('opens the real workspace palette with Cmd/Ctrl+K before it has mounted', () 
     </QueryClientProvider>,
   );
 
-  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument();
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
 
-  expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
+  expect(screen.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' })).toHaveFocus();
 });
 
 it('restores the real sidebar search trigger after Escape closes the dialog', async () => {
@@ -304,10 +303,10 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
   const trigger = screen.getByRole('button', { name: '搜索或执行命令' });
 
   await userEvent.click(trigger);
-  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' })).toHaveFocus();
   await userEvent.keyboard('{Escape}');
 
-  expect(screen.queryByRole('dialog', { name: '搜索知识库' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
 });
 
@@ -354,7 +353,7 @@ it('closes the mobile directory after selecting a heading', async () => {
     />,
   );
   fireEvent.click(screen.getByLabelText('更多页面操作'));
-  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  await userEvent.click(screen.getByRole('button', { name: '页面详情' }));
   await userEvent.click(screen.getByRole('tab', { name: '目录' }));
   await userEvent.click(screen.getByRole('button', { name: '移动目录' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '页面详情' })).toBeNull());
@@ -384,8 +383,89 @@ it('keeps nested search focus inside the mobile drawer and restores its trigger 
   await userEvent.click(screen.getByRole('button', { name: '打开侧栏' }));
   const trigger = screen.getByRole('button', { name: '搜索或执行命令' });
   await userEvent.click(trigger);
-  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' })).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   expect(screen.getByRole('dialog', { name: '侧栏导航' })).toBeVisible();
   expect(trigger).toHaveFocus();
+});
+
+it('routes palette destinations through departure protection and writes theme preferences', async () => {
+  const guard = vi.fn(async () => false);
+  render(<WorkspaceShell editor={<div />} beforeWorkspaceNavigation={guard} />);
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  await userEvent.click(screen.getByRole('option', { name: '收集箱' }));
+  expect(guard).toHaveBeenCalledOnce();
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  await userEvent.click(screen.getByRole('option', { name: '暗色' }));
+  expect(localStorage.getItem('dontskb:theme')).toBe('dark');
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  expect(screen.getByRole('option', { name: /暗色.*当前外观/ })).toBeVisible();
+});
+it('routes mobile destinations through departure protection and opens search', async () => {
+  mockViewport(375);
+  const guard = vi.fn(async () => false);
+  render(<WorkspaceShell editor={<div />} beforeWorkspaceNavigation={guard} />);
+  await userEvent.click(screen.getByRole('link', { name: '收集箱' }));
+  expect(guard).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole('button', { name: '搜索' }));
+  expect(screen.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+});
+
+it('keeps the search URL untouched when selecting a result and clears it when dismissed', async () => {
+  const changeQuery = vi.fn(),
+    openDocument = vi.fn();
+  render(
+    <WorkspaceShell
+      editor={<div />}
+      searchQuery="notes"
+      onSearchQueryChange={changeQuery}
+      onOpenDocument={openDocument}
+      searchApi={{
+        searchDocuments: async () => ({
+          items: [
+            {
+              type: 'document',
+              documentId: 'target',
+              title: 'notes',
+              snippet: 'matched',
+              sourceBlockId: 'block',
+              matchedBy: 'body',
+              score: 1,
+              updatedAt: '2026-11-08',
+            },
+          ],
+          nextCursor: null,
+        }),
+      }}
+    />,
+  );
+  await userEvent.click(await screen.findByRole('option', { name: /notes/ }));
+  expect(openDocument).toHaveBeenCalledWith('target', 'block');
+  expect(changeQuery).not.toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  await userEvent.keyboard('{Escape}');
+  expect(changeQuery).toHaveBeenCalledWith(undefined);
+});
+
+it('shows an unnamed title in the mobile top bar when the stored title is blank', () => {
+  mockViewport(375);
+  render(<WorkspaceShell editor={<div />} documentTitle="" />);
+  expect(screen.getByRole('banner')).toHaveTextContent('未命名页面');
+});
+
+it('lets a keyboard user reach mobile secondary actions and closes more when opening details', async () => {
+  mockViewport(375);
+  render(<WorkspaceShell editor={<div />} />);
+  await userEvent.click(screen.getByRole('button', { name: '更多页面操作' }));
+  expect(screen.getByRole('button', { name: '页面详情' })).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '更多页面操作' })).not.toBeInTheDocument();
+});
+
+it('hands focus to the import dialog opened by a palette command', async () => {
+  render(<WorkspaceShell editor={<div />} />);
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  await userEvent.click(screen.getByRole('option', { name: '导入 Markdown' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '选择文件' })).toHaveFocus());
 });

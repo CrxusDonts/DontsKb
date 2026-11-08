@@ -147,13 +147,13 @@ export function AppShell({
           </aside>
         )}
         {!desktop && mobileNav != null && (
-          <nav
-            aria-label="底部导航"
+          <div
+            data-slot="mobile-nav"
             inert={navigationDisabled}
             className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line bg-kb-surface pb-[env(safe-area-inset-bottom)]"
           >
             {mobileNav}
-          </nav>
+          </div>
         )}
       </div>
       {!drawerOpen && !panelModal && overlays}

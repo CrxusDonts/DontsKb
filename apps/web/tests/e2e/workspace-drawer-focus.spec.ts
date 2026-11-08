@@ -36,7 +36,7 @@ test('drawer permits nested search and blocks background scrolling', async ({ pa
   await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
   const search = page.getByRole('button', { name: '搜索页面', exact: true });
   await search.click();
-  await expect(page.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '命令面板' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
   await expect(page.locator('.page-tree')).toHaveAttribute('aria-modal', 'true');

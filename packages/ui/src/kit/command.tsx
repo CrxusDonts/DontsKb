@@ -25,22 +25,31 @@ export function CommandDialog({
   title,
   children,
   footer,
+  commandProps,
+  onEscapeKeyDown,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  commandProps?: React.ComponentProps<typeof Command>;
+  onEscapeKeyDown?: React.ComponentProps<typeof DialogContent>['onEscapeKeyDown'];
+  onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
 }) {
   const returnFocus = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
+        onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={() => {
           returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         }}
         onCloseAutoFocus={event => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
           // 受控命令面板没有 DialogTrigger，需自行恢复打开前的焦点。
           if (returnFocus.current?.isConnected) {
             event.preventDefault();
@@ -50,7 +59,7 @@ export function CommandDialog({
         className="kb-glass top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
-        <Command label={title} className="min-h-0 rounded-none bg-transparent">
+        <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>
           {children}
         </Command>
         {footer != null ? (

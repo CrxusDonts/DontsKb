@@ -725,7 +725,7 @@ it.each<QueryMirrorCase>([
     expectedSearchAfterClose: {},
     expectedNavigateAfterClose: { to: '/', search: {}, replace: true, resetScroll: false },
     afterRender: () => {
-      expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
+      expect(screen.getByRole('dialog', { name: '命令面板' })).toBeVisible();
     },
     afterFirstReplacement: router => {
       expect(router.history.length).toBe(1);
@@ -801,7 +801,7 @@ it.each<QueryMirrorCase>([
       </QueryClientProvider>,
     );
 
-    const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
+    const search = await screen.findByRole('combobox', { name: '搜索页面、卡片或命令' });
     expect(search).toHaveValue('架构');
     afterRender?.();
 
@@ -910,7 +910,7 @@ it.each<ClearsQCase>([
       </QueryClientProvider>,
     );
 
-    const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
+    const search = await screen.findByRole('combobox', { name: '搜索页面、卡片或命令' });
     expect(await screen.findByRole('option', { name: new RegExp(searchResult.title) })).toBeVisible();
     await user.click(search);
     await user.keyboard('{ArrowDown}{Enter}');
@@ -977,14 +977,14 @@ it.each(['search result', 'backlink'] as const)(
     const openTarget = async () => {
       if (entryPoint === 'search result') {
         await user.click(screen.getByRole('button', { name: '搜索或执行命令' }));
-        const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
+        const search = await screen.findByRole('combobox', { name: '搜索页面、卡片或命令' });
         const queryReplaced = waitForQueryNavigation(appRouter);
         await act(async () => {
           fireEvent.change(search, { target: { value: 'architecture' } });
         });
         await queryReplaced;
         const result = await screen.findByRole('option', { name: /Architecture notes/ });
-        expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editor);
+        expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toBe(editor);
         expect(editor.querySelector(`[data-blockid="${targetBlockId}"]`)).toBe(target);
         expect(target).not.toHaveClass('block-target-flash');
         scrollTo.mockClear();

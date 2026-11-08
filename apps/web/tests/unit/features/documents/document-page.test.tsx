@@ -1150,7 +1150,6 @@ describe('DocumentPage', () => {
       api,
       drafts,
       saveDelayMs: 60_000,
-      searchQuery: 'architecture',
       searchApi,
       onSearchQueryChange: query => events.push(query === undefined ? 'clear-q' : `q:${query}`),
       onOpenDocument: (documentId, blockId) => events.push(`navigate:${documentId}:${blockId}`),
@@ -1161,9 +1160,15 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Unsaved search navigation');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
+    await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
+    fireEvent.change(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' }), {
+      target: { value: 'architecture' },
+    });
     await userEvent.click(await screen.findByRole('option', { name: /Architecture notes/ }));
 
-    await waitFor(() => expect(events).toEqual(['flush', `navigate:${targetDocumentId}:architecture-block`]));
+    await waitFor(() =>
+      expect(events).toEqual(['q:architecture', 'flush', `navigate:${targetDocumentId}:architecture-block`]),
+    );
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
   });
 

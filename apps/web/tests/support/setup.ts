@@ -49,3 +49,12 @@ if (!HTMLElement.prototype.hasPointerCapture)
     writable: true,
     value: () => false,
   });
+
+// cmdk observes its result list; jsdom does not calculate element sizes.
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

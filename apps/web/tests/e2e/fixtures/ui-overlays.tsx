@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SearchDialog } from '../../../src/features/search/search-dialog';
+import { CommandPalette } from '../../../src/features/shell/command-palette';
 import type { DocumentSearchApi } from '../../../src/features/search/use-document-search';
 import { Select } from '../../../src/ui/select';
 import '../../../src/styles/tailwind.css';
@@ -59,12 +59,12 @@ function Fixture() {
     <>
       <button onClick={() => setSearchOpen(true)}>打开搜索检查</button>
       <output aria-label="已打开页面">{opened}</output>
-      <SearchDialog
+      <CommandPalette
         open={searchOpen}
         query={query}
-        api={searchApi}
-        onOpen={() => setSearchOpen(true)}
-        onClose={() => setSearchOpen(false)}
+        searchApi={searchApi}
+        onOpenChange={setSearchOpen}
+        commands={[]}
         onQueryChange={setQuery}
         onOpenCapture={id => setOpened(`/captures/${id}`)}
         onOpenDocument={setOpened}
