@@ -165,7 +165,7 @@ export function DesignSystemPage() {
                 <Tooltip content="收藏">
                   <IconButton label="收藏" icon={<Star aria-hidden="true" strokeWidth={1.75} />} />
                 </Tooltip>
-                <Tooltip content="详情" shortcut="⌘I">
+                <Tooltip content="详情" shortcut="⌘⇧I">
                   <IconButton label="详情" icon={<Info aria-hidden="true" strokeWidth={1.75} />} />
                 </Tooltip>
                 <Tooltip content="Agent" shortcut="⌘J">
