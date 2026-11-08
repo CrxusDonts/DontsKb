@@ -4,7 +4,7 @@ import { AgentConversation } from '../../../../../src/features/personal-agent/ag
 import type { usePersonalAgent } from '../../../../../src/features/personal-agent/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
-vi.mock('../../../../../src/features/personal-agent/agent-center', () => ({ TaskRow: () => null }));
+vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => null }));
 beforeEach(() => localStorage.clear());
 
 it('keeps the selection source while waiting for a new conversation across page navigation', async () => {

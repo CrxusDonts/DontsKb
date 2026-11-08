@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
-import { ProposalViewer } from '../../../../src/features/personal-agent/proposal-viewer';
+import { ProposalViewer } from '../../../../src/features/personal-agent/proposals/proposal-controller';
 
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'http://local' }) }));

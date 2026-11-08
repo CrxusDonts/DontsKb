@@ -1,11 +1,10 @@
-import './personal-agent.css';
 import { Button } from '@dontskb/ui/kit/button';
 import { ArrowDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { createCaptureApi } from '../captures/capture-api';
-import { TaskRow } from './agent-center';
 import { AgentComposer } from './composer/agent-composer';
+import { TaskRow } from './messages/task-row';
 import type { usePersonalAgent } from './use-personal-agent';
 
 export interface AgentSelection {
@@ -117,7 +116,7 @@ export function AgentConversation({
     if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
   }
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [&_svg]:shrink-0 [&_svg]:size-4">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
       {agent.error && (
         <div role="alert" className="flex items-center gap-2 border-b border-kb-line p-3 text-xs">
           <span className="flex-1">{agent.error}</span>

@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../../src/features/personal-agent/agent-conversation';
+
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
-vi.mock('../../../../../src/features/personal-agent/agent-center', () => ({ TaskRow: () => <p>消息</p> }));
+vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => <p>消息</p> }));
 const agent = {
   owner: 'owner',
   origin: 'http://localhost',

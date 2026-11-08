@@ -9,7 +9,7 @@ import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { ToastNotice } from '../../ui/toast-notice';
-import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
+import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import { CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
 import { CaptureBatchBar } from './capture-batch-bar';

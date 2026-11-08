@@ -6,6 +6,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
@@ -73,5 +74,45 @@ export function AgentPanel({
         <AgentConversation agent={agent} {...props} />
       </section>
     </TooltipProvider>
+  );
+}
+
+export function ContextAgentSidebar({
+  embedded = false,
+  document,
+  capture,
+  onClose,
+  beforeConfirm,
+}: {
+  embedded?: boolean;
+  document?: { id: string; title: string; revision: number } | undefined;
+  capture?: { id: string; title: string; revision: number } | undefined;
+  onClose: () => void;
+  onOpenSettings?: ((href: string) => void) | undefined;
+  beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
+}) {
+  const content = (
+    <AgentPanel currentDocument={document} currentCapture={capture} onClose={onClose} beforeConfirm={beforeConfirm} />
+  );
+  if (embedded) return content;
+  return (
+    <Sheet
+      open
+      onOpenChange={open => {
+        if (!open) onClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        className="w-[min(92vw,340px)] gap-0 p-0 [&>[data-slot=sheet-close]]:hidden"
+        aria-describedby={undefined}
+        onEscapeKeyDown={e => {
+          if (e.isComposing || e.keyCode === 229) e.preventDefault();
+        }}
+      >
+        <SheetTitle className="sr-only">情境 Agent</SheetTitle>
+        {content}
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TaskRow } from '../../../../src/features/personal-agent/agent-center';
+import { TaskRow } from '../../../../src/features/personal-agent/messages/task-row';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 import type { PersonalTask } from '../../../../src/features/personal-agent/task-stream';
 

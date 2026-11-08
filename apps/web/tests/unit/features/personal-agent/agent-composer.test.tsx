@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AgentComposer } from '../../../../src/features/personal-agent/agent-composer';
+import { AgentComposer } from '../../../../src/features/personal-agent/composer/agent-composer';
 
 beforeEach(() => localStorage.clear());
 it('does not send a composing Enter and keeps one durable operation across unknown response and remount', async () => {

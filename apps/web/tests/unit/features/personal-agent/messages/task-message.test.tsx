@@ -173,3 +173,21 @@ it('adopts a newly pending edit before reopening the hidden queued editor', asyn
   expect(screen.getByRole('textbox')).toHaveValue('另一个入口尚未核实的目标');
   expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
 });
+
+it.each(['真实回答', '```js\nconst a = 1\n```'])(
+  'reports clipboard rejection after a successful copy of %s',
+  async answer => {
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Clipboard permission rejected'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(<TaskMessage {...props} task={{ ...task, materials: [], answer }} />);
+    fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
+    expect(await screen.findByText('已复制', { exact: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
+    expect(await screen.findByText('复制失败，请重试', { exact: true })).toBeVisible();
+    expect(screen.queryByText('已复制', { exact: true })).not.toBeInTheDocument();
+    expect(writeText).toHaveBeenNthCalledWith(2, answer);
+  },
+);

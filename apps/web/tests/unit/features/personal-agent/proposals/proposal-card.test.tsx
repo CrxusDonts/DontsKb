@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
-import { ProposalViewer } from '../../../../../src/features/personal-agent/proposal-viewer';
+import { ProposalViewer } from '../../../../../src/features/personal-agent/proposals/proposal-controller';
 import { readAgentWrite } from '../../../../../src/features/personal-agent/write-recovery';
 
 vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));

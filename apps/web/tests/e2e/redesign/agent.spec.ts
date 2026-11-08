@@ -5,7 +5,7 @@ const firstId = '05020000-0000-4000-8000-000000000001';
 const secondId = '05020000-0000-4000-8000-000000000002';
 const newId = '05020000-0000-4000-8000-000000000003';
 const stamp = Date.now();
-const title = `05-03 选区验证 ${stamp}`;
+const title = `05-06 选区验证 ${stamp}`;
 let documentId: string;
 let authStorage: { name: string; value: string }[] = [];
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the running Java backend.');
@@ -90,7 +90,7 @@ test.afterAll(async ({ browser }) => {
       })
     ).ok;
   }, documentId);
-  expect(cleaned, 'Clean only the document created by 05-02').toBe(true);
+  expect(cleaned, 'Clean only the document created by 05-06').toBe(true);
   await page.close();
 });
 
@@ -186,11 +186,33 @@ async function fixture(page: Page, running = false) {
     }
     return route.abort();
   });
-  return { submissions, steers, stops: () => stops, creates: () => creates };
+  return { submissions, steers, stops: () => stops, creates: () => creates, task };
 }
 test.beforeEach(async ({ page }) => {
   await restore(page);
 });
+
+async function captureScenes(page: Page, scene: string, ready?: () => Promise<void>) {
+  for (const [width, theme] of [
+    [1280, 'light'],
+    [1280, 'dark'],
+    [375, 'light'],
+  ] as const) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    if (scene === 'panel-proposal') {
+      if (width === 375)
+        await expect(page.getByRole('dialog').getByRole('region', { name: 'Agent 面板' })).toBeVisible();
+      else await expect(page.getByRole('complementary', { name: 'Agent', exact: true })).toBeVisible();
+    }
+    if (ready) await expect(ready).toPass();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ animations: 'disabled', path: `${shots}/agent-${scene}-${width}-${theme}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
 
 async function agentPage(page: Page, id = firstId) {
   await page.goto('/agent?c=' + id);
@@ -237,11 +259,11 @@ test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-02-agent-page-1280-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-page-1280-light.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-02-agent-page-1280-dark.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-page-1280-dark.png` });
   await page.setViewportSize({ width: 375, height: 812 });
   await expect
     .poll(
@@ -254,7 +276,7 @@ test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }
   });
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-02-agent-page-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-page-375-light.png` });
 });
 
 test('global panel opens on home and inbox, shares drafts when expanded, and excludes settings', async ({ page }) => {
@@ -274,7 +296,7 @@ test('global panel opens on home and inbox, shares drafts when expanded, and exc
   await expect
     .poll(async () => (await page.getByRole('complementary', { name: 'Agent', exact: true }).boundingBox())?.width)
     .toBeCloseTo(340, 0);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-02-agent-panel-1280-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-panel-1280-light.png` });
   await panel.getByRole('button', { name: '展开为完整页' }).click();
   await expect(page).toHaveURL(new RegExp('c=' + firstId));
   await expect(page.getByRole('textbox')).toHaveValue('共享会话草稿');
@@ -330,7 +352,8 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
   await page.keyboard.press('Meta+j');
   await expect(panel.getByText('选区 · 这是需要交给 Agent', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(panel).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Agent 面板' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '移除选区' })).toBeVisible();
   await expect(page.getByRole('button', { name: '关闭', exact: true })).toHaveCount(0);
   const input = panel.getByRole('textbox');
   await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true, keyCode: 229, bubbles: true });
@@ -338,7 +361,7 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
   await input.fill('解释选区');
   await expect(input).toHaveValue('解释选区');
   await expect(panel.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-selection-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-selection-375-light.png` });
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
@@ -435,7 +458,7 @@ test('running composer queues, steers with a durable send mode, and stops; captu
     await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme;
     }, theme);
-    await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-composer-1280-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/agent-composer-1280-${theme}.png` });
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => {
@@ -443,7 +466,7 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   });
   await expect(input).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-composer-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-composer-375-light.png` });
   await page.getByRole('button', { name: '停止', exact: true }).click();
   await expect.poll(stops).toBe(1);
 });
@@ -577,7 +600,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     await log.evaluate(el => {
       el.scrollTop = 0;
     });
-    await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-messages-1280-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/agent-messages-1280-${theme}.png` });
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => {
@@ -588,7 +611,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await log.evaluate(el => {
     el.scrollTop = 0;
   });
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-messages-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-messages-375-light.png` });
 });
 
 test('05-04 empty suggestions only fill drafts on the full page and current-document panel', async ({ page }) => {
@@ -606,7 +629,7 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
   await page.getByRole('button', { name: '帮我整理收集箱里的卡片', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('帮我整理收集箱里的卡片');
   expect(submissions).toHaveLength(0);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-empty-1280-light.png` });
+  await captureScenes(page, 'empty');
   await page.goto('/documents/' + documentId);
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
   await page.keyboard.press('Meta+j');
@@ -615,7 +638,7 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
   await panel.getByRole('button', { name: '总结这个页面', exact: true }).click();
   await expect(panel.getByRole('textbox')).toHaveValue('总结这个页面');
   expect(submissions).toHaveLength(0);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-empty-panel-1280-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-empty-panel-1280-light.png` });
 });
 
 test('05-04 running steps expand and the streaming cursor respects reduced motion', async ({ page }) => {
@@ -632,7 +655,7 @@ test('05-04 running steps expand and the streaming cursor respects reduced motio
       return !!caret && !!line && caret.y < line.y + line.height;
     })
     .toBe(true);
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-running-1280-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-running-1280-light.png` });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(cursor).toHaveCSS('animation-name', 'none');
 });
@@ -754,18 +777,41 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
       document.documentElement.dataset.theme = theme;
     }, theme);
     await doc.scrollIntoViewIfNeeded();
-    await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-proposals-1280-${theme}.png` });
-    await service.screenshot({ animations: 'disabled', path: `${shots}/05-05-service-1280-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/agent-proposals-1280-${theme}.png` });
+    await service.screenshot({ animations: 'disabled', path: `${shots}/agent-service-1280-${theme}.png` });
   }
+  await captureScenes(page, 'service-page', async () => {
+    await service.scrollIntoViewIfNeeded();
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await service.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-service-375-dark.png` });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
+  await page.keyboard.press('Meta+j');
+  const panel = page.getByRole('region', { name: 'Agent 面板' });
+  const panelProposal = panel.getByRole('region', { name: '文章修改提案' });
+  await expect(panelProposal.getByRole('button', { name: '应用到页面' })).toBeVisible();
+  await captureScenes(page, 'panel-proposal', async () => {
+    await panelProposal.scrollIntoViewIfNeeded();
+  });
+  await panel.getByRole('button', { name: '展开为完整页' }).click();
   const capture = page.getByRole('region', { name: '收集条目提案' });
   await expect(capture.getByRole('button', { name: '保存到收集箱' })).toBeVisible();
-  await capture.screenshot({ animations: 'disabled', path: `${shots}/05-05-capture-1280-dark.png` });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await capture.screenshot({ animations: 'disabled', path: `${shots}/agent-capture-1280-dark.png` });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
   await doc.scrollIntoViewIfNeeded();
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-proposals-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-proposals-375-light.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await doc.getByRole('button', { name: '应用到页面' }).click();
   await expect(doc.getByText('结果未知', { exact: true })).toBeVisible();
@@ -849,7 +895,7 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     await log.evaluate(el => {
       el.scrollTop = 0;
     });
-    await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-banners-1280-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/agent-banners-1280-${theme}.png` });
   }
   await log.locator('[data-row-key="banner-blocked"]').getByRole('button', { name: '继续任务', exact: true }).click();
   await expect.poll(() => actions.filter(x => x === 'resume').length).toBe(1);
@@ -862,6 +908,111 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
   await log.evaluate(el => {
     el.scrollTop = 0;
   });
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-banners-375-light.png` });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/agent-banners-375-light.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('05-06 SSE deltas render citations and a sequence gap resynchronizes the authoritative result', async ({
+  page,
+}) => {
+  const { task } = await fixture(page, true);
+  const material = {
+    id: 'stream-source',
+    title: '流式来源',
+    documentId,
+    revision: 1,
+    sha256: 'fixture',
+    characters: 12,
+    readCharacters: 12,
+    byteSize: 36,
+  };
+  const current = {
+    ...task(firstId),
+    kind: 'research',
+    plan: '检查流式来源',
+    answer: null,
+    partialText: '开始：',
+    materials: [material],
+  };
+  let snapshots = 0;
+  let streams = 0;
+  await page.route('**/api/v1/agent/conversations/*/snapshot', route => {
+    snapshots++;
+    return route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: { id: firstId, title: '05-06 流式与重同步' },
+          sequence: snapshots > 1 ? 4 : 0,
+          tasks: [
+            {
+              ...current,
+              ...(snapshots > 1
+                ? { status: 'completed', answer: '重同步后的完整回答[依据](dontskb-material:stream-source)' }
+                : {}),
+            },
+          ],
+        },
+      },
+    });
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/agent/conversations/*/events?*', async route => {
+    streams++;
+    if (streams > 1) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    await gate;
+    const frame = (sequence: number, text: string) =>
+      `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId: current.id, eventId: 'stream-' + sequence, sequence, kind: 'message_delta', payload: { text } })}\n\n`;
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: frame(1, '流式回答') + frame(2, '[依据](dontskb-material:stream-source)'),
+    });
+  });
+  await page.route('**/api/v1/agent/tasks/*/materials/*?*', route =>
+    route.fulfill({ json: { code: 'success', desc: '', data: { material, offset: 0, text: '流式来源的真实摘录' } } }),
+  );
+  await page.goto('/agent?c=' + firstId);
+  await expect(page.getByLabel('正在输出')).toBeVisible();
+  release();
+  await expect(page.getByLabel('Agent 回答')).toContainText('流式回答');
+  await expect(page.getByRole('button', { name: '来源 1：流式来源' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '来源' })).toContainText('流式来源的真实摘录');
+  // The next connection skips sequence 3: no invented delta is applied; a fresh snapshot wins.
+  await page.route('**/api/v1/agent/conversations/*/events?*', route =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId: current.id, eventId: 'gap', sequence: 7, kind: 'message_delta', payload: { text: '不得拼接' } })}\n\n`,
+    }),
+  );
+  await expect(page.getByLabel('Agent 回答')).toContainText('重同步后的完整回答');
+  await expect(page.getByLabel('Agent 回答')).not.toContainText('不得拼接');
+  await expect.poll(() => snapshots).toBeGreaterThan(2);
+  await expect(page.getByLabel('正在输出')).toHaveCount(0);
+  const steps = page.getByRole('log').locator('details').first();
+  await expect(steps).not.toHaveAttribute('open');
+  await steps.locator('summary').press('Enter');
+  await expect(steps.getByText('检查流式来源', { exact: true })).toBeVisible();
+  await steps.locator('summary').press('Enter');
+  await expect(steps).not.toHaveAttribute('open');
+});
+
+test('05-06 simulated native keyboard keeps the composer above the reported overlap', async ({ page }) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await agentPage(page);
+  await page.evaluate(() => {
+    document.documentElement.dataset.platform = 'mobile';
+    document.documentElement.style.setProperty('--mobile-safe-bottom', '20px');
+    document.documentElement.style.setProperty('--mobile-keyboard-overlap', '240px');
+  });
+  await expect
+    .poll(async () => {
+      const box = await page.locator('main form').boundingBox();
+      return !!box && box.y + box.height <= 812 - 240 + 1;
+    })
+    .toBe(true);
 });

@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Link } from '@tanstack/react-router';
 import { FilePenLine, Inbox, Plug } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { ProposalDiffView } from '../proposal-diff-view';
+import { ProposalDiffView } from './proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
 type Proposal = Detail['proposal'];

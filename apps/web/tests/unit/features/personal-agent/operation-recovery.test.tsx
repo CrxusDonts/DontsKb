@@ -2,7 +2,7 @@ import { BackendApiError } from '@dontskb/api-client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { definitelyRejected } from '../../../../src/features/personal-agent/operation-outcome';
-import { QueuedTaskEditor } from '../../../../src/features/personal-agent/queued-task-editor';
+import { QueuedTaskEditor } from '../../../../src/features/personal-agent/task-banner';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {

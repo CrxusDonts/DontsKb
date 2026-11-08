@@ -5,7 +5,7 @@ import { workspaceContentQueryRoots } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
-import type { SendOptions } from './agent-composer';
+import type { SendOptions } from './composer/agent-composer';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
 import { createPersonalAgentApi } from './personal-agent-api';
 import { applyTaskEvent, retainActivity, type TaskSnapshot } from './task-stream';

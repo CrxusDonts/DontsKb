@@ -1,14 +1,13 @@
-import './personal-agent.css';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { FileText as FileTextIcon, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { MaterialViewer } from './material-viewer';
-import { TaskMessage } from './messages/task-message';
-import type { ActionOutcome } from './operation-outcome';
-import type { PersonalAgentApi } from './personal-agent-api';
-import { ProposalViewer } from './proposal-viewer';
-import type { PersonalTask } from './task-stream';
+import { MaterialViewer } from '../material-viewer';
+import type { ActionOutcome } from '../operation-outcome';
+import type { PersonalAgentApi } from '../personal-agent-api';
+import { ProposalViewer } from '../proposals/proposal-controller';
+import type { PersonalTask } from '../task-stream';
+import { TaskMessage } from './task-message';
 
 export function TaskRow({
   task,
@@ -69,7 +68,7 @@ export function TaskRow({
         />
       ))}
       {task.rubric ? (
-        <details className="mt-3 text-xs text-muted">
+        <details className="mt-3 text-xs text-kb-fg-muted">
           <summary className="min-h-11 cursor-pointer content-center">模型完成自检</summary>
           <p>
             目标覆盖：{task.rubric.covered ? '通过' : '有缺口'} · 材料依据：{task.rubric.grounded ? '通过' : '待核实'} ·
@@ -90,7 +89,7 @@ export function TaskRow({
           close={() => setSelected(null)}
         />
       ) : null}
-      <div className="personal-execution-details">
+      <div className="mt-2">
         <Button ref={detailsTrigger} variant="ghost" size="sm" onClick={() => setDetailsOpen(true)}>
           执行详情
         </Button>
@@ -111,7 +110,7 @@ export function TaskRow({
                 <XIcon aria-hidden />
               </Button>
             </header>
-            <div className="personal-details-body">
+            <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-sm leading-relaxed [&_h3]:text-sm [&_h3]:font-semibold">
               <section>
                 <h3>目标与范围</h3>
                 <p>{task.goal}</p>
@@ -139,7 +138,7 @@ export function TaskRow({
                       key={item.id}
                       variant="ghost"
                       size="sm"
-                      className="personal-detail-material"
+                      className="h-auto max-w-full justify-start text-left [&_small]:block"
                       onClick={() => {
                         setDetailsOpen(false);
                         setSelected(item.id);
@@ -178,14 +177,14 @@ export function TaskRow({
                 {task.proposals
                   .filter(p => p.receipt)
                   .map(p => (
-                    <p key={p.id} className="personal-diagnostic">
+                    <p key={p.id} className="break-all text-xs text-kb-fg-muted">
                       操作 {p.receipt?.operationId} · 结果修订 {p.receipt?.revision}
                     </p>
                   ))}
               </section>
               <section>
                 <h3>诊断</h3>
-                <p className="personal-diagnostic">任务 {task.id}</p>
+                <p className="break-all text-xs text-kb-fg-muted">任务 {task.id}</p>
               </section>
             </div>
           </DialogContent>
