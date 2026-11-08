@@ -1,0 +1,48 @@
+import { ToggleGroup } from 'radix-ui';
+import { cn } from './cn';
+
+export type SegmentedProps<T extends string> = {
+  value: T;
+  onValueChange: (value: T) => void;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  'aria-label': string;
+  size?: 'sm' | 'md';
+};
+
+export function Segmented<T extends string>({
+  value,
+  onValueChange,
+  options,
+  'aria-label': label,
+  size = 'md',
+}: SegmentedProps<T>) {
+  return (
+    <ToggleGroup.Root
+      type="single"
+      data-slot="segmented"
+      aria-label={label}
+      value={value}
+      onValueChange={next => {
+        const option = options.find(option => option.value === next);
+        if (option) onValueChange(option.value);
+      }}
+      className="inline-flex w-fit items-center rounded-full bg-kb-subtle p-[3px]"
+    >
+      {options.map(option => (
+        <ToggleGroup.Item
+          key={option.value}
+          value={option.value}
+          data-slot="segmented-item"
+          className={cn(
+            'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 text-kb-fg-muted outline-none focus-visible:outline-hidden',
+            'transition-colors duration-(--kb-dur-fast) focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+            'data-[state=on]:bg-kb-surface data-[state=on]:font-semibold data-[state=on]:text-kb-fg data-[state=on]:shadow-kb-card forced-colors:data-[state=on]:border forced-colors:data-[state=on]:border-current',
+            size === 'sm' ? 'h-6 text-[12px]' : 'h-7 text-[13px]',
+          )}
+        >
+          {option.label}
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  );
+}
