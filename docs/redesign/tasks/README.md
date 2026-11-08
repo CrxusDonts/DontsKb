@@ -40,3 +40,19 @@ cd apps/web && corepack pnpm exec vite --port 5174 --strictPort
 3. 截图文件路径，以及你和视觉稿对比后仍存在的差异。
 4. 与计划不一致的地方及原因；计划外改动的文件。
 5. 未解决的问题。没有就写“无”。
+
+## 并行工作树
+
+部分子项目在独立工作树中与主线并行执行。任务文件开头会写明所属工作树；没写的任务在主线执行。上文“工作方式”“运行环境”中的分支、路径与端口按下表替换：
+
+| 子项目 | 工作树 | 分支 | 开发服务器端口 |
+| --- | --- | --- | --- |
+| 主线（子项目 3、5、7） | `/Users/donts/Desktop/DontsKb-redesign` | `redesign` | 5174 |
+| 4 收集箱 | `/Users/donts/Desktop/DontsKb-redesign-inbox` | `redesign-inbox` | 5175 |
+| 6 设置与博客管理 | `/Users/donts/Desktop/DontsKb-redesign-settings` | `redesign-settings` | 5176 |
+
+- 只在自己的工作树与分支上工作，不读写其他工作树，不 merge、不 rebase、不 push。
+- 严格遵守计划中的“并行边界”：只改允许的路径。确实需要改边界外的文件时不要改，写进最终回复的“未解决的问题”。
+- E2E 用 `E2E_BASE_URL=http://localhost:<本工作树端口>`。
+- 三条线共用测试后端与 `owner` 账号：种子数据标题带本子项目前缀与时间戳，只清理自己创建的数据；不改账号级偏好。
+- 截图仍保存到本工作树的 `apps/web/test-results/redesign/`。
