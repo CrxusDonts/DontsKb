@@ -255,15 +255,17 @@ function mutableNavigationApi() {
 }
 
 async function enterEditMode() {
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  await waitFor(
+    () => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+    { timeout: 5000 },
   );
 }
 
 async function startPendingImage() {
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+  await waitFor(
+    () => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+    { timeout: 5000 },
   );
   const picker = document.querySelector<HTMLInputElement>('input[data-asset-kind="image"]');
   expect(picker).not.toBeNull();

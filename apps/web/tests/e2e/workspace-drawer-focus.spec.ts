@@ -1,5 +1,6 @@
-import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
+import { openDetails } from './support/shell';
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Uses isolated in-memory fixtures.');
 for (const kind of ['sidebar', 'details']) {
   test(`${kind} contains mobile keyboard focus and restores its trigger`, async ({ page }) => {
@@ -82,36 +83,34 @@ test('short viewport with doubled text keeps the utilities menu inside the scree
   ).toBe(true);
 });
 for (const width of [1600, 375]) {
-  test(`bottom utilities close before opening dialogs and restore focus at ${width}px`, async ({ page }) => {
-    await page.route('**/api/v1/documents/trash', route => route.fulfill({ json: [] }));
+  test(`bottom utilities navigate to settings and preserve menu Escape focus at ${width}px`, async ({ page }) => {
+    await page.route('**/api/v1/documents/trash**', route =>
+      route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50 } }),
+    );
     await page.setViewportSize({ width, height: 812 });
-    await page.goto('/tests/e2e/fixtures/editor-controls.html?view-mode');
+    await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+    await expect(page.getByRole('textbox', { name: '页面标题' })).toBeVisible();
+    await page.evaluate(() => history.replaceState(null, '', '/documents/fixture-parent'));
+    for (const [item, heading] of [
+      ['回收站', '回收站'],
+      ['键盘快捷键', '快捷键'],
+    ]) {
+      if (width < 768) await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
+      const trigger = page.getByRole('button', { name: '账户与设置', exact: true });
+      await trigger.focus();
+      await trigger.press('Enter');
+      const menu = page.getByRole('menu', { name: '账户与设置' });
+      await menu.getByRole('menuitem', { name: new RegExp(item!) }).click();
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: heading!, exact: true })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: heading!, exact: true })).toHaveCount(0);
+      await page.getByRole('link', { name: '返回', exact: true }).click();
+    }
     if (width < 768) await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
     const trigger = page.getByRole('button', { name: '账户与设置', exact: true });
+    await trigger.click();
     const menu = page.getByRole('menu', { name: '账户与设置' });
-    await expect(menu).toHaveCount(0);
-    await trigger.focus();
-    await trigger.press('Enter');
-    await page.keyboard.press('ArrowDown');
-    await expect(menu.getByRole('menuitem', { name: '回收站', exact: true })).toBeFocused();
-    await page.keyboard.press('Enter');
-    const trash = page.getByRole('dialog', { name: '回收站', exact: true });
-    await expect(trash).toBeVisible();
-    await expect(menu).toHaveCount(0);
-    await trash.getByRole('button', { name: '关闭回收站' }).click();
-    await expect(trigger).toBeFocused();
-    await trigger.click();
-    await menu.getByRole('menuitem', { name: /键盘快捷键/ }).click();
-    await expect(page.getByRole('dialog', { name: '快捷键', exact: true })).toBeVisible();
-    await expect(menu).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(trigger).toBeFocused();
-    await trigger.click();
-    await menu.evaluate(el =>
-      el.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }),
-      ),
-    );
+    await menu.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
     await expect(menu).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);

@@ -181,7 +181,7 @@ it('shows the current document and save status without adding dashboard chrome',
   expect(screen.getByLabelText('保存状态')).toHaveTextContent('尚未同步');
 });
 
-it('consolidates workspace utilities and returns focus to their persistent trigger', async () => {
+it('consolidates workspace utilities and checkpoints departures', async () => {
   const trashApi = {
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 50 })),
     restore: vi.fn(),
@@ -204,9 +204,8 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole('menuitem', { name: '回收站' }));
   expect(screen.queryByRole('menu', { name: '账户菜单' })).not.toBeInTheDocument();
-  expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '关闭回收站' }));
-  await waitFor(() => expect(trigger).toHaveFocus());
+  await waitFor(() => expect(guardDeparture).toHaveBeenCalledOnce());
+  expect(screen.queryByRole('dialog', { name: '回收站' })).not.toBeInTheDocument();
 
   await userEvent.click(trigger);
   const settings = screen.getByRole('menuitem', { name: '设置' });
@@ -214,7 +213,7 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
   expect(screen.queryByRole('button', { name: '导入 Markdown' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
   await userEvent.click(settings);
-  await waitFor(() => expect(guardDeparture).toHaveBeenCalledOnce());
+  await waitFor(() => expect(guardDeparture).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole('menu', { name: '账户菜单' })).not.toBeInTheDocument();
 });
 
@@ -522,7 +521,9 @@ it('provides Ask Agent only on enabled document pages and keeps an open Agent pa
 });
 
 it('renders collection sidebar context only for collection layouts', () => {
-  const view = render(<WorkspaceShell contentLayout="collection" sidebarContext={<div>收集箱筛选上下文</div>} editor={<div />} />);
+  const view = render(
+    <WorkspaceShell contentLayout="collection" sidebarContext={<div>收集箱筛选上下文</div>} editor={<div />} />,
+  );
   expect(screen.getByText('收集箱筛选上下文')).toBeVisible();
   view.unmount();
   render(<WorkspaceShell sidebarContext={<div>收集箱筛选上下文</div>} editor={<div />} />);
@@ -531,7 +532,13 @@ it('renders collection sidebar context only for collection layouts', () => {
 
 it('keeps collection detail form mounted through parent renders and closes its portal', async () => {
   const onClose = vi.fn();
-  function Detail({ open }: { open: boolean }) { return <CollectionPanelPortal request={open ? { label: '收集详情', onClose } : null}><input autoFocus aria-label="面板备注" defaultValue="原始备注" /></CollectionPanelPortal>; }
+  function Detail({ open }: { open: boolean }) {
+    return (
+      <CollectionPanelPortal request={open ? { label: '收集详情', onClose } : null}>
+        <input autoFocus aria-label="面板备注" defaultValue="原始备注" />
+      </CollectionPanelPortal>
+    );
+  }
   const view = render(<WorkspaceShell contentLayout="collection" editor={<Detail open />} />);
   const input = await screen.findByRole('textbox', { name: '面板备注' });
   expect(input).toHaveFocus();
@@ -546,19 +553,51 @@ it('keeps collection detail form mounted through parent renders and closes its p
 it('preserves the collection detail form when crossing the panel overlay breakpoint', async () => {
   let width = 1280;
   const listeners = new Set<() => void>();
-  vi.stubGlobal('matchMedia', vi.fn((media: string) => ({
-    get matches() { return media === '(min-width: 768px)' ? width >= 768 : media === '(min-width: 1180px)' ? width >= 1180 : false; },
-    media, addEventListener: (_name: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_name: string, listener: () => void) => listeners.delete(listener),
-  })));
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((media: string) => ({
+      get matches() {
+        return media === '(min-width: 768px)' ? width >= 768 : media === '(min-width: 1180px)' ? width >= 1180 : false;
+      },
+      media,
+      addEventListener: (_name: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_name: string, listener: () => void) => listeners.delete(listener),
+    })),
+  );
   try {
-    render(<WorkspaceShell contentLayout="collection" editor={<CollectionPanelPortal request={{ label: '收集详情', onClose: vi.fn() }}><input aria-label="跨断点备注" defaultValue="" /></CollectionPanelPortal>} />);
+    render(
+      <WorkspaceShell
+        contentLayout="collection"
+        editor={
+          <CollectionPanelPortal request={{ label: '收集详情', onClose: vi.fn() }}>
+            <input aria-label="跨断点备注" defaultValue="" />
+          </CollectionPanelPortal>
+        }
+      />,
+    );
     const input = await screen.findByRole('textbox', { name: '跨断点备注' });
     fireEvent.change(input, { target: { value: '不可丢失的草稿' } });
-    act(() => { width = 900; for (const listener of listeners) listener(); });
+    act(() => {
+      width = 900;
+      for (const listener of listeners) listener();
+    });
     await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
     expect(input).toHaveValue('不可丢失的草稿');
-    act(() => { width = 1280; for (const listener of listeners) listener(); });
+    act(() => {
+      width = 1280;
+      for (const listener of listeners) listener();
+    });
     await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
-  } finally { vi.unstubAllGlobals(); }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('renders the current collection state as its top bar title', () => {
+  const view = render(<WorkspaceShell contentLayout="collection" collectionTitle="未整理" editor={<div />} />);
+  expect(screen.getByText('未整理')).toBeVisible();
+  expect(document.title).toBe('收集箱');
+  view.rerender(<WorkspaceShell contentLayout="collection" collectionTitle="已归档" editor={<div />} />);
+  expect(screen.getByText('已归档')).toBeVisible();
+  expect(screen.queryByText('未整理')).not.toBeInTheDocument();
 });

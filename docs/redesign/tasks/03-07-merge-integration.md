@@ -11,7 +11,7 @@
 
 - [子项目 3 计划](../../superpowers/plans/2026-11-08-redesign-03-editor.md)、[子项目 4 计划](../../superpowers/plans/2026-11-08-redesign-04-inbox.md) 与 [子项目 6 计划](../../superpowers/plans/2026-11-08-redesign-06-settings.md) 的 Global Constraints；
 - [子项目 6 验收报告](../../superpowers/reports/2026-11-08-redesign-06-settings.md) 末尾的“合并后的接线项”；
-- 三份 notes：`docs/redesign/settings-notes.md`、`inbox-notes.md`、`editor-media-notes.md`。
+- 合并后的说明：[设计系统](../../design/design-system.md)与[用户指南](../../user-guide.md)（原三份 notes 已归入对应章节）。
 
 ## 要做的事
 

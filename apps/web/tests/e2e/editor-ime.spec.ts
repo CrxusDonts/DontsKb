@@ -35,6 +35,7 @@ test('title keeps native preedit through rerenders and commits the candidate onc
     '前后',
     '前测试后',
   ]);
+  await title.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   await title.press('Enter');
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeFocused();
 });

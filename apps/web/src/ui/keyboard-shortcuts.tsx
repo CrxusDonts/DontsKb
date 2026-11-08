@@ -1,6 +1,4 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Kbd } from '@dontskb/ui/kit/kbd';
-import { useEffect, useRef } from 'react';
 import { personalAgentEnabled } from '../app/capabilities';
 import { SettingsGroup } from '../features/settings/settings-layout';
 
@@ -83,53 +81,5 @@ export function KeyboardShortcutsContent() {
         </SettingsGroup>
       ))}
     </>
-  );
-}
-
-/** Document shell keeps this dialog until the final navigation wiring task. */
-export function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
-  const previous = useRef(document.activeElement);
-  const composing = useRef(false);
-  useEffect(
-    () => () => {
-      if (previous.current instanceof HTMLElement && previous.current.isConnected)
-        previous.current.focus({ preventScroll: true });
-    },
-    [],
-  );
-  return (
-    <Dialog
-      open
-      onOpenChange={open => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent
-        size="lg"
-        onCompositionStartCapture={() => {
-          composing.current = true;
-        }}
-        onCompositionEndCapture={() => {
-          composing.current = false;
-        }}
-        onEscapeKeyDown={event => {
-          if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
-        }}
-        onKeyDown={event => {
-          if (!event.nativeEvent.isComposing) event.stopPropagation();
-        }}
-        onCloseAutoFocus={event => {
-          event.preventDefault();
-          if (previous.current instanceof HTMLElement && previous.current.isConnected)
-            previous.current.focus({ preventScroll: true });
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>快捷键</DialogTitle>
-          <DialogDescription>快捷键会根据当前焦点与块类型生效。</DialogDescription>
-        </DialogHeader>
-        <KeyboardShortcutsContent />
-      </DialogContent>
-    </Dialog>
   );
 }

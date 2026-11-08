@@ -319,21 +319,16 @@ test('data, trash and shortcut categories retain dialog focus and route utility 
   await page.getByRole('option', { name: /回收站/ }).click();
   await expect(page).toHaveURL(/section=trash&returnTo=%2F$/);
 
-  // The document shell deliberately retains its dialog until the final wiring task.
   await page.goto('/');
-  const account = page.getByRole('button', { name: '账户与设置' });
-  await account.click();
+  await page.getByRole('button', { name: '账户与设置' }).click();
   await page.getByRole('menuitem', { name: /键盘快捷键/ }).click();
-  const help = page.getByRole('dialog', { name: '快捷键', exact: true });
-  await expect(help).toBeVisible();
-  await page.screenshot({ path: `${shots}/settings-shortcuts-dialog-1280-light.png`, animations: 'disabled' });
-  await help.dispatchEvent('compositionstart');
-  await help.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
-  await expect(help).toBeVisible();
-  await help.dispatchEvent('compositionend');
-  await page.keyboard.press('Escape');
-  await expect(help).toHaveCount(0);
-  await expect(account).toBeFocused();
+  await expect(page).toHaveURL(/section=shortcuts&returnTo=%2F$/);
+  await expect(settings.getByRole('group', { name: '写作' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '快捷键', exact: true })).toHaveCount(0);
+  await settings.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+  await expect(page).toHaveURL(/section=shortcuts/);
+  await settings.getByRole('link', { name: '返回', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/');
   expect(writes).toBe(0);
 });
 
@@ -512,6 +507,7 @@ test('blog settings guard category navigation and expose all available categorie
   await page.getByRole('option', { name: '通用', exact: true }).click();
   await expect(page).toHaveURL(/section=general/);
   await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  await expect(page.getByText('设置', { exact: true })).toHaveCount(1);
   await page.screenshot({ path: `${shots}/settings-mobile.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await settings.getByRole('link', { name: '返回', exact: true }).click();

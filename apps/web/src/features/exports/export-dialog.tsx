@@ -1,13 +1,13 @@
-import { Download as FileArrowDownIcon, Search as MagnifyingGlassIcon } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { useBackendClient } from '../../app/providers';
-import { getPlatform } from '../../platform/runtime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { EmptyState } from '../../ui/empty-state';
 import { Input } from '@dontskb/ui/kit/input';
+import { useQuery } from '@tanstack/react-query';
+import { Download as FileArrowDownIcon, Search as MagnifyingGlassIcon } from 'lucide-react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
+import { getPlatform } from '../../platform/runtime';
+import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
@@ -188,7 +188,7 @@ export function ExportDialog({
     mounted.current = true;
     search.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
       event.preventDefault();
       close();
     };
@@ -314,7 +314,7 @@ export function ExportDialog({
       <DialogContent
         size="md"
         ref={dialog}
-        className="export-dialog gap-0 max-h-[88dvh] max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:mt-2 [&>p]:my-3 [&>p]:text-[13px] [&>p]:leading-7 [&>p]:text-kb-fg-muted"
+        className="gap-0 max-h-[88dvh] max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:mt-2 [&>p]:my-3 [&>p]:text-[13px] [&>p]:leading-7 [&>p]:text-kb-fg-muted"
         aria-describedby={undefined}
         onOpenAutoFocus={event => {
           event.preventDefault();
@@ -340,14 +340,14 @@ export function ExportDialog({
           }
         }}
       >
-        <div className="dialog-heading flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="document-dialog-kicker text-xs font-medium text-kb-fg-faint">Markdown 交换格式</div>
+            <div className="text-xs font-medium text-kb-fg-faint">Markdown 交换格式</div>
             <DialogTitle>导出 Markdown 与附件</DialogTitle>
           </div>
         </div>
         <p>选择要打包的页面。归档只包含所选范围引用的附件，最多 100 个页面，最终 ZIP 不超过 20 MiB。</p>
-        <label className="export-search-field mt-5 mb-4 grid gap-2 text-sm font-medium">
+        <label className="mt-5 mb-4 grid gap-2 text-sm font-medium">
           <span>搜索页面</span>
           <Input
             ref={search}
@@ -358,7 +358,7 @@ export function ExportDialog({
             placeholder="按标题或路径搜索"
           />
         </label>
-        <label className="export-descendants-option my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-kb-subtle p-4 [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
+        <label className="my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-kb-subtle p-4 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
           <Checkbox
             aria-label="包含子页面"
             checked={includeDescendants}
@@ -373,20 +373,17 @@ export function ExportDialog({
             <small>将每个已选页面下的全部子页面一起导出</small>
           </span>
         </label>
-        <p className="export-selection-summary my-3 text-xs !text-kb-fg-muted" role="status">
+        <p className="my-3 text-xs !text-kb-fg-muted" role="status">
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div
-          className="export-page-list max-h-[36dvh] min-h-28 overflow-y-auto rounded-lg border border-kb-line bg-kb-surface p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
+          className="max-h-[36dvh] min-h-28 overflow-y-auto rounded-lg border border-kb-line bg-kb-surface p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
           role="group"
           aria-label="可导出页面"
         >
           {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
           {treeQuery.error !== null ? (
-            <div
-              className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 text-kb-danger"
-              role="alert"
-            >
+            <div className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 text-kb-danger" role="alert">
               <p className="mt-0 mb-2">无法加载页面列表，请重试。</p>
               <Button type="button" disabled={treeQuery.isFetching} onClick={() => void treeQuery.refetch()}>
                 {treeQuery.isFetching ? '正在重新加载…' : '重试加载页面'}
@@ -399,7 +396,7 @@ export function ExportDialog({
           {visibleRows.map(row => (
             <label
               key={row.id}
-              className="export-page-option flex min-h-12 cursor-pointer items-start gap-3 rounded-md py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] hover:bg-kb-subtle focus-within:bg-kb-subtle [&>input]:mt-1 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted"
+              className="flex min-h-12 cursor-pointer items-start gap-3 rounded-md py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] hover:bg-kb-subtle focus-within:bg-kb-subtle [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted"
               style={{ '--export-depth': row.depth } as CSSProperties}
             >
               <Checkbox
@@ -428,26 +425,17 @@ export function ExportDialog({
           ) : null}
         </div>
         {overLimit ? (
-          <p
-            className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger"
-            role="alert"
-          >
+          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
             实际会导出 {effective.size} 个页面，超过 100 个上限。请减少选择或关闭“包含子页面”。
           </p>
         ) : null}
         {missingSelectedCount > 0 ? (
-          <p
-            className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger"
-            role="alert"
-          >
+          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
             有 {missingSelectedCount} 个已选页面已不在当前列表，请取消后重新打开导出并重新选择。
           </p>
         ) : null}
         {disabledReason === undefined ? null : (
-          <p
-            className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger"
-            role="alert"
-          >
+          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
             {disabledReason}
           </p>
         )}
@@ -462,13 +450,12 @@ export function ExportDialog({
             </Button>
           </div>
         )}
-        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5 export-dialog-actions">
+        <div className="sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
           <Button type="button" onClick={close}>
             取消
           </Button>
           <Button
             variant="primary"
-            className="primary-button"
             type="button"
             disabled={blocked}
             onClick={() => void download(preparedArchive.current !== null)}

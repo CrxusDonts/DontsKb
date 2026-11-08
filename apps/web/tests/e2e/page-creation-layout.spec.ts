@@ -105,6 +105,10 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await title.press('Enter');
   await expect(title).toBeFocused();
   await title.dispatchEvent('compositionend');
+  await title.dispatchEvent('keydown', { key: 'Enter', isComposing: true, keyCode: 229 });
+  await expect(title).toBeFocused();
+  // A separate Enter follows the composition commit frame.
+  await title.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   await title.press('Enter');
   await expect(editor).toBeFocused();
 });

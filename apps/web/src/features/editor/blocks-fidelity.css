@@ -2,35 +2,17 @@
 @layer components {
   /* Keep block chrome compact; reveal secondary operations in menus. */
   .document-editor-content .code-block.mermaid-block {
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--surface-raised);
-    color: var(--text-primary);
     overflow: visible;
   }
   .document-editor-content .mermaid-block .code-block-toolbar {
-    border-radius: 11px 11px 0 0;
     padding: 4px 8px;
-    background: var(--surface-panel);
-    border-color: var(--border-subtle);
+
     gap: 8px;
-    color: var(--text-secondary);
   }
   .document-editor-content .mermaid-block .code-block-toolbar button {
-    color: var(--text-secondary);
-    border: 0;
-    background: transparent;
-    font-size: 11px;
     min-width: 0;
   }
-  .document-editor-content .mermaid-block .code-block-toolbar button:hover {
-    background: var(--surface-hover);
-    color: var(--accent);
-  }
-  .document-editor-content .mermaid-block .code-block-toolbar button[aria-pressed="true"] {
-    color: var(--accent);
-    background: var(--surface-raised);
-  }
+
   .document-editor-content .mermaid-block .code-block-toolbar > label {
     flex: 0 1 116px;
     margin-right: 0;
@@ -44,7 +26,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface-raised);
   }
   .mermaid-source-footer {
     display: flex;
@@ -53,16 +34,10 @@
     flex-wrap: wrap;
     gap: 4px;
     padding: 4px 12px;
-    border-top: 1px solid var(--border-subtle);
-    color: var(--text-muted);
-    font-size: 11px;
-    background: var(--surface-panel);
   }
   .mermaid-source-footer button {
     min-width: 0;
     padding-inline: 4px;
-    font-size: 11px;
-    color: var(--text-secondary);
   }
   .mermaid-source-footer button[aria-expanded="true"] svg {
     transform: rotate(90deg);
@@ -73,32 +48,13 @@
     justify-content: space-between;
     gap: 4px 12px;
     padding: 4px 2px;
-    color: var(--text-muted);
-    font-size: 11px;
+
     line-height: 1.8;
     overflow-wrap: anywhere;
   }
-  .fidelity-attachment {
-    box-shadow: var(--shadow-sm);
-    background: var(--surface-panel);
-  }
-  .asset-attachment-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-    border-radius: 9px;
-    color: var(--accent);
-    background: var(--surface-raised);
-  }
-  .fidelity-attachment .asset-attachment-copy strong {
-    font-size: 13px;
-    font-weight: 600;
-  }
+
   .html-block-toolbar {
     padding: 4px 8px;
-    background: var(--surface-panel);
   }
   .document-editor-content .html-embed-block {
     margin-inline: 0;
@@ -121,23 +77,15 @@
     display: flex;
     align-items: center;
     padding: 3px;
-    border-radius: 8px;
-    background: var(--surface-hover);
+
     gap: 2px;
   }
   .html-block-toolbar [aria-label="HTML 查看方式"] button {
-    border: 0;
-    background: transparent;
     padding: 4px 8px;
-    color: var(--text-secondary);
-    font-size: 11px;
+
     min-height: 28px;
   }
-  .html-block-toolbar [aria-label="HTML 查看方式"] button[aria-pressed="true"] {
-    background: var(--surface-raised);
-    color: var(--accent);
-    box-shadow: var(--shadow-sm);
-  }
+
   .html-primary-actions,
   .html-block-actions {
     display: flex;
@@ -156,7 +104,6 @@
   .html-block-toolbar {
     flex-wrap: nowrap;
     gap: 4px;
-    font-family: var(--font-sans);
   }
   .html-embed-block:has(.image-presentation-tools) .html-block-toolbar {
     padding-inline-start: 8px;
@@ -245,11 +192,11 @@
   .document-editor-content .image-presentation-frame .code-block-toolbar {
     flex-wrap: nowrap;
     gap: 4px;
-    padding: 4px 8px 4px 76px;
+    padding: 4px 8px;
     min-width: 0;
   }
   .document-editor-content .image-presentation-frame :is(.html-block-toolbar, .diagram-block-toolbar) {
-    padding-inline-start: 76px;
+    padding-inline-start: 8px;
   }
   @container media-frame (min-width: 201px) {
     .document-editor-content .code-block:not(.mermaid-block) .block-options-trigger {
@@ -358,7 +305,7 @@
     .document-editor-content
       .image-presentation-frame
       :is(.code-block-toolbar, .html-block-toolbar, .diagram-block-toolbar) {
-      padding-inline-start: 108px;
+      padding-inline-start: 8px;
     }
     .code-block-footer > button {
       min-height: 44px;
@@ -381,5 +328,15 @@
     .document-editor-content .image-presentation-frame[data-fixed-height] .mermaid-source-footer button {
       min-height: 44px;
     }
+  }
+}
+
+@layer utilities {
+  /* Header identities stay aligned; floating layout controls sit above the block. */
+  .document-editor-content
+    .image-presentation-frame:has(:is(.code-block-toolbar, .html-block-toolbar, .diagram-block-toolbar))
+    > .image-presentation-tools {
+    top: auto;
+    bottom: 100%;
   }
 }

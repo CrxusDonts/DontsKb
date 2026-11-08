@@ -38,6 +38,8 @@ test('collection sidebar matches the light mockup and keeps filters in canonical
   await page.screenshot({ scale: 'css', path: `${shots}/inbox-sidebar-light-1280.png` });
   await sidebar.getByRole('button', { name: /^已归档/ }).click();
   await expect(page).toHaveURL(/organizationState=archived/);
+  await expect(page.locator('[data-shell-top-bar]')).toHaveText('已归档');
+  await expect(page).toHaveTitle('收集箱');
   await sidebar.getByRole('button', { name: /^已整理/ }).click();
   await expect(page).toHaveURL(/organizationState=organized/);
   const kinds = sidebar.getByRole('radiogroup', { name: '按种类筛选' });

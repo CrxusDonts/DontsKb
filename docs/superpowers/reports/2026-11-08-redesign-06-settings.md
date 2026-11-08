@@ -60,7 +60,7 @@
 1. 文档页外壳（`workspace-shell.tsx`）的“回收站”“键盘快捷键”与 ⌘/ 改为跳转设置分类，然后删除 `TrashDialog` 和 `KeyboardShortcutsDialog`。
 2. 导出对话框换肤（子项目 3 在改同一文件）。
 3. 手机上外壳顶栏和设置页顶栏都显示“设置”，去掉重复的那个。
-4. 把 `docs/redesign/settings-notes.md` 并入设计系统文档和使用文档，然后删除该文件。
+4. 设置 notes 草稿已在 03-07 归入[设计系统](../../design/design-system.md#设置与博客管理)和[使用指南](../../user-guide.md#设置)，原草稿文件已删除。
 
 ## 限制
 

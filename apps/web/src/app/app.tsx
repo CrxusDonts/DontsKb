@@ -13,15 +13,16 @@ import {
 } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
-import { InboxSidebar } from '../features/captures/inbox-sidebar';
 import {
   CaptureFilterNavigationContext,
   captureFiltersFromState,
+  captureStateNames,
   filtersFromSearch,
   searchFromFilters,
   useCaptureFilterController,
 } from '../features/captures/capture-filter-model';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
+import { InboxSidebar } from '../features/captures/inbox-sidebar';
 import { MobileShareInbox } from '../features/captures/mobile-share-inbox';
 import { useCreatePage } from '../features/documents/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
@@ -41,6 +42,7 @@ import { backendCapabilities } from './capabilities';
 
 export { createPage } from '../features/documents/use-create-page';
 
+import { Button } from '@dontskb/ui/kit/button';
 import type { AssetApi } from '../features/assets/asset-api';
 import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
@@ -58,7 +60,6 @@ import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
 import { getPlatform } from '../platform/runtime';
-import { Button } from '@dontskb/ui/kit/button';
 import { PreferencesBoundary } from './preferences-boundary';
 
 interface DocumentWorkspaceProps {
@@ -375,6 +376,7 @@ function CapturesRoute() {
     <CaptureFilterNavigationContext.Provider value={filterController}>
       <WorkspaceShell
         contentLayout="collection"
+        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
         documentTitle="收集箱"
         sidebarContext={
           <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
@@ -414,6 +416,7 @@ function CaptureDetailRoute() {
     <CaptureFilterNavigationContext.Provider value={filterController}>
       <WorkspaceShell
         contentLayout="collection"
+        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
         documentTitle="收集箱"
         sidebarContext={
           <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />

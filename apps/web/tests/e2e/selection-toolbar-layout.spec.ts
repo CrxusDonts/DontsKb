@@ -101,7 +101,12 @@ test('slash insertion creates columns and Draw.io blocks without losing existing
   await expect(editor).toContainText('Second column');
   await editor.locator('p').last().click();
   await slash(page, 'Draw.io 图表');
-  await expect(editor.getByRole('button', { name: '创建图表' })).toBeVisible();
+  await expect(
+    editor
+      .getByText('尚未创建图表', { exact: true })
+      .locator('..')
+      .getByRole('button', { name: '创建图表', exact: true }),
+  ).toBeVisible();
 });
 test('advanced formatting remains keyboard reachable and can be undone and redone', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html');

@@ -157,12 +157,12 @@ test('tree keyboard navigation separates focus, activation and expansion', async
   await moving.focus();
   await page.keyboard.press('Space');
   await expect(moving).toHaveAttribute('data-dragging', 'true');
-  await expect
-    .poll(async () => {
-      await page.keyboard.press('ArrowUp');
-      return tree.locator('[data-drop-target]').count();
-    })
-    .toBe(1);
+  // KeyboardSensor attaches its listener in the next task, after measuring rows.
+  await moving.evaluate(
+    () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await page.keyboard.press('ArrowUp');
+  await expect(tree.locator('[data-drop-target]')).toHaveCount(1);
   await page.keyboard.press('Space');
   await expect(moving).toHaveAttribute('data-dragging', 'false');
   await expect

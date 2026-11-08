@@ -259,6 +259,13 @@ test('captures editor light, dark, mobile, more, history and slash states', asyn
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('button', { name: '更多页面操作', exact: true }).click();
   await page.screenshot({ path: `${shots}/editor-more-menu.png` });
+  await page.getByRole('button', { name: '导出此页', exact: true }).click();
+  const exporting = page.getByRole('dialog', { name: '导出 Markdown 与附件' });
+  await expect(exporting.getByRole('searchbox', { name: '搜索页面' })).toBeFocused();
+  await expect(exporting.getByRole('checkbox', { name: `${fixtureTitle} 截图`, exact: true })).toBeChecked();
+  await page.screenshot({ path: `${shots}/export-dialog.png`, animations: 'disabled' });
+  await exporting.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).click();
   await page.getByRole('button', { name: '历史版本', exact: true }).click();
   await page.getByRole('button', { name: '打开对比审阅', exact: true }).click();
   const review = page.getByRole('dialog', { name: '历史版本审阅' });

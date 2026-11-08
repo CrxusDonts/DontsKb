@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { AccountMenu } from '../shell/account-menu';
-import { AppShell } from '../shell/app-shell';
-import { Sidebar } from '../shell/sidebar';
-import { useShellLayout } from '../shell/shell-layout-state';
-import { useShellShortcuts } from '../shell/use-shell-shortcuts';
-import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
-import { MobileNav } from '../shell/mobile-nav';
-import { useThemePreference } from '../../app/theme';
 import { personalAgentEnabled } from '../../app/capabilities';
+import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { useAccountProfile } from '../auth/use-account-profile';
+import { AccountMenu } from '../shell/account-menu';
+import { AppShell } from '../shell/app-shell';
+import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
+import { MobileNav } from '../shell/mobile-nav';
+import { useShellLayout } from '../shell/shell-layout-state';
+import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
+import { useShellShortcuts } from '../shell/use-shell-shortcuts';
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'settings';
 
@@ -122,7 +122,7 @@ function StandaloneFrame({
                 active === 'agent'
                   ? 'Agent'
                   : active === 'settings'
-                    ? '设置'
+                    ? null
                     : active === 'captures'
                       ? '收集箱'
                       : '知识库'

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Editor } from '@tiptap/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Editor } from '@tiptap/react';
 import { useContext, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
@@ -10,14 +10,16 @@ import { EditorToolbarHost } from '../../../../src/features/editor/format-toolba
 import { CurrentDocumentTrashAction } from '../../../../src/features/trash/current-document-trash-action';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { getPlatform } from '../../../../src/platform/runtime';
-import { NotificationViewport, clearNotifications } from '../../../../src/ui/notifications';
+import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 import { matchMediaStub } from '../../../support/match-media';
 
 vi.mock('@tanstack/react-router', async importOriginal => ({
   ...(await importOriginal<object>()),
   useBlocker: () => undefined,
+  useRouter: () => ({ navigate }),
 }));
 
+const navigate = vi.fn();
 const tree = [
   { id: 'parent', title: '父页面', parentId: null, sortOrder: 'a' },
   { id: 'current', title: '当前页', parentId: 'parent', sortOrder: 'a', revision: 4 },
@@ -97,18 +99,18 @@ beforeEach(() => {
   localStorage.clear();
   clearNotifications();
   composing = false;
+  navigate.mockClear();
   openFind.mockClear();
   undo.mockClear();
   redo.mockClear();
 });
-it('opens history in details and returns focus from shortcuts to the persistent more trigger', async () => {
+it('opens history in details and navigates to the shortcut settings category', async () => {
   fixture();
   await userEvent.click((await openMore()).getByRole('button', { name: '历史版本' }));
   expect(screen.getByRole('tab', { name: '历史' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByText('版本记录')).toBeVisible();
   await userEvent.click((await openMore()).getByRole('button', { name: '键盘快捷键' }));
-  await userEvent.click(screen.getByRole('button', { name: '关闭快捷键帮助' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: '更多页面操作' })).toHaveFocus());
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/settings?section=shortcuts&returnTo=%2F' }));
 });
 it('opens export with only the current page selected', async () => {
   fixture();
@@ -198,4 +200,40 @@ it('does not open more during an editor composition', async () => {
   composing = true;
   await userEvent.click(screen.getByRole('button', { name: '更多页面操作' }));
   expect(screen.queryByRole('dialog', { name: '更多页面操作' })).not.toBeInTheDocument();
+});
+
+it.each(['trash', 'shortcuts'] as const)(
+  'routes the account %s utility through departure protection',
+  async section => {
+    fixture();
+    navigate.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: section === 'trash' ? '回收站' : /键盘快捷键/ }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: `/settings?section=${section}&returnTo=%2F` }));
+  },
+);
+
+it('routes Mod+/ to shortcuts but ignores composition and an open modal', async () => {
+  fixture();
+  navigate.mockClear();
+  fireEvent.keyDown(window, { key: '/', ctrlKey: true, isComposing: true });
+  fireEvent.keyDown(window, { key: '/', ctrlKey: true, keyCode: 229 });
+  expect(navigate).not.toHaveBeenCalled();
+  await userEvent.click((await openMore()).getByRole('button', { name: '导出此页' }));
+  await screen.findByRole('dialog', { name: '导出 Markdown 与附件' });
+  fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+  expect(navigate).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/settings?section=shortcuts&returnTo=%2F' }));
+});
+
+it('runs the shortcuts command after closing the command palette', async () => {
+  fixture();
+  navigate.mockClear();
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  const palette = screen.getByRole('dialog', { name: '命令面板' });
+  await userEvent.type(within(palette).getByRole('combobox'), '键盘快捷键');
+  await userEvent.click(await screen.findByRole('option', { name: /键盘快捷键/ }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/settings?section=shortcuts&returnTo=%2F' }));
 });

@@ -12,7 +12,6 @@ import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
-import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { useAccountId } from '../auth/account-scope';
 import { useAccountProfile } from '../auth/use-account-profile';
 import type { ReferenceTargets } from '../documents/document-references';
@@ -46,7 +45,6 @@ import { TopBar } from '../shell/top-bar';
 import { useShellShortcuts } from '../shell/use-shell-shortcuts';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
-import { TrashDialog } from '../trash/trash-dialog';
 import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
 import { DocumentPageMoreMenu } from './document-page-more-menu';
@@ -58,6 +56,7 @@ import './mobile-workspace.css';
 export interface WorkspaceShellProps {
   editor: ReactNode;
   sidebarContext?: ReactNode;
+  collectionTitle?: string;
   contentLayout?: 'document' | 'collection' | 'home' | 'settings';
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -101,6 +100,7 @@ const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 export function WorkspaceShell({
   editor,
   sidebarContext,
+  collectionTitle = '收集箱',
   contentLayout = 'document',
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
@@ -186,8 +186,6 @@ export function WorkspaceShell({
   const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
   const searchSelection = useRef(false);
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
-  const [trashOpen, setTrashOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
@@ -197,8 +195,6 @@ export function WorkspaceShell({
   const [readingFont] = useReadingFontPreference();
   const nativeMobile = getPlatform().kind === 'mobile';
   const workspaceNavigationPending = useRef(false);
-  const shortcutReturnFocus = useRef<HTMLElement | null>(null);
-  const trashReturnFocus = useRef<HTMLElement | null>(null);
   const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
   const selectedContextTab = activeContextTab ?? localContextTab;
   const selectContextTab = (tab: ContextTab) => {
@@ -217,18 +213,12 @@ export function WorkspaceShell({
     setSearchMounted(true);
     setSearchOpen(true);
   };
-  const openShortcuts = () => {
-    shortcutReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setShortcutsOpen(true);
+  const utilityHref = (section: 'trash' | 'shortcuts') => {
+    const query = new URLSearchParams({ section, returnTo: window.location.pathname });
+    return `/settings?${query}`;
   };
-  const openTrash = () => {
-    trashReturnFocus.current = document.querySelector<HTMLElement>('[aria-label="账户与设置"]') ?? null;
-    setTrashOpen(true);
-  };
-  const closeTrash = useCallback(() => {
-    setTrashOpen(false);
-    requestAnimationFrame(() => trashReturnFocus.current?.focus({ preventScroll: true }));
-  }, []);
+  const openShortcuts = () => void navigate(utilityHref('shortcuts'));
+  const openTrash = () => void navigate(utilityHref('trash'));
   useEffect(() => {
     dispatch({ type: 'setDrawer', open: false });
   }, [currentDocumentId]);
@@ -241,7 +231,9 @@ export function WorkspaceShell({
   }, [searchQuery]);
   useShellShortcuts({
     onCommandPalette: openSearch,
-    onShortcutHelp: openShortcuts,
+    onShortcutHelp: () => {
+      if (!document.querySelector('[role="dialog"], dialog[open]')) openShortcuts();
+    },
     onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
     ...(documentLayout ? { onDetails: () => toggleRightPanel('details') } : {}),
     ...(agentEnabled && documentLayout ? { onAgent: () => toggleRightPanel('agent') } : {}),
@@ -482,11 +474,7 @@ export function WorkspaceShell({
       id: 'trash',
       label: '回收站',
       group: '前往',
-      run: () => {
-        void (async () => {
-          if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) openTrash();
-        })();
-      },
+      run: openTrash,
     },
     ...(
       [
@@ -574,14 +562,6 @@ export function WorkspaceShell({
           }}
         />
       )}
-      {shortcutsOpen && (
-        <KeyboardShortcutsDialog
-          onClose={() => {
-            setShortcutsOpen(false);
-            requestAnimationFrame(() => shortcutReturnFocus.current?.focus({ preventScroll: true }));
-          }}
-        />
-      )}
       {searchMounted && (
         <CommandPalette
           open={searchOpen}
@@ -628,12 +608,12 @@ export function WorkspaceShell({
           }}
         />
       )}
-      {trashOpen && <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />}
     </>
   );
   const shell = (
     <EditorToolbarHost.Provider value={setToolbarBinding}>
       <TooltipProvider>
+        {contentLayout === 'collection' && <title>收集箱</title>}
         <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
           <AppShell
             mobileNav={
@@ -674,7 +654,7 @@ export function WorkspaceShell({
                   ) : contentLayout === 'home' ? (
                     '首页'
                   ) : contentLayout === 'collection' ? (
-                    '收集箱'
+                    collectionTitle
                   ) : (
                     '设置'
                   )
@@ -778,10 +758,7 @@ export function WorkspaceShell({
                             onExport={() => {
                               if (currentDocumentId) setExportDocumentId(currentDocumentId);
                             }}
-                            onShortcuts={() => {
-                              shortcutReturnFocus.current = moreTrigger.current;
-                              setShortcutsOpen(true);
-                            }}
+                            onShortcuts={() => void navigate(utilityHref('shortcuts'))}
                             close={closeMore}
                             publishContainer={setPageActionContainer}
                             trashContainer={setTrashActionContainer}

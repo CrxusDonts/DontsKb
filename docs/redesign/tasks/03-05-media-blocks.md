@@ -1,5 +1,7 @@
 # 03-05 媒体与嵌入块换肤
 
+> 合并后说明：媒体块 notes 已在 03-07 归入[设计系统](../../design/design-system.md#媒体与嵌入块)，原草稿文件已删除。下文保留历史执行边界。
+
 **工作树**：`/Users/donts/Desktop/DontsKb-redesign-editor-media`，分支 `redesign-editor-media`，开发服务器端口 5177（见 README“并行工作树”）。
 
 执行 [子项目 3 计划](../../superpowers/plans/2026-11-08-redesign-03-editor.md) 的 **Task 5**。先通读计划的 Global Constraints、范围边界与文件结构。
