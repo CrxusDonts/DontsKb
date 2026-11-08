@@ -1,6 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { CaptureCard, captureCardCopy } from '../../../../src/features/captures/capture-card';
+import {
+  activeCaptureDocumentCount,
+  CaptureCard,
+  captureCardCopy,
+} from '../../../../src/features/captures/capture-card';
 import { captureFixture } from './capture-fixture';
 
 it('uses domain and path for a URL-only card without repeating the raw URL', () => {
@@ -32,7 +36,7 @@ it('opens internal detail separately from the source link without nested control
 it('keeps text-only previews compact without an empty media placeholder', () => {
   const { rerender } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
   expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
-  expect(screen.getByText('正在补齐预览')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   rerender(<CaptureCard capture={captureFixture()} />);
   expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
   rerender(<CaptureCard capture={captureFixture({ previewStatus: 'unavailable', previewDescription: null })} />);
@@ -54,7 +58,7 @@ it('shows text cards without a source link and exposes full content to their det
       })}
     />,
   );
-  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByText('明天研究卡片系统')).toBeInTheDocument();
 });
 
@@ -95,43 +99,42 @@ it('does not decorate ready previews with animation when reduced motion is reque
   }
 });
 
-it('shows only proven organization status and opens the existing detail workflow', () => {
-  const { rerender } = render(<CaptureCard capture={captureFixture({ documentLinks: [] })} />);
-  expect(screen.getByText('未整理')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '整理卡片：站点标题' })).toHaveAttribute('href', '/captures/capture-1');
-  rerender(
-    <CaptureCard
-      capture={captureFixture({
-        documentLinks: [
-          { documentId: 'one', title: '第一页', status: 'active' },
-          { documentId: 'two', title: '第二页', status: 'active' },
-          { documentId: 'old', title: '旧页', status: 'trashed' },
-        ],
-      })}
-    />,
+it('leaves organization state to the sidebar and identifies the opened card', () => {
+  const { rerender } = render(<CaptureCard capture={captureFixture()} current />);
+  expect(screen.getByRole('article')).toHaveAttribute('aria-current', 'true');
+  expect(screen.queryByRole('link', { name: /整理卡片/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('整理状态待确认')).not.toBeInTheDocument();
+  rerender(<CaptureCard capture={captureFixture({ trashedAt: '2026-11-08T00:00:00Z' })} />);
+  expect(screen.getByText(/已移入回收站/)).toBeInTheDocument();
+});
+it('reveals selection controls on hover or focus and keeps all visible after a selection', () => {
+  const selection = { checked: false, anyChecked: false, disabled: false, onToggle: vi.fn() };
+  const { rerender } = render(<CaptureCard capture={captureFixture()} selection={selection} />);
+  const checkbox = screen.getByRole('checkbox', { name: '选择：站点标题' });
+  expect(checkbox).toHaveClass(
+    'opacity-0',
+    'group-hover:opacity-100',
+    'group-focus-within:opacity-100',
+    'pointer-coarse:opacity-100',
   );
-  expect(screen.getByText('已关联 2 页')).toBeInTheDocument();
-  rerender(<CaptureCard capture={captureFixture()} />);
-  expect(screen.getByText('整理状态待确认')).toBeInTheDocument();
-  expect(screen.queryByText('未整理')).not.toBeInTheDocument();
+  rerender(<CaptureCard capture={captureFixture()} selection={{ ...selection, anyChecked: true }} />);
+  expect(checkbox).not.toHaveClass('opacity-0');
+  rerender(<CaptureCard capture={captureFixture()} selection={{ ...selection, disabled: true, limitReached: true }} />);
+  expect(checkbox).toBeDisabled();
+  expect(checkbox).toHaveAccessibleDescription('最多选择 50 张卡片');
 });
 
-it('only labels generated pages with authoritative generation counts', () => {
-  const view = render(
-    <CaptureCard
-      capture={captureFixture({
-        organization: { linkedDocumentCount: 2, generatedDocumentCount: 1, trashedDocumentCount: 0 },
-      })}
-    />,
-  );
-  expect(screen.getByText('已生成 1 页 · 已关联 2 页')).toBeInTheDocument();
-  view.rerender(
-    <CaptureCard
-      capture={captureFixture({
-        organization: { linkedDocumentCount: 2, generatedDocumentCount: 0, trashedDocumentCount: 0 },
-      })}
-    />,
-  );
-  expect(screen.getByText('已关联 2 页')).toBeInTheDocument();
+it('keeps authoritative document counts available without decorating cards with generation status', () => {
+  const generated = captureFixture({
+    organization: { linkedDocumentCount: 2, generatedDocumentCount: 1, trashedDocumentCount: 0 },
+  });
+  const view = render(<CaptureCard capture={generated} />);
+  expect(activeCaptureDocumentCount(generated)).toBe(2);
+  expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
+  const linked = captureFixture({
+    organization: { linkedDocumentCount: 2, generatedDocumentCount: 0, trashedDocumentCount: 0 },
+  });
+  view.rerender(<CaptureCard capture={linked} />);
+  expect(activeCaptureDocumentCount(linked)).toBe(2);
   expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
 });

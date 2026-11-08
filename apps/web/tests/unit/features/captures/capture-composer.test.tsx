@@ -66,7 +66,17 @@ function setup(
       confirmLeave={confirmLeave}
     />,
   );
-  return { ...view, store, create, onClose, confirmLeave };
+  return {
+    ...view,
+    dialog:
+      document.querySelectorAll<HTMLElement>('[data-slot=dialog-content]')[
+        document.querySelectorAll('[data-slot=dialog-content]').length - 1
+      ]!,
+    store,
+    create,
+    onClose,
+    confirmLeave,
+  };
 }
 it('focuses input, persists before request and retries an unknown result with exactly the same payload', async () => {
   const create = vi
@@ -263,14 +273,14 @@ it('forks two composers sharing one draft without changing either operation body
       throw new UnknownOutcomeError();
     },
   });
-  await waitFor(() => expect(first.container.querySelector('textarea')).toHaveValue('共同起点'));
-  await waitFor(() => expect(second.container.querySelector('textarea')).toHaveValue('共同起点'));
-  fireEvent.change(first.container.querySelector('textarea')!, { target: { value: '标签 A 保留' } });
-  fireEvent.change(second.container.querySelector('textarea')!, { target: { value: '标签 B 保留' } });
-  fireEvent.click(within(first.container).getByRole('button', { name: '保存' }));
-  await within(first.container).findByRole('button', { name: '重试保存' });
-  fireEvent.click(within(second.container).getByRole('button', { name: '保存' }));
-  await within(second.container).findByRole('button', { name: '重试保存' });
+  await waitFor(() => expect(first.dialog.querySelector('textarea')).toHaveValue('共同起点'));
+  await waitFor(() => expect(second.dialog.querySelector('textarea')).toHaveValue('共同起点'));
+  fireEvent.change(first.dialog.querySelector('textarea')!, { target: { value: '标签 A 保留' } });
+  fireEvent.change(second.dialog.querySelector('textarea')!, { target: { value: '标签 B 保留' } });
+  fireEvent.click(within(first.dialog).getByRole('button', { name: '保存', hidden: true }));
+  await within(first.dialog).findByRole('button', { name: '重试保存', hidden: true });
+  fireEvent.click(within(second.dialog).getByRole('button', { name: '保存', hidden: true }));
+  await within(second.dialog).findByRole('button', { name: '重试保存', hidden: true });
   const bodyA = first.create.mock.calls[0]![0];
   const bodyB = second.create.mock.calls[0]![0];
   expect(bodyA.rawText).toBe('标签 A 保留');
@@ -279,8 +289,8 @@ it('forks two composers sharing one draft without changing either operation body
   expect(bodyB.clientOperationId).not.toBe(bodyA.clientOperationId);
   expect((await storeA.get(base.id))?.submission).toEqual(bodyA);
   expect((await storeB.latest())?.submission).toEqual(bodyB);
-  fireEvent.click(within(first.container).getByRole('button', { name: '重试保存' }));
-  fireEvent.click(within(second.container).getByRole('button', { name: '重试保存' }));
+  fireEvent.click(within(first.dialog).getByRole('button', { name: '重试保存', hidden: true }));
+  fireEvent.click(within(second.dialog).getByRole('button', { name: '重试保存', hidden: true }));
   await waitFor(() => expect(first.create).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(second.create).toHaveBeenCalledTimes(2));
   expect(first.create.mock.calls[1]![0]).toEqual(bodyA);
@@ -594,13 +604,13 @@ it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
       storeB = new CaptureStore(name, owner);
     const first = setup({ store: storeA });
     const second = setup({ store: storeB });
-    await within(first.container).findByRole('button', { name: '重试保存' });
-    await within(second.container).findByRole('button', { name: '重试保存' });
-    fireEvent.click(within(first.container).getByRole('button', { name: '重试保存' }));
-    await within(first.container).findByText('内容已放进收集箱');
+    await within(first.dialog).findByRole('button', { name: '重试保存', hidden: true });
+    await within(second.dialog).findByRole('button', { name: '重试保存', hidden: true });
+    fireEvent.click(within(first.dialog).getByRole('button', { name: '重试保存', hidden: true }));
+    await within(first.dialog).findByText('内容已放进收集箱');
     expect(await storeA.latest()).toBeUndefined();
     second.confirmLeave.mockResolvedValue(true);
-    fireEvent.click(within(second.container).getByRole('button', { name: '关闭收集' }));
+    fireEvent.click(within(second.dialog).getByRole('button', { name: '关闭收集', hidden: true }));
     await waitFor(() => expect(second.onClose).toHaveBeenCalledOnce());
     expect(await storeB.latest()).toBeUndefined();
     expect(second.create).not.toHaveBeenCalled();
@@ -774,7 +784,7 @@ it.each([true, false])(
       finishOld(approved);
     });
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '收集' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: '收集' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
     expect(confirmLeave).toHaveBeenCalledTimes(2);
     await act(async () => {
@@ -814,7 +824,7 @@ it('does not close a new owner dialog when the old owner draft checkpoint settle
     finishSave();
   });
   expect(onClose).not.toHaveBeenCalled();
-  expect(screen.getByRole('dialog', { name: '收集' })).toHaveAttribute('open');
+  expect(screen.getByRole('dialog', { name: '收集' })).toBeVisible();
   expect(screen.getByRole('textbox', { name: '收集内容' })).toHaveValue('新账号内容');
 });
 

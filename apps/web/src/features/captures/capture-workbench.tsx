@@ -1,33 +1,34 @@
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
+import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import {
   Archive as ArchiveIcon,
   ArrowRight as ArrowRightIcon,
   Combine as CardsIcon,
   CheckCircle as CheckCircleIcon,
   Link2 as LinkIcon,
-  PlusCircle as PlusCircleIcon,
+  Search,
   Sparkles as SparkleIcon,
   Layers as StackIcon,
   Inbox as TrayIcon,
   X as XIcon,
 } from 'lucide-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { getPlatform } from '../../platform/runtime';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { InlineNotice } from '../../ui/inline-notice';
-import { Input } from '@dontskb/ui/kit/input';
 import { PagePicker } from '../../ui/page-picker';
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@dontskb/ui/kit/select';
 import { useLogoutDeparture } from '../auth/logout-button';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
+import { invalidateCaptureCounts } from './capture-cache';
 import { captureCardCopy, captureKindLabels, captureSourceLabels } from './capture-card';
-import { CaptureComposerHost, CaptureMobileCollectButton } from './capture-compose-surface';
+import { CaptureComposerHost } from './capture-compose-surface';
 import { CaptureDetail } from './capture-detail';
 import { CaptureDocumentContent } from './capture-document-dialog';
 import {
@@ -39,7 +40,6 @@ import {
   filtersFromSearch,
   searchFromFilters,
 } from './capture-filter-model';
-import { invalidateCaptureCounts } from './capture-cache';
 import { CaptureInbox } from './capture-inbox';
 import {
   type BatchInput,
@@ -74,9 +74,8 @@ export function CaptureWorkbench({
   const filterController = useContext(CaptureFilterNavigationContext);
   const [searchInput, setSearchInput] = useState(filters.query ?? '');
   const composingSearch = useRef(false);
-  useEffect(() => {
-    if (!composingSearch.current) setSearchInput(filters.query ?? '');
-  }, [filters.query]);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
   const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWorkflowApi(client), [override, client]);
   const detailApi = useCaptureDetailApi();
@@ -142,6 +141,10 @@ export function CaptureWorkbench({
     .map(id => cache.getQueryData<Capture>(captureKeys.detail(id)) ?? items.find(item => item.id === id))
     .filter((item): item is Capture => !!item);
   const frozen = busy || !!command || confirmUnknown;
+  useEffect(() => {
+    clearTimeout(searchTimer.current);
+    if (!composingSearch.current) setSearchInput(filters.query ?? '');
+  }, [selectionScope, frozen, filters.query]);
   const setSidebarFrozen = filterController?.setFrozen;
   useEffect(() => {
     setSidebarFrozen?.(frozen);
@@ -407,59 +410,59 @@ export function CaptureWorkbench({
       data-detail-open={Boolean(activeId)}
       data-testid="capture-workbench"
     >
-      <CaptureComposerHost />
-      {nativeMobile && !filters.trashed && !checked.length ? <CaptureMobileCollectButton disabled={frozen} /> : null}
-      <div className="capture-workbench-heading">
+      <div className="capture-list-topbar">
         <div>
-          <h2 className="capture-workbench-title">
-            {filters.trashed ? '收集回收站' : nativeMobile ? '收集箱' : '收集整理工作台'}
+          <h2 className="capture-workbench-title text-[13px] font-semibold">
+            {filters.trashed ? '收集回收站' : captureStateLabels[filters.organizationState ?? 'pending']}
           </h2>
-          <p className="capture-workbench-description">
-            {checked.length
-              ? `已选择 ${checked.length} 张 · 最多 50 张`
-              : nativeMobile
-                ? captureStateLabels[filters.organizationState ?? 'pending']
-                : `${captureStateLabels[filters.organizationState ?? 'pending']} · 查看原文，再把零散素材整理成页`}
-          </p>
         </div>
         <div className="capture-heading-actions">
+          <label className="capture-workbench-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
+            <span className="sr-only">搜索收集</span>
+            <Search
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kb-fg-faint"
+            />
+            <Input
+              className="pl-9"
+              aria-label="搜索收集"
+              type="search"
+              value={searchInput}
+              disabled={frozen}
+              placeholder="搜索收集内容或原网址…"
+              onCompositionStart={() => {
+                clearTimeout(searchTimer.current);
+                composingSearch.current = true;
+              }}
+              onCompositionEnd={event => {
+                clearTimeout(searchTimer.current);
+                composingSearch.current = false;
+                void changeSearch(event.currentTarget.value);
+              }}
+              onChange={event => {
+                setSearchInput(event.target.value);
+                clearTimeout(searchTimer.current);
+                if (!composingSearch.current && !(event.nativeEvent as InputEvent).isComposing) {
+                  const value = event.target.value;
+                  searchTimer.current = setTimeout(() => void changeSearch(value), 250);
+                }
+              }}
+            />
+          </label>
           {nativeMobile && (
             <IconButton
               variant="ghost"
-              label="待提交分享"
+              label="手机分享队列"
               icon={<TrayIcon size={20} aria-hidden="true" />}
-              title="待提交分享"
+              title="手机分享队列"
               onClick={() => window.dispatchEvent(new Event('dontskb:mobile-shares-open'))}
             />
           )}
-          {!nativeMobile && (
-            <Button
-              variant="primary"
-              aria-label="新建收集"
-              onClick={event => {
-                // Safari does not focus buttons on pointer clicks; restore this opener on close.
-                event.currentTarget.focus({ preventScroll: true });
-                window.dispatchEvent(new Event('dontskb:capture-compose'));
-              }}
-            >
-              <PlusCircleIcon size={18} aria-hidden="true" />
-              快捷收集
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="md"
-            aria-label="选择已加载卡片"
-            title="选择已加载卡片"
-            disabled={frozen || !items.length || Boolean(filters.trashed)}
-            onClick={() => void selectLoaded()}
-          >
-            {nativeMobile ? <CheckCircleIcon size={20} aria-hidden="true" /> : '选择已加载卡片'}
-          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 py-2">
+      <div className={compactFilters ? 'flex flex-wrap items-center gap-2 px-[18px] py-2' : 'hidden'}>
         {compactFilters && (
           <>
             <Select
@@ -526,28 +529,8 @@ export function CaptureWorkbench({
             </Select>
           </>
         )}
-        <label className="capture-workbench-search">
-          <span className="sr-only">搜索收集</span>
-          <Input
-            type="search"
-            value={searchInput}
-            disabled={frozen}
-            placeholder="搜索收集内容或原网址…"
-            onCompositionStart={() => {
-              composingSearch.current = true;
-            }}
-            onCompositionEnd={event => {
-              composingSearch.current = false;
-              void changeSearch(event.currentTarget.value);
-            }}
-            onChange={event => {
-              setSearchInput(event.target.value);
-              if (!composingSearch.current && !(event.nativeEvent as InputEvent).isComposing)
-                void changeSearch(event.target.value);
-            }}
-          />
-        </label>
       </div>
+      <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
       {checked.length ? (
         <div className="capture-selection-bar" role="group" aria-label="批量整理操作">
           <Checkbox

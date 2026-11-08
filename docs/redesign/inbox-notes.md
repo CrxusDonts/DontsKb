@@ -32,3 +32,31 @@
 ### 待主线处理
 
 Task 1 第 7 条同时要求 `documentTitle` 统一“收集箱”和顶栏显示当前状态名；当前共享 `WorkspaceShell` 在 collection 分支将顶栏硬编码为“收集箱”。第 4 条与派发文件只允许新增 sidebarContext/面板插槽代码，因此本次保持 `documentTitle="收集箱"`，不越界修改顶栏。合并时请在主线统一顶栏状态标题的接口与实现；当前顶栏仍为“收集箱”。其余本次任务未解决问题无。开发服务器 5175 已停止，未 push、merge、rebase 或修改后端/Docker。
+
+## 04-02 / Task 2
+
+完成内联快速收集、单列卡片、搜索顶栏与完整收集对话框换肤。快速框与对话框共用账号所属的同一个 CaptureStore；300ms 串行草稿检查点保留操作身份，打开完整收集前等待检查点，关闭后重新读取正文。快速框保留未知结果的冻结请求与重试、拒绝后新操作身份、登出时清空表单并保留原账号草稿；成功显示 2 秒状态并恢复焦点。组合输入和 keyCode 229 不提交，搜索在组合结束时写 URL，其他输入 250ms 防抖。归档与回收站不显示快速框。
+
+卡片使用 54px 安全缩略图或 Lucide 种类图标、13px 标题、两行摘要、来源与相对时间；悬停/焦点或粗指针显示复选框，任一选中后全部显示。50 张上限有禁用和可访问说明，详情当前卡片有 aria-current。保留普通点击/修饰键链接、无限分页、后台探测、位置恢复、预览动画与失败重试、5 秒撤销语义。旧独立列表没有产品调用者，移除其重复筛选弹层和胶囊；相应筛选行为测试迁到真实 InboxSidebar，未删保存、草稿、离开、焦点、输入法及命令确认行为测试。卡片旧整理状态断言按新的侧栏状态表达调整，权威关联数量仍有模型断言。
+
+### 实现与计划的差异
+
+- 真实代码的写入接口是 CaptureWriterApi，CaptureApi 只有列表/详情能力，故 hook 使用 CaptureWriterApi。保留原 composer 的串行 persist 适配与 generation/session 守卫，通过可选内部回调与宿主衔接。
+- 原代码顺序是冻结草稿并持久化 → create 回执 → clearIfUnchanged → 异步 get/notifyCaptureCreated。计划文字将 get/notify 写在清理之前，但另要求顺序不变；本次以原实现为准，新增测试固定实际顺序，详情读取失败不会重新发送已确认操作。
+- kit Dialog 与旧原生 confirmAction 叠加时，真实浏览器无法操作确认框。完整收集的默认离开确认改用嵌套 kit Dialog，保留注入 confirmLeave、检查点和迟到回调保护。关闭后显式恢复触发器焦点，兼容 Safari 指针点击不自动聚焦。
+- 撤销提示继续使用 ToastNotice：其状态由 session QueryCache 管理，恢复失败后需要保留重试、到期和忙碌反馈；本次仅更换按钮、图标和限定在收集撤销内容上的外观，未用独立 toast 生命周期替代。
+- 新增计划 Files 外的改动只有 `tests/unit/app/app.test.tsx` 两处收集箱旧标题选择器、现有 `tests/e2e/redesign/inbox.spec.ts` 的真实交互/截图验证，以及本报告。均在并行允许范围内。没有修改外壳源码、其他功能目录、后端、依赖、账号偏好或其他工作树。
+
+### 验证与截图
+
+- Node v22.23.1；`corepack pnpm install` 成功、锁文件不变。新 hook 与快速框缺失、旧卡片缺少选择行为的先行失败测试已确认。
+- 先完成抽取，再运行原 composer 29 项与新增提交管线 3 项，32/32 通过。kit 换肤后的 composer 29 项也全部保留并通过；最终重点行为回归 59/59 通过。
+- `corepack pnpm --filter @dontskb/web check`、本次文件的 Biome check、`git diff --check` 通过。
+- `E2E_BASE_URL=http://localhost:5175 corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/redesign/inbox.spec.ts`：Chromium 4 通过 / 0 失败。
+- 同命令加 `E2E_BROWSER=webkit` 与 `--grep 'quick capture shares'`：WebKit 1 通过 / 0 失败，覆盖真实共用草稿、IME 合成事件、提交与关闭焦点、18px 外框内距、窄屏无横向溢出、归档/回收站隐藏。
+- 使用 owner 测试账号，凭据只读进程环境；trace/HAR/video 关闭，截图时只覆盖 DOM 主题，不写账号偏好。每轮由快速框创建两张以“收集箱验证 ”加时间戳开头的卡片，均在 finally 移入收集回收站。首次失败的侧栏验证卡片也按已知 ID 和准确标题核实后回收，只清理本轮数据。
+- 截图路径：`apps/web/test-results/redesign/inbox-list-light-1280.png`、`inbox-list-dark-1280.png`、`inbox-list-light-375.png`。自查确认 18px 内容内距、14px 卡片与快速框圆角、8px 列表间距、54px 缩略图和明暗主题；截图前等待有限动画结束，避免捕获淡入/主题过渡中间态。
+- 视觉稿剩余差异：外壳仍有 Task 1 的“收集箱”顶栏，状态标题/搜索另占一行，需主线统一顶栏接口。真实能力未提供排序、手机分享来源，不伪造稿件示例；本次截图为两张真实文字卡。批量条/预览对话框及 340px 详情外观属于 Task 3/4，仍保持现有实现。浏览器合成事件不能代表物理中文输入法、原生软键盘或真机触控验收。
+- 收尾补充回归：外部切换侧栏筛选时，旧的 250ms 搜索曾会覆盖新筛选。先行测试 1 失败 / 11 通过；修复为筛选作用域或冻结态变化时取消待发搜索并同步输入后，12/12 通过。由此保留先写失败测试再修复的顺序。
+- 最终交付全量：`corepack pnpm --filter @dontskb/web exec vitest run`，170 个文件、1137 项测试通过 / 0 失败（含最后的搜索作用域回归）；类型检查通过，Biome 16 个相关文件通过，`git diff --check` 通过。jsdom 的既有 navigation not implemented 输出不构成测试失败。
+- 最后一次 Chromium 4/4、WebKit 快速收集 1/1 通过；三张最终截图使用 CSS 像素导出，实际尺寸分别为 1280×800、1280×800、375×800。5175 开发服务器已停止并确认无监听；未 push、merge、rebase 或修改后端/Docker。本 Task 2 无未解决实现问题，Task 1 顶栏接口待主线统一的事项继续保留。

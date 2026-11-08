@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const shots = 'test-results/redesign';
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the isolated Java backend.');
@@ -35,7 +35,7 @@ test('collection sidebar matches the light mockup and keeps filters in canonical
   await expect(sidebar.getByRole('button', { name: /^未整理 \d+$/ })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: /^已整理 \d+$/ })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: /^已归档 \d+$/ })).toBeVisible();
-  await page.screenshot({ path: `${shots}/inbox-sidebar-light-1280.png` });
+  await page.screenshot({ scale: 'css', path: `${shots}/inbox-sidebar-light-1280.png` });
   await sidebar.getByRole('button', { name: /^已整理/ }).click();
   await expect(page).toHaveURL(/organizationState=organized/);
   const kinds = sidebar.getByRole('radiogroup', { name: '按种类筛选' });
@@ -136,4 +136,149 @@ test('collection portal focuses on opening and preserves its form across panel b
   expect(await original!.evaluate(node => node === document.querySelector('[aria-label="收集面板草稿"]'))).toBe(true);
   await page.getByRole('button', { name: '关闭收集详情', exact: true }).click();
   await expect(input).toBeHidden();
+});
+
+async function settleVisuals(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          animation =>
+            animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime),
+        )
+        .map(animation => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+
+test('quick capture shares a durable draft, fences IME, retries focus and matches list layouts', async ({ page }) => {
+  await login(page);
+  const created: string[] = [];
+  const prefix = `收集箱验证 ${Date.now()}`;
+  const quick = page.getByRole('textbox', { name: '快速收集', exact: true });
+  const createResponse = () =>
+    page.waitForResponse(
+      response => new URL(response.url()).pathname === '/api/v1/captures' && response.request().method() === 'POST',
+    );
+  try {
+    await expect(quick).toBeEnabled();
+    await quick.fill(`${prefix} 共享草稿`);
+    await page.getByRole('button', { name: '添加图片或文件', exact: true }).click();
+    const composer = page.getByRole('dialog', { name: '收集', exact: true });
+    await expect(composer.getByRole('textbox', { name: '收集内容', exact: true })).toHaveValue(`${prefix} 共享草稿`);
+    await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill(`${prefix} 对话框留下的正文`);
+    await composer.getByRole('button', { name: '关闭收集', exact: true }).click();
+    await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+    await expect(composer).toBeHidden();
+    await expect(quick).toHaveValue(`${prefix} 对话框留下的正文`);
+    await expect(page.getByRole('button', { name: '添加图片或文件', exact: true })).toBeFocused();
+    await quick.fill(`${prefix} 输入法保护`);
+    const posted: string[] = [];
+    const observe = (request: import('@playwright/test').Request) => {
+      if (new URL(request.url()).pathname === '/api/v1/captures' && request.method() === 'POST')
+        posted.push(request.url());
+    };
+    page.on('request', observe);
+    await quick.press('Shift+Enter');
+    await expect(quick).toHaveValue(`${prefix} 输入法保护\n`);
+    await quick.dispatchEvent('compositionstart');
+    await quick.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true });
+    await quick.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229 });
+    await quick.dispatchEvent('compositionend');
+    // Wait past the local checkpoint debounce; no create may be triggered by composition.
+    await expect
+      .poll(() =>
+        quick.evaluate(async input => {
+          const storePath = '/src/features/captures/capture-store.ts';
+          const { CaptureStore } = await import(storePath);
+          const storagePath = '/src/platform/storage-scope.ts';
+          const { platformStorageName } = await import(storagePath);
+          const authPath = '/src/features/auth/auth-client.ts';
+          const { authenticatedFetch } = await import(authPath);
+          const me = await (await authenticatedFetch('/api/v1/auth/me')).json();
+          const store = new CaptureStore(platformStorageName('dontskb-backend-capture-drafts-v1'), {
+            userId: me.data.id,
+          });
+          try {
+            return (await store.latest())?.rawText === (input as HTMLTextAreaElement).value;
+          } finally {
+            store.close();
+          }
+        }),
+      )
+      .toBe(true);
+    expect(posted).toHaveLength(0);
+    page.off('request', observe);
+    for (const [index, content] of [
+      `${prefix} 想法：按问题组织阅读笔记`,
+      `${prefix} 摘录：让零散材料逐步形成文章`,
+    ].entries()) {
+      await quick.fill(content);
+      const response = createResponse();
+      await quick.press('Enter');
+      const receipt = await (await response).json();
+      expect(receipt.code).toBe('success');
+      created.push(receipt.data.id);
+      await expect(quick).toHaveValue('');
+      await expect(page.getByText('已收集', { exact: true })).toBeVisible();
+      await expect(quick).toBeFocused();
+      expect(created).toHaveLength(index + 1);
+    }
+    const refresh = page.getByRole('button', { name: /有新内容，点击刷新|内容有更新，点击刷新/ });
+    if (await refresh.isVisible()) await refresh.click();
+    await expect(page.getByRole('link', { name: `打开卡片：${prefix} 想法：按问题组织阅读笔记` })).toBeVisible();
+    await quick.fill('');
+    await expect(page.getByText('已收集', { exact: true })).toBeHidden();
+    await page.mouse.move(0, 0);
+    await settleVisuals(page);
+    const mainBounds = await page.getByRole('main').boundingBox();
+    const quickBounds = await quick.locator('xpath=../..').boundingBox();
+    expect(Math.round(quickBounds!.x - mainBounds!.x)).toBe(18);
+    await page.screenshot({ scale: 'css', path: `${shots}/inbox-list-light-1280.png` });
+    const checkbox = page.getByRole('checkbox', { name: `选择：${prefix} 想法：按问题组织阅读笔记`, exact: true });
+    await expect(checkbox).toHaveCSS('opacity', '0');
+    await checkbox.locator('xpath=..').hover();
+    await expect(checkbox).toHaveCSS('opacity', '1');
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await page.mouse.move(0, 0);
+    await settleVisuals(page);
+    await page.screenshot({ scale: 'css', path: `${shots}/inbox-list-dark-1280.png` });
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(quick).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.mouse.move(0, 0);
+    await settleVisuals(page);
+    await page.screenshot({ scale: 'css', path: `${shots}/inbox-list-light-375.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/captures?organizationState=archived');
+    await expect(quick).toHaveCount(0);
+    await page.goto('/captures?trashed=true');
+    await expect(quick).toHaveCount(0);
+  } finally {
+    const cleaned = await page.evaluate(async ids => {
+      const modulePath = '/src/features/auth/auth-client.ts';
+      const { authenticatedFetch } = await import(modulePath);
+      return Promise.all(
+        ids.map(async id => {
+          const response = await authenticatedFetch(`/api/v1/captures/${id}`);
+          if (!response.ok) return false;
+          const { data } = await response.json();
+          return (
+            await authenticatedFetch(`/api/v1/captures/${id}/trash`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ baseRevision: data.revision }),
+            })
+          ).ok;
+        }),
+      );
+    }, created);
+    expect(cleaned).toEqual(created.map(() => true));
+  }
 });

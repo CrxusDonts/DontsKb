@@ -1109,7 +1109,7 @@ it('opens the capture inbox with URL filters and marks its workspace navigation 
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByRole('heading', { name: '收集整理工作台', level: 2 })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '未整理', level: 2 })).toBeVisible();
   expect(screen.getByRole('button', { name: /^未整理/ })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('combobox', { name: '整理状态' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /^已整理/ }));
@@ -1167,7 +1167,7 @@ it('keeps pending document uploads protected when navigating to the capture inbo
   expect(uploads.signals[0]?.aborted).toBe(false);
   confirm.mockResolvedValue(true);
   await userEvent.click(screen.getByRole('link', { name: '收集箱' }));
-  await screen.findByRole('heading', { name: '收集整理工作台', level: 2 });
+  await screen.findByRole('heading', { name: '未整理', level: 2 });
   expect(uploads.signals[0]?.aborted).toBe(true);
   expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
   appRouter.history.destroy();
