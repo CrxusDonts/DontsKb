@@ -158,7 +158,7 @@ it('switches to the capture trash and restores a capture with its own revision',
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   await waitFor(() =>
     expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal)),
   );
@@ -188,7 +188,7 @@ it('shows a stable loading placeholder until the first delayed capture page reso
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
 
   expect(screen.getByText('正在加载收集回收站…')).toBeVisible();
   expect(screen.getByRole('status')).toHaveClass('loading-placeholder', 'is-compact', 'is-list');
@@ -225,11 +225,11 @@ it('keeps both loaded trash kinds when switching and does not request them again
   );
 
   expect(await screen.findByText('已删除页面')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   expect(await screen.findByText('已删除收集')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '页面' }));
+  await userEvent.click(screen.getByRole('radio', { name: '页面' }));
   expect(screen.getByText('已删除页面')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   expect(screen.getByText('已删除收集')).toBeVisible();
   expect(pageList).toHaveBeenCalledTimes(1);
   expect(captureList).toHaveBeenCalledTimes(1);
@@ -297,7 +297,7 @@ it('loads capture trash through the public 50-item contract and appends later pa
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   expect(await screen.findByText('第一页')).toBeVisible();
   expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal));
   await userEvent.click(screen.getByRole('button', { name: '加载更多收集' }));
@@ -331,9 +331,9 @@ it('cancels an in-flight capture request when switching trash kinds', async () =
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   await waitFor(() => expect(requestSignal).toBeDefined());
-  await userEvent.click(screen.getByRole('button', { name: '页面' }));
+  await userEvent.click(screen.getByRole('radio', { name: '页面' }));
 
   expect(requestSignal?.aborted).toBe(true);
   expect(await screen.findByText('回收站中没有页面。')).toBeVisible();
@@ -355,7 +355,7 @@ it('shows a retry action when the capture trash request fails', async () => {
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '收集' }));
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('无法读取收集回收站');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
 
@@ -388,4 +388,38 @@ it('loads a later page using the real server total and keeps earlier rows on an 
     { page: 2, pageSize: 50 },
     { page: 2, pageSize: 50 },
   ]);
+});
+
+it('aborts a pending page append on close after revisiting a cached trash kind', async () => {
+  let signal: AbortSignal | undefined;
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({
+      items: [{ id: 'one', title: '第一页', revision: 1, trashedAt: '2026-11-08T00:00:00Z' }],
+      total: 2,
+      page: 1,
+      pageSize: 1,
+    })
+    .mockImplementationOnce((requestSignal?: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise(() => {});
+    });
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TrashDialog
+        open
+        api={{ list, restore: vi.fn() }}
+        captureApi={{ list: async () => ({ items: [], nextCursor: null }), restore: vi.fn() }}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByText('第一页');
+  await userEvent.click(screen.getByRole('radio', { name: '收集' }));
+  await screen.findByText('回收站中没有收集。');
+  await userEvent.click(screen.getByRole('radio', { name: '页面' }));
+  await userEvent.click(screen.getByRole('button', { name: '加载更多页面' }));
+  expect(signal?.aborted).toBe(false);
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
 });

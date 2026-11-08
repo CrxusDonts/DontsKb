@@ -8,6 +8,7 @@ const success = <T,>(data: T) => ({
 });
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
 const confirmation = vi.hoisted(() => vi.fn());
+const blocker = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => api }));
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: confirmation }));
 vi.mock('../../../../src/features/blog/preview-frame', () => ({
@@ -15,11 +16,8 @@ vi.mock('../../../../src/features/blog/preview-frame', () => ({
     <button onClick={() => onReady(true)}>模拟站点预览完成</button>
   ),
 }));
-vi.mock('../../../../src/ui/dialog', () => ({
-  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div role="dialog">{children}</div> : null,
-}));
-vi.mock('@tanstack/react-router', () => ({ useBlocker: () => undefined }));
+
+vi.mock('@tanstack/react-router', () => ({ useBlocker: blocker }));
 vi.mock('../../../../src/features/assets/asset-content', () => ({
   useProtectedImage: () => ({ url: undefined, error: undefined, retry: vi.fn(), onError: vi.fn() }),
 }));
@@ -146,7 +144,7 @@ it('keeps local edits when the shared reload confirmation is cancelled', async (
 it('uses the shared withdrawal confirmation and writes only after approval', async () => {
   render(<BlogSettings />);
   await screen.findByRole('tab', { name: '文章管理' });
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   await screen.findByText('已发布文章');
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await waitFor(() =>
@@ -197,10 +195,10 @@ it('switches management tabs without discarding unsaved site fields or publishin
   fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '未保存站点名称' } });
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   fireEvent.change(screen.getByLabelText('链接 1 名称'), { target: { value: '尚未保存的链接' } });
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   expect(screen.getByLabelText('搜索博客文章')).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
-  fireEvent.click(screen.getByRole('tab', { name: '站点资料' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '标签管理' }), { button: 0, ctrlKey: false });
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '站点资料' }), { button: 0, ctrlKey: false });
   expect(screen.getByLabelText('链接 1 名称')).toHaveValue('尚未保存的链接');
   fireEvent.click(screen.getByRole('button', { name: '上一步' }));
   expect(screen.getByLabelText('站点名称')).toHaveValue('未保存站点名称');
@@ -277,7 +275,7 @@ it('updates the withdrawn row from its receipt even if list refresh fails afterw
   });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
   confirmation.mockResolvedValueOnce(true);
   api.GET.mockRejectedValue(new Error('刷新列表失败'));
@@ -291,7 +289,7 @@ it('updates the withdrawn row from its receipt even if list refresh fails afterw
 it('keeps a withdrawal retry available when a refreshed list already reports the post withdrawn', async () => {
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
   confirmation.mockResolvedValueOnce(true);
   api.POST.mockRejectedValueOnce(new Error('撤回回执丢失'));
@@ -316,7 +314,7 @@ it('keeps a withdrawal retry available when a refreshed list already reports the
 it('retains a newer withdrawal receipt when the refreshed page returns its older published revision', async () => {
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
   const previousReads = api.GET.mock.calls.length;
   confirmation.mockResolvedValueOnce(true);
@@ -350,7 +348,7 @@ it('refreshes the published filter and total after withdrawing its last matching
   });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole('combobox', { name: '文章状态' }));
   fireEvent.click(await screen.findByRole('option', { name: '已发布' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled());
@@ -387,8 +385,11 @@ it('filters article drafts by search and status while retaining source and publi
   });
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
-  expect(screen.getByRole('link', { name: '阅读' })).toHaveAttribute('href', `${location.origin}/blog/alice/published`);
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
+  expect(screen.getByRole('link', { name: '打开公开页面' })).toHaveAttribute(
+    'href',
+    `${location.origin}/blog/alice/published`,
+  );
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新的' } });
   expect(screen.getByText('新的发布草稿')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('已发布文章')).not.toBeInTheDocument());
@@ -431,7 +432,7 @@ it('locks management tabs during tag refresh and restores them after the read fi
   );
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '标签管理' }), { button: 0, ctrlKey: false });
   type TagResult = ReturnType<
     typeof success<{
       items: { name: string; slug: string; names: string[]; count: number }[];
@@ -449,8 +450,8 @@ it('locks management tabs during tag refresh and restores them after the read fi
   try {
     expect(screen.getByRole('tab', { name: '文章管理' })).toBeDisabled();
     expect(screen.getByRole('tab', { name: '站点资料' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
-    fireEvent.click(screen.getByRole('tab', { name: '站点资料' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '站点资料' }), { button: 0, ctrlKey: false });
     expect(screen.getByRole('tab', { name: '标签管理' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('button', { name: '撤回' })).not.toBeInTheDocument();
     expect(api.POST).not.toHaveBeenCalled();
@@ -469,7 +470,7 @@ it('locks management tabs during tag refresh and restores them after the read fi
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已重新读取标签，请核对当前文章后继续。'));
   expect(screen.getByRole('tab', { name: '文章管理' })).toBeEnabled();
   expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   expect(screen.getByRole('button', { name: '撤回' })).toBeVisible();
 });
 
@@ -517,20 +518,20 @@ it('keeps second-page tag receipts after a slow page read so withdrawal uses the
   );
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   const nextPage = within(screen.getByRole('navigation', { name: '文章管理分页' })).getByRole('button', {
     name: '下一页',
   });
   await waitFor(() => expect(nextPage).toBeEnabled(), { timeout: 5_000 });
   fireEvent.click(nextPage);
   await screen.findByText('文章 20', {}, { timeout: 5_000 });
-  fireEvent.click(screen.getByRole('tab', { name: '标签管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '标签管理' }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('button', { name: '重命名 旧标签' }));
   await screen.findByText(/本批 21 篇文章/);
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '新标签' } });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
   await screen.findByText(/已更新 21 篇文章/);
-  fireEvent.click(screen.getByRole('tab', { name: '文章管理' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(screen.getByRole('button', { name: '撤回' })).toBeEnabled(), { timeout: 5_000 });
   confirmation.mockResolvedValueOnce(true);
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
@@ -543,4 +544,41 @@ it('keeps second-page tag receipts after a slow page read so withdrawal uses the
       }),
     ),
   );
+});
+
+// Losing the dirty blocker would allow category navigation to discard local edits.
+it('blocks a settings category change until local site edits are discarded or leaving is confirmed', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  expect(blocker.mock.lastCall?.[0].disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '本地未保存' } });
+  expect(screen.getByText('有未保存的修改')).toBeVisible();
+  expect(blocker.mock.lastCall?.[0].enableBeforeUnload).toBe(true);
+  expect(await blocker.mock.lastCall?.[0].shouldBlockFn()).toBe(true);
+  expect(screen.getByLabelText('站点名称')).toHaveValue('本地未保存');
+  confirmation.mockResolvedValueOnce(true);
+  expect(await blocker.mock.lastCall?.[0].shouldBlockFn()).toBe(false);
+  confirmation.mockResolvedValueOnce(true);
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  await waitFor(() => expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客'));
+  expect(blocker.mock.lastCall?.[0].disabled).toBe(true);
+  expect(api.PUT).not.toHaveBeenCalled();
+  expect(api.POST).not.toHaveBeenCalled();
+});
+
+it('ignores composing Enter and Escape in the article status select', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
+  const trigger = screen.getByRole('combobox', { name: '文章状态' });
+  fireEvent.compositionStart(trigger);
+  fireEvent.keyDown(trigger, { key: 'Enter', keyCode: 229, isComposing: true });
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  fireEvent.compositionEnd(trigger);
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('listbox');
+  fireEvent.compositionStart(list);
+  fireEvent.keyDown(list, { key: 'Escape', keyCode: 229, isComposing: true });
+  expect(list).toBeVisible();
+  fireEvent.compositionEnd(list);
 });

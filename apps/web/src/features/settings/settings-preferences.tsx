@@ -1,10 +1,12 @@
-import { ArrowsOutLineHorizontalIcon, CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { useAccountPreferences } from '../../app/preference-context';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
 import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
 import { MobileUpdate } from './mobile-update';
+import { SettingsGroup, SettingsRow } from './settings-layout';
 
 export function SettingsPreferences() {
   const [theme, setTheme] = useThemePreference();
@@ -12,122 +14,87 @@ export function SettingsPreferences() {
   const [font, setFont] = useReadingFontPreference();
   const account = useAccountPreferences();
   const disabled = account !== null && !account.ready;
+  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   return (
-    <div className="settings-preferences">
-      {getPlatform().kind === 'mobile' && <MobileUpdate />}
-      <section className="settings-card" aria-labelledby="theme-heading">
-        <div className="settings-card-heading">
-          <h3 id="theme-heading">主题</h3>
-          <p>选择工作区的外观，跟随系统会随设备自动切换。</p>
-        </div>
-        <div className="settings-theme-choices" role="group" aria-label="主题">
-          {(
-            [
-              ['light', '浅色', SunIcon],
-              ['dark', '深色', MoonIcon],
-              ['system', '跟随系统', MonitorIcon],
-            ] as const
-          ).map(([value, label, Icon]) => (
-            <Button
-              key={value}
-              variant="ghost"
-              className="settings-theme-choice"
-              aria-pressed={theme === value}
-              disabled={disabled}
-              onClick={() => setTheme(value)}
-            >
-              <span className={`settings-theme-preview settings-theme-preview-${value}`} aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              <span className="settings-choice-label">
-                <Icon size={16} aria-hidden="true" />
-                {label}
-                {theme === value && <CheckIcon size={14} aria-hidden="true" />}
-              </span>
-            </Button>
-          ))}
-        </div>
-      </section>
-      <section className="settings-card settings-reading-card" aria-labelledby="reading-heading">
-        <div className="settings-card-heading">
-          <h3 id="reading-heading">阅读与写作</h3>
-          <p>调整正文排版，让长文和图表各有合适的空间。</p>
-        </div>
-        <div className="settings-preference-row">
-          <div>
-            <h4>正文宽度</h4>
-            <p>标准适合连续阅读，宽版适合图表。</p>
-          </div>
-          <div className="settings-segmented" role="group" aria-label="正文宽度">
-            {(['standard', 'wide'] as const).map(value => (
-              <Button
-                key={value}
-                variant="ghost"
-                aria-pressed={width === value}
-                disabled={disabled}
-                onClick={() => setWidth(value)}
-              >
-                <ArrowsOutLineHorizontalIcon size={16} aria-hidden="true" />
-                {value === 'standard' ? '标准' : '宽版'}
-              </Button>
-            ))}
-          </div>
-        </div>
-        <div className="settings-preference-row">
-          <div>
-            <h4>正文字体</h4>
-            <p>仅影响正文，界面字体保持清晰。</p>
-          </div>
-          <div className="settings-segmented" role="group" aria-label="正文字体">
-            {(['sans', 'serif'] as const).map(value => (
-              <Button
-                key={value}
-                variant="ghost"
-                aria-pressed={font === value}
-                disabled={disabled}
-                onClick={() => setFont(value)}
-              >
-                {value === 'sans' ? '无衬线' : '衬线'}
-              </Button>
-            ))}
-          </div>
-        </div>
-        <div
-          className="settings-reading-preview"
-          data-width={width}
-          aria-label={`正文宽度预览：${width === 'standard' ? '标准' : '宽版'}`}
-        >
-          <div data-reading-font={font} aria-label="正文字体预览">
-            <span className="settings-preview-caption">排版预览</span>
-            <h4>让思考慢慢成形</h4>
-            <p>让文字安静地展开，在自己的节奏里记录想法。把有价值的片段留下来，让下一次阅读带来新的发现。</p>
-          </div>
-        </div>
-      </section>
+    <div>
+      <fieldset disabled={disabled} aria-label="外观偏好" className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
+        <SettingsGroup>
+          <SettingsRow
+            label="主题"
+            description="跟随系统时按当前设备明暗"
+            control={
+              <div className="flex items-center gap-1.5">
+                <ThemeIcon size={16} className="shrink-0 text-kb-fg-muted" aria-hidden="true" />
+                <Segmented
+                  aria-label="主题"
+                  size="sm"
+                  value={theme}
+                  onValueChange={setTheme}
+                  options={[
+                    { value: 'light', label: '浅色' },
+                    { value: 'dark', label: '暗色' },
+                    { value: 'system', label: '跟随系统' },
+                  ]}
+                />
+              </div>
+            }
+          />
+          <SettingsRow
+            label="正文字体"
+            control={
+              <Segmented
+                aria-label="正文字体"
+                size="sm"
+                value={font}
+                onValueChange={setFont}
+                options={[
+                  { value: 'sans', label: '无衬线' },
+                  { value: 'serif', label: '衬线' },
+                ]}
+              />
+            }
+          />
+          <SettingsRow
+            label="正文宽度"
+            control={
+              <Segmented
+                aria-label="正文宽度"
+                size="sm"
+                value={width}
+                onValueChange={setWidth}
+                options={[
+                  { value: 'standard', label: '标准' },
+                  { value: 'wide', label: '宽' },
+                ]}
+              />
+            }
+          />
+        </SettingsGroup>
+      </fieldset>
       <div
-        className="settings-preferences-status"
+        className="mb-3.5 flex flex-wrap items-center gap-1 text-[12px] leading-relaxed text-kb-fg-muted"
         role={account?.error ? 'alert' : 'status'}
         aria-label="账号偏好保存状态"
       >
-        {!account?.error && <CheckIcon size={16} aria-hidden="true" />}
         <span>
-          {account?.error ??
-            (account?.status === 'loading'
-              ? '正在读取账号偏好…'
+          {disabled
+            ? '正在读取账号偏好…'
+            : account?.error
+              ? '保存失败'
               : account?.status === 'saving'
-                ? '正在保存到账号…'
-                : account
-                  ? '偏好已保存到账号，登录其他设备后会同步。'
-                  : '偏好已保存在此设备。')}
+                ? '保存中…'
+                : '已保存'}
         </span>
         {account?.error && (
-          <Button variant="ghost" size="sm" onClick={account.retry}>
-            {account.ready ? '重试保存偏好' : '重新读取偏好'}
-          </Button>
+          <>
+            <span>· {account.error}</span>
+            <Button variant="ghost" size="sm" onClick={account.retry}>
+              重试
+            </Button>
+          </>
         )}
       </div>
+      {getPlatform().kind === 'mobile' && <MobileUpdate />}
     </div>
   );
 }

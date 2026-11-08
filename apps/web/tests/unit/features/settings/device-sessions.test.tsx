@@ -78,14 +78,14 @@ it('lists device sessions with status and timestamps', async () => {
   expect(await screen.findByText('dontskb CLI on dev-box')).toBeInTheDocument();
   expect(screen.getByText('stale')).toBeInTheDocument();
   expect(screen.getByText('已撤销')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '撤销授权' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '撤销' })).toBeInTheDocument();
 });
 
 it('shows the empty state with guidance for managing CLI access', async () => {
   api.GET.mockResolvedValue(reply({ data: { items: [] } }));
   renderSection();
-  expect(await screen.findByText('尚未授权 CLI，授权后可在这里管理终端的访问权限。')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '撤销授权' })).not.toBeInTheDocument();
+  expect(await screen.findByText('还没有登录过的 CLI 或浏览器扩展。')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument();
 });
 
 it.each(['2026-09-18T01:00:00.000Z', '2030-01-01T00:00:00.000Z'])(
@@ -95,7 +95,7 @@ it.each(['2026-09-18T01:00:00.000Z', '2030-01-01T00:00:00.000Z'])(
     api.GET.mockResolvedValue(reply({ data: { items: [session()] } }));
     renderSection();
     expect(await screen.findByText('已过期')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '撤销授权' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument();
   },
 );
 
@@ -104,7 +104,7 @@ it('revokes after explicit confirmation and refreshes the list', async () => {
   api.POST.mockResolvedValue(reply({ data: undefined }));
   confirmAction.mockResolvedValue(true);
   renderSection();
-  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
   expect(confirmAction).toHaveBeenCalledWith(
     expect.stringContaining('立即失去访问权限'),
     expect.objectContaining({ confirmLabel: '撤销授权' }),
@@ -114,7 +114,7 @@ it('revokes after explicit confirmation and refreshes the list', async () => {
       params: { path: { id: '0b9e6c1e-1111-4222-8333-444455556666' } },
     }),
   );
-  expect(await screen.findByText('已撤销该 CLI 的授权。')).toBeInTheDocument();
+  expect(await screen.findByText('已撤销该设备的授权。')).toBeInTheDocument();
   expect(api.GET).toHaveBeenCalledTimes(2);
 });
 
@@ -122,7 +122,7 @@ it('keeps the session when the user cancels the confirmation', async () => {
   api.GET.mockResolvedValue(reply({ data: { items: [session()] } }));
   confirmAction.mockResolvedValue(false);
   renderSection();
-  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
   await waitFor(() => expect(confirmAction).toHaveBeenCalled());
   expect(api.POST).not.toHaveBeenCalled();
 });
@@ -132,9 +132,9 @@ it('reports a failed revoke and restores the button', async () => {
   api.POST.mockRejectedValue(new Error('网络中断'));
   confirmAction.mockResolvedValue(true);
   renderSection();
-  fireEvent.click(await screen.findByRole('button', { name: '撤销授权' }));
+  fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
-  expect(screen.getByRole('button', { name: '撤销授权' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '撤销' })).toBeEnabled();
 });
 it('reads actual device pages so authorizations beyond the first twenty remain manageable', async () => {
   api.GET.mockResolvedValueOnce(reply({ data: { items: [session()], total: 21, page: 1, pageSize: 20 } }));
@@ -144,8 +144,25 @@ it('reads actual device pages so authorizations beyond the first twenty remain m
     }),
   );
   renderSection();
-  fireEvent.click(await screen.findByRole('button', { name: '下一页' }));
+  fireEvent.click(await screen.findByRole('button', { name: '加载更多' }));
   expect(await screen.findByText('second-page-device')).toBeInTheDocument();
   expect(api.GET).toHaveBeenLastCalledWith('/api/v1/auth/devices', { params: { query: { page: 2, pageSize: 20 } } });
-  expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '加载更多' })).not.toBeInTheDocument();
+  expect(screen.getByText('dontskb CLI on dev-box')).toBeInTheDocument();
+});
+
+it('waits for confirmation to resolve before sending any revoke', async () => {
+  api.GET.mockResolvedValue(reply({ data: { items: [session()] } }));
+  let confirm!: (value: boolean) => void;
+  confirmAction.mockReturnValue(
+    new Promise<boolean>(resolve => {
+      confirm = resolve;
+    }),
+  );
+  renderSection();
+  fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
+  expect(api.POST).not.toHaveBeenCalled();
+  confirm(false);
+  await waitFor(() => expect(screen.getByRole('button', { name: '撤销' })).toBeEnabled());
+  expect(api.POST).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { settingsSections } from '../../../../src/features/settings/settings-navigation';
 import {
   agentSettingsHref,
@@ -6,6 +6,7 @@ import {
   parseSettingsSearch,
   settingsSectionSearch,
 } from '../../../../src/features/settings/settings-search';
+vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true }));
 
 describe('settings navigation search', () => {
   it.each(settingsSections)('round trips category %s without resetting it to general', section => {
@@ -28,5 +29,18 @@ describe('settings navigation search', () => {
     expect(agentSettingsHref('conversation-1', '/captures/card-1')).toBe(
       '/settings?section=agent&tab=memory&returnTo=%2Fcaptures%2Fcard-1&conversation=conversation-1',
     );
+  });
+  it.each([
+    ['connections', 'connections', '连接与授权'],
+    ['permissions', 'connections', '连接与授权'],
+    ['memory', 'agent', 'Agent'],
+  ] as const)('maps legacy Agent tab %s to its category', (tab, section, label) => {
+    const search = parseSettingsSearch({ section: 'agent', tab });
+    expect(search.section).toBe(section);
+    expect(search.tab).toBe(tab);
+    expect(initialSettingsSection(search.section)).toBe(label);
+  });
+  it('keeps the existing devices deep link pointing at the device list', () => {
+    expect(initialSettingsSection(parseSettingsSearch({ section: 'devices' }).section)).toBe('设备与会话');
   });
 });

@@ -1,7 +1,10 @@
-import { Button } from '@dontskb/ui/button';
-import { Input } from '@dontskb/ui/input';
-import { Select } from '@dontskb/ui/select';
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
+import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useEffect, useState } from 'react';
+import { SettingsRow } from '../settings/settings-layout';
 import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
@@ -20,12 +23,16 @@ export function ConnectionSettingsPanel({
   scope,
   close,
   presentation = 'dialog',
+  onReady,
 }: {
   api: PersonalAgentApi;
   scope: string;
   close: () => void;
   presentation?: 'dialog' | 'page';
+  onReady?: () => void;
 }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [profiles, setProfiles] = useState<string[]>([]),
     [rows, setRows] = useState<Connection[]>([]),
     [grants, setGrants] = useState<Grant[]>([]);
@@ -49,6 +56,10 @@ export function ConnectionSettingsPanel({
       return null;
     }
   });
+  const settled = ready || !!error;
+  useEffect(() => {
+    if (settled) onReady?.();
+  }, [settled, onReady]);
   async function load() {
     const [p, c] = await Promise.all([api.profiles(), api.connections()]);
     setProfiles(p);
@@ -132,127 +143,201 @@ export function ConnectionSettingsPanel({
     });
   }
   return (
-    <AgentSettingsSurface
-      title="服务连接"
-      presentation={presentation}
-      close={close}
-      className="personal-agent-settings personal-agent-screen m-0 flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-xl"
-    >
-      <header className="flex items-center justify-between">
-        <h2>服务连接</h2>
-        {presentation === 'dialog' ? <Button onClick={close}>关闭连接</Button> : null}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto py-3">
-        <p className="text-sm leading-7">
-          连接目标由部署侧允许列表限定。先探测工具目录，再逐项授权。只读查询由服务端白名单允许；满足部署契约的写工具只能授权提出申请，每次写入仍须独立确认。远端只读提示不能降低风险。工具授权绑定当前设备一小时，仅用于授权后受理的任务。
-        </p>
-        {rows.map(c => (
-          <section key={c.id} className="my-4 rounded-lg border border-subtle p-3">
-            <h3>{c.name}</h3>
-            <p className="break-all text-xs text-muted">{c.endpoint}</p>
-            <p className="text-sm">
-              {c.revokedAt ? '连接已撤销' : c.testedAt ? '目录已探测' : '尚未探测'} ·{' '}
-              {c.credentialConfigured ? '凭据已加密配置' : '无凭据'}
-            </p>
-            {c.errorCode ? <p role="alert">连接不可用；目录探测成功也不代表各工具已验证。</p> : null}
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || !!c.revokedAt} onClick={() => void action(() => api.probeConnection(c.id))}>
-                探测工具目录
+    <AgentSettingsSurface title="服务连接" presentation={presentation} close={close}>
+      <SettingsRow
+        label="连接与工具授权"
+        description="连接目标由部署侧允许列表限定。先检测工具目录，再逐项授权。只读查询由服务端白名单允许；写工具授权只允许提出申请，每次写入仍须独立确认。工具授权绑定当前设备一小时，仅用于授权后受理的任务。"
+      />
+      {rows.map(c => (
+        <SettingsRow
+          key={c.id}
+          label={c.name}
+          description={c.endpoint}
+          control={
+            <div className="flex flex-wrap items-center gap-1">
+              <Badge tone={c.revokedAt ? 'neutral' : c.errorCode ? 'danger' : c.testedAt ? 'success' : 'warning'}>
+                {c.revokedAt ? '连接已撤销' : c.errorCode ? '连接不可用' : c.testedAt ? '目录已探测' : '尚未探测'}
+              </Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy || !!c.revokedAt}
+                onClick={() => void action(() => api.probeConnection(c.id))}
+              >
+                检测
               </Button>
-              <Button disabled={busy || !!c.revokedAt} onClick={() => void action(() => api.revokeConnection(c.id))}>
-                撤销连接
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-kb-danger"
+                disabled={busy || !!c.revokedAt}
+                onClick={() => void action(() => api.revokeConnection(c.id))}
+              >
+                撤销
               </Button>
             </div>
-            <p className="text-xs text-muted">
-              操作申请权限只允许准备提案，正式写入始终逐次确认；高风险操作不使用自动授权。
-            </p>
-            {c.tools.map(t => (
-              <div key={t.name} className="mt-3 border-t border-faint pt-3">
-                <p className="break-words text-sm font-medium">
-                  {t.name} · {risks[t.risk]}
-                </p>
-                <p className="whitespace-pre-wrap break-words text-xs text-muted">{t.description}</p>
-                {t.risk === 'read' || t.inputSchema['x-dontskb-action'] === true ? (
-                  <Button disabled={busy || !!c.revokedAt} onClick={() => void grant(c, t.name)}>
-                    {t.risk === 'read' ? '授权此设备查询' : '允许此设备提出操作申请'} {t.name}
-                  </Button>
-                ) : (
-                  <p className="text-xs text-muted">当前不可启用此写入或未分类工具。</p>
-                )}
-              </div>
-            ))}
-            {grants
-              .filter(g => g.connectionId === c.id)
-              .map(g => (
-                <div key={g.id} className="mt-3 text-xs">
-                  <p>
-                    {g.toolName} · {g.currentDevice ? '此设备' : '其他设备'} ·{' '}
-                    {g.revokedAt
-                      ? '已撤销'
-                      : new Date(g.expiresAt).getTime() <= Date.now()
-                        ? '已过期'
-                        : '有效至 ' + new Date(g.expiresAt).toLocaleString()}
-                  </p>
-                  {!g.revokedAt && new Date(g.expiresAt).getTime() > Date.now() ? (
-                    <Button disabled={busy} onClick={() => void action(() => api.revokeConnectionGrant(g.id))}>
-                      撤销工具授权
-                    </Button>
-                  ) : null}
-                </div>
-              ))}
-          </section>
-        ))}
-        {profiles.length ? (
-          <section className="mt-4 space-y-2">
-            <h3>添加连接</h3>
-            <label className="block text-sm">
-              名称
-              <Input
-                aria-label="连接名称"
-                value={pending?.name ?? name}
-                disabled={!!pending || busy}
-                maxLength={80}
-                onChange={e => setName(e.target.value)}
-              />
-            </label>
-            <Select
-              aria-label="部署连接"
-              value={pending?.profile ?? profile}
-              disabled={!!pending || busy}
-              onValueChange={setProfile}
+          }
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] text-kb-fg-faint">
+              {c.credentialConfigured ? '凭据已加密配置' : '无凭据'}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${c.name} 工具授权`}
+              aria-expanded={expanded === c.id}
+              onClick={() => setExpanded(expanded === c.id ? null : c.id)}
             >
-              <option value="">选择部署配置</option>
-              {profiles.map(p => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </Select>
-            <label className="block text-sm">
-              Bearer 凭据（可选，仅此次发送）
-              <Input
-                aria-label="连接凭据"
-                type="password"
-                autoComplete="off"
-                value={credential}
-                disabled={busy}
-                onChange={e => setCredential(e.target.value)}
-              />
-            </label>
-            <Button disabled={busy || !ready || (!pending && (!name.trim() || !profile))} onClick={() => void create()}>
-              {pending ? '按原操作核实连接' : '创建连接'}
+              工具授权
             </Button>
-          </section>
-        ) : ready ? (
-          <p className="text-sm text-muted">服务端尚未配置允许的远程连接。</p>
-        ) : null}
-        {error ? <p role="alert">{error}</p> : null}
-      </div>
-      <footer className="border-t border-subtle pt-3">
-        <Button disabled={busy} onClick={() => void action(load)}>
-          重新读取连接
-        </Button>
-      </footer>
+          </div>
+          {c.errorCode && (
+            <p role="alert" className="text-[12px] text-kb-danger">
+              连接不可用；目录探测成功也不代表各工具已验证。
+            </p>
+          )}
+          {expanded === c.id && (
+            <div className="mt-2 space-y-3 border-0 border-t border-solid border-kb-line pt-3">
+              <p className="m-0 text-[11.5px] text-kb-fg-muted">
+                操作申请权限只允许准备提案，正式写入始终逐次确认；高风险操作不使用自动授权。
+              </p>
+              {c.tools.map(t => {
+                const active = grants.find(
+                  g =>
+                    g.connectionId === c.id &&
+                    g.toolName === t.name &&
+                    g.currentDevice &&
+                    !g.revokedAt &&
+                    new Date(g.expiresAt).getTime() > Date.now(),
+                );
+                const allowed = t.risk === 'read' || t.inputSchema['x-dontskb-action'] === true;
+                return (
+                  <div key={t.name} className="space-y-1">
+                    <label className="flex items-center gap-2 text-[12px]">
+                      <Checkbox
+                        aria-label={`${t.risk === 'read' ? '授权此设备查询' : '允许此设备提出操作申请'} ${t.name}`}
+                        checked={!!active}
+                        disabled={busy || !!c.revokedAt || !allowed}
+                        onCheckedChange={checked => {
+                          if (checked) void grant(c, t.name);
+                          else if (active) void action(() => api.revokeConnectionGrant(active.id));
+                        }}
+                      />
+                      <span className="min-w-0 break-words">
+                        {t.name} · {risks[t.risk]}
+                      </span>
+                    </label>
+                    <p className="m-0 whitespace-pre-wrap break-words text-[11.5px] text-kb-fg-faint">
+                      {t.description}
+                    </p>
+                    {!allowed && <p className="text-[11.5px] text-kb-fg-muted">当前不可启用此写入或未分类工具。</p>}
+                  </div>
+                );
+              })}
+              {grants
+                .filter(g => g.connectionId === c.id)
+                .map(g => (
+                  <div key={g.id} className="text-[11.5px] text-kb-fg-muted">
+                    <span>
+                      {g.toolName} · {g.currentDevice ? '此设备' : '其他设备'} ·{' '}
+                      {g.revokedAt
+                        ? '已撤销'
+                        : new Date(g.expiresAt).getTime() <= Date.now()
+                          ? '已过期'
+                          : '有效至 ' + new Date(g.expiresAt).toLocaleString()}
+                    </span>
+                    {!g.revokedAt && new Date(g.expiresAt).getTime() > Date.now() && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void action(() => api.revokeConnectionGrant(g.id))}
+                      >
+                        撤销工具授权
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+        </SettingsRow>
+      ))}
+      {!!profiles.length && (
+        <SettingsRow
+          label="新建连接"
+          control={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={creating || !!pending}
+              onClick={() => setCreating(value => !value)}
+            >
+              新建连接
+            </Button>
+          }
+        >
+          {(creating || pending) && (
+            <div className="space-y-3">
+              <label className="block text-[12px]">
+                名称
+                <Input
+                  aria-label="连接名称"
+                  value={pending?.name ?? name}
+                  disabled={!!pending || busy}
+                  maxLength={80}
+                  onChange={e => setName(e.target.value)}
+                />
+              </label>
+              <Select value={pending?.profile ?? profile} disabled={!!pending || busy} onValueChange={setProfile}>
+                <SelectTrigger aria-label="部署连接">
+                  <SelectValue placeholder="选择部署配置" />
+                </SelectTrigger>
+                <SelectContent>
+                  {profiles.map(p => (
+                    <SelectItem key={p} value={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <label className="block text-[12px]">
+                Bearer 凭据（可选，仅此次发送）
+                <Input
+                  aria-label="连接凭据"
+                  type="password"
+                  autoComplete="off"
+                  value={credential}
+                  disabled={busy}
+                  onChange={e => setCredential(e.target.value)}
+                />
+              </label>
+              <Button
+                size="sm"
+                disabled={busy || !ready || (!pending && (!name.trim() || !profile))}
+                onClick={() => void create()}
+              >
+                {pending ? '按原操作核实连接' : '创建连接'}
+              </Button>
+            </div>
+          )}
+        </SettingsRow>
+      )}
+      {ready && !profiles.length && <SettingsRow label="服务端尚未配置允许的远程连接。" />}
+      <SettingsRow
+        label="读取连接"
+        control={
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void action(load)}>
+            重新读取连接
+          </Button>
+        }
+      >
+        {error && (
+          <p role="alert" className="m-0 text-[12px] text-kb-danger">
+            {error}
+          </p>
+        )}
+      </SettingsRow>
     </AgentSettingsSurface>
   );
 }

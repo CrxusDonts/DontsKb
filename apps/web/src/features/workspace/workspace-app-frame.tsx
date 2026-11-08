@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { useRef, useState } from 'react';
-import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
+import { useState } from 'react';
 import { AccountMenu } from '../shell/account-menu';
 import { AppShell } from '../shell/app-shell';
 import { Sidebar } from '../shell/sidebar';
@@ -13,7 +12,6 @@ import { personalAgentEnabled } from '../../app/capabilities';
 import { useAccountId } from '../auth/account-scope';
 import { useAccountProfile } from '../auth/use-account-profile';
 import { TopBar } from '../shell/top-bar';
-import { TrashDialog } from '../trash/trash-dialog';
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'settings';
 
@@ -42,14 +40,13 @@ function StandaloneFrame({
   const [theme, changeTheme] = useThemePreference();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [trashOpen, setTrashOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const dialogTrigger = useRef<HTMLElement | null>(null);
-  const openUtility = (open: () => void) => {
-    dialogTrigger.current = document.querySelector<HTMLElement>('[aria-label="账户与设置"]');
-    open();
+  const utilityHref = (section: 'trash' | 'shortcuts') => {
+    const current = new URL(window.location.href);
+    const query = new URLSearchParams({ section });
+    const returnTo = current.pathname === '/settings' ? current.searchParams.get('returnTo') : current.pathname;
+    if (returnTo) query.set('returnTo', returnTo);
+    return '/settings?' + query.toString();
   };
-  const restoreFocus = () => requestAnimationFrame(() => dialogTrigger.current?.focus({ preventScroll: true }));
   const navigate = (href: string) => {
     if (navigationDisabled) return;
     if (onNavigate) onNavigate(href);
@@ -62,7 +59,9 @@ function StandaloneFrame({
       : {
           onCommandPalette: () => setSearchOpen(true),
           onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
-          onShortcutHelp: () => openUtility(() => setShortcutsOpen(true)),
+          onShortcutHelp: () => {
+            if (!document.querySelector('[aria-modal="true"], dialog[open]')) navigate(utilityHref('shortcuts'));
+          },
         },
   );
   const commands: PaletteCommand[] = [
@@ -72,7 +71,7 @@ function StandaloneFrame({
       ...(personalAgentEnabled() ? [{ id: 'agent', label: 'Agent', href: '/agent' }] : []),
       { id: 'settings', label: '设置', href: settingsHref },
     ].map(item => ({ id: item.id, label: item.label, group: '前往' as const, run: () => navigate(item.href) })),
-    { id: 'trash', label: '回收站', group: '前往', run: () => openUtility(() => setTrashOpen(true)) },
+    { id: 'trash', label: '回收站', group: '前往', run: () => navigate(utilityHref('trash')) },
     ...(
       [
         { value: 'light', label: '浅色' },
@@ -91,7 +90,7 @@ function StandaloneFrame({
       label: '键盘快捷键',
       group: '帮助',
       shortcut: '⌘/',
-      run: () => openUtility(() => setShortcutsOpen(true)),
+      run: () => navigate(utilityHref('shortcuts')),
     },
   ];
   const overlays = (
@@ -111,23 +110,6 @@ function StandaloneFrame({
         }
         onOpenCapture={id => navigate('/captures/' + id)}
       />
-      {trashOpen && (
-        <TrashDialog
-          open
-          onClose={() => {
-            setTrashOpen(false);
-            restoreFocus();
-          }}
-        />
-      )}
-      {shortcutsOpen && (
-        <KeyboardShortcutsDialog
-          onClose={() => {
-            setShortcutsOpen(false);
-            restoreFocus();
-          }}
-        />
-      )}
     </>
   );
   return (
@@ -172,8 +154,8 @@ function StandaloneFrame({
               <AccountMenu
                 displayName={account.data?.username || '我的账户'}
                 onSettings={() => navigate(settingsHref)}
-                onOpenTrash={() => openUtility(() => setTrashOpen(true))}
-                onOpenShortcuts={() => openUtility(() => setShortcutsOpen(true))}
+                onOpenTrash={() => navigate(utilityHref('trash'))}
+                onOpenShortcuts={() => navigate(utilityHref('shortcuts'))}
               />
             }
           />

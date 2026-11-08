@@ -2,10 +2,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { Button } from '../../ui/button';
-import { DialogSurface } from '../../ui/dialog';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
-import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import {
   createWorkspaceImportApi,
@@ -57,7 +56,8 @@ export function ImportDialog({
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef(document.activeElement);
   const previewAbort = useRef<AbortController | null>(null);
   const previewGeneration = useRef(0);
   const onCloseRef = useRef(onClose);
@@ -106,16 +106,8 @@ export function ImportDialog({
       return;
     }
     chooseButton.current?.focus({ preventScroll: true });
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || busyRef.current === 'import') return;
-      event.preventDefault();
-      previewAbort.current?.abort();
-      onCloseRef.current();
-    };
-    window.addEventListener('keydown', escape);
     return () => {
       previewAbort.current?.abort();
-      window.removeEventListener('keydown', escape);
     };
   }, [open]);
 
@@ -257,32 +249,81 @@ export function ImportDialog({
   };
 
   return (
-    <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <DialogSurface
-        ref={dialog}
-        className="document-dialog w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:max-h-[calc(100dvh-1rem)] max-sm:p-5 [&_h2]:m-0 [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted import-dialog"
-        role="dialog"
+    <Dialog
+      modal={false}
+      open={open}
+      onOpenChange={next => {
+        if (!next) cancel();
+      }}
+    >
+      <div
+        aria-hidden="true"
+        className="kb-modal-scrim fixed inset-0 z-50 bg-(--kb-scrim) backdrop-blur-(--kb-blur-scrim)"
+      />
+      <DialogContent
         aria-modal="true"
-        aria-labelledby="import-dialog-title"
-        tabIndex={-1}
-        onKeyDown={containModalFocus}
+        ref={dialog}
+        size="md"
+        className="import-dialog block [&>[data-slot=dialog-close]]:hidden"
+        onKeyDown={event => {
+          if (event.key !== 'Tab' || event.nativeEvent.isComposing) return;
+          // The footer owns cancellation; exclude kit's hidden convenience close button.
+          const controls = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              'button:not(:disabled):not([data-slot="dialog-close"]), input:not(:disabled):not([hidden]), [href]',
+            ),
+          );
+          const first = controls[0],
+            last = controls.at(-1);
+          if (busyRef.current === 'import' || !first || !last) {
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+          } else if (
+            event.shiftKey &&
+            (document.activeElement === first || document.activeElement === event.currentTarget)
+          ) {
+            event.preventDefault();
+            last.focus({ preventScroll: true });
+          } else if (
+            !event.shiftKey &&
+            (document.activeElement === last || document.activeElement === event.currentTarget)
+          ) {
+            event.preventDefault();
+            first.focus({ preventScroll: true });
+          }
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (previousFocus.current instanceof HTMLElement && previousFocus.current.isConnected)
+            previousFocus.current.focus({ preventScroll: true });
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229 || busyRef.current === 'import') event.preventDefault();
+        }}
+        onInteractOutside={event => event.preventDefault()}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          chooseButton.current?.focus({ preventScroll: true });
+        }}
       >
-        <div className="document-dialog-kicker text-xs font-medium text-subtle">Markdown 交换格式</div>
-        <h2 id="import-dialog-title">导入 Markdown 与 HTML</h2>
-        <p>选择多份 .md / .html 文件，或一份包含原生正文与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。</p>
+        <div className="mb-2 text-xs font-medium text-kb-fg-muted">Markdown 交换格式</div>
+        <DialogTitle>导入 Markdown 与 HTML</DialogTitle>
+        <DialogDescription className="mt-3 leading-7">
+          选择多份 .md / .html 文件，或一份包含原生正文与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。
+        </DialogDescription>
         {pending && (
-          <div role="status" className="my-4 rounded-lg border border-subtle p-4 text-sm">
+          <div role="status" className="my-4 rounded-lg border border-kb-line p-4 text-sm">
             <p>上次导入结果尚未确认。先核对服务器状态，再开始新的导入。</p>
             <Button disabled={busy !== null} onClick={() => void recoverImport()}>
               核对导入结果
             </Button>
           </div>
         )}
-        <div className="import-file-field my-6 grid gap-3 rounded-xl border border-dashed border-strong bg-panel p-4">
+        <div className="import-file-field my-6 grid gap-3 rounded-xl border border-dashed border-kb-control bg-kb-subtle p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="m-0 text-sm font-medium">选择导入文件</p>
-              <p id="import-file-help" className="mt-1 mb-0 text-xs leading-6 text-muted">
+              <p id="import-file-help" className="mt-1 mb-0 text-xs leading-6 text-kb-fg-muted">
                 多份 .md / .html 或一份 ZIP，总计不超过 6 MiB
               </p>
             </div>
@@ -313,7 +354,7 @@ export function ImportDialog({
           {files.length > 0 && (
             <ul
               aria-label="已选择的导入文件"
-              className="m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0 text-xs leading-6 text-muted"
+              className="m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0 text-xs leading-6 text-kb-fg-muted"
             >
               {files.map((file, index) => (
                 <li key={`${file.name}:${index}`} className="truncate" title={file.name}>
@@ -324,29 +365,32 @@ export function ImportDialog({
           )}
         </div>
         {files.length === 0 ? null : (
-          <p className="import-selection my-3 text-xs text-muted" role="status">
+          <p className="import-selection my-3 text-xs text-kb-fg-muted" role="status">
             已选择 {files.length} 个文件
           </p>
         )}
         {error === null ? null : (
-          <p className="dialog-error my-3 rounded-lg bg-panel px-3 py-2 text-sm leading-6 !text-danger" role="alert">
+          <p
+            className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger"
+            role="alert"
+          >
             {error}
           </p>
         )}
         {preview === null ? null : (
           <div className="import-preview mt-5 min-w-0">
-            <div className="import-preview-summary mb-3 flex flex-wrap items-center gap-3 text-sm [&>span]:text-muted">
+            <div className="import-preview-summary mb-3 flex flex-wrap items-center gap-3 text-sm [&>span]:text-kb-fg-muted">
               <strong>{preview.documents.length} 个页面</strong>
               <span>{preview.assetCount} 个附件</span>
             </div>
             <ul
-              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-lg border border-subtle bg-surface px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-subtle [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-muted"
+              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-lg border border-kb-line bg-kb-surface px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-kb-line [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-kb-fg-muted"
               role="tree"
               aria-label="导入页面预览"
             >
               {preview.documents.map(document => (
                 <li key={document.path} role="treeitem">
-                  <span className="import-document-path font-mono text-xs text-subtle">{document.path}</span>
+                  <span className="import-document-path font-mono text-xs text-kb-fg-faint">{document.path}</span>
                   <strong>{document.title}</strong>
                   {document.parentPath === null ? null : <span>上级：{document.parentPath}</span>}
                   {document.tags.length === 0 ? null : (
@@ -361,7 +405,7 @@ export function ImportDialog({
             </ul>
             {preview.warnings.length === 0 ? null : (
               <section
-                className="import-warnings mt-4 rounded-lg border border-subtle bg-surface p-4 text-xs leading-6 text-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
+                className="import-warnings mt-4 rounded-lg border border-kb-line bg-kb-surface p-4 text-xs leading-6 text-kb-fg-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
                 aria-labelledby="import-warning-title"
               >
                 <h3 id="import-warning-title">导入提醒</h3>
@@ -376,7 +420,7 @@ export function ImportDialog({
             )}
           </div>
         )}
-        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle bg-raised px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
+        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
           <Button type="button" disabled={busy === 'import'} onClick={cancel}>
             取消
           </Button>
@@ -399,7 +443,7 @@ export function ImportDialog({
             </Button>
           )}
         </div>
-      </DialogSurface>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

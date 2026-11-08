@@ -1,13 +1,13 @@
 import { extractPlainText } from '@dontskb/editor';
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { Button, buttonClassName } from '../../ui/button';
+import { Button, buttonVariants } from '@dontskb/ui/kit/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { Tabs } from '../../ui/tabs';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@dontskb/ui/kit/tabs';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
 import { BlogSettingsPosts } from './blog-settings-posts';
@@ -16,7 +16,6 @@ import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
-import './blog-management.css';
 
 const emptyDraft: BlogSiteDraft = {
   siteKey: '',
@@ -31,9 +30,9 @@ const emptyDraft: BlogSiteDraft = {
 type ManagementTab = 'site' | 'posts' | 'tags';
 type SiteStep = 'basic' | 'about' | 'preview' | 'complete';
 const siteSteps = [
-  { value: 'basic', label: '基本资料' },
-  { value: 'about', label: '关于与链接' },
-  { value: 'preview', label: '预览发布' },
+  { value: 'basic', label: '基本信息' },
+  { value: 'about', label: '关于' },
+  { value: 'preview', label: '预览' },
 ] as const;
 export function BlogSettings() {
   const client = useBackendClient();
@@ -260,15 +259,18 @@ export function BlogSettings() {
       moveTo('basic');
     }, '正在重新读取…');
   return (
-    <div className="blog-management" data-blog-settings>
-      <header className="blog-management-summary" aria-label="站点状态">
+    <div className="min-w-0" data-blog-settings>
+      <header
+        className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-solid border-kb-line px-3.5 py-2.75"
+        aria-label="站点状态"
+      >
         <div className="min-w-0">
-          <p className="blog-management-site-name">{loaded ? draft.name || '个人博客' : '个人博客'}</p>
-          <p className="blog-management-address">
+          <p className="m-0 text-[13px] font-medium">{loaded ? draft.name || '个人博客' : '个人博客'}</p>
+          <p className="mt-1 mb-0 break-all text-[12px] text-kb-fg-muted">
             {!loaded ? '读取站点配置后显示访问地址' : origin || '博客地址尚未配置'}
           </p>
         </div>
-        <span className="blog-management-state">
+        <span className="ml-auto text-[12px] text-kb-fg-muted">
           {loading
             ? '正在读取'
             : !loaded
@@ -280,29 +282,28 @@ export function BlogSettings() {
                   : '尚未保存资料'}
         </span>
       </header>
-      <div className="blog-management-tabs">
-        <p className="mt-0 mb-4 text-sm leading-7 text-muted">整理站点资料、文章和标签。草稿需预览并确认后才会公开。</p>
-        <Tabs<ManagementTab>
-          id="blog-management"
-          label="博客管理"
-          value={tab}
-          items={[
-            { value: 'site', label: '站点资料', disabled: busy || unknown || tagBusy },
-            { value: 'posts', label: '文章管理', disabled: busy || unknown || tagBusy },
-            { value: 'tags', label: '标签管理', disabled: busy || unknown || tagBusy },
-          ]}
-          onValueChange={setTab}
-        />
-      </div>
-      <div id="blog-management-panel" role="tabpanel" aria-labelledby={`blog-management-${tab}`}>
-        <section hidden={tab !== 'site'} aria-label="站点资料管理">
+      <Tabs value={tab} onValueChange={value => setTab(value as ManagementTab)}>
+        <TabsList variant="underline" aria-label="博客管理" className="mb-3">
+          {(
+            [
+              ['site', '站点资料'],
+              ['posts', '文章管理'],
+              ['tags', '标签管理'],
+            ] as const
+          ).map(([value, label]) => (
+            <TabsTrigger key={value} value={value} disabled={busy || unknown || tagBusy}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="site" forceMount hidden={tab !== 'site'} aria-label="站点资料管理">
           {step !== 'complete' && (
-            <nav aria-label="站点发布步骤" className="blog-site-steps">
+            <nav aria-label="站点发布步骤" className="mb-3 flex flex-wrap items-center gap-1 text-[12px]">
               {siteSteps.map((item, index) => (
                 <Button
                   key={item.value}
                   variant="ghost"
-                  className="blog-site-step"
+                  className={step === item.value ? 'px-1 font-medium text-kb-fg' : 'px-1 font-normal text-kb-fg-faint'}
                   aria-current={step === item.value ? 'step' : undefined}
                   disabled={
                     busy ||
@@ -313,10 +314,15 @@ export function BlogSettings() {
                   }
                   onClick={() => moveTo(item.value)}
                 >
-                  <span className="blog-site-step-number" aria-hidden="true">
+                  <span className="text-[12px]" aria-hidden="true">
                     {index + 1}
                   </span>
                   {item.label}
+                  {index < siteSteps.length - 1 && (
+                    <span className="ml-2 text-kb-fg-faint" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
                 </Button>
               ))}
             </nav>
@@ -333,7 +339,7 @@ export function BlogSettings() {
           {step === 'complete' ? (
             <section className="grid justify-items-start gap-3 py-8" aria-label="站点发布结果">
               <h3 className="m-0 text-xl font-semibold">站点资料已发布</h3>
-              <p className="m-0 text-sm leading-7 text-muted" role="status">
+              <p className="m-0 text-sm leading-7 text-kb-fg-muted" role="status">
                 读者现在可以看到本次确认的站点资料。之后的修改需要再次预览并确认。
               </p>
               {resultUrl && (
@@ -341,9 +347,9 @@ export function BlogSettings() {
                   href={resultUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonClassName({ variant: 'primary' })}
+                  className={buttonVariants({ variant: 'primary' })}
                 >
-                  访问博客 <ArrowSquareOutIcon size={16} aria-hidden="true" />
+                  访问博客 <ExternalLink size={16} aria-hidden="true" />
                 </a>
               )}
             </section>
@@ -387,15 +393,19 @@ export function BlogSettings() {
               <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
                 预览发布
               </h3>
-              <p className="m-0 text-sm leading-7 text-muted">核对实际页面。预览加载完成后，确认才会更新公开站点。</p>
+              <p className="m-0 text-sm leading-7 text-kb-fg-muted">
+                核对实际页面。预览加载完成后，确认才会更新公开站点。
+              </p>
               {preview.warnings.map((warning, index) => (
                 <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
               ))}
-              <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
+              <div className="overflow-hidden rounded-[14px] border border-solid border-kb-line">
+                <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
+              </div>
             </section>
           )}
-        </section>
-        <section hidden={tab !== 'posts'} aria-label="文章管理">
+        </TabsContent>
+        <TabsContent value="posts" forceMount hidden={tab !== 'posts'} aria-label="文章管理">
           <BlogSettingsPosts
             siteKey={draft.siteKey}
             posts={posts}
@@ -404,12 +414,15 @@ export function BlogSettings() {
             unknown={unknown}
             onWithdraw={withdraw}
           />
-        </section>
-        <section hidden={tab !== 'tags'} aria-label="标签管理">
+        </TabsContent>
+        <TabsContent value="tags" forceMount hidden={tab !== 'tags'} aria-label="标签管理">
           <BlogTagManager posts={posts} onPostsChange={setPosts} blocked={busy || unknown} onBusyChange={setTagBusy} />
-        </section>
-      </div>
-      <div className="blog-management-actions" data-blog-settings-actions>
+        </TabsContent>
+      </Tabs>
+      <div
+        className="sticky bottom-0 z-20 mt-4 border-0 border-t border-solid border-kb-line bg-kb-surface py-3"
+        data-blog-settings-actions
+      >
         {notice && (
           <div className="mb-3" data-blog-settings-notice>
             <InlineNotice tone={noticeTone}>
@@ -419,13 +432,14 @@ export function BlogSettings() {
           </div>
         )}
         {unknown && withdrawal.current && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="min-w-0 flex-1 text-xs break-words text-muted [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <span className="min-w-0 flex-1 text-xs break-words text-kb-fg-muted [overflow-wrap:anywhere]">
               确认「{withdrawal.current.post.metadata.title}」的撤回结果
             </span>
             <Button
               variant="primary"
-              busy={busy}
+              aria-busy={busy}
+              disabled={busy}
               onClick={() => withdrawal.current && withdraw(withdrawal.current.post)}
             >
               {busy ? '正在确认撤回…' : '重试撤回'}
@@ -433,23 +447,24 @@ export function BlogSettings() {
           </div>
         )}
         {tab === 'site' && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             {step === 'complete' ? (
               <>
-                <span className="text-xs text-muted">站点发布完成</span>
+                <span className="text-xs text-kb-fg-muted">站点发布完成</span>
                 <Button ref={resultButton} onClick={() => moveTo('basic')}>
                   继续编辑
                 </Button>
               </>
             ) : unknown && flow.pending ? (
               <>
-                <span className="text-xs text-muted">请先确认站点发布结果</span>
-                <Button variant="primary" busy={busy} onClick={confirm}>
+                <span className="text-xs text-kb-fg-muted">请先确认站点发布结果</span>
+                <Button variant="primary" aria-busy={busy} disabled={busy} onClick={confirm}>
                   {busy ? '正在确认站点发布…' : '重试并确认站点发布结果'}
                 </Button>
               </>
             ) : (
               <>
+                {dirty && <span className="mr-auto text-[12px] text-kb-warning">有未保存的修改</span>}
                 <div className="flex flex-wrap items-center gap-2">
                   {step === 'about' && (
                     <Button variant="ghost" disabled={busy} onClick={() => moveTo('basic')}>
@@ -477,7 +492,7 @@ export function BlogSettings() {
                   )}
                   {step !== 'preview' && (
                     <Button variant="ghost" disabled={busy || unknown} onClick={reload}>
-                      <ArrowsClockwiseIcon size={16} aria-hidden="true" />
+                      <RefreshCw size={16} aria-hidden="true" />
                       重新读取
                     </Button>
                   )}
@@ -487,21 +502,22 @@ export function BlogSettings() {
                     下一步
                   </Button>
                 ) : step === 'about' ? (
-                  <Button variant="primary" busy={busy} disabled={!loaded || busy || unknown} onClick={prepare}>
+                  <Button variant="primary" aria-busy={busy} disabled={!loaded || busy || unknown} onClick={prepare}>
                     {busy ? busyLabel : '保存草稿并预览'}
                   </Button>
                 ) : (
-                  <Button variant="primary" busy={busy} disabled={!previewReady || unknown} onClick={confirm}>
+                  <Button
+                    variant="primary"
+                    aria-busy={busy}
+                    disabled={busy || !previewReady || unknown}
+                    onClick={confirm}
+                  >
                     {busy ? '正在确认站点发布…' : '确认发布站点资料'}
                   </Button>
                 )}
                 {step !== 'preview' && (
-                  <p className="m-0 w-full text-xs leading-5 text-muted">
-                    {dirty
-                      ? '有未保存的更改'
-                      : revision > 0
-                        ? '资料已保存为草稿，博客尚未更新'
-                        : '填写资料后可保存草稿'}
+                  <p className="m-0 w-full text-xs leading-5 text-kb-fg-muted">
+                    {dirty ? '' : revision > 0 ? '资料已保存为草稿，博客尚未更新' : '填写资料后可保存草稿'}
                   </p>
                 )}
               </>
@@ -509,7 +525,7 @@ export function BlogSettings() {
           </div>
         )}
         {busy && tab !== 'site' && (
-          <p role="status" className="m-0 text-xs text-muted">
+          <p role="status" className="m-0 text-xs text-kb-fg-muted">
             {busyLabel}
           </p>
         )}

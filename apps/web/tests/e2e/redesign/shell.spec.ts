@@ -36,7 +36,7 @@ async function restoreAuth(page: Page) {
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeAttached();
 }
-const fixtureTitle = `03-06 外壳验证 ${Date.now()}`;
+const fixtureTitle = `外壳验证 ${Date.now()}`;
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
   await login(page);

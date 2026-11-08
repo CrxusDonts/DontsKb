@@ -1,5 +1,7 @@
-import { Button } from '@dontskb/ui/button';
-import { useEffect, useState } from 'react';
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button } from '@dontskb/ui/kit/button';
+import { type ReactNode, useEffect, useState } from 'react';
+import { SettingsRow } from '../settings/settings-layout';
 import { AgentSettingsSurface } from './agent-settings-surface';
 import { definitelyRejected } from './operation-outcome';
 import type { PersonalAgentApi } from './personal-agent-api';
@@ -9,19 +11,52 @@ export function CapturePermissions({
   scope,
   close,
   presentation = 'dialog',
+  titleControl,
+  emptyState,
+}: {
+  api: PersonalAgentApi;
+  conversation: string | undefined;
+  scope: string;
+  close: () => void;
+  presentation?: 'dialog' | 'page';
+  titleControl?: ReactNode;
+  emptyState?: ReactNode;
+}) {
+  return (
+    <AgentSettingsSurface title="收集授权" presentation={presentation} close={close} titleControl={titleControl}>
+      <SettingsRow
+        label="新建收集条目授权"
+        description="仅允许此设备、此会话接下来一小时内受理的任务，新建未发布的纯文字条目。不会修改已有内容、创建链接或附加文件。随时可撤销，其他设备不继承授权。"
+      />
+      {conversation ? (
+        <CapturePermissionControls
+          key={JSON.stringify([scope, conversation])}
+          api={api}
+          scope={scope}
+          conversation={conversation}
+        />
+      ) : (
+        <div className="px-3.5 py-2.75 text-[12px] text-kb-fg-muted">{emptyState ?? '选择会话后管理收集授权。'}</div>
+      )}
+    </AgentSettingsSurface>
+  );
+}
+
+function CapturePermissionControls({
+  api,
+  conversation,
+  scope,
 }: {
   api: PersonalAgentApi;
   conversation: string;
   scope: string;
-  close: () => void;
-  presentation?: 'dialog' | 'page';
 }) {
   const [grants, setGrants] = useState<Awaited<ReturnType<PersonalAgentApi['captureGrants']>>>([]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const key = JSON.stringify(['dontskb:capture-grant:v1', scope, conversation]);
   async function load() {
-    setGrants(await api.captureGrants(conversation));
+    if (conversation) setGrants(await api.captureGrants(conversation));
   }
   useEffect(() => {
     let active = true;
@@ -68,43 +103,60 @@ export function CapturePermissions({
     }
   }
   return (
-    <AgentSettingsSurface
-      title="收集授权"
-      presentation={presentation}
-      close={close}
-      className="flex max-h-[90dvh] flex-col"
-    >
-      <h2>新建收集条目授权</h2>
-      <p className="text-sm leading-7">
-        仅允许此设备、此会话接下来一小时内受理的任务，新建未发布的纯文字条目。不会修改已有内容、创建链接或附加文件。随时可撤销，其他设备不继承授权。
-      </p>
-      <div className="min-h-0 overflow-y-auto">
-        {grants.map(g => (
-          <div key={g.id} className="my-3 rounded-lg border border-subtle p-3 text-sm">
-            <p>
-              {g.currentDevice ? '此设备' : '其他设备'} · 到期 {new Date(g.expiresAt).toLocaleString()}
-            </p>
-            <p>
-              {g.revokedAt ? '已撤销' : new Date(g.expiresAt).getTime() <= Date.now() ? '已过期' : '已授权新建文字条目'}
-            </p>
-            {!g.revokedAt && new Date(g.expiresAt).getTime() > Date.now() ? (
-              <Button disabled={busy} onClick={() => void revoke(g.id)}>
-                撤销授权
-              </Button>
-            ) : null}
+    <>
+      {grants.map(g => (
+        <SettingsRow
+          key={g.id}
+          label={g.currentDevice ? '此设备' : '其他设备'}
+          description={`到期 ${new Date(g.expiresAt).toLocaleString()}`}
+          control={
+            <div className="flex items-center gap-2">
+              <Badge tone={g.revokedAt || new Date(g.expiresAt).getTime() <= Date.now() ? 'neutral' : 'success'}>
+                {g.revokedAt
+                  ? '已撤销'
+                  : new Date(g.expiresAt).getTime() <= Date.now()
+                    ? '已过期'
+                    : '已授权新建文字条目'}
+              </Badge>
+              {!g.revokedAt && new Date(g.expiresAt).getTime() > Date.now() && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-kb-danger"
+                  disabled={busy}
+                  onClick={() => void revoke(g.id)}
+                >
+                  撤销授权
+                </Button>
+              )}
+            </div>
+          }
+        />
+      ))}
+      <SettingsRow
+        label="管理授权"
+        control={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void grant()}>
+              授权此设备一小时
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void load().catch(() => setError('读取失败，请重试。'))}
+            >
+              重新读取
+            </Button>
           </div>
-        ))}
-      </div>
-      {error ? <p role="alert">{error}</p> : null}
-      <footer className="mt-4 flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => void grant()}>
-          授权此设备一小时
-        </Button>
-        <Button disabled={busy} onClick={() => void load().catch(() => setError('读取失败，请重试。'))}>
-          重新读取
-        </Button>
-        {presentation === 'dialog' ? <Button onClick={close}>关闭</Button> : null}
-      </footer>
-    </AgentSettingsSurface>
+        }
+      >
+        {error && (
+          <p role="alert" className="m-0 text-[12px] text-kb-danger">
+            {error}
+          </p>
+        )}
+      </SettingsRow>
+    </>
   );
 }
