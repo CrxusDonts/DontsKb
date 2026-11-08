@@ -35,7 +35,10 @@
     "./agent-task": "./src/agent-task.tsx",
     "./agent-tool-result": "./src/agent-tool-result.tsx",
     "./agent-approval": "./src/agent-approval.tsx",
-    "./agent-code-block": "./src/agent-code-block.tsx"
+    "./agent-code-block": "./src/agent-code-block.tsx",
+    "./kit/*.css": "./src/kit/*.css",
+    "./kit/cn": "./src/kit/cn.ts",
+    "./kit/*": "./src/kit/*.tsx"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -44,9 +47,15 @@
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
     "@phosphor-icons/react": "2.1.10",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "cmdk": "1.1.1",
+    "lucide-react": "1.70.0",
     "motion": "14.0.0",
+    "radix-ui": "1.8.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "sonner": "2.0.8",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.3"
   },

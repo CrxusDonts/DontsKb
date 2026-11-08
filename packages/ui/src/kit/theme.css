@@ -1,0 +1,137 @@
+/* 鼠尾草设计系统 token。值来自 docs/redesign/mockups/design-system.html。 */
+:root {
+  --kb-shell-from: #dde8e1;
+  --kb-shell-to: #e8ebdc;
+  --kb-surface: #ffffff;
+  --kb-subtle: #f4f7f5;
+  --kb-fg: #1f2a24;
+  --kb-fg-muted: #66736b;
+  --kb-fg-faint: #8a958e;
+  --kb-primary: #3f7a5e;
+  --kb-primary-hover: #346a51;
+  --kb-on-primary: #ffffff;
+  --kb-tint: #edf3ef;
+  --kb-tint-fg: #2c5b45;
+  --kb-line: #e9eeea;
+  --kb-control: #dfe6e1;
+  --kb-ring: rgb(63 122 94 / 0.18);
+  --kb-overlay: rgb(255 255 255 / 0.9);
+  --kb-danger: #c62828;
+  --kb-danger-tint: #fdecec;
+  --kb-warning: #c2410c;
+  --kb-warning-tint: #fdeee6;
+  --kb-success: #2f6b4f;
+  --kb-success-tint: #e6f4ec;
+
+  --kb-radius-control: 10px;
+  --kb-radius-card: 14px;
+  --kb-radius-surface: 12px;
+
+  --kb-shadow-surface: 0 8px 28px rgb(30 60 40 / 0.1), 0 1px 2px rgb(30 60 40 / 0.06);
+  --kb-shadow-card: 0 2px 10px rgb(30 60 40 / 0.06);
+  --kb-shadow-overlay: 0 12px 32px rgb(30 60 40 / 0.16);
+
+  --kb-dur-fast: 80ms;
+  --kb-dur-overlay: 140ms;
+  --kb-dur-panel: 220ms;
+  --kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --kb-blur: 18px;
+
+  --kb-font-ui: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+[data-theme="dark"] {
+  --kb-shell-from: #1b2420;
+  --kb-shell-to: #22261c;
+  --kb-surface: #232a26;
+  --kb-subtle: #29312c;
+  --kb-fg: #e4ebe6;
+  --kb-fg-muted: #a3afa8;
+  --kb-fg-faint: #7d8982;
+  --kb-primary: #7cc4a0;
+  --kb-primary-hover: #92d1b1;
+  --kb-on-primary: #10251b;
+  --kb-tint: #2c3a33;
+  --kb-tint-fg: #a8dcc0;
+  --kb-line: #333d37;
+  --kb-control: #36423b;
+  --kb-ring: rgb(124 196 160 / 0.28);
+  --kb-overlay: rgb(40 48 43 / 0.92);
+  --kb-danger: #f28b82;
+  --kb-danger-tint: #3a2523;
+  --kb-warning: #f5a35c;
+  --kb-warning-tint: #3a2c1e;
+  --kb-success: #7cc4a0;
+  --kb-success-tint: #22362c;
+
+  --kb-shadow-surface: 0 8px 28px rgb(0 0 0 / 0.35);
+  --kb-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --kb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+@theme inline {
+  --color-kb-shell-from: var(--kb-shell-from);
+  --color-kb-shell-to: var(--kb-shell-to);
+  --color-kb-surface: var(--kb-surface);
+  --color-kb-subtle: var(--kb-subtle);
+  --color-kb-fg: var(--kb-fg);
+  --color-kb-fg-muted: var(--kb-fg-muted);
+  --color-kb-fg-faint: var(--kb-fg-faint);
+  --color-kb-primary: var(--kb-primary);
+  --color-kb-primary-hover: var(--kb-primary-hover);
+  --color-kb-on-primary: var(--kb-on-primary);
+  --color-kb-tint: var(--kb-tint);
+  --color-kb-tint-fg: var(--kb-tint-fg);
+  --color-kb-line: var(--kb-line);
+  --color-kb-control: var(--kb-control);
+  --color-kb-ring: var(--kb-ring);
+  --color-kb-overlay: var(--kb-overlay);
+  --color-kb-danger: var(--kb-danger);
+  --color-kb-danger-tint: var(--kb-danger-tint);
+  --color-kb-warning: var(--kb-warning);
+  --color-kb-warning-tint: var(--kb-warning-tint);
+  --color-kb-success: var(--kb-success);
+  --color-kb-success-tint: var(--kb-success-tint);
+  --radius-kb-control: var(--kb-radius-control);
+  --radius-kb-card: var(--kb-radius-card);
+  --radius-kb-surface: var(--kb-radius-surface);
+  --shadow-kb-surface: var(--kb-shadow-surface);
+  --shadow-kb-card: var(--kb-shadow-card);
+  --shadow-kb-overlay: var(--kb-shadow-overlay);
+  --font-kb-ui: var(--kb-font-ui);
+}
+
+@utility bg-kb-shell {
+  background: linear-gradient(140deg, var(--kb-shell-from), var(--kb-shell-to));
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+}
+
+/* 只用于浮层、命令面板、Agent 面板头和浮动格式工具条；不要用在正文上。 */
+@utility kb-glass {
+  background: var(--kb-surface);
+  @supports (backdrop-filter: blur(1px)) {
+    background: var(--kb-overlay);
+    backdrop-filter: blur(var(--kb-blur));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--kb-surface);
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    backdrop-filter: none;
+  }
+}
+
+@layer base {
+  /* 未启用 Preflight，表单控件默认不继承字体。 */
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}

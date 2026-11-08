@@ -5,15 +5,15 @@
   color-scheme: light;
 
   /* 表面层级：base(底) < panel(侧栏/面板) < raised(卡片/浮层) */
-  --surface-base: #f8f8f6;
-  --surface-panel: #f3f3f0;
-  --surface-raised: #ffffff;
-  --surface-hover: #eceeea;
-  --surface-selected: #e6f4f1;
+  --surface-base: var(--kb-subtle);
+  --surface-panel: var(--kb-subtle);
+  --surface-raised: var(--kb-surface);
+  --surface-hover: var(--kb-tint);
+  --surface-selected: var(--kb-tint);
 
   /* 轻磨砂：外壳承托内容；透明只用于小面积操作表面。 */
   --workspace-tint: #e6e4df;
-  --chrome-background: #f8f8f6;
+  --chrome-background: var(--kb-shell-from);
   --glass-surface: rgb(255 255 255 / 90%);
   --glass-bar-surface: rgb(248 248 246 / 80%);
   --glass-border: #e6e4df;
@@ -23,16 +23,16 @@
   --shadow-chrome: inset 0 1px 0 var(--glass-highlight);
 
   /* 文字层级 */
-  --text-primary: #1c1f1e;
-  --text-secondary: #575d5a;
-  --text-muted: #6c726e;
-  --text-decorative: #8c928e;
+  --text-primary: var(--kb-fg);
+  --text-secondary: var(--kb-fg-muted);
+  --text-muted: var(--kb-fg-muted);
+  --text-decorative: var(--kb-fg-faint);
 
   /* 状态色 */
-  --status-warning: #8a5a1e;
-  --status-danger: #a03d32;
-  --status-success: #37714f;
-  --status-danger-surface: #fdf0ec;
+  --status-warning: var(--kb-warning);
+  --status-danger: var(--kb-danger);
+  --status-success: var(--kb-success);
+  --status-danger-surface: var(--kb-danger-tint);
   --status-danger-border: #efc8bf;
   --notice-info: #2f6288;
   --notice-info-surface: #eef4fa;
@@ -57,18 +57,18 @@
   --find-result-current-surface: #f2d985;
 
   /* 边框 */
-  --border-subtle: #e6e4df;
-  --border-faint: #efece6;
+  --border-subtle: var(--kb-line);
+  --border-faint: var(--kb-line);
   --border-strong: #8e8981;
-  --border-control: #e6e4df;
+  --border-control: var(--kb-control);
 
   /* 矿物墨绿：操作、当前选择与焦点。 */
-  --accent: #0f766e;
-  --accent-border: #ceece7;
-  --accent-hover: #115e59;
-  --accent-surface: #e6f4f1;
-  --accent-contrast: #ffffff;
-  --focus-ring: #0f766e;
+  --accent: var(--kb-primary);
+  --accent-border: color-mix(in srgb, var(--kb-primary) 30%, transparent);
+  --accent-hover: var(--kb-primary-hover);
+  --accent-surface: var(--kb-tint);
+  --accent-contrast: var(--kb-on-primary);
+  --focus-ring: var(--kb-primary);
 
   /* 阴影 */
   --shadow-sm: 0 1px 3px rgb(28 31 30 / 3%), 0 1px 2px -1px rgb(28 31 30 / 2%);
@@ -121,14 +121,14 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface-base: #1c1d1b;
-  --surface-panel: #222420;
-  --surface-raised: #272a25;
-  --surface-hover: #32362f;
-  --surface-selected: #233d35;
+  --surface-base: var(--kb-subtle);
+  --surface-panel: var(--kb-subtle);
+  --surface-raised: var(--kb-surface);
+  --surface-hover: var(--kb-tint);
+  --surface-selected: var(--kb-tint);
 
   --workspace-tint: #292e27;
-  --chrome-background: linear-gradient(145deg, #272824 0%, #232b26 62%, #2c2822 100%);
+  --chrome-background: var(--kb-shell-from);
   --glass-surface: rgb(39 42 37 / 94%);
   --glass-bar-surface: rgb(34 36 32 / 90%);
   --glass-border: #41473d;
@@ -136,15 +136,15 @@
   --shadow-glass:
     inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(0 0 0 / 42%), 0 2px 6px -2px rgb(0 0 0 / 24%);
 
-  --text-primary: #eeeae2;
-  --text-secondary: #c0bdb3;
-  --text-muted: #aaa79d;
-  --text-decorative: #aaa79d;
+  --text-primary: var(--kb-fg);
+  --text-secondary: var(--kb-fg-muted);
+  --text-muted: var(--kb-fg-muted);
+  --text-decorative: var(--kb-fg-faint);
 
-  --status-warning: #d9a05b;
-  --status-danger: #e08073;
-  --status-success: #7fbf96;
-  --status-danger-surface: #3a241f;
+  --status-warning: var(--kb-warning);
+  --status-danger: var(--kb-danger);
+  --status-success: var(--kb-success);
+  --status-danger-surface: var(--kb-danger-tint);
   --status-danger-border: #6b4239;
   --notice-info: #8fbddd;
   --notice-info-surface: #1f2c38;
@@ -167,16 +167,16 @@
   --find-result-surface: #3b3120;
   --find-result-current-surface: #5e4820;
 
-  --border-subtle: #393e34;
-  --border-faint: #333830;
+  --border-subtle: var(--kb-line);
+  --border-faint: var(--kb-line);
   --border-strong: #858c7c;
-  --border-control: #858c7c;
+  --border-control: var(--kb-control);
 
-  --accent: #82cfbf;
-  --accent-hover: #a3e0d1;
-  --accent-surface: #233d35;
-  --accent-contrast: #122b24;
-  --focus-ring: #82cfbf;
+  --accent: var(--kb-primary);
+  --accent-hover: var(--kb-primary-hover);
+  --accent-surface: var(--kb-tint);
+  --accent-contrast: var(--kb-on-primary);
+  --focus-ring: var(--kb-primary);
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-card: 0 4px 16px -2px rgb(0 0 0 / 20%), 0 2px 6px -1px rgb(0 0 0 / 12%);
