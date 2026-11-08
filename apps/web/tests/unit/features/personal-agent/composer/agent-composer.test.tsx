@@ -242,3 +242,28 @@ it('does not silently discard newly attached materials when switching to steerin
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts });
 });
+
+it('appends proposal adjustment to the current draft and focuses without sending', async () => {
+  const props = { ...defaults, onSend: vi.fn().mockResolvedValue(true) };
+  const view = render(<AgentComposer {...props} />);
+  const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(input, { target: { value: '已有草稿' } });
+  view.rerender(<AgentComposer {...props} starter={{ id: 'adjust', text: '请调整：', append: true }} />);
+  expect(input).toHaveValue('已有草稿\n\n请调整：');
+  expect(input).toHaveFocus();
+  expect(props.onSend).not.toHaveBeenCalled();
+});
+
+it('retains a near-limit draft when adjustment would exceed storage limits', async () => {
+  const props = { ...defaults, onSend: vi.fn().mockResolvedValue(true) };
+  const original = '字'.repeat(17998);
+  const view = render(<AgentComposer {...props} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: original } });
+  view.rerender(<AgentComposer {...props} starter={{ id: 'adjust-limit', text: '请调整：', append: true }} />);
+  expect(screen.getByRole('textbox')).toHaveValue(original);
+  expect(screen.getByRole('alert')).toHaveTextContent('请缩短草稿');
+  view.unmount();
+  render(<AgentComposer {...props} />);
+  expect(screen.getByRole('textbox')).toHaveValue(original);
+  expect(props.onSend).not.toHaveBeenCalled();
+});

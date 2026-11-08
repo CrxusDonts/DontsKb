@@ -49,14 +49,14 @@ it('never offers to submit an unknown remote write again and retains the origina
   const panel = render(<ProposalViewer {...props} />);
   await screen.findByText('完整参数');
   expect(screen.queryByRole('button', { name: '确认服务操作' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '按原操作核实服务结果' }));
+  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
   await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(1));
   await screen.findByRole('alert');
   const original = reconcile.mock.calls[0];
   panel.unmount();
   render(<ProposalViewer {...props} />);
   await screen.findByText('完整参数');
-  fireEvent.click(screen.getByRole('button', { name: '按原操作核实服务结果' }));
+  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
   await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
   expect(reconcile.mock.calls[1]).toEqual(original);
 });
@@ -117,7 +117,7 @@ it('keeps the immutable approval operation when a desktop inline preview becomes
     await screen.findByRole('region', { name: '收集条目提案' });
     await screen.findByText('需要用户确认的完整文字');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '确认收集' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存到收集箱' }));
     await screen.findByRole('alert');
     const operation = decide.mock.calls[0];
     act(() => {
@@ -126,7 +126,7 @@ it('keeps the immutable approval operation when a desktop inline preview becomes
     });
     await screen.findByRole('dialog', { name: '收集条目提案' });
     expect(screen.queryByRole('region', { name: '收集条目提案' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '按原操作重试' }));
+    fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
     expect(decide.mock.calls[1]).toEqual(operation);
   } finally {

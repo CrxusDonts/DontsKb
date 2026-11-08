@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, it, vi } from 'vitest';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/task-stream';
+
 const material = (id: string, title: string) => ({
   id,
   title,
@@ -147,4 +148,28 @@ it('restores keyboard focus after closing the inline editor', async () => {
   screen.getByRole('button', { name: '关闭编辑' }).focus();
   fireEvent.click(screen.getByRole('button', { name: '关闭编辑' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '编辑消息' })).toHaveFocus());
+});
+
+it.each(['footnote', 'card'])(
+  'returns focus to the actual %s trigger even when pointer activation does not focus it',
+  async kind => {
+    render(<TaskMessage {...props} />);
+    const trigger =
+      kind === 'footnote'
+        ? screen.getAllByRole('button', { name: '来源 1：文章乙' })[0]!
+        : within(screen.getByRole('region', { name: '来源' })).getAllByRole('button')[0]!;
+    expect(trigger).not.toHaveFocus();
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog', { name: '文章乙' });
+    fireEvent.click(screen.getByRole('button', { name: '关闭材料' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+);
+
+it('adopts a newly pending edit before reopening the hidden queued editor', async () => {
+  const view = render(<TaskMessage {...props} task={{ ...task, status: 'queued' }} />);
+  view.rerender(<TaskMessage {...props} task={{ ...task, status: 'queued' }} pending="另一个入口尚未核实的目标" />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑消息' }));
+  expect(screen.getByRole('textbox')).toHaveValue('另一个入口尚未核实的目标');
+  expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
 });

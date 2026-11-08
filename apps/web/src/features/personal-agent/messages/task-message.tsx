@@ -1,12 +1,12 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Copy, FileText, Globe, Inbox } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { type ComponentProps, createContext, useContext, useEffect, useRef, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { MaterialViewer } from '../material-viewer';
 import type { ActionOutcome } from '../operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { QueuedTaskEditor, TaskBanner } from '../task-banner';
 import type { PersonalTask } from '../task-stream';
 
 type Material = PersonalTask['materials'][number];
@@ -84,7 +84,10 @@ function SourceCard({
   return (
     <button
       type="button"
-      onClick={open}
+      onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        open();
+      }}
       className="min-w-0 rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2 text-left text-xs text-kb-fg hover:bg-kb-subtle focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
     >
       <span className="flex items-center gap-1.5">
@@ -120,7 +123,10 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
         type="button"
         aria-label={`来源 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
         className="mx-0.5 rounded bg-kb-tint px-1 text-[11px] text-kb-tint-fg hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-        onClick={() => citations.open(id)}
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          citations.open(id);
+        }}
       >
         [{number}]
       </button>
@@ -138,18 +144,19 @@ export function TaskMessage({
   pending,
   save,
   read,
+  cancel,
+  resume,
 }: {
   task: PersonalTask;
   busy: boolean;
   pending: string | null;
   save: (goal: string) => Promise<ActionOutcome>;
   read: PersonalAgentApi['material'];
+  cancel?: (() => void) | undefined;
+  resume?: (() => void) | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [goal, setGoal] = useState(pending ?? task.goal);
-  const [frozen, setFrozen] = useState(pending !== null);
-  const [saving, setSaving] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
   const restoreEditFocus = useRef(false);
   function closeEdit() {
@@ -159,8 +166,6 @@ export function TaskMessage({
   useEffect(() => {
     if (editing) restoreEditFocus.current = true;
     setEditing(false);
-    setGoal(pending ?? task.goal);
-    setFrozen(pending !== null);
   }, [task.goalRevision]);
   useEffect(() => {
     if (!editing && restoreEditFocus.current) {
@@ -211,20 +216,6 @@ export function TaskMessage({
   });
   const ordered = [...task.materials].sort((a, b) => (numbers.get(a.id) ?? Infinity) - (numbers.get(b.id) ?? Infinity));
   for (const material of ordered) if (!numbers.has(material.id)) numbers.set(material.id, numbers.size + 1);
-  async function commit() {
-    if (busy || saving || !goal.trim()) return;
-    setSaving(true);
-    setFrozen(true);
-    try {
-      const outcome = await save(goal);
-      if (outcome === 'acknowledged') {
-        closeEdit();
-        setFrozen(false);
-      } else if (outcome === 'rejected') setFrozen(false);
-    } finally {
-      setSaving(false);
-    }
-  }
   return (
     <>
       <div className="group flex flex-col items-end gap-1.5">
@@ -246,34 +237,24 @@ export function TaskMessage({
               })}
           </div>
         )}
-        {editing && task.status === 'queued' ? (
-          <div className="w-full space-y-2 rounded-kb-card border border-kb-line bg-kb-subtle p-3">
-            <Textarea
-              aria-label="新的排队目标"
-              autoFocus
-              value={goal}
-              maxLength={18000}
-              readOnly={frozen}
-              onChange={e => setGoal(e.target.value)}
-            />
-            {frozen && (
-              <p role="status" className="text-xs text-kb-fg-muted">
-                上次编辑尚未确认，输入已冻结。核实完成前不能替换目标。
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy || saving || !goal.trim()} onClick={() => void commit()}>
-                {frozen ? '核实上次编辑' : '保存排队目标'}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={closeEdit}>
-                关闭编辑
-              </Button>
-            </div>
-          </div>
-        ) : (
+        {(!editing || task.status !== 'queued') && (
           <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-[16px_16px_4px_16px] bg-kb-primary px-3.5 py-2.5 text-[13px] leading-relaxed text-kb-on-primary">
             {task.goal}
           </p>
+        )}
+        {task.status === 'queued' && (
+          <div hidden={!editing} className="w-full">
+            <QueuedTaskEditor
+              key={task.goalRevision}
+              inline
+              active={editing}
+              initialGoal={task.goal}
+              pending={pending}
+              busy={busy}
+              save={save}
+              close={closeEdit}
+            />
+          </div>
         )}
         <div className="flex min-h-8 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
           {task.status === 'queued' && !editing && (
@@ -283,13 +264,7 @@ export function TaskMessage({
               ref={editTrigger}
               aria-label="编辑消息"
               disabled={busy}
-              onClick={() => {
-                if (!frozen || pending !== null) {
-                  setGoal(pending ?? task.goal);
-                  setFrozen(pending !== null);
-                }
-                setEditing(true);
-              }}
+              onClick={() => setEditing(true)}
             >
               编辑
             </Button>
@@ -297,6 +272,14 @@ export function TaskMessage({
           <CopyButton text={task.goal} label="复制消息" />
         </div>
       </div>
+      <TaskBanner
+        status={task.status}
+        blocker={task.blocker}
+        busy={busy}
+        cancel={() => cancel?.()}
+        resume={resume}
+        onEdit={() => setEditing(true)}
+      />
       <details
         open={expanded}
         onToggle={e => setExpanded(e.currentTarget.open)}

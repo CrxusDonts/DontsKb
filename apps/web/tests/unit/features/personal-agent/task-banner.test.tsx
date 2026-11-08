@@ -1,0 +1,34 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { TaskBanner } from '../../../../src/features/personal-agent/task-banner';
+
+const props = { busy: false, onEdit: vi.fn(), cancel: vi.fn(), resume: vi.fn() };
+it('offers edit and cancellation for queued tasks', () => {
+  render(<TaskBanner {...props} status="queued" />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  expect(props.onEdit).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  expect(props.cancel).toHaveBeenCalledTimes(1);
+});
+it('resumes blocked tasks with explicit new budget notice', () => {
+  render(<TaskBanner {...props} status="blocked" blocker="execution_interrupted" />);
+  expect(screen.getByRole('status')).toHaveTextContent('新预算');
+  fireEvent.click(screen.getByRole('button', { name: '继续任务' }));
+  expect(props.resume).toHaveBeenCalledTimes(1);
+});
+it('states an unspecified budget truthfully and allows resuming', () => {
+  render(<TaskBanner {...props} status="blocked" blocker="agent_budget_exhausted" />);
+  expect(screen.getByRole('status')).toHaveTextContent('执行预算已用尽');
+  expect(screen.getByRole('status')).toHaveTextContent('未提供具体耗尽项');
+});
+it('shows stopped content retention and no decision buttons', () => {
+  render(<TaskBanner {...props} status="cancelled" />);
+  expect(screen.getByRole('status')).toHaveTextContent('已停止');
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+it('disables actions while busy and renders nothing for completed tasks', () => {
+  const view = render(<TaskBanner {...props} status="queued" busy />);
+  expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled();
+  view.rerender(<TaskBanner {...props} status="completed" />);
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});

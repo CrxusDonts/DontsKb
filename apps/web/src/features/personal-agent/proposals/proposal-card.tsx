@@ -1,0 +1,318 @@
+import type { BackendComponents } from '@dontskb/api-client';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Link } from '@tanstack/react-router';
+import { FilePenLine, Inbox, Plug } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ProposalDiffView } from '../proposal-diff-view';
+
+type Detail = BackendComponents['schemas']['AgentProposalDetail'];
+type Proposal = Detail['proposal'];
+const labels = {
+  pending: '待确认',
+  applied: '已应用',
+  rejected: '已拒绝',
+  expired: '已过期',
+  conflicted: '冲突',
+  executing: '执行中',
+  unknown: '结果未知',
+  cancelled: '已拒绝',
+};
+const tones = {
+  pending: 'bg-kb-warning-tint text-kb-warning',
+  applied: 'bg-kb-success-tint text-kb-success',
+  rejected: 'bg-kb-subtle text-kb-fg-muted',
+  expired: 'bg-kb-subtle text-kb-fg-muted',
+  conflicted: 'bg-kb-warning-tint text-kb-warning',
+  executing: 'bg-kb-tint text-kb-tint-fg',
+  unknown: 'bg-kb-danger-tint text-kb-danger',
+  cancelled: 'bg-kb-subtle text-kb-fg-muted',
+};
+function Parameters({ text }: { text: string }) {
+  let values: Record<string, unknown> | undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) values = parsed as Record<string, unknown>;
+  } catch {
+    /* Preserve the original projection when it is not a JSON object. */
+  }
+  if (!values) return <pre className="whitespace-pre-wrap break-words text-xs">{text}</pre>;
+  return (
+    <table aria-label="全部参数" className="w-full table-fixed text-left text-xs">
+      <tbody>
+        {Object.entries(values).map(([key, value]) => {
+          const content = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+          return (
+            <tr key={key} className="border-b border-kb-line last:border-0">
+              <th scope="row" className="w-1/3 break-words py-2 pr-3 align-top font-medium">
+                {key}
+              </th>
+              <td className="min-w-0 py-2">
+                {content.length > 160 ? (
+                  <details>
+                    <summary className="cursor-pointer break-words pointer-coarse:min-h-11">
+                      <span className="line-clamp-2">{content.slice(0, 120)}…</span>展开长值
+                    </summary>
+                    <pre className="whitespace-pre-wrap break-words">{content}</pre>
+                  </details>
+                ) : (
+                  <pre className="m-0 whitespace-pre-wrap break-words font-kb-ui">{content}</pre>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+export function ProposalCard({
+  proposal,
+  detail,
+  status,
+  busy,
+  onConfirm,
+  onReject,
+  onAdjust,
+  onVerify,
+}: {
+  proposal: Proposal;
+  detail: Detail | null;
+  status: Proposal['status'];
+  busy: boolean;
+  onConfirm: () => void;
+  onReject: () => void;
+  onAdjust?: (() => void) | undefined;
+  onVerify: () => void;
+}) {
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [parameters, setParameters] = useState(false);
+  const compareTrigger = useRef<HTMLButtonElement>(null);
+  const parametersTrigger = useRef<HTMLButtonElement>(null);
+  const parameterPanel = useRef<HTMLDivElement>(null);
+  const document = proposal.kind === 'document_edit';
+  const service = proposal.kind === 'mcp_action';
+  const Icon = document ? FilePenLine : service ? Plug : Inbox;
+  const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
+  const riskLabel =
+    risk === 'low' || risk === 'read' ? '低风险' : risk === 'content' ? '中风险' : risk === 'high' ? '高风险' : null;
+  const riskTone =
+    risk === 'low' || risk === 'read'
+      ? 'bg-kb-success-tint text-kb-success'
+      : risk === 'content'
+        ? 'bg-kb-warning-tint text-kb-warning'
+        : 'bg-kb-danger-tint text-kb-danger';
+  const title = !detail
+    ? proposal.summary
+    : document
+      ? `修改《${detail.beforeTitle}》`
+      : service
+        ? detail.beforeTitle
+        : detail.afterTitle || proposal.summary;
+  return (
+    <>
+      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line px-3.5 py-2.5 text-[13px]">
+        <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
+        <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold">{title}</h3>
+        {service && (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
+          >
+            {riskLabel ?? '风险未提供'}
+          </span>
+        )}
+        <span role="status" className={`rounded-full px-2 py-0.5 text-[11px] ${tones[status]}`}>
+          {labels[status]}
+        </span>
+      </header>
+      <div className="space-y-3 p-3.5 text-[13px] leading-relaxed">
+        {document && <p className="m-0 text-xs text-kb-fg-muted">基于第 {proposal.baseRevision} 版</p>}
+        <p className="m-0 text-[11px] text-kb-fg-faint">有效期至 {new Date(proposal.expiresAt).toLocaleString()}</p>
+        {status === 'conflicted' && (
+          <p role="alert" className="text-kb-warning">
+            页面已被修改，原提案未应用。请核对全文对比。
+          </p>
+        )}
+        {status === 'executing' && <p className="text-kb-fg-muted">操作正在执行或核实，等待正式回执。</p>}
+        {status === 'unknown' && (
+          <p className="text-kb-danger">结果未知，原操作已保留。核实结果沿用原操作，不生成新的写入。</p>
+        )}
+        {proposal.receipt && (
+          <p className="text-xs text-kb-success">
+            {proposal.receipt.action === 'mcp_action'
+              ? '服务结果已核实'
+              : proposal.receipt.action === 'capture_note'
+                ? '收集条目已创建'
+                : `已写入第 ${proposal.receipt.revision} 版`}
+          </p>
+        )}
+        {proposal.receipt?.action === 'document_edit' && (
+          <Link
+            className="text-xs text-kb-primary underline"
+            to="/documents/$documentId"
+            params={{ documentId: proposal.receipt.targetId }}
+          >
+            打开文章
+          </Link>
+        )}
+        {proposal.receipt?.action === 'capture_note' && (
+          <Link
+            className="text-xs text-kb-primary underline"
+            to="/captures/$captureId"
+            params={{ captureId: proposal.receipt.targetId }}
+          >
+            打开收集条目
+          </Link>
+        )}
+        {detail ? (
+          document ? (
+            <ProposalDiffView
+              before={`# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
+              after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
+            />
+          ) : service ? (
+            <>
+              <p className="whitespace-pre-wrap text-xs text-kb-fg-muted">{detail.beforeMarkdown}</p>
+              <div
+                ref={parameterPanel}
+                tabIndex={-1}
+                className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+              >
+                <Parameters text={detail.afterMarkdown} />
+              </div>
+            </>
+          ) : (
+            <div>
+              <p aria-label="收集正文" className="m-0 line-clamp-3 whitespace-pre-wrap break-words">
+                {detail.afterMarkdown}
+              </p>
+              <details
+                open={captureOpen}
+                onToggle={event => setCaptureOpen(event.currentTarget.open)}
+                className="mt-2 text-xs text-kb-fg-muted"
+              >
+                <summary className="cursor-pointer py-1 pointer-coarse:min-h-11">查看完整正文</summary>
+                {captureOpen && (
+                  <pre
+                    aria-label="完整收集正文"
+                    className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-relaxed"
+                  >
+                    {detail.afterMarkdown}
+                  </pre>
+                )}
+              </details>
+            </div>
+          )
+        ) : (
+          <p className="text-kb-fg-muted">正在读取完整提案…</p>
+        )}
+        {!!detail?.warnings.length && (
+          <p role="alert" className="text-xs text-kb-warning">
+            交换文本预览存在格式限制：{detail.warnings.map(item => item.desc).join('；')}。请同时核对完整正文。
+          </p>
+        )}
+        {(status === 'pending' || status === 'unknown' || status === 'conflicted') && (
+          <footer className="flex flex-wrap gap-1.5">
+            {status === 'pending' && detail && (
+              <Button variant="primary" size="sm" disabled={busy} onClick={onConfirm}>
+                {document ? '应用到页面' : service ? '确认执行' : '保存到收集箱'}
+              </Button>
+            )}
+            {document && (status === 'pending' || status === 'conflicted') && (
+              <Button
+                ref={compareTrigger}
+                variant="secondary"
+                size="sm"
+                disabled={!detail}
+                onClick={() => setCompare(true)}
+              >
+                查看全文对比
+              </Button>
+            )}
+            {service && status === 'pending' && (
+              <Button
+                ref={parametersTrigger}
+                variant="secondary"
+                size="sm"
+                disabled={!detail}
+                onClick={() => {
+                  setParameters(true);
+                  parameterPanel.current?.focus();
+                }}
+              >
+                查看参数
+              </Button>
+            )}
+            {document && status === 'pending' && onAdjust && (
+              <Button variant="secondary" size="sm" disabled={busy} onClick={onAdjust}>
+                调整要求
+              </Button>
+            )}
+            {status === 'pending' && detail && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={onReject}>
+                拒绝
+              </Button>
+            )}
+            {status === 'unknown' && (
+              <Button size="sm" disabled={busy} onClick={onVerify}>
+                核实结果
+              </Button>
+            )}
+          </footer>
+        )}
+      </div>
+      <Dialog open={compare} onOpenChange={setCompare}>
+        <DialogContent
+          size="xl"
+          aria-describedby={undefined}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            compareTrigger.current?.focus({ preventScroll: true });
+          }}
+        >
+          <DialogTitle>全文对比</DialogTitle>
+          {detail && (
+            <>
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                {(
+                  [
+                    ['修改前', detail.beforeTitle, detail.beforeMarkdown],
+                    ['修改后', detail.afterTitle, detail.afterMarkdown],
+                  ] as const
+                ).map(([label, title, body]) => (
+                  <section key={label} aria-label={label} className="min-w-0 rounded-kb-control bg-kb-subtle p-3">
+                    <h4 className="mb-2 font-semibold">
+                      {label} · {title}
+                    </h4>
+                    <pre className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-7">{body}</pre>
+                  </section>
+                ))}
+              </div>
+              <details className="text-xs text-kb-fg-muted">
+                <summary className="cursor-pointer py-2">完整正文与格式属性</summary>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <pre className="overflow-x-auto">{JSON.stringify(detail.beforeContent, null, 2)}</pre>
+                  <pre className="overflow-x-auto">{JSON.stringify(detail.afterContent, null, 2)}</pre>
+                </div>
+              </details>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={parameters} onOpenChange={setParameters}>
+        <DialogContent
+          size="lg"
+          aria-describedby={undefined}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            parametersTrigger.current?.focus({ preventScroll: true });
+          }}
+        >
+          <DialogTitle>全部参数</DialogTitle>
+          {detail && <Parameters text={detail.afterMarkdown} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

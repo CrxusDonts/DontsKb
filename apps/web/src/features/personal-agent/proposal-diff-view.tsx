@@ -1,67 +1,60 @@
-import { useMemo } from 'react';
+import { Button } from '@dontskb/ui/kit/button';
+import { useMemo, useState } from 'react';
 import { proposalDiff } from './proposal-diff';
 
 export function ProposalDiffView({ before, after }: { before: string; after: string }) {
   const patch = useMemo(() => proposalDiff(before, after), [before, after]);
+  const [expanded, setExpanded] = useState(false);
   if (!patch)
     return (
-      <p className="personal-diff-limit" role="status">
-        变更较大，请展开完整前后文核对；差异未截断展示。
+      <p role="status" className="text-xs text-kb-fg-muted">
+        变更较大，请查看全文对比；差异未截断展示。
       </p>
     );
   if (!patch.hunks.length)
-    return <p className="personal-diff-limit">标题与交换文本没有差异，请核对完整正文和格式属性。</p>;
+    return <p className="text-xs text-kb-fg-muted">标题与交换文本没有差异，请核对完整正文和格式属性。</p>;
+  const lines = patch.hunks.flatMap((hunk, h) => {
+    let old = hunk.oldStart,
+      next = hunk.newStart;
+    return hunk.lines
+      .filter(line => line[0] !== '\\')
+      .map((line, i) => {
+        const marker = line[0];
+        return {
+          key: `${h}:${i}`,
+          marker,
+          text: line.slice(1),
+          old: marker === '+' ? '' : old++,
+          next: marker === '-' ? '' : next++,
+        };
+      });
+  });
   return (
-    <section className="personal-diff" aria-label="提案文字差异">
-      <header>
-        <span>标题与正文</span>
-        <span>预览差异</span>
-      </header>
-      <div className="personal-diff-scroll">
-        {patch.hunks.map((hunk, h) => {
-          let oldLine = hunk.oldStart,
-            newLine = hunk.newStart;
-          return (
-            <div key={h} className="personal-diff-hunk">
-              <div className="personal-diff-range">
-                原文 {hunk.oldStart} 行 · 候选 {hunk.newStart} 行
-              </div>
-              {hunk.lines.map((line, i) => {
-                const marker = line[0];
-                if (marker === '\\')
-                  return (
-                    <div key={i} className="personal-diff-eof">
-                      此处没有末尾换行
-                    </div>
-                  );
-                const beforeLine = marker === '+' ? '' : oldLine++;
-                const afterLine = marker === '-' ? '' : newLine++;
-                return (
-                  <div
-                    key={i}
-                    className="personal-diff-line"
-                    data-change={marker === '+' ? 'added' : marker === '-' ? 'removed' : 'context'}
-                  >
-                    <span className="personal-diff-number" aria-hidden>
-                      {beforeLine}
-                    </span>
-                    <span className="personal-diff-number" aria-hidden>
-                      {afterLine}
-                    </span>
-                    <span
-                      className="personal-diff-sign"
-                      aria-label={marker === '+' ? '新增' : marker === '-' ? '删除' : '保留'}
-                    >
-                      {marker === ' ' ? ' ' : marker}
-                    </span>
-                    <code>{line.slice(1)}</code>
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
+    <section
+      aria-label="提案文字差异"
+      className="overflow-hidden rounded-kb-control border border-kb-line text-xs leading-6"
+    >
+      {(expanded ? lines : lines.slice(0, 12)).map(line => (
+        <div
+          key={line.key}
+          data-change={line.marker === '+' ? 'added' : line.marker === '-' ? 'removed' : 'context'}
+          className={`flex min-w-0 gap-2 px-2 ${line.marker === '+' ? 'bg-kb-success-tint text-kb-success' : line.marker === '-' ? 'bg-kb-danger-tint text-kb-danger line-through' : 'text-kb-fg-muted'}`}
+        >
+          <span aria-hidden className="w-6 shrink-0 text-right opacity-50">
+            {line.old}
+          </span>
+          <span aria-hidden className="w-6 shrink-0 text-right opacity-50">
+            {line.next}
+          </span>
+          <span aria-label={line.marker === '+' ? '新增' : line.marker === '-' ? '删除' : '保留'}>{line.marker}</span>
+          <code className="min-w-0 whitespace-pre-wrap break-words">{line.text}</code>
+        </div>
+      ))}
+      {lines.length > 12 && (
+        <Button variant="ghost" size="sm" className="w-full" onClick={() => setExpanded(!expanded)}>
+          {expanded ? '收起差异' : '展开差异'}
+        </Button>
+      )}
     </section>
   );
 }

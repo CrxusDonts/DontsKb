@@ -560,9 +560,9 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await queued.getByRole('button', { name: '保存排队目标' }).click();
   await expect.poll(() => edits.length).toBe(1);
   expect(edits[0]).toMatchObject({ baseRevision: 1, instruction: '只整理核心观点' });
-  await expect(edit).toHaveCount(0);
+  await expect(edit).toBeHidden();
   await expect(queued.getByRole('button', { name: '编辑消息' })).toBeFocused();
-  await expect(queued.getByText('只整理核心观点', { exact: true })).toBeVisible();
+  await expect(queued.locator('p').filter({ hasText: /^只整理核心观点$/ })).toBeVisible();
   await log.evaluate(el => {
     el.scrollTop = 0;
     el.dispatchEvent(new Event('scroll'));
@@ -635,4 +635,233 @@ test('05-04 running steps expand and the streaming cursor respects reduced motio
   await page.screenshot({ animations: 'disabled', path: `${shots}/05-04-running-1280-light.png` });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(cursor).toHaveCSS('animation-name', 'none');
+});
+
+test('05-05 proposal cards: comparison focus, draft adjustment, original approval replay, parameters and capture', async ({
+  page,
+}) => {
+  await fixture(page);
+  const now = new Date().toISOString();
+  const base = {
+    taskId: 'task-proposals',
+    targetId: documentId,
+    baseRevision: 14,
+    goalRevision: 1,
+    digest: 'a'.repeat(64),
+    status: 'pending',
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  const proposals = [
+    { ...base, id: 'proposal-document', kind: 'document_edit', summary: '修改文章' },
+    { ...base, id: 'proposal-service', kind: 'mcp_action', summary: '创建 Issue' },
+    { ...base, id: 'proposal-capture', kind: 'capture_note', summary: '收集摘录' },
+  ];
+  const task = () => ({
+    id: base.taskId,
+    conversationId: firstId,
+    goal: '改写笔记，创建提醒并收集摘录',
+    goalRevision: 1,
+    status: 'waiting_confirmation',
+    modelId: 'fixture',
+    requestedKind: 'auto',
+    kind: 'edit',
+    plan: '',
+    partialText: '',
+    answer: '已准备好修改建议，请核对后确认。',
+    toolCalls: 3,
+    modelRequests: 2,
+    activeMillis: 41000,
+    authorization: 1,
+    materials: [],
+    proposals,
+    historyTurns: 0,
+    historyOmitted: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const decisions: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({
+        conversation: { id: firstId, title: '05-05 提案卡片', sequence: 0 },
+        tasks: [task()],
+        sequence: 0,
+      });
+    if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    const p = proposals.find(p => path.includes(p.id));
+    if (p && route.request().method() === 'GET')
+      return json({
+        proposal: p,
+        beforeTitle: p.kind === 'mcp_action' ? 'GitHub / create_issue' : '思考，快与慢',
+        beforeMarkdown:
+          p.kind === 'mcp_action'
+            ? '资源：donts/kb\n基准版本：3\n风险：high'
+            : p.kind === 'capture_note'
+              ? ''
+              : '大多数判断错误来自系统 1 的捷径，而系统 2 懒得去检查它。',
+        afterTitle: p.kind === 'capture_note' ? '锚定效应摘录' : '思考，快与慢',
+        afterMarkdown:
+          p.kind === 'mcp_action'
+            ? JSON.stringify({
+                repository: 'donts/kb',
+                title: '整理锚定效应笔记',
+                body: '先记录自己的估价。'.repeat(30),
+              })
+            : p.kind === 'capture_note'
+              ? '第一行：先独立估价。\n第二行：再比较报价。\n第三行：回到真实价值。\n第四行：延后阅读。'
+              : '我们犯的错，多半是系统 1 抄了近道，系统 2 又懒得把关。',
+        beforeContent: null,
+        afterContent: null,
+        warnings: [],
+        changedBlockIds: ['b'],
+      });
+    if (p && path.endsWith('/confirm')) {
+      decisions.push(route.request().postDataJSON());
+      if (decisions.length === 1)
+        return route.fulfill({ status: 503, json: { code: 'temporarily_unavailable', desc: '测试断线' } });
+      p.status = 'applied';
+      return json(p);
+    }
+    return route.fallback();
+  });
+  await page.goto('/agent?c=' + firstId);
+  const doc = page.getByRole('region', { name: '文章修改提案' });
+  await expect(doc.getByRole('heading', { name: '修改《思考，快与慢》' })).toBeVisible();
+  expect(decisions).toHaveLength(0);
+  const compare = doc.getByRole('button', { name: '查看全文对比' });
+  await compare.click();
+  await expect(page.getByRole('dialog', { name: '全文对比' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(compare).toBeFocused();
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill('已有草稿');
+  await doc.getByRole('button', { name: '调整要求' }).click();
+  await expect(input).toHaveValue('已有草稿\n\n请调整：');
+  await expect(input).toBeFocused();
+  expect(decisions).toHaveLength(0);
+  const service = page.getByRole('region', { name: '服务操作提案' });
+  await service.getByRole('button', { name: '查看参数' }).click();
+  const params = page.getByRole('dialog', { name: '全部参数' });
+  await expect(params.getByRole('table')).toContainText('repository');
+  await params.getByText('展开长值').click();
+  await expect(params.getByText('先记录自己的估价。'.repeat(30), { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(service.getByRole('button', { name: '查看参数' })).toBeFocused();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await doc.scrollIntoViewIfNeeded();
+    await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-proposals-1280-${theme}.png` });
+    await service.screenshot({ animations: 'disabled', path: `${shots}/05-05-service-1280-${theme}.png` });
+  }
+  const capture = page.getByRole('region', { name: '收集条目提案' });
+  await expect(capture.getByRole('button', { name: '保存到收集箱' })).toBeVisible();
+  await capture.screenshot({ animations: 'disabled', path: `${shots}/05-05-capture-1280-dark.png` });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await doc.scrollIntoViewIfNeeded();
+  await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-proposals-375-light.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await doc.getByRole('button', { name: '应用到页面' }).click();
+  await expect(doc.getByText('结果未知', { exact: true })).toBeVisible();
+  await doc.getByRole('button', { name: '核实结果' }).click();
+  await expect(doc.getByText('已应用', { exact: true })).toBeVisible();
+  expect(decisions).toHaveLength(2);
+  expect(decisions[1]).toEqual(decisions[0]);
+  await capture.getByText('查看完整正文', { exact: true }).click();
+  await expect(capture.getByLabel('完整收集正文')).toContainText('第四行：延后阅读。');
+  await capture.getByRole('button', { name: '保存到收集箱', exact: true }).click();
+  await expect(capture.getByText('已应用', { exact: true })).toBeVisible();
+  expect(decisions).toHaveLength(3);
+});
+
+test('05-05 task banners: queued edit, cancellation, new-budget resume and stopped state', async ({ page }) => {
+  await fixture(page);
+  const now = new Date().toISOString();
+  const base = {
+    conversationId: firstId,
+    goalRevision: 1,
+    modelId: 'fixture',
+    requestedKind: 'auto',
+    kind: 'research',
+    plan: '',
+    partialText: '',
+    toolCalls: 0,
+    modelRequests: 0,
+    activeMillis: 0,
+    authorization: 1,
+    materials: [],
+    proposals: [],
+    historyTurns: 0,
+    historyOmitted: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const tasks = [
+    { ...base, id: 'banner-queued', goal: '接下来整理核心观点', status: 'queued' },
+    { ...base, id: 'banner-blocked', goal: '继续研究锚定效应', status: 'blocked', blocker: 'execution_interrupted' },
+    { ...base, id: 'banner-limit', goal: '进一步查阅全部材料', status: 'blocked', blocker: 'agent_budget_exhausted' },
+    { ...base, id: 'banner-stopped', goal: '暂停这次研究', status: 'cancelled' },
+  ];
+  const actions: string[] = [];
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({ conversation: { id: firstId, title: '05-05 任务横幅', sequence: 0 }, tasks, sequence: 0 });
+    if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    const t = tasks.find(t => path.includes(t.id));
+    if (t && path.endsWith('/resume')) {
+      actions.push('resume');
+      return json(t);
+    }
+    if (t && path.endsWith('/cancel')) {
+      actions.push('cancel');
+      return json({ ...t, status: 'cancelled' });
+    }
+    if (t && route.request().method() === 'PATCH') {
+      t.goal = route.request().postDataJSON().instruction;
+      t.goalRevision++;
+      return json(t);
+    }
+    return route.fallback();
+  });
+  await page.goto('/agent?c=' + firstId);
+  const log = page.getByRole('log');
+  const queued = log.locator('[data-row-key="banner-queued"]');
+  await queued.getByRole('button', { name: '编辑', exact: true }).click();
+  const input = queued.getByRole('textbox', { name: '新的排队目标' });
+  await expect(input).toBeFocused();
+  await input.fill('先整理定义');
+  await queued.getByRole('button', { name: '保存排队目标' }).click();
+  await expect(queued.getByRole('textbox')).toBeHidden();
+  await expect(queued.locator('p').filter({ hasText: /^先整理定义$/ })).toBeVisible();
+  await expect(log.getByText('执行预算已用尽', { exact: false })).toBeAttached();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await log.evaluate(el => {
+      el.scrollTop = 0;
+    });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-banners-1280-${theme}.png` });
+  }
+  await log.locator('[data-row-key="banner-blocked"]').getByRole('button', { name: '继续任务', exact: true }).click();
+  await expect.poll(() => actions.filter(x => x === 'resume').length).toBe(1);
+  await queued.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect.poll(() => actions.filter(x => x === 'cancel').length).toBe(1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await log.evaluate(el => {
+    el.scrollTop = 0;
+  });
+  await page.screenshot({ animations: 'disabled', path: `${shots}/05-05-banners-375-light.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

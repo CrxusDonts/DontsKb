@@ -1,0 +1,196 @@
+import type { BackendComponents } from '@dontskb/api-client';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
+import { ProposalViewer } from '../../../../../src/features/personal-agent/proposal-viewer';
+import { readAgentWrite } from '../../../../../src/features/personal-agent/write-recovery';
+
+vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
+vi.mock('../../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'http://local' }) }));
+type Proposal = BackendComponents['schemas']['AgentProposal'];
+const proposal: Proposal = {
+  id: 'p',
+  taskId: 't',
+  kind: 'document_edit',
+  targetId: 'doc',
+  baseRevision: 14,
+  goalRevision: 1,
+  summary: '改写一段',
+  digest: 'a'.repeat(64),
+  status: 'pending',
+  expiresAt: '2099-01-01T00:00:00Z',
+};
+const detail = {
+  proposal,
+  beforeTitle: '思考，快与慢',
+  afterTitle: '思考，快与慢',
+  beforeMarkdown: '原句',
+  afterMarkdown: '新句',
+  beforeContent: null,
+  afterContent: null,
+  changedBlockIds: ['b'],
+  warnings: [],
+};
+beforeEach(() => localStorage.clear());
+function mount(p = proposal, fields = {}, extra = {}) {
+  const api = {
+    proposal: vi.fn().mockResolvedValue({ ...detail, ...fields, proposal: p }),
+    decide: vi.fn().mockResolvedValue({ ...p, status: 'applied' }),
+    reconcile: vi.fn().mockRejectedValue(new Error('offline')),
+  };
+  const props = {
+    proposal: p,
+    api: api as unknown as PersonalAgentApi,
+    scope: 'test',
+    refresh: vi.fn(),
+    close: vi.fn(),
+    presentation: 'inline' as const,
+    ...extra,
+  };
+  return { ...render(<ProposalViewer {...props} />), api, props };
+}
+it('renders document diff and only confirms after the editor guard, retaining the write lock and receipt', async () => {
+  const beforeConfirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const { api } = mount(proposal, {}, { beforeConfirm });
+  await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
+  expect(screen.getByText('基于第 14 版')).toBeVisible();
+  expect(screen.getByText('原句').closest('[data-change]')).toHaveClass('bg-kb-danger-tint', 'line-through');
+  expect(api.decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '应用到页面' }));
+  await screen.findByRole('alert');
+  expect(beforeConfirm).toHaveBeenCalledWith('doc');
+  expect(api.decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '应用到页面' }));
+  await screen.findByText('已应用');
+  expect(api.decide).toHaveBeenCalledTimes(1);
+  expect(readAgentWrite('http://local', 'owner', 'doc')?.status).toBe('applied');
+  expect(screen.queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
+});
+it('keeps unknown approval identity across unmount and verifies by retrying the same decision', async () => {
+  const first = mount();
+  first.api.decide.mockRejectedValue(new Error('offline'));
+  await screen.findByRole('button', { name: '应用到页面' });
+  fireEvent.click(screen.getByRole('button', { name: '应用到页面' }));
+  await screen.findByText('结果未知');
+  const original = first.api.decide.mock.calls[0];
+  first.unmount();
+  const second = mount();
+  await screen.findByRole('button', { name: '核实结果' });
+  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
+  await waitFor(() => expect(second.api.decide).toHaveBeenCalledTimes(1));
+  expect(second.api.decide.mock.calls[0]).toEqual(original);
+});
+it('opens full comparison without confirming and offers it on conflict', async () => {
+  const { api } = mount({ ...proposal, status: 'conflicted' });
+  await screen.findByText(/页面已被修改/);
+  fireEvent.click(screen.getByRole('button', { name: '查看全文对比' }));
+  const dialog = await screen.findByRole('dialog', { name: '全文对比' });
+  expect(within(dialog).getByLabelText('修改前')).toHaveTextContent('原句');
+  expect(within(dialog).getByLabelText('修改后')).toHaveTextContent('新句');
+  expect(api.decide).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
+});
+it('requests composer adjustment without sending or approving', async () => {
+  const onAdjust = vi.fn();
+  const { api } = mount(proposal, {}, { onAdjust });
+  fireEvent.click(await screen.findByRole('button', { name: '调整要求' }));
+  expect(onAdjust).toHaveBeenCalledWith('请调整：');
+  expect(api.decide).not.toHaveBeenCalled();
+});
+it('folds document diffs after twelve lines and expands on request', async () => {
+  mount(proposal, { beforeMarkdown: '', afterMarkdown: Array.from({ length: 20 }, (_, i) => `新增行${i}`).join('\n') });
+  await screen.findByRole('button', { name: '展开差异' });
+  expect(screen.queryByText('新增行19')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '展开差异' }));
+  expect(screen.getByText('新增行19')).toBeVisible();
+});
+it.each([
+  ['low', '低风险'],
+  ['content', '中风险'],
+  ['high', '高风险'],
+])('shows %s service risk, all parameters and explicit actions', async (risk, label) => {
+  const { api } = mount(
+    { ...proposal, kind: 'mcp_action' },
+    {
+      beforeTitle: 'GitHub / create_issue',
+      beforeMarkdown: `资源：repo\n基准版本：3\n风险：${risk}`,
+      afterMarkdown: JSON.stringify({ title: '整理笔记', body: '长'.repeat(220), nested: { enabled: true } }),
+    },
+  );
+  await screen.findByRole('heading', { name: 'GitHub / create_issue' });
+  expect(screen.getByText(label!)).toBeVisible();
+  expect(screen.getByRole('table', { name: '全部参数' })).toHaveTextContent('nested');
+  fireEvent.click(screen.getByText('展开长值'));
+  expect(screen.getByText('长'.repeat(220))).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+  await waitFor(() => expect(api.decide).toHaveBeenCalledWith('p', 'confirm', expect.any(String), proposal.digest));
+});
+it('previews capture text and saves only on explicit click', async () => {
+  const { api } = mount(
+    { ...proposal, kind: 'capture_note' },
+    { afterTitle: '摘录', afterMarkdown: '第一行\n第二行\n第三行\n第四行' },
+  );
+  await screen.findByRole('heading', { name: '摘录' });
+  expect(screen.getByLabelText('收集正文')).toHaveClass('line-clamp-3');
+  expect(api.decide).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保存到收集箱' }));
+  await screen.findByText('已应用');
+});
+it.each(['applied', 'rejected', 'expired', 'cancelled', 'executing'] as const)(
+  'hides decision buttons in %s status',
+  async status => {
+    mount({ ...proposal, status });
+    await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
+    expect(screen.queryByRole('button', { name: /应用到页面|拒绝|调整要求/ })).not.toBeInTheDocument();
+  },
+);
+it('treats elapsed pending proposals as expired and allows rejection while pending', async () => {
+  const first = mount({ ...proposal, expiresAt: '2000-01-01T00:00:00Z' });
+  await screen.findByText('已过期');
+  expect(screen.queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
+  first.unmount();
+  const second = mount();
+  fireEvent.click(await screen.findByRole('button', { name: '拒绝' }));
+  await waitFor(() =>
+    expect(second.api.decide).toHaveBeenCalledWith('p', 'reject', expect.any(String), proposal.digest),
+  );
+});
+
+it('allows reviewing capture text after the three-line preview before saving', async () => {
+  const { api } = mount({ ...proposal, kind: 'capture_note' }, { afterMarkdown: '行一\n行二\n行三\n重要的第四行' });
+  fireEvent.click(await screen.findByText('查看完整正文'));
+  expect(await screen.findByLabelText('完整收集正文')).toBeVisible();
+  expect(screen.getByLabelText('完整收集正文')).toHaveTextContent('重要的第四行');
+  expect(api.decide).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['document_edit', '/documents/doc', '打开文章'],
+  ['capture_note', '/captures/doc', '打开收集条目'],
+] as const)('keeps navigation to the applied %s receipt target', async (kind, href, label) => {
+  const p = {
+    ...proposal,
+    kind,
+    status: 'applied' as const,
+    receipt: {
+      action: kind,
+      targetId: 'doc',
+      operationId: 'op',
+      revision: 15,
+      resultHash: 'hash',
+      changedBlockIds: [],
+    },
+  };
+  const api = { proposal: async () => ({ ...detail, proposal: p }) } as unknown as PersonalAgentApi;
+  const routeTree = createRootRoute({
+    component: () => (
+      <ProposalViewer proposal={p} api={api} scope="links" close={() => {}} refresh={() => {}} presentation="inline" />
+    ),
+  });
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
+  await router.load();
+  render(<RouterProvider router={router} />);
+  expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', href);
+  expect(screen.queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
+});

@@ -74,11 +74,14 @@ export function AgentComposer({
   currentCapture?: (Attachment & { revision: number }) | undefined;
   modelName?: string | undefined;
   onStop?: (() => void) | undefined;
-  starter?: { id: string; text: string; selection?: boolean; document?: Attachment | undefined } | undefined;
+  starter?:
+    | { id: string; text: string; append?: boolean; selection?: boolean; document?: Attachment | undefined }
+    | undefined;
   onStarterConsumed?: (() => void) | undefined;
 }) {
   const key = `dontskb:personal-agent-draft:v1:${scope}`;
   const [draft, setDraft] = useState<Draft>(() => readDraft(key));
+  const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const [selectionError, setSelectionError] = useState(false);
   const [sending, setSending] = useState(false);
@@ -128,13 +131,19 @@ export function AgentComposer({
         return;
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
-    } else if (!draft.text) {
-      if (!persist({ ...draft, text: starter.text })) return;
+    } else if (!draft.text || starter.append) {
+      const text = starter.append && draft.text ? `${draft.text}\n\n${starter.text}` : starter.text;
+      if (text.length > 18000) {
+        setAdjustmentTooLong(true);
+        return;
+      }
+      setAdjustmentTooLong(false);
+      if (!persist({ ...draft, text })) return;
       input.current?.focus({ preventScroll: true });
     }
     consumedStarter.current = starter.id;
     onStarterConsumed?.();
-  }, [starter?.id, frozenInput, full, currentDocument?.id, draft.options, storageError]);
+  }, [starter?.id, frozenInput, full, currentDocument?.id, draft.options, draft.text, storageError]);
   // field-sizing grows in modern browsers; this also handles Safari before field-sizing support.
   useEffect(() => {
     if (!input.current) return;
@@ -408,6 +417,11 @@ export function AgentComposer({
         {incompatibleAttachments && (
           <p role="status" className="mt-2 text-xs text-kb-warning">
             引导当前任务不能新增附件，请切换为排队发送，或移除附件。
+          </p>
+        )}
+        {adjustmentTooLong && (
+          <p role="alert" className="mt-2 text-xs text-kb-warning">
+            调整要求会超过 18,000 字符上限，请缩短草稿。原稿已保留。
           </p>
         )}
         {selectionError && (

@@ -52,6 +52,7 @@ export function AgentConversation({
     id: string;
     text: string;
     selection?: boolean;
+    append?: boolean;
     document?: { id: string; title: string } | undefined;
     conversationId: string;
   }>();
@@ -171,6 +172,10 @@ export function AgentConversation({
                   approvalScope={agent.approvalScope}
                   refreshAfterWrite={agent.refreshAfterWrite}
                   beforeConfirm={beforeConfirm}
+                  onAdjust={text => {
+                    if (agent.conversationId)
+                      setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, text, append: true });
+                  }}
                 />
               ))
             ) : (
