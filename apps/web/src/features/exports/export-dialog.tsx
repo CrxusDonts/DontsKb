@@ -44,8 +44,9 @@ function exportTreeRows(items: readonly DocumentTreeItem[]): ExportTreeRow[] {
   const append = (item: DocumentTreeItem, ancestors: readonly string[]) => {
     if (visited.has(item.id)) return;
     visited.add(item.id);
-    const path = [...ancestors, item.title];
-    rows.push({ id: item.id, title: item.title, path: path.join(' / '), depth: ancestors.length });
+    const title = item.title.trim() || '未命名页面';
+    const path = [...ancestors, title];
+    rows.push({ id: item.id, title, path: path.join(' / '), depth: ancestors.length });
     for (const child of children.get(item.id) ?? []) append(child, path);
   };
   for (const root of children.get(null) ?? []) append(root, []);

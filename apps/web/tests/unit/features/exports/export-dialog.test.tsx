@@ -170,6 +170,17 @@ describe('ExportDialog', () => {
     expect(screen.getByText('已选择 2 个页面，将导出 3 个页面')).toBeVisible();
   });
 
+  it('labels untitled pages instead of leaving an empty row', async () => {
+    renderDialog({
+      items: [
+        { id: 'blank', workspaceId: 'workspace-1', title: '  ', parentId: null, sortOrder: 'a', revision: 1 },
+        { id: 'blank-child', workspaceId: 'workspace-1', title: '子页', parentId: 'blank', sortOrder: 'a', revision: 1 },
+      ],
+    });
+    expect(await screen.findByRole('checkbox', { name: '未命名页面' })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: '未命名页面 / 子页' })).toBeVisible();
+  });
+
   it('blocks a descendant selection whose effective count exceeds 100', async () => {
     const user = userEvent.setup();
     const manyItems: DocumentTreeItem[] = [
