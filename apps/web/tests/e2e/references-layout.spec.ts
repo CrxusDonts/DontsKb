@@ -1,3 +1,4 @@
+import { enterEditMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory router fixture.');
@@ -21,7 +22,7 @@ for (const width of [1600, 390]) {
     await expect(details.getByText('同一页面还有第二处引用。')).toBeVisible();
     await details.getByRole('tab', { name: '引用', exact: true }).click();
     await details.getByRole('button', { name: '展开 2 处引用' }).click();
-    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true, includeHidden: true });
     await editor.evaluate(element => {
       element.dataset.referencesIdentity = 'original';
     });
@@ -30,7 +31,7 @@ for (const width of [1600, 390]) {
     await expect(editor).toHaveAttribute('data-references-identity', 'original');
     if (width < 720) await expect(details).not.toBeVisible();
     await summary.getByRole('button', { name: '引用 1', exact: true }).click();
-    expect(await details.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect.poll(() => details.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await details.getByRole('button', { name: '工具协议', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('工具协议');
     await summary.getByRole('button', { name: '反向链接 1' }).click();
@@ -47,9 +48,9 @@ test('outgoing count follows native editing and undo without waiting for a save'
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/tests/e2e/fixtures/page-creation.html?references');
   const summary = page.getByRole('navigation', { name: '页面引用关系' });
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   await summary.getByRole('button', { name: '引用 1', exact: true }).click();
-  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true, includeHidden: true });
   await editor.click();
   await editor.press('ControlOrMeta+a');
   await editor.press('ControlOrMeta+a');

@@ -5,7 +5,7 @@ test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fix
 const title = (page: Page) => page.getByRole('textbox', { name: '页面标题' });
 const editor = (page: Page) => page.getByRole('textbox', { name: '正文编辑器' });
 const other = (page: Page) =>
-  page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '另一页面', exact: true });
+  page.getByRole('region', { name: '页面' }).getByRole('button', { name: '另一页面', exact: true });
 for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
   test(`failed IndexedDB keeps edits on rejected ${action}, explicit discard allows departure`, async ({ page }) => {
     await page.goto('/tests/e2e/fixtures/departure.html');
@@ -28,12 +28,12 @@ for (const action of ['switch', 'create', 'back', 'forward', 'logout']) {
     await editor(page).fill('未持久化的修改');
     const trigger = async () => {
       if (action === 'switch') await other(page).click();
-      if (action === 'create') await page.getByRole('button', { name: '新建文章', exact: true }).click();
+      if (action === 'create') await page.getByRole('button', { name: '新建页面', exact: true }).click();
       if (action === 'back') await page.evaluate(() => history.back());
       if (action === 'forward') await page.evaluate(() => history.forward());
       if (action === 'logout') {
         if (!(await page.getByRole('menuitem', { name: '退出登录', exact: true }).isVisible())) {
-          await page.getByRole('button', { name: '设置与帮助' }).click();
+          await page.getByRole('button', { name: '账户与设置' }).click();
         }
         await page.getByRole('menuitem', { name: '退出登录', exact: true }).click();
       }
@@ -60,7 +60,7 @@ test('pending page creation disables body and title until final navigation', asy
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '延迟创建响应' }).click();
-  await page.getByRole('button', { name: '新建文章', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(title(page)).toBeDisabled();
   await expect(editor(page)).toHaveAttribute('contenteditable', 'false');
   await page.getByRole('button', { name: '完成创建响应' }).click();
@@ -80,7 +80,7 @@ test('cached page switching stays responsive while checkpoint metadata is pendin
   await expect(title(page)).toHaveValue('另一页面');
 
   await page.getByRole('button', { name: '延迟检查点' }).click();
-  await page.getByRole('navigation', { name: '页面列表' }).getByRole('button', { name: '原页面', exact: true }).click();
+  await page.getByRole('region', { name: '页面' }).getByRole('button', { name: '原页面', exact: true }).click();
   await enterEditMode(page);
 
   await expect(title(page)).toHaveValue('原页面');
@@ -90,7 +90,7 @@ test('cached page switching stays responsive while checkpoint metadata is pendin
 
 test('desktop close preserves a local draft when the server is offline', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '模拟断网' }).click();
@@ -122,7 +122,7 @@ test('desktop close preserves a local draft when the server is offline', async (
 
 test('desktop close freezes input while checkpoint is pending', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   await expect(title(page)).toHaveValue('原页面');
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '延迟检查点' }).click();
@@ -138,7 +138,7 @@ test('desktop close freezes input while checkpoint is pending', async ({ page })
 
 test('desktop close cancellation preserves unprotected edits and restores input', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '启用草稿写入故障' }).click();
   await editor(page).fill('未持久化的桌面修改');

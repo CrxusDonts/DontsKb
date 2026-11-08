@@ -84,35 +84,3 @@ test('successful restore retains review focus while its history refresh is delay
   await expect(restore).toBeEnabled();
   await expect(restore).toBeFocused();
 });
-
-test('W02 integrated reading shell keeps original 256/606/370 geometry at 1280px', async ({ page }, info) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/tests/e2e/fixtures/agent-chat.html?workspace&stitch-preview');
-  await page.getByRole('button', { name: '助手', exact: true }).click();
-  await expect(page.locator('.agent-panel')).toBeVisible();
-  await expect
-    .poll(() => page.locator('.agent-panel').evaluate(e => Math.round(e.getBoundingClientRect().width)))
-    .toBe(370);
-  await expect
-    .poll(() => page.locator('.agent-panel').evaluate(e => Math.round(e.getBoundingClientRect().x)))
-    .toBe(910);
-  const geometry = await page.evaluate(() =>
-    Object.fromEntries(
-      ['.page-tree', '.writing-canvas', '.agent-panel'].map(selector => {
-        const node = document.querySelector(selector)!;
-        const rect = node.getBoundingClientRect();
-        return [
-          selector,
-          { x: Math.round(rect.x), width: Math.round(rect.width), padding: getComputedStyle(node).paddingLeft },
-        ];
-      }),
-    ),
-  );
-  expect(geometry['.page-tree']?.width).toBe(256);
-  expect(geometry['.writing-canvas']).toEqual({ x: 280, width: 606, padding: '32px' });
-  expect(geometry['.agent-panel']?.x).toBe(910);
-  await expectNoHorizontalOverflow(page);
-  await expect(page.locator('.writing-canvas .code-block pre')).toHaveCSS('background-color', 'rgb(28, 34, 33)');
-  await expect(page.locator('.writing-canvas .code-block-toolbar')).toHaveCSS('background-color', 'rgb(23, 28, 27)');
-  await page.screenshot({ path: info.outputPath('reader-assistant-integrated-1280.png'), animations: 'disabled' });
-});

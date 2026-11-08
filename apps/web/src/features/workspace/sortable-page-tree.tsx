@@ -21,7 +21,12 @@ import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
-import { ContextMenu, ContextMenuItem as MenuItem } from '../../ui/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem as MenuItem,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { isUnnamedDocument } from '../navigation/document-display-title';
 import {
   type DocumentTreeItem,
@@ -142,89 +147,132 @@ function PageTreeMenu({
 }) {
   const returnFocusRef = useRef<HTMLElement | null>(state.anchor);
   returnFocusRef.current = state.anchor;
+  const menuRef = useRef<HTMLDivElement>(null);
+  const restoreMenuFocus = useRef(true);
   const [copyStatus, setCopyStatus] = useState('');
   const [choosingDestination, setChoosingDestination] = useState(false);
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [choosingDestination]);
   return (
-    <ContextMenu
+    <DropdownMenu
       open
-      point={{ x: state.x, y: state.y }}
-      onOpenChange={() => onClose(false)}
-      returnFocusRef={returnFocusRef}
-      className="page-tree-menu kb-glass rounded-kb-card border-kb-line p-1.5 text-kb-fg shadow-kb-overlay"
-      aria-label={`页面操作：${pageLabel(state.item)}`}
+      modal={false}
+      onOpenChange={open => {
+        if (!open) onClose(false);
+      }}
     >
-      <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
-      {choosingDestination ? (
-        <>
-          <MenuItem type="button" role="menuitem" onClick={() => setChoosingDestination(false)}>
-            返回页面操作
-          </MenuItem>
-          <MenuItem type="button" role="menuitem" disabled={state.item.parentId === null} onClick={() => onMove(null)}>
-            工作区顶层
-          </MenuItem>
-          {moveTargets.map(target => (
+      <DropdownMenuTrigger asChild>
+        <button
+          tabIndex={-1}
+          aria-hidden="true"
+          className="pointer-events-none fixed size-0 border-0 p-0"
+          style={{ left: state.x, top: state.y }}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        ref={menuRef}
+        sideOffset={0}
+        align="start"
+        collisionPadding={8}
+        className="min-w-[210px] max-w-[min(300px,calc(100vw-16px))]"
+        aria-labelledby={undefined}
+        aria-label={`页面操作：${pageLabel(state.item)}`}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (restoreMenuFocus.current) returnFocusRef.current?.focus({ preventScroll: true });
+        }}
+      >
+        <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
+        {choosingDestination ? (
+          <>
             <MenuItem
-              key={target.id}
-              type="button"
               role="menuitem"
-              aria-label={`移动到：${pageLabel(target)}`}
-              title={pageLabel(target)}
-              disabled={target.id === state.item.parentId}
-              onClick={() => onMove(target.id)}
-              style={{ paddingInlineStart: 9 + Math.min(target.depth, 6) * 12 }}
-            >
-              {pageLabel(target)}
-            </MenuItem>
-          ))}
-        </>
-      ) : (
-        <>
-          <MenuItem
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onClose(false);
-              void onOpen?.(state.item.id);
-            }}
-          >
-            打开页面
-          </MenuItem>
-          {onCreate ? (
-            <MenuItem
-              type="button"
-              role="menuitem"
-              disabled={createPageBusy}
-              onClick={() => {
-                onClose(false);
-                onCreate(state.item.id);
+              onSelect={event => {
+                event.preventDefault();
+                setChoosingDestination(false);
               }}
             >
-              新建子页面
+              返回页面操作
             </MenuItem>
-          ) : null}
-          <MenuItem type="button" role="menuitem" onClick={() => setChoosingDestination(true)}>
-            移动页面
-          </MenuItem>
-          <MenuItem
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(new URL(`/documents/${state.item.id}`, getPlatform().apiOrigin).href)
-                .then(() => setCopyStatus('页面链接已复制'))
-                .catch(() => setCopyStatus('无法复制链接，请检查浏览器剪贴板权限'));
-            }}
-          >
-            复制页面链接
-          </MenuItem>
-        </>
-      )}
-      {copyStatus ? (
-        <p className="page-tree-menu-status" role={copyStatus.startsWith('无法') ? 'alert' : 'status'}>
-          {copyStatus}
-        </p>
-      ) : null}
-    </ContextMenu>
+            <MenuItem role="menuitem" disabled={state.item.parentId === null} onClick={() => onMove(null)}>
+              工作区顶层
+            </MenuItem>
+            {moveTargets.map(target => (
+              <MenuItem
+                key={target.id}
+                role="menuitem"
+                aria-label={`移动到：${pageLabel(target)}`}
+                title={pageLabel(target)}
+                disabled={target.id === state.item.parentId}
+                onClick={() => onMove(target.id)}
+                style={{ paddingInlineStart: 9 + Math.min(target.depth, 6) * 12 }}
+              >
+                {pageLabel(target)}
+              </MenuItem>
+            ))}
+          </>
+        ) : (
+          <>
+            <MenuItem
+              role="menuitem"
+              onClick={() => {
+                restoreMenuFocus.current = false;
+                onClose(false);
+                void onOpen?.(state.item.id);
+              }}
+            >
+              打开页面
+            </MenuItem>
+            {onCreate ? (
+              <MenuItem
+                role="menuitem"
+                disabled={createPageBusy}
+                onClick={() => {
+                  restoreMenuFocus.current = false;
+                  onClose(false);
+                  onCreate(state.item.id);
+                }}
+              >
+                新建子页面
+              </MenuItem>
+            ) : null}
+            <MenuItem
+              role="menuitem"
+              onSelect={event => {
+                event.preventDefault();
+                setChoosingDestination(true);
+              }}
+            >
+              移动页面
+            </MenuItem>
+            <MenuItem
+              role="menuitem"
+              onSelect={event => {
+                event.preventDefault();
+                void navigator.clipboard
+                  .writeText(new URL(`/documents/${state.item.id}`, getPlatform().apiOrigin).href)
+                  .then(() => setCopyStatus('页面链接已复制'))
+                  .catch(() => setCopyStatus('无法复制链接，请检查浏览器剪贴板权限'));
+              }}
+            >
+              复制页面链接
+            </MenuItem>
+          </>
+        )}
+        {copyStatus ? (
+          <p className="page-tree-menu-status" role={copyStatus.startsWith('无法') ? 'alert' : 'status'}>
+            {copyStatus}
+          </p>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

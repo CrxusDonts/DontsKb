@@ -1,3 +1,4 @@
+import { enterEditMode, setViewMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the isolated Vite fixture.');
@@ -22,7 +23,7 @@ test('same-origin hyperlinks navigate in the app, locate the block and preserve 
 
 test('plain hyperlink clicks stay in the current document while editing', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html?hyperlinks');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('link', { name: '普通超链接到另一页面' }).click();
@@ -34,7 +35,7 @@ test('plain hyperlink clicks stay in the current document while editing', async 
 
 test('internal hyperlink navigation respects unsafe draft departure protection', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html?hyperlinks');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '启用草稿写入故障' }).click();
@@ -43,7 +44,7 @@ test('internal hyperlink navigation respects unsafe draft departure protection',
   await page.keyboard.press('End');
   await page.keyboard.insertText('未持久化的修改');
   await expect(editor).toContainText('未持久化的修改');
-  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  await setViewMode(page, 'browse');
   await editor.getByRole('link', { name: /普通超链接/ }).click();
   await expect(page.getByRole('dialog', { name: '修改尚未安全保存' })).toBeVisible();
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
@@ -64,7 +65,7 @@ test('desktop internal popup keeps document navigation in the app and locates th
 
 test('desktop internal popup cancellation preserves unsafe drafts and restores input', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html?hyperlinks');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await page.getByRole('button', { name: '启用草稿写入故障' }).click();
   await page.getByRole('button', { name: '模拟断网' }).click();
@@ -84,7 +85,7 @@ test('desktop internal popup respects a real router blocker without repeating it
   page,
 }) => {
   await page.goto('/tests/e2e/fixtures/departure.html?hyperlinks');
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   await page.getByRole('button', { name: '阻止路由跳转' }).click();
   await page.getByRole('button', { name: '模拟内部新窗口链接' }).click();

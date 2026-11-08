@@ -1,7 +1,7 @@
 import '../../../src/styles/tailwind.css';
 import { createBackendClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-// In-memory editor; only the grant endpoint is supplied by the browser test.
+// In-memory editor; Java metadata and byte endpoints are supplied by the browser test.
 import { createRoot } from 'react-dom/client';
 import { createAssetAccess } from '../../../src/features/assets/asset-access';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
@@ -20,13 +20,13 @@ const subscribe = (listener: (event: AuthEvent) => void) => {
 };
 const access = createAssetAccess({
   apiClient: createBackendClient(location.origin),
-  fetch,
+  fetch: (input, init) => fetch(input, init),
   origin: location.origin,
   subscribe,
 });
 const content = createAssetContent({
   access,
-  fetch,
+  fetch: (input, init) => fetch(input, init),
   subscribe,
   createObjectURL: blob => URL.createObjectURL(blob),
   revokeObjectURL: url => URL.revokeObjectURL(url),

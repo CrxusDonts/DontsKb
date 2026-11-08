@@ -10,9 +10,9 @@ for (const width of [1440, 375]) {
       await page.goto('/tests/e2e/fixtures/page-creation.html');
       const title = page.getByRole('textbox', { name: '页面标题' });
       await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
-      if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
-      const create = page.getByRole('button', { name: '新建文章', exact: true });
-      const nav = page.getByRole('navigation', { name: '页面列表' });
+      if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
+      const create = page.getByRole('button', { name: '新建页面', exact: true });
+      const nav = page.getByRole('region', { name: '页面', exact: true });
       await expect(nav.getByRole('button', { name: '新建子页面', exact: true })).toHaveCount(0);
       await page.evaluate(() => {
         const state = { loadingFlash: false };
@@ -48,14 +48,14 @@ for (const width of [1440, 375]) {
           () => (window as unknown as { creationFrames: { loadingFlash: boolean } }).creationFrames.loadingFlash,
         ),
       ).toBe(false);
-      if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
+      if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
       const parent = page.locator('[data-page-id="fixture-parent"]');
       await parent.getByRole('button', { name: '页面操作：原页面', exact: true }).click();
       const addChild = page.getByRole('menuitem', { name: '新建子页面', exact: true });
       if (width < 720) expect((await addChild.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await addChild.click();
       await expect(title).toHaveValue('');
-      if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
+      if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
       await expect(parent.getByRole('button', { name: '折叠页面：原页面' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
@@ -66,12 +66,12 @@ test('unknown creation outcome keeps the original page and allows a retry', asyn
   await page.goto('/tests/e2e/fixtures/page-creation.html?fail-create');
   const title = page.getByRole('textbox', { name: '页面标题' });
   await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '新建文章', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(
-    page.getByRole('navigation', { name: '页面列表' }).getByRole('alert').filter({ hasText: '创建结果尚未确认' }),
+    page.getByRole('region', { name: '页面', exact: true }).getByRole('alert').filter({ hasText: '创建结果尚未确认' }),
   ).toContainText('创建结果尚未确认，请重试。');
   await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '新建文章', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(title).toHaveValue('');
 });
 
@@ -80,13 +80,14 @@ test('a new article accepts writing immediately and title Enter returns to the b
 }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html');
   await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
-  const more = page.getByLabel('更多新建方式');
+  await expect(page.getByRole('button', { name: '打开 HTML', exact: true })).toBeVisible();
+  const more = page.getByRole('button', { name: '页面操作：原页面', exact: true });
   await more.click();
-  await expect(page.getByRole('button', { name: '导入 HTML', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '新建子页面', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: '导入 HTML', exact: true })).toBeHidden();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(more).toBeFocused();
-  await page.getByRole('button', { name: '新建文章', exact: true }).click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).click();
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const title = page.getByRole('textbox', { name: '页面标题' });
   await expect(title).toBeFocused();

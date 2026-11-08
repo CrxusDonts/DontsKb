@@ -22,7 +22,7 @@ export interface KnowledgeSidebarProps
 }
 export function KnowledgeSidebar({ isHome, onNavigate, ...tree }: KnowledgeSidebarProps) {
   return (
-    <div className="flex min-h-0 flex-col gap-1 text-kb-fg">
+    <div className="flex h-full min-h-0 flex-col gap-1 text-kb-fg">
       <a
         href="/"
         className={sidebarLinkClass}

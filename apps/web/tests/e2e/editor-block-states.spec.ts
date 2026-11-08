@@ -85,7 +85,10 @@ for (const width of [1440, 375, 320]) {
       const blocks = editor.locator(selector);
       for (const block of await blocks.all()) {
         expect(
-          await block.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+          await block.evaluate(el => {
+            const content = el.matches('.asset-image') ? el.querySelector('.media-block-viewport')! : el;
+            return content.scrollWidth <= content.clientWidth + 1;
+          }),
           `${selector} should contain its content`,
         ).toBe(true);
       }

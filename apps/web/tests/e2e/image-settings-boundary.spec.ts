@@ -1,12 +1,13 @@
+import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
 for (const width of [1280, 1920]) {
-  test(`image settings remain inside the paper with the assistant open at ${width}px`, async ({ page }) => {
+  test(`image settings remain inside the paper with the shared right panel open at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/tests/e2e/fixtures/agent-chat.html?workspace&media-settings&empty');
-    await page.getByRole('button', { name: '助手', exact: true }).click();
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?fidelity');
+    await openDetails(page);
     const image = page.locator('[data-blockid="image"]');
     const trigger = image.locator('summary');
     await image.hover();
@@ -52,7 +53,9 @@ test('image settings fit narrow screens and flip above a low trigger', async ({ 
     })
     .toBe(true);
   const trigger = image.locator('summary');
-  await trigger.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().bottom - innerHeight + 24));
+  await trigger.evaluate(element =>
+    element.closest('main')!.scrollBy(0, element.getBoundingClientRect().bottom - innerHeight + 24),
+  );
   await expect
     .poll(async () => {
       const bounds = (await panel.boundingBox())!;

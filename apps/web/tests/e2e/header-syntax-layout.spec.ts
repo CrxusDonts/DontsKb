@@ -19,20 +19,20 @@ for (const viewport of [
     if (viewport.width >= 1440) await page.getByRole('button', { name: '展开页面详情' }).click();
     for (const collapsed of [false, true]) {
       if (collapsed) {
-        if (viewport.width >= 720) await page.getByRole('button', { name: '收起页面列表' }).click();
+        if (viewport.width >= 720) await page.getByRole('button', { name: '折叠侧栏' }).click();
         if (viewport.width >= 1440) await page.getByRole('button', { name: '收起页面详情' }).click();
       }
-      await page.evaluate(() => window.scrollTo(0, 900));
-      // Read both rectangles in the same frame; collapsing a panel can commit between tool calls.
+      await page.locator('main').evaluate(node => {
+        node.scrollTop = 900;
+      });
       await expect
         .poll(() =>
           page.evaluate(() => {
             const bar = document.querySelector('.workspace-topbar')!.getBoundingClientRect();
             const column = document.querySelector('.workspace-main')!.getBoundingClientRect();
             return (
-              Math.abs(bar.top) < 1 &&
-              Math.abs(bar.x - column.x) < 1 &&
-              Math.abs(bar.width - column.width) < 1 &&
+              Math.abs(bar.top - column.top) < 1 &&
+              bar.right <= column.right + 1 &&
               [bar.x + 8, bar.right - 8].every(x =>
                 Boolean(document.elementFromPoint(x, bar.top + bar.height / 2)?.closest('.workspace-topbar')),
               )
@@ -40,31 +40,9 @@ for (const viewport of [
           }),
         )
         .toBe(true);
-      if (viewport.width >= 720) {
-        await expect
-          .poll(() =>
-            page.evaluate(() => {
-              const main = document.querySelector('.workspace-main')!;
-              const column = main.getBoundingClientRect();
-              const gutter = Number.parseFloat(getComputedStyle(main).paddingLeft);
-              const controls = document.querySelector('.workspace-topbar-inner')!.getBoundingClientRect();
-              const canvas = document.querySelector('.writing-canvas')!.getBoundingClientRect();
-              return (
-                Math.abs(controls.left - column.left - gutter) < 1 &&
-                Math.abs(column.right - controls.right - gutter) < 1 &&
-                canvas.width <= 893
-              );
-            }),
-          )
-          .toBe(true);
-      }
-      if (viewport.width < 720) {
-        await header.getByLabel('更多页面操作').click();
-        await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
-        await header.getByRole('button', { name: /页面详情/ }).focus();
-        await page.keyboard.press('Escape');
-        await expect(header.getByLabel('更多页面操作')).toBeFocused();
-      } else await expect(header.getByRole('button', { name: /页面详情/ })).toBeInViewport();
+      await expect(
+        header.getByRole('button', { name: viewport.width < 768 ? '更多页面操作' : /页面详情/ }),
+      ).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
   });

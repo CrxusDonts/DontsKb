@@ -2,6 +2,22 @@ import { expect, test } from '@playwright/test';
 import { expectNativeClipboard, prepareNativeClipboard } from './support/clipboard';
 import { contrastRatio, expectNoHorizontalOverflow } from './support/pure-style';
 
+function controlColors(input: Element) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, 1, 1);
+  const ancestors: Element[] = [];
+  for (let node: Element | null = input; node; node = node.parentElement) ancestors.push(node);
+  for (const node of ancestors.reverse()) {
+    context.fillStyle = getComputedStyle(node).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+  }
+  const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+  return { text: getComputedStyle(input).color, background: `rgb(${r}, ${g}, ${b})` };
+}
+
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
 test('wraps and collapses code without losing text, and preserves native editing and undo', async ({ page }) => {
@@ -35,7 +51,7 @@ test('scrolled code controls remain behind the sticky editor toolbar', async ({ 
   await page.evaluate(() => {
     const trigger = document.querySelector('.code-block-toolbar [data-state]')!.getBoundingClientRect();
     const toolbar = document.querySelector('.editor-toolbar-host')!.getBoundingClientRect();
-    window.scrollBy(0, trigger.top + trigger.height / 2 - toolbar.top - toolbar.height / 2);
+    document.querySelector('main')!.scrollBy(0, trigger.top + trigger.height / 2 - toolbar.top - toolbar.height / 2);
   });
   await expect
     .poll(() =>
@@ -44,13 +60,13 @@ test('scrolled code controls remain behind the sticky editor toolbar', async ({ 
         return Boolean(
           document
             .elementFromPoint(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2)
-            ?.closest('.workspace-topbar'),
+            ?.closest('.editor-toolbar-host'),
         );
       }),
     )
     .toBe(true);
   await page.getByRole('button', { name: '加粗', exact: true }).click({ trial: true });
-  await page.locator('.workspace-topbar').screenshot({ path: testInfo.outputPath('scrolled-code-toolbar.png') });
+  await page.locator('.editor-toolbar-host').screenshot({ path: testInfo.outputPath('scrolled-code-toolbar.png') });
 });
 
 for (const theme of ['light', 'dark']) {
@@ -66,11 +82,12 @@ for (const theme of ['light', 'dark']) {
       const original = await source.textContent();
       const language = block.getByRole('combobox', { name: '代码语言' });
       const trigger = block.locator('.code-block-toolbar [data-state]').first();
-      const colors = await language.evaluate(input => ({
-        text: getComputedStyle(input).color,
-        background: getComputedStyle(input.closest('[data-state]')!).backgroundColor,
-      }));
-      expect(contrastRatio(colors.text, colors.background), JSON.stringify(colors)).toBeGreaterThanOrEqual(4.5);
+      await expect
+        .poll(async () => {
+          const colors = await language.evaluate(controlColors);
+          return contrastRatio(colors.text, colors.background);
+        })
+        .toBeGreaterThanOrEqual(4.5);
       await language.fill('Shell');
       const option = page.getByRole('option', { name: 'Shell / Bash', exact: true });
       await expect(option).toBeInViewport();
@@ -93,13 +110,14 @@ for (const theme of ['light', 'dark']) {
       await expect(source).toHaveCSS('white-space', 'pre-wrap');
       await page.mouse.move(0, 0);
       await expect(wrap).toHaveAttribute('aria-pressed', 'true');
-      await expect(wrap).toHaveCSS('background-color', 'rgb(38, 53, 46)');
-      const selected = await wrap.evaluate(el => ({
-        text: getComputedStyle(el).color,
-        background: getComputedStyle(el).backgroundColor,
-      }));
-      expect(selected.background).not.toBe('rgba(0, 0, 0, 0)');
-      expect(contrastRatio(selected.text, selected.background), JSON.stringify(selected)).toBeGreaterThanOrEqual(4.5);
+
+      await expect.poll(() => wrap.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+      await expect
+        .poll(async () => {
+          const selected = await wrap.evaluate(controlColors);
+          return contrastRatio(selected.text, selected.background);
+        })
+        .toBeGreaterThanOrEqual(4.5);
       await prepareNativeClipboard(page);
       await block.getByRole('button', { name: '复制代码' }).click();
       await expect(block.getByRole('button', { name: '复制代码' })).toHaveText('已复制');

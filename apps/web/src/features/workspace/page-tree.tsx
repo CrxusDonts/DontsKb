@@ -159,7 +159,7 @@ export function PageTree({
   }, []);
   if (contextOnly)
     return (
-      <section aria-label="页面" className="min-h-0 text-kb-fg">
+      <section aria-label="页面" className="flex min-h-0 flex-1 flex-col text-kb-fg">
         <div className="flex h-8 items-center justify-between px-2.5 text-[11.5px] text-kb-fg-muted">
           <h2 className="m-0 text-[11.5px] font-normal">页面</h2>
           <TooltipProvider>
@@ -187,7 +187,7 @@ export function PageTree({
         )}
         <div
           ref={scrollRef}
-          className="page-tree-scroll overflow-auto overscroll-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="page-tree-scroll min-h-0 flex-1 overflow-auto overscroll-contain pb-2 [scrollbar-width:thin]"
           role="region"
           aria-label="页面树滚动区域"
           tabIndex={0}

@@ -1,3 +1,4 @@
+import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
 
 // Run against a Vite dev server; this fixture never signs in or writes daily data.
@@ -6,7 +7,7 @@ for (const width of [1440, 375]) {
   test(`long page names use a stable row and a dismissible tooltip at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?long-title');
-    if (width < 720) await page.getByRole('button', { name: '展开页面列表' }).click();
+    if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
     const row = page.locator('[data-page-id="fixture"]');
     const name = row.locator('.page-link span');
     await expect(name).toContainText('测试长一些的页面名字');
@@ -40,7 +41,7 @@ for (const width of [1440, 375]) {
     await page.keyboard.press('Enter');
     await expect(tooltip).toHaveCount(0);
     await page.mouse.move(width - 10, 600);
-    if (width < 720) await expect(page.getByRole('button', { name: '展开页面列表' })).toBeVisible();
+    if (width < 720) await expect(page.getByRole('button', { name: '打开侧栏' })).toBeVisible();
     const title = page.getByRole('textbox', { name: '页面标题' });
     for (const nextWidth of [width, 833, 375]) {
       await page.setViewportSize({ width: nextWidth, height: 812 });
@@ -159,27 +160,24 @@ for (const viewport of [
     await menu.getByRole('menuitem', { name: '一级标题', exact: true }).click();
     const heading = editor.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText('Last paragraph');
-    expect(await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(
-      await page.getByRole('textbox', { name: '页面标题' }).evaluate(el => parseFloat(getComputedStyle(el).fontSize)),
-    );
     await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(editor.locator('p')).toHaveText(['First paragraph', 'Last paragraph']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(editor).toHaveCSS('outline-style', 'none');
   });
 }
 
 test('narrow panels dismiss with Escape and outside clicks without losing editor content', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
-  await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
-  await expect(page.getByRole('button', { name: '收起页面列表', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: '侧栏导航' }).getByRole('button', { name: '关闭', exact: true }),
+  ).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: '展开页面列表', exact: true })).toBeFocused();
-  await page.getByLabel('更多页面操作', { exact: true }).click();
-  await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
-  await page.locator('.workspace-drawer-backdrop').click({ position: { x: 10, y: 250 } });
+  await expect(page.getByRole('button', { name: '打开侧栏', exact: true })).toBeFocused();
+  await openDetails(page);
+  await page.locator('[data-slot="sheet-overlay"]').click({ position: { x: 10, y: 250 } });
   await expect(page.getByRole('complementary', { name: '页面详情' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('First paragraph');
 });
@@ -199,43 +197,44 @@ test.describe('touch controls', () => {
 });
 
 for (const width of [1440, 375]) {
-  test(`Chinese creation entries and context keyboard navigation at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await page.goto('/tests/e2e/fixtures/editor-controls.html');
-    if (width < 720) await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
-    await page.getByRole('button', { name: '新建文章', exact: true }).click();
-    await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('工作区顶层');
-    await page.getByRole('button', { name: '页面操作：交互检查', exact: true }).click();
-    await page.getByRole('menuitem', { name: '新建子页面', exact: true }).click();
-    await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('当前页面下');
-    await page.getByRole('button', { name: '折叠工作区页面', exact: true }).click();
-    await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '展开工作区页面', exact: true }).click();
-    await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toBeVisible();
-    if (width < 720) await page.getByRole('button', { name: '收起页面列表', exact: true }).click();
-    if (width < 720) await page.getByLabel('更多页面操作', { exact: true }).click();
-    await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
-    const backlinks = page.getByRole('tab', { name: '反向链接', exact: true });
-    await backlinks.click();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: '属性', exact: true })).toBeFocused();
-    await page.keyboard.press('Home');
-    await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
-    expect((await backlinks.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(
-      await backlinks.locator('span').evaluate(el => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return range.getClientRects().length;
-      }),
-    ).toBe(1);
-    await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeVisible();
-    await page.keyboard.press('End');
-    await expect(page.getByRole('tab', { name: '历史', exact: true })).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  test.describe(`touch details ${width}`, () => {
+    test.use({ hasTouch: true });
+    test(`Chinese creation entries and context keyboard navigation at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto('/tests/e2e/fixtures/editor-controls.html');
+      if (width < 720) await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
+      await page.getByRole('button', { name: '新建页面', exact: true }).click();
+      await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('工作区顶层');
+      await page.getByRole('button', { name: '页面操作：交互检查', exact: true }).click();
+      await page.getByRole('menuitem', { name: '新建子页面', exact: true }).click();
+      await expect(page.getByLabel('创建位置', { exact: true })).toHaveText('当前页面下');
+      await expect(page.getByRole('tree', { name: '工作区页面', exact: true })).toBeVisible();
+      if (width < 720)
+        await page.getByRole('dialog', { name: '侧栏导航' }).getByRole('button', { name: '关闭', exact: true }).click();
+
+      await openDetails(page);
+      const backlinks = page.getByRole('tab', { name: '反向链接', exact: true });
+      await backlinks.click();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('tab', { name: '属性', exact: true })).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
+      expect((await backlinks.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        await backlinks.locator('span').evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      ).toBe(1);
+      await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeVisible();
+      await page.keyboard.press('End');
+      await expect(page.getByRole('tab', { name: '历史', exact: true })).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
   });
 }

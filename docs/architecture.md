@@ -19,7 +19,7 @@ flowchart LR
 
 ## 客户端职责
 
-- apps/web 保留编辑器、页面树、收集、发布、偏好、设备授权及个人 Agent。WorkspaceAppFrame 统一主导航；页面树和会话列表是二级导航，设置复用同一页面外壳。
+- apps/web 保留编辑器、页面树、收集、发布、偏好、设备授权及个人 Agent。`features/shell/app-shell.tsx` 负责渐变外壳、232px 侧栏、顶栏、340px 共享右侧面板及手机抽屉/底部导航；`WorkspaceAppFrame` 为设置和 Agent 页面提供薄包装。`WorkspaceShell` 保留保存、草稿和离开保护，并把业务内容接入插槽。`Sidebar` 与 `KnowledgeSidebar` 组合业务入口、首页、收藏、页面树和账户菜单；`CommandPalette` 复用搜索数据并承载全局命令。`useShellLayout` 保存侧栏折叠状态和详情栏偏好，Agent 面板不自动恢复；`useShellShortcuts` 处理含组合输入保护的快捷键。
 - packages/editor 是本地 Tiptap 模型、Markdown 与编辑操作；本地编辑版本与 Java schemaVersion=4 传输封装分离。document-contract 只做明确适配，不建立第二套服务端兼容协议。
 - packages/api-client 保存唯一 Java OpenAPI 镜像与生成类型；backend-client 统一业务 envelope，附件原始下载保留二进制。
 - packages/sdk 的根入口与 /java 导出同一个 Java 客户端；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。

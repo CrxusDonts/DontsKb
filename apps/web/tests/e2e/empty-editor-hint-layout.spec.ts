@@ -61,7 +61,7 @@ test('consecutive empty paragraphs show a hint only at the current text cursor',
   await expect(editor.locator('p')).toHaveCount(3);
   await expect(editor.locator('p[data-placeholder]')).toHaveCount(1);
   await expect(editor.locator('p').last()).toHaveAttribute('data-placeholder', '输入 / 打开命令菜单…');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   await expect(editor.locator('p[data-placeholder]')).toHaveCount(1);
   await expect(editor.locator('p').nth(1)).toHaveAttribute('data-placeholder', '输入 / 打开命令菜单…');
   await page.keyboard.type('Next');

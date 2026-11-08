@@ -23,19 +23,13 @@ export function AccountMenu({
 }) {
   const logout = useLogout();
   const trigger = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(true);
+  const pendingAction = useRef<(() => void) | null>(null);
   const activate = (action: () => void) => {
     // Dialogs opened by an action must capture the persistent account trigger.
-    restoreFocus.current = false;
-    trigger.current?.focus();
-    action();
+    pendingAction.current = action;
   };
   return (
-    <DropdownMenu
-      onOpenChange={open => {
-        if (open) restoreFocus.current = true;
-      }}
-    >
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           ref={trigger}
@@ -57,8 +51,16 @@ export function AccountMenu({
         side="top"
         align="start"
         aria-label="账户菜单"
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+        }}
         onCloseAutoFocus={event => {
-          if (!restoreFocus.current) event.preventDefault();
+          const action = pendingAction.current;
+          if (!action) return;
+          pendingAction.current = null;
+          event.preventDefault();
+          trigger.current?.focus();
+          action();
         }}
       >
         <DropdownMenuItem onSelect={() => activate(onSettings)}>

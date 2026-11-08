@@ -48,7 +48,12 @@ test('code first selects only source and resets after moving to another block', 
   await page.goto('/tests/e2e/fixtures/editor-controls.html?code-reading');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   const source = editor.locator('pre code');
-  await source.click({ position: { x: 16, y: 10 } });
+  await source.locator('.hljs-keyword').first().click();
+  await expect
+    .poll(() =>
+      editor.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.state.selection.$from.parent.type.name),
+    )
+    .toBe('codeBlock');
   await page.keyboard.press('ControlOrMeta+a');
   await expect
     .poll(() =>

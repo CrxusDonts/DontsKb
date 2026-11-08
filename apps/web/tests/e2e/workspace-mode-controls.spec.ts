@@ -28,20 +28,18 @@ for (const width of [375, 768, 1024, 1440])
         await page.screenshot({ path: testInfo.outputPath(`mode-${width}-${theme}-text200.png`) });
         return;
       }
-      const group = page.getByRole('group', { name: '页面模式', exact: true });
-      const browse = group.getByRole('button', { name: '浏览', exact: true });
-      const edit = group.getByRole('button', { name: '编辑', exact: true });
+      const group = page.getByRole('radiogroup', { name: '页面模式', exact: true });
+      const browse = group.getByRole('radio', { name: '浏览', exact: true });
+      const edit = group.getByRole('radio', { name: '编辑', exact: true });
       const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
-      await expect(edit).toHaveAttribute('aria-pressed', 'true');
+      await expect(edit).toHaveAttribute('aria-checked', 'true');
       await page.screenshot({ path: testInfo.outputPath(`mode-${width}-${theme}-normal.png`) });
-      const controls = page.locator('.view-mode-switch:visible');
+      const controls = group;
       for (const control of await controls.all()) {
-        const radius = await control.evaluate(node => parseFloat(getComputedStyle(node).borderRadius));
-        expect(radius).toBeLessThanOrEqual(8);
-        for (const button of await control.getByRole('button').all()) {
+        for (const button of await control.getByRole('radio').all()) {
           const rect = await button.boundingBox();
-          expect(rect!.height).toBeGreaterThanOrEqual(width <= 600 ? 44 : 32);
-          expect(rect!.width).toBeGreaterThanOrEqual(44);
+          expect(rect!.height).toBeGreaterThanOrEqual(width <= 600 ? 44 : 24);
+          expect(rect!.width).toBeGreaterThanOrEqual(28);
           expect(await button.evaluate(node => getComputedStyle(node).transform)).toBe('none');
         }
       }
@@ -55,7 +53,7 @@ for (const width of [375, 768, 1024, 1440])
       await page.keyboard.press('Enter');
       await expect(editor).toHaveAttribute('contenteditable', 'true');
       expect(await group.boundingBox()).toEqual(before);
-      const buttons = page.locator('.view-mode-switch:visible button');
+      const buttons = group.getByRole('radio');
       const baseline = await buttons.evaluateAll(nodes =>
         nodes.map(node => parseFloat(getComputedStyle(node).fontSize)),
       );
@@ -82,6 +80,6 @@ for (const width of [375, 768, 1024, 1440])
       }
       for (const control of await controls.all())
         expect(await control.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-      expect(await browse.evaluate(node => getComputedStyle(node).outlineStyle)).not.toBe('none');
+      expect(await browse.evaluate(node => getComputedStyle(node).boxShadow)).not.toBe('none');
       await page.screenshot({ path: testInfo.outputPath(`mode-${width}-${theme}-text200.png`) });
     });

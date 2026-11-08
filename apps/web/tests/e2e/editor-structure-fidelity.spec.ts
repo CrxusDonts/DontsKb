@@ -1,3 +1,4 @@
+import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
@@ -24,16 +25,17 @@ for (const width of [1600, 1280, 375]) {
     await expect(threeColumns).toContainText('结论');
     const mermaid = editor.locator('[data-blockid="mermaid"]');
     await expect(mermaid.getByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
-    await mermaid.getByRole('button', { name: '查看嵌入式 Mermaid DSL 片段' }).click();
+    await mermaid.getByRole('button', { name: 'Mermaid 更多操作' }).click();
+    await page.getByRole('menuitem', { name: '查看嵌入式 Mermaid DSL 片段' }).click();
     await expect(mermaid.locator('pre code')).toBeVisible();
     await expect(mermaid.getByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
     await expect(editor.locator('[data-blockid="drawio"]').getByRole('img')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await editor.locator('[data-blockid="structure-intro"]').scrollIntoViewIfNeeded();
     if (width >= 1280) {
-      await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
+      await openDetails(page);
       await expect(page.getByRole('tab', { name: '目录', exact: true })).toHaveAttribute('aria-selected', 'true');
-      await expect(page.locator('.context-panel')).toHaveCSS('width', '340px');
+      await expect(page.getByRole('complementary', { name: '页面详情', exact: true })).toHaveCSS('width', '340px');
       await expect
         .poll(() =>
           page
@@ -43,11 +45,15 @@ for (const width of [1600, 1280, 375]) {
         .toBe(true);
       if (width === 1280) {
         await page.getByRole('button', { name: '关闭页面详情面板', exact: true }).click();
-        await expect(page.locator('.context-panel')).toHaveCount(0);
+        await expect(page.getByRole('complementary', { name: '页面详情', exact: true })).not.toBeVisible();
       }
     }
-    await page.screenshot({ path: `/private/tmp/editor-fidelity-structure-${width}.png` });
+    await page.screenshot({
+      path: `${process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign'}/editor-fidelity-structure-${width}.png`,
+    });
     await mermaid.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `/private/tmp/editor-fidelity-diagrams-${width}.png` });
+    await page.screenshot({
+      path: `${process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign'}/editor-fidelity-diagrams-${width}.png`,
+    });
   });
 }

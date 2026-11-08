@@ -21,7 +21,7 @@ test('real iframe protocol keeps failed uploads atomic, retries, cancels and reo
   await page.getByRole('button', { name: '继续编辑图表', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await frame.getByRole('button', { name: '退出修改' }).click();
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('button', { name: '仍然离开', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByLabel('上传次数')).toHaveText('3');
 });

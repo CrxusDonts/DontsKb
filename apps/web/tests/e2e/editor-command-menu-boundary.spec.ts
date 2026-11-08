@@ -14,7 +14,7 @@ for (const width of [375, 1280]) {
     for (let index = 0; index < 20; index++) await page.keyboard.press('Enter');
     await page.keyboard.type('/');
     const cursor = editor.locator('p').last();
-    await cursor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 40));
+    await cursor.evaluate(el => el.closest('main')!.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 100));
     const menu = page.getByRole('listbox', { name: '插入块', exact: true });
     await expect(menu).toBeVisible();
     await expect
@@ -24,12 +24,12 @@ for (const width of [375, 1280]) {
         return box.y >= 8 && box.y + box.height <= caret.y && box.x >= 0 && box.x + box.width <= width;
       })
       .toBe(true);
-    const scrollBefore = await page.evaluate(() => scrollY);
+    const scrollBefore = await page.locator('main').evaluate(el => el.scrollTop);
     for (let index = 0; index < 18; index++) await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+    expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(scrollBefore);
     await page.setViewportSize({ width, height: 350 });
-    await cursor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 40));
+    await cursor.evaluate(el => el.closest('main')!.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 100));
     await expect
       .poll(async () => {
         const box = (await menu.boundingBox())!;
@@ -55,7 +55,7 @@ for (const width of [375, 1280]) {
     for (let index = 0; index < 20; index++) await page.keyboard.press('Enter');
     await page.keyboard.type('[[');
     const cursor = editor.locator('p').last();
-    await cursor.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 40));
+    await cursor.evaluate(el => el.closest('main')!.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 100));
     const menu = page.getByRole('listbox', { name: '链接到页面', exact: true });
     await expect(menu).toBeVisible();
     await expect

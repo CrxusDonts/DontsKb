@@ -100,7 +100,7 @@ it('opens a target-specific context menu without navigating and restores focus o
   const menu = screen.getByRole('menu', { name: '页面操作：beta' });
   expect(menu).toBeVisible();
   expect(open).not.toHaveBeenCalled();
-  expect(screen.getByRole('menuitem', { name: '打开页面' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: '打开页面' })).toHaveFocus());
   await userEvent.click(screen.getByRole('menuitem', { name: '新建子页面' }));
   expect(createPage).toHaveBeenCalledWith('beta');
   expect(open).not.toHaveBeenCalled();

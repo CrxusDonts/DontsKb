@@ -1,3 +1,4 @@
+import { setViewMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory editor fixture.');
@@ -124,7 +125,7 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
     expect(large.width).toBeGreaterThan(small.width * 2);
     expect(large.height).toBeGreaterThan(small.height * 2);
     await expect(image).toHaveAttribute('src', sourceUrl!);
-    await page.getByRole('button', { name: '浏览', exact: true }).click();
+    await setViewMode(page, 'browse');
     await expect.poll(() => fitSize()).toMatchObject({ fillsAvailableSpace: true, contained: true });
     await expect(block.getByRole('button', { name: '拖动调整Mermaid高度' })).toHaveCount(0);
     await block.getByRole('button', { name: '放大查看：Mermaid 图表', exact: true }).click();

@@ -1,9 +1,10 @@
+import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Menu, PanelLeft } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ShellLayout, ShellLayoutAction } from './shell-layout-state';
 
 export interface AppShellProps {
@@ -61,17 +62,74 @@ export function AppShell({
   overlays,
 }: AppShellProps) {
   const { desktop, wide } = useShellBreakpoints();
+  const reducedMotion = usePrefersReducedMotion();
   const panelOpen = layout.rightPanel !== null && rightPanel != null;
   const drawerOpen = !desktop && layout.mobileDrawerOpen;
   const panelModal = !wide && panelOpen && !drawerOpen;
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
   const rememberFocus = (target: typeof panelTrigger) => {
-    target.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    const visible = (selector: string) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector)).find(node => node.getClientRects().length > 0) ??
+      null;
+    target.current =
+      active instanceof HTMLElement && active !== document.body && active.isConnected
+        ? active
+        : target === panelTrigger
+          ? visible('[aria-label="收起页面详情"], [aria-label="更多页面操作"]')
+          : visible('[aria-label="打开侧栏"]');
   };
   const restoreFocus = (event: Event, target: typeof panelTrigger) => {
     event.preventDefault();
-    if (target.current?.isConnected) target.current.focus();
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.isConnected &&
+      !active.closest('[data-slot="sheet-content"], [inert]') &&
+      active !== target.current
+    )
+      return;
+    if (target.current?.isConnected && target.current !== document.body) target.current.focus({ preventScroll: true });
+    else if (target === panelTrigger)
+      document.querySelector<HTMLElement>('[aria-label="更多页面操作"]')?.focus({ preventScroll: true });
+  };
+  const dismissSheet = (event: KeyboardEvent, dismiss: () => void) => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.target instanceof Element && event.target.closest('[data-dragging="true"]')) return;
+    if (
+      !(event.target instanceof Element) ||
+      event.target.closest('[role="dialog"], dialog, [role="menu"], [role="listbox"]')?.getAttribute('data-slot') !==
+        'sheet-content'
+    )
+      return;
+    // Tooltips must not consume the drawer's Escape; nested dialogs and menus keep their own boundary.
+    event.preventDefault();
+    event.stopPropagation();
+    dismiss();
+  };
+  const guardSheetEscape = (event: globalThis.KeyboardEvent) => {
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      (event.target instanceof Element && event.target.closest('[data-dragging="true"]'))
+    ) {
+      event.preventDefault();
+      return;
+    }
+    const nested = event.target instanceof Element ? event.target.closest('dialog[open]') : null;
+    if (nested instanceof HTMLDialogElement) {
+      // The outer Radix layer must not suppress a native dialog's cancel action.
+      event.preventDefault();
+      if (nested.dispatchEvent(new Event('cancel', { cancelable: true }))) nested.close();
+      return;
+    }
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content'
+    )
+      event.preventDefault();
   };
   const sidebarButton = !desktop ? (
     <Tooltip content="打开侧栏">
@@ -95,6 +153,11 @@ export function AppShell({
   return (
     <TooltipProvider>
       <style>{`
+        @layer base {
+          @media (prefers-reduced-motion: reduce) {
+            [data-shell-layout-transition] { transition-duration: 0s !important; }
+          }
+        }
         @keyframes kb-shell-panel-in { from { transform: translateX(var(--kb-shell-offset)); } to { transform: translateX(0); } }
         @keyframes kb-shell-panel-out { from { transform: translateX(0); } to { transform: translateX(var(--kb-shell-offset)); } }
       `}</style>
@@ -107,6 +170,7 @@ export function AppShell({
       >
         {desktop && (
           <div
+            data-shell-layout-transition
             className={cn(
               'shrink-0 overflow-hidden',
               widthTransition,
@@ -133,6 +197,7 @@ export function AppShell({
         </div>
         {wide && (
           <aside
+            data-shell-layout-transition
             role="complementary"
             aria-label={rightPanelLabel}
             aria-hidden={!panelOpen || undefined}
@@ -159,32 +224,29 @@ export function AppShell({
       {!drawerOpen && !panelModal && overlays}
       {!desktop && (
         <Sheet open={drawerOpen} onOpenChange={open => dispatch({ type: 'setDrawer', open })}>
-          <SheetContent
-            side="left"
-            aria-describedby={undefined}
-            className={cn('gap-0 p-2 [--kb-shell-offset:-100%]', sheetTransition)}
-            onOpenAutoFocus={event => {
-              rememberFocus(drawerTrigger);
-              event.preventDefault();
-              (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-label="关闭"]')?.focus();
-            }}
-            onEscapeKeyDown={event => {
-              if (
-                event.isComposing ||
-                event.keyCode === 229 ||
-                (event.target instanceof Element &&
-                  event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content')
-              )
+          {(!reducedMotion || drawerOpen) && (
+            <SheetContent
+              side="left"
+              onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
+              aria-describedby={undefined}
+              className={cn('gap-0 p-2 [--kb-shell-offset:-100%]', sheetTransition)}
+              onOpenAutoFocus={event => {
+                rememberFocus(drawerTrigger);
                 event.preventDefault();
-            }}
-            onCloseAutoFocus={event => restoreFocus(event, drawerTrigger)}
-          >
-            <SheetTitle className="sr-only">侧栏导航</SheetTitle>
-            <div inert={navigationDisabled} className="flex min-h-0 flex-1 flex-col pt-10">
-              {sidebar}
-            </div>
-            {drawerOpen && overlays}
-          </SheetContent>
+                (event.target as HTMLElement)
+                  .querySelector<HTMLElement>('button[aria-label="关闭"]')
+                  ?.focus({ preventScroll: true });
+              }}
+              onEscapeKeyDown={guardSheetEscape}
+              onCloseAutoFocus={event => restoreFocus(event, drawerTrigger)}
+            >
+              <SheetTitle className="sr-only">侧栏导航</SheetTitle>
+              <div inert={navigationDisabled} className="flex min-h-0 flex-1 flex-col pt-10">
+                {sidebar}
+              </div>
+              {drawerOpen && overlays}
+            </SheetContent>
+          )}
         </Sheet>
       )}
       {!wide && (
@@ -194,28 +256,23 @@ export function AppShell({
             if (!open) onCloseRightPanel?.();
           }}
         >
-          <SheetContent
-            side="right"
-            aria-describedby={undefined}
-            className={cn('w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%]', sheetTransition)}
-            onOpenAutoFocus={() => rememberFocus(panelTrigger)}
-            onEscapeKeyDown={event => {
-              if (
-                event.isComposing ||
-                event.keyCode === 229 ||
-                (event.target instanceof Element &&
-                  event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content')
-              )
-                event.preventDefault();
-            }}
-            onCloseAutoFocus={event => restoreFocus(event, panelTrigger)}
-          >
-            <SheetTitle className="sr-only">{rightPanelLabel}</SheetTitle>
-            <div role="complementary" aria-label={rightPanelLabel} className="flex min-h-0 flex-1 flex-col">
-              {rightPanel}
-            </div>
-            {panelModal && overlays}
-          </SheetContent>
+          {(!reducedMotion || panelModal) && (
+            <SheetContent
+              side="right"
+              onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
+              aria-describedby={undefined}
+              className={cn('w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%]', sheetTransition)}
+              onOpenAutoFocus={() => rememberFocus(panelTrigger)}
+              onEscapeKeyDown={guardSheetEscape}
+              onCloseAutoFocus={event => restoreFocus(event, panelTrigger)}
+            >
+              <SheetTitle className="sr-only">{rightPanelLabel}</SheetTitle>
+              <div role="complementary" aria-label={rightPanelLabel} className="flex min-h-0 flex-1 flex-col">
+                {rightPanel}
+              </div>
+              {panelModal && overlays}
+            </SheetContent>
+          )}
         </Sheet>
       )}
     </TooltipProvider>

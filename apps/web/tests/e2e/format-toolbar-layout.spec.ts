@@ -1,3 +1,4 @@
+import { enterEditMode, setViewMode } from './support/edit-mode';
 import { expect, test } from '@playwright/test';
 import { prepareNativeClipboard } from './support/clipboard';
 
@@ -83,9 +84,9 @@ test('colored rich clipboard survives native copy into a second editor', async (
 });
 test('header stays above long content and insert actions remain available', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
-  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.evaluate(() => document.querySelector('main')!.scrollTo(0, 600));
   const header = page.locator('.workspace-topbar');
-  await expect.poll(() => header.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  await expect.poll(() => header.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(8);
   const toolbar = page.getByRole('group', { name: '编辑工具栏' });
   await toolbar.locator('summary').filter({ hasText: '插入' }).click();
   await expect(toolbar.getByRole('button', { name: '插入 Mermaid' })).toBeVisible();
@@ -149,7 +150,7 @@ for (const width of [1600, 1152, 375]) {
       await page.getByLabel('更多页面操作', { exact: true }).click();
       await page.getByRole('button', { name: '编辑页面', exact: true }).click();
     } else {
-      await page.getByRole('button', { name: '编辑', exact: true }).click();
+      await enterEditMode(page);
     }
     const toolbar = page.getByRole('group', { name: '编辑工具栏' });
     await expect(toolbar.getByRole('button', { name: '加粗', exact: true })).toBeVisible();

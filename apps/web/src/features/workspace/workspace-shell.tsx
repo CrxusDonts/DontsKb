@@ -833,7 +833,7 @@ export function WorkspaceShell({
             }
           >
             {documentLayout && (
-              <div className="editor-toolbar-host shrink-0 border-b border-kb-line bg-kb-surface">
+              <div className="editor-toolbar-host sticky top-0 z-30 shrink-0 border-b border-kb-line bg-kb-surface">
                 {currentDocumentId || toolbarBinding ? (
                   <FormatToolbarView
                     binding={
@@ -863,10 +863,10 @@ export function WorkspaceShell({
                 contentLayout === 'settings'
                   ? 'settings-canvas w-full min-w-0'
                   : contentLayout === 'home'
-                    ? 'workspace-home-canvas mx-auto my-6 w-full min-w-0 px-6'
+                    ? 'workspace-home-canvas w-full min-w-0'
                     : contentLayout === 'collection'
                       ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
-                      : `writing-canvas mx-auto mb-12 w-full min-w-0 px-6 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[720px]'}`
+                      : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-12 md:px-[88px] pt-9 [&_.document-title-input]:text-[28px] [&_.document-title-input]:font-[650] ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[720px]'}`
               }
               data-reading-width={readingWidth}
               data-reading-font={readingFont}
