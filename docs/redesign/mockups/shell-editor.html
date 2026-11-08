@@ -1,0 +1,149 @@
+<h2>第 3 节 · 外壳 + 编辑页 + Agent 面板</h2>
+<p class="subtitle">桌面 1280px，Agent 面板已用 ⌘J 打开，正文中选中了一段文字。下方是手机 375px。</p>
+
+<style>
+.app{display:flex;height:620px;border-radius:16px;overflow:hidden;font:13px/1.55 -apple-system,"Inter","PingFang SC",sans-serif;color:#1f2a24;background:linear-gradient(140deg,#dde8e1,#e8ebdc);padding:8px;gap:8px}
+.sb{width:232px;display:flex;flex-direction:column;padding:6px 4px;flex:none}
+.brand{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 10px;font-weight:700}
+.ic{opacity:.55;font-weight:400}
+.search{background:rgba(255,255,255,.6);border-radius:10px;padding:6px 10px;color:#66736b;display:flex;justify-content:space-between;margin-bottom:8px}
+.it{padding:5px 10px;border-radius:9px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.it .n{margin-left:auto;font-size:11.5px;opacity:.55}
+.on{background:rgba(255,255,255,.88);font-weight:600;box-shadow:0 1px 2px rgba(30,60,40,.06)}
+.sep{height:1px;background:rgba(31,42,36,.1);margin:8px 8px}
+.grp{font-size:11.5px;color:#66736b;padding:4px 10px;display:flex;justify-content:space-between}
+.tree .it{padding-left:10px}
+.tree .c{padding-left:28px}
+.cur{background:rgba(255,255,255,.88);font-weight:600}
+.foot{margin-top:auto;display:flex;align-items:center;gap:8px;padding:8px 10px}
+.av{width:22px;height:22px;border-radius:50%;background:#3f7a5e;color:#fff;font-size:11px;display:grid;place-items:center}
+.main{flex:1;background:#fff;border-radius:12px;box-shadow:0 8px 28px rgba(30,60,40,.10);display:flex;flex-direction:column;min-width:0}
+.top{height:46px;display:flex;align-items:center;padding:0 16px;gap:10px;border-bottom:1px solid #f0f3f1}
+.crumb{color:#66736b}.crumb b{color:#1f2a24;font-weight:500}
+.saved{font-size:12px;color:#8a958e}
+.tb{margin-left:auto;display:flex;gap:4px}
+.tb span{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#4b5850}
+.tb .act{background:#edf3ef;color:#2c5b45}
+.doc{flex:1;overflow:hidden;padding:36px 0;position:relative}
+.paper{max-width:620px;margin:0 auto;padding:0 40px}
+.paper h1{font-size:28px;font-weight:650;margin:0 0 6px;letter-spacing:-.01em}
+.meta{font-size:12px;color:#8a958e;margin-bottom:22px;display:flex;gap:14px}
+.meta a{color:#3f7a5e;text-decoration:none}
+.paper p{font-size:15.5px;line-height:1.8;margin:0 0 14px}
+.paper h2{font-size:19px;margin:22px 0 8px}
+.sel{background:rgba(63,122,94,.18);border-radius:3px}
+.bubble{position:absolute;top:212px;left:200px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border:1px solid #e7ece9;border-radius:12px;box-shadow:0 10px 30px rgba(30,60,40,.16);display:flex;gap:2px;padding:4px}
+.bubble span{padding:4px 8px;border-radius:7px;font-size:12.5px}
+.bubble .ai{background:#edf3ef;color:#2c5b45}
+.agent{width:340px;flex:none;background:#fff;border-radius:12px;box-shadow:0 8px 28px rgba(30,60,40,.10);display:flex;flex-direction:column}
+.ah{height:46px;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid #f0f3f1;font-weight:600}
+.ah .x{margin-left:auto;opacity:.5;font-weight:400}
+.msgs{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.ctx{font-size:11.5px;background:#f4f7f5;border-radius:9px;padding:6px 10px;color:#4b5850}
+.u{align-self:flex-end;background:#3f7a5e;color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:85%}
+.a{background:#f7f9f8;border-radius:14px;padding:10px 12px;font-size:12.8px}
+.prop{border:1px solid #dfe9e3;border-radius:12px;padding:10px 12px;font-size:12.5px}
+.prop .del{background:#fdecec;text-decoration:line-through;color:#8a2a2a}
+.prop .add{background:#e6f4ec;color:#1f5a3d}
+.prop .acts{display:flex;gap:6px;margin-top:8px}
+.pbtn{border-radius:999px;padding:4px 12px;font-size:12px;border:0}
+.compose{margin:10px;border:1px solid #dfe6e1;border-radius:14px;padding:10px 12px;color:#8a958e;display:flex;flex-direction:column;gap:8px}
+.compose .r{display:flex;justify-content:space-between;font-size:11.5px}
+/* mobile */
+.ph{width:300px;height:600px;border-radius:30px;border:8px solid #1f2a24;overflow:hidden;display:flex;flex-direction:column;background:#fff;font:13px/1.55 -apple-system,"PingFang SC",sans-serif;color:#1f2a24}
+.ph .mt{height:46px;display:flex;align-items:center;padding:0 12px;gap:10px;background:linear-gradient(140deg,#dde8e1,#e8ebdc)}
+.ph .mb{flex:1;padding:18px 20px}
+.ph h1{font-size:23px;margin:0 0 6px}
+.ph p{font-size:15px;line-height:1.75;margin:0 0 10px}
+.ph .nav{height:58px;display:flex;justify-content:space-around;align-items:center;border-top:1px solid #eef2ef;font-size:10.5px;color:#66736b;background:rgba(255,255,255,.95)}
+.ph .nav div{text-align:center}
+.ph .nav .o{color:#3f7a5e;font-weight:600}
+.ann{font-size:12.5px;line-height:1.7}
+.ann li{margin-bottom:6px}
+</style>
+
+<div class="app">
+  <div class="sb">
+    <div class="brand">DontsKb <span class="ic">⇤</span></div>
+    <div class="search"><span>搜索或执行命令</span><span>⌘K</span></div>
+    <div class="it on">📚 知识库</div>
+    <div class="it">📥 收集箱 <span class="n">12</span></div>
+    <div class="it">✨ Agent</div>
+    <div class="sep"></div>
+    <div class="grp"><span>收藏</span></div>
+    <div class="it">⭐ 写作计划</div>
+    <div class="grp"><span>页面</span><span>＋</span></div>
+    <div class="tree">
+      <div class="it">🏠 首页</div>
+      <div class="it">▾ 📁 读书笔记</div>
+      <div class="it c cur">📄 《思考，快与慢》</div>
+      <div class="it c">📄 《原则》</div>
+      <div class="it">▸ 📁 项目</div>
+      <div class="it">📄 周报 11-03</div>
+    </div>
+    <div class="foot"><span class="av">D</span>Donts<span style="margin-left:auto;opacity:.55">⚙</span></div>
+  </div>
+
+  <div class="main">
+    <div class="top">
+      <span class="crumb">读书笔记 / <b>《思考，快与慢》</b></span>
+      <span class="saved">已保存</span>
+      <div class="tb"><span title="收藏">☆</span><span title="详情 ⌘I">ⓘ</span><span class="act" title="Agent ⌘J">✨</span><span title="更多">⋯</span></div>
+    </div>
+    <div class="doc">
+      <div class="paper">
+        <h1>《思考，快与慢》</h1>
+        <div class="meta"><span>3,280 字</span><a>2 个引用</a><a>1 个反向链接</a></div>
+        <p>卡尼曼把人的思考分成两套系统：系统 1 快速、自动、几乎不费力；系统 2 缓慢、需要专注。</p>
+        <p><span class="sel">大多数判断错误来自系统 1 的捷径，而系统 2 懒得去检查它。</span></p>
+        <h2>锚定效应</h2>
+        <p>人在估计数值时会被先看到的数字牵着走，即使那个数字明显与问题无关。</p>
+      </div>
+      <div class="bubble"><span>正文 ▾</span><span><b>B</b></span><span><i>I</i></span><span>🔗</span><span>“ ”</span><span class="ai">✨ 问 Agent</span></div>
+    </div>
+  </div>
+
+  <div class="agent">
+    <div class="ah">✨ Agent <span style="font-weight:400;color:#8a958e;font-size:12px">· 本页对话</span><span class="x">⤢ ✕</span></div>
+    <div class="msgs">
+      <div class="ctx">📎 上下文：《思考，快与慢》· 选中 1 段</div>
+      <div class="u">把这句改得更口语一点</div>
+      <div class="a">可以，我准备了一条修改建议，确认后才会写入正文。</div>
+      <div class="prop">
+        <div style="font-weight:600;margin-bottom:6px">修改建议 · 1 处</div>
+        <div><span class="del">大多数判断错误来自系统 1 的捷径，而系统 2 懒得去检查它。</span></div>
+        <div style="margin-top:4px"><span class="add">我们犯的错，多半是系统 1 抄了近道，系统 2 又懒得把关。</span></div>
+        <div class="acts"><button class="pbtn" style="background:#3f7a5e;color:#fff">应用</button><button class="pbtn" style="background:#edf3ef;color:#2c5b45">查看对比</button><button class="pbtn" style="background:transparent">放弃</button></div>
+      </div>
+    </div>
+    <div class="compose">
+      <span>问问题，或描述要做的修改…</span>
+      <div class="r"><span>📎 添加材料</span><span>模型 ▾  ↑</span></div>
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;gap:28px;margin-top:22px;align-items:flex-start">
+  <div class="ph">
+    <div class="mt"><span>☰</span><span style="flex:1;font-weight:600">《思考，快与慢》</span><span style="font-size:11.5px;color:#66736b">已保存</span><span>✨</span><span>⋯</span></div>
+    <div class="mb">
+      <h1>《思考，快与慢》</h1>
+      <div style="font-size:11.5px;color:#8a958e;margin-bottom:14px">3,280 字 · 2 个引用</div>
+      <p>卡尼曼把人的思考分成两套系统：系统 1 快速、自动、几乎不费力；系统 2 缓慢、需要专注。</p>
+      <p>大多数判断错误来自系统 1 的捷径……</p>
+    </div>
+    <div class="nav"><div class="o">📚<br>知识库</div><div>📥<br>收集箱</div><div>✨<br>Agent</div><div>🔍<br>搜索</div></div>
+  </div>
+  <div class="ann" style="flex:1">
+    <b>要点</b>
+    <ul>
+      <li>侧栏 232px：上半是业务入口（带计数），分隔线下随入口切换；当前页面只有一个高亮。首页成为页面树的第一项。</li>
+      <li>顶栏只有一行：面包屑、灰色“已保存”（未保存变琥珀、失败变红并带重试）、收藏 / 详情 ⌘I / Agent ⌘J / 更多。发布、导出、历史都在“更多”里。</li>
+      <li>没有常驻格式工具栏：选中文字浮出工具条，行首输入 / 打开插入菜单；工具条末尾“问 Agent”直接把选区带进面板。</li>
+      <li>正文不再套卡片，内容面整体是白色；标题下方一行元信息，引用数可点开详情栏。</li>
+      <li>Agent 面板 340px，与正文并排（≥1180px），更窄时覆盖在正文上；⤢ 展开为完整 Agent 页，同一会话。提案在对话里以对比卡片出现，必须点“应用”才写入。</li>
+      <li>详情栏 ⌘I（目录 / 引用 / 反向链接 / 属性 / 历史）与 Agent 面板共用右侧位置，同时只开一个。</li>
+      <li>手机：单行顶栏，☰ 打开侧栏抽屉；底部导航 知识库 / 收集箱 / Agent / 搜索，设置放进侧栏底部账户菜单。</li>
+    </ul>
+  </div>
+</div>

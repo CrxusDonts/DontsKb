@@ -1,0 +1,60 @@
+<h2>考虑以后加新业务：两种能扩展的结构</h2>
+<p class="subtitle">假设以后多了“日历”和“阅读”两个业务（仅示意），看各自怎么放。</p>
+
+<style>
+.mk{display:flex;height:350px;border-radius:14px;overflow:hidden;font:12.5px/1.5 -apple-system,"PingFang SC",sans-serif;color:#26352d;padding:8px;background:linear-gradient(140deg,#dde8e1,#e8ebdc)}
+.mk .sb{width:180px;padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.mk .it{padding:5px 10px;border-radius:8px;white-space:nowrap}
+.mk .on{background:rgba(255,255,255,.85);font-weight:600}
+.mk .grp{font-size:11px;opacity:.55;margin:10px 10px 2px}
+.mk .main{flex:1;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(30,60,40,.10);padding:16px 24px}
+.mk .main h1{font-size:18px;margin:0 0 8px}
+.mk .main p{margin:0 0 6px;opacity:.75}
+.mk .icons{display:flex;gap:3px;background:rgba(255,255,255,.45);padding:3px;border-radius:10px;margin:4px 2px 8px}
+.mk .icons span{flex:1;text-align:center;padding:4px 0;border-radius:7px;font-size:13px}
+.mk .icons .on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.mk .search{background:rgba(255,255,255,.55);border-radius:8px;padding:5px 10px;opacity:.7;margin:2px 2px 6px}
+.mk .foot{margin-top:auto;display:flex;justify-content:space-between;padding:6px 10px;opacity:.7}
+.mk .line{height:1px;background:rgba(38,53,45,.12);margin:6px 8px}
+.tip{position:relative}
+</style>
+
+<div class="cards">
+
+<div class="card" data-choice="icon-bar" onclick="toggleSelect(this)">
+<div class="card-image"><div class="mk">
+  <div class="sb">
+    <div class="it" style="font-weight:700">DontsKb</div>
+    <div class="icons"><span class="on" title="知识库">📚</span><span title="收集箱">📥</span><span title="Agent">✨</span><span title="日历">📅</span><span title="阅读">📖</span></div>
+    <div class="search">搜索  ⌘K</div>
+    <div class="it on">首页</div>
+    <div class="grp">页面</div>
+    <div class="it">▸ 读书笔记</div><div class="it">▸ 项目</div><div class="it">周报</div>
+    <div class="foot"><span>Donts</span><span>⚙</span></div>
+  </div>
+  <div class="main"><h1>B′ · 分段改成图标条</h1><p>文字换成图标，悬停显示名称、⌘1–⌘5 切换。180px 宽可放 5–6 个，超出后最后一格变成“更多”。</p><p>缺点：图标要靠记，新业务的图标得选得好认。</p></div>
+</div></div>
+<div class="card-body"><h3>B′ · 图标条（Arc 空间栏式）</h3><p>仍然一列、上下文切换；容量约 5–6 个。</p></div>
+</div>
+
+<div class="card" data-choice="hybrid" onclick="toggleSelect(this)">
+<div class="card-image"><div class="mk">
+  <div class="sb">
+    <div class="it" style="font-weight:700">DontsKb</div>
+    <div class="search">搜索  ⌘K</div>
+    <div class="it on">📚 知识库</div>
+    <div class="it">📥 收集箱 <span style="float:right;opacity:.5">12</span></div>
+    <div class="it">✨ Agent</div>
+    <div class="it">📅 日历</div>
+    <div class="it">📖 阅读</div>
+    <div class="line"></div>
+    <div class="grp" style="margin-top:2px">知识库 · 页面</div>
+    <div class="it">▸ 读书笔记</div><div class="it">▸ 项目</div><div class="it">周报</div>
+    <div class="foot"><span>Donts</span><span>⚙</span></div>
+  </div>
+  <div class="main"><h1>A+B · 纵向入口 + 下方随入口切换</h1><p>上半部分是业务入口，竖着加，不限个数，还能显示未读数。分隔线以下是当前业务自己的列表：知识库是页面树，收集箱是筛选与标签，Agent 是会话。</p><p>缺点：入口多了会挤占页面树的高度（可折叠入口区）。</p></div>
+</div></div>
+<div class="card-body"><h3>A+B · 纵向入口 + 上下文列表（推荐）</h3><p>扩展最自然，文字可读、带计数；下方仍按业务切换内容。</p></div>
+</div>
+
+</div>
