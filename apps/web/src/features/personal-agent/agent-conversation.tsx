@@ -1,8 +1,10 @@
 import './personal-agent.css';
 import { Button } from '@dontskb/ui/kit/button';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
+import { createCaptureApi } from '../captures/capture-api';
 import { TaskRow } from './agent-center';
-import { AgentComposer } from './agent-composer';
+import { AgentComposer } from './composer/agent-composer';
 import type { usePersonalAgent } from './use-personal-agent';
 
 export interface AgentSelection {
@@ -27,14 +29,35 @@ export function AgentConversation({
   selection,
   onSelectionConsumed,
 }: AgentConversationProps) {
+  const backend = useBackendClient();
+  const searchCaptures = useMemo(() => {
+    const api = createCaptureApi(backend);
+    return async (query: string) => {
+      const page = await api.list({ query, limit: 20, trashed: false });
+      return page.items.map(item => ({
+        id: item.id,
+        title: item.userTitle?.trim() || item.displayTitle,
+        snippet: item.rawText.slice(0, 120),
+      }));
+    };
+  }, [backend]);
   const tasks = agent.snapshot?.tasks ?? [];
   const available = agent.models.data?.some(model => model.available) ?? false;
   const currentTask =
     tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
     tasks.find(task => task.status === 'waiting_confirmation');
   const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
-  const [starter, setStarter] = useState<{ id: string; text: string; selection?: boolean; conversationId: string }>();
+  const [starter, setStarter] = useState<{
+    id: string;
+    text: string;
+    selection?: boolean;
+    document?: { id: string; title: string } | undefined;
+    conversationId: string;
+  }>();
   const selectionHandled = useRef<string | undefined>(undefined);
+  const selectionSource = useRef<{ id: string; document: AgentConversationProps['currentDocument'] } | undefined>(
+    undefined,
+  );
   const creating = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -46,6 +69,10 @@ export function AgentConversation({
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [agent.snapshot]);
   useEffect(() => {
+    // Capture the source before session restoration or conversation creation can yield to navigation.
+    if (selection && selectionSource.current?.id !== selection.id) {
+      selectionSource.current = { id: selection.id, document: currentDocument };
+    }
     if (
       !agent.owner ||
       !agent.selectionReady ||
@@ -56,7 +83,13 @@ export function AgentConversation({
       return;
     if (agent.conversationId) {
       selectionHandled.current = selection.id;
-      setStarter({ id: selection.id, text: selection.text, selection: true, conversationId: agent.conversationId });
+      setStarter({
+        id: selection.id,
+        text: selection.text,
+        selection: true,
+        document: selectionSource.current?.document,
+        conversationId: agent.conversationId,
+      });
     } else {
       creating.current = true;
       void agent.create().finally(() => {
@@ -157,6 +190,7 @@ export function AgentConversation({
           }}
           onStop={currentTask?.status === 'running' ? () => void agent.cancel(currentTask.id) : undefined}
           onSearch={agent.searchContext}
+          onSearchCaptures={searchCaptures}
           currentDocument={currentDocument}
           currentCapture={currentCapture}
         />

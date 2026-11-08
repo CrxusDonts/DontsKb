@@ -1,0 +1,442 @@
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { ArrowUp, FileText, Inbox, Plus, Square, TextQuote, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
+
+export interface SendOptions {
+  captures?: Attachment[] | undefined;
+  contexts?: Attachment[] | undefined;
+  steer?: { id: string; goalRevision: number } | undefined;
+}
+interface Selection {
+  id: string;
+  text: string;
+  documentId: string;
+}
+interface Draft {
+  text: string;
+  operationId?: string | undefined;
+  options?: SendOptions | undefined;
+  sendMode?: 'queue' | 'steer';
+  selection?: Selection | undefined;
+}
+function readDraft(key: string): Draft {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'text' in value &&
+      typeof value.text === 'string' &&
+      value.text.length <= 18000 &&
+      (!('operationId' in value) || typeof value.operationId === 'string')
+    )
+      return value as Draft;
+  } catch {
+    /* Preserve unreadable records until an explicit user edit. */
+  }
+  return { text: '' };
+}
+export function AgentComposer({
+  scope,
+  running,
+  available,
+  busy,
+  onSend,
+  activeTask,
+  onSearch,
+  onSearchCaptures,
+  currentDocument,
+  currentCapture,
+  modelName,
+  onStop,
+  starter,
+  onStarterConsumed,
+}: {
+  scope: string;
+  running: boolean;
+  available: boolean;
+  busy: boolean;
+  onSend: (operationId: string, goal: string, options?: SendOptions) => Promise<boolean | 'rejected'>;
+  activeTask?: { id: string; goalRevision: number } | undefined;
+  onSearch?: SearchAttachments | undefined;
+  onSearchCaptures?: SearchAttachments | undefined;
+  currentDocument?: (Attachment & { revision: number }) | undefined;
+  currentCapture?: (Attachment & { revision: number }) | undefined;
+  modelName?: string | undefined;
+  onStop?: (() => void) | undefined;
+  starter?: { id: string; text: string; selection?: boolean; document?: Attachment | undefined } | undefined;
+  onStarterConsumed?: (() => void) | undefined;
+}) {
+  const key = `dontskb:personal-agent-draft:v1:${scope}`;
+  const [draft, setDraft] = useState<Draft>(() => readDraft(key));
+  const [storageError, setStorageError] = useState(false);
+  const [selectionError, setSelectionError] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendingNow = useRef(false);
+  const composing = useRef(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const consumedStarter = useRef<string | undefined>(undefined);
+  const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
+  const frozenInput = !!draft.operationId || sending;
+  const contexts = draft.options?.contexts ?? [];
+  const captures = draft.options?.captures ?? [];
+  const full = contexts.length + captures.length >= 5;
+  const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
+  const steering = !!activeTask && sendMode === 'steer';
+  const incompatibleAttachments = !draft.operationId && steering && contexts.length + captures.length > 0;
+  function persist(next: Draft) {
+    setDraft(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      setStorageError(false);
+      return true;
+    } catch {
+      setStorageError(true);
+      return false;
+    }
+  }
+  useEffect(() => {
+    if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
+    if (starter.selection) {
+      const source = starter.document ?? currentDocument;
+      if (!source) return;
+      const attached = contexts.some(item => item.id === source.id);
+      if (!attached && full) {
+        setSelectionError(true);
+        return;
+      }
+      if (
+        !persist({
+          ...draft,
+          selection: { id: starter.id, text: starter.text, documentId: source.id },
+          options: {
+            ...draft.options,
+            contexts: attached ? contexts : [...contexts, { id: source.id, title: source.title }],
+          },
+        })
+      )
+        return;
+      setSelectionError(false);
+      input.current?.focus({ preventScroll: true });
+    } else if (!draft.text) {
+      if (!persist({ ...draft, text: starter.text })) return;
+      input.current?.focus({ preventScroll: true });
+    }
+    consumedStarter.current = starter.id;
+    onStarterConsumed?.();
+  }, [starter?.id, frozenInput, full, currentDocument?.id, draft.options, storageError]);
+  // field-sizing grows in modern browsers; this also handles Safari before field-sizing support.
+  useEffect(() => {
+    if (!input.current) return;
+    input.current.style.height = 'auto';
+    input.current.style.height = `${Math.min(input.current.scrollHeight, 8 * 22 + 8)}px`;
+  }, [draft.text]);
+  function add(kind: 'page' | 'capture', item: Attachment) {
+    if (frozenInput || full) return;
+    const field = kind === 'page' ? 'contexts' : 'captures';
+    const items = draft.options?.[field] ?? [];
+    if (!items.some(value => value.id === item.id))
+      persist({ ...draft, options: { ...draft.options, [field]: [...items, item] } });
+    setPicker(null);
+    input.current?.focus({ preventScroll: true });
+  }
+  async function send() {
+    if (sendingNow.current || busy || !available || !draft.text.trim() || incompatibleAttachments) return;
+    const options = draft.operationId ? draft.options : { ...draft.options, steer: steering ? activeTask : undefined };
+    const frozen = {
+      ...draft,
+      options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
+      sendMode,
+      operationId: draft.operationId ?? crypto.randomUUID(),
+    };
+    if (!persist(frozen)) return;
+    sendingNow.current = true;
+    setSending(true);
+    const goal = frozen.selection
+      ? `${frozen.selection.text
+          .replace(/\r\n?/g, '\n')
+          .split('\n')
+          .map(line => `> ${line}`)
+          .join('\n')}\n\n${frozen.text}`
+      : frozen.text;
+    try {
+      const outcome = frozen.options
+        ? await onSend(frozen.operationId, goal, frozen.options)
+        : await onSend(frozen.operationId, goal);
+      const current = readDraft(key);
+      if (JSON.stringify(current) !== JSON.stringify(frozen)) {
+        setDraft(current);
+        return;
+      }
+      if (outcome === 'rejected') persist({ ...frozen, operationId: undefined });
+      if (outcome === true) persist({ text: '', sendMode, options: { contexts: [], captures: [] } });
+    } catch {
+      /* Unknown result keeps the exact operation and frozen input for replay. */
+    } finally {
+      sendingNow.current = false;
+      setSending(false);
+    }
+  }
+  const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
+  function chip(item: Attachment, kind: 'page' | 'capture') {
+    const Icon = kind === 'page' ? FileText : Inbox;
+    return (
+      <span
+        key={`${kind}:${item.id}`}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-kb-control border border-kb-line bg-kb-subtle py-0.5 pl-2 text-xs"
+      >
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{item.title}</span>
+        <Tooltip content="移除附件">
+          <IconButton
+            size="sm"
+            label={`${kind === 'page' ? '移除上下文' : '移除卡片'} ${item.title}`}
+            icon={<X aria-hidden />}
+            disabled={frozenInput}
+            onClick={() =>
+              persist({
+                ...draft,
+                selection: kind === 'page' && draft.selection?.documentId === item.id ? undefined : draft.selection,
+                options: {
+                  ...draft.options,
+                  [kind === 'page' ? 'contexts' : 'captures']: (kind === 'page' ? contexts : captures).filter(
+                    value => value.id !== item.id,
+                  ),
+                },
+              })
+            }
+          />
+        </Tooltip>
+      </span>
+    );
+  }
+  return (
+    <TooltipProvider>
+      <form
+        className="shrink-0 px-3 pb-3 pt-2 font-kb-ui text-kb-fg"
+        onSubmit={event => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <div className="rounded-kb-card border border-kb-line bg-kb-surface px-3 pt-2.5 pb-2 shadow-kb-card focus-within:border-kb-primary focus-within:ring-[3px] focus-within:ring-kb-ring">
+          {(contexts.length > 0 || captures.length > 0 || draft.selection) && (
+            <div aria-label="已附加上下文" className="mb-1.5 flex flex-wrap gap-1.5">
+              {contexts.map(item => chip(item, 'page'))}
+              {draft.selection && (
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-kb-control border border-kb-line bg-kb-subtle py-0.5 pl-2 text-xs">
+                  <TextQuote aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">
+                    选区 · {Array.from(draft.selection.text).slice(0, 40).join('')}
+                    {Array.from(draft.selection.text).length > 40 ? '…' : ''}
+                  </span>
+                  <Tooltip content="移除选区">
+                    <IconButton
+                      size="sm"
+                      label="移除选区"
+                      icon={<X aria-hidden />}
+                      disabled={frozenInput}
+                      onClick={() => persist({ ...draft, selection: undefined })}
+                    />
+                  </Tooltip>
+                </span>
+              )}
+              {captures.map(item => chip(item, 'capture'))}
+            </div>
+          )}
+          <Textarea
+            ref={input}
+            aria-label="给 Agent 发送消息"
+            rows={1}
+            maxLength={18000}
+            value={draft.text}
+            readOnly={frozenInput}
+            className="min-h-9 max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0.5 py-1 text-[13px] leading-[22px] focus-visible:ring-0 pointer-coarse:min-h-11"
+            placeholder={
+              steering ? '补充当前任务的要求…' : running ? '当前任务结束后，再处理这个问题…' : '给 Agent 发送消息…'
+            }
+            onChange={event => persist({ ...draft, text: event.target.value })}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+            }}
+            onKeyDown={event => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.nativeEvent.keyCode !== 229 &&
+                !composing.current
+              ) {
+                event.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <DropdownMenu>
+              <Tooltip content={steering ? '引导使用当前任务已有材料；添加附件请排队发送' : '添加附件'}>
+                <DropdownMenuTrigger asChild>
+                  <IconButton
+                    label="添加附件"
+                    icon={<Plus aria-hidden />}
+                    size="sm"
+                    disabled={frozenInput || steering}
+                  />
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent
+                align="start"
+                onCloseAutoFocus={event => {
+                  if (picker) event.preventDefault();
+                }}
+              >
+                <DropdownMenuItem disabled={full || !onSearch} onSelect={() => setPicker('page')}>
+                  <FileText aria-hidden />
+                  添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={full || !onSearchCaptures} onSelect={() => setPicker('capture')}>
+                  <Inbox aria-hidden />
+                  添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {modelName && (
+              <Tooltip content="模型由服务端配置">
+                <span
+                  tabIndex={0}
+                  title="模型由服务端配置"
+                  className="max-w-36 truncate rounded-full bg-kb-subtle px-2.5 py-1 text-xs text-kb-fg-muted"
+                >
+                  {modelName}
+                </span>
+              </Tooltip>
+            )}
+            <div className="ml-auto flex items-center gap-1">
+              {activeTask && (
+                <Select
+                  value={sendMode}
+                  onValueChange={value =>
+                    persist({
+                      ...draft,
+                      sendMode: value as 'queue' | 'steer',
+                      options: { ...draft.options, steer: undefined },
+                    })
+                  }
+                  disabled={frozenInput}
+                >
+                  <SelectTrigger
+                    aria-label="发送方式"
+                    size="sm"
+                    className="max-w-36 rounded-full border-0 bg-kb-subtle px-2 text-xs"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="queue">排队发送</SelectItem>
+                    <SelectItem value="steer">引导当前任务</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              {running && onStop && (
+                <Tooltip content="停止">
+                  <IconButton
+                    label="停止"
+                    icon={<Square aria-hidden />}
+                    size="sm"
+                    className="rounded-full bg-kb-fg text-kb-surface hover:bg-kb-fg-muted"
+                    onClick={onStop}
+                    disabled={busy}
+                  />
+                </Tooltip>
+              )}
+              <Tooltip content={sendLabel}>
+                <IconButton
+                  type="submit"
+                  label={sendLabel}
+                  icon={<ArrowUp aria-hidden />}
+                  size="sm"
+                  variant="primary"
+                  className="rounded-full"
+                  disabled={
+                    sending || busy || !available || !draft.text.trim() || storageError || incompatibleAttachments
+                  }
+                />
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+        {(currentDocument || currentCapture || steering) && (
+          <div className="mt-1.5 text-[11.5px] text-kb-fg-muted">
+            {steering && <p>引导将更新当前任务目标，保留已有材料和用量，不扩大权限。</p>}
+            {currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={frozenInput || full || steering}
+                onClick={() => add('page', currentDocument)}
+              >
+                附加当前文章
+              </Button>
+            )}
+            {currentCapture && !captures.some(item => item.id === currentCapture.id) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={frozenInput || full || steering}
+                onClick={() => add('capture', currentCapture)}
+              >
+                附加当前卡片
+              </Button>
+            )}
+            {currentDocument && <p>使用文章已保存版本，修订 {currentDocument.revision}；未提交编辑不作为上下文。</p>}
+            {currentCapture && <p>使用卡片已保存版本，修订 {currentCapture.revision}。</p>}
+          </div>
+        )}
+        {incompatibleAttachments && (
+          <p role="status" className="mt-2 text-xs text-kb-warning">
+            引导当前任务不能新增附件，请切换为排队发送，或移除附件。
+          </p>
+        )}
+        {selectionError && (
+          <p role="alert" className="mt-2 text-xs text-kb-warning">
+            最多 5 个页面或收集卡片，请移除一个后再附加选区。
+          </p>
+        )}
+        {storageError && (
+          <div role="alert" className="mt-2 text-xs text-kb-danger">
+            草稿尚未保存到本机。
+            <Button size="sm" onClick={() => persist(draft)}>
+              重试保存草稿
+            </Button>
+          </div>
+        )}
+        {picker && (
+          <AttachmentPicker
+            key={picker}
+            kind={picker}
+            search={(picker === 'page' ? onSearch : onSearchCaptures)!}
+            onAdd={item => add(picker, item)}
+            onClose={() => setPicker(null)}
+            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
+          />
+        )}
+        <p className="mt-1.5 mb-0 text-center text-[11px] text-kb-fg-faint">
+          Enter 发送 · Shift+Enter 换行 · 关闭页面不会停止任务
+        </p>
+      </form>
+    </TooltipProvider>
+  );
+}

@@ -160,19 +160,34 @@ it('prefills a chosen task without sending and preserves an existing local draft
   expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v1:starter')!).text).toBe('我的未发送草稿');
 });
 
-it('adds selected text to the current draft without sending or replacing it', async () => {
+it('adds selected text as a chip without sending or replacing the current draft', async () => {
   const send = vi.fn();
-  const props = { scope: 'selection', running: false, available: true, busy: false, onSend: send };
+  const props = {
+    scope: 'selection',
+    running: false,
+    available: true,
+    busy: false,
+    onSend: send,
+    currentDocument: { id: 'page', title: '选区页面', revision: 1 },
+  };
   const view = render(<AgentComposer {...props} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '现有草稿' } });
   view.rerender(<AgentComposer {...props} starter={{ id: 'selection-one', text: '选中的正文', selection: true }} />);
-  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('现有草稿\n\n选中的正文'));
+  await waitFor(() => expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible());
+  expect(screen.getByRole('textbox')).toHaveValue('现有草稿');
   expect(send).not.toHaveBeenCalled();
 });
 
 it('keeps a pending selection until the frozen unknown operation is acknowledged', async () => {
   const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  const props = { scope: 'frozen-selection', running: false, available: true, busy: false, onSend: send };
+  const props = {
+    scope: 'frozen-selection',
+    running: false,
+    available: true,
+    busy: false,
+    onSend: send,
+    currentDocument: { id: 'page', title: '选区页面', revision: 1 },
+  };
   const view = render(<AgentComposer {...props} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '原始任务' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -180,7 +195,8 @@ it('keeps a pending selection until the frozen unknown operation is acknowledged
   view.rerender(<AgentComposer {...props} starter={{ id: 'selection-two', text: '新选区', selection: true }} />);
   expect(screen.getByRole('textbox')).toHaveValue('原始任务');
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
-  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('新选区'));
+  await waitFor(() => expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible());
+  expect(screen.getByRole('textbox')).toHaveValue('');
   expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
 });
 

@@ -5,7 +5,7 @@ const firstId = '05020000-0000-4000-8000-000000000001';
 const secondId = '05020000-0000-4000-8000-000000000002';
 const newId = '05020000-0000-4000-8000-000000000003';
 const stamp = Date.now();
-const title = `05-02 选区验证 ${stamp}`;
+const title = `05-03 选区验证 ${stamp}`;
 let documentId: string;
 let authStorage: { name: string; value: string }[] = [];
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the running Java backend.');
@@ -94,7 +94,7 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
-async function fixture(page: Page) {
+async function fixture(page: Page, running = false) {
   const now = new Date().toISOString();
   const conversation = (id: string, name: string) => ({
     id,
@@ -112,7 +112,7 @@ async function fixture(page: Page) {
     conversationId: id,
     goal: '请整理阅读笔记的主要观点。',
     goalRevision: 1,
-    status: 'completed',
+    status: running ? 'running' : 'completed',
     modelId: 'fixture',
     requestedKind: 'auto',
     kind: id === firstId ? 'auto' : 'answer',
@@ -132,6 +132,8 @@ async function fixture(page: Page) {
     updatedAt: now,
   });
   const submissions: Record<string, unknown>[] = [];
+  const steers: Record<string, unknown>[] = [];
+  let stops = 0;
   let resolved = false;
   let creates = 0;
   await page.route('**/api/v1/agent/**', async route => {
@@ -173,10 +175,18 @@ async function fixture(page: Page) {
       submissions.push(request.postDataJSON());
       return json(task(path.split('/').at(-2)!));
     }
-    if (path.endsWith('/context-documents')) return json([]);
+    if (path.endsWith('/context-documents')) return json([{ id: documentId, title, snippet: '已保存页面正文' }]);
+    if (path.endsWith('/steer')) {
+      steers.push(request.postDataJSON());
+      return json(task(firstId));
+    }
+    if (path.endsWith('/cancel')) {
+      stops++;
+      return json(task(firstId));
+    }
     return route.abort();
   });
-  return { submissions, creates: () => creates };
+  return { submissions, steers, stops: () => stops, creates: () => creates };
 }
 test.beforeEach(async ({ page }) => {
   await restore(page);
@@ -286,10 +296,10 @@ test('global panel opens on home and inbox, shares drafts when expanded, and exc
   await expect(panel).toHaveCount(0);
 });
 
-test('selected editor text opens the panel and becomes a durable draft; composing Escape keeps the narrow panel', async ({
+test('selected editor text becomes durable chips and quoted goal; composing Escape keeps the narrow panel', async ({
   page,
 }) => {
-  const { creates } = await fixture(page);
+  const { creates, submissions } = await fixture(page);
   await agentPage(page);
   await page.goto('/documents/' + documentId);
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
@@ -306,21 +316,130 @@ test('selected editor text opens the panel and becomes a durable draft; composin
   });
   await page.getByRole('toolbar', { name: '文字格式' }).getByRole('button', { name: '问 Agent', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Agent 面板' });
-  await expect(panel.getByRole('textbox')).toHaveValue('这是需要交给 Agent');
+  await expect(panel.getByRole('button', { name: '移除选区' })).toBeVisible();
+  await expect(panel.getByRole('textbox')).toHaveValue('');
   await expect(panel.getByRole('textbox')).toBeFocused();
   await expect(panel.getByRole('button', { name: /05-02 整理阅读笔记/ })).toBeVisible();
   expect(creates()).toBe(0);
   await page.keyboard.press('Meta+j');
   await expect(panel).toHaveCount(0);
   await page.keyboard.press('Meta+j');
-  await expect(panel.getByRole('textbox')).toHaveValue('这是需要交给 Agent');
+  await expect(panel.getByText('选区 · 这是需要交给 Agent', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(panel).toBeVisible();
   await expect(page.getByRole('button', { name: '关闭', exact: true })).toHaveCount(0);
   const input = panel.getByRole('textbox');
   await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true, keyCode: 229, bubbles: true });
   await expect(panel).toBeVisible();
-  await page.screenshot({ animations: 'disabled', path: `${shots}/05-02-agent-panel-375-light.png` });
+  await input.fill('解释选区');
+  await expect(input).toHaveValue('解释选区');
+  await expect(panel.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
+  await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-selection-375-light.png` });
+  await input.press('Enter');
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({
+    kind: 'auto',
+    goal: '> 这是需要交给 Agent\n\n解释选区',
+    contextDocumentIds: [documentId],
+  });
   await input.press('Escape');
   await expect(panel).toHaveCount(0);
+});
+
+test('composer searches saved pages and inbox cards with Command, restores drafts, and limits input to eight lines', async ({
+  page,
+}) => {
+  const { submissions } = await fixture(page);
+  await page.route('**/api/v1/captures?*', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          items: [
+            {
+              id: '05030000-0000-4000-8000-000000000001',
+              displayTitle: '05-03 收集卡片',
+              userTitle: null,
+              rawText: '待整理的材料',
+              linkedDocuments: [],
+            },
+          ],
+          page: 1,
+          pageSize: 20,
+          total: 1,
+        },
+      },
+    }),
+  );
+  await agentPage(page);
+  await page.getByRole('button', { name: '添加附件' }).click();
+  await page.getByRole('menuitem', { name: '添加页面', exact: true }).click();
+  const search = page.getByRole('combobox', { name: '搜索页面' });
+  await expect(search).toBeFocused();
+  await search.fill('05-03');
+  await search.dispatchEvent('compositionstart');
+  await search.press('Escape');
+  await expect(page.getByRole('dialog', { name: '添加页面' })).toBeVisible();
+  await search.dispatchEvent('compositionend');
+  await page.getByRole('option', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('textbox')).toBeFocused();
+  await page.getByRole('button', { name: '添加附件' }).click();
+  await page.getByRole('menuitem', { name: '添加收集卡片' }).click();
+  await page.getByRole('combobox', { name: '搜索收集卡片' }).fill('05-03');
+  await page.getByRole('option', { name: /05-03 收集卡片/ }).click();
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill(Array.from({ length: 12 }, (_, i) => `第 ${i + 1} 行`).join('\n'));
+  expect(await input.evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight <= 184)).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: '移除卡片 05-03 收集卡片' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `移除上下文 ${title}` })).toBeVisible();
+  await input.fill('整理附件');
+  await input.press('Shift+Enter');
+  expect(submissions).toHaveLength(0);
+  await input.fill('整理附件');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({
+    goal: '整理附件',
+    contextDocumentIds: [documentId],
+    contextCaptureIds: ['05030000-0000-4000-8000-000000000001'],
+  });
+});
+
+test('running composer queues, steers with a durable send mode, and stops; captures its three visual sizes', async ({
+  page,
+}) => {
+  const { submissions, steers, stops } = await fixture(page, true);
+  await agentPage(page);
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill('先排队');
+  await page.getByRole('button', { name: '排队发送', exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(1);
+  await page.getByRole('combobox', { name: '发送方式' }).click();
+  await page.getByRole('option', { name: '引导当前任务' }).click();
+  await input.fill('缩小范围');
+  await page.getByRole('button', { name: '发送引导' }).click();
+  await expect.poll(() => steers.length).toBe(1);
+  expect(steers[0]).toMatchObject({ baseRevision: 1, instruction: '缩小范围' });
+  // A captured request is not yet an acknowledgement; reloading first correctly freezes the unknown draft.
+  await expect(input).toHaveValue('');
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: '发送方式' })).toHaveText('引导当前任务');
+  await input.fill('请优先检查来源');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-composer-1280-${theme}.png` });
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await expect(input).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ animations: 'disabled', path: `${shots}/05-03-agent-composer-375-light.png` });
+  await page.getByRole('button', { name: '停止', exact: true }).click();
+  await expect.poll(stops).toBe(1);
 });
