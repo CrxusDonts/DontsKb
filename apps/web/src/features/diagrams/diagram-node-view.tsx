@@ -1,13 +1,12 @@
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
-import { GraphIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { Pencil, Workflow, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useBackendClient } from '../../app/providers';
-import { Button } from '../../ui/button';
 import { confirmAction } from '../../ui/confirm-action';
-import { DialogFrame } from '../../ui/dialog';
 import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
@@ -77,8 +76,8 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
         getPos={getPos}
         actions={
           editable && (
-            <Button size="sm" type="button" onClick={() => setOpen(true)}>
-              <PencilSimpleIcon size={16} aria-hidden="true" />
+            <Button size="sm" variant="secondary" type="button" onClick={() => setOpen(true)}>
+              <Pencil size={16} aria-hidden="true" />
               编辑图表
             </Button>
           )
@@ -94,21 +93,21 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        <div className="diagram-block-toolbar">
-          <span>
-            <GraphIcon size={18} aria-hidden="true" />
-            <strong>{attrs.title || 'Draw.io 图表'}</strong>
+        <div className="diagram-block-toolbar flex items-center justify-between gap-1 border-b border-kb-line bg-kb-subtle px-2 py-1 font-kb-ui text-xs text-kb-fg-muted">
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <Workflow size={18} aria-hidden="true" />
+            <strong className="truncate text-[13px] font-semibold text-kb-fg">{attrs.title || 'Draw.io 图表'}</strong>
           </span>
           {editable && (
             <Button
               size="sm"
               className="diagram-edit-trigger min-h-7 px-2 py-1"
-              variant="ghost"
+              variant="secondary"
               type="button"
               aria-label={attrs.sourceAssetId ? '在内嵌画板中编辑' : '创建图表'}
               onClick={() => setOpen(true)}
             >
-              <PencilSimpleIcon size={16} aria-hidden="true" />
+              <Pencil size={16} aria-hidden="true" />
               <span>{attrs.sourceAssetId ? '编辑' : '创建'}</span>
             </Button>
           )}
@@ -131,7 +130,15 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
               }
             />
           ) : (
-            <p className="block-feedback">{editable ? '尚未创建图表，点击“创建图表”开始绘制。' : '尚未创建图表'}</p>
+            <div className="grid min-h-44 justify-items-center content-center gap-3 rounded-[10px] bg-kb-subtle p-6 text-[13px] text-kb-fg-muted">
+              <Workflow size={32} aria-hidden="true" />
+              <p className="m-0">尚未创建图表</p>
+              {editable && (
+                <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
+                  创建图表
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </ImagePresentationFrame>
@@ -188,7 +195,7 @@ export function DiagramDialog({
   const api = useMemo(() => services.assetApi ?? createAssetApi(apiClient), [services.assetApi, apiClient]);
   const assets = useAssetContent();
   const frame = useRef<HTMLIFrameElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const phase = useRef('loading');
   const xml = useRef(EMPTY);
   const payload = useRef<{ xml: string; png: File } | null>(null);
@@ -216,7 +223,6 @@ export function DiagramDialog({
   };
   useEffect(() => {
     const previous = document.activeElement;
-    dialog.current?.showModal();
     callbacks.current.onPending(blockId, true);
     return () => {
       active.current?.abort();
@@ -363,46 +369,63 @@ export function DiagramDialog({
       window.removeEventListener('message', listener);
     };
   }, [attempt, api, assets, blockId, sourceAssetId, origin, url]);
-  return createPortal(
-    <DialogFrame
-      ref={dialog}
-      className="diagram-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-screen max-w-full border-0 bg-surface p-0 font-ui text-foreground open:flex open:flex-col"
-      aria-label="图表编辑器"
-      onCancel={event => {
-        event.preventDefault();
-        close();
+  return (
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) void close();
       }}
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-subtle bg-panel px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <GraphIcon size={20} className="text-accent" aria-hidden="true" />
-        <strong className="text-sm font-semibold">图表编辑器</strong>
-        <span className="min-w-0 flex-1 text-xs leading-5 text-muted" role="status" aria-live="polite">
-          {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
-        </span>
-        <Button variant="ghost" type="button" onClick={close}>
-          <XIcon size={18} aria-hidden="true" />
-          关闭
-        </Button>
-      </header>
-      {error && (
-        <p
-          className="m-0 flex flex-wrap items-center gap-3 border-0 border-b border-solid border-danger/30 bg-panel px-4 py-3 text-sm leading-6 text-danger"
-          role="alert"
-        >
-          <span className="min-w-0 flex-1">{error}</span>
-          <Button size="sm" type="button" onClick={() => setAttempt(value => value + 1)}>
-            重试
+      <DialogContent
+        ref={dialog}
+        className="diagram-dialog flex h-dvh max-h-dvh w-screen max-w-full flex-col gap-0 rounded-none border-0 p-0 [&>[data-slot=dialog-close]]:hidden"
+        aria-label="图表编辑器"
+        aria-describedby={undefined}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229) {
+            event.preventDefault();
+            return;
+          }
+          const confirmation = document.querySelector<HTMLDialogElement>('dialog.brand-confirm[open]');
+          if (confirmation) {
+            // Radix listens on document before the native top-layer cancel action.
+            event.preventDefault();
+            confirmation.dispatchEvent(new Event('cancel', { cancelable: true }));
+          }
+        }}
+        onInteractOutside={event => event.preventDefault()}
+      >
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
+          <Workflow size={20} className="text-kb-primary" aria-hidden="true" />
+          <strong className="text-sm font-semibold">图表编辑器</strong>
+          <span className="min-w-0 flex-1 text-xs leading-5 text-kb-fg-muted" role="status" aria-live="polite">
+            {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
+          </span>
+          <Button variant="ghost" type="button" onClick={close}>
+            <X size={18} aria-hidden="true" />
+            关闭
           </Button>
-        </p>
-      )}
-      <iframe
-        className="min-h-0 w-full flex-1 border-0 bg-panel"
-        ref={frame}
-        title="Draw.io 图表画布"
-        sandbox="allow-scripts allow-same-origin allow-downloads"
-        referrerPolicy="no-referrer"
-      />
-    </DialogFrame>,
-    document.body,
+        </header>
+        {error && (
+          <p
+            className="m-0 flex flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-danger/30 bg-kb-subtle px-4 py-3 text-sm leading-6 text-kb-danger"
+            role="alert"
+          >
+            <span className="min-w-0 flex-1">{error}</span>
+            <Button size="sm" type="button" onClick={() => setAttempt(value => value + 1)}>
+              重试
+            </Button>
+          </p>
+        )}
+        <iframe
+          className="min-h-0 w-full flex-1 border-0 bg-kb-subtle"
+          ref={frame}
+          src={url}
+          title="Draw.io 图表画布"
+          sandbox="allow-scripts allow-same-origin allow-downloads"
+          referrerPolicy="no-referrer"
+        />
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -83,8 +83,18 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
         const preview = img.closest('.mermaid-preview')!;
         const viewport = preview.closest('.media-block-viewport')!;
         const padding = getComputedStyle(preview);
-        const width = viewport.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
-        const height = viewport.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+        const width =
+          viewport.clientWidth -
+          parseFloat(padding.paddingLeft) -
+          parseFloat(padding.paddingRight) -
+          parseFloat(padding.borderLeftWidth) -
+          parseFloat(padding.borderRightWidth);
+        const height =
+          viewport.clientHeight -
+          parseFloat(padding.paddingTop) -
+          parseFloat(padding.paddingBottom) -
+          parseFloat(padding.borderTopWidth) -
+          parseFloat(padding.borderBottomWidth);
         const expectedScale = Math.min(width / viewBox[2]!, height / viewBox[3]!);
         const rect = img.getBoundingClientRect();
         // object-fit contains the entire graph inside the image's painted rectangle.
@@ -99,7 +109,7 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
     const resize = async (width: '25%' | '100%', height: number) => {
       await block.hover();
       await block.getByLabel('Mermaid设置', { exact: true }).click();
-      const settings = block.getByRole('group', { name: 'Mermaid尺寸与对齐' });
+      const settings = page.getByRole('dialog', { name: 'Mermaid尺寸与对齐' });
       await settings.getByRole('button', { name: width, exact: true }).click();
       await expect
         .poll(async () => {
@@ -111,7 +121,7 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
       const input = settings.getByRole('spinbutton', { name: 'Mermaid块高度', exact: true });
       await input.fill(String(height));
       await input.press('Enter');
-      await block.locator('summary').press('Escape');
+      await input.press('Escape');
       await expect(image).toBeVisible();
       await expect
         .poll(async () => Math.round((await block.locator('.image-presentation-frame').boundingBox())!.height))

@@ -8,9 +8,9 @@
   }
   .ProseMirror-selectednode .image-presentation-frame,
   .image-presentation-frame:focus-within {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 0;
-    border-radius: 12px;
+    outline: 2px solid var(--kb-primary);
+    outline-offset: 2px;
+    border-radius: 10px;
   }
   .image-resize-handle {
     position: absolute;
@@ -28,12 +28,13 @@
   .image-resize-handle::after {
     content: "";
     display: block;
-    width: 8px;
-    height: 8px;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
     margin: auto;
-    border-radius: 3px;
-    background: var(--surface-raised);
-    border: 1.5px solid var(--focus-ring);
+    border-radius: 50%;
+    background: var(--kb-primary);
+    border: 2px solid white;
   }
   .image-resize-handle.media-resize-left,
   .image-resize-handle.media-resize-right {
@@ -63,15 +64,6 @@
   .media-resize-corner {
     transform: translate(50%, 50%);
   }
-  .media-resize-left::after,
-  .media-resize-right::after {
-    width: 6px;
-    height: 20px;
-  }
-  .media-resize-bottom::after {
-    width: 20px;
-    height: 6px;
-  }
   .image-presentation[data-alignment="right"] .media-resize-corner {
     right: auto;
     left: 0;
@@ -79,9 +71,9 @@
     transform: translate(-50%, 50%);
   }
   .image-presentation-frame:hover {
-    outline: 1px solid var(--focus-ring);
+    outline: 2px solid var(--kb-primary);
     outline-offset: 2px;
-    border-radius: 12px;
+    border-radius: 10px;
   }
   [data-media-drag-handle] {
     cursor: grab;
@@ -94,7 +86,7 @@
     pointer-events: none;
   }
   .image-presentation-frame :is(.image-resize-handle, .media-view-action) {
-    transition: opacity var(--motion-fast) ease;
+    transition: opacity var(--kb-dur-fast) ease;
   }
   .image-presentation-frame:not(:hover):not(:focus-within) :is(.image-resize-handle, .media-view-action) {
     opacity: 0;
@@ -106,12 +98,12 @@
     container-type: inline-size;
     container-name: media-frame;
     box-sizing: border-box;
-    border-radius: 12px;
+    border-radius: 10px;
     isolation: isolate;
   }
   .image-presentation-frame[data-resizing] {
-    outline: 1.5px dashed var(--focus-ring);
-    outline-offset: 0;
+    outline: 2px dashed var(--kb-primary);
+    outline-offset: 2px;
   }
   .image-presentation-frame[data-resizing] iframe {
     pointer-events: none;
@@ -123,20 +115,14 @@
   /* The layout tools overlay the block instead of reserving a second toolbar row. */
   .image-presentation-tools {
     position: absolute;
-    bottom: auto;
     top: 4px;
     left: 8px;
     z-index: 20;
     display: flex;
     gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-sm);
-    transition: opacity var(--motion-fast) ease;
+    transition: opacity var(--kb-dur-fast) ease;
   }
-  .image-presentation-frame:has(details[open]) {
+  .image-presentation-frame:has([data-settings-open]) {
     z-index: 12;
   }
   @container media-frame (max-width: 200px) {
@@ -148,33 +134,7 @@
       right: 0;
     }
   }
-  .image-presentation-tools > button,
-  .image-settings-trigger {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
-    min-height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: 6px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    background: transparent;
-    list-style: none;
-  }
-  .image-settings-trigger::-webkit-details-marker {
-    display: none;
-  }
-  .image-settings-trigger:hover {
-    background: var(--surface-hover);
-  }
-  .image-settings-trigger:focus-visible {
-    outline: 2px solid var(--focus-ring);
-  }
-  .image-presentation:where(:not(:hover):not(:focus-within):not(:has(details[open]))) .image-presentation-tools {
+  .image-presentation:where(:not(:hover):not(:focus-within):not(:has([data-settings-open]))) .image-presentation-tools {
     opacity: 0;
     pointer-events: none;
   }
@@ -192,7 +152,8 @@
       width: 44px;
       height: 44px;
     }
-    .image-presentation:where(:not(:hover):not(:focus-within):not(:has(details[open]))) .image-presentation-tools {
+    .image-presentation:where(:not(:hover):not(:focus-within):not(:has([data-settings-open])))
+      .image-presentation-tools {
       opacity: 1;
       pointer-events: auto;
     }
@@ -288,5 +249,134 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+/* Parallel editor work owns these legacy rules; remove the bridges after merging. */
+@layer utilities {
+  .document-editor-content .asset-image img {
+    border-radius: 10px;
+  }
+  .document-editor-content .asset-image figcaption {
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .asset-image-metadata {
+    color: var(--kb-fg-muted);
+    font-size: 12px;
+  }
+  .document-editor-content .mermaid-block .mermaid-preview {
+    background: var(--kb-surface);
+  }
+  .document-editor-content .mermaid-message {
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .mermaid-message[role="alert"] {
+    color: var(--kb-danger);
+  }
+  .document-editor-content .code-block.mermaid-block {
+    border-color: var(--kb-line);
+    border-radius: 10px;
+    background: var(--kb-surface);
+    color: var(--kb-fg);
+  }
+  .document-editor-content .mermaid-block .code-block-toolbar,
+  .document-editor-content .mermaid-source-footer {
+    background: var(--kb-subtle);
+    border-color: var(--kb-line);
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .mermaid-block .code-block-toolbar button,
+  .document-editor-content .mermaid-source-footer button {
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .mermaid-block .code-block-toolbar button[aria-pressed="true"] {
+    background: var(--kb-tint);
+    color: var(--kb-tint-fg);
+  }
+  .document-editor-content .mermaid-block .code-block-toolbar button:hover {
+    background: var(--kb-tint);
+    color: var(--kb-primary);
+  }
+  .document-editor-content .html-block-toolbar {
+    background: var(--kb-subtle);
+    border-color: var(--kb-line);
+    color: var(--kb-fg);
+  }
+  .document-editor-content .html-block-toolbar [aria-label="HTML 查看方式"] {
+    background: var(--kb-surface);
+    border-radius: 10px;
+  }
+  .document-editor-content .html-block-toolbar [aria-label="HTML 查看方式"] button {
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .html-block-toolbar [aria-label="HTML 查看方式"] button[aria-pressed="true"] {
+    color: var(--kb-tint-fg);
+    background: var(--kb-tint);
+    box-shadow: none;
+  }
+  .html-dialog[data-slot="dialog-content"] {
+    margin: 0;
+    width: calc(100% - 2rem);
+    max-width: 1100px;
+    max-height: calc(100dvh - 2rem);
+    border-color: var(--kb-line);
+    background: var(--kb-surface);
+    color: var(--kb-fg);
+    box-shadow: var(--kb-shadow-overlay);
+  }
+  .html-dialog[data-slot="dialog-content"] :is(input, textarea) {
+    border-color: var(--kb-control);
+    border-radius: 10px;
+    background: var(--kb-subtle);
+    color: var(--kb-fg);
+  }
+  @media (max-width: 767px) {
+    .html-dialog[data-slot="dialog-content"] {
+      width: 100vw;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .image-presentation-tools,
+    .image-resize-handle {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .image-resize-handle::after {
+      background: Highlight;
+      border-color: Canvas;
+    }
+    .ProseMirror-selectednode .image-presentation-frame {
+      outline-color: Highlight;
+    }
+  }
+}
+
+@layer utilities {
+  .document-editor-content .asset-upload-placeholder {
+    border-color: var(--kb-line);
+    border-radius: 10px;
+    background: var(--kb-subtle);
+    color: var(--kb-fg);
+  }
+  .document-editor-content .asset-upload-failed {
+    border-color: var(--kb-danger);
+  }
+  .document-editor-content .asset-upload-copy span {
+    color: var(--kb-fg-muted);
+    font-size: 12px;
+  }
+  .document-editor-content .asset-upload-actions button {
+    border-color: var(--kb-line);
+    border-radius: 10px;
+    background: var(--kb-surface);
+    color: var(--kb-fg-muted);
+  }
+  .document-editor-content .asset-upload-actions button:is(:hover, :focus-visible) {
+    background: var(--kb-tint);
+    color: var(--kb-tint-fg);
   }
 }

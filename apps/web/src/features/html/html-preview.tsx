@@ -1,6 +1,6 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
 import { useAssetContent } from '../assets/asset-content';
 import { buildHtmlRuntime } from './html-runtime';
 
@@ -85,7 +85,7 @@ export function HtmlPreview({
   return (
     <div
       ref={container}
-      className="html-preview relative overflow-hidden rounded-lg border border-subtle bg-raised"
+      className="html-preview relative overflow-hidden rounded-[10px] border border-kb-line bg-kb-surface"
       style={{ height }}
     >
       {running ? (
@@ -99,14 +99,14 @@ export function HtmlPreview({
           className="block h-full w-full border-0"
         />
       ) : (
-        <div className="flex h-full items-center justify-center text-sm text-muted">
+        <div className="flex h-full items-center justify-center text-sm text-kb-fg-muted">
           {ended ? '登录已结束' : active ? '滚动到此处加载预览' : '预览已暂停'}
         </div>
       )}
       {running && status !== 'ready' ? (
         <div
           role="status"
-          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-lg border border-subtle bg-panel p-3 text-sm text-muted"
+          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-[10px] border border-kb-line bg-kb-subtle p-3 text-sm text-kb-fg-muted"
         >
           <span>
             {status === 'loading'

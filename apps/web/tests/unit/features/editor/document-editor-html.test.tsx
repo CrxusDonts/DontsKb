@@ -203,7 +203,7 @@ it('routes a dropped HTML file through the dialog without uploading an attachmen
     clientY: 1,
   });
   await screen.findByDisplayValue('<h1>拖入 HTML</h1>');
-  expect(screen.getByRole('region', { name: 'HTML 预览' })).toBeVisible();
+  expect(screen.getByRole('tabpanel', { name: '预览' })).toBeVisible();
   expect(upload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '插入文章' }));
   await waitFor(() => expect(editor.getJSON().content?.some(node => node.type === 'htmlEmbed')).toBe(true));

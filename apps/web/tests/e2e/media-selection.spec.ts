@@ -10,7 +10,7 @@ test('image selection hugs media and resizing can be cancelled', async ({ page }
   await expect(page.locator('.node-assetImage')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.node-assetImage')).toHaveCSS('outline-style', 'none');
   await expect(page.getByRole('button', { name: '查看原图', exact: true })).toBeVisible();
-  await page.locator('summary').first().click();
+  await page.getByRole('button', { name: '图片设置', exact: true }).click();
   await page.getByRole('button', { name: '50%', exact: true }).click();
   await expect(page.locator('.node-assetImage')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.keyboard.press('Escape');
