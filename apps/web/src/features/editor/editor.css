@@ -499,6 +499,15 @@
     cursor: grabbing;
   }
 
+  @media (max-width: 1180px) {
+    .editor-slot:has(.document-editor[data-editable="true"]) {
+      padding-inline-start: 36px;
+    }
+    .block-add {
+      display: none;
+    }
+  }
+
   @media (max-width: 719px) {
     .block-controls {
       translate: 0 0;

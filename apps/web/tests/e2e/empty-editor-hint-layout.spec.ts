@@ -18,7 +18,7 @@ test('blank hints rotate only while idle, freeze during focus and composition, a
   await page.clock.fastForward(16_000);
   expect(await visibleHint()).toBe(focusedHint);
   await editor.dispatchEvent('compositionstart');
-  await page.getByRole('button', { name: '加粗', exact: true }).focus();
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).focus();
   await page.clock.fastForward(16_000);
   expect(await visibleHint()).toBe(focusedHint);
   await editor.dispatchEvent('compositionend');

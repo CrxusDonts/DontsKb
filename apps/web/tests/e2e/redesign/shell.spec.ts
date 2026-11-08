@@ -36,7 +36,7 @@ async function restoreAuth(page: Page) {
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeAttached();
 }
-const fixtureTitle = `外壳验证 ${Date.now()}`;
+const fixtureTitle = `03-06 外壳验证 ${Date.now()}`;
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
   await login(page);
@@ -194,7 +194,7 @@ test('command palette searches pages and opens settings', async ({ page }) => {
   await page.screenshot({ path: `${shots}/shell-command.png` });
   await page.keyboard.press('Enter');
   await expect(command).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(title);
   await page.keyboard.press('ControlOrMeta+k');
   await command.getByRole('combobox').fill('设置');
   await expect(command.getByRole('option', { name: '设置', exact: true })).toBeVisible();

@@ -44,13 +44,13 @@ test('wraps and collapses code without losing text, and preserves native editing
   await expect(block.getByRole('button', { name: '复制代码' })).toBeVisible();
 });
 
-test('scrolled code controls remain behind the sticky editor toolbar', async ({ page }, testInfo) => {
+test('scrolled code controls remain behind the sticky page top bar', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 700 });
   await page.goto('/tests/e2e/fixtures/editor-controls.html?code-reading');
-  await expect(page.locator('.editor-toolbar-host')).toHaveCSS('background-color', /^rgb\(/);
+  await expect(page.locator('[data-shell-top-bar]')).toBeVisible();
   await page.evaluate(() => {
     const trigger = document.querySelector('.code-block-toolbar [data-state]')!.getBoundingClientRect();
-    const toolbar = document.querySelector('.editor-toolbar-host')!.getBoundingClientRect();
+    const toolbar = document.querySelector('[data-shell-top-bar]')!.getBoundingClientRect();
     document.querySelector('main')!.scrollBy(0, trigger.top + trigger.height / 2 - toolbar.top - toolbar.height / 2);
   });
   await expect
@@ -60,13 +60,13 @@ test('scrolled code controls remain behind the sticky editor toolbar', async ({ 
         return Boolean(
           document
             .elementFromPoint(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2)
-            ?.closest('.editor-toolbar-host'),
+            ?.closest('[data-shell-top-bar]'),
         );
       }),
     )
     .toBe(true);
-  await page.getByRole('button', { name: '加粗', exact: true }).click({ trial: true });
-  await page.locator('.editor-toolbar-host').screenshot({ path: testInfo.outputPath('scrolled-code-toolbar.png') });
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).click({ trial: true });
+  await page.locator('[data-shell-top-bar]').screenshot({ path: testInfo.outputPath('scrolled-code-toolbar.png') });
 });
 
 for (const theme of ['light', 'dark']) {
@@ -88,15 +88,16 @@ for (const theme of ['light', 'dark']) {
           return contrastRatio(colors.text, colors.background);
         })
         .toBeGreaterThanOrEqual(4.5);
-      await language.fill('Shell');
+      await language.click();
+      await page.keyboard.type('Shell');
       const option = page.getByRole('option', { name: 'Shell / Bash', exact: true });
       await expect(option).toBeInViewport();
       await option.click();
-      await expect(language).toHaveValue('Shell / Bash');
+      await expect(language).toHaveText('Shell / Bash');
       await expect(source).toHaveText(original!);
       await language.press('ArrowDown');
-      await expect(page.getByRole('listbox', { name: '代码语言候选项' })).toBeVisible();
-      await language.press('Escape');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await page.keyboard.press('Escape');
       await expect(language).toBeFocused();
       await expect(language).toHaveAttribute('aria-expanded', 'false');
       const pre = block.locator('pre');

@@ -714,7 +714,7 @@ describe('DocumentPage', () => {
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
-    await userEvent.click(await screen.findByRole('button', { name: '创建检查点' }));
+    await userEvent.click(await screen.findByRole('button', { name: '保存当前版本' }));
     await waitFor(() => expect(versionApi.checkpoints).toEqual([2]));
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'After checkpoint' } });
 
@@ -754,8 +754,8 @@ describe('DocumentPage', () => {
     const restoredFeedback = vi.fn();
     window.addEventListener('dontskb:document-restored', restoredFeedback, { once: true });
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
-    expect(screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)).toHaveAttribute('contenteditable', 'false');
-    expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveAttribute('readonly');
+    expect(screen.getAllByRole('textbox', { name: '正文编辑器', hidden: true }).at(-1)).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('textbox', { name: '页面标题', hidden: true })).toHaveAttribute('readonly');
     await act(async () => finishRestore());
     await waitFor(() =>
       expect(restoredFeedback).toHaveBeenCalledWith(expect.objectContaining({ detail: { documentId: 'doc-1' } })),
@@ -763,7 +763,7 @@ describe('DocumentPage', () => {
     await waitFor(() =>
       expect(
         screen
-          .getAllByRole('textbox', { name: '正文编辑器' })
+          .getAllByRole('textbox', { name: '正文编辑器', hidden: true })
           .find(editor => editor.getAttribute('contenteditable') === 'true'),
       ).toHaveTextContent('Historical heading'),
     );
@@ -1618,7 +1618,7 @@ describe('DocumentPage', () => {
 
     expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '继续编辑本机草稿' })).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveAttribute('contenteditable', 'false');
 
     await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
 
@@ -1954,7 +1954,7 @@ it('retains dirty content and its draft when a refetch discovers an external rev
   });
   expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
   expect(title).toHaveValue('Today local');
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+  expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveTextContent('Server content');
   expect((await drafts.get('doc-1'))?.title).toBe('Today local');
   expect(api.updates).toHaveLength(0);
 });
@@ -2019,7 +2019,7 @@ it('does not replace an editor with an unfinished upload on external revision', 
     await queryClient.invalidateQueries({ queryKey: ['document', 'doc-1'] });
   });
   expect(await screen.findByRole('dialog', { name: '保存冲突' })).toBeVisible();
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+  expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveTextContent('Server content');
 });
 
 it('preserves a recovery draft when the server advances during the recovery prompt', async () => {
@@ -2041,7 +2041,7 @@ it('preserves a recovery draft when the server advances during the recovery prom
   });
   expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
   expect((await drafts.get('doc-1'))?.content).toEqual(localContent);
-  expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Server content');
+  expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveTextContent('Server content');
   expect(api.updates).toHaveLength(0);
 });
 

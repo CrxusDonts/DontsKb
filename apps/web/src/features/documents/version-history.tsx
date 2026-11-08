@@ -1,14 +1,15 @@
-import { ClockCounterClockwiseIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { History, Plus } from 'lucide-react';
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@dontskb/ui/kit/select';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
-import { DialogSurface } from '../../ui/dialog';
+import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, type NotificationInput, notify } from '../../ui/notifications';
-import { Tabs } from '../../ui/tabs';
 import { DocumentEditor } from '../editor/document-editor';
-import { containModalFocus } from '../workspace/modal-focus';
 import type { DocumentVersionSnapshot } from './use-document-versions';
 import {
   type DocumentVersionApi,
@@ -30,8 +31,8 @@ interface VersionHistoryProps {
 
 const reasonLabels = {
   initial: '初始版本',
-  interval: '自动检查点',
-  checkpoint: '检查点',
+  interval: '自动保存',
+  checkpoint: '手动版本',
   'before-restore': '恢复前',
   restore: '已恢复',
   'before-change': '外部修改前',
@@ -77,19 +78,11 @@ export function VersionHistory({
   const history = useDocumentVersions(documentId, api);
   const [reviewView, setReviewView] = useState<'diff' | 'full'>('diff');
   const [reviewOpen, setReviewOpen] = useState(false);
-  const reviewRef = useRef<HTMLElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
-  const reviewTabsId = useId();
-  useEffect(() => {
-    if (!reviewOpen) return;
-    reviewRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    return () => {
-      queueMicrotask(() => reviewTrigger.current?.focus());
-    };
-  }, [reviewOpen]);
   const [action, setAction] = useState<'checkpoint' | 'restore' | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<DocumentVersionSnapshot | null>(null);
-  const dialogRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const restoreTrigger = useRef<HTMLButtonElement>(null);
   const restoreFocusPending = useRef(false);
 
@@ -223,28 +216,28 @@ export function VersionHistory({
       aria-describedby={restoreDisabledReason === undefined ? undefined : 'version-restore-disabled-reason'}
       onClick={() => setConfirmRestore(history.selected.data ?? null)}
     >
-      {reviewOpen ? <ClockCounterClockwiseIcon size={16} aria-hidden="true" /> : null}
+      {reviewOpen ? <History size={16} aria-hidden="true" /> : null}
       恢复此版本
     </Button>
   );
 
   const historyContent = (
     <>
-      <div className="history-list-column">
+      <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r md:border-kb-line">
         <Button
-          className="version-checkpoint-button mb-4 w-full border-subtle bg-panel text-muted"
+          className="version-checkpoint-button mb-4 w-full"
           type="button"
           disabled={action !== null}
           onClick={() => void createCheckpoint()}
         >
-          <PlusIcon aria-hidden="true" size={15} weight="bold" />
-          {action === 'checkpoint' ? '正在创建…' : '创建检查点'}
+          <Plus aria-hidden="true" size={15} />
+          {action === 'checkpoint' ? '正在创建…' : '保存当前版本'}
         </Button>
 
         {history.list.isPending ? <LoadingPlaceholder compact label="正在加载版本…" /> : null}
         {history.list.isError ? (
           <div
-            className="version-history-error my-3 rounded-lg border border-subtle bg-panel p-3 text-sm leading-6 text-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             <p>无法加载版本历史。</p>
@@ -255,36 +248,75 @@ export function VersionHistory({
         ) : null}
 
         {history.items.length === 0 && !history.list.isPending && !history.list.isError ? (
-          <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>尚无版本记录。</EmptyState>
+          <EmptyState icon={<History size={24} />}>尚无版本记录。</EmptyState>
         ) : (
-          <ol className="version-list m-0 grid list-none gap-1 p-0" aria-label="版本记录">
-            {history.items.map(version => (
-              <li key={documentVersionKey(version)}>
-                <Button
-                  type="button"
-                  className="version-item w-full min-w-0 items-start justify-start gap-3 border-transparent bg-transparent px-3 py-3 text-left font-normal hover:bg-hover aria-pressed:bg-selected aria-pressed:text-accent [&>svg]:mt-1 [&>svg]:shrink-0"
-                  aria-pressed={history.selectedId === documentVersionKey(version)}
-                  disabled={confirmRestore !== null || action !== null}
-                  onClick={() => history.select(documentVersionKey(version))}
+          <>
+            {reviewOpen ? (
+              <div className="md:hidden">
+                <Select
+                  value={history.selectedId ?? ''}
+                  onValueChange={history.select}
+                  disabled={action !== null || confirmRestore !== null}
                 >
-                  <ClockCounterClockwiseIcon aria-hidden="true" size={15} />
-                  <span className="version-item-copy grid min-w-0 gap-1 [&>strong]:break-words [&>strong]:text-sm [&>strong]:font-medium [&>span]:text-xs [&>span]:leading-5 [&>span]:text-muted">
-                    <span className="version-revision">修订 {version.revision}</span>
-                    <strong>{version.summary || version.title || '无标题'}</strong>
-                    <span>
-                      {version.reason ? reasonLabels[version.reason] : version.checkpointedAt ? '检查点' : '保存版本'} ·{' '}
-                      {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))}
+                  <SelectTrigger aria-label="选择历史版本" className="w-full">
+                    <SelectValue placeholder="选择版本" />
+                  </SelectTrigger>
+                  <SelectContent className="w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]">
+                    {history.items.map(version => (
+                      <SelectItem
+                        className="whitespace-normal break-words [&>span:last-child]:min-w-0"
+                        key={documentVersionKey(version)}
+                        value={documentVersionKey(version)}
+                      >
+                        {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))} · 修订{' '}
+                        {version.revision} · {version.summary || version.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            <ol
+              className={`version-list m-0 grid list-none gap-1 p-0 ${reviewOpen ? 'max-md:hidden' : ''}`}
+              aria-label="版本记录"
+            >
+              {history.items.map(version => (
+                <li key={documentVersionKey(version)}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="version-item h-auto w-full min-w-0 justify-start rounded-lg px-3 py-3 text-left font-normal aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                    aria-label={`${version.summary || version.title || '无标题'} · 修订 ${version.revision}`}
+                    aria-pressed={history.selectedId === documentVersionKey(version)}
+                    disabled={confirmRestore !== null || action !== null}
+                    onClick={() => history.select(documentVersionKey(version))}
+                  >
+                    <span className="grid min-w-0 gap-1.5">
+                      <time className="text-[13px]" dateTime={version.savedAt ?? version.createdAt}>
+                        {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))}
+                      </time>
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
+                        <Badge>
+                          {version.reason
+                            ? reasonLabels[version.reason]
+                            : version.checkpointedAt
+                              ? '手动版本'
+                              : '自动保存'}
+                        </Badge>
+                        {version.source === 'agent' ? <Badge>Agent</Badge> : null}
+                        <span>修订 {version.revision}</span>
+                      </span>
                     </span>
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ol>
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          </>
         )}
 
         {history.list.hasNextPage ? (
           <Button
-            className="version-load-more mt-3 w-full border-transparent bg-transparent text-xs text-muted"
+            className="version-load-more mt-3 w-full border-transparent bg-transparent text-xs text-kb-fg-muted"
             type="button"
             disabled={history.list.isFetchingNextPage}
             onClick={() => void history.list.fetchNextPage()}
@@ -293,16 +325,16 @@ export function VersionHistory({
           </Button>
         ) : null}
       </div>
-      <div className="history-preview-column">
+      <div className="history-preview-column min-h-0 min-w-0 overflow-auto p-4">
         {history.selectedId === undefined && reviewOpen ? (
-          <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>选择一个版本，查看差异与历史正文。</EmptyState>
+          <EmptyState icon={<History size={24} />}>选择一个版本，查看差异与历史正文。</EmptyState>
         ) : null}
         {history.selected.isPending && history.selectedId !== undefined ? (
           <LoadingPlaceholder compact label="正在载入预览…" />
         ) : null}
         {history.selected.isError && history.selectedId !== undefined ? (
           <div
-            className="version-history-error my-3 rounded-lg border border-subtle bg-panel p-3 text-sm leading-6 text-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             <p>无法加载此版本预览。</p>
@@ -312,29 +344,29 @@ export function VersionHistory({
           </div>
         ) : null}
         {history.selected.data === undefined ? null : (
-          <section className="version-preview mt-5 min-w-0 border-t border-subtle pt-4" aria-label="版本预览">
-            <div className="version-preview-heading flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:text-subtle">
+          <section className="version-preview mt-5 min-w-0 border-t border-kb-line pt-4" aria-label="版本预览">
+            <div className="version-preview-heading flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:text-kb-fg-faint">
               <strong>{history.selected.data.title}</strong>
               <span>修订 {history.selected.data.revision}</span>
             </div>
             {reviewOpen ? (
-              <Tabs
-                id={reviewTabsId}
-                label="版本查看方式"
+              <Segmented
+                aria-label="版本查看方式"
                 value={reviewView}
                 onValueChange={setReviewView}
-                items={[
-                  { value: 'diff', label: '差异对比' },
-                  { value: 'full', label: '历史全文预览' },
+                options={[
+                  { value: 'diff', label: '差异' },
+                  { value: 'full', label: '全文' },
                 ]}
-                className="history-review-tabs"
               />
             ) : null}
             {!reviewOpen || reviewView === 'diff' ? (
               <VersionComparison current={currentSnapshot} target={history.selected.data} />
             ) : null}
             {!reviewOpen || reviewView === 'full' ? (
-              <div className="version-preview-content my-4 max-h-80 overflow-auto rounded-xl border border-subtle bg-surface p-3">
+              <div
+                className={`version-preview-content my-4 rounded-xl border border-kb-line bg-kb-surface p-3 ${reviewOpen ? '' : 'max-h-80 overflow-auto'}`}
+              >
                 <DocumentEditor
                   content={history.selected.data.content}
                   onChange={ignorePreviewChanges}
@@ -346,7 +378,7 @@ export function VersionHistory({
             {reviewOpen ? null : restoreControl}
             {restoreDisabledReason === undefined ? null : (
               <p
-                className="version-restore-note mt-3 text-xs leading-6 text-muted"
+                className="version-restore-note mt-3 text-xs leading-6 text-kb-fg-muted"
                 id="version-restore-disabled-reason"
               >
                 {restoreDisabledReason}
@@ -357,136 +389,128 @@ export function VersionHistory({
 
         {actionError === null ? null : (
           <p
-            className="version-history-error my-3 rounded-lg border border-subtle bg-panel p-3 text-sm leading-6 text-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             {actionError}
           </p>
         )}
       </div>
-      {!confirmRestore ? null : (
-        <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-          <DialogSurface
-            ref={dialogRef}
-            className="document-dialog w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none [&>h2]:mt-2 [&>h2]:mb-3 [&>h2]:text-xl [&>h2]:font-semibold [&>p]:my-3 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="version-restore-title"
-            onKeyDown={event => {
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                if (action === null) setConfirmRestore(null);
-              }
-              if (event.key === 'Tab') {
-                const buttons = Array.from(
-                  dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
-                );
-                const first = buttons[0];
-                const last = buttons.at(-1);
-                if (first === undefined) {
-                  event.preventDefault();
-                  return;
-                }
-                if (event.shiftKey && document.activeElement === first) {
-                  event.preventDefault();
-                  last?.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                  event.preventDefault();
-                  first.focus();
-                }
-              }
-            }}
-          >
-            <div className="document-dialog-kicker text-xs font-medium text-subtle">版本历史</div>
-            <h2 id="version-restore-title">恢复历史版本？</h2>
-            <p>当前内容会先保存为一个可恢复版本，然后替换为所选内容。页面位置和标签不会改变。</p>
-            <p>
-              将恢复「{confirmRestore.title || '无标题'}」· 修订 {confirmRestore.revision}。
-            </p>
-            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
-              <Button variant="primary" type="button" disabled={action !== null} onClick={() => void restore()}>
-                确认恢复
-              </Button>
-              <Button type="button" disabled={action !== null} onClick={() => setConfirmRestore(null)}>
-                取消
-              </Button>
-            </div>
-          </DialogSurface>
-        </div>
-      )}
-    </>
-  );
-  return reviewOpen ? (
-    <div className="document-dialog-backdrop fixed inset-0 z-[70] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-      <DialogSurface
-        ref={reviewRef}
-        className="history-review-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="历史版本审阅"
-        tabIndex={-1}
-        onKeyDown={event => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-          containModalFocus(event);
-          if (event.key === 'Escape' && confirmRestore === null && action === null) {
-            event.preventDefault();
-            event.stopPropagation();
-            setReviewOpen(false);
-          }
+      <Dialog
+        open={confirmRestore !== null}
+        onOpenChange={open => {
+          if (!open && action === null) setConfirmRestore(null);
         }}
       >
-        <header className="history-review-header">
-          <div>
-            <span>修订检查点</span>
-            <h2>历史版本审阅</h2>
-            <p>{currentSnapshot.title || '未命名文章'}</p>
+        <DialogContent
+          ref={dialogRef}
+          size="sm"
+          className="[&>[data-slot=dialog-close]]:hidden"
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            dialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+          }}
+          onCloseAutoFocus={event => event.preventDefault()}
+          onEscapeKeyDown={event => {
+            if (event.isComposing || event.keyCode === 229 || action !== null) event.preventDefault();
+          }}
+          onPointerDownOutside={event => event.preventDefault()}
+          onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+            if (event.key === 'Tab') {
+              const buttons = [
+                ...(dialogRef.current?.querySelectorAll<HTMLButtonElement>(
+                  'button:not(:disabled):not([data-slot=dialog-close])',
+                ) ?? []),
+              ];
+              const first = buttons[0];
+              const last = buttons.at(-1);
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }
+          }}
+        >
+          <DialogTitle>恢复历史版本？</DialogTitle>
+          <DialogDescription>
+            当前内容会先保存为一个可恢复版本，然后替换为所选内容。页面位置和标签不会改变。
+          </DialogDescription>
+          <p>
+            将恢复「{confirmRestore?.title || '无标题'}」· 修订 {confirmRestore?.revision}。
+          </p>
+          <div className="mt-2 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
+            <Button variant="primary" disabled={action !== null} onClick={() => void restore()}>
+              确认恢复
+            </Button>
+            <Button disabled={action !== null} onClick={() => setConfirmRestore(null)}>
+              取消
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            aria-label="关闭版本审阅"
-            disabled={action !== null || confirmRestore !== null}
-            onClick={() => setReviewOpen(false)}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+  return (
+    <section className="version-history min-w-0 py-1 text-[13px] text-kb-fg" aria-label="版本历史">
+      {!reviewOpen ? historyContent : null}
+      <Button ref={reviewTrigger} className="mt-3 w-full" onClick={() => setReviewOpen(true)}>
+        打开对比审阅
+      </Button>
+      <Dialog
+        open={reviewOpen}
+        onOpenChange={open => {
+          if (!open && action === null && confirmRestore === null) setReviewOpen(false);
+        }}
+      >
+        <DialogContent
+          ref={reviewRef}
+          size="xl"
+          aria-describedby={undefined}
+          className="history-review-dialog flex h-[min(86dvh,820px)] flex-col gap-0 overflow-hidden p-0 max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            reviewTrigger.current?.focus();
+          }}
+          onEscapeKeyDown={event => {
+            if (event.isComposing || event.keyCode === 229 || action !== null || confirmRestore !== null)
+              event.preventDefault();
+          }}
+          onPointerDownOutside={event => event.preventDefault()}
+          onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+        >
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-kb-line px-5 py-4">
+            <div className="min-w-0">
+              <DialogTitle>历史版本审阅</DialogTitle>
+              <p className="my-1 break-words text-xs text-kb-fg-muted">{currentSnapshot.title || '未命名文章'}</p>
+            </div>
+            {restoreControl}
+          </header>
+          <section
+            className="history-review-body grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-1"
+            aria-label="版本历史"
           >
-            <XIcon size={20} />
-          </Button>
-        </header>
-        <section className="version-history history-review-body" aria-label="版本历史">
-          {historyContent}
-        </section>
-        <footer className="history-review-footer">
-          <div>
-            <strong>恢复前再次确认</strong>
-            <p>确认后生成新的修订；先前版本仍保留在历史记录中。</p>
-          </div>
-          <div className="history-review-actions">
-            <Button
-              type="button"
-              disabled={action !== null || confirmRestore !== null}
-              onClick={() => setReviewOpen(false)}
-            >
+            {historyContent}
+          </section>
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line px-5 py-3">
+            <p className="m-0 text-xs text-kb-fg-muted">确认后生成新的修订；先前版本仍保留在历史记录中。</p>
+            <Button disabled={action !== null || confirmRestore !== null} onClick={() => setReviewOpen(false)}>
               返回当前正文
             </Button>
-            {restoreControl}
-          </div>
-        </footer>
-      </DialogSurface>
-    </div>
-  ) : (
-    <section className="version-history min-w-0 py-1 text-sm" aria-label="版本历史">
-      <Button ref={reviewTrigger} className="mb-3 w-full" type="button" onClick={() => setReviewOpen(true)}>
-        打开版本审阅
-      </Button>
-      {historyContent}
+          </footer>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

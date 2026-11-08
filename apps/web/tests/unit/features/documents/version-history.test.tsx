@@ -124,7 +124,7 @@ describe('VersionHistory', () => {
     const user = userEvent.setup();
     const { onCheckpoint } = renderHistory();
 
-    await user.click(await screen.findByRole('button', { name: '创建检查点' }));
+    await user.click(await screen.findByRole('button', { name: '保存当前版本' }));
 
     expect(onCheckpoint).toHaveBeenCalledOnce();
   });
@@ -167,8 +167,8 @@ it('keeps confirmation bound to the previewed version and traps keyboard focus',
   expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
   await user.tab();
   expect(confirm).toHaveFocus();
-  expect(screen.getByRole('button', { name: /Version B/ })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: /Version B/ }));
+  expect(screen.getByRole('button', { name: /Version B/, hidden: true })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Version B/, hidden: true }));
   await user.click(confirm);
   await waitFor(() => expect(onRestore).toHaveBeenCalledWith('version-1'));
 });
@@ -223,7 +223,7 @@ it('reports a confirmed checkpoint result', async () => {
   const onCheckpoint = vi.fn(async () => {});
   renderHistory({ onCheckpoint });
   render(<NotificationViewport />);
-  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存当前版本' }));
   expect(await screen.findByText('已创建当前页面的检查点。')).toBeVisible();
   expect(onCheckpoint).toHaveBeenCalledTimes(1);
 });
@@ -232,7 +232,7 @@ it('only refreshes metadata after a confirmed checkpoint followed by list failur
   const { queryClient, onCheckpoint } = renderHistory();
   render(<NotificationViewport />);
   vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('list refresh failed'));
-  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存当前版本' }));
   await screen.findByRole('button', { name: '刷新历史' });
   await userEvent.click(screen.getByRole('button', { name: '刷新历史' }));
   expect(onCheckpoint).toHaveBeenCalledTimes(1);
@@ -243,9 +243,38 @@ it('does not recreate notifications after the history UI unmounts and session fe
   const gate = deferred<void>();
   const { unmount } = renderHistory({ onCheckpoint: () => gate.promise });
   render(<NotificationViewport />);
-  await userEvent.click(screen.getByRole('button', { name: '创建检查点' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存当前版本' }));
   unmount();
   act(clearNotifications);
   await act(async () => gate.resolve());
   expect(screen.queryByText('已创建当前页面的检查点。')).not.toBeInTheDocument();
+});
+
+it('switches review between diff and full text and returns focus to the trigger', async () => {
+  const user = userEvent.setup();
+  renderHistory();
+  const trigger = screen.getByRole('button', { name: '打开对比审阅' });
+  await user.click(trigger);
+  const review = screen.getByRole('dialog', { name: '历史版本审阅' });
+  expect(await screen.findByLabelText('恢复变更对比')).toBeVisible();
+  await user.click(screen.getByRole('radio', { name: '全文' }));
+  expect(screen.queryByLabelText('恢复变更对比')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: '历史版本只读预览' })).toHaveAttribute('contenteditable', 'false');
+  await user.click(screen.getByRole('radio', { name: '差异' }));
+  expect(screen.getByLabelText('恢复变更对比')).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(review).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
+it('reports a failed restore without claiming success or retrying the write', async () => {
+  const user = userEvent.setup();
+  const onRestore = vi.fn(async () => {
+    throw new Error('unknown write result');
+  });
+  renderHistory({ onRestore });
+  await user.click(await screen.findByRole('button', { name: '恢复此版本' }));
+  await user.click(screen.getByRole('button', { name: '确认恢复' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('未能确认历史恢复结果');
+  expect(onRestore).toHaveBeenCalledOnce();
 });

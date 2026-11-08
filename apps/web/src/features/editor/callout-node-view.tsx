@@ -65,7 +65,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
                     <ChevronDown aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent aria-label="提示类型" onCloseAutoFocus={event => event.preventDefault()}>
+                <DropdownMenuContent aria-label="提示类型">
                   {(Object.entries(calloutLabels) as Array<[CalloutKind, string]>).map(([value, label]) => {
                     const Icon = calloutIcons[value];
                     return (

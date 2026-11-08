@@ -166,7 +166,7 @@ export function BlockActionsMenu({
   return (
     <div
       ref={ref}
-      className="block-menu kb-glass fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-lg [&>button]:bg-transparent [&>button]:px-3 [&>button]:py-2 [&>button]:text-left [&>button:hover]:bg-kb-tint [&>button:focus-visible]:bg-kb-tint"
+      className="block-menu kb-glass fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 max-md:[&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-lg [&>button]:bg-transparent [&>button]:px-3 [&>button]:py-2 [&>button]:text-left [&>button:hover]:bg-kb-tint [&>button:focus-visible]:bg-kb-tint"
       style={anchorRef ? { visibility: 'hidden' } : undefined}
       role="menu"
       aria-label="块操作菜单"

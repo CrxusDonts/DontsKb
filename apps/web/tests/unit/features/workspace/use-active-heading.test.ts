@@ -84,3 +84,18 @@ it('tracks the shell main scroll container and selects the last heading at its e
   });
   await waitFor(() => expect(result.current).toBe('last'));
 });
+
+it('keeps the section at the top of the reading area active when the next heading is visible below', async () => {
+  const root = document.createElement('div');
+  root.innerHTML =
+    '<header data-shell-top-bar></header><main><div class="editor-slot"><div class="document-editor-content"><h2 data-blockid="current">Current</h2><h2 data-blockid="next">Next</h2></div></div></main>';
+  document.body.append(root);
+  const main = root.querySelector('main')!;
+  vi.spyOn(main, 'getBoundingClientRect').mockReturnValue({ top: 54, bottom: 892, height: 838 } as DOMRect);
+  vi.spyOn(root.querySelector('header')!, 'getBoundingClientRect').mockReturnValue({ bottom: 54 } as DOMRect);
+  const headings = root.querySelectorAll('h2');
+  vi.spyOn(headings[0]!, 'getBoundingClientRect').mockReturnValue({ top: 154 } as DOMRect);
+  vi.spyOn(headings[1]!, 'getBoundingClientRect').mockReturnValue({ top: 456 } as DOMRect);
+  const { result } = renderHook(() => useActiveHeading({ current: root }, 'doc'));
+  await waitFor(() => expect(result.current).toBe('current'));
+});

@@ -9,7 +9,8 @@ for (const width of [1440, 375]) {
       await page.setViewportSize({ width, height: 812 });
       await page.goto('/tests/e2e/fixtures/page-creation.html');
       const title = page.getByRole('textbox', { name: '页面标题' });
-      await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('原页面');
+      await expect(page.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
       if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
       const create = page.getByRole('button', { name: '新建页面', exact: true });
       const nav = page.getByRole('region', { name: '页面', exact: true });
@@ -34,7 +35,6 @@ for (const width of [1440, 375]) {
       await expect(title).toBeFocused();
       await expect(title).not.toHaveCSS('outline-width', '0px');
       await expect(title).not.toHaveCSS('box-shadow', 'none');
-      await expect(page.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true');
       await expect
         .poll(() =>
           page
@@ -65,12 +65,12 @@ for (const width of [1440, 375]) {
 test('unknown creation outcome keeps the original page and allows a retry', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html?fail-create');
   const title = page.getByRole('textbox', { name: '页面标题' });
-  await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('原页面');
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(
     page.getByRole('region', { name: '页面', exact: true }).getByRole('alert').filter({ hasText: '创建结果尚未确认' }),
   ).toContainText('创建结果尚未确认，请重试。');
-  await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('原页面');
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
   await expect(title).toHaveValue('');
 });
@@ -79,8 +79,11 @@ test('a new article accepts writing immediately and title Enter returns to the b
   page,
 }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html');
-  await expect(page.getByRole('heading', { name: '原页面', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '打开 HTML', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('原页面');
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox').fill('HTML');
+  await expect(page.getByRole('option', { name: '打开 HTML 文件', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   const more = page.getByRole('button', { name: '页面操作：原页面', exact: true });
   await more.click();
   await expect(page.getByRole('menuitem', { name: '新建子页面', exact: true })).toBeVisible();
@@ -96,7 +99,7 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await page.keyboard.type('Start writing');
   await expect(editor).toContainText('Start writing');
   await expect(title).toHaveValue('');
-  await expect(title).toHaveAttribute('placeholder', '请输入标题');
+  await expect(title).toHaveAttribute('placeholder', '未命名页面');
   await title.fill('我的文章');
   await title.dispatchEvent('compositionstart');
   await title.press('Enter');

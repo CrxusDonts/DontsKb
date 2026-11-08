@@ -49,13 +49,13 @@ test('outline shows real counts, normalized heading levels and reveals the readi
   await openDetails(page);
   await page.getByRole('tab', { name: '目录', exact: true }).click();
   const outline = page.getByRole('navigation', { name: '本文目录', exact: true });
-  await expect(outline.getByText('45 个锚点', { exact: true })).toBeVisible();
-  const first = outline.getByRole('button', { name: 'PiAgent：从最小编码循环到持久 Agent Harness', exact: true });
+  await expect(outline.getByRole('button')).toHaveCount(45);
+  const first = outline.getByRole('button', { name: 'PiAgent：从最小编码循环到持久 Agent Harness 的实现与运行机制', exact: true });
   const third = outline.getByRole('button', { name: '1.2 发布版本与运行接口', exact: true });
   await expect(first.locator('..')).toHaveAttribute('data-outline-level', '0');
   await expect(third.locator('..')).toHaveAttribute('data-outline-level', '2');
   expect(
-    await first.locator('.document-outline-label').evaluate(element => {
+    await first.locator('span').evaluate(element => {
       return (
         element.scrollWidth > element.clientWidth &&
         element.getBoundingClientRect().right <=

@@ -19,14 +19,14 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
         ];
         structureChanged = false;
       }
-      const headerBottom = root.current?.querySelector('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
+      const headerBottom = root.current?.querySelector('[data-shell-top-bar]')?.getBoundingClientRect().bottom ?? 0;
       const bounds = scrollRoot?.getBoundingClientRect();
-      const readingCenter = bounds
-        ? (bounds.bottom + Math.max(bounds.top, headerBottom)) / 2
-        : (window.innerHeight + Math.max(0, headerBottom)) / 2;
+      // Track the section at the reading area's top, even when the next heading is visible below it.
+      const readingTop = Math.max(bounds?.top ?? 0, headerBottom);
+      const readingThreshold = readingTop + Math.min(160, ((bounds?.bottom ?? window.innerHeight) - readingTop) / 2);
       let selected = headings[0];
       for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > readingCenter) break;
+        if (heading.getBoundingClientRect().top > readingThreshold) break;
         selected = heading;
       }
       const scrolling = scrollRoot ?? document.scrollingElement;

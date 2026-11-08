@@ -55,7 +55,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         width < 1180
           ? page
               .getByRole('dialog', { name: '页面详情', exact: true })
-              .getByRole('button', { name: '关闭', exact: true })
+              .getByRole('button', { name: '关闭页面详情面板', exact: true })
           : panel.getByRole('button', { name: '关闭页面详情面板' });
       await expect(close).toBeVisible();
       if (width < 1180)
@@ -97,7 +97,7 @@ test('changing reduced motion cancels the current tree and details animations', 
   await open.click();
   const close = page
     .getByRole('dialog', { name: '页面详情', exact: true })
-    .getByRole('button', { name: '关闭', exact: true });
+    .getByRole('button', { name: '关闭页面详情面板', exact: true });
   await expect(page.getByRole('dialog', { name: '页面详情', exact: true })).toContainText('页面详情');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => page.locator('.context-panel').evaluate(el => el.getAnimations().length)).toBe(0);

@@ -9,7 +9,7 @@ test('untouched editor adopts external content; saved editor retains local undo 
   await page.goto('/tests/e2e/fixtures/external-revision.html');
   // Wait for local draft checks before typing.
   await enterEditMode(page);
-  const editor = page.getByRole('textbox', { name: '正文编辑器' });
+  const editor = page.getByRole('textbox', { name: '正文编辑器', includeHidden: true });
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   await page.getByRole('button', { name: '外部修改并刷新' }).click();
   await expect(editor).toHaveText('外部正文');
@@ -41,7 +41,7 @@ test('root notification confirms a checkpoint without stealing focus and expires
   await page.goto('/tests/e2e/fixtures/external-revision.html');
   await page.getByRole('button', { name: '展开页面详情' }).click();
   await page.getByRole('tab', { name: '历史', exact: true }).click();
-  const checkpoint = page.getByRole('button', { name: '创建检查点' });
+  const checkpoint = page.getByRole('button', { name: '保存当前版本' });
   await checkpoint.click();
   const notice = page.getByText('已创建当前页面的检查点。', { exact: true });
   await expect(notice).toBeVisible();

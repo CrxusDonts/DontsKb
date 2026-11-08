@@ -12,7 +12,7 @@ import type {
 import { VersionHistory } from '../../../src/features/documents/version-history';
 import { CommandPalette } from '../../../src/features/shell/command-palette';
 import { TrashDialog, type TrashDialogApi } from '../../../src/features/trash/trash-dialog';
-import { Button } from '../../../src/ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';
@@ -38,7 +38,9 @@ const target: DocumentVersionSnapshot = {
   actorId: 'fixture',
   source: 'web',
   reason: 'checkpoint',
-  summary: '补充知识整理的流程',
+  summary: new URLSearchParams(location.search).has('long-version')
+    ? '保留完整版本摘要以识别历史内容，核对长标题和长段落在手机菜单中的换行与选择行为'
+    : '补充知识整理的流程',
   createdAt: '2026-10-10T04:00:00Z',
   content: reviewContent('## 从材料开始\n\n先保存来源，再写下判断。\n\n## 保留线索\n\n为后续工作留下可查证的记录。'),
 };

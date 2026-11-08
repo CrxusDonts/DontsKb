@@ -55,7 +55,7 @@ for (const readonly of [false, true]) {
     await page.goto(`/tests/e2e/fixtures/editor-controls.html?syntax${readonly ? '&readonly' : ''}`);
     for (const [language, source] of syntaxSamples) {
       const block = page.locator(`[data-blockid="syntax-${language}"]`);
-      if (language === 'mermaid') await block.getByRole('button', { name: '查看源码' }).click();
+      if (language === 'mermaid') await block.getByRole('radio', { name: '查看源码' }).click();
       await expect(block.locator('code')).toHaveText(source);
       await expect(block.locator('[class*="hljs-"]').first()).toBeVisible();
     }

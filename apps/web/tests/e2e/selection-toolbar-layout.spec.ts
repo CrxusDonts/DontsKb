@@ -44,6 +44,8 @@ for (const width of [1280, 375]) {
       )
       .toBe(true);
     await toolbar.getByRole('button', { name: '更多格式' }).click();
+    await expect(page.getByRole('menu', { name: '更多格式' })).toBeVisible();
+    await expect(editor.locator('mark')).toHaveCount(0);
     await page.getByRole('menuitem', { name: '下划线', exact: true }).click();
     await expect(editor.locator('u')).toHaveText('First paragraph');
     await toolbar.getByRole('button', { name: '更多格式' }).click();
@@ -126,7 +128,7 @@ test('slash Mermaid Enter inserts a Mermaid block and IME shortcuts do not open 
   await page.keyboard.type('/mer');
   await expect(page.getByRole('option', { name: /Mermaid 图表/ })).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(editor.getByRole('combobox', { name: '代码语言' })).toHaveValue('Mermaid');
+  await expect(editor.getByRole('combobox', { name: '代码语言' })).toHaveText('Mermaid');
 });
 test('outline navigation accounts for the sticky editing header', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });

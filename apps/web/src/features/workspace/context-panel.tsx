@@ -112,7 +112,7 @@ export function ContextPanel({
           className="mx-3 mt-3 max-w-[calc(100%-1.5rem)] shrink-0 overflow-x-auto [scrollbar-width:thin]"
         >
           {contextTabs.map(tab => (
-            <TabsTrigger key={tab} value={tab} className="px-2 text-xs">
+            <TabsTrigger key={tab} value={tab} className="px-[7px] text-xs">
               {tabLabels[tab]}
             </TabsTrigger>
           ))}

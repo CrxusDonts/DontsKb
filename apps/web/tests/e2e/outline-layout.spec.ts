@@ -34,7 +34,7 @@ for (const width of [1600, 1280, 1024, 390, 280]) {
     expect(
       await section.evaluate(element => {
         const range = document.createRange();
-        range.selectNodeContents(element.querySelector('.document-outline-label')!);
+        range.selectNodeContents(element.querySelector('span')!);
         return range.getClientRects().length;
       }),
     ).toBe(1);

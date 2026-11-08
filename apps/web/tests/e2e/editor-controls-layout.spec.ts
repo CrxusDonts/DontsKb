@@ -221,7 +221,7 @@ for (const width of [1440, 375]) {
       await expect(page.getByRole('tab', { name: '目录', exact: true })).toBeFocused();
       expect((await backlinks.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(
-        await backlinks.locator('span').evaluate(el => {
+        await backlinks.evaluate(el => {
           const range = document.createRange();
           range.selectNodeContents(el);
           return range.getClientRects().length;

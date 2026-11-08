@@ -22,7 +22,7 @@ const referencesMode = new URLSearchParams(location.search).has('references');
 const outlineMode = new URLSearchParams(location.search).has('outline');
 const longOutlineLabels = new URLSearchParams(location.search).has('outline-labels');
 const outlineLabels = [
-  'PiAgent：从最小编码循环到持久 Agent Harness',
+  'PiAgent：从最小编码循环到持久 Agent Harness 的实现与运行机制',
   '一、Pi 的定位：模型、Harness 与终端产品',
   '1.2 发布版本与运行接口',
 ];

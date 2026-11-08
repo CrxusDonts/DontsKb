@@ -34,6 +34,11 @@ export function SelectionToolbarMore({
 }) {
   const [open, setOpen] = useState(false);
   useEditorState({ editor, selector: ({ editor: current }) => current.state });
+  const changeOpen = (next: boolean) => {
+    if (next && isComposing()) return;
+    setOpen(next);
+    onOpenChange(next);
+  };
   const run = (command: () => unknown) => {
     if (editor.isEditable && !editor.isDestroyed && !isComposing()) command();
   };
@@ -52,11 +57,7 @@ export function SelectionToolbarMore({
     <DropdownMenu
       modal={false}
       open={open}
-      onOpenChange={next => {
-        if (next && isComposing()) return;
-        setOpen(next);
-        onOpenChange(next);
-      }}
+      onOpenChange={changeOpen}
     >
       <Tooltip content="更多格式">
         <DropdownMenuTrigger asChild>
@@ -65,6 +66,9 @@ export function SelectionToolbarMore({
             size="sm"
             className="h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted pointer-coarse:min-w-11"
             aria-label="更多格式"
+            // A tall, flipped menu can cover this button; open after the pointer is released.
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => changeOpen(!open)}
           >
             <Ellipsis aria-hidden />
           </Button>
