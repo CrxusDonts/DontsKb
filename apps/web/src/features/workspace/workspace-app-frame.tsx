@@ -11,6 +11,7 @@ import { MobileNav } from '../shell/mobile-nav';
 import { useThemePreference } from '../../app/theme';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useAccountId } from '../auth/account-scope';
+import { useAccountProfile } from '../auth/use-account-profile';
 import { TopBar } from '../shell/top-bar';
 import { TrashDialog } from '../trash/trash-dialog';
 
@@ -37,6 +38,7 @@ function StandaloneFrame({
 }: Parameters<typeof WorkspaceAppFrame>[0]) {
   const [layout, dispatch] = useShellLayout();
   const workspaceId = useAccountId();
+  const account = useAccountProfile();
   const [theme, changeTheme] = useThemePreference();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -168,7 +170,7 @@ function StandaloneFrame({
             context={null}
             account={
               <AccountMenu
-                displayName="我的账户"
+                displayName={account.data?.username || '我的账户'}
                 onSettings={() => navigate(settingsHref)}
                 onOpenTrash={() => openUtility(() => setTrashOpen(true))}
                 onOpenShortcuts={() => openUtility(() => setShortcutsOpen(true))}

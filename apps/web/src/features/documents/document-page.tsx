@@ -471,6 +471,7 @@ function LoadedDocumentPage({
               disabledReason={exportDisabledReason}
             />
             <CurrentDocumentTrashAction
+              inline
               title={title}
               beforeTrash={beforeTrash}
               trash={async () => {

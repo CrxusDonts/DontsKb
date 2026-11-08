@@ -23,6 +23,21 @@ beforeEach(() => {
   mocks.navigation.mockReturnValue({ favorites: [], error: null, retry: vi.fn() });
 });
 
+it.each([null, undefined])('omits the separator and scroll region when context is %s', context => {
+  const view = render(
+    <Sidebar
+      active="settings"
+      onNavigate={vi.fn()}
+      onOpenCommandPalette={vi.fn()}
+      context={context}
+      account={<p>账户</p>}
+    />,
+    { wrapper: QueryWrapper },
+  );
+  expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  expect(view.container.querySelector('.overflow-y-auto')).toBeNull();
+});
+
 it('renders ordered business links, one active area and no settings link', () => {
   render(<AreaNav active="captures" onNavigate={vi.fn()} />);
   expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['知识库', '收集箱', 'Agent']);

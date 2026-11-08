@@ -1,11 +1,12 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
+import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 
@@ -35,6 +36,27 @@ it('uses fixed-width navigation and persists the new collapse preference', async
   view.unmount();
   render(<WorkspaceShell editor={<div />} />);
   expect(screen.getByRole('button', { name: '展开侧栏' })).toBeVisible();
+});
+
+it.each([1280, 375])('places every page action inside one more button at %ipx', async width => {
+  mockViewport(width);
+  render(
+    <WorkspaceShell
+      editor={<div />}
+      currentPageAction={
+        <PageActionTrigger>
+          <button>发布</button>
+        </PageActionTrigger>
+      }
+    />,
+  );
+  const top = within(screen.getByRole('banner'));
+  expect(top.getAllByRole('button', { name: /更多/ })).toHaveLength(1);
+  expect(top.queryByRole('button', { name: '发布' })).not.toBeInTheDocument();
+  await userEvent.click(top.getByRole('button', { name: /更多/ }));
+  expect(
+    within(screen.getByRole('dialog', { name: '更多页面操作' })).getByRole('button', { name: '发布' }),
+  ).toBeVisible();
 });
 
 it('keeps writing space central while both context panels can collapse', async () => {

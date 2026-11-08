@@ -5,6 +5,18 @@ import { expect, it, vi } from 'vitest';
 import { CurrentDocumentTrashAction } from '../../../../src/features/trash/current-document-trash-action';
 import { deferred } from '../../../support/deferred';
 
+it('offers trash directly inside the shell menu and preserves confirmation and focus', async () => {
+  const trash = vi.fn();
+  render(<CurrentDocumentTrashAction inline title="项目说明" beforeTrash={vi.fn()} trash={trash} />);
+  expect(screen.queryByRole('button', { name: '页面操作' })).not.toBeInTheDocument();
+  const trigger = screen.getByRole('button', { name: '移入回收站' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: '将页面移入回收站' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(trash).not.toHaveBeenCalled();
+  expect(trigger).toHaveFocus();
+});
+
 it('asks for confirmation, saves first, and ignores duplicate trash submissions', async () => {
   const gate = deferred<void>();
   const calls: string[] = [];

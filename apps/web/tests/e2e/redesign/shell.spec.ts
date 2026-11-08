@@ -101,6 +101,9 @@ test('home at 1280px has a 232px sidebar and light/dark surfaces', async ({ page
   await expect(nav.getByRole('link', { name: '设置', exact: true })).toHaveCount(0);
   expect((await nav.locator('..').locator('..').boundingBox())!.width).toBeCloseTo(232, 0);
   const create = page.locator('main').getByRole('button', { name: '新建页面', exact: true }).first();
+  const account = page.getByRole('button', { name: '账户与设置', exact: true });
+  await expect(account).toContainText('owner');
+  await expect(account.locator('span').first()).toHaveText('O');
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
@@ -114,6 +117,19 @@ test('home at 1280px has a 232px sidebar and light/dark surfaces', async ({ page
 });
 test('document details share the right slot with Agent and Escape keeps the docked panel', async ({ page }) => {
   await openDocument(page);
+  await expect(page.locator('header').getByRole('button', { name: /更多/ })).toHaveCount(1);
+  await expect(page.locator('header').getByRole('button', { name: /发布/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).click();
+  const more = page.getByRole('dialog', { name: '更多页面操作', exact: true });
+  await expect(more.getByRole('button', { name: /发布/ })).toBeVisible();
+  await more.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '将页面移入回收站', exact: true })).toBeVisible();
+  const confirmation = await page.getByRole('dialog', { name: '将页面移入回收站', exact: true }).boundingBox();
+  expect(confirmation!.width).toBeGreaterThan(300);
+  expect(confirmation!.y).toBeGreaterThanOrEqual(0);
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '更多页面操作', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Shift+i');
   const details = page.getByRole('complementary', { name: '页面详情', exact: true });
   await expect(details).toBeVisible();
@@ -126,6 +142,45 @@ test('document details share the right slot with Agent and Escape keeps the dock
     await expect(details).toHaveCount(0);
     await expect(page.getByRole('complementary', { name: 'Agent', exact: true })).toBeVisible();
   }
+});
+test('HTML command opens the file dialog without a sidebar entry', async ({ page }) => {
+  await expect(page.getByRole('button', { name: '打开 HTML', exact: true })).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: '命令面板' });
+  await palette.getByRole('combobox').fill('HTML');
+  await palette.getByRole('option', { name: '打开 HTML 文件', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '导入 HTML', exact: true })).toBeVisible();
+});
+test('recovers pending publication before opening the more menu', async ({ page }) => {
+  await page.evaluate(async id => {
+    const modulePath = '/src/features/blog/publication-storage.ts';
+    const { publicationStorage } = await import(modulePath);
+    publicationStorage(id).save({ previewId: crypto.randomUUID(), operationId: crypto.randomUUID() });
+  }, fixtureId);
+  await page.goto(`/documents/${fixtureId}`);
+  await expect(page.getByRole('dialog', { name: '发布到博客', exact: true })).toBeVisible();
+  await expect(page.getByText('上次发布结果尚未确认，请沿用原请求重试。', { exact: true })).toBeVisible();
+  await page.evaluate(() => sessionStorage.clear());
+});
+test('HTML command reports account lookup errors', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ status: 500, body: '{}' }));
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: '命令面板' });
+  await palette.getByRole('combobox').fill('HTML');
+  await palette.getByRole('option', { name: '打开 HTML 文件', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '无法打开 HTML，请重试。' })).toBeVisible();
+});
+test('mobile document offers one more menu with publication and trash actions', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/documents/${fixtureId}`);
+  const top = page.getByRole('banner');
+  await expect(top.getByRole('button', { name: /更多/ })).toHaveCount(1);
+  await expect(top.getByRole('button', { name: /发布/ })).toHaveCount(0);
+  await top.getByRole('button', { name: /更多/ }).click();
+  const more = page.getByRole('dialog', { name: '更多页面操作', exact: true });
+  await expect(more.getByRole('button', { name: /发布/ })).toBeVisible();
+  await expect(more.getByRole('button', { name: '移入回收站', exact: true })).toBeVisible();
+  await expect(more.getByRole('button', { name: '页面操作', exact: true })).toHaveCount(0);
 });
 test('command palette searches pages and opens settings', async ({ page }) => {
   const title = await openDocument(page);

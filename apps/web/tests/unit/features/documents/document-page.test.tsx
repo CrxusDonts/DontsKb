@@ -131,7 +131,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   expect(screen.getByRole('region', { name: '页面' })).toBe(sidebar);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
   expect(favorite).toBeDisabled();
-  expect(screen.getByRole('button', { name: '页面操作' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '更多页面操作' })).toBeDisabled();
   const breadcrumb = screen.getByRole('navigation', { name: '当前位置' });
   expect(within(breadcrumb).getByRole('button', { name: 'Today' })).toBeVisible();
   expect(breadcrumb.querySelector('[aria-current="page"]')).toBeNull();
@@ -140,7 +140,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   await waitFor(() => expect(title).not.toBeDisabled());
   expect(screen.getByRole('textbox', { name: '页面标题' })).toBe(title);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
-  expect(screen.getByRole('button', { name: '页面操作' })).not.toBeDisabled();
+  expect(screen.getByRole('button', { name: '更多页面操作' })).not.toBeDisabled();
   expect(api.updates).toEqual([]);
 });
 
@@ -184,8 +184,8 @@ it('keeps the server canvas mounted but read-only while checking local drafts', 
 });
 
 async function requestTrash() {
-  await userEvent.click(screen.getByRole('button', { name: '页面操作' }));
-  await userEvent.click(screen.getByRole('menuitem', { name: '移入回收站' }));
+  await userEvent.click(screen.getByRole('button', { name: '更多页面操作' }));
+  await userEvent.click(screen.getByRole('button', { name: '移入回收站' }));
   await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
 }
 

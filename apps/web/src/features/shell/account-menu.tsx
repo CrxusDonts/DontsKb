@@ -41,7 +41,7 @@ export function AccountMenu({
             aria-hidden="true"
             className="grid size-[22px] shrink-0 place-items-center rounded-full bg-kb-primary text-[11px] text-kb-on-primary"
           >
-            {Array.from(displayName.trim())[0] ?? 'D'}
+            {(Array.from(displayName.trim())[0] ?? 'D').toUpperCase()}
           </span>
           <span className="truncate">{displayName}</span>
           <Settings size={16} className="ml-auto text-kb-fg-muted" aria-hidden="true" />

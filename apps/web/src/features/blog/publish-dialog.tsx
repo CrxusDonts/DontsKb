@@ -12,7 +12,8 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { useBlocker } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { useBackendClient } from '../../app/providers';
 import { Button } from '../../ui/button';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -54,6 +55,7 @@ export function PublishAction({
   apiOverride?: ReturnType<typeof createBlogApi>;
 }) {
   const assetClient = useBackendClient();
+  const actionSlot = useContext(PageActionSlotContext);
   const api = useMemo(() => apiOverride ?? createBlogApi(assetClient), [assetClient, apiOverride]);
   const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
   const [open, setOpen] = useState(false);
@@ -115,7 +117,7 @@ export function PublishAction({
     else if (wasOpen.current) {
       wasOpen.current = false;
       // Recovered pending publications open without a clicked trigger to restore.
-      queueMicrotask(() => triggerButton.current?.focus());
+      queueMicrotask(() => (actionSlot ? actionSlot.returnFocus() : triggerButton.current?.focus()));
     }
   }, [open]);
   useEffect(() => {
@@ -248,18 +250,20 @@ export function PublishAction({
   return (
     <>
       {unknown && <PendingPublicationGuard />}
-      <Button
-        ref={triggerButton}
-        variant="ghost"
-        className="shrink-0 gap-1.5 border-subtle px-3 font-normal"
-        onClick={start}
-        aria-label="发布到博客"
-        title={disabledReason ?? '发布到博客'}
-        disabled={Boolean(disabledReason)}
-      >
-        <GlobeIcon size={18} className="shrink-0" aria-hidden="true" />
-        发布
-      </Button>
+      <PageActionTrigger>
+        <Button
+          ref={triggerButton}
+          variant="ghost"
+          className="shrink-0 gap-1.5 border-subtle px-3 font-normal"
+          onClick={start}
+          aria-label="发布到博客"
+          title={disabledReason ?? '发布到博客'}
+          disabled={Boolean(disabledReason)}
+        >
+          <GlobeIcon size={18} className="shrink-0" aria-hidden="true" />
+          发布
+        </Button>
+      </PageActionTrigger>
       <Dialog
         open={open}
         onOpenChange={value => {

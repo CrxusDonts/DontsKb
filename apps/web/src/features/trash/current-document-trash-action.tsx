@@ -1,11 +1,15 @@
 import { DotsThreeIcon, TrashIcon } from '@phosphor-icons/react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Button as KitButton } from '@dontskb/ui/kit/button';
+import { Trash2 } from 'lucide-react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { Button } from '../../ui/button';
 import { DialogSurface } from '../../ui/dialog';
 import { MenuItem, MenuSurface } from '../../ui/menu';
 import { containModalFocus } from '../workspace/modal-focus';
 
 interface CurrentDocumentTrashActionProps {
+  inline?: boolean;
   title: string;
   beforeTrash: () => Promise<void>;
   trash: () => Promise<void>;
@@ -15,7 +19,12 @@ function message(error: unknown): string {
   return error instanceof Error && error.message.length > 0 ? error.message : '无法将页面移入回收站，请重试。';
 }
 
-export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: CurrentDocumentTrashActionProps) {
+export function CurrentDocumentTrashAction({
+  title,
+  beforeTrash,
+  trash,
+  inline = false,
+}: CurrentDocumentTrashActionProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,6 +36,8 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
   const menuId = useId();
   const dialogTitleId = useId();
   const busyRef = useRef(false);
+  const actionSlot = useContext(PageActionSlotContext);
+  const returnFocus = () => (actionSlot ? actionSlot.returnFocus() : trigger.current?.focus({ preventScroll: true }));
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -35,7 +46,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
       if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       setMenuOpen(false);
-      trigger.current?.focus({ preventScroll: true });
+      returnFocus();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -48,7 +59,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
       if (event.key !== 'Escape' || event.isComposing || busyRef.current) return;
       event.preventDefault();
       setConfirmOpen(false);
-      trigger.current?.focus({ preventScroll: true });
+      returnFocus();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -58,7 +69,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
     if (busyRef.current) return;
     setConfirmOpen(false);
     setError(null);
-    trigger.current?.focus({ preventScroll: true });
+    returnFocus();
   };
 
   const submit = async () => {
@@ -71,7 +82,7 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
       await beforeTrash();
       await trash();
       setConfirmOpen(false);
-      trigger.current?.focus({ preventScroll: true });
+      returnFocus();
     } catch (caught) {
       setError(message(caught));
     } finally {
@@ -82,20 +93,37 @@ export function CurrentDocumentTrashAction({ title, beforeTrash, trash }: Curren
 
   return (
     <div className="page-action relative">
-      <Button
-        ref={trigger}
-        variant="ghost"
-        size="icon"
-        className="icon-button size-9"
-        type="button"
-        aria-label="页面操作"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-controls={menuOpen ? menuId : undefined}
-        onClick={() => setMenuOpen(value => !value)}
-      >
-        <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
-      </Button>
+      {inline ? (
+        <PageActionTrigger>
+          <KitButton
+            ref={trigger}
+            variant="ghost"
+            className="w-full justify-start"
+            onClick={() => {
+              setConfirmOpen(true);
+              setError(null);
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            移入回收站
+          </KitButton>
+        </PageActionTrigger>
+      ) : (
+        <Button
+          ref={trigger}
+          variant="ghost"
+          size="icon"
+          className="icon-button size-9"
+          type="button"
+          aria-label="页面操作"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? menuId : undefined}
+          onClick={() => setMenuOpen(value => !value)}
+        >
+          <DotsThreeIcon aria-hidden="true" size={20} weight="bold" />
+        </Button>
+      )}
       {!menuOpen ? null : (
         <MenuSurface
           id={menuId}

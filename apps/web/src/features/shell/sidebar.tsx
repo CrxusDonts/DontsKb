@@ -52,8 +52,12 @@ export function Sidebar({
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
         <AreaNav active={active} onNavigate={onNavigate} inboxCount={inboxCount} />
-        <div role="separator" className="mx-2 my-2 h-px shrink-0 bg-kb-fg/10" />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{context}</div>
+        {context != null && (
+          <>
+            <div role="separator" className="mx-2 my-2 h-px shrink-0 bg-kb-fg/10" />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{context}</div>
+          </>
+        )}
         <div className="mt-auto shrink-0 pt-2">{account}</div>
       </div>
     </TooltipProvider>

@@ -5,6 +5,7 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
 import { AccountMenu } from '../shell/account-menu';
+import { PageActionSlotContext } from '../shell/page-action-slot';
 import { AppShell } from '../shell/app-shell';
 import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
 import { Sidebar } from '../shell/sidebar';
@@ -21,6 +22,7 @@ import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
 import { useAccountId } from '../auth/account-scope';
+import { useAccountProfile } from '../auth/use-account-profile';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesSummary } from '../documents/references-summary';
 import type { SaveStatus } from '../documents/save-controller';
@@ -146,6 +148,8 @@ export function WorkspaceShell({
   const [theme, changeTheme] = useThemePreference();
   const [importOpen, setImportOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [pageActionContainer, setPageActionContainer] = useState<HTMLDivElement | null>(null);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
   const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
   const contextOpen = documentLayout && layout.rightPanel === 'details';
@@ -161,6 +165,7 @@ export function WorkspaceShell({
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
+  const account = useAccountProfile();
   const accountScope = accountId ?? workspaceId;
   const [readingWidth] = useReadingWidthPreference();
   const [readingFont] = useReadingFontPreference();
@@ -452,6 +457,7 @@ export function WorkspaceShell({
     </Tooltip>
   );
   const paletteCommands: PaletteCommand[] = [
+    ...(createHtml ? [{ id: 'open-html', label: '打开 HTML 文件', group: '创建' as const, run: createHtml }] : []),
     ...(onCreatePage
       ? [{ id: 'create', label: '新建页面', group: '创建' as const, run: () => onCreatePage(null) }]
       : []),
@@ -514,7 +520,7 @@ export function WorkspaceShell({
         onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
         account={
           <AccountMenu
-            displayName="我的账户"
+            displayName={account.data?.username || '我的账户'}
             onSettings={openSettings}
             onOpenTrash={openTrash}
             onOpenShortcuts={openShortcuts}
@@ -533,7 +539,6 @@ export function WorkspaceShell({
               onOpenDocument={openFromPanel}
               onMoveDocument={onMoveDocument}
               onCreatePage={onCreatePage}
-              onCreateHtml={createHtml}
               createPageBusy={createPageBusy}
               createPageError={createPageError}
             />
@@ -611,7 +616,7 @@ export function WorkspaceShell({
       {trashOpen && <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />}
     </>
   );
-  return (
+  const shell = (
     <EditorToolbarHost.Provider value={setToolbarBinding}>
       <TooltipProvider>
         <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
@@ -714,16 +719,14 @@ export function WorkspaceShell({
                           />
                         </Tooltip>
                       </div>
-                      <div className="hidden md:contents">
-                        {documentLoading ? (
-                          <IconButton label="页面操作" icon={<Ellipsis aria-hidden="true" />} disabled />
-                        ) : (
-                          <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                        )}
-                      </div>
                       <Popover modal open={moreOpen} onOpenChange={setMoreOpen}>
                         <PopoverTrigger asChild>
-                          <IconButton label="更多页面操作" icon={<Ellipsis aria-hidden="true" />} />
+                          <IconButton
+                            ref={moreTrigger}
+                            label="更多页面操作"
+                            icon={<Ellipsis aria-hidden="true" />}
+                            disabled={documentLoading}
+                          />
                         </PopoverTrigger>
                         <PopoverContent
                           aria-label="更多页面操作"
@@ -763,10 +766,8 @@ export function WorkspaceShell({
                                 dispatch({ type: 'togglePanel', panel: 'details' });
                               }}
                             />
-                            {!documentLoading && (
-                              <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                            )}
                           </div>
+                          <div ref={setPageActionContainer} className="grid gap-1.5" />
                           {viewMode !== undefined && onViewModeChange && (
                             <Button
                               variant="ghost"
@@ -915,8 +916,25 @@ export function WorkspaceShell({
               </div>
             </article>
           </AppShell>
+          {documentLayout && !documentLoading && (
+            <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+          )}
         </div>
       </TooltipProvider>
     </EditorToolbarHost.Provider>
+  );
+  return (
+    <PageActionSlotContext.Provider
+      value={{
+        container: pageActionContainer,
+        onAction: () => {
+          moreFocusTransfer.current = true;
+          setMoreOpen(false);
+        },
+        returnFocus: () => moreTrigger.current?.focus({ preventScroll: true }),
+      }}
+    >
+      {shell}
+    </PageActionSlotContext.Provider>
   );
 }
