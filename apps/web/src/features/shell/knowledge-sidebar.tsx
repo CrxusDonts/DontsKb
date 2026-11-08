@@ -1,4 +1,5 @@
-import { House } from 'lucide-react';
+import { FileCode, House } from 'lucide-react';
+import { Button } from '@dontskb/ui/kit/button';
 import { FavoritePages } from '../navigation/favorite-pages';
 import { PageTree, type PageTreeProps } from '../workspace/page-tree';
 import { navigateFromLink, sidebarLinkClass } from './area-nav';
@@ -14,6 +15,7 @@ export interface KnowledgeSidebarProps
     | 'createPageBusy'
     | 'createPageError'
     | 'onMoveDocument'
+    | 'onCreateHtml'
   > {
   isHome: boolean;
   onNavigate: (href: string) => void;
@@ -38,6 +40,12 @@ export function KnowledgeSidebar({ isHome, onNavigate, ...tree }: KnowledgeSideb
         />
       )}
       <PageTree {...tree} contextOnly onCollapse={() => {}} />
+      {tree.onCreateHtml && (
+        <Button variant="ghost" className="justify-start px-2.5 text-kb-fg-muted" onClick={tree.onCreateHtml}>
+          <FileCode aria-hidden="true" />
+          打开 HTML
+        </Button>
+      )}
     </div>
   );
 }

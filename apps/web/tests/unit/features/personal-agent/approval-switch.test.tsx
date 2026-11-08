@@ -6,7 +6,9 @@ import type { PersonalTask } from '../../../../src/features/personal-agent/task-
 
 vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({ usePersonalAgent: vi.fn() }));
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
-vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'http://local' }) }));
+vi.mock('../../../../src/platform/runtime', () => ({
+  getPlatform: () => ({ apiOrigin: 'http://local', storage: globalThis.localStorage }),
+}));
 
 it('never transfers an unknown decision to a different inline proposal or bypasses its editor guard', async () => {
   localStorage.clear();

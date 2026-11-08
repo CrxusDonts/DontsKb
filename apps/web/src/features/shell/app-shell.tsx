@@ -17,6 +17,7 @@ export interface AppShellProps {
   dispatch: (action: ShellLayoutAction) => void;
   mobileNav?: ReactNode;
   navigationDisabled?: boolean;
+  overlays?: ReactNode;
 }
 
 function useShellBreakpoints() {
@@ -57,11 +58,12 @@ export function AppShell({
   dispatch,
   mobileNav,
   navigationDisabled = false,
+  overlays,
 }: AppShellProps) {
   const { desktop, wide } = useShellBreakpoints();
   const panelOpen = layout.rightPanel !== null && rightPanel != null;
   const drawerOpen = !desktop && layout.mobileDrawerOpen;
-  const panelModal = !wide && panelOpen;
+  const panelModal = !wide && panelOpen && !drawerOpen;
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
   const rememberFocus = (target: typeof panelTrigger) => {
@@ -118,7 +120,7 @@ export function AppShell({
         )}
         <div
           className={cn(
-            'bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            'workspace-main bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
             desktop ? 'rounded-kb-surface shadow-kb-surface' : 'rounded-none',
             !desktop && mobileNav != null && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
           )}
@@ -154,25 +156,40 @@ export function AppShell({
           </nav>
         )}
       </div>
+      {!drawerOpen && !panelModal && overlays}
       {!desktop && (
         <Sheet open={drawerOpen} onOpenChange={open => dispatch({ type: 'setDrawer', open })}>
           <SheetContent
             side="left"
             aria-describedby={undefined}
             className={cn('gap-0 p-2 [--kb-shell-offset:-100%]', sheetTransition)}
-            onOpenAutoFocus={() => rememberFocus(drawerTrigger)}
+            onOpenAutoFocus={event => {
+              rememberFocus(drawerTrigger);
+              event.preventDefault();
+              (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-label="关闭"]')?.focus();
+            }}
+            onEscapeKeyDown={event => {
+              if (
+                event.isComposing ||
+                event.keyCode === 229 ||
+                (event.target instanceof Element &&
+                  event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content')
+              )
+                event.preventDefault();
+            }}
             onCloseAutoFocus={event => restoreFocus(event, drawerTrigger)}
           >
             <SheetTitle className="sr-only">侧栏导航</SheetTitle>
             <div inert={navigationDisabled} className="flex min-h-0 flex-1 flex-col pt-10">
               {sidebar}
             </div>
+            {drawerOpen && overlays}
           </SheetContent>
         </Sheet>
       )}
       {!wide && (
         <Sheet
-          open={panelOpen}
+          open={panelModal}
           onOpenChange={open => {
             if (!open) onCloseRightPanel?.();
           }}
@@ -182,12 +199,22 @@ export function AppShell({
             aria-describedby={undefined}
             className={cn('w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%]', sheetTransition)}
             onOpenAutoFocus={() => rememberFocus(panelTrigger)}
+            onEscapeKeyDown={event => {
+              if (
+                event.isComposing ||
+                event.keyCode === 229 ||
+                (event.target instanceof Element &&
+                  event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content')
+              )
+                event.preventDefault();
+            }}
             onCloseAutoFocus={event => restoreFocus(event, panelTrigger)}
           >
             <SheetTitle className="sr-only">{rightPanelLabel}</SheetTitle>
             <div role="complementary" aria-label={rightPanelLabel} className="flex min-h-0 flex-1 flex-col">
               {rightPanel}
             </div>
+            {panelModal && overlays}
           </SheetContent>
         </Sheet>
       )}

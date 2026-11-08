@@ -237,7 +237,7 @@ function fixture({
 
 async function enterEditMode() {
   // The first document initializes its editor and IndexedDB asynchronously on cold CI workers.
-  await userEvent.click(await screen.findByRole('button', { name: '编辑' }, { timeout: 5_000 }));
+  await userEvent.click(await screen.findByRole('radio', { name: '编辑' }, { timeout: 5_000 }));
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
@@ -313,7 +313,7 @@ it.each([
     await waitFor(() => expect(f.drafts.get(f.a)).resolves.toMatchObject({ title: 'A remains editable' }));
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBe(editorA);
     if (entry === 'search') {
-      await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
+      await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
       const searchInput = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
       await userEvent.type(searchInput, 'Body');
       const results = await screen.findByRole('listbox', { name: '搜索结果' });

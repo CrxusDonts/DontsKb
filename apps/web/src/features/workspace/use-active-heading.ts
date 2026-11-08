@@ -7,6 +7,7 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
     if (!enabled) return;
     const editor = root.current?.querySelector<HTMLElement>('.editor-slot');
     if (!editor) return;
+    const scrollRoot = editor.closest<HTMLElement>('main');
     let frame = 0;
     let headings: HTMLElement[] = [];
     let structureChanged = true;
@@ -19,17 +20,22 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
         structureChanged = false;
       }
       const headerBottom = root.current?.querySelector('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
-      const readingCenter = (window.innerHeight + Math.max(0, headerBottom)) / 2;
+      const bounds = scrollRoot?.getBoundingClientRect();
+      const readingCenter = bounds
+        ? (bounds.bottom + Math.max(bounds.top, headerBottom)) / 2
+        : (window.innerHeight + Math.max(0, headerBottom)) / 2;
       let selected = headings[0];
       for (const heading of headings) {
         if (heading.getBoundingClientRect().top > readingCenter) break;
         selected = heading;
       }
-      const scrolling = document.scrollingElement;
+      const scrolling = scrollRoot ?? document.scrollingElement;
+      const viewportHeight = scrollRoot?.clientHeight ?? window.innerHeight;
+      const scrollTop = scrollRoot?.scrollTop ?? window.scrollY;
       if (
         scrolling &&
-        scrolling.scrollHeight > window.innerHeight &&
-        window.scrollY + window.innerHeight >= scrolling.scrollHeight - 2
+        scrolling.scrollHeight > viewportHeight &&
+        scrollTop + viewportHeight >= scrolling.scrollHeight - 2
       )
         selected = headings.at(-1);
       setActive(selected?.dataset.blockid);
@@ -45,6 +51,7 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
     resize?.observe(editor);
     mutation.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-blockid'] });
     window.addEventListener('scroll', schedule, { passive: true });
+    scrollRoot?.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     schedule();
     return () => {
@@ -52,6 +59,7 @@ export function useActiveHeading(root: RefObject<HTMLElement | null>, documentId
       resize?.disconnect();
       mutation.disconnect();
       window.removeEventListener('scroll', schedule);
+      scrollRoot?.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
   }, [root, documentId, enabled]);

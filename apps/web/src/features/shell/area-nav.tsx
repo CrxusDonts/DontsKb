@@ -32,7 +32,7 @@ export function AreaNav({
     ...(personalAgentEnabled() ? [{ area: 'agent', href: '/agent', label: 'Agent', icon: Sparkles }] : []),
   ];
   return (
-    <nav aria-label="业务入口" className="grid shrink-0 gap-0.5">
+    <nav aria-label="主导航" className="grid shrink-0 gap-0.5">
       {areas.map(({ area, href, label, icon: Icon }) => (
         <a
           key={area}

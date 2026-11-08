@@ -64,3 +64,23 @@ it('highlights the final section when the page ends before it reaches the readin
     else Reflect.deleteProperty(document, 'scrollingElement');
   }
 });
+
+it('tracks the shell main scroll container and selects the last heading at its end', async () => {
+  const root = document.createElement('div');
+  root.innerHTML =
+    '<header class="workspace-topbar"></header><main><div class="editor-slot"><div class="document-editor-content"><h2 data-blockid="first">First</h2><h2 data-blockid="last">Last</h2></div></div></main>';
+  document.body.append(root);
+  const main = root.querySelector('main')!;
+  const headings = root.querySelectorAll('h2');
+  vi.spyOn(main, 'getBoundingClientRect').mockReturnValue({ top: 54, bottom: 792, height: 738 } as DOMRect);
+  Object.defineProperties(main, { clientHeight: { value: 738 }, scrollHeight: { value: 1600 } });
+  vi.spyOn(headings[0]!, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect);
+  vi.spyOn(headings[1]!, 'getBoundingClientRect').mockReturnValue({ top: 700 } as DOMRect);
+  const { result } = renderHook(() => useActiveHeading({ current: root }, 'doc'));
+  await waitFor(() => expect(result.current).toBe('first'));
+  act(() => {
+    main.scrollTop = 862;
+    main.dispatchEvent(new Event('scroll'));
+  });
+  await waitFor(() => expect(result.current).toBe('last'));
+});

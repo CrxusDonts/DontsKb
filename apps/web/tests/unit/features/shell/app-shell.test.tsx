@@ -255,3 +255,22 @@ describe('shell shortcuts', () => {
     expect(nextHandler).toHaveBeenCalledTimes(1);
   });
 });
+
+it('renders a single modal and utility host when drawer and panel state overlap', () => {
+  viewport(375);
+  render(
+    <AppShell
+      sidebar={<button>侧栏</button>}
+      rightPanel={<button>详情内容</button>}
+      rightPanelLabel="页面详情"
+      layout={{ ...initial, mobileDrawerOpen: true, rightPanel: 'details' }}
+      dispatch={() => {}}
+      overlays={<p>全局浮层宿主</p>}
+    >
+      <p>正文</p>
+    </AppShell>,
+  );
+  expect(screen.getAllByText('全局浮层宿主')).toHaveLength(1);
+  expect(screen.getByRole('dialog', { name: '侧栏导航' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
+});

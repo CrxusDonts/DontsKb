@@ -12,7 +12,7 @@ export function TopBar({
   leading?: ReactNode;
 }) {
   return (
-    <header className="flex h-[46px] min-w-0 shrink-0 items-center gap-2.5 border-b border-kb-line px-4 text-kb-fg">
+    <header className="workspace-topbar flex h-[46px] min-w-0 shrink-0 items-center gap-2.5 border-b border-kb-line px-4 py-0 text-kb-fg">
       {leading}
       <div className="min-w-0 truncate">{title}</div>
       {status && <div className="shrink-0 text-[12px] text-kb-fg-faint">{status}</div>}

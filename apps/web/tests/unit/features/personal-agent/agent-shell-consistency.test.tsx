@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentCenter from '../../../../src/features/personal-agent/agent-center';
 
+const navigate = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
   owner: 'owner',
   origin: 'http://localhost',
@@ -38,18 +41,21 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
 }));
 beforeEach(() => {
   state.list.data = [];
   state.list.isPending = false;
   state.list.isError = false;
 });
-it('uses the shared workspace navigation and opens system settings directly', () => {
+it('uses the shared workspace navigation and opens system settings directly', async () => {
   render(<AgentCenter />);
   const navigation = screen.getByRole('navigation', { name: '主导航' });
   expect(navigation).toBeVisible();
-  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', expect.stringContaining('/settings'));
+  expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '设置' }));
+  expect(navigate).toHaveBeenCalledWith({ href: expect.stringContaining('/settings') });
   expect(screen.queryByRole('dialog', { name: 'Agent 设置' })).not.toBeInTheDocument();
 });
 it('shows a true first-use state without irrelevant search and implementation-limit copy', () => {
@@ -99,3 +105,10 @@ it('keeps read failures distinct from an empty account and offers retry', () => 
   fireEvent.click(screen.getByRole('button', { name: '重试读取会话' }));
   expect(state.list.refetch).toHaveBeenCalled();
 });
+
+function render(ui: Parameters<typeof rtlRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}

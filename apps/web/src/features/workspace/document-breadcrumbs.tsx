@@ -1,4 +1,4 @@
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { useQuery } from '@tanstack/react-query';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
@@ -29,7 +29,10 @@ type Props = {
 function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeItem[] }) {
   if (!ancestors.length) return null;
   return (
-    <nav className="breadcrumbs" aria-label="当前位置">
+    <nav
+      className="min-w-0 text-kb-fg-muted [&_li]:inline-flex [&_li]:items-center [&_ol]:m-0 [&_ol]:flex [&_ol]:list-none [&_ol]:p-0 [&_button]:px-1 [&_button]:font-normal [&_button]:text-kb-fg-muted"
+      aria-label="当前位置"
+    >
       <ol>
         {ancestors.length > 2 && (
           <li>
@@ -81,6 +84,9 @@ function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeI
             >
               {item.displayTitle ?? item.title}
             </Button>
+            <span aria-hidden="true" className="px-1">
+              /
+            </span>
           </li>
         ))}
       </ol>

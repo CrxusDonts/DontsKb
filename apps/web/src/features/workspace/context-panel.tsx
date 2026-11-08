@@ -1,7 +1,8 @@
+import { IconButton } from '@dontskb/ui/kit/button';
+import { X } from 'lucide-react';
 import type { EditorDocument } from '@dontskb/editor';
-import { CaretRightIcon, ClockCounterClockwiseIcon, InfoIcon, SidebarSimpleIcon } from '@phosphor-icons/react';
+import { ClockCounterClockwiseIcon, InfoIcon, SidebarSimpleIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Button } from '../../ui/button';
 import { EmptyState } from '../../ui/empty-state';
 import { Tabs } from '../../ui/tabs';
 import { BacklinksPanel } from '../documents/backlinks-panel';
@@ -17,6 +18,7 @@ import './navigation-fidelity.css';
 export type ContextTab = 'Outline' | 'References' | 'Backlinks' | 'Properties' | 'History';
 
 interface ContextPanelProps {
+  embedded?: boolean;
   open?: boolean | undefined;
   onCollapse: () => void;
   editorRoot?: RefObject<HTMLElement | null> | undefined;
@@ -56,6 +58,7 @@ const emptyBacklinks: BacklinksState = {
 };
 
 export function ContextPanel({
+  embedded = false,
   open = true,
   onCollapse,
   editorRoot,
@@ -86,30 +89,22 @@ export function ContextPanel({
   }, [activeTab, open]);
 
   if (!present) return null;
+  const Container = embedded ? 'section' : 'aside';
   return (
-    <aside
+    <Container
       ref={panelRef}
       data-open={open}
       data-tab={activeTab}
       inert={!open}
       aria-hidden={!open || undefined}
-      aria-label="页面详情"
-      className="context-panel workspace-panel sticky top-0 flex h-dvh min-w-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-subtle surface-chrome text-foreground max-[1179px]:fixed max-[1179px]:inset-y-0 max-[1179px]:right-0 max-[1179px]:z-30 max-[1179px]:w-[min(340px,calc(100vw-1rem))] max-[1179px]:shadow-[var(--shadow-overlay)]"
+      aria-label={embedded ? undefined : '页面详情'}
+      className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-surface text-kb-fg"
     >
-      <div className="panel-heading flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-subtle px-4">
+      <div className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line px-4">
         <span className="panel-title context-panel-title text-sm font-medium tracking-tight">
           <SidebarSimpleIcon size={19} aria-hidden="true" /> 页面详情与关系
         </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="icon-button p-0 size-8"
-          type="button"
-          aria-label="关闭页面详情面板"
-          onClick={onCollapse}
-        >
-          <CaretRightIcon aria-hidden="true" size={18} weight="bold" />
-        </Button>
+        <IconButton label="关闭页面详情面板" icon={<X aria-hidden="true" />} onClick={onCollapse} />
       </div>
 
       <Tabs
@@ -165,6 +160,6 @@ export function ContextPanel({
             <EmptyState icon={<ClockCounterClockwiseIcon size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>
           ))}
       </div>
-    </aside>
+    </Container>
   );
 }

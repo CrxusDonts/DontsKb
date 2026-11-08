@@ -1,21 +1,3 @@
-/* M01/M02: same editor tree, width-driven navigation, no view replacement. */
-.mobile-workspace.workspace-shell {
-  min-block-size: calc(100dvh - var(--mobile-safe-top, 0px));
-  grid-template-columns: var(--page-tree-width) minmax(0, 1fr);
-}
-.mobile-workspace.workspace-shell.pages-collapsed {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-.mobile-workspace .workspace-topbar {
-  top: var(--mobile-safe-top, 0px);
-}
-.mobile-workspace :is(.icon-button, .panel-reveal, .workspace-nav-link, .view-mode-option) {
-  min-height: 48px;
-  min-width: 48px;
-}
-.mobile-workspace .navigation-slot > .page-tree {
-  width: var(--page-tree-width);
-}
 .mobile-share-dialog {
   box-sizing: border-box;
   width: min(560px, calc(100vw - 24px));
@@ -27,6 +9,7 @@
   background: var(--surface-raised);
   color: var(--text-primary);
 }
+
 .mobile-share-text {
   font: inherit;
   white-space: pre-wrap;
@@ -34,10 +17,12 @@
   max-height: 40dvh;
   overflow: auto;
 }
+
 html[data-platform="mobile"] body {
   padding-top: var(--mobile-safe-top, 0px);
   padding-bottom: var(--mobile-safe-bottom, 0px);
 }
+
 html[data-platform="mobile"]::before {
   content: "";
   position: fixed;
@@ -47,60 +32,16 @@ html[data-platform="mobile"]::before {
   z-index: 20;
   pointer-events: none;
 }
-@media (min-width: 600px) {
-  .mobile-workspace .navigation-slot {
-    position: relative;
-    inset: auto;
-    z-index: 3;
-  }
-  .mobile-workspace .workspace-main {
-    --workspace-gutter: 20px;
-  }
-  .mobile-workspace .writing-canvas {
-    padding: 24px 20px 56px;
-  }
-}
-@media (max-width: 599px) {
-  .mobile-workspace.workspace-shell,
-  .mobile-workspace.workspace-shell.pages-collapsed {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mobile-workspace .workspace-main {
-    --workspace-gutter: 16px;
-    padding-bottom: calc(72px + var(--mobile-safe-bottom, 0px));
-  }
-  .mobile-workspace .writing-canvas {
-    padding: 8px 0 40px;
-    margin-top: 16px;
-  }
-}
 
-/* Main destinations share the mounted workspace, including the reading anchor. */
-
-.mobile-workspace.workspace-shell[data-content-layout="collection"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-.mobile-workspace[data-content-layout="collection"] > .navigation-slot {
-  display: none;
-}
-.mobile-workspace .workspace-main {
-  padding-bottom: 20px;
-}
 html[data-platform="mobile"] body {
   padding-inline: var(--mobile-safe-left, 0px) var(--mobile-safe-right, 0px);
 }
+
 .mobile-agent-draft-status {
   margin: 0 16px 4px;
   min-height: 16px;
   font-size: 11px;
   color: var(--text-secondary);
-}
-/* Keep a separating hinge outside the two content panes. */
-
-@media (max-height: 500px) {
-  .mobile-workspace {
-    --mobile-nav-height: 56px;
-  }
 }
 
 /* A separating vertical hinge uses one continuous pane; flat windows retain full width. */
@@ -108,20 +49,9 @@ html[data-platform="mobile"] body {
   padding-inline: calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px))
     calc(var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
 }
-html[data-mobile-fold-separating="true"] .mobile-workspace.workspace-shell {
-  grid-template-columns: minmax(0, 1fr);
-}
-html[data-mobile-fold-separating="true"] .mobile-workspace > .navigation-slot:not([data-open="true"]) {
-  display: none;
-}
+
 html[data-platform="mobile"] .capture-mobile-collect {
   right: calc(16px + var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
-}
-html[data-mobile-fold-separating="true"] .mobile-workspace > .navigation-slot[data-open="true"] {
-  position: fixed;
-  inset: var(--mobile-safe-top, 0px) auto 0 calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px));
-  z-index: 52;
-  width: min(220px, calc(100vw - var(--mobile-pane-left, 0px) - var(--mobile-pane-right, 0px)));
 }
 
 html[data-platform="mobile"][data-keyboard="open"] dialog.ui-dialog {
@@ -130,6 +60,7 @@ html[data-platform="mobile"][data-keyboard="open"] dialog.ui-dialog {
   margin-block: auto;
   max-height: calc(100dvh - var(--mobile-safe-top, 0px) - var(--mobile-keyboard-overlap, 0px) - 24px);
 }
+
 html[data-platform="mobile"][data-keyboard="open"] .capture-mobile-collect {
   bottom: calc(var(--mobile-keyboard-overlap, 0px) + 12px);
 }

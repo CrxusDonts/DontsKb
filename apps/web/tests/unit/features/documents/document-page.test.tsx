@@ -87,15 +87,15 @@ it('keeps the same sidebar and collapsed branches while another document loads',
   const rendered = render(view('doc-1'));
   await screen.findByRole('textbox', { name: '正文编辑器' });
   await userEvent.click(await screen.findByRole('button', { name: '折叠页面：Today' }));
-  const sidebar = screen.getByRole('navigation', { name: '页面列表' });
+  const sidebar = screen.getByRole('region', { name: '页面' });
   const scroll = screen.getByRole('region', { name: '页面树滚动区域' });
   scroll.scrollTop = 120;
   rendered.rerender(view('doc-2'));
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
+  expect(screen.getByRole('region', { name: '页面' })).toBe(sidebar);
   expect(screen.getByRole('button', { name: '展开页面：Today' })).toBeVisible();
   await act(async () => pending.resolve(documentSnapshot({ id: 'doc-2', title: 'Page two' })));
   await screen.findByRole('textbox', { name: '正文编辑器' });
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
+  expect(screen.getByRole('region', { name: '页面' })).toBe(sidebar);
   expect(screen.queryByRole('button', { name: 'Child page' })).not.toBeInTheDocument();
   expect(scroll.scrollTop).toBe(120);
 });
@@ -118,7 +118,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   await screen.findByRole('textbox', { name: '正文编辑器' });
   const title = screen.getByRole('textbox', { name: '页面标题' });
   await waitFor(() => expect(title).not.toBeDisabled());
-  const sidebar = screen.getByRole('navigation', { name: '页面列表' });
+  const sidebar = screen.getByRole('region', { name: '页面' });
   expect(screen.queryByRole('region', { name: '收藏页面' })).not.toBeInTheDocument();
   const favorite = screen.getByRole('button', { name: '收藏页面' });
   expect(screen.queryByRole('navigation', { name: '当前位置' })).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ it('keeps target navigation and title controls stable and read-only during docum
   expect(title).toHaveValue('Page two');
   expect(title).toBeDisabled();
   expect(screen.queryByRole('textbox', { name: '正文编辑器' })).not.toBeInTheDocument();
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBe(sidebar);
+  expect(screen.getByRole('region', { name: '页面' })).toBe(sidebar);
   expect(screen.getByRole('button', { name: '收藏页面' })).toBe(favorite);
   expect(favorite).toBeDisabled();
   expect(screen.getByRole('button', { name: '页面操作' })).toBeDisabled();
@@ -547,7 +547,7 @@ describe('DocumentPage', () => {
       fireEvent.change(title, { target: { value: 'Protected local edit' } });
       await waitFor(() =>
         expect(screen.getByLabelText('保存状态')).toHaveTextContent(
-          status === 'offline' ? '尚未同步' : status === 'conflict' ? '冲突' : '本地保存失败',
+          status === 'offline' ? '尚未同步' : status === 'conflict' ? '冲突' : '保存失败',
         ),
       );
       if (status === 'conflict') await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
@@ -1033,10 +1033,14 @@ describe('DocumentPage', () => {
     await waitForEditorText('当前页标题');
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '目录' }));
-    await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
+    await userEvent.click(
+      within(screen.getByRole('complementary', { name: '页面详情' })).getByRole('button', { name: '当前页标题' }),
+    );
     await waitFor(() => expect(open).toHaveBeenCalledWith('doc-1', 'outline-heading'));
     expect(checkpoint).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: '当前页标题' }));
+    await userEvent.click(
+      within(screen.getByRole('complementary', { name: '页面详情' })).getByRole('button', { name: '当前页标题' }),
+    );
     expect(open).toHaveBeenCalledTimes(2);
   });
 
@@ -1309,7 +1313,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Changed before create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建文章' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
 
     expect(events).toEqual(['flush-start']);
     finishFlush();
@@ -1464,7 +1468,7 @@ describe('DocumentPage', () => {
     await userEvent.type(title, 'Draft survives create');
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '新建文章' }));
+    await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
 
     await waitFor(() => expect(events).toEqual(['flush-failed', 'create:尚未同步', 'navigate']));
     await expect(drafts.get('doc-1')).resolves.toBeDefined();
@@ -1803,7 +1807,7 @@ it.each(['navigate', 'create'] as const)(
     await waitForEditorText('Server content');
     fireEvent.change(screen.getByRole('textbox', { name: '页面标题' }), { target: { value: 'ONLY IN MEMORY' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('本地草稿保存失败');
-    const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建文章' });
+    const button = screen.getByRole('button', { name: action === 'navigate' ? 'Page two' : '新建页面' });
     await userEvent.click(button);
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('尚未安全保存'), {
       title: '修改尚未安全保存',

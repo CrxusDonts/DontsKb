@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
@@ -13,11 +13,7 @@ function mockViewport(width: number) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: matchMediaStub(media =>
-      media === '(max-width: 719px)'
-        ? width <= 719
-        : media === '(min-width: 720px) and (max-width: 1179px)'
-          ? width >= 720 && width <= 1179
-          : false,
+      media === '(min-width: 768px)' ? width >= 768 : media === '(min-width: 1180px)' ? width >= 1180 : false,
     ),
   });
 }
@@ -31,54 +27,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('adjusts the sidebar with the keyboard and restores its saved width', async () => {
-  const { unmount } = render(<WorkspaceShell editor={<div />} />);
-  const separator = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(separator).toHaveAttribute('aria-valuenow', '256');
-  fireEvent.keyDown(separator, { key: 'ArrowRight' });
-  expect(separator).toHaveAttribute('aria-valuenow', '266');
-  expect(localStorage.getItem('dontskb:page-tree-width')).toBe('266');
-  unmount();
+it('uses fixed-width navigation and persists the new collapse preference', async () => {
+  const view = render(<WorkspaceShell editor={<div />} />);
+  expect(screen.queryByRole('separator', { name: '调整页面列表宽度' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  expect(localStorage.getItem('dontskb:shell-sidebar-collapsed')).toBe('true');
+  view.unmount();
   render(<WorkspaceShell editor={<div />} />);
-  const restored = screen.getByRole('separator', { name: '调整页面列表宽度' });
-  expect(restored).toHaveAttribute('aria-valuenow', '266');
-  fireEvent.keyDown(restored, { key: 'Home' });
-  fireEvent.keyDown(restored, { key: 'ArrowLeft' });
-  expect(restored).toHaveAttribute('aria-valuenow', '220');
-  fireEvent.doubleClick(restored);
-  expect(restored).toHaveAttribute('aria-valuenow', '256');
-});
-
-it('retains an existing narrower sidebar preference', () => {
-  localStorage.setItem('dontskb:page-tree-width', '248');
-  render(<WorkspaceShell editor={<div />} />);
-  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '248');
-});
-
-it('ignores invalid saved widths and hides the resize handle on narrow screens', () => {
-  localStorage.setItem('dontskb:page-tree-width', '99999');
-  const { unmount } = render(<WorkspaceShell editor={<div />} />);
-  expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '256');
-  unmount();
-  mockViewport(375);
-  render(<WorkspaceShell editor={<div />} />);
-  fireEvent.click(screen.getByRole('button', { name: '展开页面列表' }));
-  expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '展开侧栏' })).toBeVisible();
 });
 
 it('keeps writing space central while both context panels can collapse', async () => {
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
   expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
   expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: '收起页面列表' }));
+  await userEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
   await userEvent.click(screen.getByRole('button', { name: '收起页面详情' }));
 
-  expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument();
   expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('正文编辑器')).toBeVisible();
 });
@@ -86,7 +57,7 @@ it('keeps writing space central while both context panels can collapse', async (
 it('retains an explicit preference to keep page details expanded', async () => {
   const view = render(<WorkspaceShell editor={<div />} />);
   await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
-  expect(localStorage.getItem('dontskb:context-panel-collapsed')).toBe('false');
+  expect(localStorage.getItem('dontskb:shell-right-panel')).toBe('details');
   view.unmount();
   render(<WorkspaceShell editor={<div />} />);
   expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
@@ -114,16 +85,16 @@ it('keeps narrow overlays mutually exclusive and preserves the editor after clos
 
   render(<WorkspaceShell editor={<div aria-label="正文编辑器" />} />);
 
-  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '侧栏导航' })).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
-  expect(screen.getByRole('dialog', { name: '页面列表' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '打开侧栏' }));
+  expect(screen.getByRole('dialog', { name: '侧栏导航' })).toBeVisible();
   expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole('button', { name: '收起页面列表' }));
+  await user.click(screen.getByRole('button', { name: '关闭' }));
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
-  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: '侧栏导航' })).not.toBeInTheDocument();
   expect(screen.getByRole('dialog', { name: '页面详情' })).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: '关闭页面详情面板' }));
@@ -153,24 +124,26 @@ it('dismisses a narrow panel with Escape and restores its reveal button, or by c
   mockViewport(375);
   const user = userEvent.setup();
   render(<WorkspaceShell editor={<button>Writing area</button>} />);
-  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: '收起页面列表' })).toHaveFocus());
+  await user.click(screen.getByRole('button', { name: '打开侧栏' }));
+  await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '侧栏导航' })).toContainElement(document.activeElement as HTMLElement),
+  );
   await user.keyboard('{Escape}');
-  expect(screen.queryByRole('dialog', { name: '页面列表' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '展开页面列表' })).toHaveFocus();
+  expect(screen.queryByRole('dialog', { name: '侧栏导航' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '打开侧栏' })).toHaveFocus();
   await user.click(screen.getByRole('button', { name: '展开页面详情' }));
-  fireEvent.click(document.querySelector('.workspace-drawer-backdrop')!);
+  await user.click(document.querySelector('[data-slot="sheet-overlay"]')!);
   expect(screen.queryByRole('dialog', { name: '页面详情' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('更多页面操作')).toHaveFocus();
+  expect(screen.getByRole('button', { name: '展开页面详情' })).toHaveFocus();
 });
 
 it('does not dismiss the panel for a composing Escape', async () => {
   mockViewport(375);
   const user = userEvent.setup();
   render(<WorkspaceShell editor={<div />} />);
-  await user.click(screen.getByRole('button', { name: '展开页面列表' }));
+  await user.click(screen.getByRole('button', { name: '打开侧栏' }));
   fireEvent.keyDown(window, { key: 'Escape', isComposing: true });
-  expect(screen.getByRole('dialog', { name: '页面列表' })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '侧栏导航' })).toBeVisible();
 });
 
 it('shows the current document and save status without adding dashboard chrome', () => {
@@ -197,14 +170,14 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
     </QueryClientProvider>,
   );
 
-  const trigger = screen.getByRole('button', { name: '设置与帮助' });
+  const trigger = screen.getByRole('button', { name: '账户与设置' });
   expect(screen.queryByRole('button', { name: '回收站' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '账户菜单' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /键盘快捷键/ })).not.toBeInTheDocument();
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole('menuitem', { name: '回收站' }));
-  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '账户菜单' })).not.toBeInTheDocument();
   expect(await screen.findByRole('dialog', { name: '回收站' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: '关闭回收站' }));
   await waitFor(() => expect(trigger).toHaveFocus());
@@ -216,7 +189,7 @@ it('consolidates workspace utilities and returns focus to their persistent trigg
   expect(screen.queryByRole('button', { name: '导出 Markdown 与附件' })).not.toBeInTheDocument();
   await userEvent.click(settings);
   await waitFor(() => expect(guardDeparture).toHaveBeenCalledOnce());
-  expect(screen.queryByRole('menu', { name: '工作区工具' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu', { name: '账户菜单' })).not.toBeInTheDocument();
 });
 
 it('uses a multiline title textbox so a long mobile title remains readable', () => {
@@ -283,13 +256,13 @@ it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow s
     </QueryClientProvider>,
   );
 
-  if (width === 375) await userEvent.click(screen.getByRole('button', { name: '展开页面列表' }));
+  if (width === 375) await userEvent.click(screen.getByRole('button', { name: '打开侧栏' }));
   const page = await screen.findByRole('button', { name: 'Server page' });
   expect(page).toHaveAttribute('aria-current', 'page');
   await userEvent.click(page);
   expect(openDocument).toHaveBeenCalledWith('doc-1', undefined);
-  if (width === 375) expect(screen.queryByRole('navigation', { name: '页面列表' })).not.toBeInTheDocument();
-  else expect(screen.getByRole('navigation', { name: '页面列表' })).toBeVisible();
+  if (width === 375) expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument();
+  else expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
 });
 
 it('opens the workspace search dialog from the real sidebar action', async () => {
@@ -300,7 +273,7 @@ it('opens the workspace search dialog from the real sidebar action', async () =>
     </QueryClientProvider>,
   );
 
-  await userEvent.click(screen.getByRole('button', { name: '搜索页面' }));
+  await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
 
   expect(screen.getByRole('dialog', { name: '搜索知识库' })).toBeVisible();
   expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
@@ -328,7 +301,7 @@ it('restores the real sidebar search trigger after Escape closes the dialog', as
       <WorkspaceShell editor={<div aria-label="正文编辑器" />} />
     </QueryClientProvider>,
   );
-  const trigger = screen.getByRole('button', { name: '搜索页面' });
+  const trigger = screen.getByRole('button', { name: '搜索或执行命令' });
 
   await userEvent.click(trigger);
   expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
@@ -392,9 +365,27 @@ it('keeps the shared primary navigation across knowledge and inbox views', () =>
   const view = render(<WorkspaceShell contentLayout="home" editor={<div />} />);
   expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
   expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings');
+  expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '个人 Agent' })).not.toBeInTheDocument();
   view.rerender(<WorkspaceShell contentLayout="collection" editor={<div />} />);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getAllByRole('link', { name: '收集箱' })).toHaveLength(1);
+});
+function render(ui: Parameters<typeof rtlRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
+
+it('keeps nested search focus inside the mobile drawer and restores its trigger after Escape', async () => {
+  mockViewport(375);
+  render(<WorkspaceShell editor={<div />} />);
+  await userEvent.click(screen.getByRole('button', { name: '打开侧栏' }));
+  const trigger = screen.getByRole('button', { name: '搜索或执行命令' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('combobox', { name: '搜索页面和卡片' })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: '侧栏导航' })).toBeVisible();
+  expect(trigger).toHaveFocus();
 });

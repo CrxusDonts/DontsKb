@@ -23,7 +23,7 @@ import { matchMediaStub } from '../../support/match-media';
 
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
-  value: matchMediaStub(),
+  value: matchMediaStub(query => query === '(min-width: 768px)' || query === '(min-width: 1180px)'),
 });
 
 Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -255,7 +255,7 @@ function mutableNavigationApi() {
 }
 
 async function enterEditMode() {
-  await userEvent.click(await screen.findByRole('button', { name: '编辑' }));
+  await userEvent.click(await screen.findByRole('radio', { name: '编辑' }));
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
@@ -327,13 +327,13 @@ it('keeps an uploading document open when logout is declined and checkpoints bef
   );
   await enterEditMode();
   await startPendingImage();
-  await userEvent.click(screen.getByRole('button', { name: '设置与帮助' }));
+  await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
   expect(screen.getByRole('textbox', { name: '正文编辑器' })).toBeVisible();
   expect(uploads.signals[0]?.aborted).toBe(false);
   expect(await session.hasSession()).toBe(true);
   confirm.mockResolvedValue(true);
-  await userEvent.click(screen.getByRole('button', { name: '设置与帮助' }));
+  await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
   expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
   expect(await session.hasSession()).toBe(false);
@@ -976,7 +976,7 @@ it.each(['search result', 'backlink'] as const)(
 
     const openTarget = async () => {
       if (entryPoint === 'search result') {
-        await user.click(screen.getByRole('button', { name: '搜索页面' }));
+        await user.click(screen.getByRole('button', { name: '搜索或执行命令' }));
         const search = await screen.findByRole('combobox', { name: '搜索页面和卡片' });
         const queryReplaced = waitForQueryNavigation(appRouter);
         await act(async () => {
@@ -1039,7 +1039,7 @@ it('opens existing documents in browse mode and enters edit only via the toggle'
   expect(editor).toHaveAttribute('contenteditable', 'false');
   expect(screen.queryByRole('textbox', { name: '页面标题' })).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('button', { name: '编辑' }));
+  await userEvent.click(screen.getByRole('radio', { name: '编辑' }));
   await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History A');
   expect(editor).not.toHaveFocus();
@@ -1087,7 +1087,7 @@ it('navigates a newly created page into edit mode through the one-time intent', 
     </QueryClientProvider>,
   );
   await userEvent.click(
-    within(await screen.findByRole('navigation', { name: '页面列表' })).getByRole('button', { name: '新建文章' }),
+    within(await screen.findByRole('region', { name: '页面' })).getByRole('button', { name: '新建页面' }),
   );
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),

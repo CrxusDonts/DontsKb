@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { matchMediaStub } from '../../../support/match-media';
 
 const navigate = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@tanstack/react-router', async importOriginal => ({
@@ -11,6 +13,30 @@ vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () =>
 beforeEach(() => {
   navigate.mockClear();
   window.localStorage.clear();
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMediaStub(() => true) });
+});
+it('switches the single right slot from details to Agent with the new shortcuts', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkspaceShell editor={<div />} />
+    </QueryClientProvider>,
+  );
+  fireEvent.keyDown(window, { key: 'i', metaKey: true, shiftKey: true });
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+});
+it('blocks inbox navigation when the departure checkpoint rejects it', async () => {
+  const guard = vi.fn(async () => false);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkspaceShell editor={<div />} beforeWorkspaceNavigation={guard} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('link', { name: '收集箱' }));
+  await waitFor(() => expect(guard).toHaveBeenCalledOnce());
+  expect(navigate).not.toHaveBeenCalled();
 });
 it.each([false, true])('preserves the document departure checkpoint before Agent navigation: %s', async accepted => {
   const guard = vi.fn(async () => accepted);
@@ -32,14 +58,16 @@ it.each([false, true])('preserves the document departure checkpoint before Agent
 
 vi.mock('../../../../src/features/personal-agent/context-sidebar', () => ({
   ContextAgentSidebar: ({ onOpenSettings }: { onOpenSettings?: (href: string) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onOpenSettings?.('/settings?section=agent&conversation=conversation-1&returnTo=%2Fdocuments%2Fdoc-1')
-      }
-    >
-      侧栏设置入口
-    </button>
+    <main>
+      <button
+        type="button"
+        onClick={() =>
+          onOpenSettings?.('/settings?section=agent&conversation=conversation-1&returnTo=%2Fdocuments%2Fdoc-1')
+        }
+      >
+        侧栏设置入口
+      </button>
+    </main>
   ),
 }));
 it.each([false, true])(
@@ -59,3 +87,18 @@ it.each([false, true])(
     else expect(navigate).not.toHaveBeenCalled();
   },
 );
+function render(ui: Parameters<typeof rtlRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
+
+it('cycles from the embedded Agent back to the sidebar without treating its main as a second region', () => {
+  render(<WorkspaceShell editor={<button>正文</button>} />);
+  fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
+  const agentControl = screen.getByRole('button', { name: '侧栏设置入口' });
+  agentControl.focus();
+  fireEvent.keyDown(window, { key: 'F6' });
+  expect(screen.getByRole('button', { name: '搜索或执行命令' })).toHaveFocus();
+});

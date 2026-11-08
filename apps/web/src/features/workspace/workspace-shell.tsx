@@ -1,40 +1,31 @@
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Ellipsis, Info, Sparkles } from 'lucide-react';
+import { AccountMenu } from '../shell/account-menu';
+import { AppShell } from '../shell/app-shell';
+import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
+import { Sidebar } from '../shell/sidebar';
+import { useShellLayout } from '../shell/shell-layout-state';
+import { TopBar } from '../shell/top-bar';
+import { useShellShortcuts } from '../shell/use-shell-shortcuts';
 import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
-import {
-  CheckIcon,
-  CloudSlashIcon,
-  DotsThreeIcon,
-  HouseIcon,
-  ListBulletsIcon,
-  MagnifyingGlassIcon,
-  RobotIcon,
-  SidebarSimpleIcon,
-  SpinnerGapIcon,
-  WarningIcon,
-} from '@phosphor-icons/react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import {
-  type CSSProperties,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
-import { getMobileWindowInfo, subscribeMobileWindow } from '../../platform/mobile-window';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
 import { KeyboardShortcutsDialog } from '../../ui/keyboard-shortcuts';
-import { SegmentedControl } from '../../ui/segmented-control';
 import { useAccountId } from '../auth/account-scope';
-import { AccountMenu } from '../auth/logout-button';
 import type { ReferenceTargets } from '../documents/document-references';
 import { ReferencesSummary } from '../documents/references-summary';
 import type { SaveStatus } from '../documents/save-controller';
@@ -47,7 +38,7 @@ import type { WorkspaceExportApi } from '../exports/export-api';
 import { rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
-import { FavoriteButton, FavoritePages } from '../navigation/favorite-pages';
+import { FavoriteButton } from '../navigation/favorite-pages';
 import { ContextAgentSidebar } from '../personal-agent/context-sidebar';
 import { SearchDialog } from '../search/search-dialog';
 import type { DocumentSearchApi } from '../search/use-document-search';
@@ -57,12 +48,8 @@ import { TrashDialog } from '../trash/trash-dialog';
 import { type ContextTab } from './context-panel';
 import { DocumentBreadcrumbs } from './document-breadcrumbs';
 import { DocumentTitleInput } from './document-title-input';
-import { PageTree } from './page-tree';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
-import { usePageTreeResize } from './use-page-tree-resize';
-import { WorkspaceAppFrame } from './workspace-app-frame';
 import { WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
-import { createWorkspacePanelState, workspacePanelReducer } from './workspace-panel-state';
 import './workspace-redesign.css';
 import './mobile-workspace.css';
 export interface WorkspaceShellProps {
@@ -109,37 +96,7 @@ export interface WorkspaceShellProps {
   currentPageAction?: ReactNode | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
 }
-const pageTreePreferenceKey = 'dontskb:page-tree-collapsed';
-const contextPanelPreferenceKey = 'dontskb:context-panel-collapsed';
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
-const narrowViewportQuery = '(max-width: 719px)';
-const mediumViewportQuery = '(min-width: 720px) and (max-width: 1179px)';
-function readCollapsePreference(key: string, fallback = false) {
-  const stored = globalThis.localStorage?.getItem(key);
-  return stored === null ? fallback : stored === 'true';
-}
-function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const mediaQuery = window.matchMedia?.(query);
-    if (mediaQuery === undefined) {
-      return undefined;
-    }
-    const updateMatches = () => setMatches(mediaQuery.matches);
-    updateMatches();
-    mediaQuery.addEventListener('change', updateMatches);
-    return () => mediaQuery.removeEventListener('change', updateMatches);
-  }, [query]);
-  return matches;
-}
-const saveStatusDetails = {
-  saved: { label: '已保存', Icon: CheckIcon },
-  dirty: { label: '保存中', Icon: SpinnerGapIcon },
-  saving: { label: '保存中', Icon: SpinnerGapIcon },
-  offline: { label: '尚未同步', Icon: CloudSlashIcon },
-  conflict: { label: '冲突', Icon: WarningIcon },
-  'storage-error': { label: '本地保存失败', Icon: WarningIcon },
-} as const;
 export function WorkspaceShell({
   editor,
   contentLayout = 'document',
@@ -183,119 +140,83 @@ export function WorkspaceShell({
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
   const htmlDocumentApi = useDocumentApi(api);
-  const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
-  const [personalOpen, setPersonalOpen] = useState(false);
-  const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const router = useRouter({ warn: false });
-  const workspaceNavigationPending = useRef(false);
-  const openWorkspaceHome = async () => {
-    if (!router || workspaceNavigationPending.current) return;
-    workspaceNavigationPending.current = true;
-    try {
-      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-      await router.navigate({ to: '/', search: getPlatform().kind === 'mobile' ? { home: 'knowledge' } : {} });
-      dispatchPanels({ type: 'overlay/dismiss' });
-    } catch {
-      // Keep the current document mounted if its departure checkpoint fails.
-    } finally {
-      workspaceNavigationPending.current = false;
-    }
-  };
-  const openCaptures = async (captureId?: string) => {
-    if (!router || workspaceNavigationPending.current) return;
-    workspaceNavigationPending.current = true;
-    try {
-      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-      if (captureId) await router.navigate({ to: '/captures/$captureId', params: { captureId } });
-      else await router.navigate({ to: '/captures' });
-    } catch {
-      // A failed departure checkpoint keeps the current document mounted.
-    } finally {
-      workspaceNavigationPending.current = false;
-    }
-  };
-  const [panels, dispatchPanels] = useReducer(
-    workspacePanelReducer,
-    searchQuery !== undefined,
-    createWorkspacePanelState,
-  );
-  const accountId = useAccountId();
-  const accountScope = accountId ?? workspaceId;
-  const { mobilePanel, mediumContextOpen, searchMounted, searchOpen } = panels;
-  const [titleComposing, setTitleComposing] = useState(false);
-  useEffect(() => setTitleComposing(false), [currentDocumentId]);
-  const viewModeSwitchLockedReason =
-    viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
-  const [pagesCollapsed, setPagesCollapsed] = useState(() => readCollapsePreference(pageTreePreferenceKey));
-  const [contextCollapsed, setContextCollapsed] = useState(() =>
-    readCollapsePreference(contextPanelPreferenceKey, true),
-  );
-  const [readingWidth] = useReadingWidthPreference();
-  const [readingFont] = useReadingFontPreference();
-  useEffect(() => {
-    // Navigation (including creating a page) dismisses the mobile overlay,
-    // while keeping the tree itself mounted with its expansion/scroll state.
-    dispatchPanels({ type: 'document/change' });
-  }, [currentDocumentId]);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [layout, dispatch] = useShellLayout();
+  const agentEnabled = personalAgentEnabled();
+  const documentLayout = contentLayout === 'document';
+  const contextOpen = documentLayout && layout.rightPanel === 'details';
+  const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
+  const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
+  const [searchMounted, setSearchMounted] = useState(searchQuery !== undefined);
+  const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [trashOpen, setTrashOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const mobileActions = useRef<HTMLDetailsElement>(null);
+  const [titleComposing, setTitleComposing] = useState(false);
+  const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
+  const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
+  const accountId = useAccountId();
+  const accountScope = accountId ?? workspaceId;
+  const [readingWidth] = useReadingWidthPreference();
+  const [readingFont] = useReadingFontPreference();
+  const nativeMobile = getPlatform().kind === 'mobile';
+  const workspaceNavigationPending = useRef(false);
   const shortcutReturnFocus = useRef<HTMLElement | null>(null);
+  const trashReturnFocus = useRef<HTMLElement | null>(null);
+  const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
+  const viewModeSwitchLockedReason =
+    viewModeChangeDisabledReason ?? (titleComposing ? '正在输入标题，请结束输入后再切换模式。' : undefined);
+  const selectedContextTab = activeContextTab ?? localContextTab;
+  const selectContextTab = (tab: ContextTab) => {
+    setLocalContextTab(tab);
+    onActiveContextTabChange?.(tab);
+  };
+  const expandContext = () => {
+    if (!contextOpen) dispatch({ type: 'togglePanel', panel: 'details' });
+  };
+  const closePanel = () => dispatch({ type: 'closePanel' });
+  const toggleRightPanel = (panel: 'details' | 'agent') => {
+    dispatch({ type: 'setDrawer', open: false });
+    dispatch({ type: 'togglePanel', panel });
+  };
+  const openSearch = () => {
+    setSearchMounted(true);
+    setSearchOpen(true);
+  };
   const openShortcuts = () => {
     shortcutReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setShortcutsOpen(true);
   };
-  const closeMobileActions = () => {
-    if (mobileActions.current) mobileActions.current.open = false;
-  };
-  useEffect(() => {
-    const close = (event: PointerEvent) => {
-      if (mobileActions.current?.querySelector('[role="dialog"], dialog[open]')) return;
-      if (!mobileActions.current?.contains(event.target as Node)) closeMobileActions();
-    };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, []);
-  const nativeMobile = getPlatform().kind === 'mobile';
-  const mobileWindow = useSyncExternalStore(subscribeMobileWindow, getMobileWindowInfo, () => null);
-  const nativeWidth =
-    mobileWindow?.fold?.orientation === 'vertical' && (mobileWindow.fold.separating || mobileWindow.fold.occluding)
-      ? Math.max(mobileWindow.fold.x, mobileWindow.width - mobileWindow.fold.x - mobileWindow.fold.width)
-      : mobileWindow?.width;
-  const narrowQuery = useMediaQuery(nativeMobile ? '(max-width: 599px)' : narrowViewportQuery);
-  const mediumQuery = useMediaQuery(nativeMobile ? '(min-width: 600px)' : mediumViewportQuery);
-  const isNarrowViewport = nativeMobile && nativeWidth ? nativeWidth < 600 : narrowQuery;
-  const isMediumViewport = nativeMobile && nativeWidth ? nativeWidth >= 600 : mediumQuery;
-  const pageTreeResize = usePageTreeResize(!isNarrowViewport && !pagesCollapsed);
-  const shellRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!currentDocumentId || documentLoading || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-      return;
-    const animation = shellRef.current
-      ?.querySelector<HTMLElement>('.writing-canvas')
-      ?.animate?.([{ opacity: 0.5 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
-    return () => animation?.cancel();
-  }, [currentDocumentId, documentLoading]);
-  const pendingWidthAnchor = useRef<{
-    blockId?: string;
-    offset: number;
-    scrollY: number;
-  } | null>(null);
-  const restorePanelFocus = useRef<'pages' | 'context' | null>(null);
-  const overlayPanel = isNarrowViewport ? mobilePanel : isMediumViewport && mediumContextOpen ? 'context' : null;
-  const trashReturnFocus = useRef<HTMLElement | null>(null);
   const openTrash = () => {
-    trashReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    trashReturnFocus.current = document.querySelector<HTMLElement>('[aria-label="账户与设置"]') ?? null;
     setTrashOpen(true);
   };
   const closeTrash = useCallback(() => {
     setTrashOpen(false);
     requestAnimationFrame(() => trashReturnFocus.current?.focus({ preventScroll: true }));
   }, []);
+  useEffect(() => {
+    setTitleComposing(false);
+    dispatch({ type: 'setDrawer', open: false });
+  }, [currentDocumentId]);
+  useEffect(() => {
+    setSearchInput(searchQuery ?? '');
+    if (searchQuery !== undefined) {
+      setSearchMounted(true);
+      setSearchOpen(true);
+    }
+  }, [searchQuery]);
+  useShellShortcuts({
+    onCommandPalette: openSearch,
+    onShortcutHelp: openShortcuts,
+    onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
+    ...(documentLayout ? { onDetails: () => toggleRightPanel('details') } : {}),
+    ...(agentEnabled && documentLayout ? { onAgent: () => toggleRightPanel('agent') } : {}),
+  });
   const captureReadingAnchor = useCallback(() => {
-    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
-    const top = shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
+    const main = shellRef.current?.querySelector<HTMLElement>('main');
+    const top = shellRef.current?.querySelector<HTMLElement>('header')?.getBoundingClientRect().bottom ?? 0;
     const anchor = main
       ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
           block => block.getBoundingClientRect().bottom > top,
@@ -304,16 +225,16 @@ export function WorkspaceShell({
     return {
       ...(anchor?.dataset.blockid ? { blockId: anchor.dataset.blockid } : {}),
       offset: anchor?.getBoundingClientRect().top ?? top,
-      scrollY: window.scrollY,
+      scrollY: main?.scrollTop ?? 0,
     };
   }, []);
   const restoreReadingAnchor = useCallback((anchor: { blockId?: string; offset: number; scrollY: number }) => {
-    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
+    const main = shellRef.current?.querySelector<HTMLElement>('main');
     const restored = anchor.blockId
       ? main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchor.blockId)}"]`)
       : undefined;
-    if (restored) window.scrollBy(0, restored.getBoundingClientRect().top - anchor.offset);
-    else window.scrollTo({ top: anchor.scrollY, behavior: 'instant' });
+    if (restored) main?.scrollBy?.(0, restored.getBoundingClientRect().top - anchor.offset);
+    else main?.scrollTo?.({ top: anchor.scrollY, behavior: 'instant' });
   }, []);
   useEffect(() => {
     const remember = () => {
@@ -337,11 +258,12 @@ export function WorkspaceShell({
         anchor = captureReadingAnchor();
       });
     };
-    window.addEventListener('scroll', remember, { passive: true });
+    const scrollRoot = shellRef.current?.querySelector<HTMLElement>('main');
+    scrollRoot?.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('resize', resize);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', remember);
+      scrollRoot?.removeEventListener('scroll', remember);
       window.removeEventListener('resize', resize);
     };
   }, [nativeMobile, viewMode, captureReadingAnchor, restoreReadingAnchor]);
@@ -369,237 +291,99 @@ export function WorkspaceShell({
       globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
     }
   }, [currentDocumentId, restoreReadingAnchor]);
-  useLayoutEffect(() => {
-    if (!overlayPanel) {
-      if (restorePanelFocus.current) {
-        shellRef.current
-          ?.querySelector<HTMLButtonElement>(
-            restorePanelFocus.current === 'pages'
-              ? '.pages-reveal'
-              : isNarrowViewport
-                ? '.mobile-page-actions summary'
-                : '.context-reveal',
-          )
-          ?.focus({ preventScroll: true });
-        restorePanelFocus.current = null;
+  const navigate = async (href: string) => {
+    if (workspaceNavigationPending.current) return;
+    workspaceNavigationPending.current = true;
+    try {
+      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+      if (href.startsWith('/settings') && currentDocumentId) {
+        globalThis.sessionStorage?.setItem(
+          readingReturnAnchorKey,
+          JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
+        );
       }
-      return;
+      if (!router) return;
+      if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
+      else if (href === '/captures') await router.navigate({ to: '/captures' });
+      else if (href === '/agent') await router.navigate({ to: '/agent' });
+      else if (href === '/settings')
+        await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
+      else await router.navigate({ href });
+      dispatch({ type: 'setDrawer', open: false });
+    } catch {
+      // A failed departure checkpoint keeps the document mounted.
+    } finally {
+      workspaceNavigationPending.current = false;
     }
-    const root = shellRef.current;
-    const panel = root?.querySelector<HTMLElement>(overlayPanel === 'pages' ? '.page-tree' : '.context-panel');
-    if (!root || !panel) return;
-    const background = [...root.children].filter(
-      (element): element is HTMLElement =>
-        element instanceof HTMLElement &&
-        !element.contains(panel) &&
-        element !== panel &&
-        element.matches('.workspace-main, .navigation-slot, .context-panel[data-open="true"], .agent-panel'),
-    );
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const previousInert = background.map(element => element.inert);
-    background.forEach(element => {
-      element.inert = true;
-    });
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
-    // The navigation visibility transition must start before focus can enter it.
-    let frame = 0;
-    const focusPanel = () => {
-      // A user may already have entered a control while the drawer was appearing.
-      if (panel.contains(document.activeElement)) return;
-      const trigger = panel.querySelector<HTMLButtonElement>('.panel-heading button');
-      if (!trigger) return;
-      trigger.focus({ preventScroll: true });
-      if (document.activeElement !== trigger) frame = requestAnimationFrame(focusPanel);
-    };
-    frame = requestAnimationFrame(focusPanel);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.defaultPrevented) return;
-      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]') !== panel) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        restorePanelFocus.current = overlayPanel;
-        dispatchPanels({ type: 'overlay/dismiss' });
-      } else if (event.key === 'Tab') {
-        const controls = [
-          ...panel.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex]:not([tabindex="-1"])',
-          ),
-        ].filter(element => element.tabIndex >= 0 && element.checkVisibility() && !element.closest('[inert]'));
-        // Safari may omit buttons from its native Tab order. Advance explicitly so
-        // every drawer control remains reachable and focus cannot escape to chrome.
-        event.preventDefault();
-        const activeIndex = controls.findIndex(element => element === document.activeElement);
-        const nextIndex = event.shiftKey
-          ? (activeIndex <= 0 ? controls.length : activeIndex) - 1
-          : (activeIndex + 1) % controls.length;
-        controls[nextIndex]?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-      background.forEach((element, index) => {
-        element.inert = previousInert[index]!;
-      });
-      panel.removeAttribute('role');
-      panel.removeAttribute('aria-modal');
-    };
-  }, [overlayPanel, pagesCollapsed, contextCollapsed, isNarrowViewport]);
-  useEffect(() => {
-    globalThis.localStorage?.setItem(pageTreePreferenceKey, String(pagesCollapsed));
-  }, [pagesCollapsed]);
-  useEffect(() => {
-    globalThis.localStorage?.setItem(contextPanelPreferenceKey, String(contextCollapsed));
-  }, [contextCollapsed]);
-  useEffect(() => {
-    dispatchPanels({
-      type: 'viewport/change',
-      viewport: isNarrowViewport ? 'narrow' : isMediumViewport ? 'medium' : 'wide',
-    });
-  }, [isMediumViewport, isNarrowViewport]);
-  useEffect(() => {
-    setSearchInput(searchQuery ?? '');
-    if (searchQuery !== undefined) {
-      dispatchPanels({ type: 'search/open' });
-    }
-  }, [searchQuery]);
-  useEffect(() => {
-    const openSearch = (event: KeyboardEvent) => {
-      if (
-        !event.isComposing &&
-        !event.defaultPrevented &&
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key === '/'
-      ) {
-        event.preventDefault();
-        shortcutReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setShortcutsOpen(true);
-        return;
-      }
-      if (
-        !event.isComposing &&
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key.toLocaleLowerCase() === 'k'
-      ) {
-        event.preventDefault();
-        dispatchPanels({ type: 'search/open' });
-      }
-    };
-    window.addEventListener('keydown', openSearch);
-    return () => window.removeEventListener('keydown', openSearch);
-  }, []);
-  const pagesOpen =
-    nativeMobile && contentLayout === 'collection'
-      ? false
-      : isNarrowViewport
-        ? mobilePanel === 'pages'
-        : !pagesCollapsed;
-  const contextOpen =
-    contentLayout === 'document' &&
-    (isNarrowViewport ? mobilePanel === 'context' : isMediumViewport ? mediumContextOpen : !contextCollapsed);
-  const { label: saveLabel, Icon: SaveIcon } = saveStatusDetails[saveStatus];
-  const viewport = isNarrowViewport ? 'narrow' : isMediumViewport ? 'medium' : 'wide';
-  const collapsePages = () => {
-    if (isNarrowViewport) {
-      restorePanelFocus.current = 'pages';
-      dispatchPanels({ type: 'overlay/dismiss' });
-      return;
-    }
-    restorePanelFocus.current = 'pages';
-    setPagesCollapsed(true);
   };
-  const expandPages = () => {
-    dispatchPanels({ type: 'pages/open', viewport });
-    if (isNarrowViewport) {
-      return;
-    }
-    setPagesCollapsed(false);
-  };
-  const collapseContext = () => {
-    if (isNarrowViewport) {
-      restorePanelFocus.current = 'context';
-      dispatchPanels({ type: 'overlay/dismiss' });
-      return;
-    }
-    if (isMediumViewport) {
-      restorePanelFocus.current = 'context';
-      dispatchPanels({ type: 'overlay/dismiss' });
-      return;
-    }
-    restorePanelFocus.current = 'context';
-    setContextCollapsed(true);
-  };
-  const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
-  const selectedContextTab = activeContextTab ?? localContextTab;
-  const selectContextTab = (tab: ContextTab) => {
-    setLocalContextTab(tab);
-    onActiveContextTabChange?.(tab);
-  };
-  const expandContext = () => {
-    dispatchPanels({ type: 'context/open', viewport });
-    if (!isNarrowViewport && !isMediumViewport) setContextCollapsed(false);
-  };
-  const preserveReadingAnchor = (change: () => void) => {
-    const main = shellRef.current?.querySelector<HTMLElement>('.workspace-main');
-    const top = shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? 0;
-    const anchor = main
-      ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
-          block => block.getBoundingClientRect().bottom > top,
-        )
-      : undefined;
-    const anchorId = anchor?.dataset.blockid;
-    const anchorOffset = anchor?.getBoundingClientRect().top;
-    const scrollY = window.scrollY;
-    change();
-    if (anchorId === undefined || anchorOffset === undefined) return;
-    requestAnimationFrame(() => {
-      const restored = main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchorId)}"]`);
-      if (scrollY === 0) {
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      } else if (restored) {
-        const nextTop =
-          shellRef.current?.querySelector<HTMLElement>('.workspace-topbar')?.getBoundingClientRect().bottom ?? top;
-        window.scrollBy(0, restored.getBoundingClientRect().top - anchorOffset - (nextTop - top));
-      }
-    });
+  const openSettings = (href = '/settings') => {
+    void navigate(href);
   };
   const openFromPanel =
     onOpenDocument === undefined
       ? undefined
-      : async (documentId: string, blockId?: string) => {
-          await onOpenDocument(documentId, blockId);
-          dispatchPanels({ type: 'overlay/dismiss' });
+      : async (id: string, blockId?: string) => {
+          await onOpenDocument(id, blockId);
+          dispatch({ type: 'setDrawer', open: false });
+          if (!(window.matchMedia?.('(min-width: 1180px)').matches ?? true)) closePanel();
         };
-  const openSettings = (href?: string) => {
-    if (workspaceNavigationPending.current) return;
-    workspaceNavigationPending.current = true;
-    void (async () => {
-      try {
-        if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-        if (currentDocumentId) {
-          globalThis.sessionStorage?.setItem(
-            readingReturnAnchorKey,
-            JSON.stringify({ documentId: currentDocumentId, ...captureReadingAnchor() }),
-          );
+  const createHtml =
+    router && queryClient
+      ? () => {
+          if (document.activeElement instanceof HTMLElement) rememberHtmlDialogTrigger(document.activeElement);
+          void (async () => {
+            try {
+              if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+              const data = backendData(await backendClient.GET('/api/v1/auth/me'));
+              setHtmlOpenError(null);
+              setHtmlWorkspace(data.id);
+            } catch {
+              setHtmlOpenError('无法打开 HTML，请重试。');
+            }
+          })();
         }
-        if (router) {
-          if (href) await router.navigate({ href });
-          else await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
-        }
-      } catch {
-        /* Keep the current article mounted if its checkpoint fails. */
-      } finally {
-        workspaceNavigationPending.current = false;
-      }
-    })();
+      : undefined;
+  const preserveReadingAnchor = (change: () => void) => {
+    const anchor = captureReadingAnchor();
+    change();
+    requestAnimationFrame(() => restoreReadingAnchor(anchor));
   };
-  const utilityActions = { onSettings: openSettings, onOpenTrash: openTrash, onOpenShortcuts: openShortcuts };
+  useEffect(() => {
+    const cycleRegions = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'F6' ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        document.querySelector('[role="dialog"], dialog[open]')
+      )
+        return;
+      const regions = Array.from(
+        shellRef.current?.querySelectorAll<HTMLElement>('[data-shell-sidebar], main, [role="complementary"]') ?? [],
+      ).filter(
+        region =>
+          !region.closest('[inert], [aria-hidden="true"]') &&
+          !(region.matches('main') && region.closest('[role="complementary"]')),
+      );
+      const index = regions.findIndex(region => region.contains(document.activeElement));
+      const next = regions[(index + (event.shiftKey ? -1 : 1) + regions.length) % regions.length];
+      const target = next?.matches('main')
+        ? (next.querySelector<HTMLElement>('.document-title-input:not(:disabled)') ??
+          next.querySelector<HTMLElement>('.editor-slot [role="textbox"]:not([contenteditable="false"])') ??
+          next.querySelector<HTMLElement>('article'))
+        : (next?.querySelector<HTMLElement>('[aria-label="搜索或执行命令"]') ??
+          next?.querySelector<HTMLElement>('button:not(:disabled), textarea:not(:disabled), [tabindex="0"]'));
+      if (target) {
+        event.preventDefault();
+        target.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener('keydown', cycleRegions);
+    return () => window.removeEventListener('keydown', cycleRegions);
+  }, []);
   const focusedCreation = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (
@@ -627,652 +411,364 @@ export function WorkspaceShell({
     documentRevision,
     documentTitle,
   ]);
-  useEffect(() => {
-    const cycleRegions = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'F6' ||
-        event.isComposing ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        document.querySelector('[role="dialog"], dialog[open]')
-      )
-        return;
-      const root = shellRef.current;
-      if (!root) return;
-      const regions = ['.page-tree', '.workspace-main', '.context-panel', '.agent-panel']
-        .map(selector => root.querySelector<HTMLElement>(selector))
-        .filter(
-          (region): region is HTMLElement =>
-            !!region &&
-            !region.closest('[inert], [aria-hidden="true"]') &&
-            (typeof region.checkVisibility !== 'function' || region.checkVisibility()),
-        );
-      if (!regions.length) return;
-      const active = regions.findIndex(region => region.contains(document.activeElement));
-      const next = regions[(active + (event.shiftKey ? -1 : 1) + regions.length) % regions.length];
-      const target = next?.matches('.workspace-main')
-        ? (next.querySelector<HTMLElement>('.document-title-input:not(:disabled)') ??
-          next.querySelector<HTMLElement>('.editor-slot [role="textbox"]') ??
-          next.querySelector<HTMLElement>('.writing-canvas'))
-        : next?.matches('.page-tree')
-          ? next.querySelector<HTMLElement>('[aria-label="搜索页面"]')
-          : next?.querySelector<HTMLElement>('button:not(:disabled), textarea:not(:disabled), [tabindex="0"]');
-      if (!target) return;
-      event.preventDefault();
-      target.focus({ preventScroll: true });
-    };
-    window.addEventListener('keydown', cycleRegions);
-    return () => window.removeEventListener('keydown', cycleRegions);
-  }, []);
-  const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
-  useLayoutEffect(() => {
-    const root = shellRef.current;
-    const header = root?.querySelector<HTMLElement>('.workspace-topbar');
-    if (!root || !header || typeof ResizeObserver === 'undefined') return;
-    let frame = 0;
-    const update = () => {
-      const height = `${header.getBoundingClientRect().height}px`;
-      if (root.style.getPropertyValue('--editor-header-height') !== height)
-        root.style.setProperty('--editor-header-height', height);
-    };
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(update);
-    });
-    observer.observe(header);
-    update();
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      root.style.removeProperty('--editor-header-height');
-    };
-  }, []);
-  const workspace = (
-    <EditorToolbarHost.Provider value={setToolbarBinding}>
-      <div
-        ref={shellRef}
-        className={`workspace-shell stitch-workspace${nativeMobile ? ' mobile-workspace' : ''}${pagesCollapsed ? ' pages-collapsed' : ''}${contextCollapsed || contentLayout !== 'document' ? ' context-collapsed' : ''}${''}${pageTreeResize.resizing ? ' is-resizing' : ''}`}
-        data-content-layout={contentLayout}
-        style={
-          {
-            '--page-tree-width': nativeMobile ? '220px' : `${pageTreeResize.width}px`,
-            '--context-panel-width': '340px',
-          } as CSSProperties
+  const saveLabel = {
+    saved: '已保存',
+    dirty: '保存中…',
+    saving: '保存中…',
+    offline: '尚未同步',
+    conflict: '冲突',
+    'storage-error': '保存失败',
+  }[saveStatus];
+  const saveState = (
+    <Tooltip content={saveStatusDescription ?? (saveStatus === 'saved' ? '修改已保存到服务器' : saveLabel)}>
+      <span aria-label="保存状态" aria-live="polite" className="inline-flex items-center gap-1 text-kb-fg-faint">
+        {saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error' ? (
+          <Badge tone={saveStatus === 'storage-error' ? 'danger' : 'warning'}>
+            {saveStatus === 'conflict' && onSaveStatusClick ? (
+              <button
+                type="button"
+                className="cursor-pointer border-0 bg-transparent p-0 text-inherit"
+                onClick={onSaveStatusClick}
+              >
+                {saveLabel}
+              </button>
+            ) : (
+              saveLabel
+            )}
+          </Badge>
+        ) : (
+          saveLabel
+        )}
+        {saveStatus === 'storage-error' && onSaveStatusClick && (
+          <Button size="sm" variant="ghost" onClick={onSaveStatusClick}>
+            重试
+          </Button>
+        )}
+      </span>
+    </Tooltip>
+  );
+  const sidebar = (
+    <div data-shell-sidebar className="h-full min-h-0">
+      <Sidebar
+        active={contentLayout === 'collection' ? 'captures' : contentLayout === 'settings' ? 'settings' : 'knowledge'}
+        onNavigate={href => {
+          void navigate(href);
+        }}
+        onOpenCommandPalette={openSearch}
+        onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
+        account={
+          <AccountMenu
+            displayName="我的账户"
+            onSettings={openSettings}
+            onOpenTrash={openTrash}
+            onOpenShortcuts={openShortcuts}
+          />
         }
-      >
-        {overlayPanel ? (
-          <div
-            className="workspace-drawer-backdrop"
-            aria-hidden="true"
-            onClick={() => {
-              restorePanelFocus.current = overlayPanel;
-              dispatchPanels({ type: 'overlay/dismiss' });
-            }}
-          />
-        ) : null}
-        <div className="navigation-slot" data-open={pagesOpen}>
-          <PageTree
-            heading="知识库"
-            navigation={
-              <div className="workspace-navigation" aria-label="工作区入口">
-                <span className="workspace-navigation-caption">工作台</span>
-                <a
-                  href="/"
-                  className="workspace-nav-link"
-                  aria-label="工作区首页"
-                  aria-current={contentLayout === 'home' || contentLayout === 'document' ? 'page' : undefined}
-                  onClick={event => {
-                    if (
-                      !router ||
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    void openWorkspaceHome();
-                  }}
-                >
-                  <HouseIcon size={18} aria-hidden="true" />
-                  所有文章
-                </a>
-              </div>
-            }
-            hidden={!pagesOpen}
-            resizeHandle={nativeMobile ? undefined : pageTreeResize.handle}
-            footer={
-              <div className="workspace-navigation-footer mt-auto shrink-0 border-0 border-t border-solid border-subtle pt-3">
-                <AccountMenu {...utilityActions} />
-              </div>
-            }
-            favorites={
-              accountScope ? (
-                <FavoritePages
-                  workspaceId={accountScope}
-                  currentDocumentId={currentDocumentId}
-                  onOpenDocument={openFromPanel}
-                />
-              ) : undefined
-            }
-            onCollapse={collapsePages}
-            onSearch={() => {
-              // Pointer clicks do not focus buttons in Safari; preserve the actual opener.
-              shellRef.current
-                ?.querySelector<HTMLButtonElement>('.page-tree button[aria-label="搜索页面"]')
-                ?.focus({ preventScroll: true });
-              dispatchPanels({ type: 'search/open' });
-            }}
-            api={api}
-            workspaceId={accountScope}
-            currentDocumentId={currentDocumentId}
-            onOpenDocument={openFromPanel}
-            onMoveDocument={onMoveDocument}
-            onCreatePage={onCreatePage}
-            onCreateHtml={
-              router && queryClient
-                ? () => {
-                    if (document.activeElement instanceof HTMLElement)
-                      rememberHtmlDialogTrigger(document.activeElement);
-                    void (async () => {
-                      try {
-                        if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-                        const data = backendData(await backendClient.GET('/api/v1/auth/me'));
-                        setHtmlOpenError(null);
-                        setHtmlWorkspace(data.id);
-                      } catch {
-                        setHtmlOpenError('无法打开 HTML，请重试。');
-                      }
-                    })();
-                  }
-                : undefined
-            }
-            createPageBusy={createPageBusy}
-            createPageError={createPageError}
-          />
-        </div>
-        {htmlWorkspace && queryClient && router ? (
-          <HtmlPageDialog
-            workspaceId={htmlWorkspace}
-            api={htmlDocumentApi}
-            onClose={() => setHtmlWorkspace(null)}
-            onCreated={id => {
-              void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
-            }}
-          />
-        ) : null}
-        <main
-          inert={(nativeMobile && false) || undefined}
-          aria-hidden={(nativeMobile && false) || undefined}
-          className="workspace-main isolate min-w-0 bg-surface [--workspace-gutter:clamp(1rem,2.5vw,2rem)] px-[var(--workspace-gutter)] py-4 max-[720px]:[--workspace-gutter:1rem]"
-        >
-          {htmlOpenError ? (
-            <p role="alert" className="text-sm text-danger">
-              {htmlOpenError}
-            </p>
-          ) : null}
-          <header
-            className="workspace-topbar sticky top-0 z-2 -mt-4 mx-[calc(-1*var(--workspace-gutter))] border-0 border-b border-solid border-subtle surface-glass-bar py-2.5"
-            data-view-mode={viewMode}
-          >
-            <div className="workspace-topbar-inner mx-auto flex min-h-9 w-[calc(100%-2*var(--workspace-gutter))] items-center justify-between gap-3 text-[0.8125rem] text-muted max-[720px]:gap-2">
-              {nativeMobile && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="搜索页面"
-                  onClick={() => dispatchPanels({ type: 'search/open' })}
-                >
-                  <MagnifyingGlassIcon size={22} />
-                </Button>
-              )}
-              {!pagesOpen && contentLayout !== 'collection' && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="icon-button p-0 pages-reveal"
-                  type="button"
-                  aria-label="展开页面列表"
-                  onClick={expandPages}
-                >
-                  <SidebarSimpleIcon aria-hidden="true" size={18} />
-                </Button>
-              )}
-              <div className="workspace-location">
-                <DocumentBreadcrumbs
-                  title={documentTitle}
-                  api={api}
-                  currentId={currentDocumentId}
-                  workspaceId={accountScope}
-                  onOpen={openFromPanel}
-                />
-                <span className="workspace-current-title" title={documentTitle}>
-                  {documentTitle}
-                </span>
-                <div
-                  aria-hidden={documentLoading || contentLayout !== 'document'}
-                  style={{ visibility: documentLoading || contentLayout !== 'document' ? 'hidden' : 'visible' }}
-                  className={`save-status save-status-${saveStatus}`}
-                  aria-label="保存状态"
-                  aria-live="polite"
-                  title={saveStatusDescription ?? (saveStatus === 'saved' ? '修改已保存到服务器' : saveLabel)}
-                >
-                  {onSaveStatusClick === undefined || saveStatus === 'saved' ? (
-                    <>
-                      <SaveIcon aria-hidden="true" size={15} weight="bold" />
-                      <span>{saveLabel}</span>
-                    </>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="save-status-trigger"
-                      type="button"
-                      aria-label={saveLabel}
-                      onClick={onSaveStatusClick}
-                    >
-                      <SaveIcon aria-hidden="true" size={15} weight="bold" />
-                      <span>{saveLabel}</span>
-                    </Button>
-                  )}
-                </div>
-                <span className="mobile-document-title" title={documentTitle}>
-                  {documentTitle}
-                </span>
-              </div>
-              {!isNarrowViewport && viewMode !== undefined && onViewModeChange && !documentLoading && (
-                <SegmentedControl
-                  label="页面模式"
-                  value={viewMode}
-                  className="view-mode-switch shrink-0 rounded-[8px] border border-solid border-subtle p-0.5"
-                  items={(['browse', 'edit'] as const).map(candidate => ({
-                    value: candidate,
-                    label: candidate === 'browse' ? '浏览' : '编辑',
-                    ariaDisabled: candidate === viewMode || viewModeSwitchLockedReason !== undefined,
-                    title:
-                      candidate === viewMode
-                        ? undefined
-                        : (viewModeSwitchLockedReason ?? `切换到${candidate === 'browse' ? '浏览' : '编辑'}模式`),
-                    className: 'view-mode-option min-w-11',
-                  }))}
-                  onPointerDown={event => event.preventDefault()}
-                  onChange={candidate => {
-                    if (!viewModeSwitchLockedReason) preserveReadingAnchor(() => onViewModeChange(candidate));
-                  }}
-                />
-              )}
-              {isNarrowViewport ? (
-                <details
-                  ref={mobileActions}
-                  className="mobile-page-actions"
-                  onKeyDown={event => {
-                    if (
-                      event.key === 'Escape' &&
-                      !event.nativeEvent.isComposing &&
-                      !event.defaultPrevented &&
-                      !(
-                        event.target instanceof Element &&
-                        event.target.closest('[role="dialog"], dialog, [role="menu"]')
-                      )
-                    ) {
-                      event.preventDefault();
-                      closeMobileActions();
-                      event.currentTarget.querySelector('summary')?.focus();
-                    }
-                  }}
-                >
-                  <summary
-                    aria-label="更多页面操作"
-                    title="页面操作"
-                    className="icon-button p-0"
-                    onMouseDown={event => event.preventDefault()}
-                  >
-                    <DotsThreeIcon size={22} aria-hidden="true" />
-                  </summary>
-                  <div className="mobile-page-actions-menu">
-                    {viewMode !== undefined && onViewModeChange && !documentLoading && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        disabled={!!viewModeSwitchLockedReason}
-                        title={viewModeSwitchLockedReason}
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => {
-                          closeMobileActions();
-                          preserveReadingAnchor(() => onViewModeChange(viewMode === 'browse' ? 'edit' : 'browse'));
-                        }}
-                      >
-                        {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
-                      </Button>
-                    )}
-                    {accountScope && currentDocumentId && (
-                      <div className="mobile-favorite-action">
-                        <FavoriteButton
-                          workspaceId={accountScope}
-                          documentId={currentDocumentId}
-                          disabled={documentLoading}
-                        />
-                        <span>收藏页面</span>
-                      </div>
-                    )}
-
-                    {personalAgentEnabled() && contentLayout === 'document' ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="min-h-11"
-                        aria-label="与 Agent 讨论这篇文章"
-                        title="与 Agent 讨论这篇文章"
-                        onClick={() => setPersonalOpen(true)}
-                      >
-                        <RobotIcon size={20} aria-hidden="true" />
-                      </Button>
-                    ) : null}
-                    {contentLayout === 'document' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="context-reveal"
-                        type="button"
-                        aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                        onClick={() => {
-                          closeMobileActions();
-                          if (contextOpen) collapseContext();
-                          else expandContext();
-                        }}
-                      >
-                        <ListBulletsIcon size={18} aria-hidden="true" />
-                        页面详情
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      onClick={() => {
-                        closeMobileActions();
-                        openShortcuts();
-                      }}
-                    >
-                      键盘快捷键
-                    </Button>
-                    <div className="mobile-document-operation">
-                      <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                    </div>
-                  </div>
-                </details>
-              ) : (
-                <>
-                  {accountScope &&
-                    currentDocumentId &&
-                    (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
-                      <FavoriteButton
+        context={
+          contentLayout === 'home' || documentLayout ? (
+            <KnowledgeSidebar
+              isHome={contentLayout === 'home'}
+              onNavigate={href => {
+                void navigate(href);
+              }}
+              api={api}
+              workspaceId={accountScope}
+              currentDocumentId={currentDocumentId}
+              onOpenDocument={openFromPanel}
+              onMoveDocument={onMoveDocument}
+              onCreatePage={onCreatePage}
+              onCreateHtml={createHtml}
+              createPageBusy={createPageBusy}
+              createPageError={createPageError}
+            />
+          ) : null
+        }
+      />
+    </div>
+  );
+  const overlays = (
+    <>
+      {htmlWorkspace && queryClient && router && (
+        <HtmlPageDialog
+          workspaceId={htmlWorkspace}
+          api={htmlDocumentApi}
+          onClose={() => setHtmlWorkspace(null)}
+          onCreated={id => {
+            void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
+          }}
+        />
+      )}
+      {shortcutsOpen && (
+        <KeyboardShortcutsDialog
+          onClose={() => {
+            setShortcutsOpen(false);
+            requestAnimationFrame(() => shortcutReturnFocus.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
+      {searchMounted && (
+        <SearchDialog
+          open={searchOpen}
+          query={searchInput}
+          workspaceId={accountScope}
+          documentApi={api}
+          tagsApi={tagsApi}
+          api={searchApi}
+          onOpen={openSearch}
+          onQueryChange={query => {
+            setSearchInput(query);
+            onSearchQueryChange?.(query.length ? query : undefined);
+          }}
+          onClose={options => {
+            setSearchOpen(false);
+            setSearchInput('');
+            if (options?.clearQuery !== false) onSearchQueryChange?.(undefined);
+          }}
+          onOpenCapture={id => navigate('/captures/' + id)}
+          onOpenDocument={async (id, blockId) => {
+            await onOpenDocument?.(id, blockId);
+          }}
+        />
+      )}
+      {queryClient && (
+        <DocumentUndoNotice
+          api={trashApi}
+          onOpenDocument={id => {
+            void onOpenDocument?.(id);
+          }}
+        />
+      )}
+      {trashOpen && <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />}
+    </>
+  );
+  return (
+    <EditorToolbarHost.Provider value={setToolbarBinding}>
+      <TooltipProvider>
+        <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
+          <AppShell
+            overlays={overlays}
+            sidebar={sidebar}
+            layout={layout}
+            dispatch={dispatch}
+            topBar={
+              <TopBar
+                title={
+                  documentLayout ? (
+                    <div className="flex min-w-0 items-center gap-1 text-kb-fg">
+                      <DocumentBreadcrumbs
+                        title={documentTitle}
+                        api={api}
+                        currentId={currentDocumentId}
                         workspaceId={accountScope}
-                        documentId={currentDocumentId}
-                        disabled={documentLoading}
+                        onOpen={openFromPanel}
                       />
-                    )}
-
-                  {personalAgentEnabled() && contentLayout === 'document' ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11"
-                      aria-label="与 Agent 讨论这篇文章"
-                      title="与 Agent 讨论这篇文章"
-                      onClick={() => setPersonalOpen(true)}
-                    >
-                      <RobotIcon size={20} aria-hidden="true" />
-                    </Button>
-                  ) : null}
-                  {contentLayout === 'document' && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="icon-button p-0 context-reveal"
-                      type="button"
-                      aria-label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                      title="页面详情"
-                      aria-expanded={contextOpen}
-                      onClick={contextOpen ? collapseContext : expandContext}
-                    >
-                      <ListBulletsIcon size={19} aria-hidden="true" />
-                    </Button>
-                  )}
-                  <div className="flex shrink-0">
-                    {documentLoading ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="icon-button p-0"
-                        type="button"
-                        aria-label="页面操作"
-                        disabled
-                      >
-                        <DotsThreeIcon size={20} aria-hidden="true" />
-                      </Button>
-                    ) : (
-                      <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-                    )}
-                  </div>
-                  {!pagesOpen && <AccountMenu compact {...utilityActions} />}
-                </>
-              )}
-            </div>
-            <div className="editor-toolbar-host">
-              {currentDocumentId || toolbarBinding ? (
-                <FormatToolbarView
-                  binding={!documentLoading && toolbarBinding?.documentId === currentDocumentId ? toolbarBinding : null}
+                      <span className="truncate font-medium">{documentTitle}</span>
+                    </div>
+                  ) : contentLayout === 'home' ? (
+                    '首页'
+                  ) : contentLayout === 'collection' ? (
+                    '收集箱'
+                  ) : (
+                    '设置'
+                  )
+                }
+                status={documentLayout && !documentLoading ? saveState : undefined}
+                actions={
+                  documentLayout ? (
+                    <>
+                      {viewMode !== undefined && onViewModeChange && !documentLoading && (
+                        <fieldset
+                          disabled={!!viewModeSwitchLockedReason}
+                          title={viewModeSwitchLockedReason}
+                          className="m-0 hidden border-0 p-0 md:block"
+                        >
+                          <Segmented
+                            value={viewMode}
+                            onValueChange={mode => {
+                              if (!viewModeSwitchLockedReason) preserveReadingAnchor(() => onViewModeChange(mode));
+                            }}
+                            aria-label="页面模式"
+                            options={[
+                              { value: 'browse', label: '浏览' },
+                              { value: 'edit', label: '编辑' },
+                            ]}
+                            size="sm"
+                          />
+                        </fieldset>
+                      )}
+                      {accountScope &&
+                        currentDocumentId &&
+                        (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
+                          <FavoriteButton
+                            workspaceId={accountScope}
+                            documentId={currentDocumentId}
+                            disabled={documentLoading}
+                          />
+                        )}
+                      {agentEnabled && (
+                        <Tooltip content="Agent" shortcut="⌘J">
+                          <IconButton
+                            label="与 Agent 讨论这篇文章"
+                            icon={<Sparkles aria-hidden="true" />}
+                            aria-expanded={layout.rightPanel === 'agent'}
+                            onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+                          />
+                        </Tooltip>
+                      )}
+                      <Tooltip content="详情" shortcut="⌘⇧I">
+                        <IconButton
+                          label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                          icon={<Info aria-hidden="true" />}
+                          aria-expanded={contextOpen}
+                          onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                        />
+                      </Tooltip>
+                      {documentLoading ? (
+                        <IconButton label="页面操作" icon={<Ellipsis aria-hidden="true" />} disabled />
+                      ) : (
+                        <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton label="更多页面操作" icon={<Ellipsis aria-hidden="true" />} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {viewMode !== undefined && onViewModeChange && (
+                            <DropdownMenuItem
+                              disabled={!!viewModeSwitchLockedReason || documentLoading}
+                              onSelect={() =>
+                                preserveReadingAnchor(() => onViewModeChange(viewMode === 'browse' ? 'edit' : 'browse'))
+                              }
+                            >
+                              {viewMode === 'browse' ? '编辑页面' : '完成编辑，返回浏览'}
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onSelect={openShortcuts}>键盘快捷键</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  ) : undefined
+                }
+              />
+            }
+            rightPanelLabel={layout.rightPanel === 'agent' ? 'Agent' : '页面详情'}
+            onCloseRightPanel={closePanel}
+            rightPanel={
+              contextOpen ? (
+                <ContextPanel
+                  embedded
+                  onCollapse={closePanel}
+                  editorRoot={shellRef}
+                  documentId={documentLoading ? undefined : currentDocumentId}
+                  backlinks={backlinks}
+                  referenceTargets={referenceTargets}
+                  tagsApi={tagsApi}
+                  onOpenDocument={openFromPanel}
+                  content={documentContent}
+                  history={history}
+                  activeTab={selectedContextTab}
+                  onActiveTabChange={selectContextTab}
                 />
-              ) : null}
-            </div>
-            <div
-              className={`document-load-progress${documentLoading || documentPreparing ? ' is-pending' : ''}`}
-              aria-hidden="true"
-            >
-              <span />
-            </div>
-          </header>
-
-          {saveStatusDescription &&
-            (saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error') && (
-              <div className={`save-notice save-notice-${saveStatus}`} role="status">
+              ) : layout.rightPanel === 'agent' && agentEnabled && documentLayout ? (
+                <ContextAgentSidebar
+                  embedded
+                  document={
+                    currentDocumentId && documentRevision
+                      ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
+                      : undefined
+                  }
+                  onOpenSettings={openSettings}
+                  beforeConfirm={beforeAgentApply}
+                  onClose={closePanel}
+                />
+              ) : null
+            }
+          >
+            {documentLayout && (
+              <div className="editor-toolbar-host shrink-0 border-b border-kb-line bg-kb-surface">
+                {currentDocumentId || toolbarBinding ? (
+                  <FormatToolbarView
+                    binding={
+                      !documentLoading && toolbarBinding?.documentId === currentDocumentId ? toolbarBinding : null
+                    }
+                  />
+                ) : null}
+              </div>
+            )}
+            {htmlOpenError && (
+              <p role="alert" className="px-6 text-kb-danger">
+                {htmlOpenError}
+              </p>
+            )}
+            {saveStatusDescription && ['offline', 'conflict', 'storage-error'].includes(saveStatus) && (
+              <div role="status" className="flex items-center gap-2 px-6 py-2 text-kb-warning">
                 <span>{saveStatusDescription}</span>
                 {onSaveStatusClick && (
-                  <Button variant="ghost" size="sm" type="button" onClick={onSaveStatusClick}>
+                  <Button variant="ghost" size="sm" onClick={onSaveStatusClick}>
                     {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
                   </Button>
                 )}
               </div>
             )}
-          <article
-            className={
-              contentLayout === 'settings'
-                ? 'settings-canvas w-full min-w-0'
-                : contentLayout === 'home'
-                  ? 'workspace-home-canvas mx-auto my-6 w-full min-w-0'
-                  : contentLayout === 'collection'
-                    ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px]'
-                    : `writing-canvas mx-auto mb-12 w-full min-w-0 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[720px]'}`
-            }
-            data-reading-width={readingWidth}
-            data-reading-font={readingFont}
-            data-document-id={currentDocumentId}
-            tabIndex={-1}
-          >
-            {contentLayout === 'document' && currentDocumentId && !documentLoading ? (
-              <div className="document-paper-path">
-                <DocumentBreadcrumbs
-                  title={documentTitle}
-                  api={api}
-                  currentId={currentDocumentId}
-                  workspaceId={accountScope}
-                  onOpen={openFromPanel}
-                />
-                <span>文章</span>
-              </div>
-            ) : null}
-            {contentLayout !== 'document' ? null : !documentLoading &&
-              (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
-              <h1 className="mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-normal">
-                {documentTitle}
-              </h1>
-            ) : (
-              <DocumentTitleInput
-                title={documentTitle}
-                documentId={currentDocumentId}
-                disabled={documentLoading || documentEditingDisabled}
-                onCompositionChange={composing => {
-                  setTitleComposing(composing);
-                  onDocumentTitleCompositionChange?.(composing);
-                }}
-                onEnter={() => {
-                  shellRef.current
-                    ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
-                    ?.focus();
-                }}
-                onChange={onDocumentTitleChange}
-              />
-            )}
-            {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
-              <ReferencesSummary
-                documentId={currentDocumentId}
-                content={documentContent}
-                targets={referenceTargets}
-                backlinks={backlinks}
-                onOpen={tab => {
-                  selectContextTab(tab);
-                  expandContext();
-                }}
-              />
-            )}
-            <div
-              aria-busy={documentLoading || documentPreparing}
-              className="editor-slot min-h-64 text-base leading-[1.75] text-foreground"
-            >
-              {editor}
-            </div>
-          </article>
-        </main>
-
-        {personalOpen && personalAgentEnabled() ? (
-          <ContextAgentSidebar
-            document={
-              currentDocumentId && documentRevision
-                ? { id: currentDocumentId, title: documentTitle ?? '未命名文章', revision: documentRevision }
-                : undefined
-            }
-            onOpenSettings={openSettings}
-            beforeConfirm={beforeAgentApply}
-            onClose={() => setPersonalOpen(false)}
-          />
-        ) : null}
-
-        <ContextPanel
-          open={contextOpen}
-          onCollapse={collapseContext}
-          editorRoot={shellRef}
-          documentId={documentLoading ? undefined : currentDocumentId}
-          backlinks={backlinks}
-          referenceTargets={referenceTargets}
-          tagsApi={tagsApi}
-          onOpenDocument={openFromPanel}
-          content={documentContent}
-          history={history}
-          activeTab={selectedContextTab}
-          onActiveTabChange={selectContextTab}
-        />
-
-        {shortcutsOpen && (
-          <KeyboardShortcutsDialog
-            onClose={() => {
-              setShortcutsOpen(false);
-              requestAnimationFrame(() => {
-                const target = shortcutReturnFocus.current;
-                if (target?.isConnected && (!target.checkVisibility || target.checkVisibility()))
-                  target.focus({ preventScroll: true });
-                else {
-                  const triggers = shellRef.current?.querySelectorAll<HTMLElement>(
-                    isNarrowViewport ? '.mobile-page-actions summary, .account-trigger' : '.account-trigger',
-                  );
-                  Array.from(triggers ?? [])
-                    .find(element => !element.checkVisibility || element.checkVisibility())
-                    ?.focus({ preventScroll: true });
-                }
-              });
-            }}
-          />
-        )}
-        {!searchMounted ? null : (
-          <SearchDialog
-            open={searchOpen}
-            query={searchInput}
-            workspaceId={accountScope}
-            documentApi={api}
-            tagsApi={tagsApi}
-            api={searchApi}
-            onOpen={() => {
-              dispatchPanels({ type: 'search/open' });
-            }}
-            onQueryChange={query => {
-              setSearchInput(query);
-              onSearchQueryChange?.(query.length === 0 ? undefined : query);
-            }}
-            onClose={options => {
-              dispatchPanels({ type: 'search/close' });
-              setSearchInput('');
-              if (options?.clearQuery !== false) {
-                onSearchQueryChange?.(undefined);
+            <article
+              className={
+                contentLayout === 'settings'
+                  ? 'settings-canvas w-full min-w-0'
+                  : contentLayout === 'home'
+                    ? 'workspace-home-canvas mx-auto my-6 w-full min-w-0 px-6'
+                    : contentLayout === 'collection'
+                      ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
+                      : `writing-canvas mx-auto mb-12 w-full min-w-0 px-6 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[720px]'}`
               }
-            }}
-            onOpenCapture={openCaptures}
-            onOpenDocument={async (documentId, blockId) => {
-              await onOpenDocument?.(documentId, blockId);
-            }}
-          />
-        )}
-        {queryClient && (
-          <DocumentUndoNotice
-            api={trashApi}
-            onOpenDocument={id => {
-              void onOpenDocument?.(id);
-            }}
-          />
-        )}
-        {!trashOpen ? null : (
-          <TrashDialog open onClose={closeTrash} {...(trashApi === undefined ? {} : { api: trashApi })} />
-        )}
-      </div>
+              data-reading-width={readingWidth}
+              data-reading-font={readingFont}
+              data-document-id={currentDocumentId}
+              tabIndex={-1}
+            >
+              {contentLayout !== 'document' ? null : !documentLoading &&
+                (onDocumentTitleChange === undefined || viewMode === 'browse') ? (
+                <h1 className="mt-0 mb-6 py-[2px] text-[clamp(1.625rem,2.5vw,2rem)] font-semibold leading-[1.3] tracking-normal">
+                  {documentTitle}
+                </h1>
+              ) : (
+                <DocumentTitleInput
+                  title={documentTitle}
+                  documentId={currentDocumentId}
+                  disabled={documentLoading || documentEditingDisabled}
+                  onCompositionChange={composing => {
+                    setTitleComposing(composing);
+                    onDocumentTitleCompositionChange?.(composing);
+                  }}
+                  onEnter={() => {
+                    shellRef.current
+                      ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
+                      ?.focus();
+                  }}
+                  onChange={onDocumentTitleChange}
+                />
+              )}
+              {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
+                <ReferencesSummary
+                  documentId={currentDocumentId}
+                  content={documentContent}
+                  targets={referenceTargets}
+                  backlinks={backlinks}
+                  onOpen={tab => {
+                    selectContextTab(tab);
+                    expandContext();
+                  }}
+                />
+              )}
+              <div
+                aria-busy={documentLoading || documentPreparing}
+                className="editor-slot min-h-64 text-base leading-[1.75] text-foreground"
+              >
+                {editor}
+              </div>
+            </article>
+          </AppShell>
+        </div>
+      </TooltipProvider>
     </EditorToolbarHost.Provider>
-  );
-  return (
-    <WorkspaceAppFrame
-      active={contentLayout === 'collection' ? 'captures' : 'knowledge'}
-      navigationDisabled={!!overlayPanel}
-      onNavigate={href => {
-        if (href === '/') void openWorkspaceHome();
-        else if (href === '/captures') void openCaptures();
-        else if (href === '/settings') openSettings();
-        else if (router && !workspaceNavigationPending.current) {
-          workspaceNavigationPending.current = true;
-          void (async () => {
-            try {
-              if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-              await router.navigate({ to: '/agent' });
-            } catch {
-              /* Keep the document mounted when its departure checkpoint fails. */
-            } finally {
-              workspaceNavigationPending.current = false;
-            }
-          })();
-        }
-      }}
-    >
-      {workspace}
-    </WorkspaceAppFrame>
   );
 }
