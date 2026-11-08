@@ -331,3 +331,185 @@ test('data, trash and shortcut categories retain dialog focus and route utility 
   await expect(account).toBeFocused();
   expect(writes).toBe(0);
 });
+
+test('blog settings guard category navigation and expose all available categories without writes', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('密码', { exact: true }).waitFor();
+  await page.evaluate(password => {
+    const input = document.querySelector<HTMLInputElement>('#login-password')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, process.env.DONTSKB_TEST_PASSWORD!);
+  await page.getByLabel('用户名', { exact: true }).fill('owner');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page
+    .waitForURL(url => url.pathname !== '/login')
+    .catch(async () => {
+      await page.locator('#login-password').fill('');
+      throw new Error('Login failed; credential fields cleared before diagnostics');
+    });
+  // Like shell.spec.ts, keep auth only in memory and bind restoration to this origin.
+  const authStorage = (await page.context().storageState()).origins.flatMap(origin =>
+    origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
+  );
+  await page.addInitScript(
+    ({ entries, origin }) => {
+      if (location.origin === origin) for (const { name, value } of entries) localStorage.setItem(name, value);
+    },
+    { entries: authStorage, origin: new URL(process.env.E2E_BASE_URL ?? 'http://localhost:5176').origin },
+  );
+  let writes = 0;
+  await page.route('**/api/v1/**', async route => {
+    if (!['GET', 'HEAD'].includes(route.request().method())) {
+      writes++;
+      await route.abort();
+    } else await route.continue();
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const returnPath = new URL(page.url()).pathname;
+  await page.getByRole('button', { name: '账户与设置', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  const settings = page.getByRole('region', { name: '设置', exact: true });
+  await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  await expect(settings.getByRole('status', { name: '账号偏好保存状态' })).toHaveText('已保存');
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await page.screenshot({ path: `${shots}/settings-general.png` });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await expect(
+    settings.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '通用', exact: true }),
+  ).toHaveCSS('background-color', 'rgb(44, 58, 51)');
+  await expect(
+    settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
+  ).toHaveCSS('background-color', 'rgb(35, 42, 38)');
+  await page.screenshot({ path: `${shots}/settings-general-dark.png` });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  const categories = settings.getByRole('navigation', { name: '设置分类' });
+  const agentEnabled = await categories.getByRole('button', { name: 'Agent', exact: true }).count();
+  const allCategories = [
+    ['general', '通用'],
+    ['agent', 'Agent'],
+    ['data', '数据管理'],
+    ['connections', '连接与授权'],
+    ['blog', '博客'],
+    ['devices', '设备与会话'],
+    ['trash', '回收站'],
+    ['shortcuts', '快捷键'],
+  ];
+  const available = allCategories.filter(([slug]) => agentEnabled || !['agent', 'connections'].includes(slug!));
+  await expect(categories.getByRole('button')).toHaveText(available.map(([, label]) => label!));
+  for (const [slug, label] of available) {
+    await categories.getByRole('button', { name: label!, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`section=${slug}`));
+    await expect(settings.getByRole('heading', { name: label!, exact: true })).toBeVisible();
+    await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveCSS(
+      'background-color',
+      'rgb(237, 243, 239)',
+    );
+    if (['devices', 'trash', 'shortcuts'].includes(slug!)) {
+      await expect(settings.getByText(/正在读取|正在加载/)).toHaveCount(0);
+      await page.screenshot({ path: `${shots}/settings-${slug}.png` });
+    }
+  }
+  await page.getByRole('button', { name: '账户与设置', exact: true }).click();
+  await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
+  await expect(page).toHaveURL(/section=trash/);
+  await expect(page.getByRole('dialog', { name: '回收站', exact: true })).toHaveCount(0);
+  await categories.getByRole('button', { name: '博客', exact: true }).click();
+  const field = settings.getByRole('textbox', { name: '站点名称', exact: true });
+  await expect(field).toBeVisible();
+  await expect(categories.getByRole('button', { name: '博客', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(categories.getByRole('button', { name: '博客', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(237, 243, 239)',
+  );
+  await expect(field).toBeEnabled();
+  await expect(settings.getByRole('button', { name: '重新读取', exact: true })).toBeEnabled();
+  await page.screenshot({ path: `${shots}/settings-blog.png` });
+  await expect(settings.getByRole('textbox', { name: '关于页正文', includeHidden: true })).toBeHidden();
+  const original = await field.inputValue();
+  await field.fill(`redesign-settings-${Date.now()}`);
+  await expect(settings.getByText('有未保存的修改')).toBeVisible();
+  await categories.getByRole('button', { name: '通用', exact: true }).click();
+  const confirmation = page.getByRole('dialog');
+  await expect(confirmation).toContainText('站点草稿尚未保存');
+  await confirmation.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await expect(page).toHaveURL(/section=blog/);
+  await expect(field).not.toHaveValue(original);
+  await settings.getByRole('button', { name: '重新读取', exact: true }).click();
+  await confirmation.getByRole('button', { name: '重新读取', exact: true }).click();
+  await expect(field).toHaveValue(original);
+  await expect(settings.getByText('有未保存的修改')).toHaveCount(0);
+  // A hidden but mounted blog keeps the same local draft when revisited.
+  await categories.getByRole('button', { name: '通用', exact: true }).click();
+  await categories.getByRole('button', { name: '博客', exact: true }).click();
+  await expect(field).toHaveValue(original);
+  await settings.getByRole('tab', { name: '文章管理', exact: true }).click();
+  const status = settings.getByRole('combobox', { name: '文章状态' });
+  await status.dispatchEvent('compositionstart');
+  await status.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await status.dispatchEvent('compositionend');
+  await status.click();
+  const statusList = page.getByRole('listbox');
+  await statusList.dispatchEvent('compositionstart');
+  await statusList.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+  await expect(statusList).toBeVisible();
+  await statusList.dispatchEvent('compositionend');
+  await page.keyboard.press('Escape');
+  await expect(status).toBeFocused();
+  // Read-only display fixture exercises the new dialog without changing the shared catalog.
+  await page.route('**/api/v1/publishing/tags*', async route => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      json: {
+        code: 'success',
+        desc: '成功',
+        data: {
+          items: [{ name: '设置验收', slug: 'settings-review', names: ['设置验收'], count: 0 }],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        },
+      },
+    });
+  });
+  await settings.getByRole('tab', { name: '标签管理', exact: true }).click();
+  await settings.getByRole('button', { name: '重新读取标签', exact: true }).click();
+  const editTag = settings.getByRole('button', { name: '重命名 设置验收', exact: true });
+  await expect(editTag).toBeEnabled();
+  await editTag.click();
+  const tagDialog = page.getByRole('dialog', { name: '重命名标签 · 设置验收' });
+  const tagName = tagDialog.getByRole('textbox', { name: '标签名称', exact: true });
+  await expect(tagName).toBeFocused();
+  await tagName.dispatchEvent('compositionstart');
+  await tagName.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: true });
+  await tagName.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
+  await expect(tagDialog).toBeVisible();
+  await tagName.dispatchEvent('compositionend');
+  await page.keyboard.press('Escape');
+  await expect(tagDialog).toHaveCount(0);
+  await expect(editTag).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 800 });
+  const select = settings.getByRole('combobox', { name: '设置分类' });
+  await expect(select).toBeVisible();
+  await select.click();
+  await page.getByRole('option', { name: '通用', exact: true }).click();
+  await expect(page).toHaveURL(/section=general/);
+  await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  await page.screenshot({ path: `${shots}/settings-mobile.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await settings.getByRole('link', { name: '返回', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === returnPath);
+  expect(writes).toBe(0);
+});

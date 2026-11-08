@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { BlogPostRecord } from '../../../../src/features/blog/blog-api';
 import { BlogTagManager } from '../../../../src/features/blog/blog-tag-manager';
@@ -10,10 +11,7 @@ const success = <T,>(data: T) => ({
 });
 const client = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }));
 vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => client }));
-vi.mock('../../../../src/ui/dialog', () => ({
-  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div role="dialog">{children}</div> : null,
-}));
+
 function post(id: string, tags: { name: string; slug: string }[], revision = 3): BlogPostRecord {
   return {
     id,
@@ -188,4 +186,24 @@ it('an uncertain response requires a successful refresh even when the first relo
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新读取标签' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '确认修改草稿' })).toBeEnabled());
   expect(client.POST).toHaveBeenCalledTimes(1);
+});
+
+it('focuses rename after loading, ignores composing Escape, then restores the editing trigger', async () => {
+  const user = userEvent.setup();
+  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  const trigger = await screen.findByRole('button', { name: '重命名 AI' });
+  await user.click(trigger);
+  const dialog = screen.getByRole('dialog', { name: '重命名标签 · AI' });
+  const input = within(dialog).getByRole('textbox', { name: '标签名称' });
+  await waitFor(() => expect(input).toBeEnabled());
+  expect(input).toHaveFocus();
+  fireEvent.compositionStart(input);
+  fireEvent.keyDown(input, { key: 'Escape', keyCode: 229, isComposing: true });
+  fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, isComposing: true });
+  expect(dialog).toBeVisible();
+  expect(client.POST).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(input);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(trigger).toHaveFocus();
 });

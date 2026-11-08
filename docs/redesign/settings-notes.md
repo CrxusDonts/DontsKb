@@ -34,3 +34,35 @@
 - 独立只读审查后修正：模态对话框开启期间，WorkspaceAppFrame 的 ⌘/ 不执行分类导航，避免卸载导入选择/预览或绕过提交期间的禁止关闭；集成测试覆盖选择与提交两个阶段，真实浏览器覆盖对话框开启时的快捷键。另将回收站卸载取消从按类别读取 effect 分离，恢复“缓存分类重入 → 挂起加载更多 → 关闭”时取消请求的原行为；新增测试先失败（signal 未取消）后修正。
 - 最终验证：`corepack pnpm --filter @dontskb/web exec vitest run` 最初全量 1145/1145 通过；审查修正后的并行全量 1147 通过、1 失败，失败为既有 `document-move-navigation.test.tsx` 首例初始化等待期间 `contenteditable=false`。该文件单独重跑 10/10 通过；最终 `cd apps/web && corepack pnpm exec vitest run --maxWorkers=1` 全量 171 个文件、1149/1149 通过。本任务定向 6 文件、41/41 通过，`corepack pnpm --filter @dontskb/web check` 通过；本次 16 文件格式、15 个 TS/TSX 文件 lint 与 `git diff --check` 通过，未改动文档移动测试或边界外代码。
 - 最终 Chromium 验收 2/2 通过（通用页回归与本任务分类/对话框），命令为 `E2E_BASE_URL=http://localhost:5176 corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/redesign/settings.spec.ts --grep 'general settings|data, trash'`。另保存 `settings-shortcuts-navigation-1280-light.png` 展示快捷键下半部分，`reference-agent-settings.png` 用于视觉稿对照。所有正式截图已逐张检查；本任务启动的 5176 Vite 已停止，既有后端与 Docker 未操作。
+
+## 06-04：博客管理与设置端到端验证
+
+### 待并入 design-system.md 的文字
+
+设置页在外壳内容面内铺满高度，顶栏 46px；左侧分类导航宽 190px，右侧内容独立滚动、左右内边距 32px、最大宽 640px。≤840px 时分类导航换为顶部 Select，触发器和选项在组合输入期间不处理 Enter/Escape。当前分类同时通过强调浅底、字重与 `aria-current="page"` 表达。
+
+`SettingsGroup` 使用 `border-kb-line`、14px 圆角和 14px 组间距；可选组标题在卡片上方，12px 次级文字。`SettingsRow` 左侧为 13px 标签及 11.5px 说明，右侧为控件；行内边距 11px × 14px，末行不加分隔。需要展开的表单放在行下方。颜色和控件统一使用 kit 与 `kb-*` token，正文与操作区使用实色背景。
+
+博客管理使用 underline Tabs，站点资料保留“基本信息 → 关于 → 预览”的显式发布流程。表单为描边分组卡片，字段标签在上方；未保存状态同时有琥珀色文字。底部操作区右对齐并在内容滚动区底部保持可见。文章列表为分组行，显示真实发布时间（有值时）、状态 Badge、公开/源页面链接和需确认的撤回操作。标签行提供编辑、合并、删除与关联文章，编辑仍需确认具体受影响文章；只有重新发布后才更新公开版本。预览 iframe、发布意图持久化、未知结果恢复与修订契约保持不变。
+
+### 待并入 user-guide.md 的文字
+
+从账户菜单进入“设置”。分类包括通用、Agent、数据管理、连接与授权、博客、设备与会话、回收站、快捷键；Agent 未启用时隐藏 Agent 及连接与授权。通用中的外观偏好自动保存；博客资料需要显式保存草稿，预览完成并确认发布后才对读者公开。有未保存的站点修改时，切换设置分类或离开会要求确认；“重新读取”也会先确认放弃本地修改。
+
+回收站可切换查看页面与收集并恢复条目；快捷键分类集中展示常用操作。设置页和 Agent 页账户菜单中的“回收站”“键盘快捷键”直接导航到对应分类；设置内切换保留进入前的返回目标，“返回”回到原页面。文档页外壳暂时保留原有对话框入口，合并后的接线任务再统一。
+
+### 实施与契约说明
+
+- 复用 kit Tabs/Select 的组合 API；单测用 Radix 实际的鼠标按下激活事件替换旧 Tabs 的纯 click 模拟，所有保存、重读确认、撤回、未知结果重试与标签批处理断言保留。公开链接文案更新为“打开公开页面”“打开源页面”。移除单测中的旧 Dialog mock，直接验证真实 kit Dialog。
+- kit Button 没有 `busy`，使用 `disabled`、`aria-busy` 与原忙碌文案；Dialog 忙碌时禁止关闭。标签读取完成后聚焦名称输入，关闭后返回原触发器，组合输入的 Enter/Escape 不提交、不关闭。
+- 删除旧 settings-page.css 和 blog-management.css 及引用；站点步骤中的隐藏卡片明确使用属性选择器隐藏，避免 grid 覆盖原生 hidden。WorkspaceAppFrame 与 WorkspaceShell 的边界保持不变；workspace-drawer-focus.spec.ts 只有后者的文档 fixture，不需要迁移设置页断言。
+- 真实后端设置 E2E 读取共享 owner 账号，业务写请求全部拦截；只修改浏览器内未保存字段并通过重新读取丢弃，不保存、不发布资料或文章，也不写账号偏好。登录恢复参照 shell.spec.ts，仅保留内存中的当前 origin 会话，不保存认证文件、trace/HAR 或视频。正式截图为 `apps/web/test-results/redesign/settings-{general,general-dark,blog,devices,trash,shortcuts,mobile}.png`。
+- 本工作树测试临时启用 `VITE_AGENT_PREVIEW=true` 展示全部分类，不修改源码开关或账号偏好。完整 fixture E2E 移除 DONTSKB_TEST_PASSWORD，只跑隔离 fixture；真实后端 settings/shell 单独运行。外壳套件仍只创建/清理自己带时间戳的测试页面，不保存或发布博客。
+- 视觉差异：视觉稿没有博客详细表单，按同一 640px 内容宽、14px 分组卡片和鼠尾草 token 落地；保留真实发布流程、只读地址标识与保存提示。通用不增加没有后端能力的“窄”宽度和“回到上次页面”；375px 仍显示现有移动外壳顶栏和底部导航。浏览器事件模拟不代表物理中文输入法验收。
+- 独立只读审查指出文章状态 Select 的组合输入防护遗漏；新增单测先确认 composing Enter 打开列表的失败，再补触发器、列表与 Escape 防护，并加入真实浏览器断言。标签对话框的名称关联与读取后焦点问题、步骤 grid 覆盖 hidden 问题均由本轮失败测试捕获后修正。
+- 计划外但在并行允许测试路径内调整 `tests/e2e/redesign/shell.spec.ts`：验收在页面成功导航后仍查询旧 heading，当前代码公开语义是“页面标题”textbox，故改为检查该控件文本；测试种子标题增加“设置与博客”前缀，符合共享后端隔离要求。不修改 WorkspaceShell 或编辑器。
+- 最终定向验证：博客设置 19/19、标签管理 9/9（合计 28/28）；附带文档移动文件定向重跑 10/10。真实后端设置与外壳 Chromium E2E 15/15，通过后对新增截图就绪断言与标签对话框只读 fixture 再验收 1/1。check、build:bundle、10 个变更 TS/TSX 文件 lint/format 与 diff --check 均通过；构建只保留原有大 chunk 提示。独立审查唯一 Important 的 Select 组合输入问题已按失败测试修复，无暂缓 Minor。
+- 全量 fixture Chromium：`env -u DONTSKB_TEST_PASSWORD E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5176 corepack pnpm --filter @dontskb/web exec playwright test --output=test-results/settings-fixtures`，220 通过、9 失败、16 跳过。失败为 `editor-controls-layout.spec.ts:108` 的 833/375/667 三个视口（块操作菜单横向越界）、`mobile-foldable.spec.ts:33`（Agent 预览开关开启后多出 Agent 导航，与默认两项断言不符）、`navigation-fidelity.spec.ts:45`（大纲章节 21 未获得预期 aria-current）、`page-creation-layout.spec.ts:8` 两个视口、`:65` 与 `:78`（仍查询旧“原页面” heading）。这些测试及其编辑器、文档/外壳实现均不在本任务可修改边界内，未为获得绿色结果修改或删除断言；失败详情位于 `apps/web/test-results/settings-fixtures/`。认证用例因主动移除密码跳过；真实后端验收已单独执行。
+- 全量单测：`corepack pnpm --filter @dontskb/web exec vitest run --maxWorkers=1`，171 个文件，1150 通过、1 失败。失败为未改动的 `tests/unit/app/document-move-navigation.test.tsx` 首例等待 `contenteditable=true`，该文件本轮定向重跑 10/10 通过；本轮后补的状态 Select 组合输入测试另已纳入定向 28/28。没有删除/放宽文档移动断言。
+- 恢复默认 Agent 开关后，以上失败组通过 `env -u DONTSKB_TEST_PASSWORD E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://localhost:5176 corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/editor-controls-layout.spec.ts tests/e2e/mobile-foldable.spec.ts tests/e2e/navigation-fidelity.spec.ts tests/e2e/page-creation-layout.spec.ts --grep 'block controls and menu|compact navigation opens|outline shows real counts|creation keeps page information|unknown creation outcome|a new article accepts' --output=test-results/settings-fixture-default-recheck` 重跑：2 通过、8 失败。移动导航已通过，说明首次该失败来自临时 Agent 预览开关；另外 8 项均复现。全量验收仍未全绿，需后续拥有编辑器/文档/外壳边界的接线任务处理，不能将本任务报告为全量通过。
+- 所有要求的正式截图及两份视觉稿截图已逐张查看；截图等待当前分类背景与暗色选中控件颜色就绪，避免捕获过渡中间态。只保留本地忽略的截图/测试产物；本任务启动的开发服务器在交付前停止，既有 Java 后端与 Docker 不变。

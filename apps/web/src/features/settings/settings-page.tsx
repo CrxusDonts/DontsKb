@@ -16,7 +16,6 @@ import { SettingsSectionHeader } from './settings-layout';
 import { SettingsNavigation, type SettingsSection } from './settings-navigation';
 import { SettingsPreferences } from './settings-preferences';
 import type { AgentSettingsTab } from './settings-search';
-import './settings-page.css';
 export function SettingsPage({
   initialSection = '通用',
   agentTab,

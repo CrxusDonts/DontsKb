@@ -1,10 +1,10 @@
-import { GlobeIcon, LinkIcon, PlusIcon, TrashIcon, UploadSimpleIcon, UserCircleIcon } from '@phosphor-icons/react';
+import { Globe, Link, Plus, Trash2, Upload, CircleUser } from 'lucide-react';
 import { type RefObject, useRef } from 'react';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
-import { Input } from '../../ui/input';
-import { Textarea } from '../../ui/textarea';
+import { Input } from '@dontskb/ui/kit/input';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useProtectedImage } from '../assets/asset-content';
 import type { BlogSiteDraft } from './blog-api';
 
@@ -38,16 +38,20 @@ export function BlogSiteFields({
     <fieldset
       disabled={disabled}
       aria-busy={busy}
-      className="blog-site-fields m-0 min-w-0 border-0 p-0 disabled:opacity-80"
+      className="grid gap-3.5 m-0 min-w-0 border-0 p-0 disabled:opacity-80"
     >
-      <section hidden={step !== 'basic'} className="blog-config-card blog-site-identity-card" aria-label="站点标识">
-        <h3 className="blog-card-heading">
-          <GlobeIcon size={20} aria-hidden="true" />
+      <section
+        hidden={step !== 'basic'}
+        className="[&[hidden]]:hidden grid gap-3 rounded-[14px] border border-solid border-kb-line p-3.5"
+        aria-label="站点标识"
+      >
+        <h3 className="m-0 flex items-center gap-2 text-[13px] font-medium">
+          <Globe size={20} aria-hidden="true" />
           站点标识与介绍
         </h3>
-        <p className="text-sm text-muted">名称和介绍用于博客首页与公开资料。</p>{' '}
-        <div className="blog-site-identity-fields">
-          <Field label="博客地址标识" layout="row" className="blog-profile-field">
+        <p className="m-0 text-[12px] leading-5 text-kb-fg-muted">名称和介绍用于博客首页与公开资料。</p>{' '}
+        <div className="grid gap-3">
+          <Field label="博客地址标识" className="[&>label]:text-[12px] [&>label]:text-kb-fg">
             {props => (
               <Input
                 {...props}
@@ -59,10 +63,10 @@ export function BlogSiteFields({
               />
             )}
           </Field>
-          <p className="text-xs text-muted">
+          <p className="m-0 text-[11.5px] leading-5 text-kb-fg-muted">
             地址为 /blog/{draft.siteKey || '你的标识'}；仅使用小写英文、数字和短横线，首次保存后固定。
           </p>
-          <Field label="站点名称" layout="row" className="blog-profile-field">
+          <Field label="站点名称" className="[&>label]:text-[12px] [&>label]:text-kb-fg">
             {props => (
               <Input
                 {...props}
@@ -74,7 +78,7 @@ export function BlogSiteFields({
               />
             )}
           </Field>
-          <Field label="一句话介绍" layout="row" className="blog-profile-field">
+          <Field label="一句话介绍" className="[&>label]:text-[12px] [&>label]:text-kb-fg">
             {props => (
               <Input
                 {...props}
@@ -87,29 +91,32 @@ export function BlogSiteFields({
           </Field>
         </div>
       </section>
-      <section hidden={step !== 'basic'} className="blog-config-card" aria-labelledby="blog-profile-heading">
+      <section
+        hidden={step !== 'basic'}
+        className="[&[hidden]]:hidden grid gap-3 rounded-[14px] border border-solid border-kb-line p-3.5"
+        aria-labelledby="blog-profile-heading"
+      >
         <h3
           ref={step === 'basic' ? headingRef : undefined}
           tabIndex={-1}
           id="blog-profile-heading"
-          className="mt-0 mb-2 text-base font-semibold tracking-tight"
+          className="m-0 text-[13px] font-medium"
         >
           站长资料
         </h3>
-        <p className="mt-0 mb-1 text-sm leading-7 text-muted">名称、头像和介绍会显示在博客首页。</p>
+        <p className="m-0 text-[12px] leading-5 text-kb-fg-muted">名称、头像和介绍会显示在博客首页。</p>
         <Field
           label="头像"
-          layout="row"
-          className="blog-profile-field"
+          className="[&>label]:text-[12px] [&>label]:text-kb-fg"
           description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
         >
           {props => (
             <div className="flex flex-wrap items-center gap-4">
-              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-control bg-panel text-subtle">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-kb-control bg-kb-subtle text-kb-fg-faint">
                 {draft.avatarAssetId ? (
                   <BlogAvatar assetId={draft.avatarAssetId} />
                 ) : (
-                  <UserCircleIcon size={32} aria-hidden="true" />
+                  <CircleUser size={32} aria-hidden="true" />
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -126,7 +133,7 @@ export function BlogSiteFields({
                   }}
                 />
                 <Button onClick={() => avatarInput.current?.click()} aria-describedby={props['aria-describedby']}>
-                  <UploadSimpleIcon size={16} aria-hidden="true" />
+                  <Upload size={16} aria-hidden="true" />
                   {draft.avatarAssetId ? '更换头像' : '上传头像'}
                 </Button>
                 {draft.avatarAssetId && (
@@ -138,7 +145,7 @@ export function BlogSiteFields({
             </div>
           )}
         </Field>
-        <Field label="身份 / 角色" layout="row" className="blog-profile-field">
+        <Field label="身份 / 角色" className="[&>label]:text-[12px] [&>label]:text-kb-fg">
           {props => (
             <Input
               {...props}
@@ -151,8 +158,7 @@ export function BlogSiteFields({
         </Field>
         <Field
           label="首页 About 简介"
-          layout="row"
-          className="blog-profile-field"
+          className="[&>label]:text-[12px] [&>label]:text-kb-fg"
           description="显示在首页的 About 区域。"
         >
           {props => (
@@ -167,16 +173,20 @@ export function BlogSiteFields({
           )}
         </Field>
       </section>
-      <section hidden={step !== 'about'} className="blog-config-card" aria-labelledby="blog-about-heading">
+      <section
+        hidden={step !== 'about'}
+        className="[&[hidden]]:hidden grid gap-3 rounded-[14px] border border-solid border-kb-line p-3.5"
+        aria-labelledby="blog-about-heading"
+      >
         <h3
           ref={step === 'about' ? headingRef : undefined}
           tabIndex={-1}
           id="blog-about-heading"
-          className="mt-0 mb-2 text-base font-semibold tracking-tight"
+          className="m-0 text-[13px] font-medium"
         >
           关于页
         </h3>
-        <p className="mt-0 mb-1 text-sm leading-7 text-muted">给愿意继续了解你的读者，多写一些。</p>
+        <p className="m-0 text-[12px] leading-5 text-kb-fg-muted">给愿意继续了解你的读者，多写一些。</p>
         <Field label="关于页正文">
           {props => (
             <Textarea
@@ -189,19 +199,23 @@ export function BlogSiteFields({
           )}
         </Field>
       </section>
-      <section hidden={step !== 'about'} className="blog-config-card" aria-labelledby="blog-links-heading">
+      <section
+        hidden={step !== 'about'}
+        className="[&[hidden]]:hidden grid gap-3 rounded-[14px] border border-solid border-kb-line p-3.5"
+        aria-labelledby="blog-links-heading"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 id="blog-links-heading" className="mt-0 mb-2 text-base font-semibold tracking-tight">
+            <h3 id="blog-links-heading" className="m-0 text-[13px] font-medium">
               外部链接
             </h3>
-            <p className="m-0 text-sm leading-7 text-muted">在首页展示你的社交账号、项目或其他站点。</p>
+            <p className="m-0 text-[12px] leading-5 text-kb-fg-muted">在首页展示你的社交账号、项目或其他站点。</p>
           </div>
           <Button
             disabled={draft.links.length >= 10}
             onClick={() => onChange({ ...draft, links: [...draft.links, { label: '', url: '' }] })}
           >
-            <PlusIcon size={16} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
             添加链接
           </Button>
         </div>
@@ -210,7 +224,7 @@ export function BlogSiteFields({
             {draft.links.map((link, index) => (
               <div
                 key={index}
-                className="grid min-w-0 items-end gap-3 border-b border-subtle py-4 last:border-b-0 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_auto]"
+                className="grid min-w-0 items-end gap-3 border-b border-kb-line py-4 last:border-b-0 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_auto]"
               >
                 <Field label={`链接 ${index + 1} 名称`}>
                   {props => (
@@ -251,19 +265,19 @@ export function BlogSiteFields({
                 </Field>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="sm"
                   className="justify-self-end"
                   aria-label={`移除链接 ${index + 1}`}
                   title="移除链接"
                   onClick={() => onChange({ ...draft, links: draft.links.filter((_, position) => position !== index) })}
                 >
-                  <TrashIcon size={18} aria-hidden="true" />
+                  <Trash2 size={18} aria-hidden="true" />
                 </Button>
               </div>
             ))}
           </div>
         ) : (
-          <EmptyState icon={<LinkIcon size={24} />}>尚未添加链接。</EmptyState>
+          <EmptyState icon={<Link size={24} />}>尚未添加链接。</EmptyState>
         )}
       </section>
     </fieldset>
@@ -280,6 +294,6 @@ function BlogAvatar({ assetId }: { assetId: string }) {
       onError={() => image.onError(image.version)}
     />
   ) : (
-    <UserCircleIcon size={32} aria-label={image.error ? '头像暂时无法加载' : '正在加载头像'} />
+    <CircleUser size={32} aria-label={image.error ? '头像暂时无法加载' : '正在加载头像'} />
   );
 }
