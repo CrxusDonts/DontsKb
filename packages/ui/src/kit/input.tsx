@@ -7,7 +7,7 @@ export function Input({ className, type, ...props }: ComponentProps<'input'>) {
       type={type}
       data-slot="input"
       className={cn(
-        'h-[34px] w-full min-w-0 rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 py-1 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
+        'box-border h-[34px] w-full min-w-0 rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 py-1 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
         'transition-[color,box-shadow,border-color] duration-(--kb-dur-fast) selection:bg-kb-primary selection:text-kb-on-primary',
         'file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-[13px] file:font-medium file:text-kb-fg placeholder:text-kb-fg-muted',
         'focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',

@@ -1,12 +1,14 @@
 # 公共组件与主题
 
+> 历史文档，当前组件约定见[设计系统说明](design/design-system.md)。
+
 [文档导航](README.md) · [开发指南](development.md)
 
 Web 与 Tauri 桌面使用同一 Web UI。扩展 popup 直接消费公共工作区包 `@dontskb/ui`，不导入 Web 内部源码。Web `src/ui/` 是稳定的转发入口，业务状态仍留在 feature。
 
 ## 来源与样式
 
-BeUI 源码适配、MIT 许可证和获取摘要见 [来源记录](../packages/ui/src/beui/README.md)。普通 Select 已替代 Radix Select；定位复用 Floating UI，表单、键盘、空值、IME、disabled 与嵌套弹层由项目适配补齐。
+BeUI 源码适配、MIT 许可证和获取摘要见 来源记录（`packages/ui/src/beui/README.md`，旧目录已移除，历史内容见 Git）。普通 Select 已替代 Radix Select；定位复用 Floating UI，表单、键盘、空值、IME、disabled 与嵌套弹层由项目适配补齐。
 
 唯一颜色来源为 [tokens.css](../packages/ui/src/tokens.css)，[Tailwind 映射](../packages/ui/src/tailwind.css)提供语义类；Web 的同名文件只转发。保持不启用 Preflight。标准控件最小 40px，工具栏紧凑控件 32px，触摸命中至少 44px。暗色通过 `data-theme`，动效服从 reduced-motion。
 

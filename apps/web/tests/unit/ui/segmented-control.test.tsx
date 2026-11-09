@@ -1,16 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { SegmentedControl } from '../../../src/ui/segmented-control';
+import { Segmented } from '@dontskb/ui/kit/segmented';
 
 function Choice() {
   const [value, setValue] = useState('standard');
   return (
-    <SegmentedControl
-      label="正文宽度"
+    <Segmented
+      aria-label="正文宽度"
       value={value}
-      onChange={setValue}
-      items={[
+      onValueChange={setValue}
+      options={[
         { value: 'standard', label: '标准' },
         { value: 'unavailable', label: '不可用', disabled: true },
         { value: 'wide', label: '宽版' },
@@ -26,16 +26,16 @@ describe('SegmentedControl keyboard choice', () => {
         <Choice />
       </form>,
     );
-    const standard = screen.getByRole('button', { name: '标准' });
+    const standard = screen.getByRole('radio', { name: '标准' });
     standard.focus();
     fireEvent.keyDown(standard, { key: 'ArrowRight' });
-    const wide = screen.getByRole('button', { name: '宽版' });
+    const wide = screen.getByRole('radio', { name: '宽版' });
     expect(wide).toHaveFocus();
-    expect(wide).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '不可用' })).toBeDisabled();
+    expect(wide).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: '不可用' })).toBeDisabled();
     expect(wide).toHaveAttribute('type', 'button');
     fireEvent.keyDown(wide, { key: 'Home' });
     expect(standard).toHaveFocus();
-    expect(standard).toHaveAttribute('aria-pressed', 'true');
+    expect(standard).toHaveAttribute('aria-checked', 'true');
   });
 });

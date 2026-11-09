@@ -12,8 +12,15 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     });
     await expect(page.getByRole('textbox', { name: '标题' })).toHaveAccessibleDescription('保存后可以修改 请填写标题');
     const select = page.getByRole('combobox', { name: '类型', exact: true });
+    await select.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
     await select.press('ArrowDown');
-    await page.keyboard.press('End');
+    await page
+      .getByRole('option', { name: '全部', exact: true })
+      .dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.getByRole('option', { name: '全部', exact: true }).press('End');
+    await expect(page.getByRole('option', { name: '摘录', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(select).toHaveText('摘录');
     await expect(select).toBeFocused();
@@ -47,6 +54,8 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     await expect(page.getByRole('tooltip')).toBeHidden();
     await page.getByRole('button', { name: '整理菜单' }).click();
     await expect(page.getByRole('menuitem', { name: '关联' })).toBeFocused();
+    await page.getByRole('menuitem', { name: '关联' }).dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await expect(page.getByRole('menu', { name: '整理菜单' })).toBeVisible();
     await page.keyboard.press('End');
     await expect(page.getByRole('menuitem', { name: '归档' })).toBeFocused();
     await page.keyboard.press('Escape');

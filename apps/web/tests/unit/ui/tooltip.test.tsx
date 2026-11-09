@@ -1,15 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { Tooltip } from '../../../src/ui/tooltip';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 
 it('describes a focused trigger and closes on Escape without changing activation', async () => {
   const open = vi.fn();
   render(
-    <Tooltip content="完整页面路径" delay={0}>
-      <button type="button" onClick={open}>
-        页面
-      </button>
-    </Tooltip>,
+    <TooltipProvider delayDuration={0}>
+      <Tooltip content="完整页面路径" delay={0}>
+        <button type="button" onClick={open}>
+          页面
+        </button>
+      </Tooltip>
+    </TooltipProvider>,
   );
   const trigger = screen.getByRole('button', { name: '页面' });
   fireEvent.focus(trigger);
@@ -23,9 +25,11 @@ it('describes a focused trigger and closes on Escape without changing activation
 
 it('does not expose disabled descriptions', () => {
   render(
-    <Tooltip content="不可显示" disabled>
-      <button type="button">页面</button>
-    </Tooltip>,
+    <TooltipProvider delayDuration={0}>
+      <Tooltip content="不可显示" disabled>
+        <button type="button">页面</button>
+      </Tooltip>
+    </TooltipProvider>,
   );
   fireEvent.focus(screen.getByRole('button'));
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
@@ -33,15 +37,19 @@ it('does not expose disabled descriptions', () => {
 
 it('keeps a pending focus description when its opening predicate is refreshed', async () => {
   const { rerender } = render(
-    <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
-      <button type="button">页面</button>
-    </Tooltip>,
+    <TooltipProvider delayDuration={0}>
+      <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
+        <button type="button">页面</button>
+      </Tooltip>
+    </TooltipProvider>,
   );
   fireEvent.focus(screen.getByRole('button'));
   rerender(
-    <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
-      <button type="button">页面</button>
-    </Tooltip>,
+    <TooltipProvider delayDuration={0}>
+      <Tooltip content="完整页面路径" delay={30} shouldOpen={() => true}>
+        <button type="button">页面</button>
+      </Tooltip>
+    </TooltipProvider>,
   );
   expect(await screen.findByRole('tooltip')).toHaveTextContent('完整页面路径');
 });

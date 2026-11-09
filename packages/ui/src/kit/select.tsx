@@ -19,6 +19,7 @@ function SelectTrigger({
   className,
   size = 'default',
   children,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: 'sm' | 'default';
@@ -26,6 +27,13 @@ function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
+      onKeyDownCapture={event => {
+        if (event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          return;
+        }
+        onKeyDownCapture?.(event);
+      }}
       data-size={size}
       className={cn(
         'flex h-[34px] w-fit items-center justify-between gap-2 whitespace-nowrap rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
@@ -49,12 +57,28 @@ function SelectContent({
   children,
   position = 'popper',
   align = 'center',
+  container,
+  onKeyDownCapture,
+  onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & {
+  container?: React.ComponentProps<typeof SelectPrimitive.Portal>['container'];
+}) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Content
         data-slot="select-content"
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
+          onKeyDownCapture?.(event);
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing) event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
         className={cn(
           'kb-glass relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           position === 'popper' &&

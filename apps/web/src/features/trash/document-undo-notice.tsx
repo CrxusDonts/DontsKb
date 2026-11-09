@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { ToastNotice } from '../../ui/toast-notice';
 import { type DocumentUndo, documentUndoQueryKey } from './document-undo';
 import { createTrashApi, type TrashApi } from './trash-api';

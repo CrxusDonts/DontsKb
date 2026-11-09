@@ -209,10 +209,22 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   const before = await button.boundingBox();
   expect(before!.height).toBeGreaterThanOrEqual(44);
   expect(await note.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
-  await popup.screenshot({ path: join(tmpdir(), 'dontskb-extension-light.png'), animations: 'disabled' });
+  await popup.screenshot({
+    path: resolve('../web/test-results/redesign/legacy-extension-380-light.png'),
+    animations: 'disabled',
+  });
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(popup.getByRole('heading', { name: '收集箱', exact: true })).toHaveCSS('color', 'rgb(228, 235, 230)');
+  await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
+    'background-color',
+    'rgb(35, 42, 38)',
+  );
   expect(await button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.00001);
-  await popup.screenshot({ path: join(tmpdir(), 'dontskb-extension-dark.png'), animations: 'disabled' });
+  await popup.screenshot({
+    path: resolve('../web/test-results/redesign/legacy-extension-380-dark.png'),
+    animations: 'disabled',
+  });
   await button.click();
   await expect(popup.getByRole('button', { name: '已收藏', exact: true })).toBeVisible();
   const after = await popup.getByRole('button', { name: '已收藏', exact: true }).boundingBox();
@@ -462,7 +474,7 @@ test('Pure popup follows system theme and keeps scaled text inside its viewport'
     await popup.locator('h1').evaluate(node => parseFloat(getComputedStyle(node).fontSize)),
   ).toBeGreaterThanOrEqual(40);
   expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
-  await popup.screenshot({ path: test.info().outputPath('pure-popup-dark-200.png') });
+  await popup.screenshot({ path: resolve('../web/test-results/redesign/legacy-extension-380-dark-200.png') });
   await popup.emulateMedia({ colorScheme: 'light' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'light');
 });

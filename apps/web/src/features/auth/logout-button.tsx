@@ -9,7 +9,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { Button } from '@dontskb/ui/kit/button';
-import { MenuItem, MenuSurface } from '../../ui/menu';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem as MenuItem,
+} from '@dontskb/ui/kit/dropdown-menu';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
 
@@ -170,7 +175,7 @@ export function LogoutButton({
   };
   if (menuItem) {
     return (
-      <MenuItem disabled={context.busy} onClick={logout}>
+      <MenuItem disabled={context.busy} onSelect={logout}>
         <SignOutIcon size={18} aria-hidden="true" />
         {context.busy ? '正在退出…' : '退出登录'}
       </MenuItem>
@@ -202,18 +207,9 @@ export function AccountMenu({
 }) {
   const context = useContext(LogoutContext);
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [open]);
+  const leavingByTab = useRef(false);
   const close = () => {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
@@ -225,91 +221,114 @@ export function AccountMenu({
   };
   if (!context && !onSettings && !onOpenTrash && !onOpenShortcuts) return null;
   return (
-    <div
-      className={`account-menu relative min-w-0 ${compact ? 'account-menu-compact' : 'w-full'}`}
-      ref={root}
-      onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
+    <DropdownMenu
+      modal={false}
+      open={open}
+      onOpenChange={next => {
+        if (next) leavingByTab.current = false;
+        setOpen(next);
       }}
     >
-      <Button
-        ref={trigger}
-        variant="ghost"
-        className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-kb-fg-muted hover:bg-kb-subtle aria-expanded:bg-kb-tint aria-expanded:text-kb-tint-fg ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
-        type="button"
-        aria-label="设置与帮助"
-        title="设置与帮助"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(value => !value)}
-      >
-        <GearSixIcon size={21} className="shrink-0" aria-hidden="true" />
-        {!compact && (
-          <>
-            <span className="grid min-w-0 gap-0.5 text-left">
-              <span className="truncate font-medium text-kb-fg">设置与帮助</span>
-              <span className="truncate text-xs text-kb-fg-muted">个人工作区</span>
-            </span>
-            <CaretUpIcon size={14} className="shrink-0" aria-hidden="true" />
-          </>
-        )}
-      </Button>
-      {open && (
-        <MenuSurface
-          className={`account-popover absolute ${compact ? 'top-[calc(100%+0.5rem)] right-0 bottom-auto left-auto w-64' : 'bottom-[calc(100%+0.5rem)] left-0 w-full min-w-0'} max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] p-2 [&_svg]:shrink-0`}
-          id={id}
-          aria-label="工作区工具"
-          onMouseDown={event => {
-            if (event.button !== 0) return;
-            const button = event.target instanceof Element ? event.target.closest('button') : null;
-            if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+      <div
+        className={`account-menu relative min-w-0 ${compact ? 'account-menu-compact' : 'w-full'}`}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing && open) {
             event.preventDefault();
-            button.focus({ preventScroll: true });
-          }}
-        >
-          {(onSettings || onOpenTrash) && (
-            <div role="group" aria-label="工作区">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">工作区</p>
-              {onSettings && (
-                <MenuItem onClick={() => activate(onSettings)}>
-                  <GearSixIcon size={18} aria-hidden="true" />
-                  设置
+            event.stopPropagation();
+            close();
+          }
+        }}
+      >
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-kb-fg-muted hover:bg-kb-subtle aria-expanded:bg-kb-tint aria-expanded:text-kb-tint-fg ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
+            type="button"
+            aria-label="设置与帮助"
+            title="设置与帮助"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+          >
+            <GearSixIcon size={21} className="shrink-0" aria-hidden="true" />
+            {!compact && (
+              <>
+                <span className="grid min-w-0 gap-0.5 text-left">
+                  <span className="truncate font-medium text-kb-fg">设置与帮助</span>
+                  <span className="truncate text-xs text-kb-fg-muted">个人工作区</span>
+                </span>
+                <CaretUpIcon size={14} className="shrink-0" aria-hidden="true" />
+              </>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+        {open && (
+          <DropdownMenuContent
+            className={`account-popover ${compact ? 'w-64' : 'w-(--radix-dropdown-menu-trigger-width) min-w-0'} max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] p-2 [&_svg]:shrink-0`}
+            id={id}
+            aria-label="工作区工具"
+            align={compact ? 'end' : 'start'}
+            side={compact ? 'bottom' : 'top'}
+            onEscapeKeyDown={event => {
+              if (event.isComposing) event.preventDefault();
+            }}
+            onCloseAutoFocus={event => {
+              if (leavingByTab.current) event.preventDefault();
+            }}
+            onKeyDownCapture={event => {
+              if (event.nativeEvent.isComposing) {
+                event.stopPropagation();
+                return;
+              }
+              if (event.key === 'Tab') {
+                leavingByTab.current = true;
+                setOpen(false);
+                trigger.current?.focus();
+                event.stopPropagation();
+              }
+            }}
+          >
+            {(onSettings || onOpenTrash) && (
+              <div role="group" aria-label="工作区">
+                <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">工作区</p>
+                {onSettings && (
+                  <MenuItem onSelect={() => activate(onSettings)}>
+                    <GearSixIcon size={18} aria-hidden="true" />
+                    设置
+                  </MenuItem>
+                )}
+                {onOpenTrash && (
+                  <MenuItem onSelect={() => activate(onOpenTrash)}>
+                    <TrashIcon size={18} aria-hidden="true" />
+                    回收站
+                  </MenuItem>
+                )}
+              </div>
+            )}
+            {onOpenShortcuts && (
+              <div role="group" aria-label="帮助" className="mt-2 border-0 border-t border-solid border-kb-line pt-1">
+                <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">帮助</p>
+                <MenuItem onSelect={() => activate(onOpenShortcuts)}>
+                  <KeyboardIcon size={18} aria-hidden="true" />
+                  <span>键盘快捷键</span>
+                  <kbd className="ml-auto text-xs text-kb-fg-muted">⌘ /</kbd>
                 </MenuItem>
-              )}
-              {onOpenTrash && (
-                <MenuItem onClick={() => activate(onOpenTrash)}>
-                  <TrashIcon size={18} aria-hidden="true" />
-                  回收站
-                </MenuItem>
-              )}
-            </div>
-          )}
-          {onOpenShortcuts && (
-            <div role="group" aria-label="帮助" className="mt-2 border-0 border-t border-solid border-kb-line pt-1">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">帮助</p>
-              <MenuItem onClick={() => activate(onOpenShortcuts)}>
-                <KeyboardIcon size={18} aria-hidden="true" />
-                <span>键盘快捷键</span>
-                <kbd className="ml-auto text-xs text-kb-fg-muted">⌘ /</kbd>
-              </MenuItem>
-            </div>
-          )}
-          {context !== null && (
-            <div role="group" aria-label="登录会话" className="mt-2 border-0 border-t border-solid border-kb-line pt-1">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">已登录 · 私有工作区</p>
-              <LogoutButton menuItem onBeforeLogout={close} />
-            </div>
-          )}
-        </MenuSurface>
-      )}
-    </div>
+              </div>
+            )}
+            {context !== null && (
+              <div
+                role="group"
+                aria-label="登录会话"
+                className="mt-2 border-0 border-t border-solid border-kb-line pt-1"
+              >
+                <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">已登录 · 私有工作区</p>
+                <LogoutButton menuItem onBeforeLogout={close} />
+              </div>
+            )}
+          </DropdownMenuContent>
+        )}
+      </div>
+    </DropdownMenu>
   );
 }

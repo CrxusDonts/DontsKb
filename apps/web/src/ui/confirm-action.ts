@@ -1,5 +1,4 @@
-import { buttonClassName } from './button';
-import { dialogClassName } from './dialog';
+import { buttonVariants as buttonClassName } from '@dontskb/ui/kit/button';
 
 let pending: HTMLDialogElement | undefined;
 
@@ -23,7 +22,8 @@ export function confirmAction(
     const previous = document.activeElement;
     const dialog = document.createElement('dialog');
     pending = dialog;
-    dialog.className = dialogClassName + ' brand-confirm w-[min(28rem,calc(100vw-2rem))]';
+    dialog.className =
+      'brand-confirm fixed m-auto box-border max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-6 font-kb-ui text-kb-fg shadow-kb-overlay backdrop:bg-(--kb-scrim) w-[min(28rem,calc(100vw-2rem))]';
     dialog.setAttribute('aria-labelledby', 'brand-confirm-title');
     dialog.setAttribute('aria-describedby', 'brand-confirm-message');
     const heading = document.createElement('h2');
@@ -32,11 +32,11 @@ export function confirmAction(
     heading.textContent = title;
     const description = document.createElement('p');
     description.id = 'brand-confirm-message';
-    description.className = 'm-0 text-sm leading-7 text-muted';
+    description.className = 'm-0 text-sm leading-7 text-kb-fg-muted';
     description.textContent = message;
     const actions = document.createElement('div');
     actions.className =
-      'brand-confirm-actions mt-6 flex flex-wrap justify-end gap-2 border-0 border-t border-solid border-subtle pt-4';
+      'brand-confirm-actions mt-6 flex flex-wrap justify-end gap-2 border-0 border-t border-solid border-kb-line pt-4';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = buttonClassName({ variant: 'primary', className: 'min-h-11' });

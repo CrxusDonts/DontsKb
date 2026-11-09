@@ -1,4 +1,4 @@
-import { ToastStack } from '@dontskb/ui/toast-stack';
+import { ToastStack } from '@dontskb/ui/kit/toast-stack';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { ToastNotice } from '../../ui/toast-notice';
 import { dismissFavoriteUndo, type FavoriteUndo, favoriteUndoQueryKey } from './favorite-undo';
 

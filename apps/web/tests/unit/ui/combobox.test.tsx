@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
-import { Combobox } from '../../../src/ui/combobox';
+import userEvent from '@testing-library/user-event';
+import { Combobox } from '@dontskb/ui/kit/combobox';
 
 function Choice({ removed = false }: { removed?: boolean }) {
   const [value, setValue] = useState('outside');
@@ -66,4 +67,14 @@ it('announces and commits the empty root option through the keyboard', async () 
   expect(input).toHaveAttribute('aria-activedescendant', root.id);
   fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(input).toHaveValue('根目录'));
+});
+
+it('opens on keyboard focus and lets the toggle close an already open picker without losing focus', async () => {
+  render(<Choice />);
+  const input = screen.getByRole('combobox', { name: '页面' });
+  fireEvent.focus(input);
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  await userEvent.click(screen.getByRole('button', { name: '展开页面' }));
+  expect(input).toHaveAttribute('aria-expanded', 'false');
+  expect(input).toHaveFocus();
 });

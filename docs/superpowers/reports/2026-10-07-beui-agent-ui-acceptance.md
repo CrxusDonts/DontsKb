@@ -19,7 +19,7 @@
 | Approval Card | 提案卡和审阅确认 | 受控表面；原差异/预览、媒体就绪、完整草稿检查与决策身份保留 |
 | Code Block / Agent Code | 围栏代码、工具纯文本 | 默认安全文本；Web 按需加载专用 lowlight renderer；公共 UI 无 Shiki |
 
-来源、许可和逐组件 SHA-256 在 [provenance](../../../packages/ui/src/beui/provenance.json)及 [README](../../../packages/ui/src/beui/README.md)。15 个本日来源条目按各自 registry 响应校验；registry 的同名 transitive 文件可能有不同版本，不能用扁平覆盖目录冒充每个来源。Voice Orb、Image Generation、Tool Approval、演示问答/模型/导航状态没有计为接入。
+来源、许可和逐组件 SHA-256 在 provenance（`packages/ui/src/beui/provenance.json`，旧目录已移除，历史内容见 Git）及 README（`packages/ui/src/beui/README.md`，旧目录已移除，历史内容见 Git）。15 个本日来源条目按各自 registry 响应校验；registry 的同名 transitive 文件可能有不同版本，不能用扁平覆盖目录冒充每个来源。Voice Orb、Image Generation、Tool Approval、演示问答/模型/导航状态没有计为接入。
 
 界面采用标题、两行任务摘要、单一消息区和输入区。详细任务计划进入消息区域，来源和过程默认折叠。审阅初次呈现最终结果；“暂不应用”返回对话并保留提案，“拒绝建议”调用原拒绝动作。≥900px 容器可展开双区，窄容器单区返回。历史业务继续使用原搜索、分页、重命名、归档/恢复和删除保护。
 

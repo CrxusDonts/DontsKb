@@ -13,7 +13,7 @@
 
 适配层使用已有 Floating UI、Phosphor、Motion、语义 tokens；未引入 HeroUI、Pro、MCP、Radix 或 Preflight。弹层属于最近的原生或 ARIA dialog，保持 modal 的 inert 隔离。Combobox 使用 BeUI 输入式交互；不是旧 Select 复制出的第二套搜索引擎。用户提供的 id、原生 hidden form value、未知选项和组合输入均保留。
 
-来源、取回日期、SHA-256、MIT 许可与适配项见 [provenance](../../../packages/ui/src/beui/provenance.json)、[说明](../../../packages/ui/src/beui/README.md)和 [LICENSE](../../../packages/ui/src/beui/LICENSE)。公开入口在 `@dontskb/ui`，Web 使用薄 re-export。
+来源、取回日期、SHA-256、MIT 许可与适配项见 provenance（`packages/ui/src/beui/provenance.json`，旧目录已移除，历史内容见 Git）、说明（`packages/ui/src/beui/README.md`，旧目录已移除，历史内容见 Git）和 LICENSE（`packages/ui/src/beui/LICENSE`，旧目录已移除，历史内容见 Git）。公开入口在 `@dontskb/ui`，Web 使用薄 re-export。
 
 ## 当前证据
 

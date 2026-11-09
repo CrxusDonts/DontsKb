@@ -1,7 +1,7 @@
 import type { JavaCaptureInput } from '@dontskb/sdk/java';
-import { Button } from '@dontskb/ui/button';
-import { Input } from '@dontskb/ui/input';
-import { Textarea } from '@dontskb/ui/textarea';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useRef, useState } from 'react';
 import type { ExtensionAuth } from '../auth';
 import type { CaptureJob } from '../capture-queue';
@@ -185,25 +185,26 @@ export function App() {
   }
   const available = status?.state === 'active';
   return (
-    <main>
-      <header>
+    <main className="min-h-screen bg-linear-to-br from-kb-shell-from to-kb-shell-to p-5 font-kb-ui text-[13px] text-kb-fg [&_p]:my-2 [&_p]:break-words [&_h2]:my-2 [&_h2]:break-words [&_h2]:text-[18px] [&_h2]:font-semibold [&_label]:mb-2 [&_label]:block">
+      <header className="mb-5 flex items-center gap-3">
         <img src="../../icons/32.png" alt="" width="28" height="28" />
         <div>
-          <h1>收集箱</h1>
-          <p>留住链接与片刻想法</p>
+          <h1 className="m-0 text-xl font-semibold">收集箱</h1>
+          <p className="text-kb-fg-muted">留住链接与片刻想法</p>
         </div>
       </header>
       {available && (
         <section aria-label="收藏当前页">
-          <div className="page-preview">
-            <p className="eyebrow">{page ? page.siteName || new URL(page.url).hostname : '当前页面'}</p>
+          <div className="mb-5 min-h-28 rounded-kb-card border border-kb-line bg-kb-surface p-4 shadow-kb-card">
+            <p className="text-kb-fg-muted">{page ? page.siteName || new URL(page.url).hostname : '当前页面'}</p>
             <h2>{page?.title || (page ? new URL(page.url).hostname : '准备收集…')}</h2>
-            <p className="source-url">{page?.url}</p>
+            <p className="max-h-18 overflow-auto text-kb-fg-muted">{page?.url}</p>
             {pageError && <p role="status">{pageError}</p>}
           </div>
           <label htmlFor="note">备注（可选）</label>
           <Textarea
             id="note"
+            className="text-base"
             ref={noteRef}
             value={note}
             rows={3}
@@ -221,7 +222,7 @@ export function App() {
           >
             {saving ? '正在保存…' : job ? jobLabel(job) : frozen.current ? '重试收藏' : '收藏'}
           </Button>
-          <div className="save-result" role="status" aria-live="polite">
+          <div className="min-h-18" role="status" aria-live="polite">
             <span className="sr-only">{job ? jobLabel(job) : saving ? '正在保存…' : ''}</span>
             {job?.state === 'succeeded' && (
               <Button
@@ -270,6 +271,7 @@ export function App() {
             <label htmlFor="server">你的 DontsKb 服务器</label>
             <Input
               id="server"
+              className="text-base"
               type="url"
               placeholder="https://kb.example.com"
               value={server}
@@ -296,14 +298,14 @@ export function App() {
         )
       )}
       {!!jobs.filter(item => item.id !== job?.id).length && (
-        <section className="recent" aria-label="最近收集">
+        <section className="mt-4 border-t border-kb-line pt-4" aria-label="最近收集">
           <h2>最近收集</h2>
-          <ul>
+          <ul className="m-0 max-h-70 list-none overflow-y-auto p-0">
             {jobs
               .filter(item => item.id !== job?.id)
               .map(item => (
-                <li key={item.id}>
-                  <p className="job-title">{item.input.userTitle || item.input.rawText.slice(0, 80) || '链接'}</p>
+                <li key={item.id} className="border-b border-kb-line py-3">
+                  <p className="font-semibold">{item.input.userTitle || item.input.rawText.slice(0, 80) || '链接'}</p>
                   <p>{jobLabel(item)}</p>
                   {item.state === 'succeeded' ? (
                     <Button
@@ -330,13 +332,13 @@ export function App() {
           </ul>
         </section>
       )}
-      <p className="status" role="status" aria-live="polite">
+      <p className="my-2 min-h-6 text-kb-danger" role="status" aria-live="polite">
         {error}
       </p>
       {available && (
         <details>
-          <summary>连接设置</summary>
-          <p className="connected">已连接 · {status.server}</p>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-kb-fg-muted">连接设置</summary>
+          <p className="text-kb-fg-muted">已连接 · {status.server}</p>
           <Button
             className="mt-3 min-h-11 w-full"
             variant="secondary"

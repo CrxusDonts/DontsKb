@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button } from '../../../src/ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 
 describe('Button interaction contract', () => {
   it('prevents another submission while busy without losing the action name', () => {

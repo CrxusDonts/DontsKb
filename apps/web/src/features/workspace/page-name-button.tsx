@@ -1,6 +1,6 @@
 import { FileText } from 'lucide-react';
 import { useRef } from 'react';
-import { Tooltip } from '../../ui/tooltip';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 
 export function PageNameButton({
   title,
@@ -32,28 +32,29 @@ export function PageNameButton({
   };
 
   return (
-    <Tooltip
-      delay={350}
-      shouldOpen={shouldOpen}
-      externalAnchorRef={buttonRef}
-      className="page-name-tooltip"
-      content={
-        <>
-          <strong>{title}</strong>
-          {path ? <span>{path}</span> : null}
-        </>
-      }
-    >
-      <button
-        ref={buttonRef}
-        type="button"
-        className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-[9px] border-0 bg-transparent px-1 text-left text-[13px]! text-kb-fg! aria-[current=page]:font-semibold! pointer-coarse:min-h-11! [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! [&_span]:whitespace-nowrap"
-        aria-current={current ? 'page' : undefined}
-        onClick={onOpen}
+    <TooltipProvider>
+      <Tooltip
+        delay={350}
+        shouldOpen={shouldOpen}
+        className="page-name-tooltip"
+        content={
+          <>
+            <strong>{title}</strong>
+            {path ? <span>{path}</span> : null}
+          </>
+        }
       >
-        {showIcon && <FileText aria-hidden="true" size={16} />}
-        <span ref={labelRef}>{title}</span>
-      </button>
-    </Tooltip>
+        <button
+          ref={buttonRef}
+          type="button"
+          className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-[9px] border-0 bg-transparent px-1 text-left text-[13px]! text-kb-fg! aria-[current=page]:font-semibold! pointer-coarse:min-h-11! [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! [&_span]:whitespace-nowrap"
+          aria-current={current ? 'page' : undefined}
+          onClick={onOpen}
+        >
+          {showIcon && <FileText aria-hidden="true" size={16} />}
+          <span ref={labelRef}>{title}</span>
+        </button>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

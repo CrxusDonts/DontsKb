@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { Select } from '../../../src/ui/select';
+import { ChoiceSelect as Select } from '../../../tests/support/choice-select';
+import userEvent from '@testing-library/user-event';
 
 function Choice({ name }: { name?: string }) {
   const [value, setValue] = useState('');
@@ -26,18 +27,18 @@ describe('Select application contract', () => {
     );
     const form = screen.getByRole('form', { name: '筛选' }) as HTMLFormElement;
     expect(new FormData(form).get('kind')).toBe('');
-    fireEvent.click(screen.getByRole('combobox', { name: '类型' }));
+    await userEvent.click(screen.getByRole('combobox', { name: '类型' }));
     fireEvent.click(await screen.findByRole('option', { name: '摘录' }));
     await waitFor(() => expect(new FormData(form).get('kind')).toBe('quote'));
   });
 
-  it('accepts immediate navigation on the trigger while placement is pending', () => {
+  it('accepts immediate navigation while placement is pending', async () => {
     render(<Choice />);
     const trigger = screen.getByRole('combobox', { name: '类型' });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    fireEvent.keyDown(trigger, { key: 'End' });
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    expect(trigger).toHaveTextContent('摘录');
+    fireEvent.keyDown(await screen.findByRole('option', { name: '全部' }), { key: 'End' });
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(trigger).toHaveTextContent('摘录'));
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
@@ -45,9 +46,16 @@ describe('Select application contract', () => {
     render(<Choice />);
     const trigger = screen.getByRole('combobox', { name: '类型' });
     trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown', isComposing: true });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const note = await screen.findByRole('option', { name: '想法' });
     note.focus();
+    fireEvent.keyDown(note, { key: 'Enter', isComposing: true });
+    expect(screen.getByRole('listbox')).toBeVisible();
+    expect(trigger).toHaveTextContent('全部');
+    fireEvent.keyDown(note, { key: 'Escape', isComposing: true });
+    expect(screen.getByRole('listbox')).toBeVisible();
     fireEvent.keyDown(note, { key: 'ArrowDown' });
     await waitFor(() => expect(screen.getByRole('option', { name: '摘录' })).toHaveFocus());
     fireEvent.keyDown(screen.getByRole('option', { name: '摘录' }), { key: 'Escape' });

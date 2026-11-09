@@ -1,12 +1,27 @@
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useLayoutEffect, useRef } from 'react';
 import { cn } from './cn';
 
-export function Checkbox({ className, ...props }: ComponentProps<typeof CheckboxPrimitive.Root>) {
+export function Checkbox({
+  className,
+  mixed = false,
+  ref,
+  ...props
+}: ComponentProps<typeof CheckboxPrimitive.Root> & { mixed?: boolean }) {
+  const button = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const native = button.current?.nextElementSibling;
+    if (native instanceof HTMLInputElement) native.indeterminate = mixed || props.checked === 'indeterminate';
+  }, [mixed, props.checked]);
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
+      ref={node => {
+        button.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) ref.current = node;
+      }}
       className={cn(
         'peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-[calc(var(--kb-radius-control)/2)] border border-kb-control bg-kb-subtle/60 p-0 text-kb-fg outline-none focus-visible:outline-hidden',
         'transition-colors duration-(--kb-dur-fast) focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
@@ -17,9 +32,14 @@ export function Checkbox({ className, ...props }: ComponentProps<typeof Checkbox
         className,
       )}
       {...props}
+      {...(mixed ? { 'aria-checked': 'mixed' as const } : {})}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="grid place-content-center text-current">
-        <Check className="size-3.5" aria-hidden="true" />
+      <CheckboxPrimitive.Indicator
+        forceMount={mixed ? true : undefined}
+        data-slot="checkbox-indicator"
+        className="grid place-content-center text-current"
+      >
+        {mixed ? <Minus className="size-3.5" aria-hidden="true" /> : <Check className="size-3.5" aria-hidden="true" />}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

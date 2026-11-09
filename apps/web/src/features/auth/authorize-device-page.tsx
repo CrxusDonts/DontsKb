@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 
 const USER_CODE_PATTERN = /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/;
 

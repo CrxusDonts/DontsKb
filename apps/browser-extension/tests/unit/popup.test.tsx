@@ -53,6 +53,8 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
   );
   fireEvent.click(screen.getByRole('button', { name: '收藏' }));
   expect(screen.getByRole('button', { name: '正在保存…' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '正在保存…' })).toHaveAttribute('data-slot', 'button');
+  expect(note).toHaveAttribute('data-slot', 'textarea');
   const sent = x.sendMessage.mock.calls.find(([message]) => message.type === 'CAPTURE_CURRENT_PAGE')?.[0];
   expect(sent).toMatchObject({
     expected: { server: status.server, identity: status.identity },

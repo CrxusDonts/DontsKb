@@ -4,7 +4,7 @@ import { cn } from './cn';
 export type SegmentedProps<T extends string> = {
   value: T;
   onValueChange: (value: T) => void;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  options: ReadonlyArray<{ value: T; label: string; disabled?: boolean }>;
   'aria-label': string;
   size?: 'sm' | 'md';
 };
@@ -32,6 +32,29 @@ export function Segmented<T extends string>({
         <ToggleGroup.Item
           key={option.value}
           value={option.value}
+          disabled={option.disabled}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) {
+              event.stopPropagation();
+              return;
+            }
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const enabled = options.filter(item => !item.disabled);
+            const current = enabled.findIndex(item => item.value === option.value);
+            const next =
+              event.key === 'Home'
+                ? enabled[0]
+                : event.key === 'End'
+                  ? enabled.at(-1)
+                  : enabled[(current + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
+            if (next) {
+              const buttons =
+                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[data-slot="segmented-item"]');
+              buttons?.[options.indexOf(next)]?.focus();
+              onValueChange(next.value);
+            }
+          }}
           data-slot="segmented-item"
           className={cn(
             'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 text-kb-fg-muted outline-none focus-visible:outline-hidden',

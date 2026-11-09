@@ -89,7 +89,7 @@ for (const width of [375, 1280]) {
     const dialog = page.getByRole('dialog', { name: '整理弹窗' });
     const trigger = dialog.getByRole('combobox', { name: '弹窗类型' });
     await trigger.click();
-    const menu = dialog.locator('.brand-select-content');
+    const menu = page.getByRole('listbox');
     await expect(menu.getByRole('option', { name: '摘录' })).toBeInViewport();
     const bounds = (await menu.boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);

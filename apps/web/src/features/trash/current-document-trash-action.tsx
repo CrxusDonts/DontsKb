@@ -1,12 +1,15 @@
 import { Ellipsis as DotsThreeIcon, Trash2 as TrashIcon } from 'lucide-react';
-import { Button as KitButton } from '@dontskb/ui/kit/button';
 import { Trash2 } from 'lucide-react';
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
-import { Button } from '../../ui/button';
-import { DialogSurface } from '../../ui/dialog';
-import { MenuItem, MenuSurface } from '../../ui/menu';
-import { containModalFocus } from '../workspace/modal-focus';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@dontskb/ui/kit/dropdown-menu';
 
 interface CurrentDocumentTrashActionProps {
   inline?: boolean;
@@ -30,40 +33,13 @@ export function CurrentDocumentTrashAction({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menuItem = useRef<HTMLButtonElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const dialogTitleId = useId();
   const busyRef = useRef(false);
   const actionSlot = useContext(PageActionSlotContext);
   const returnFocus = () => (actionSlot ? actionSlot.returnFocus() : trigger.current?.focus({ preventScroll: true }));
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    menuItem.current?.focus({ preventScroll: true });
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return;
-      event.preventDefault();
-      setMenuOpen(false);
-      returnFocus();
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (!confirmOpen) return;
-    confirmButton.current?.focus({ preventScroll: true });
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || busyRef.current) return;
-      event.preventDefault();
-      setConfirmOpen(false);
-      returnFocus();
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, [confirmOpen]);
 
   const close = () => {
     if (busyRef.current) return;
@@ -92,95 +68,104 @@ export function CurrentDocumentTrashAction({
   };
 
   return (
-    <div className="page-action relative">
-      {inline ? (
-        <PageActionTrigger destructive>
-          <KitButton
-            ref={trigger}
-            variant="ghost"
-            className={`${documentPageMenuItemClass} text-kb-danger`}
-            onClick={() => {
-              setConfirmOpen(true);
-              setError(null);
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <div className="page-action relative">
+        {inline ? (
+          <PageActionTrigger destructive>
+            <Button
+              ref={trigger}
+              variant="ghost"
+              className={`${documentPageMenuItemClass} text-kb-danger`}
+              onClick={() => {
+                setConfirmOpen(true);
+                setError(null);
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              移入回收站
+            </Button>
+          </PageActionTrigger>
+        ) : (
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={trigger}
+              variant="ghost"
+              className="icon-button size-9 p-0"
+              type="button"
+              aria-label="页面操作"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+            >
+              <DotsThreeIcon aria-hidden="true" size={20} />
+            </Button>
+          </DropdownMenuTrigger>
+        )}
+        {!menuOpen ? null : (
+          <DropdownMenuContent
+            id={menuId}
+            align="end"
+            onEscapeKeyDown={event => {
+              if (event.isComposing) event.preventDefault();
             }}
           >
-            <Trash2 aria-hidden="true" />
-            移入回收站
-          </KitButton>
-        </PageActionTrigger>
-      ) : (
-        <Button
-          ref={trigger}
-          variant="ghost"
-          size="icon"
-          className="icon-button size-9"
-          type="button"
-          aria-label="页面操作"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-controls={menuOpen ? menuId : undefined}
-          onClick={() => setMenuOpen(value => !value)}
-        >
-          <DotsThreeIcon aria-hidden="true" size={20} />
-        </Button>
-      )}
-      {!menuOpen ? null : (
-        <MenuSurface
-          id={menuId}
-          className="page-action-popover absolute right-0 top-[calc(100%+0.5rem)] z-30 grid min-w-44 rounded-xl border border-solid border-subtle bg-raised p-1.5 shadow-[var(--shadow-float)] [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-sm"
-          role="menu"
-          onBlur={event => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-          }}
-          onMouseDown={event => {
-            if (event.button !== 0) return;
-            const button = event.target instanceof Element ? event.target.closest('button') : null;
-            if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-            event.preventDefault();
-            button.focus({ preventScroll: true });
+            <DropdownMenuItem
+              onSelect={() => {
+                setMenuOpen(false);
+                setConfirmOpen(true);
+                setError(null);
+              }}
+            >
+              <TrashIcon aria-hidden="true" size={16} />
+              移入回收站
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        )}
+        <Dialog
+          open={confirmOpen}
+          onOpenChange={next => {
+            if (!next) close();
           }}
         >
-          <MenuItem
-            ref={menuItem}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMenuOpen(false);
-              setConfirmOpen(true);
-              setError(null);
-            }}
-          >
-            <TrashIcon aria-hidden="true" size={16} />
-            移入回收站
-          </MenuItem>
-        </MenuSurface>
-      )}
-      {!confirmOpen ? null : (
-        <div className="document-dialog-backdrop fixed inset-0 z-[80] grid place-items-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-[3px] max-sm:p-2">
-          <DialogSurface
+          <DialogContent
             ref={dialog}
-            className="document-dialog w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-solid border-subtle bg-raised p-6 text-foreground shadow-[var(--shadow-overlay)] outline-none max-sm:p-5"
+            className="document-dialog max-w-lg max-sm:p-5"
+            showCloseButton={false}
+            aria-describedby={undefined}
+            onOpenAutoFocus={event => {
+              event.preventDefault();
+              confirmButton.current?.focus();
+            }}
+            onCloseAutoFocus={event => {
+              event.preventDefault();
+              returnFocus();
+            }}
+            onEscapeKeyDown={event => {
+              if (event.isComposing || busyRef.current) event.preventDefault();
+            }}
+            onInteractOutside={event => {
+              if (busyRef.current) event.preventDefault();
+            }}
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}
             tabIndex={-1}
-            onKeyDown={containModalFocus}
           >
-            <div className="document-dialog-kicker text-xs font-medium text-subtle">可恢复操作</div>
-            <h2 id={dialogTitleId} className="mt-2 mb-3 text-xl font-semibold tracking-tight">
+            <div className="document-dialog-kicker text-xs font-medium text-kb-fg-faint">可恢复操作</div>
+            <DialogTitle id={dialogTitleId} className="mt-2 mb-3 text-xl font-semibold tracking-tight">
               将页面移入回收站
-            </h2>
-            <p className="my-3 break-words text-sm leading-7 text-muted">
+            </DialogTitle>
+            <p className="my-3 break-words text-sm leading-7 text-kb-fg-muted">
               “{title}
               ”会移入回收站，内容、历史、标签和附件都会保留。直接子页面会移到工作区顶层，其后代结构保留。恢复此页面后，它也会位于顶层。已发布的博客版本需要在设置
               → 博客中单独撤回。
             </p>
             {error === null ? null : (
-              <p className="dialog-error my-3 text-sm leading-6 text-danger" role="alert">
+              <p className="dialog-error my-3 text-sm leading-6 text-kb-danger" role="alert">
                 {error}
               </p>
             )}
-            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
               <Button type="button" disabled={busy} onClick={close}>
                 取消
               </Button>
@@ -195,9 +180,9 @@ export function CurrentDocumentTrashAction({
                 {busy ? '正在移入…' : '确认移入回收站'}
               </Button>
             </div>
-          </DialogSurface>
-        </div>
-      )}
-    </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </DropdownMenu>
   );
 }

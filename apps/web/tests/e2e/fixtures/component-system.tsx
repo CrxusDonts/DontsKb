@@ -1,18 +1,23 @@
-import { ToastStack } from '@dontskb/ui/toast-stack';
+import { ToastStack } from '@dontskb/ui/kit/toast-stack';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button } from '../../../src/ui/button';
-import { Checkbox } from '../../../src/ui/checkbox';
-import { Combobox } from '../../../src/ui/combobox';
-import { ContextMenu, ContextMenuItem as MenuItem } from '../../../src/ui/context-menu';
-import { Dialog } from '../../../src/ui/dialog';
+import { Button } from '@dontskb/ui/kit/button';
+import { Checkbox } from '@dontskb/ui/kit/checkbox';
+import { Combobox } from '@dontskb/ui/kit/combobox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem as MenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { Field } from '../../../src/ui/field';
-import { Input } from '../../../src/ui/input';
+import { Input } from '@dontskb/ui/kit/input';
 import { PagePicker } from '../../../src/ui/page-picker';
-import { Select } from '../../../src/ui/select';
-import { Switch } from '../../../src/ui/switch';
-import { Textarea } from '../../../src/ui/textarea';
-import { Tooltip } from '../../../src/ui/tooltip';
+import { ChoiceSelect as Select } from '../../support/choice-select';
+import { Switch } from '@dontskb/ui/kit/switch';
+import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 
@@ -57,49 +62,55 @@ function Fixture() {
         <option value="b">工作 / 资料</option>
       </PagePicker>
       <label className="flex min-h-11 items-center gap-3">
-        <Checkbox checked={checked} mixed={!checked} onChange={event => setChecked(event.target.checked)} />
+        <Checkbox
+          checked={checked}
+          mixed={!checked}
+          onCheckedChange={next => setChecked(next === true)}
+          className="pointer-coarse:size-11"
+        />
         选择本页
       </label>
       <label className="flex min-h-11 items-center gap-3">
-        <Switch checked={enabled} onChange={event => setEnabled(event.target.checked)} />
+        <Switch
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        />
         即时开关
       </label>
-      <Button onClick={() => setDialog(true)}>打开整理弹窗</Button>
-      <Button ref={menuTrigger} onClick={() => setMenu(value => !value)}>
-        整理菜单
-      </Button>
+      <Dialog open={dialog} onOpenChange={setDialog}>
+        <DialogTrigger asChild>
+          <Button>打开整理弹窗</Button>
+        </DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>整理弹窗</DialogTitle>
+          <Select aria-label="弹窗类型" value={kind} onValueChange={setKind}>
+            <option value="">全部</option>
+            <option value="note">想法</option>
+            <option value="quote">摘录</option>
+          </Select>
+          <Button onClick={() => setDialog(false)}>完成整理</Button>
+        </DialogContent>
+      </Dialog>
+      <DropdownMenu open={menu} onOpenChange={setMenu}>
+        <DropdownMenuTrigger asChild>
+          <Button ref={menuTrigger}>整理菜单</Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent aria-label="整理菜单">
+          <MenuItem>关联</MenuItem>
+          <MenuItem disabled>不可用</MenuItem>
+          <MenuItem onSelect={() => setMenu(false)}>归档</MenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Tooltip content="完整操作说明" delay={120}>
         <Button>操作说明</Button>
       </Tooltip>
       <ToastStack items={[{ id: 'persistent', tone: 'error', content: '持久错误，不自动消失' }]} onDismiss={() => {}} />
-      {menu && (
-        <ContextMenu
-          open
-          point={{
-            x: menuTrigger.current?.getBoundingClientRect().left ?? 8,
-            y: menuTrigger.current?.getBoundingClientRect().bottom ?? 8,
-          }}
-          returnFocusRef={menuTrigger}
-          onOpenChange={setMenu}
-          aria-label="整理菜单"
-        >
-          <MenuItem>关联</MenuItem>
-          <MenuItem disabled>不可用</MenuItem>
-          <MenuItem onClick={() => setMenu(false)}>归档</MenuItem>
-        </ContextMenu>
-      )}
-      <Dialog open={dialog} onOpenChange={setDialog} aria-label="整理弹窗">
-        <h2 className="mt-0 text-lg">整理弹窗</h2>
-        <Select aria-label="弹窗类型" value={kind} onValueChange={setKind}>
-          <option value="">全部</option>
-          <option value="note">想法</option>
-          <option value="quote">摘录</option>
-        </Select>
-        <Button className="mt-4" onClick={() => setDialog(false)}>
-          完成整理
-        </Button>
-      </Dialog>
     </main>
   );
 }
-createRoot(document.getElementById('root')!).render(<Fixture />);
+createRoot(document.getElementById('root')!).render(
+  <TooltipProvider>
+    <Fixture />
+  </TooltipProvider>,
+);

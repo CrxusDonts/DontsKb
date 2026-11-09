@@ -6,7 +6,7 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
     <textarea
       data-slot="textarea"
       className={cn(
-        'flex field-sizing-content min-h-16 w-full rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 py-2 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
+        'box-border flex field-sizing-content min-h-16 w-full rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 py-2 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
         'transition-[color,box-shadow,border-color] duration-(--kb-dur-fast) placeholder:text-kb-fg-muted selection:bg-kb-primary selection:text-kb-on-primary',
         'focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
         'disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11',

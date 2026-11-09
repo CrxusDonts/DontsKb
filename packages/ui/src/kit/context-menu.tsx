@@ -16,11 +16,33 @@ export function ContextMenuTrigger({ className, ...props }: React.ComponentProps
   );
 }
 
-export function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Content>) {
+export function ContextMenuContent({
+  className,
+  onEscapeKeyDown,
+  onFocusCapture,
+  onKeyDownCapture,
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.Content>) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         data-slot="context-menu-content"
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
+          onKeyDownCapture?.(event);
+        }}
+        onFocusCapture={event => {
+          onFocusCapture?.(event);
+          if (!event.defaultPrevented && event.target === event.currentTarget)
+            event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus();
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing) event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
         className={cn(
           'kb-glass z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay outline-none',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',

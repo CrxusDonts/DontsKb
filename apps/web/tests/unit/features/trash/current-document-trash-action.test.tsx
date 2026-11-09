@@ -86,10 +86,10 @@ it('keeps the confirmation open with a retryable error when save protection bloc
   expect(screen.getByRole('button', { name: '确认移入回收站' })).toBeEnabled();
 });
 
-it('keeps a primary pointer action mounted through the WebKit-style mouse focus sequence', () => {
+it('keeps a primary pointer action mounted through the WebKit-style mouse focus sequence', async () => {
   render(<CurrentDocumentTrashAction title="项目说明" beforeTrash={vi.fn()} trash={vi.fn()} />);
   const trigger = screen.getByRole('button', { name: '页面操作' });
-  fireEvent.click(trigger);
+  await userEvent.click(trigger);
   const item = screen.getByRole('menuitem', { name: '移入回收站' });
 
   fireEvent.mouseDown(item, { button: 0 });

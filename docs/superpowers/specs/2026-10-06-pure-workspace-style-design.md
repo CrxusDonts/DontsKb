@@ -148,4 +148,4 @@ Pure 的[文档页](https://astro-pure.js.org/docs/setup/getting-started)是主�
 - 保存了 11 张截图，包括三页浅色/暗色、详情、多选与移动端场景。正常正文、辅助文字、强调色与主按钮前景的候选色对比度已计算；实际应用所有动态状态的对比度仍属于迁移验收。
 - 设计稿本地链接检查与 `git diff --check` 通过。未运行生产业务回归、200% 文字、真实 Tiptap 编辑或物理中文输入法验收，不能把本轮预览结果当作这些项目通过。
 
-来源： [Pure 示例站](https://astro-pure.js.org/)、[Pure 文档页](https://astro-pure.js.org/docs/setup/getting-started)、[主题仓库](https://github.com/cworld1/astro-theme-pure)、[现有 BeUI 来源记录](../../../packages/ui/src/beui/README.md)。
+来源： [Pure 示例站](https://astro-pure.js.org/)、[Pure 文档页](https://astro-pure.js.org/docs/setup/getting-started)、[主题仓库](https://github.com/cworld1/astro-theme-pure)、现有 BeUI 来源记录（`packages/ui/src/beui/README.md`，旧目录已移除，历史内容见 Git）。

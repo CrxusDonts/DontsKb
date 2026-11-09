@@ -19,12 +19,31 @@ export function DropdownMenuTrigger({ className, ...props }: React.ComponentProp
 export function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onEscapeKeyDown,
+  onFocusCapture,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof MenuPrimitive.Content>) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
+          onKeyDownCapture?.(event);
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing) event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
+        onFocusCapture={event => {
+          onFocusCapture?.(event);
+          if (!event.defaultPrevented && event.target === event.currentTarget)
+            event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus();
+        }}
         sideOffset={sideOffset}
         className={cn(
           'kb-glass z-50 min-w-[190px] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay outline-none',

@@ -1,5 +1,7 @@
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useRef, useState } from 'react';
+import { cn } from './cn';
 import { Kbd } from './kbd';
 
 export function TooltipProvider({
@@ -14,14 +16,30 @@ export function Tooltip({
   shortcut,
   children,
   side = 'top',
+  delay,
+  disabled = false,
+  shouldOpen,
+  className,
 }: {
   content: React.ReactNode;
   shortcut?: string;
   children: React.ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  delay?: number;
+  disabled?: boolean;
+  shouldOpen?: () => boolean;
+  className?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const predicate = useRef(shouldOpen);
+  predicate.current = shouldOpen;
   return (
-    <TooltipPrimitive.Root data-slot="tooltip">
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      delayDuration={delay}
+      open={open && !disabled}
+      onOpenChange={next => setOpen(next && !disabled && (predicate.current?.() ?? true))}
+    >
       <TooltipPrimitive.Trigger asChild data-slot="tooltip-trigger">
         {children}
       </TooltipPrimitive.Trigger>
@@ -30,7 +48,10 @@ export function Tooltip({
           data-slot="tooltip-content"
           side={side}
           sideOffset={4}
-          className="kb-glass z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-[12px] text-kb-fg shadow-kb-overlay data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] data-[state=instant-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+          className={cn(
+            'kb-glass z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-[12px] text-kb-fg shadow-kb-overlay data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] data-[state=instant-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
+            className,
+          )}
         >
           {content}
           {shortcut && <Kbd>{shortcut}</Kbd>}

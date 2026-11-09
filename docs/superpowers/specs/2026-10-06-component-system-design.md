@@ -206,4 +206,4 @@
 - [BeUI 官方组件目录](https://beui.dev/components/motion)
 - [BeUI 官方 Agent / Registry 文档](https://beui.dev/docs/ai-agents)
 - 官方 registry `select`、`input`、`checkbox`、`switch`、`tabs` 于 2026-10-06 查询；候选适配保留原始来源与 MIT 声明。
-- [当前开发约定](../../development.md#前端样式)、[已有 BeUI 适配记录](../../../apps/web/src/ui/beui/README.md)
+- [当前开发约定](../../development.md#前端样式)、已有 BeUI 适配记录（`apps/web/src/ui/beui/README.md`，旧目录已移除，历史内容见 Git）

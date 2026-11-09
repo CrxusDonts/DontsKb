@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { DocumentSearchApi } from '../../../src/features/search/use-document-search';
 import { CommandPalette } from '../../../src/features/shell/command-palette';
-import { Select } from '../../../src/ui/select';
+import { ChoiceSelect as Select } from '../../support/choice-select';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/workspace.css';

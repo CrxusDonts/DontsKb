@@ -1,7 +1,7 @@
-import { ToastStack } from '@dontskb/ui/toast-stack';
+import { ToastStack } from '@dontskb/ui/kit/toast-stack';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from './button';
+import { Button } from '@dontskb/ui/kit/button';
 import { toastViewport } from './toast-notice';
 
 export interface NotificationInput {
