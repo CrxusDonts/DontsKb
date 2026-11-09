@@ -129,7 +129,7 @@
    - 更新：`docs/design/design-system.md`（以 kit 为唯一组件来源；删除旧组件、beui 与 phosphor 的说明）、`docs/user-guide.md`（全量核对新界面的操作说明）、`docs/development.md`（样式与组件约定、开发服务器与 `VITE_AGENT_PREVIEW`）、`docs/README.md`（导航）。
    - 过时文档：`docs/components.md`、`docs/ui-surfaces.md`、`docs/design/DESIGN.md`、`docs/design/stitch-redesign-plan.md`、`docs/design/ui-redesign-brief.md`、`docs/design/page-by-page-audit.md`、`docs/design/settings-redesign.md`、`docs/design/html-visual-audit.md`、`docs/ui-ux-review-2026-10-06.md`。
      - 内容已被新设计系统取代的：删除，并修正指向它们的链接。
-     - 仍有历史价值的：在文首加一行“历史文档，已被[设计系统说明](...)取代”。
+     - 仍有历史价值的：在文首加一行“历史文档，已被[设计系统说明](../../design/design-system.md)取代”。
      - 每个文件的处理方式写进回复。
    - `docs/redesign/tasks/` 与 `docs/redesign/mockups/` 保留。
 2. **各客户端构建**（按各包 `package.json` 实际脚本）
