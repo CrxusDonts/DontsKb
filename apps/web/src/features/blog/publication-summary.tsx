@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, CheckIcon, GlobeIcon, ImageIcon } from '@phosphor-icons/react';
+import { ArrowUpRight, Check, Globe, Image } from 'lucide-react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { BlogMetadata } from './blog-api';
 
@@ -18,48 +18,51 @@ export function PublicationSummary({
 }) {
   const url = origin && siteKey ? `${origin}/blog/${siteKey}/${metadata.slug}` : '尚未配置博客地址';
   return (
-    <aside className="publish-summary" aria-label={confirmation ? '公开信息与许可' : '文章卡片示意'}>
-      <div className="publish-section-heading">
+    <aside className="grid min-w-0 gap-3.5" aria-label={confirmation ? '公开信息与许可' : '文章卡片示意'}>
+      <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
         <h3>{confirmation ? '将公开的版本' : '文章卡片'}</h3>
         <span>{confirmation ? '确认后生效' : '信息呈现示意'}</span>
       </div>
-      <article className="publish-article-card">
+      <article className="overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface [&>img]:h-30 [&>img]:w-full [&>img]:rounded-none [&>[role=img]]:h-30 [&>[role=img]]:w-full [&>[role=img]]:rounded-none">
         {!confirmation && metadata.coverAssetId && (
           <PublicationCover assetId={metadata.coverAssetId} label="文章卡片封面" />
         )}
-        <div className="publish-article-content">
+        <div className="p-5 [&_h4]:m-0 [&_h4]:mb-3 [&_h4]:line-clamp-3 [&_h4]:break-words [&_h4]:text-xl [&_h4]:font-semibold [&_p]:m-0 [&_p]:line-clamp-4 [&_p]:break-words [&_p]:text-[13px] [&_p]:leading-relaxed [&_p]:text-kb-fg-muted">
           <h4>{metadata.title || '尚未填写公开标题'}</h4>
           {!confirmation && <p>{metadata.summary || '未填写摘要'}</p>}
           {!confirmation && metadata.tags.length > 0 && (
-            <div className="publish-context-tags">
+            <div className="mt-4 flex flex-wrap gap-1.5 [&>span]:rounded-full [&>span]:bg-kb-tint [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-[11px] [&>span]:text-kb-tint-fg [&>span]:break-words">
               {metadata.tags.map(tag => (
                 <span key={tag.slug}>#{tag.name}</span>
               ))}
             </div>
           )}
         </div>
-        <div className="publish-destination">
+        <div className="flex items-center justify-between gap-3 border-t border-kb-line px-4 py-3 text-[11px] text-kb-fg-muted [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-1 [&>span]:break-all [&>span:last-child]:text-kb-primary">
           <span>
-            <GlobeIcon size={14} aria-hidden="true" />
+            <Globe size={14} aria-hidden="true" />
             发布到博客
           </span>
           <span title={origin ?? undefined}>
             {origin ? origin.replace(/^https?:\/\//, '').replace(/\/$/, '') : '未配置'}
-            <ArrowUpRightIcon size={12} aria-hidden="true" />
+            <ArrowUpRight size={12} aria-hidden="true" />
           </span>
         </div>
       </article>
       {confirmation && (
-        <p className="publish-url" title={url}>
+        <p className="m-0 break-all text-xs leading-relaxed text-kb-fg-muted" title={url}>
           {url}
         </p>
       )}
-      <section className="publish-scope-summary" aria-label="发布范围核对">
+      <section
+        className="rounded-kb-card border border-kb-line bg-kb-surface p-4 [&_h4]:m-0 [&_h4]:mb-3 [&_h4]:text-xs [&_dl]:m-0 [&_dl]:grid [&_dl]:gap-2.5 [&_dl]:text-xs [&_dl>div]:flex [&_dl>div]:justify-between [&_dl>div]:gap-2 [&_dt]:flex [&_dt]:items-center [&_dt]:gap-1 [&_dt]:text-kb-fg-muted [&_dd]:m-0 [&_dd]:whitespace-nowrap [&_dd]:text-kb-fg-muted"
+        aria-label="发布范围核对"
+      >
         <h4>公开范围</h4>
         <dl>
           <div>
             <dt>
-              <CheckIcon size={14} aria-hidden="true" />
+              <Check size={14} aria-hidden="true" />
               正文及图片、图表
             </dt>
             <dd>公开</dd>
@@ -76,7 +79,7 @@ export function PublicationSummary({
           </div>
         </dl>
       </section>
-      <p className="publish-snapshot-note">
+      <p className="m-0 rounded-kb-control bg-kb-subtle p-3 text-xs leading-relaxed text-kb-fg-muted">
         {confirmation ? '只公开本次预览的版本。' : '保存后可检查真实博客页面。'}
         知识库中的后续修改，需要再次预览并确认才会更新博客。
       </p>
@@ -87,10 +90,19 @@ export function PublicationSummary({
 export function PublicationCover({ assetId, label = '当前封面' }: { assetId: string; label?: string }) {
   const image = useProtectedImage(assetId);
   return image.url ? (
-    <img src={image.url} alt={label} className="publish-cover-image" onError={() => image.onError(image.version)} />
+    <img
+      src={image.url}
+      alt={label}
+      className="h-14 w-24 shrink-0 rounded-kb-control object-cover"
+      onError={() => image.onError(image.version)}
+    />
   ) : (
-    <div role="img" aria-label="封面正在加载" className="publish-cover-placeholder">
-      <ImageIcon size={26} aria-hidden="true" />
+    <div
+      role="img"
+      aria-label="封面正在加载"
+      className="grid h-14 w-24 shrink-0 place-items-center rounded-kb-control bg-kb-subtle text-kb-fg-muted"
+    >
+      <Image size={26} aria-hidden="true" />
     </div>
   );
 }

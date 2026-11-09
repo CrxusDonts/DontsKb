@@ -1,5 +1,5 @@
-import { LinkIcon } from '@phosphor-icons/react';
-import { Button } from '../../ui/button';
+import { Link as LinkIcon } from 'lucide-react';
+import { Button } from '@dontskb/ui/kit/button';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { groupBacklinks } from './document-references';
@@ -18,7 +18,7 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
   if (backlinks.error !== null) {
     return (
       <div
-        className="backlinks-error my-3 rounded-xl border border-subtle bg-surface p-4 text-sm leading-6 text-danger [&>p]:mt-0 [&>p]:mb-3"
+        className="backlinks-error my-3 rounded-xl border border-kb-line bg-kb-surface p-4 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-3"
         role="alert"
       >
         <p>无法加载反向链接。</p>

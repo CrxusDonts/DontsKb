@@ -18,7 +18,7 @@ it('stacks concurrent document and capture notices in one presentation viewport 
   const firstNotice = screen.getByRole('status');
   const secondNotice = screen.getByRole('alert');
   expect(firstNotice.parentElement).toBe(secondNotice.parentElement);
-  expect(firstNotice.parentElement).toHaveClass('toast-notice-viewport');
+  expect(firstNotice.parentElement).toHaveAttribute('id', 'dontskb-toast-viewport');
   expect(input).toHaveFocus();
   first.unmount();
   expect(screen.getByRole('button', { name: '重试卡片撤销' })).toBeVisible();

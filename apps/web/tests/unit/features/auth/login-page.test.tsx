@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -110,4 +110,18 @@ it('normalizes an internal redirect to its path, query, and hash', async () => {
   await user.click(screen.getByRole('button', { name: '登录' }));
 
   expect(onAuthenticated).toHaveBeenCalledWith('/documents/private-page?view=edit#selection');
+});
+
+it('does not submit while composing, then submits credentials with Enter', async () => {
+  const auth: LoginPageAuth = { signIn: vi.fn(async () => ({ error: null })) };
+  render(<LoginPage auth={auth} onAuthenticated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'owner' } });
+  const password = screen.getByLabelText('密码');
+  fireEvent.change(password, { target: { value: 'test-only' } });
+  fireEvent.compositionStart(password);
+  fireEvent.submit(password.closest('form')!);
+  expect(auth.signIn).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(password);
+  await userEvent.type(password, '{Enter}');
+  expect(auth.signIn).toHaveBeenCalledWith('owner', 'test-only');
 });

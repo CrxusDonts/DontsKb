@@ -27,10 +27,6 @@ vi.mock('../../../../src/features/blog/preview-frame', () => ({
   ),
 }));
 vi.mock('@tanstack/react-router', () => ({ useBlocker: () => undefined }));
-vi.mock('../../../../src/ui/dialog', () => ({
-  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div role="dialog">{children}</div> : null,
-}));
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const content: EditorDocument = {
   type: 'doc',
@@ -314,4 +310,22 @@ it('keeps a pasted tag name when Enter arrives before its authoritative lookup a
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
   expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ tags: [{ name: '智能工具', slug: 'ai-tools' }] });
+});
+
+it('uses a modal dialog, preserves composition Escape and changes pinning only on explicit switch activation', async () => {
+  const { api } = fixture();
+  await screen.findByLabelText('公开标题');
+  expect(screen.getByRole('dialog', { name: '发布到博客' })).toHaveAttribute('aria-modal', 'true');
+  fireEvent.keyDown(screen.getByLabelText('公开标题'), { key: 'Escape', isComposing: true });
+  expect(screen.getByRole('dialog', { name: '发布到博客' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByText('更多选项'));
+  const pinned = screen.getByRole('switch', { name: '首页置顶' });
+  expect(pinned).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(pinned);
+  expect(pinned).toHaveAttribute('aria-checked', 'true');
+  expect(api.savePost).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ pinned: true });
 });

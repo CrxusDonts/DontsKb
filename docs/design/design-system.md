@@ -79,7 +79,7 @@
 | `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键菜单，条目 `shortcut`、`tone=danger` |
 | `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：轻量浮层，`align`、`sideOffset` |
 | `@dontskb/ui/kit/tooltip` | `TooltipProvider`：`delayDuration`；`Tooltip`：`content`、`shortcut`、`side` |
-| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`，始终提供 `DialogTitle` |
+| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`，始终提供 `DialogTitle`；`showCloseButton=false` 用于自行提供受保护关闭按钮的流程（默认显示关闭按钮） |
 | `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：抽屉，`SheetContent side=left/right/bottom`，提供 `SheetTitle` |
 | `@dontskb/ui/kit/toaster` | `Toaster` 与 `toast()`：挂载通知容器，`toast(message, { action: { label, onClick } })` 支持撤销 |
 | `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline` |
@@ -94,6 +94,11 @@
 `SettingsGroup` 使用 `border-kb-line`、14px 圆角和 14px 组间距；可选组标题在卡片上方，12px 次级文字。`SettingsRow` 左侧为 13px 标签及 11.5px 说明，右侧为控件；行内边距 11px × 14px，末行不加分隔。需要展开的表单放在行下方。颜色和控件统一使用 kit 与 `kb-*` token，正文与操作区使用实色背景。
 
 博客管理使用 underline Tabs，站点资料保留“基本信息 → 关于 → 预览”的显式发布流程。表单为描边分组卡片，字段标签在上方；未保存状态同时有琥珀色文字。底部操作区右对齐并在内容滚动区底部保持可见。文章列表为分组行，显示真实发布时间（有值时）、状态 Badge、公开/源页面链接和需确认的撤回操作。标签行提供编辑、合并、删除与关联文章，编辑仍需确认具体受影响文章；只有重新发布后才更新公开版本。预览 iframe、发布意图持久化、未知结果恢复与修订契约保持不变。
+
+
+登录页使用外壳渐变与居中的 360px 内容卡片，输入和按钮使用 kit；提交中禁用凭据控件，组合输入期间阻止 Enter 提交。文章发布弹窗使用 kit Dialog、Input、Textarea、Switch 与 Button，保留“文章信息 → 发布范围 → 预览确认”及结果回执；忙碌或发布结果未知时，关闭、遮罩与 Escape 均不能结束流程，组合输入期间 Escape 不关闭。关闭后焦点返回页面操作入口。
+
+撤销回执 `ToastNotice` 使用 Tailwind 与 kit IconButton 绘制底部居中胶囊提示，与普通通知共享 viewport；到期、重试与回执身份继续由调用方控制。kit 的 Sonner Toaster 面向命令式普通通知，不能接管这些受控回执的生命周期。
 
 
 ## 收集箱

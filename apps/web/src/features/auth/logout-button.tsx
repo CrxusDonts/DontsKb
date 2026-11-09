@@ -1,8 +1,14 @@
-import { CaretUpIcon, GearSixIcon, KeyboardIcon, SignOutIcon, TrashIcon } from '@phosphor-icons/react';
+import {
+  ChevronUp as CaretUpIcon,
+  Settings as GearSixIcon,
+  Keyboard as KeyboardIcon,
+  LogOut as SignOutIcon,
+  Trash2 as TrashIcon,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
-import { Button } from '../../ui/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { MenuItem, MenuSurface } from '../../ui/menu';
 import type { AuthSession } from './auth-session';
 import { LoginPage } from './login-page';
@@ -127,7 +133,7 @@ export function SessionBoundary({
     <LogoutContext.Provider value={{ logout, register, busy }}>
       {message === null ? null : (
         <p
-          className="login-error m-0 border-b border-subtle bg-panel px-4 py-3 text-sm leading-6 text-danger"
+          className="login-error m-0 border-b border-kb-line bg-kb-subtle px-4 py-3 text-sm leading-6 text-kb-danger"
           role="status"
         >
           {message}
@@ -236,7 +242,7 @@ export function AccountMenu({
       <Button
         ref={trigger}
         variant="ghost"
-        className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-muted hover:bg-hover aria-expanded:bg-selected aria-expanded:text-accent ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
+        className={`account-trigger min-h-11 w-full min-w-0 gap-3 rounded-lg px-3 text-sm text-kb-fg-muted hover:bg-kb-subtle aria-expanded:bg-kb-tint aria-expanded:text-kb-tint-fg ${compact ? 'size-10 min-w-10 justify-center px-2 pointer-coarse:size-11 pointer-coarse:min-w-11' : 'justify-start [&>svg:last-child]:ml-auto'}`}
         type="button"
         aria-label="设置与帮助"
         title="设置与帮助"
@@ -249,8 +255,8 @@ export function AccountMenu({
         {!compact && (
           <>
             <span className="grid min-w-0 gap-0.5 text-left">
-              <span className="truncate font-medium text-foreground">设置与帮助</span>
-              <span className="truncate text-xs text-muted">个人工作区</span>
+              <span className="truncate font-medium text-kb-fg">设置与帮助</span>
+              <span className="truncate text-xs text-kb-fg-muted">个人工作区</span>
             </span>
             <CaretUpIcon size={14} className="shrink-0" aria-hidden="true" />
           </>
@@ -271,7 +277,7 @@ export function AccountMenu({
         >
           {(onSettings || onOpenTrash) && (
             <div role="group" aria-label="工作区">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">工作区</p>
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">工作区</p>
               {onSettings && (
                 <MenuItem onClick={() => activate(onSettings)}>
                   <GearSixIcon size={18} aria-hidden="true" />
@@ -287,18 +293,18 @@ export function AccountMenu({
             </div>
           )}
           {onOpenShortcuts && (
-            <div role="group" aria-label="帮助" className="mt-2 border-0 border-t border-solid border-subtle pt-1">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">帮助</p>
+            <div role="group" aria-label="帮助" className="mt-2 border-0 border-t border-solid border-kb-line pt-1">
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">帮助</p>
               <MenuItem onClick={() => activate(onOpenShortcuts)}>
                 <KeyboardIcon size={18} aria-hidden="true" />
                 <span>键盘快捷键</span>
-                <kbd className="ml-auto text-xs text-muted">⌘ /</kbd>
+                <kbd className="ml-auto text-xs text-kb-fg-muted">⌘ /</kbd>
               </MenuItem>
             </div>
           )}
           {context !== null && (
-            <div role="group" aria-label="登录会话" className="mt-2 border-0 border-t border-solid border-subtle pt-1">
-              <p className="m-0 px-3 pt-2 pb-1 text-xs text-muted">已登录 · 私有工作区</p>
+            <div role="group" aria-label="登录会话" className="mt-2 border-0 border-t border-solid border-kb-line pt-1">
+              <p className="m-0 px-3 pt-2 pb-1 text-xs text-kb-fg-muted">已登录 · 私有工作区</p>
               <LogoutButton menuItem onBeforeLogout={close} />
             </div>
           )}

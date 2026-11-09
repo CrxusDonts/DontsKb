@@ -1,15 +1,15 @@
-import { XIcon } from '@phosphor-icons/react';
+import { X as XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from './button';
-import './toast-notice.css';
+import { IconButton } from '@dontskb/ui/kit/button';
 
 export function toastViewport(): HTMLElement {
   const existing = document.getElementById('dontskb-toast-viewport');
   if (existing) return existing;
   const viewport = document.createElement('div');
   viewport.id = 'dontskb-toast-viewport';
-  viewport.className = 'toast-notice-viewport';
+  viewport.className =
+    'fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[90] mx-auto flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-2 overflow-y-auto pointer-events-none font-kb-ui';
   document.body.append(viewport);
   return viewport;
 }
@@ -28,16 +28,25 @@ export function ToastNotice({
 }) {
   return createPortal(
     <div
-      className="toast-notice flex shrink-0 max-w-full items-center gap-3 rounded-xl border border-solid border-subtle bg-raised px-4 py-3 text-xs leading-relaxed text-foreground shadow-[var(--shadow-float)] pointer-events-auto data-[tone=error]:border-[var(--status-danger-border)] data-[tone=error]:bg-[var(--status-danger-surface)] data-[tone=error]:text-danger"
+      className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-full border border-kb-line bg-kb-fg px-3.5 py-2 text-[13px] leading-relaxed text-kb-surface shadow-kb-overlay data-[tone=error]:border-kb-danger data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
       data-tone={tone}
       role={tone === 'error' ? 'alert' : 'status'}
     >
-      <div className="toast-notice-content min-w-0 [overflow-wrap:anywhere]">{children}</div>
-      {action}
+      <div className="min-w-0 [overflow-wrap:anywhere] [&_.text-muted]:text-inherit [&_.text-muted]:opacity-80">
+        {children}
+      </div>
+      {action && (
+        <span className="shrink-0 [&_button]:border-transparent [&_button]:bg-transparent [&_button]:text-inherit [&_button]:underline [&_button]:hover:bg-kb-surface/10">
+          {action}
+        </span>
+      )}
       {onDismiss === undefined ? null : (
-        <Button type="button" variant="ghost" size="icon" aria-label="关闭通知" onClick={onDismiss}>
-          <XIcon size={16} aria-hidden="true" />
-        </Button>
+        <IconButton
+          label="关闭通知"
+          className="text-inherit hover:bg-kb-surface/10"
+          icon={<XIcon size={16} aria-hidden="true" />}
+          onClick={onDismiss}
+        />
       )}
     </div>,
     toastViewport(),

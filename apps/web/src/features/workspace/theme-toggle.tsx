@@ -1,5 +1,5 @@
-import { Button } from '../../ui/button';
-import { MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from 'lucide-react';
 
 import { type ThemePreference, useThemePreference } from '../../app/theme';
 
@@ -24,7 +24,7 @@ export function ThemeToggle({ menu = false }: { menu?: boolean }) {
     <Button
       variant="ghost"
       size="sm"
-      className={menu ? 'save-status-trigger account-tool-button theme-toggle' : 'icon-button theme-toggle'}
+      className={menu ? 'min-h-8 w-full justify-start text-kb-fg' : 'size-8 px-0 pointer-coarse:min-w-11'}
       type="button"
       aria-label={`切换主题（当前：${label}）`}
       title={title}

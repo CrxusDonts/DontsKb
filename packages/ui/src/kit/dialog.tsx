@@ -40,8 +40,9 @@ export function DialogContent({
   className,
   children,
   size = 'md',
+  showCloseButton = true,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { size?: keyof typeof sizes }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { size?: keyof typeof sizes; showCloseButton?: boolean }) {
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -56,9 +57,11 @@ export function DialogContent({
         {...props}
       >
         {children}
-        <DialogClose asChild>
-          <IconButton label="关闭" icon={<X aria-hidden="true" />} className="absolute right-3 top-3" />
-        </DialogClose>
+        {showCloseButton && (
+          <DialogClose asChild>
+            <IconButton label="关闭" icon={<X aria-hidden="true" />} className="absolute right-3 top-3" />
+          </DialogClose>
+        )}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
