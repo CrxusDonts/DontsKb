@@ -71,6 +71,7 @@ class EditHarnessTest {
                       .finishReason("tool_calls")
                       .build());
             }
+            assertThat(messages.getFirst().getTextContent()).contains("操作判别字段为type", "实际调用");
             assertThat(tools)
                 .extracting(ToolSchema::getName)
                 .containsExactly("prepare_document_edit");
@@ -78,12 +79,15 @@ class EditHarnessTest {
                 .anyMatch(
                     message ->
                         message.getContentBlocks(ToolResultBlock.class).stream()
-                            .anyMatch(block -> block.getId().equals("propose"))))
+                            .anyMatch(block -> block.getId().equals("propose")))) {
+              assertThat(messages.getFirst().getTextContent())
+                  .contains("用户确认前", "恢复后", "回执对应修改已生效");
               return Flux.just(
                   ChatResponse.builder()
                       .content(List.of(TextBlock.builder().text("检查剩余目标后交付").build()))
                       .finishReason("stop")
                       .build());
+            }
             return Flux.just(
                 ChatResponse.builder()
                     .content(

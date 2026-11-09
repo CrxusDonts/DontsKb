@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine;
 import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.error.BusinessException;
+import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
@@ -99,7 +100,7 @@ public class TaskKindResolver {
           ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofSeconds(90)).build();
       GenerateOptions options =
           GenerateOptions.builder()
-              .maxTokens(512)
+              .maxTokens(2048)
               .parallelToolCalls(false)
               .toolChoice(new ToolChoice.Specific(CHOOSE))
               .executionConfig(config)
@@ -115,12 +116,28 @@ public class TaskKindResolver {
                       .flatMap(ignored -> Mono.error(new CancellationException())))
               .collectList()
               .block(Duration.ofSeconds(90));
-      List<ToolUseBlock> calls =
-          responses.stream()
-              .flatMap(r -> r.getContent().stream())
-              .filter(ToolUseBlock.class::isInstance)
-              .map(ToolUseBlock.class::cast)
-              .toList();
+      ToolCallsAccumulator accumulated = new ToolCallsAccumulator();
+      responses.stream()
+          .flatMap(r -> r.getContent().stream())
+          .filter(ToolUseBlock.class::isInstance)
+          .map(ToolUseBlock.class::cast)
+          .forEach(
+              call -> {
+                ToolUseBlock previous = accumulated.getAccumulatedToolCall(call.getId());
+                if (previous != null
+                    && previous.getId().equals(call.getId())
+                    && call.getInput().entrySet().stream()
+                        .anyMatch(
+                            entry ->
+                                previous.getInput().containsKey(entry.getKey())
+                                    && !java.util.Objects.equals(
+                                        previous.getInput().get(entry.getKey()),
+                                        entry.getValue()))) {
+                  throw new IllegalArgumentException("Conflicting task kind fragments");
+                }
+                accumulated.add(call);
+              });
+      List<ToolUseBlock> calls = accumulated.buildAllToolCalls();
       if (calls.size() != 1 || !CHOOSE.equals(calls.getFirst().getName())) {
         throw new IllegalArgumentException("Expected one task kind choice");
       }

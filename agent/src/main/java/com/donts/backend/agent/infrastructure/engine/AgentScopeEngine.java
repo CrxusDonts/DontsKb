@@ -202,7 +202,10 @@ public class AgentScopeEngine implements AgentEngine {
         }
         // 4. 非问答任务记录完成复核；有缺口仅允许补交一次，不能因此扩大权限。
         if (!lease.kind().equals(ANSWER) && result.get() != null) {
-          RubricCheck check = completionReviewer.review(metered, lease, result.get(), keepRunning);
+          List<Msg> executionContext = harness.getDelegate().getAgentState(ctx).getContext();
+          RubricCheck check =
+              completionReviewer.review(
+                  metered, lease, result.get(), keepRunning, executionContext);
           tasks.rubric(lease, check);
           if (!check.passed()) {
             if (attempt == 1) {

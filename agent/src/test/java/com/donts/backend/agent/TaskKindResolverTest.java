@@ -34,6 +34,7 @@ class TaskKindResolverTest {
         assertThat(messages.getLast().getTextContent())
             .contains("目标原文", "页面", "收集卡片", "已冻结的服务操作工具");
         assertThat(tools).extracting(ToolSchema::getName).containsExactly("choose_task_kind");
+        assertThat(options.getMaxTokens()).isGreaterThanOrEqualTo(2048);
         assertThat(options.getToolChoice()).isEqualTo(new ToolChoice.Specific("choose_task_kind"));
         return responses;
       }
@@ -67,6 +68,51 @@ class TaskKindResolverTest {
       assertThat(result.fallback()).isFalse();
     }
     assertThat(requests).hasValue(5);
+  }
+
+  @Test
+  void assemblesFragmentedChoiceAfterReasoningWithOneReservation() {
+    var chunks = new java.util.ArrayList<ChatResponse>();
+    chunks.add(
+        ChatResponse.builder()
+            .content(List.of(ThinkingBlock.builder().thinking("先判断目标").build()))
+            .build());
+    chunks.add(
+        ChatResponse.builder()
+            .content(
+                List.of(
+                    ToolUseBlock.builder()
+                        .id("choice")
+                        .name("choose_task_kind")
+                        .input(Map.of())
+                        .build()))
+            .build());
+    for (String part : List.of("{\"kind\":", "\"edit\",", "\"reason\":\"修改文章\"}")) {
+      chunks.add(
+          ChatResponse.builder()
+              .content(
+                  List.of(
+                      ToolUseBlock.builder()
+                          .id("")
+                          .name("__fragment__")
+                          .input(Map.of())
+                          .content(part)
+                          .build()))
+              .build());
+    }
+    chunks.add(ChatResponse.builder().content(List.of()).finishReason("tool_calls").build());
+    var requests = new AtomicInteger();
+    Model metered =
+        new MeteredModel(
+            model(Flux.fromIterable(chunks)),
+            requests::incrementAndGet,
+            () -> true,
+            Schedulers.immediate());
+    var result = resolver.resolve(metered, "目标原文", 1, 0, false, () -> true);
+    assertThat(result.kind()).isEqualTo("edit");
+    assertThat(result.reason()).isEqualTo("修改文章");
+    assertThat(result.fallback()).isFalse();
+    assertThat(requests).hasValue(1);
   }
 
   @Test

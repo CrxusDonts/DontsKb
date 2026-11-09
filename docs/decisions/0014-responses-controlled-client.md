@@ -16,7 +16,7 @@ OpenRouter 同时提供 Chat Completions 与无状态 Responses。任务要求�
 ## 决定与理由
 
 使用唯一的同包薄子类 `ControlledResponsesModel` 调用固定 2.0.4 的包级构造器，注入应用创建的官方 SDK 客户端。
-它不复制协议实现、不反射修改字段、不覆盖依赖中的任何类，也不引入网络代理。
+它不复制模型协议实现、不反射修改字段、不覆盖依赖中的任何类，也不引入网络代理。
 受控 OkHttp 显式设置 `followRedirects(false)`、`followSslRedirects(false)`、`retryOnConnectionFailure(false)` 和 `proxy(NO_PROXY)`；
 SDK ClientOptions 设置 `maxRetries(0)`、`logLevel(OFF)`，连接超时 5 秒，读取、写入和完整调用超时 90 秒。
 连接池与调度器按应用生命周期共享，每次订阅单独创建 SDK 客户端与 Call 集合，完成、错误、超时、取消及应用关闭时取消其真实 Call。
@@ -29,6 +29,9 @@ SDK ClientOptions 设置 `maxRetries(0)`、`logLevel(OFF)`，连接超时 5 秒�
 它保留可重放的 encrypted_content 思考块；无加密内容的内部 reasoning 摘要不进入会话消息，也不伪造为用户文本。
 该版本官方 mapper 无法重放普通 ThinkingBlock，因此必须在协议适配时排除。
 它组装官方模型的工具参数片段，同时保留解析参数与原始 JSON，供分类器和框架工具累加器分别消费，并将 `completed` 映射为应用的 `stop` / `tool_calls`；不把 incomplete 或缺失终止当作成功。
+真实OpenRouter验收补充：官方2.0.4的usage解析会无条件读取 `cache_write_tokens`，服务仅提供 `cached_tokens` 时在终止事件抛错。
+受控HTTP客户端增加仅针对该缺项的有界SSE事件适配（保留多行data、注释和id语义），省略整段可选usage，避免填造缺失计数；完整usage、工具、正文和终止状态不变。
+请求数/工具数/用时仍来自任务自身预算和执行记录，取消仍作用于原始Call；升级时应验证是否可移除该兼容器。
 外部错误统一去除原异常及敏感内容，预算与工具计数继续由既有计量器和 middleware 执行。
 保留应用已有的 io.agentscope=OFF 日志策略；Chat 的 HTTP 错误正文在进入框架日志前额外替换，SDK 日志另行显式 OFF。
 

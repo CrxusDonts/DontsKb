@@ -105,3 +105,5 @@ SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（�
 [模型源码](https://github.com/agentscope-ai/agentscope-java/blob/v2.0.4/agentscope-extensions/agentscope-extensions-model/agentscope-extensions-model-openai-official/src/main/java/io/agentscope/extensions/model/openaiofficial/OpenAIResponsesChatModel.java)、
 [SDK HTTP Builder](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-client-okhttp/src/main/kotlin/com/openai/client/okhttp/OpenAIOkHttpClient.kt)、
 [SDK 日志](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-core/src/main/kotlin/com/openai/core/LogLevel.kt)。
+
+真实hy4兼容验收补充：分类复用2.0.4的`ToolCallsAccumulator`；Responses保留官方SDK编解码，仅在受控HTTP层省略缺少cache_write_tokens的可选usage。该有界SSE事件适配使用现有传递依赖OkHttp 5.3.2/Okio 3.16.4（由最终JAR核实），未新增依赖。多行事件、真实取消、完整usage及完成复核reasoningEffort的Chat/Responses映射均有本地HTTP回归；详见[真实模型记录](verification/2026-11-09-real-model-compatibility.md)。

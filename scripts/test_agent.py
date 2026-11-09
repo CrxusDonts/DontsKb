@@ -174,9 +174,20 @@ class SyntheticModel(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
-        delta = {'content': text} if tool is None else {'tool_calls': [{'index': 0, 'id': tool[0], 'type': 'function', 'function': {'name': tool[1], 'arguments': json.dumps(tool[2], ensure_ascii=False)}}]}
-        body = {'id': 'synthetic-contract', 'model': 'contract-only', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': 'stop' if tool is None else 'tool_calls'}]}
-        self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode())
+        def frame(delta, finish=None):
+            body = {'id': 'synthetic-contract', 'model': 'contract-only', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
+            self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\n').encode())
+            self.wfile.flush()
+        if tool is None:
+            frame({'content': text}, 'stop')
+        else:
+            frame({'reasoning_content': '合成内部思考，不应混入回答或工具参数。'})
+            frame({'tool_calls': [{'index': 0, 'id': tool[0], 'type': 'function', 'function': {'name': tool[1], 'arguments': ''}}]})
+            args = json.dumps(tool[2], ensure_ascii=False)
+            for offset in range(0, len(args), 11):
+                frame({'tool_calls': [{'index': 0, 'function': {'arguments': args[offset:offset + 11]}}]})
+            frame({}, 'tool_calls')
+        self.wfile.write(b'data: [DONE]\n\n')
         self.wfile.flush()
 
     def research(self, payload):
@@ -298,11 +309,11 @@ class SyntheticModel(BaseHTTPRequestHandler):
             assert payload['tool_choice']['function']['name'] == 'choose_task_kind'
             goal = str(payload['messages'][-1]['content'])
             return self.emit(tool=('choose-kind', 'choose_task_kind', {'kind': 'edit' if 'EDIT_DOCUMENT:' in goal else 'answer', 'reason': '合成模型按明确目标选择类型'}))
-        if any('执行文章修改完成自检' in str(m.get('content')) for m in payload['messages'] if m.get('role')=='system') and 'MCP_ACTION:' in str(payload['messages'][-1].get('content')):
+        if any('执行服务操作完成自检' in str(m.get('content')) for m in payload['messages'] if m.get('role')=='system') and 'MCP_ACTION:' in str(payload['messages'][-1].get('content')):
             data=json.loads(payload['messages'][-1]['content'])
             assert data['materials'] and data['receipts'] and all(p['receipt']['action']=='mcp_action' for p in data['receipts'])
             return self.emit(json.dumps({'covered':True,'grounded':True,'limitations':True,'missing':[]}))
-        if any('执行文章修改完成自检' in str(m.get('content')) for m in payload['messages'] if m.get('role') == 'system') and 'COLLECT_CAPTURE:' in str(payload['messages'][-1].get('content')):
+        if any('执行收集完成自检' in str(m.get('content')) for m in payload['messages'] if m.get('role') == 'system') and 'COLLECT_CAPTURE:' in str(payload['messages'][-1].get('content')):
             data = json.loads(payload['messages'][-1]['content'])
             assert data['materials'] and data['receipts'] and all(p['receipt']['action'] == 'capture_note' for p in data['receipts'])
             return self.emit(json.dumps({'covered': True, 'grounded': True, 'limitations': True, 'missing': []}))
@@ -310,6 +321,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
             data = json.loads(payload['messages'][-1]['content'])
             targets = set(re.findall(r'EDIT_DOCUMENT:([0-9a-f-]{36})', data['goal']))
             actual = {receipt['targetId'] for receipt in data['receipts'] if receipt.get('receipt')}
+            assert data['documentReads'] and targets.issubset({entry['documentId'] for entry in data['documentReads']}), 'Completion review must receive actual native tool read evidence from the task checkpoint'
             assert data['materials'] and all(source['approvedChangeExcerpt'] and source['limitations'] for source in data['materials']), 'Completion checker must receive approved change excerpts with explicit limitations'
             assert len(json.dumps(data['materials'], ensure_ascii=False)) <= 48000
             covered = targets.issubset(actual) and 'AUTO_EDIT_GAP' not in data['goal']

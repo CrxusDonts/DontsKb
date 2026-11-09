@@ -120,7 +120,7 @@ public class EditTools {
     toolkit.registerTool(
         new SchemaOnlyTool(
             PREPARE,
-            "准备不可变文章修改提案，等待用户确认。不能正式写入。先读当前原生正文取得baseRevision与blockId。operationsJson是语义操作JSON数组；支持replace_text(blockId,text,replacement,expectedOccurrences)、insert_blocks(parentBlockId,beforeBlockId,markdown)、delete_blocks(blockIds)等公开内容计划操作；只改标题时用[]。禁止改变blockId。",
+            "准备不可变文章修改提案，等待用户确认。不能正式写入。先读当前原生正文取得baseRevision与blockId。operationsJson是语义操作JSON数组；支持replace_text(blockId,text,replacement,expectedOccurrences)、insert_blocks(parentBlockId,beforeBlockId,markdown)、delete_blocks(blockIds)等公开内容计划操作；只改标题时用[]。禁止改变blockId。操作判别字段为type。operationsJson 示例：[{\"type\":\"replace_text\",\"blockId\":\"已读blockId\",\"text\":\"原文\",\"replacement\":\"新文\",\"expectedOccurrences\":1}]",
             schema(
                 Map.of(
                     DOCUMENT,

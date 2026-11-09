@@ -34,6 +34,19 @@ public class AgentModelProperties {
     this.apiStyle = apiStyle;
   }
 
+  /** 部署者按模型支持范围显式选择完成复核推理强度；缺省不发送，避免影响不支持此参数的模型。 */
+  private String completionReasoningEffort;
+
+  public void setCompletionReasoningEffort(String effort) {
+    String normalized = effort == null || effort.isBlank() ? null : effort.strip();
+    if (normalized != null
+        && !java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max")
+            .contains(normalized)) {
+      throw new IllegalArgumentException("Invalid BACKEND_AGENT_COMPLETION_REASONING_EFFORT");
+    }
+    completionReasoningEffort = normalized;
+  }
+
   /**
    * 是否显式允许回环地址使用HTTP，缺省关闭。
    */
@@ -67,7 +80,14 @@ public class AgentModelProperties {
   public ModelView binding() {
     // 先固定地址与模型名的版本指纹，再验证部署开关、端点和凭据；未配置不阻止应用启动。
     String version =
-        hash(baseUrl + "\n" + modelName + (CHAT.equals(apiStyle) ? "" : "\n" + apiStyle));
+        hash(
+            baseUrl
+                + "\n"
+                + modelName
+                + (CHAT.equals(apiStyle) ? "" : "\n" + apiStyle)
+                + (completionReasoningEffort == null
+                    ? ""
+                    : "\ncompletion-reasoning:" + completionReasoningEffort));
     boolean valid = false;
     try {
       URI uri = URI.create(baseUrl);

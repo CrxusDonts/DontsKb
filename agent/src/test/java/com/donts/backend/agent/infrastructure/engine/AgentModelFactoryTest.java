@@ -65,6 +65,155 @@ class AgentModelFactoryTest {
   }
 
   @Test
+  void acceptsTerminalUsageWithoutProviderSpecificCacheWriteCounter() throws Exception {
+    for (boolean completeUsage : List.of(false, true)) {
+      for (boolean multiline : List.of(false, true)) {
+        HttpServer server = server();
+        server.createContext(
+            "/",
+            e -> {
+              var details = new LinkedHashMap<String, Object>();
+              details.put("cached_tokens", 0);
+              if (completeUsage) details.put("cache_write_tokens", 7);
+              var usage =
+                  Map.of(
+                      "input_tokens",
+                      11,
+                      "output_tokens",
+                      13,
+                      "total_tokens",
+                      24,
+                      "input_tokens_details",
+                      details,
+                      "output_tokens_details",
+                      Map.of("reasoning_tokens", 9));
+              var response =
+                  Map.of(
+                      "id",
+                      "resp_1",
+                      "created_at",
+                      1,
+                      "model",
+                      "synthetic-model",
+                      "output",
+                      List.of(),
+                      "status",
+                      "completed",
+                      "usage",
+                      usage);
+              String body =
+                  event(
+                          "response.output_text.delta",
+                          Map.of(
+                              "delta",
+                              "回答",
+                              "item_id",
+                              "msg_1",
+                              "output_index",
+                              0,
+                              "content_index",
+                              0))
+                      + event("response.completed", Map.of("response", response));
+              if (multiline) {
+                body =
+                    body.replace("data: {", ": preserved comment\nid: stream\ndata: {\ndata: ")
+                        .replace("}\n\n", "\ndata: }\n\n");
+              }
+              byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+              e.getResponseHeaders().add("Content-Type", "text/event-stream");
+              e.sendResponseHeaders(200, bytes.length);
+              e.getResponseBody().write(bytes);
+              e.close();
+            });
+        server.start();
+        var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
+        try (var factory =
+            new AgentModelFactory(properties("responses", base(server)), transport)) {
+          Model metered =
+              new MeteredModel(factory.create(), () -> {}, () -> true, Schedulers.immediate());
+          var responses =
+              metered.stream(messages(), List.of(), null)
+                  .collectList()
+                  .block(Duration.ofSeconds(5));
+          assertThat(responses.getLast().getFinishReason()).isEqualTo("stop");
+          assertThat(
+                  responses.stream()
+                      .flatMap(r -> r.getContent().stream())
+                      .filter(TextBlock.class::isInstance)
+                      .map(b -> ((TextBlock) b).getText())
+                      .toList())
+              .contains("回答");
+          if (completeUsage) {
+            assertThat(responses.getLast().getUsage().getOutputTokens()).isEqualTo(13);
+            assertThat(responses.getLast().getUsage().getCacheCreationTokens()).isEqualTo(7);
+          } else {
+            assertThat(responses.getLast().getUsage()).isNull();
+          }
+        } finally {
+          transport.close();
+          server.stop(0);
+        }
+      }
+    }
+  }
+
+  @Test
+  void configuredReasoningEffortIsVersionedAndUsesBothNativeProtocolFields() throws Exception {
+    for (String style : List.of("chat", "responses")) {
+      var request = new AtomicReference<Map<?, ?>>();
+      HttpServer server = server();
+      server.createContext(
+          "/",
+          e -> {
+            request.set(
+                JsonUtils.fromJson(
+                    new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                    Map.class));
+            String body =
+                style.equals("responses")
+                    ? terminal("completed", List.of())
+                    : "data: {\"id\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"回答\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            e.getResponseHeaders().add("Content-Type", "text/event-stream");
+            e.sendResponseHeaders(200, bytes.length);
+            e.getResponseBody().write(bytes);
+            e.close();
+          });
+      server.start();
+      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
+      var p = properties(style, base(server));
+      String defaultVersion = p.binding().version();
+      assertThat(p.getCompletionReasoningEffort()).isNull();
+      p.setCompletionReasoningEffort("none");
+      assertThat(p.binding().version()).isNotEqualTo(defaultVersion);
+      try (var factory = new AgentModelFactory(p, transport)) {
+        assertThat(
+                factory.create().stream(
+                        messages(),
+                        List.of(),
+                        GenerateOptions.builder()
+                            .maxTokens(2048)
+                            .reasoningEffort(p.getCompletionReasoningEffort())
+                            .build())
+                    .collectList()
+                    .block(Duration.ofSeconds(5)))
+            .isNotEmpty();
+        if (style.equals("chat"))
+          assertThat(request.get().get("reasoning_effort")).isEqualTo("none");
+        else assertThat(request.get().get("reasoning")).isEqualTo(Map.of("effort", "none"));
+        p.setCompletionReasoningEffort("");
+        assertThat(p.getCompletionReasoningEffort()).isNull();
+        assertThat(p.binding().version()).isEqualTo(defaultVersion);
+        assertThatThrownBy(() -> p.setCompletionReasoningEffort("unbounded"))
+            .isInstanceOf(IllegalArgumentException.class);
+      } finally {
+        transport.close();
+        server.stop(0);
+      }
+    }
+  }
+
+  @Test
   void checksAddressesAndNeverSerializesSecrets() {
     for (String style : List.of("chat", "responses")) {
       var p = properties(style, "https://models.example/v1");

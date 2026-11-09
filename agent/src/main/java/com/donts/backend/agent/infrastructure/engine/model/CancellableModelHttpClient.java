@@ -41,7 +41,12 @@ public final class CancellableModelHttpClient implements HttpClient {
             remove(call);
           }
         };
-    OkHttpClient client = shared.newBuilder().eventListener(listener).build();
+    OkHttpClient client =
+        shared
+            .newBuilder()
+            .eventListener(listener)
+            .addInterceptor(new ResponsesUsageCompatibility())
+            .build();
     // SDK 4.52.0 此构造器的 Java 字节码可见；固定版本耦合与升级验收见 ADR 0014。
     delegate = new com.openai.client.okhttp.OkHttpClient(client);
   }

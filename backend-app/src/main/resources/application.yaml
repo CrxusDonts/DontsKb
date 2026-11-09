@@ -78,6 +78,7 @@ backend:
     enabled: ${BACKEND_AGENT_ENABLED:false}
     allow-loopback-http: ${BACKEND_AGENT_ALLOW_LOOPBACK_HTTP:false}
     api-style: ${BACKEND_AGENT_API_STYLE:chat}
+    completion-reasoning-effort: ${BACKEND_AGENT_COMPLETION_REASONING_EFFORT:}
     base-url: ${BACKEND_AGENT_BASE_URL:}
     api-key: ${BACKEND_AGENT_API_KEY:}
     model-name: ${BACKEND_AGENT_MODEL_NAME:}

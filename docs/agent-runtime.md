@@ -4,7 +4,7 @@
 
 设计依据为同级DontsKb中已确认的2026-11-07方案A。
 
-当前实现位于 `agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需单独验收，生产
+当前实现位于 `agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；OpenRouter tencent/hy4的Chat与Responses基础任务已完成本轮真实验收，其他模型与外部服务仍须独立验收，生产
 `backendCapabilities.agent=false` 保持关闭。旧 Pi Provider 通过独立且永久关闭的 legacy 开关隔离，不随新 Agent
 开关恢复；不双写、不自动回退。阶段3已接入文章与收集业务结果；阶段4接入只读MCP、逐项审批的受控服务写入与个人记忆，真实外部服务/原生设备验收边界见下文。
 
@@ -31,6 +31,8 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 提交 `kind=auto` 可带或不带显式页面、收集卡片，去重合计仍最多5个；省略 `kind` 继续默认 `answer`。
 租约首次执行时，先通过一次 `choose_task_kind` 结构化模型请求选择 `answer/research/edit/collect/action`，再装配对应类型的 harness。
 模型接收目标原文、页面与卡片数量、是否存在已冻结且当前有效的服务操作工具；不在判断阶段装载或执行业务工具。
+
+判断保持流式，通过 AgentScope `ToolCallsAccumulator` 按调用标识累加工具参数；首片带 id/name、后续空 id 的 `__fragment__` 不再被误计为多次选择。只接受最终一个 `choose_task_kind`，冲突参数、额外调用、非法类型仍回退，思考块不参与参数解析。
 
 判断请求复用 `MeteredModel`，经 `BudgetReservations` 持久预留一次模型请求，计入每轮12次模型请求与300秒执行预算；单次请求最多90秒，无隐式重试。
 有上下文却选择 `answer` 时改为 `research`；缺少冻结操作工具却选择 `action` 时，按“有上下文 → research，否则 answer”回退。
@@ -73,7 +75,7 @@ UTF-16字符分页，避开代理对；读取位置持久化为连续前缀，�
 
 ## 文章修改切片
 
-选择「文章修改」才开放 `read_document_structure` 与 `prepare_document_edit`。模型准备不可变候选，不能调用正式确认入口。原生
+选择「文章修改」才开放 `read_document_structure` 与 `prepare_document_edit`。工具描述显式提供以`type`为判别字段的语义操作JSON示例，模型准备不可变候选，不能调用正式确认入口。原生
 Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正文、候选、语义计划、基准修订、目标 revision、digest
 和30分钟有效期。超过16KiB的提案经稳定操作键进入私有S3；不把完整正文塞入SSE。
 
@@ -83,7 +85,7 @@ Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正
 
 确认一个提案只代表该次业务写入。没有其他待确认提案时，同一任务按原预算重新排队；Harness 通过2.0.4正式 `ConfirmResult`
 和外部工具结果入口消费权威回执，继续剩余目标。最终还需回执存在、当前目标和 `business_receipt_rubric_v1`
-检查通过，才完成任务。模型结束或首篇保存均不能代替全目标完成。业务完成自检使用当前目标下已批准变更计划的有界摘要、变化块身份及独立权威回执，不再重复携带修改前后全文或因其超过48,000字符硬阻塞。每项证据限制4,000个JSON字符，变更摘录最多1,000个UTF-16字符且避开代理对边界，变化块身份保留完整ID的有界前缀；截断及未复核整篇正文均带显式limitations。完整批准候选与回执仍原样持久化并可查；摘要自检不能证明全文语义正确。保留一次缺口反馈，研究证据的原边界不变。
+检查通过，才完成任务。模型结束或首篇保存均不能代替全目标完成。业务完成自检按文章、收集或服务操作区分任务语义，以已批准变更与正式回执为依据；不要求纯收集附加文章审阅或研究引用，也不要求逐字复述limitations元数据，但禁止超出摘要证据声称全文或外部事实已核验。用户实际要求这些核验时，仍需相应证据。业务完成自检同时从当前fenced Harness的官方AgentState读取真实成功的read_document_structure结果（包括审批恢复前已持久化的结果），按文章/修订取最近10份、有界JSON摘录并保留截断标记；用户或模型自报的读取声明、失败工具结果不算读取证据。读取摘录与已批准摘要共用48,000字符余量，且不把读取升级为全文语义或外部事实核验。业务完成自检使用当前目标下已批准变更计划的有界摘要、变化块身份及独立权威回执，不再重复携带修改前后全文或因其超过48,000字符硬阻塞。每项证据限制4,000个JSON字符，变更摘录最多1,000个UTF-16字符且避开代理对边界，变化块身份保留完整ID的有界前缀；截断及未复核整篇正文均带显式limitations。完整批准候选与回执仍原样持久化并可查；摘要自检不能证明全文语义正确。保留一次缺口反馈，研究证据的原边界不变。
 
 未知确认结果先按原操作或提案查询；仍无法确定时使用原ID/digest重试，不重建写入命令。浏览器按origin/owner/文章/提案分别持久化未结操作；任何pending优先保护编辑会话，旧响应不能覆盖另一提案的pending。收到成功回执后重新读取最新文章，再由现有修订/草稿保护流程接收；不会拿旧回执中的候选直接替换当前正文。文章情境侧栏与Agent中心使用同一会话/任务快照；附加上下文需要显式操作，只传已保存文章身份，不把本地未提交编辑当成服务器正文。确认前检查本机草稿，当前编辑器入口还会先协调保存。
 
@@ -278,7 +280,14 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 ## Chat 与无状态 Responses
 
 `BACKEND_AGENT_API_STYLE=chat` 保留 Chat Completions 路径，`responses` 使用官方 Responses 模型。
-两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；自动分类请求沿用原有 512 token 上限。
+两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；自动分类为 2048，完成复核为 8192（包含推理 token）。
+推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。真实 `tencent/hy4` 分类探测用掉364–399输出token（其中311–348为推理），2048保留约五倍余量；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此复核沿用主执行8192上限。仍保留每请求90秒、每轮12次与300秒预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
+
+完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响完成复核，分类与主执行不变。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
+本次 `/models` 元数据报告hy4默认high、支持high/low/none。独立high复核在8192下仍可耗尽token或90秒超时；low探测65秒完成但另次仍截断，故本次真实验收显式选择复核none，同一旧证据1.6秒返回含false的完整JSON。分类和主执行仍使用默认真实推理，没有取消rubric、引用、ASK或正式回执要求。输出预算计入推理token及强度控制见[OpenRouter官方说明](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)。
+
+官方2.0.4适配器读取 Responses `usage.input_tokens_details.cache_write_tokens` 时假定字段存在，但OpenRouter实测仅返回 `cached_tokens`。受控客户端只在这项缺失时省略整段可选usage，避免SDK在终止事件处抛错；不伪造零计数，完整usage原样保留。任务展示仍使用服务端预留的请求数、工具数和实际用时，不依赖provider token细项。该兼容器按完整事件有界处理SSE（包含多行data、注释与id），工具、正文、状态继续由官方SDK解析，取消仍关闭真实连接。
+
 Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
 仅提供当前类型的应用函数工具，不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
 每次实际请求预留一次模型预算，每个实际业务工具调用计一次；选择任务类型与完成审查仍走原有计量链路。
@@ -289,6 +298,8 @@ OpenRouter 公开地址配置示例（密钥通过进程环境安全注入）：
 BACKEND_AGENT_ENABLED=true
 BACKEND_AGENT_API_STYLE=responses
 BACKEND_AGENT_BASE_URL=https://openrouter.ai/api/v1
+# 本次hy4验收只对完成复核关闭内部推理；其他模型按各自支持范围选择或留空
+BACKEND_AGENT_COMPLETION_REASONING_EFFORT=none
 # BACKEND_AGENT_API_KEY 与 BACKEND_AGENT_MODEL_NAME 由部署环境提供
 ```
 
@@ -299,3 +310,5 @@ SDK 注入边界和升级检查见 [ADR 0014](decisions/0014-responses-controlle
 
 合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；
 缺省仍为 chat。合成通过不代表真实 OpenRouter 模型、外部 MCP 或原生设备已验收。
+
+真实模型兼容修复、两种协议连续验收、回归及边界见[本次记录](verification/2026-11-09-real-model-compatibility.md)。
