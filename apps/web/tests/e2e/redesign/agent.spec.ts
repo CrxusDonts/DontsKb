@@ -1,5 +1,5 @@
-import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 const firstId = '05020000-0000-4000-8000-000000000001';
@@ -220,7 +220,8 @@ test('URL selection, resolved events, usage, history, and auto submission', asyn
   const steps = page.getByRole('log').locator('details').first();
   await expect(steps).not.toHaveAttribute('open');
   await steps.locator('summary').click();
-  await expect(page.getByText('已判断为：研究', { exact: true })).toBeVisible();
+  await expect(page.getByText('判断为研究', { exact: true })).toBeVisible();
+  await steps.screenshot({ path: `${shots}/agent-steps-expanded.png` });
   await steps.locator('summary').click();
   await expect(page.getByRole('combobox', { name: '任务类型' })).toHaveCount(0);
   await page.getByRole('button', { name: '会话用量' }).click();
@@ -246,7 +247,7 @@ test('URL selection, resolved events, usage, history, and auto submission', asyn
 test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }) => {
   await fixture(page);
   await agentPage(page);
-  await expect(page.getByText('已判断为：研究', { exact: true })).toBeAttached();
+  await expect(page.getByText('判断为研究', { exact: true })).toBeAttached();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
@@ -566,6 +567,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   ).toBeVisible();
   await details.click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toBeVisible();
+  await page.getByRole('dialog', { name: '任务详情' }).screenshot({ path: `${shots}/agent-task-details.png` });
   await page.keyboard.press('Escape');
   await expect(details).toBeFocused();
   const queued = log.locator('[data-row-key="queued-message"]');

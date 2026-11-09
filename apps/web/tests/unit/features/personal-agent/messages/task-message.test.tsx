@@ -79,7 +79,7 @@ it('expands during execution, collapses on completion, and shows only real steps
   const view = render(<TaskMessage {...props} task={active} />);
   const summary = screen.getByText('已阅读 2 个来源 · 调用工具 2 次 · 用时 01:03');
   expect(summary.closest('details')).toHaveAttribute('open');
-  expect(screen.getByText('已判断为：研究')).toBeVisible();
+  expect(screen.getByText('判断为研究')).toBeVisible();
   view.rerender(<TaskMessage {...props} />);
   expect(summary.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(summary);

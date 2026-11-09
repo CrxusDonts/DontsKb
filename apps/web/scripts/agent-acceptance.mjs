@@ -243,7 +243,7 @@ try {
   await research.getByRole('button', { name: '执行详情', exact: true }).click();
   const details = page.getByRole('dialog', { name: '任务详情', exact: true });
   await expect(details.getByRole('heading', { name: '材料与来源', exact: true })).toBeVisible();
-  await expect(details.getByText(/累计模型请求/)).toBeVisible();
+  await expect(details.getByText('模型请求', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: join(screenshots, 'task-details-mobile-dark.png') });
   await details.getByRole('button', { name: '关闭任务详情' }).click();
