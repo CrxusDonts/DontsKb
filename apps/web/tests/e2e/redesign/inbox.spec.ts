@@ -1,3 +1,4 @@
+import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
 
 const shots = 'test-results/redesign';
@@ -6,21 +7,7 @@ test.use({ trace: 'off', screenshot: 'off', video: 'off', viewport: { width: 128
 test.setTimeout(60_000);
 
 async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
+  await loginAsOwner(page);
   await page.goto('/captures');
   await expect(page.getByRole('navigation', { name: '收集箱筛选' })).toBeVisible();
   // Only alter the browser view; do not write account preferences.
@@ -36,11 +23,13 @@ test('collection sidebar matches the light mockup and keeps filters in canonical
   const search = page.getByRole('searchbox', { name: '搜索收集' });
   const quick = page.getByRole('textbox', { name: '快速收集' });
   await expect(quick).toBeVisible();
-  await expect.poll(async () => {
-    const a = (await search.boundingBox())!;
-    const b = (await quick.boundingBox())!;
-    return Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
-  }).toBeLessThanOrEqual(8);
+  await expect
+    .poll(async () => {
+      const a = (await search.boundingBox())!;
+      const b = (await quick.boundingBox())!;
+      return Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+    })
+    .toBeLessThanOrEqual(8);
   const sidebar = page.getByRole('navigation', { name: '收集箱筛选' });
   await expect(sidebar.getByRole('button', { name: /^未整理 \d+$/ })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: /^已整理 \d+$/ })).toBeVisible();

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { backendData } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -575,8 +576,7 @@ function OwnedCaptureComposer({
       {draft ? (
         <form
           onKeyDown={event => {
-            if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
-              event.preventDefault();
+            if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
           }}
           onSubmit={event => {
             event.preventDefault();

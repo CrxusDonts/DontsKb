@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
@@ -461,7 +462,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             className="flex h-dvh max-h-dvh w-screen max-w-full flex-col gap-0 rounded-none border-0 p-0 [&>[data-slot=dialog-close]]:hidden"
             aria-describedby={undefined}
             onEscapeKeyDown={event => {
-              if (event.isComposing || event.keyCode === 229) event.preventDefault();
+              if (isImeComposing(event)) event.preventDefault();
             }}
           >
             {toolbar}

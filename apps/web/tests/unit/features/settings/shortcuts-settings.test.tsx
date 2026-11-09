@@ -6,9 +6,10 @@ vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () =>
 afterEach(() => {
   enabled.value = false;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it('shows current navigation and writing help, hiding Agent when unavailable', () => {
-  vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
   render(<ShortcutsSettings />);
   for (const action of [
     '命令面板',
@@ -28,9 +29,18 @@ it('shows current navigation and writing help, hiding Agent when unavailable', (
 });
 it('uses Ctrl on Windows and exposes Agent only when enabled', () => {
   enabled.value = true;
-  vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+  vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
   render(<ShortcutsSettings />);
   const navigation = screen.getByRole('group', { name: '导航' });
   expect(within(navigation).getByText('Agent 面板').parentElement).toHaveTextContent('Ctrl');
   expect(navigation).not.toHaveTextContent('⌘');
+});
+
+it.each([
+  ['macOS', 'Mozilla/5.0 (Windows NT 10.0)', '⌘'],
+  ['Windows', 'Mozilla/5.0 (Macintosh)', 'Ctrl'],
+])('prefers userAgentData platform %s over the fallback', (platform, userAgent, modifier) => {
+  vi.stubGlobal('navigator', { userAgentData: { platform }, userAgent });
+  render(<ShortcutsSettings />);
+  expect(screen.getByText('命令面板').parentElement).toHaveTextContent(modifier);
 });

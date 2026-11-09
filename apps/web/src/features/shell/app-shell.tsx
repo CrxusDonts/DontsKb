@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -98,7 +99,7 @@ export function AppShell({
       document.querySelector<HTMLElement>('[aria-label="更多页面操作"]')?.focus({ preventScroll: true });
   };
   const dismissSheet = (event: KeyboardEvent, dismiss: () => void) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key !== 'Escape' || isImeComposing(event)) return;
     if (event.target instanceof Element && event.target.closest('[data-dragging="true"]')) return;
     if (
       !(event.target instanceof Element) ||
@@ -112,11 +113,7 @@ export function AppShell({
     dismiss();
   };
   const guardSheetEscape = (event: globalThis.KeyboardEvent) => {
-    if (
-      event.isComposing ||
-      event.keyCode === 229 ||
-      (event.target instanceof Element && event.target.closest('[data-dragging="true"]'))
-    ) {
+    if (isImeComposing(event) || (event.target instanceof Element && event.target.closest('[data-dragging="true"]'))) {
       event.preventDefault();
       return;
     }

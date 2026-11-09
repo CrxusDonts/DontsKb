@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -462,7 +463,7 @@ export function CaptureWorkbench({
           hidden={!desktop && Boolean(activeId)}
           aria-label="整理卡片流"
           onKeyDown={event => {
-            if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            if (event.key === 'Escape' && !isImeComposing(event)) {
               event.preventDefault();
               void clearSelection();
             }

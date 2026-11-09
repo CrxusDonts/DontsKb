@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { normalizeSafeLink } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
@@ -122,7 +123,7 @@ export function LinkPopover({ editor, open, onOpenChange, children, isComposing 
           if (!editor.isDestroyed && !isComposing()) editor.view.focus();
         }}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229 || composing()) {
+          if (isImeComposing(event) || composing()) {
             event.preventDefault();
             return;
           }
@@ -130,7 +131,7 @@ export function LinkPopover({ editor, open, onOpenChange, children, isComposing 
           closeAndFocus();
         }}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229 || composing()) event.stopPropagation();
+          if (isImeComposing(event) || composing()) event.stopPropagation();
         }}
       >
         <form

@@ -1,3 +1,4 @@
+import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
@@ -11,24 +12,6 @@ let authStorage: { name: string; value: string }[] = [];
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the running Java backend.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential cleared before diagnostics');
-    });
-  await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeAttached();
-}
 async function restore(page: Page) {
   await page.addInitScript(
     ({ entries, origin }) => {
@@ -39,7 +22,15 @@ async function restore(page: Page) {
 }
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
-  await login(page);
+  await loginAsOwner(page);
+  await page.goto('/settings?section=agent');
+  await expect(page.getByRole('region', { name: '设置', exact: true }).getByRole('heading').first()).toBeVisible();
+  const available = await page
+    .getByRole('region', { name: '设置', exact: true })
+    .getByRole('heading', { name: 'Agent', exact: true })
+    .isVisible();
+  if (!available) await page.close();
+  test.skip(!available, 'Agent 未启用：需要 VITE_AGENT_PREVIEW=true。');
   authStorage = (await page.context().storageState()).origins.flatMap(origin =>
     origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
   );
@@ -570,7 +561,9 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await page.getByRole('button', { name: '关闭材料', exact: true }).click();
   await expect(source).toBeFocused();
   const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
-  await expect(log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
+  await expect(
+    log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true }),
+  ).toBeVisible();
   await details.click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -784,10 +777,16 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect(service.getByRole('button', { name: '查看参数' })).toBeFocused();
   await expect(doc.getByRole('button', { name: '调整要求', exact: true })).toBeVisible();
   await expect(doc.getByRole('button', { name: '拒绝', exact: true })).toBeVisible();
-  await expect.poll(async () => {
-    const buttons = await Promise.all(['应用到页面', '查看全文对比', '调整要求', '拒绝'].map(name => doc.getByRole('button', { name, exact: true }).boundingBox()));
-    return Math.max(...buttons.map(box => box!.y)) - Math.min(...buttons.map(box => box!.y));
-  }).toBeLessThanOrEqual(1);
+  await expect
+    .poll(async () => {
+      const buttons = await Promise.all(
+        ['应用到页面', '查看全文对比', '调整要求', '拒绝'].map(name =>
+          doc.getByRole('button', { name, exact: true }).boundingBox(),
+        ),
+      );
+      return Math.max(...buttons.map(box => box!.y)) - Math.min(...buttons.map(box => box!.y));
+    })
+    .toBeLessThanOrEqual(1);
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme;
@@ -823,7 +822,9 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect(more).toBeFocused();
   await more.click();
   await page.getByRole('menuitem', { name: '调整要求', exact: true }).click();
-  await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('已有草稿\n\n请调整：\n\n请调整：');
+  await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue(
+    '已有草稿\n\n请调整：\n\n请调整：',
+  );
   await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeFocused();
   expect(decisions).toHaveLength(0);
   const panelService = panel.getByRole('region', { name: '服务操作提案' });
@@ -832,12 +833,14 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect(page.getByRole('menuitem', { name: '拒绝', exact: true })).toBeVisible();
   expect(decisions).toHaveLength(0);
   await page.keyboard.press('Escape');
-  await expect.poll(async () => {
-    const apply = (await panelProposal.getByRole('button', { name: '应用到页面' }).boundingBox())!;
-    const compare = (await panelProposal.getByRole('button', { name: '查看全文对比' }).boundingBox())!;
-    const menu = (await more.boundingBox())!;
-    return Math.max(apply.y, compare.y, menu.y) - Math.min(apply.y, compare.y, menu.y);
-  }).toBeLessThanOrEqual(1);
+  await expect
+    .poll(async () => {
+      const apply = (await panelProposal.getByRole('button', { name: '应用到页面' }).boundingBox())!;
+      const compare = (await panelProposal.getByRole('button', { name: '查看全文对比' }).boundingBox())!;
+      const menu = (await more.boundingBox())!;
+      return Math.max(apply.y, compare.y, menu.y) - Math.min(apply.y, compare.y, menu.y);
+    })
+    .toBeLessThanOrEqual(1);
 
   await captureScenes(page, 'panel-proposal', async () => {
     await panelProposal.scrollIntoViewIfNeeded();

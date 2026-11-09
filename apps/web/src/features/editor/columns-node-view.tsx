@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -69,7 +70,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
             <SelectTrigger
               size="sm"
               onKeyDownCapture={event => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                if (isImeComposing(event)) {
                   event.preventDefault();
                   event.stopPropagation();
                 }

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { useEffect } from 'react';
 
 export interface ShellShortcutHandlers {
@@ -12,7 +13,7 @@ export function useShellShortcuts(handlers: ShellShortcutHandlers): void {
   const { onCommandPalette, onAgent, onDetails, onToggleSidebar, onShortcutHelp } = handlers;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (isImeComposing(event) || !(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       const handler = event.shiftKey
         ? key === 'i'

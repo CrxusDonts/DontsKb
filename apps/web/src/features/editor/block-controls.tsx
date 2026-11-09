@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import {
   type BlockConversion,
   type BlockDirection,
@@ -171,7 +172,7 @@ export function BlockActionsMenu({
       role="menu"
       aria-label="块操作菜单"
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (isImeComposing(event)) return;
         if (event.key === 'Escape' || event.key === 'Tab') {
           event.preventDefault();
           event.stopPropagation();
@@ -485,11 +486,19 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     </div>
   );
   return mobile ? (
-    mobileTarget && createPortal(
-      <div ref={mobileControls} role="group" aria-label="当前块操作" className="fixed z-25" style={{ visibility: 'hidden' }}>
-        {controls}
-      </div>, document.body,
-    )
+    mobileTarget &&
+      createPortal(
+        <div
+          ref={mobileControls}
+          role="group"
+          aria-label="当前块操作"
+          className="fixed z-25"
+          style={{ visibility: 'hidden' }}
+        >
+          {controls}
+        </div>,
+        document.body,
+      )
   ) : (
     <DragHandle
       editor={editor}

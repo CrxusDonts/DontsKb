@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
+import { expect, test } from '@playwright/test';
 
 const shots = 'test-results/redesign';
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -52,24 +53,6 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credentials cleared');
-    });
-  await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible();
-}
-
 test('remaining pages preserve dialog focus, step edits and reference navigation in both themes', async ({ page }) => {
   test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the existing Java backend.');
   test.setTimeout(60_000);
@@ -83,7 +66,7 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ animations: 'disabled', path: `${shots}/login-375-light.png` });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await login(page);
+  await loginAsOwner(page);
   const created: string[] = [];
   const prefix = `07-01 剩余页面 ${Date.now()}`;
   try {

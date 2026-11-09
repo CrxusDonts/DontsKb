@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Callout, type CalloutKind } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -53,7 +54,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
                     size="sm"
                     className="h-7 rounded-md px-1 text-current"
                     onKeyDownCapture={event => {
-                      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                      if (isImeComposing(event)) {
                         event.preventDefault();
                         event.stopPropagation();
                       }

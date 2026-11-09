@@ -39,7 +39,7 @@ Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执
 
 现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。
 
-`redesign` 工作树的 Web 使用 5174，Agent 开发预览的 Vite 启动方式、测试进程的 `E2E_LAYOUT_FIXTURE` 及认证前提见[开发指南](development.md#已运行后端与-redesign-工作树)。现有测试后端的同账号登录限额为每分钟 10 次；认证套件密集运行可能触发限流，应在报告中保留首轮结果，并将等待窗口后的定向复跑单独记录，不用重试配置掩盖。
+`redesign` 工作树的 Web 使用 5174，Agent 开发预览的 Vite 启动方式、测试进程的 `E2E_LAYOUT_FIXTURE` 及认证前提见[开发指南](development.md#已运行后端与-redesign-工作树)。现有测试后端的同账号登录限额为每分钟 10 次。认证 spec 统一调用 `tests/e2e/support/auth.ts`：每次 Playwright 运行使用独立的 `test-results/.auth/<随机标识>.json`（权限 0600、Git 忽略），只保存当前 origin 的 opaque 会话，不保存密码；各 spec 复用并校验会话，只有过期或 HTTP 401 才重新登录，其他后端故障直接报告。当前套件固定单 worker，无 retries。认证 spec 禁用 trace、video、自动截图；登录提交与密码框清空在同一次浏览器任务中完成，失败诊断前不保留输入值。认证安全回归故意拦截登录失败、限流、断网与悬挂请求，检查诊断和 `test-results` 文件不含测试密码，并单独模拟会话失效验证重登。
 
 截图和浏览器自动化不能证明物理中文输入法、真实手机软键盘、折叠硬件、原生壳或屏幕阅读器可用。旧 Node Android 联调脚本已退役，Java 真机流程需单独验收；不能将移除旧脚本描述为真机通过。
 

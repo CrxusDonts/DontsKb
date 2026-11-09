@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { X as XIcon } from 'lucide-react';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
@@ -87,7 +88,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (isComposing || event.nativeEvent.isComposing || event.keyCode === 229) {
+    if (isComposing || isImeComposing(event)) {
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

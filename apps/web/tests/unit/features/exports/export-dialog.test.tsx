@@ -174,7 +174,14 @@ describe('ExportDialog', () => {
     renderDialog({
       items: [
         { id: 'blank', workspaceId: 'workspace-1', title: '  ', parentId: null, sortOrder: 'a', revision: 1 },
-        { id: 'blank-child', workspaceId: 'workspace-1', title: '子页', parentId: 'blank', sortOrder: 'a', revision: 1 },
+        {
+          id: 'blank-child',
+          workspaceId: 'workspace-1',
+          title: '子页',
+          parentId: 'blank',
+          sortOrder: 'a',
+          revision: 1,
+        },
       ],
     });
     expect(await screen.findByRole('checkbox', { name: '未命名页面' })).toBeVisible();

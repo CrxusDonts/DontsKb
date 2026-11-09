@@ -1,25 +1,10 @@
+import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the isolated Java backend.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  // Avoid credentials in action diagnostics and artifacts.
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
-  await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeAttached();
+  await loginAsOwner(page);
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });

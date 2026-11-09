@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
@@ -298,7 +299,7 @@ export function ImportDialog({
             previousFocus.current.focus({ preventScroll: true });
         }}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229 || busyRef.current === 'import') event.preventDefault();
+          if (isImeComposing(event) || busyRef.current === 'import') event.preventDefault();
         }}
         onInteractOutside={event => event.preventDefault()}
         onOpenAutoFocus={event => {

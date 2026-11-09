@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -189,10 +190,10 @@ export function ImagePresentationFrame({
                 className="image-settings-panel box-border flex w-[320px] max-w-[calc(100vw-16px)] flex-wrap items-center gap-2 p-4"
                 onMouseDown={event => event.stopPropagation()}
                 onKeyDown={event => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation();
+                  if (isImeComposing(event)) event.stopPropagation();
                 }}
                 onEscapeKeyDown={event => {
-                  if (event.isComposing || event.keyCode === 229) event.preventDefault();
+                  if (isImeComposing(event)) event.preventDefault();
                 }}
               >
                 <label className="flex w-full items-center gap-2 text-sm">

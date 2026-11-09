@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Archive, ArchiveRestore, Combine, Link2, ListChecks, ListPlus, X } from 'lucide-react';
@@ -48,12 +49,7 @@ export function CaptureBatchBar({
         role="group"
         aria-label="批量整理操作"
         onKeyDown={event => {
-          if (
-            event.key === 'Escape' &&
-            !event.nativeEvent.isComposing &&
-            event.nativeEvent.keyCode !== 229 &&
-            !frozen
-          ) {
+          if (event.key === 'Escape' && !isImeComposing(event) && !frozen) {
             event.preventDefault();
             event.stopPropagation();
             onClear();

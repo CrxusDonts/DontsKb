@@ -291,8 +291,8 @@ export function TaskMessage({
           <summary
             className={`min-h-8 cursor-pointer content-center py-1 pointer-coarse:min-h-11 ${executionActions ? 'pr-20 pointer-coarse:pr-24' : ''}`}
           >
-            已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 · 用时{' '}
-            {duration(task.activeMillis)}
+            已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 ·
+            用时 {duration(task.activeMillis)}
           </summary>
           <ul className="my-2 space-y-1 pl-4">
             {task.requestedKind === 'auto' && task.kind !== 'auto' && <li>已判断为：{kinds[task.kind]}</li>}

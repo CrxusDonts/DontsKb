@@ -754,7 +754,10 @@ describe('DocumentPage', () => {
     const restoredFeedback = vi.fn();
     window.addEventListener('dontskb:document-restored', restoredFeedback, { once: true });
     await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
-    expect(screen.getAllByRole('textbox', { name: '正文编辑器', hidden: true }).at(-1)).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getAllByRole('textbox', { name: '正文编辑器', hidden: true }).at(-1)).toHaveAttribute(
+      'contenteditable',
+      'false',
+    );
     expect(screen.getByRole('textbox', { name: '页面标题', hidden: true })).toHaveAttribute('readonly');
     await act(async () => finishRestore());
     await waitFor(() =>
@@ -1618,7 +1621,10 @@ describe('DocumentPage', () => {
 
     expect(await screen.findByRole('dialog', { name: '草稿版本冲突' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '继续编辑本机草稿' })).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('textbox', { name: '正文编辑器', hidden: true })).toHaveAttribute(
+      'contenteditable',
+      'false',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: '稍后处理' }));
 

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
@@ -198,11 +199,11 @@ function ImageViewer({
         }}
         onCloseAutoFocus={event => event.preventDefault()}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
         onKeyDown={event => {
           event.stopPropagation();
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isImeComposing(event)) return;
           if (event.key === '+' || event.key === '=') {
             event.preventDefault();
             changeZoom(0.25);

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { RefreshCw, Merge, Pencil, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useBackendClient } from '../../app/providers';
@@ -72,10 +73,7 @@ export function BlogTagManager({
   const active = useRef(false);
   const composing = useRef(false);
   const guardComposition = (event: KeyboardEvent) => {
-    if (
-      (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
-      ['Escape', 'Enter'].includes(event.key)
-    ) {
+    if ((composing.current || isImeComposing(event)) && ['Escape', 'Enter'].includes(event.key)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -363,7 +361,7 @@ export function BlogTagManager({
           }}
           onKeyDownCapture={guardComposition}
           onEscapeKeyDown={event => {
-            if (busy || composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+            if (busy || composing.current || isImeComposing(event)) event.preventDefault();
           }}
           onInteractOutside={event => {
             if (busy) event.preventDefault();
@@ -436,8 +434,7 @@ export function BlogTagManager({
                           <SelectContent
                             onKeyDownCapture={guardComposition}
                             onEscapeKeyDown={event => {
-                              if (composing.current || event.isComposing || event.keyCode === 229)
-                                event.preventDefault();
+                              if (composing.current || isImeComposing(event)) event.preventDefault();
                             }}
                           >
                             {targetTags

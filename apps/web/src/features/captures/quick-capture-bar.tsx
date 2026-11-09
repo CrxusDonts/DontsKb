@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Textarea } from '@dontskb/ui/kit/textarea';
@@ -212,14 +213,7 @@ export function QuickCaptureBar({
             }, 300);
           }}
           onKeyDown={event => {
-            if (
-              event.key !== 'Enter' ||
-              event.shiftKey ||
-              composing.current ||
-              event.nativeEvent.isComposing ||
-              event.keyCode === 229
-            )
-              return;
+            if (event.key !== 'Enter' || event.shiftKey || composing.current || isImeComposing(event)) return;
             event.preventDefault();
             if (!locked) void submit();
           }}

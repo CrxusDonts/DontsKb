@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { BookOpenText as BookOpenTextIcon, Eye as EyeIcon, EyeOff as EyeSlashIcon } from 'lucide-react';
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 
@@ -112,8 +113,7 @@ export function LoginPage({
             composing.current = false;
           }}
           onKeyDown={event => {
-            if (event.key === 'Enter' && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229))
-              event.preventDefault();
+            if (event.key === 'Enter' && (composing.current || isImeComposing(event))) event.preventDefault();
           }}
           onSubmit={event => void handleSubmit(event)}
         >

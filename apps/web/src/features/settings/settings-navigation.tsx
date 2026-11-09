@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -24,10 +25,7 @@ export function SettingsNavigation({
   }, [query]);
   const categories = settingsCategories.filter(category => category.visible());
   const guardCompositionKey = (event: KeyboardEvent) => {
-    if (
-      (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
-      (event.key === 'Escape' || event.key === 'Enter')
-    ) {
+    if ((composing.current || isImeComposing(event)) && (event.key === 'Escape' || event.key === 'Enter')) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -64,7 +62,7 @@ export function SettingsNavigation({
             }}
             onKeyDownCapture={guardCompositionKey}
             onEscapeKeyDown={event => {
-              if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+              if (composing.current || isImeComposing(event)) event.preventDefault();
             }}
           >
             {categories.map(({ slug, label, icon: Icon }) => (

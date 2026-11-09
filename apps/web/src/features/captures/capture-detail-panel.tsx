@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { ArrowLeft, ArrowUpRight, X } from 'lucide-react';
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ export function CaptureDetailPanel({
       aria-label={landmark ? '收集详情' : undefined}
       className="flex min-h-0 flex-1 flex-col text-kb-fg"
       onKeyDown={event => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key !== 'Escape' || isImeComposing(event)) return;
         if (
           event.target instanceof Element &&
           event.target

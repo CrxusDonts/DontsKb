@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -113,7 +114,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
   }, [editor]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || isComposing()) {
+      if (isImeComposing(event) || isComposing()) {
         if (event.key === 'Escape' && editor.view.hasFocus()) event.stopPropagation();
         return;
       }
@@ -215,7 +216,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                   if (!editor.isDestroyed && !isComposing()) editor.view.focus();
                 }}
                 onKeyDownCapture={event => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229 || isComposing()) event.stopPropagation();
+                  if (isImeComposing(event) || isComposing()) event.stopPropagation();
                 }}
               >
                 {paragraphTypes.map(([label, type, level]) => (

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import {
   closestCenter,
   DndContext,
@@ -183,7 +184,7 @@ function PageTreeMenu({
         aria-labelledby={undefined}
         aria-label={`页面操作：${pageLabel(state.item)}`}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
         onCloseAutoFocus={event => {
           event.preventDefault();

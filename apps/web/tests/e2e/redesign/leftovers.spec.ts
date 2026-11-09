@@ -8,11 +8,13 @@ test('mobile body aligns with its title and tapped blocks expose floating action
   await expect(editor).toHaveAttribute('contenteditable', 'true');
   const title = page.getByRole('textbox', { name: '页面标题' });
   const paragraph = editor.locator('p').first();
-  await expect.poll(async () => {
-    const heading = await title.boundingBox();
-    const body = await paragraph.boundingBox();
-    return Math.abs(body!.x - heading!.x);
-  }).toBeLessThanOrEqual(1);
+  await expect
+    .poll(async () => {
+      const heading = await title.boundingBox();
+      const body = await paragraph.boundingBox();
+      return Math.abs(body!.x - heading!.x);
+    })
+    .toBeLessThanOrEqual(1);
   await paragraph.tap();
   const actions = page.getByRole('group', { name: '当前块操作' });
   await expect(actions.getByRole('button', { name: '添加块' })).toBeVisible();

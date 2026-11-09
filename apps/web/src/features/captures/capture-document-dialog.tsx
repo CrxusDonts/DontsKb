@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import { fromMarkdown } from '@dontskb/editor/markdown';
 import { Button } from '@dontskb/ui/kit/button';
@@ -209,7 +210,7 @@ export function CaptureDocumentDialog({
         className="capture-document-dialog max-w-[720px] max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:rounded-none max-md:content-start"
         onEscapeKeyDown={event => {
           event.preventDefault();
-          if (!event.isComposing && event.keyCode !== 229) void close();
+          if (!isImeComposing(event)) void close();
         }}
         onPointerDownOutside={event => {
           event.preventDefault();

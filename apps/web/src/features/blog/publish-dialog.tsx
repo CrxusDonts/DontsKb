@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
 import {
@@ -280,7 +281,7 @@ export function PublishAction({
           style={{ maxWidth: terminal ? 520 : step === 'preview' ? 1080 : 940 }}
           onCloseAutoFocus={event => event.preventDefault()}
           onEscapeKeyDown={event => {
-            if (busy || unknown || event.isComposing || event.keyCode === 229) event.preventDefault();
+            if (busy || unknown || isImeComposing(event)) event.preventDefault();
           }}
           // Match the native dialog: background clicks never discard publication edits.
           onInteractOutside={event => event.preventDefault()}

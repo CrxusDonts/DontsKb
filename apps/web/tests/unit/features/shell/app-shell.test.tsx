@@ -277,7 +277,18 @@ it('renders a single modal and utility host when drawer and panel state overlap'
 
 it('opens a collection panel independently of the persisted document panel', () => {
   viewport(1280);
-  render(<AppShell sidebar={<div />} layout={initial} dispatch={vi.fn()} rightPanelOpen rightPanelLabel="收集详情" rightPanel={<div>卡片内容</div>}><div>卡片列表</div></AppShell>);
+  render(
+    <AppShell
+      sidebar={<div />}
+      layout={initial}
+      dispatch={vi.fn()}
+      rightPanelOpen
+      rightPanelLabel="收集详情"
+      rightPanel={<div>卡片内容</div>}
+    >
+      <div>卡片列表</div>
+    </AppShell>,
+  );
   expect(screen.getByRole('complementary', { name: '收集详情' })).toBeVisible();
   expect(screen.getByText('卡片内容')).toBeVisible();
 });

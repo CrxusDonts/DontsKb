@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQuery } from '@tanstack/react-query';
@@ -74,7 +75,7 @@ export function ConnectionsSettings({
                 }}
                 onKeyDownCapture={event => {
                   if (
-                    (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
+                    (composing.current || isImeComposing(event)) &&
                     (event.key === 'Enter' || event.key === 'Escape')
                   ) {
                     event.preventDefault();
@@ -93,7 +94,7 @@ export function ConnectionsSettings({
                 }}
                 onKeyDownCapture={event => {
                   if (
-                    (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
+                    (composing.current || isImeComposing(event)) &&
                     (event.key === 'Enter' || event.key === 'Escape')
                   ) {
                     event.preventDefault();
@@ -101,7 +102,7 @@ export function ConnectionsSettings({
                   }
                 }}
                 onEscapeKeyDown={event => {
-                  if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+                  if (composing.current || isImeComposing(event)) event.preventDefault();
                 }}
               >
                 {conversations.data?.map(item => (

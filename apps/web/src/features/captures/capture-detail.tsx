@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
@@ -592,7 +593,7 @@ function CaptureDetailForm({
             confirmationReturnFocus.current = null;
           }}
           onEscapeKeyDown={event => {
-            if (event.isComposing || event.keyCode === 229) event.preventDefault();
+            if (isImeComposing(event)) event.preventDefault();
           }}
         >
           <DialogTitle>{confirmation?.title}</DialogTitle>

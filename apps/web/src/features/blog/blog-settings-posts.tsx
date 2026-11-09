@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { ExternalLink, FileText, Link, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useBackendClient } from '../../app/providers';
@@ -29,10 +30,7 @@ export function BlogSettingsPosts({
   const [status, setStatus] = useState('all');
   const composing = useRef(false);
   const guardComposition = (event: KeyboardEvent) => {
-    if (
-      (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
-      ['Enter', 'Escape'].includes(event.key)
-    ) {
+    if ((composing.current || isImeComposing(event)) && ['Enter', 'Escape'].includes(event.key)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -122,7 +120,7 @@ export function BlogSettingsPosts({
             }}
             onKeyDownCapture={guardComposition}
             onEscapeKeyDown={event => {
-              if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+              if (composing.current || isImeComposing(event)) event.preventDefault();
             }}
           >
             <SelectItem value="all">全部状态</SelectItem>

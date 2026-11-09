@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@dontskb/ui/kit/dropdown-menu';
 import { Ellipsis } from 'lucide-react';
@@ -19,7 +20,7 @@ export function BlockOptionsMenu({ label, children }: { label: string; children:
           title={label}
           contentEditable={false}
           onKeyDownCapture={event => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            if (isImeComposing(event)) {
               event.preventDefault();
               event.stopPropagation();
             }
@@ -41,7 +42,7 @@ export function BlockOptionsMenu({ label, children }: { label: string; children:
           panel.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled):not([data-disabled])')?.focus();
         }}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) {
+          if (isImeComposing(event)) {
             event.preventDefault();
             event.stopPropagation();
             return;

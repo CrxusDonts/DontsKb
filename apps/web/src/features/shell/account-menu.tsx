@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -52,7 +53,7 @@ export function AccountMenu({
         align="start"
         aria-label="账户菜单"
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
         onCloseAutoFocus={event => {
           const action = pendingAction.current;

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
@@ -359,8 +360,7 @@ export function WorkspaceShell({
     const cycleRegions = (event: KeyboardEvent) => {
       if (
         event.key !== 'F6' ||
-        event.isComposing ||
-        event.keyCode === 229 ||
+        isImeComposing(event) ||
         event.defaultPrevented ||
         event.altKey ||
         event.ctrlKey ||
@@ -739,11 +739,7 @@ export function WorkspaceShell({
                             align="end"
                             className="w-60 p-1.5"
                             onKeyDownCapture={event => {
-                              if (
-                                event.nativeEvent.isComposing ||
-                                event.keyCode === 229 ||
-                                toolbarBinding?.isComposing()
-                              ) {
+                              if (isImeComposing(event) || toolbarBinding?.isComposing()) {
                                 event.preventDefault();
                                 event.stopPropagation();
                               }
@@ -756,8 +752,7 @@ export function WorkspaceShell({
                             }}
                             onEscapeKeyDown={event => {
                               if (
-                                event.isComposing ||
-                                event.keyCode === 229 ||
+                                isImeComposing(event) ||
                                 (event.target instanceof Element &&
                                   event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
                                     'popover-content')

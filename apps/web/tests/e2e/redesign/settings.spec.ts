@@ -1,3 +1,4 @@
+import { loginAsOwner } from '../support/auth';
 import { expect, test } from '@playwright/test';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
@@ -12,22 +13,7 @@ test('general settings fit desktop and mobile without writing account preference
       await route.abort();
     } else await route.continue();
   });
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  // Set secrets outside action diagnostics. Never save authenticated state or traces.
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
+  await loginAsOwner(page);
   await page.goto('/settings?section=general');
   const settings = page.getByRole('region', { name: '设置', exact: true });
   await expect(settings.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
@@ -104,21 +90,7 @@ test('general settings fit desktop and mobile without writing account preference
 });
 
 test('Agent, connections and devices use independent settings groups without account writes', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
+  await loginAsOwner(page);
   let writes = 0;
   await page.route('**/api/v1/**', async route => {
     if (!['GET', 'HEAD'].includes(route.request().method())) {
@@ -240,21 +212,7 @@ test('Agent, connections and devices use independent settings groups without acc
 });
 
 test('data, trash and shortcut categories retain dialog focus and route utility entries', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
+  await loginAsOwner(page);
   let writes = 0;
   await page.route('**/api/v1/**', async route => {
     if (!['GET', 'HEAD'].includes(route.request().method())) {
@@ -333,22 +291,8 @@ test('data, trash and shortcut categories retain dialog focus and route utility 
 });
 
 test('blog settings guard category navigation and expose all available categories without writes', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('密码', { exact: true }).waitFor();
-  await page.evaluate(password => {
-    const input = document.querySelector<HTMLInputElement>('#login-password')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, process.env.DONTSKB_TEST_PASSWORD!);
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page
-    .waitForURL(url => url.pathname !== '/login')
-    .catch(async () => {
-      await page.locator('#login-password').fill('');
-      throw new Error('Login failed; credential fields cleared before diagnostics');
-    });
-  // Like shell.spec.ts, keep auth only in memory and bind restoration to this origin.
+  await loginAsOwner(page);
+  // Bind additional context restoration to this origin.
   const authStorage = (await page.context().storageState()).origins.flatMap(origin =>
     origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
   );

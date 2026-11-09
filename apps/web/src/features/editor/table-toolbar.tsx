@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -126,7 +127,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         ref={more}
         onToggle={event => setMoreOpen(event.currentTarget.open)}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isImeComposing(event)) return;
           if (event.key === 'Escape' && more.current?.open) {
             event.preventDefault();
             event.stopPropagation();

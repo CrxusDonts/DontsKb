@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { EDITOR_COLORS } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -54,11 +55,7 @@ export function SelectionToolbarMore({
     </DropdownMenuItem>
   );
   return (
-    <DropdownMenu
-      modal={false}
-      open={open}
-      onOpenChange={changeOpen}
-    >
+    <DropdownMenu modal={false} open={open} onOpenChange={changeOpen}>
       <Tooltip content="更多格式">
         <DropdownMenuTrigger asChild>
           <Button
@@ -83,7 +80,7 @@ export function SelectionToolbarMore({
           if (!editor.isDestroyed && !isComposing()) editor.view.focus();
         }}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229 || isComposing()) event.stopPropagation();
+          if (isImeComposing(event) || isComposing()) event.stopPropagation();
         }}
       >
         {item(

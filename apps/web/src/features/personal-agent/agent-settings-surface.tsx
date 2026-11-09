@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { SettingsGroup } from '../settings/settings-layout';
@@ -17,10 +18,7 @@ export function AgentSettingsSurface({
 }) {
   const composing = useRef(false);
   const guard = (event: KeyboardEvent) => {
-    if (
-      (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) &&
-      (event.key === 'Enter' || event.key === 'Escape')
-    ) {
+    if ((composing.current || isImeComposing(event)) && (event.key === 'Enter' || event.key === 'Escape')) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -59,7 +57,7 @@ export function AgentSettingsSurface({
         size="lg"
         aria-describedby={undefined}
         onEscapeKeyDown={event => {
-          if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (composing.current || isImeComposing(event)) event.preventDefault();
         }}
       >
         <DialogTitle>{title}</DialogTitle>

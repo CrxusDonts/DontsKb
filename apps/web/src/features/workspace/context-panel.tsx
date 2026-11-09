@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { History, Info, PanelRight, X } from 'lucide-react';
 import type { EditorDocument } from '@dontskb/editor';
@@ -102,7 +103,7 @@ export function ContextPanel({
       <Tabs value={activeTab} onValueChange={value => selectTab(value as ContextTab)} className="min-h-0 flex-1 gap-2">
         <TabsList
           onKeyDownCapture={event => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            if (isImeComposing(event)) {
               event.preventDefault();
               event.stopPropagation();
             }

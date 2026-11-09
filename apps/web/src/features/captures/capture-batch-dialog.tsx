@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   Dialog,
@@ -114,7 +115,7 @@ export function CaptureBatchDialog({
         className="capture-batch-dialog max-w-[720px] max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:rounded-none max-md:content-start"
         onEscapeKeyDown={event => {
           event.preventDefault();
-          if (!event.isComposing && event.keyCode !== 229) void close();
+          if (!isImeComposing(event)) void close();
         }}
         onPointerDownOutside={event => {
           event.preventDefault();
@@ -237,10 +238,7 @@ export function CaptureBatchDialog({
                     disabled={frozen}
                     onChange={event => setTitle(event.target.value)}
                     onKeyDown={event => {
-                      if (
-                        event.key === 'Enter' &&
-                        (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
-                      ) {
+                      if (event.key === 'Enter' && isImeComposing(event)) {
                         event.preventDefault();
                         event.stopPropagation();
                       }

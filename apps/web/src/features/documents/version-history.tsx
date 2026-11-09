@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { History, Plus } from 'lucide-react';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
@@ -412,7 +413,7 @@ export function VersionHistory({
           }}
           onCloseAutoFocus={event => event.preventDefault()}
           onEscapeKeyDown={event => {
-            if (event.isComposing || event.keyCode === 229 || action !== null) event.preventDefault();
+            if (isImeComposing(event) || action !== null) event.preventDefault();
           }}
           onPointerDownOutside={event => event.preventDefault()}
           onKeyDown={event => {
@@ -479,8 +480,7 @@ export function VersionHistory({
             reviewTrigger.current?.focus();
           }}
           onEscapeKeyDown={event => {
-            if (event.isComposing || event.keyCode === 229 || action !== null || confirmRestore !== null)
-              event.preventDefault();
+            if (isImeComposing(event) || action !== null || confirmRestore !== null) event.preventDefault();
           }}
           onPointerDownOutside={event => event.preventDefault()}
           onKeyDown={event => {

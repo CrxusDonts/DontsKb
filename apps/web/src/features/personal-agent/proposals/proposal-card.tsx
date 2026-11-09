@@ -1,7 +1,12 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@dontskb/ui/kit/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
 import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
@@ -254,12 +259,24 @@ export function ProposalCard({
               </Button>
             )}
             {document && status === 'pending' && onAdjust && (
-              <Button className="@max-[420px]/proposal:hidden" variant="secondary" size="sm" disabled={busy} onClick={onAdjust}>
+              <Button
+                className="@max-[420px]/proposal:hidden"
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={onAdjust}
+              >
                 调整要求
               </Button>
             )}
             {status === 'pending' && detail && (
-              <Button className={document || service ? '@max-[420px]/proposal:hidden' : undefined} variant="ghost" size="sm" disabled={busy} onClick={onReject}>
+              <Button
+                className={document || service ? '@max-[420px]/proposal:hidden' : undefined}
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={onReject}
+              >
                 拒绝
               </Button>
             )}
@@ -268,7 +285,13 @@ export function ProposalCard({
                 <TooltipProvider>
                   <Tooltip content="更多提案操作">
                     <DropdownMenuTrigger asChild>
-                      <IconButton className="hidden @max-[420px]/proposal:inline-flex" size="sm" label="更多提案操作" icon={<Ellipsis aria-hidden />} disabled={busy} />
+                      <IconButton
+                        className="hidden @max-[420px]/proposal:inline-flex"
+                        size="sm"
+                        label="更多提案操作"
+                        icon={<Ellipsis aria-hidden />}
+                        disabled={busy}
+                      />
                     </DropdownMenuTrigger>
                   </Tooltip>
                 </TooltipProvider>
@@ -294,7 +317,9 @@ export function ProposalCard({
                       调整要求
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem disabled={busy} onSelect={onReject}>拒绝</DropdownMenuItem>
+                  <DropdownMenuItem disabled={busy} onSelect={onReject}>
+                    拒绝
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

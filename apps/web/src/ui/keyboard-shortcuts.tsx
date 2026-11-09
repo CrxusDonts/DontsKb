@@ -50,7 +50,9 @@ export const shortcutGroups = [
 ] as const;
 
 export function KeyboardShortcutsContent() {
-  const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+  const mac = /Mac|iPhone|iPad|iPod/i.test(
+    (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.userAgent,
+  );
   return (
     <>
       {shortcutGroups.map(group => (

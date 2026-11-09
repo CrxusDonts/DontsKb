@@ -39,6 +39,7 @@ const projects =
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/support/auth-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,

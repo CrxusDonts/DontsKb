@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import {
   createEditorExtensions,
   type EditorDocument,
@@ -455,7 +456,7 @@ export function DocumentEditor({
         return false;
       },
       handleDOMEvents: {
-        keydown: (_view, event) => event.isComposing || event.keyCode === 229 || composingRef.current,
+        keydown: (_view, event) => isImeComposing(event) || composingRef.current,
         compositionstart: () => {
           composingRef.current = true;
           onCompositionChangeRef.current?.(true);
@@ -868,8 +869,7 @@ export function DocumentEditor({
   }, [documentId, editable]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (!editor?.isEditable || editor.isDestroyed || event.isComposing || event.keyCode === 229 || isComposing())
-        return;
+      if (!editor?.isEditable || editor.isDestroyed || isImeComposing(event) || isComposing()) return;
       const inPanel = document.activeElement?.closest('[data-find-replace]');
       if (
         (event.metaKey || event.ctrlKey) &&

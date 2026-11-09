@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -107,7 +108,7 @@ export function ContextAgentSidebar({
         className="w-[min(92vw,340px)] gap-0 p-0 [&>[data-slot=sheet-close]]:hidden"
         aria-describedby={undefined}
         onEscapeKeyDown={e => {
-          if (e.isComposing || e.keyCode === 229) e.preventDefault();
+          if (isImeComposing(e)) e.preventDefault();
         }}
       >
         <SheetTitle className="sr-only">情境 Agent</SheetTitle>

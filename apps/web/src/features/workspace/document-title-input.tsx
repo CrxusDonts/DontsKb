@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 
@@ -89,14 +90,7 @@ export function DocumentTitleInput({
         commit(event.currentTarget);
       }}
       onKeyDown={event => {
-        if (
-          event.key !== 'Enter' ||
-          event.nativeEvent.isComposing ||
-          event.keyCode === 229 ||
-          composing.current ||
-          commitFrame.current
-        )
-          return;
+        if (event.key !== 'Enter' || isImeComposing(event) || composing.current || commitFrame.current) return;
         event.preventDefault();
         onEnter();
       }}

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Trash2 } from 'lucide-react';
@@ -27,7 +28,7 @@ function FilterChips({
 }) {
   const entries = Object.entries({ '': '全部', ...options });
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isImeComposing(event)) return;
     const direction =
       event.key === 'ArrowRight' || event.key === 'ArrowDown'
         ? 1

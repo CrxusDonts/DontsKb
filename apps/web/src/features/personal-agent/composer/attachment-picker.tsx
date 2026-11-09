@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../../ui/ime';
 import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from '@dontskb/ui/kit/command';
 import { FileText, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -56,17 +57,14 @@ export function AttachmentPicker({
         label: `搜索${name}`,
         shouldFilter: false,
         onKeyDownCapture: event => {
-          if (
-            (event.key === 'Enter' || event.key === 'Escape') &&
-            (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
-          ) {
+          if ((event.key === 'Enter' || event.key === 'Escape') && (composing.current || isImeComposing(event))) {
             event.preventDefault();
             event.stopPropagation();
           }
         },
       }}
       onEscapeKeyDown={event => {
-        if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+        if (composing.current || isImeComposing(event)) event.preventDefault();
       }}
       onCloseAutoFocus={event => {
         event.preventDefault();

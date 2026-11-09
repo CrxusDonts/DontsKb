@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from '@dontskb/ui/kit/command';
@@ -193,7 +194,7 @@ export function CommandPalette({
       onOpenChange={onOpenChange}
       title="命令面板"
       onEscapeKeyDown={event => {
-        if (compositionRef.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+        if (compositionRef.current || isImeComposing(event)) event.preventDefault();
       }}
       onCloseAutoFocus={() => {
         const run = pendingCommand.current;
@@ -206,7 +207,7 @@ export function CommandPalette({
         label: '搜索页面、卡片或命令',
         shouldFilter: false,
         onKeyDownCapture: event => {
-          if (compositionRef.current || event.nativeEvent.isComposing || event.keyCode === 229) {
+          if (compositionRef.current || isImeComposing(event)) {
             event.stopPropagation();
           }
         },

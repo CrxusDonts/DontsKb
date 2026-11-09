@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
 import { Segmented } from '@dontskb/ui/kit/segmented';
@@ -177,7 +178,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   <SelectTrigger
                     size="sm"
                     onKeyDownCapture={event => {
-                      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                      if (isImeComposing(event)) {
                         event.preventDefault();
                         event.stopPropagation();
                       }
@@ -204,7 +205,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               <div
                 className="code-block-view-switch"
                 onKeyDownCapture={event => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  if (isImeComposing(event)) {
                     event.preventDefault();
                     event.stopPropagation();
                   }

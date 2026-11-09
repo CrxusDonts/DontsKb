@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -189,7 +190,7 @@ export function ExportDialog({
     mounted.current = true;
     search.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || isImeComposing(event) || event.defaultPrevented) return;
       event.preventDefault();
       close();
     };
@@ -326,7 +327,7 @@ export function ExportDialog({
           if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
         }}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
         onKeyDown={event => {
           if (

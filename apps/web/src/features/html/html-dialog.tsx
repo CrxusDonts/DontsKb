@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { createBlockId, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
@@ -154,7 +155,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
         onOpenAutoFocus={event => event.preventDefault()}
         onCloseAutoFocus={event => event.preventDefault()}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
       >
         <div className="p-5">
@@ -626,7 +627,7 @@ function HtmlDialogSession({
         onOpenAutoFocus={event => event.preventDefault()}
         onCloseAutoFocus={event => event.preventDefault()}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (isImeComposing(event)) event.preventDefault();
         }}
         onInteractOutside={event => event.preventDefault()}
         onDragOver={event => {

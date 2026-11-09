@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
@@ -382,7 +383,7 @@ export function DiagramDialog({
         aria-label="图表编辑器"
         aria-describedby={undefined}
         onEscapeKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) {
+          if (isImeComposing(event)) {
             event.preventDefault();
             return;
           }

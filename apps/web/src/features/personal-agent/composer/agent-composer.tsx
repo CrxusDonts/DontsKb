@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -282,13 +283,7 @@ export function AgentComposer({
               composing.current = false;
             }}
             onKeyDown={event => {
-              if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                event.nativeEvent.keyCode !== 229 &&
-                !composing.current
-              ) {
+              if (event.key === 'Enter' && !event.shiftKey && !isImeComposing(event) && !composing.current) {
                 event.preventDefault();
                 void send();
               }

@@ -1,3 +1,4 @@
+import { isImeComposing } from '../../ui/ime';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import type { ReactNode } from 'react';
 import { Button } from '@dontskb/ui/kit/button';
@@ -34,7 +35,7 @@ export function ConflictDialog({
         size="xl"
         className="conflict-dialog flex max-h-[86dvh] flex-col gap-4 max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
         onEscapeKeyDown={event => {
-          if (busy || event.isComposing || event.keyCode === 229) event.preventDefault();
+          if (busy || isImeComposing(event)) event.preventDefault();
         }}
         onPointerDownOutside={event => event.preventDefault()}
         onKeyDown={event => {
