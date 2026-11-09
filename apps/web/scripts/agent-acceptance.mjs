@@ -195,7 +195,7 @@ try {
   await state(rows(page).last(), 'completed');
   await send('SLOW 请验证停止');
   await state(rows(page).last(), 'running');
-  await page.getByRole('button', { name: '停止', exact: true }).click();
+  await rows(page).last().getByRole('button', { name: '停止', exact: true }).click();
   await state(rows(page).last(), 'cancelled');
   await send('FAIL');
   await state(rows(page).last(), 'blocked');
@@ -457,7 +457,13 @@ try {
   await send('EDIT_DOCUMENT:' + adjustDocument + ' 修改审批原文');
   await state(rows(page).last(), 'waiting_confirmation');
   const adjust = rows(page).last().getByRole('region', { name: '文章修改提案' });
-  await adjust.getByRole('button', { name: '调整要求' }).click();
+  // 窄宽度下“调整要求”收进“更多提案操作”菜单。
+  const adjustButton = adjust.getByRole('button', { name: '调整要求' });
+  if (await adjustButton.isVisible()) await adjustButton.click();
+  else {
+    await adjust.getByRole('button', { name: '更多提案操作' }).click();
+    await page.getByRole('menuitem', { name: '调整要求' }).click();
+  }
   await expect(input).toHaveValue('请调整：');
   await expect(input).toBeFocused();
   await state(rows(page).last(), 'waiting_confirmation');
