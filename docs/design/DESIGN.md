@@ -1,5 +1,7 @@
 # DontsKb · 温润磨砂工作区
 
+> 历史文档，已被[设计系统说明](design-system.md)取代。以下仅保留当时的方案、来源与验收记录，不代表当前界面或执行授权。
+
 Stitch 项目：[Personal Knowledge Base Platform](https://stitch.withgoogle.com/projects/466346895814793227)，2026-10-11 按各页面的「温润磨砂玻璃版」HTML 核对。页面稿优先于项目中较早的紫蓝色 Quiet Precision 规范。
 
 ## 视觉与体验

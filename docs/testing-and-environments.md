@@ -16,6 +16,8 @@ corepack pnpm test:tooling
 corepack pnpm verify
 ```
 
+`verify` 包含格式、弃用扫描及 `test:tooling`，其中生产 Caddy 测试会构建临时镜像、启动容器并回收本轮资源，完整执行需要 Docker。任务明确禁止 Docker 时，不运行该聚合入口；分别执行允许的检查，并报告未覆盖项，不把部分矩阵写成 `verify` 通过。
+
 test/check 禁用 Turbo 测试缓存，依赖构建可缓存。默认客户端单测不需要模型密钥或数据库；SDK/CLI/扩展仅使用 Java 协议。旧 Node API 的单元/HTTP/Drizzle/数据库/备份测试随实现退役，不将删除后的测试计为通过。
 
 Web Vitest 的 logic 项目运行纯 TS，components 项目使用 jsdom；浏览器事件顺序另需真实浏览器。编辑器测试显式声明 Node 类型依赖，不依赖已删除后端的传递类型。
@@ -35,7 +37,9 @@ Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执
 
 ## 浏览器与原生边界
 
-现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭。
+现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。
+
+`redesign` 工作树的 Web 使用 5174，Agent 开发预览的 Vite 启动方式、测试进程的 `E2E_LAYOUT_FIXTURE` 及认证前提见[开发指南](development.md#已运行后端与-redesign-工作树)。现有测试后端的同账号登录限额为每分钟 10 次；认证套件密集运行可能触发限流，应在报告中保留首轮结果，并将等待窗口后的定向复跑单独记录，不用重试配置掩盖。
 
 截图和浏览器自动化不能证明物理中文输入法、真实手机软键盘、折叠硬件、原生壳或屏幕阅读器可用。旧 Node Android 联调脚本已退役，Java 真机流程需单独验收；不能将移除旧脚本描述为真机通过。
 

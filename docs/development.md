@@ -15,6 +15,37 @@ corepack pnpm dev
 
 默认查找相邻后端；非相邻目录用 DONTS_BACKEND_ROOT 指定。入口委托后端 scripts/workspace.py，启动 Java8080、Web5173 和 Astro4321。Vite 的 /api 指向 Java，/blog、/blog-preview、/_astro 指向 reader。Ctrl+C 只停止本次进程，保留中间件与数据。Java 修改后重新构建；Web 保持热更新。
 
+## 已运行后端与 redesign 工作树
+
+后端已在 8080 运行时，只启动本工作树的 Vite，不运行会管理 Java 进程的 `pnpm dev`。主工作区占用 5173，`redesign` 使用 5174：
+
+```sh
+cd apps/web
+corepack pnpm exec vite --port 5174 --strictPort
+```
+
+需要查看 Agent 时，用以下命令替代上面的启动命令；修改 `VITE_AGENT_PREVIEW` 后须重启自己启动的 Vite。该开关只开启开发界面入口，不提供模型配置，也不证明真实模型可用；默认关闭。
+
+```sh
+VITE_AGENT_PREVIEW=true corepack pnpm exec vite --port 5174 --strictPort
+```
+
+以下回归命令在仓库根目录运行。`E2E_LAYOUT_FIXTURE=true` 由 Playwright 测试进程读取，用于启用纯布局 fixture 用例，不是 Vite 开关。全量重写回归需要先以上述命令启动 Agent 预览，再执行测试；默认环境回归则用不带 Agent 预览开关的 Vite。
+
+```sh
+E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test
+```
+
+认证回归另需环境变量 `DONTSKB_TEST_PASSWORD`，不得写入文件或日志。测试数据使用任务前缀和时间戳，只清理本轮创建的数据，不修改共享账号偏好。结束时停止自己启动的开发进程；其他并行工作树的分支、端口与范围见[任务执行规则](redesign/tasks/README.md)。
+
+## 组件与样式
+
+[鼠尾草设计系统](design/design-system.md)是当前公共 UI 约定，组件唯一入口为 `@dontskb/ui/kit/*`，图标使用 `lucide-react`。状态与业务数据留在 feature，不在 kit 中调用业务 API。Web、桌面和 Android 共用 Web 界面；扩展直接使用 kit，不导入 Web 内部源码。
+
+组件样式使用 Tailwind v4 的 `kb-*` 名称，颜色、圆角、阴影与动效以 `packages/ui/src/kit/theme.css` 为准，不写裸色值，不启用 Preflight。全局规则在 `apps/web/src/styles/base.css`，正文、ProseMirror 和 NodeView 内部规则在 `features/editor/editor-content.css`；不再添加过渡样式文件。旧 `tokens.css` / `tailwind.css` 的兼容别名仅供现有调用方，不作为新规则来源。
+
+保持减少动效、减少透明、强制颜色和粗指针适配；状态带文字，图标按钮有可访问名称与提示。菜单、弹窗和编辑器的组合输入、选区、关闭保护和焦点返回由现有控制器负责，不能为换肤删除或放宽测试。开发画廊 `/dev/design-system?theme=light`（或 `dark`）无需登录；[视觉稿](redesign/mockups/)用于比例和层次对照。
+
 ## 公开协议生成
 
 Java OpenAPI 是唯一协议来源。修改后生成客户端镜像和类型，不手改生成文件：

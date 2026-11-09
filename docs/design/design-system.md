@@ -62,6 +62,8 @@
 
 ## 组件清单
 
+kit 是 Web、桌面与 Android 共用 Web 界面、浏览器扩展的唯一公共组件来源。统一从 `@dontskb/ui/kit/*` 导入，业务控制器留在各 feature；Web 的 `src/ui` 只保留字段关联、页面选择、通知与离开确认等业务组合。图标从 `lucide-react` 导入，不另建公共控件入口。
+
 导入路径与关键接口如下，原生/Radix props 按对应组件透传。
 
 | 导入路径 | 用途与关键 props |
@@ -69,6 +71,7 @@
 | `@dontskb/ui/kit/button` | `Button`：`variant=primary/secondary/ghost/danger`、`size=sm/md/lg`、`asChild`；`IconButton`：`label`、`icon`、`size=sm/md` |
 | `@dontskb/ui/kit/input` | `Input`：原生输入属性、`aria-invalid` |
 | `@dontskb/ui/kit/textarea` | `Textarea`：多行输入、原生属性、`aria-invalid` |
+| `@dontskb/ui/kit/combobox` | `Combobox`：可搜索选项、`value`、`onValueChange`、`children`（原生 option）、`searchPlaceholder`；保留当前未知值 |
 | `@dontskb/ui/kit/checkbox` | `Checkbox`：`checked`、`onCheckedChange`、`disabled` |
 | `@dontskb/ui/kit/switch` | `Switch`：`checked`、`onCheckedChange`、`disabled` |
 | `@dontskb/ui/kit/badge` | `Badge`：`tone=neutral/primary/warning/danger/success` |
@@ -81,6 +84,7 @@
 | `@dontskb/ui/kit/tooltip` | `TooltipProvider`：`delayDuration`；`Tooltip`：`content`、`shortcut`、`side` |
 | `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`，始终提供 `DialogTitle`；`showCloseButton=false` 用于自行提供受保护关闭按钮的流程（默认显示关闭按钮） |
 | `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：抽屉，`SheetContent side=left/right/bottom`，提供 `SheetTitle` |
+| `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控通知条目及关闭回调，生命周期由业务通知 store 管理 |
 | `@dontskb/ui/kit/toaster` | `Toaster` 与 `toast()`：挂载通知容器，`toast(message, { action: { label, onClick } })` 支持撤销 |
 | `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline` |
 | `@dontskb/ui/kit/command` | `CommandDialog`：`open`、`onOpenChange`、`title`、`footer`；原语 `Command`、`CommandInput/List/Empty/Group/Item/Separator`，条目支持 `hint`、`shortcut`、`onSelect` |
@@ -110,12 +114,12 @@
 
 ## 迁移
 
-组件统一从 `@dontskb/ui/kit/*` 导入，旧组件入口、BeUI 与 Phosphor 依赖已移除。页面路径、页面选择、字段与业务通知控制器保留在 Web 的 `src/ui`；搜索选择和受控通知呈现由 kit 提供。Web 的全局规则统一在 `apps/web/src/styles/base.css`，正文与 ProseMirror / NodeView 内部规则统一在 `features/editor/editor-content.css`；组件布局和状态使用组件自身的 Tailwind 类。旧 `-fidelity` / `-redesign` 及组件 CSS 已移除。`packages/ui` 的 `tokens.css` 与 `tailwind.css` 仍为尚未迁移的工具类调用方提供兼容别名；新增规则只使用 `--kb-*`。旧设计文档仍作为历史背景保留。
+组件统一从 `@dontskb/ui/kit/*` 导入，旧公共组件入口与旧图标依赖已移除。页面路径、页面选择、字段与业务通知控制器保留在 Web 的 `src/ui`；搜索选择和受控通知呈现由 kit 提供。Web 的全局规则统一在 `apps/web/src/styles/base.css`，正文与 ProseMirror / NodeView 内部规则统一在 `features/editor/editor-content.css`；组件布局和状态使用组件自身的 Tailwind 类。旧 `-fidelity` / `-redesign` 及组件 CSS 已移除。`packages/ui` 的 `tokens.css` 与 `tailwind.css` 仍为尚未迁移的工具类调用方提供兼容别名；新增规则只使用 `--kb-*`。旧设计文档文首标记为历史记录，不能作为当前组件或布局的实现依据。
 
 
 ## 编辑页
 
-文章打开即可编辑；只读用于历史、回收站、恢复对比和被禁用的编辑会话。内容面使用实色 `kb-surface`。正文默认 680px，16px/1.8；标题 28px/650、字距 -0.01em；二级标题 19px；元信息 12px、`text-kb-fg-muted`，引用与反向链接点击打开详情栏。内容区顶部 36px，左右桌面 40px、手机 20px；窄屏正文额外保留 36px 块控件轨道，保证触控入口完整可见。
+文章打开即可编辑；只读用于历史、回收站、恢复对比和被禁用的编辑会话。内容面使用实色 `kb-surface`。正文默认 680px，16px/1.8；标题 28px/650、字距 -0.01em；二级标题 19px；元信息 12px、`text-kb-fg-muted`，引用与反向链接点击打开详情栏。内容区顶部 36px，左右桌面 40px、手机 20px；手机正文与标题左对齐，不为块控件预留轨道；点按正文块后以浮层显示插入与拖动入口，组合输入期间不显示该浮层。
 
 选中文字时出现 `kb-glass` 格式工具条：段落类型、加粗、斜体、链接、引用、更多格式、问 Agent（能力开启时）。容器描边 `kb-line`、圆角 12px；按钮高 28px、圆角 7px，激活态为 `kb-tint` / `kb-tint-fg`。组合输入期间隐藏，不打断输入；Escape 关闭并保留编辑焦点。
 
@@ -159,7 +163,7 @@ Agent 面板沿用外壳 340px 右侧位置，头部为 `kb-glass`，高 46px，
 
 用户消息为强调色右侧气泡，最大宽 80%；回答以 16px/1.8 正文无气泡排版。脚注与来源卡片只来自任务 materials，点击打开冻结材料。执行步骤运行中展开、完成后折叠；来源、工具次数和耗时只展示真实记录。向上阅读后显示“回到最新”。
 
-提案用实色 `kb-surface`、`kb-line` 描边、14px 圆角，状态胶囊始终配文字。文章增删预览使用 success/danger tint，删除加删除线，超过 12 行可展开；全文对比与参数对话框关闭后恢复按钮焦点。服务操作列出风险和全部参数，收集条目展示前三行并允许查看全文。确认只由明确点击触发，未知结果沿原操作核实。任务横幅分别用 subtle、warning tint、danger tint 表达排队/停止、受阻和超限。旧 `personal-agent.css` 与 UI `agent-*` 适配导出已移除，任务行和审批恢复控制器位于消息/提案目录。
+提案用实色 `kb-surface`、`kb-line` 描边、14px 圆角，状态胶囊始终配文字。文章增删预览使用 success/danger tint，删除加删除线，超过 12 行可展开；全文对比与参数对话框关闭后恢复按钮焦点。服务操作列出风险和全部参数，收集条目展示前三行并允许查看全文。确认只由明确点击触发，未知结果沿原操作核实。340px 面板中文章/服务提案只保留主要操作和全文对比（服务操作为参数查看），文章的调整与拒绝、服务的拒绝收进“更多提案操作”；足够宽时显示全部操作。收集提案保留内联拒绝。执行步骤行右侧提供“执行详情”和运行中的“停止”，长参数用一个“展开 / 收起”入口。任务横幅分别用 subtle、warning tint、danger tint 表达排队/停止、受阻和超限。旧 `personal-agent.css` 与 UI `agent-*` 适配导出已移除，任务行和审批恢复控制器位于消息/提案目录。
 
 
 ### 样式维护

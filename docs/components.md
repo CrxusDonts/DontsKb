@@ -1,6 +1,6 @@
 # 公共组件与主题
 
-> 历史文档，当前组件约定见[设计系统说明](design/design-system.md)。
+> 历史文档，已被[设计系统说明](design/design-system.md)取代。以下仅保留当时的方案、来源与验收记录，不代表当前界面或执行授权。
 
 [文档导航](README.md) · [开发指南](development.md)
 
