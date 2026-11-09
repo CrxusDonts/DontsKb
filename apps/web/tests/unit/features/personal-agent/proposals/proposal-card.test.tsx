@@ -120,6 +120,8 @@ it.each([
   );
   await screen.findByRole('heading', { name: 'GitHub / create_issue' });
   expect(screen.getByText(label!)).toBeVisible();
+  expect(screen.queryByText(/^风险：/m)).not.toBeInTheDocument();
+  expect(screen.getByText(/有效期至 2099年/)).toBeVisible();
   expect(screen.getByRole('table', { name: '全部参数' })).toHaveTextContent('nested');
   fireEvent.click(screen.getByText('展开长值'));
   expect(screen.getByText('长'.repeat(220))).toBeVisible();

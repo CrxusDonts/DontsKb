@@ -128,7 +128,9 @@ export function ProposalCard({
       </header>
       <div className="space-y-3 p-3.5 text-[13px] leading-relaxed">
         {document && <p className="m-0 text-xs text-kb-fg-muted">基于第 {proposal.baseRevision} 版</p>}
-        <p className="m-0 text-[11px] text-kb-fg-faint">有效期至 {new Date(proposal.expiresAt).toLocaleString()}</p>
+        <p className="m-0 text-[11px] text-kb-fg-faint">
+          有效期至 {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
+        </p>
         {status === 'conflicted' && (
           <p role="alert" className="text-kb-warning">
             页面已被修改，原提案未应用。请核对全文对比。
@@ -173,7 +175,9 @@ export function ProposalCard({
             />
           ) : service ? (
             <>
-              <p className="whitespace-pre-wrap text-xs text-kb-fg-muted">{detail.beforeMarkdown}</p>
+              <p className="whitespace-pre-wrap text-xs text-kb-fg-muted">
+                {detail.beforeMarkdown.replace(/^风险：[ \t]*\w+[ \t]*\n?/m, '').trim()}
+              </p>
               <div
                 ref={parameterPanel}
                 tabIndex={-1}
