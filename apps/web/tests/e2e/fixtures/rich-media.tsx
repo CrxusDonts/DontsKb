@@ -14,8 +14,8 @@ import { createColumnsNodeViewExtension } from '../../../src/features/editor/col
 import { PagePreview } from '../../../src/features/editor/page-preview';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
-import '../../../src/features/editor/editor.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/features/editor/editor-content.css';
+import '../../../src/styles/base.css';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const paragraph = (blockId: string, text: string) => ({

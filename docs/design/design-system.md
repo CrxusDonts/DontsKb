@@ -110,7 +110,7 @@
 
 ## 迁移
 
-组件统一从 `@dontskb/ui/kit/*` 导入，旧组件入口、BeUI 与 Phosphor 依赖已移除。页面路径、页面选择、字段与业务通知控制器保留在 Web 的 `src/ui`；搜索选择和受控通知呈现由 kit 提供。`tokens.css` 与 `tailwind.css` 暂时保留旧样式到 `--kb-*` 的桥接，待子项目 7 的样式清理任务处理。旧设计文档仍作为历史背景保留。
+组件统一从 `@dontskb/ui/kit/*` 导入，旧组件入口、BeUI 与 Phosphor 依赖已移除。页面路径、页面选择、字段与业务通知控制器保留在 Web 的 `src/ui`；搜索选择和受控通知呈现由 kit 提供。Web 的全局规则统一在 `apps/web/src/styles/base.css`，正文与 ProseMirror / NodeView 内部规则统一在 `features/editor/editor-content.css`；组件布局和状态使用组件自身的 Tailwind 类。旧 `-fidelity` / `-redesign` 及组件 CSS 已移除。`packages/ui` 的 `tokens.css` 与 `tailwind.css` 仍为尚未迁移的工具类调用方提供兼容别名；新增规则只使用 `--kb-*`。旧设计文档仍作为历史背景保留。
 
 
 ## 编辑页
@@ -139,7 +139,7 @@
 - 块排版浮条采用 kit Button、Lucide、`kb-glass`、12px 圆角和 `--kb-shadow-overlay`。图片设置改为 kit Popover、Input、Segmented，支持宽度预设、对齐、块高度、替代文字和替换文件；Popover 在 `.workspace-main` 与视口内避让。
 - 附件为单行卡片，按类型显示 FileText/FileArchive，文件名 13px，体积 12px 次级文字，右侧下载。上传占位与取消沿既有控制器，只覆盖外观。
 - 图片查看器使用 kit Dialog，深色画布、右上关闭和 ZoomIn/ZoomOut/RotateCcw；保留焦点返回、Escape、滚轮/手势缩放与原始大小。Portal 挂载后才测量画布与建立滚动锁。
-- Draw.io 预览为实色，编辑按钮 secondary、小号；空态有图标、文字与创建按钮。现有原生“放弃修改”确认仍在顶层，`diagram.css` 显式允许该确认接收指针事件，避免 kit 模态的 body 指针限制拦截确认。父对话框将 Escape 的取消事件交给已有的顶层确认，避免一次 Escape 同时关闭确认与编辑器。
+- Draw.io 预览为实色，编辑按钮 secondary、小号；空态有图标、文字与创建按钮。现有原生“放弃修改”确认仍在顶层，`styles/base.css` 显式允许该确认接收指针事件，避免 kit 模态的 body 指针限制拦截确认。父对话框将 Escape 的取消事件交给已有的顶层确认，避免一次 Escape 同时关闭确认与编辑器。
 - HTML 使用 kit Dialog（最大 1100px，手机全屏）、Tabs、Input、Textarea、Checkbox 与 DropdownMenu。源码/预览通过 TabsContent 关联标签，保留挂载；桌面左右、手机上下排列。草稿队列、提交/取消、上传恢复和账号隔离沿用原实现。
 - `html-runtime.ts`、runtime host、隔离脚本、sandbox 与授权资源生命周期不变；`html-preview.tsx` 只更换外框、状态层样式和重试按钮。
 
@@ -160,3 +160,10 @@ Agent 面板沿用外壳 340px 右侧位置，头部为 `kb-glass`，高 46px，
 用户消息为强调色右侧气泡，最大宽 80%；回答以 16px/1.8 正文无气泡排版。脚注与来源卡片只来自任务 materials，点击打开冻结材料。执行步骤运行中展开、完成后折叠；来源、工具次数和耗时只展示真实记录。向上阅读后显示“回到最新”。
 
 提案用实色 `kb-surface`、`kb-line` 描边、14px 圆角，状态胶囊始终配文字。文章增删预览使用 success/danger tint，删除加删除线，超过 12 行可展开；全文对比与参数对话框关闭后恢复按钮焦点。服务操作列出风险和全部参数，收集条目展示前三行并允许查看全文。确认只由明确点击触发，未知结果沿原操作核实。任务横幅分别用 subtle、warning tint、danger tint 表达排队/停止、受阻和超限。旧 `personal-agent.css` 与 UI `agent-*` 适配导出已移除，任务行和审批恢复控制器位于消息/提案目录。
+
+
+### 样式维护
+
+`editor-content.css` 首行必须声明 `theme, base, components, utilities` 的完整层顺序，确保孤立编辑器 fixture 先加载正文样式时，基础表单规则也不会压过控件状态。颜色来自 `packages/ui/src/kit/theme.css`，包括浅暗色语法高亮、历史标记映射与图片手柄描边；正文不另建调色板。原生安全区、折叠屏 pane 和空编辑器提示是运行时输入，继续沿用已有变量名。
+
+组件迁移到 utilities 后，应同时迁移宽版/错误/窄屏条件，避免旧 components 层规则失去优先级；直接赋值的 DOM class 字符串只能包含一种当前状态颜色。测试 fixture 显式引入 `base.css` 和所需正文入口。详见 [07-03 清理记录](../redesign/tasks/07-03-legacy-styles-report.md)。

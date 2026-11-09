@@ -36,7 +36,7 @@ export function PageNameButton({
       <Tooltip
         delay={350}
         shouldOpen={shouldOpen}
-        className="page-name-tooltip"
+        className="page-name-tooltip z-100 max-w-[min(22rem,calc(100vw-16px))] max-h-[calc(100dvh-16px)] overflow-auto wrap-anywhere [&_strong]:block [&_strong]:font-semibold [&_span]:mt-1 [&_span]:block [&_span]:text-[13px] [&_span]:text-kb-fg-muted"
         content={
           <>
             <strong>{title}</strong>

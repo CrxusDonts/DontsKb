@@ -280,7 +280,10 @@ function LoadedDocumentPage({
     editor = <LoadingPlaceholder article label="正在检查本地草稿…" />;
   } else if (draftCheckState === 'error') {
     editor = (
-      <section className="document-local-error" role="alert">
+      <section
+        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-xl border border-solid border-kb-line bg-kb-subtle p-4 text-kb-fg-muted [&_p]:m-0"
+        role="alert"
+      >
         <p>
           {unsupportedDraftError === undefined
             ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
@@ -338,12 +341,15 @@ function LoadedDocumentPage({
           </span>
         ) : null}
         {!missingBlockTarget ? null : (
-          <p className="block-target-notice" role="status">
+          <p className="block-target-notice mt-3 mb-0 text-[13px] text-kb-fg-muted" role="status">
             目标块已不存在
           </p>
         )}
         {saveState.status !== 'storage-error' ? null : (
-          <div className="document-local-error" role="alert">
+          <div
+            className="document-local-error mt-4 grid justify-items-start gap-3 rounded-xl border border-solid border-kb-line bg-kb-subtle p-4 text-kb-fg-muted [&_p]:m-0"
+            role="alert"
+          >
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
             <Button type="button" onClick={() => void retryDraftStorage()}>
               重试保存草稿

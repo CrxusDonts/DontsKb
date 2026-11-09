@@ -24,7 +24,8 @@ function report(message: string | null) {
   if (status === null) {
     status = document.createElement('div');
     status.id = 'desktop-status';
-    status.className = 'desktop-status';
+    status.className =
+      'desktop-status fixed right-6 bottom-6 z-1000 max-w-[min(440px,calc(100vw-48px))] rounded-xl border border-solid border-kb-line bg-kb-surface px-4 py-3 text-sm text-kb-fg shadow-kb-overlay';
     status.setAttribute('role', 'status');
     document.body.append(status);
   }

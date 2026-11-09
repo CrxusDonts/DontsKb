@@ -21,7 +21,7 @@ import { BlockOptionsMenu } from './block-options-menu';
 
 import { useEditorEditable } from './editability-context';
 import { MermaidPreview } from './mermaid-preview';
-import './blocks-fidelity.css';
+import './editor-content.css';
 import {
   editorCodeHighlighter,
   normalizeSyntaxLanguage,
@@ -311,7 +311,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             ) : null}
           </div>
           {copyStatus === 'failed' ? (
-            <p className="block-feedback block-feedback-error" contentEditable={false} role="alert">
+            <p
+              className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
+              contentEditable={false}
+              role="alert"
+            >
               复制失败，请手动选择代码
             </p>
           ) : null}

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { EditorDocument } from '@dontskb/editor';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import '../../../src/styles/tokens.css';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 
 const kind = new URLSearchParams(location.search).get('kind') ?? 'paragraph';
 const paragraph = { type: 'paragraph', attrs: { blockId: 'original' }, content: [{ type: 'text', text: '前文后文' }] };

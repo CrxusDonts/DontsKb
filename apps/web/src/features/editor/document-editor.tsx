@@ -913,12 +913,12 @@ export function DocumentEditor({
 
   return (
     <EditorEditabilityProvider value={editable}>
-      <div className="document-editor" data-editable={editable}>
+      <div className="document-editor relative min-h-64" data-editable={editable}>
         {editable ? (
           <>
             <input
               ref={imagePickerRef}
-              className="asset-file-input"
+              className="asset-file-input sr-only pointer-events-none"
               data-asset-kind="image"
               type="file"
               accept="image/png,image/jpeg,image/gif,image/webp"
@@ -932,7 +932,7 @@ export function DocumentEditor({
             />
             <input
               ref={attachmentPickerRef}
-              className="asset-file-input"
+              className="asset-file-input sr-only pointer-events-none"
               data-asset-kind="attachment"
               type="file"
               accept="application/pdf,text/plain,text/markdown,text/csv,application/json,application/zip,.md,.csv,.json,.zip"

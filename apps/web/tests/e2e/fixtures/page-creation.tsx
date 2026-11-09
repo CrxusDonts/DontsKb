@@ -12,9 +12,9 @@ import type { DocumentApi, DocumentSnapshot } from '../../../src/features/docume
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import '../../../src/styles/tailwind.css';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const sidebarMode = new URLSearchParams(location.search).has('sidebar');

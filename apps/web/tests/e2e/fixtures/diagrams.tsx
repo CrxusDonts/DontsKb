@@ -6,6 +6,7 @@ import { DiagramDialog, DiagramServicesProvider } from '../../../src/features/di
 
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
+import '../../../src/styles/base.css';
 
 const files = new Map<string, File>();
 const client = createAssetContent({

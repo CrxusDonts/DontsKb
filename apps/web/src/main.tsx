@@ -1,8 +1,6 @@
 import './styles/tailwind.css';
 import './styles/tokens.css';
-import './styles/workspace.css';
-import './styles/desktop.css';
-import './styles/html.css';
+import './styles/base.css';
 
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { bootstrapPlatform } from './platform/bootstrap';

@@ -24,7 +24,7 @@ import type { HtmlDraft } from './html-draft-store';
 import { decodeHtmlInput } from './html-input';
 import { HtmlPreview } from './html-preview';
 import { useHtmlServices } from './html-services';
-import '../editor/blocks-fidelity.css';
+import '../editor/editor-content.css';
 
 interface LoadedHtml {
   assetId: string;

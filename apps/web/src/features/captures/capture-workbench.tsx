@@ -298,19 +298,19 @@ export function CaptureWorkbench({
   return (
     <div
       ref={root}
-      className="inbox-workspace relative flex min-w-0 flex-1 flex-col text-kb-fg"
+      className="inbox-workspace has-[.capture-batch-bar]:[&>.inbox-content]:pb-[100px] data-[full-page=true]:[&>.capture-list-topbar]:hidden data-[full-page=true]:[&>.inbox-composer]:hidden relative flex min-w-0 flex-1 flex-col text-kb-fg"
       data-native-mobile={nativeMobile}
       data-full-page={!desktop && Boolean(activeId)}
       data-detail-open={Boolean(activeId)}
       data-testid="capture-workbench"
     >
-      <div className="capture-list-topbar">
+      <div className="capture-list-topbar flex items-center gap-2.5 border-0 border-b border-solid border-kb-line px-[18px] py-2 max-md:flex-wrap">
         <div>
-          <h2 className="inbox-title text-[13px] font-semibold">
+          <h2 className="inbox-title m-0 text-[13px] font-semibold">
             {filters.trashed ? '收集回收站' : captureStateLabels[filters.organizationState ?? 'pending']}
           </h2>
         </div>
-        <div className="capture-heading-actions">
+        <div className="capture-heading-actions ml-auto flex items-center gap-2 max-md:m-0 max-md:w-full">
           <label className="inbox-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
             <span className="sr-only">搜索收集</span>
             <Search
@@ -504,7 +504,7 @@ export function CaptureWorkbench({
           />
         ) : null}
       </div>
-      <div className="capture-batch-anchor">
+      <div className="capture-batch-anchor sticky bottom-0 z-40 h-0">
         <CaptureBatchBar
           count={checked.length}
           archived={Boolean(filters.trashed) || selected.some(item => item.organizationState === 'archived')}

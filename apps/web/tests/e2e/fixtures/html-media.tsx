@@ -5,7 +5,7 @@ import { HtmlDialog, rememberHtmlDialogTrigger } from '../../../src/features/htm
 import { HtmlDraftStore } from '../../../src/features/html/html-draft-store';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/html.css';
+import '../../../src/styles/base.css';
 
 const store = new HtmlDraftStore('03-05-html-media-fixture');
 function Fixture() {

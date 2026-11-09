@@ -148,7 +148,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
     >
       <DialogContent
         ref={dialog}
-        className="html-dialog"
+        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none"
         aria-label="HTML 草稿"
         aria-describedby={undefined}
         onOpenAutoFocus={event => event.preventDefault()}
@@ -620,7 +620,7 @@ function HtmlDialogSession({
       <DialogContent
         ref={dialog}
         size="xl"
-        className="html-dialog flex flex-col gap-0 overflow-hidden p-0 max-md:h-dvh max-md:max-h-none max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none flex flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={`${id}-title`}
         aria-describedby={undefined}
         onOpenAutoFocus={event => event.preventDefault()}

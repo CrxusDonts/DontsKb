@@ -6,7 +6,7 @@ import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRend
 import { Columns2, Rows2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useEditorEditable } from './editability-context';
-import './columns-node-view.css';
+import './editor-content.css';
 
 export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   const editable = useEditorEditable(editor);

@@ -52,8 +52,8 @@ import { DocumentPageMoreMenu } from './document-page-more-menu';
 import { DocumentTitleInput } from './document-title-input';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
-import './workspace-redesign.css';
-import './mobile-workspace.css';
+import '../../styles/base.css';
+
 export interface WorkspaceShellProps {
   editor: ReactNode;
   sidebarContext?: ReactNode;
@@ -877,11 +877,11 @@ export function WorkspaceShell({
               <article
                 className={
                   contentLayout === 'settings'
-                    ? 'settings-canvas w-full min-w-0'
+                    ? 'settings-canvas w-full min-w-0 [&>.editor-slot]:min-h-0'
                     : contentLayout === 'home'
-                      ? 'workspace-home-canvas w-full min-w-0'
+                      ? 'workspace-home-canvas w-full min-w-0 max-w-[1280px]'
                       : contentLayout === 'collection'
-                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6'
+                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
                         : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
                 }
                 data-reading-width={readingWidth}
@@ -920,7 +920,7 @@ export function WorkspaceShell({
                 )}
                 <div
                   aria-busy={documentLoading || documentPreparing}
-                  className="editor-slot min-h-64 text-base leading-[1.8] text-kb-fg"
+                  className="editor-slot max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
                 >
                   <AskAgentContext.Provider
                     value={

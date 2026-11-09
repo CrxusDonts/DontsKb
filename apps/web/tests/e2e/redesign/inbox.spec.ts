@@ -515,6 +515,7 @@ test.describe('detail panel and full-page acceptance', () => {
     await expect(note).toHaveValue('跨断点的未保存备注');
     const sheet = page.getByRole('dialog', { name: '收集详情', exact: true });
     await expect(sheet).toBeVisible();
+    await expect(sheet.locator(':scope > [data-slot=sheet-close]')).toBeHidden();
     await expect
       .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="sheet-content"]'))))
       .toBe(true);

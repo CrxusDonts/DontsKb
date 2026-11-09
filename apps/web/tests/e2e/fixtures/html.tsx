@@ -8,8 +8,7 @@ import { HtmlPageDialog } from '../../../src/features/html/html-page-dialog';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/workspace.css';
-import '../../../src/styles/html.css';
+import '../../../src/styles/base.css';
 
 const files = new Map<string, File>();
 const contentClient = createAssetContent({

@@ -43,7 +43,8 @@ export function useBlockDrag(editor: Editor, target: RefObject<BlockTarget | nul
   useEffect(() => {
     const content = editor.view.dom;
     const marker = document.createElement('div');
-    marker.className = 'block-drop-indicator';
+    marker.className =
+      'block-drop-indicator pointer-events-none fixed z-100 border-0 border-t-2 border-solid border-kb-primary bg-kb-surface/90 text-right text-[13px] leading-[18px] text-kb-primary';
     marker.setAttribute('role', 'status');
     marker.setAttribute('aria-label', '块放置位置');
     marker.hidden = true;

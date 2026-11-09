@@ -14,9 +14,9 @@ import {
   createDesktopLifecycle,
 } from '../../../src/platform/desktop-lifecycle';
 import { installPreloadRecovery } from '../../../src/platform/preload-recovery';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 let releaseCreate: (() => void) | undefined;
 let releaseCheckpoint: (() => void) | undefined;

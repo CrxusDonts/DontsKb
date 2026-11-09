@@ -5,9 +5,9 @@ import { router } from './app/app';
 import { AppProviders } from './app/providers';
 import { applyTheme } from './app/theme';
 import './styles/tailwind.css';
-import './features/editor/editor.css';
+import './features/editor/editor-content.css';
 import './styles/tokens.css';
-import './styles/workspace.css';
+import './styles/base.css';
 
 // 首帧前应用主题偏好，避免浅色闪烁
 applyTheme();

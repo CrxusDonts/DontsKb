@@ -20,8 +20,8 @@ import { createHtmlNodeViewExtension } from '../../../src/features/html/html-nod
 import { nodesFidelityAssets, nodesFidelityContent, nodesFidelityDiagramServices } from './nodes-fidelity-content';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
-import '../../../src/features/editor/editor.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/features/editor/editor-content.css';
+import '../../../src/styles/base.css';
 
 const textBlocks = new URLSearchParams(location.search).has('text-blocks');
 const initialContent = textBlocks

@@ -44,7 +44,7 @@ export function CaptureBatchBar({
   return (
     <TooltipProvider>
       <div
-        className="capture-batch-bar absolute bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-1.5 rounded-full bg-kb-fg py-1.5 pl-4 pr-2 text-kb-surface shadow-[0_12px_30px_rgba(0,0,0,.25)] max-md:flex-wrap max-md:justify-center max-md:gap-1 max-md:rounded-[24px] max-md:px-2"
+        className="capture-batch-bar animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] motion-reduce:animate-none [[data-theme=dark]_&]:bg-kb-subtle [[data-theme=dark]_&]:text-kb-fg [[data-theme=dark]_&]:border [[data-theme=dark]_&]:border-solid [[data-theme=dark]_&]:border-kb-control forced-colors:bg-[Canvas] forced-colors:text-[CanvasText] forced-colors:border forced-colors:border-solid forced-colors:border-[CanvasText] forced-colors:[&_button]:bg-[Canvas] forced-colors:[&_button]:text-[CanvasText] forced-colors:[&_button]:border forced-colors:[&_button]:border-solid forced-colors:[&_button]:border-[CanvasText] absolute bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-1.5 rounded-full bg-kb-fg py-1.5 pl-4 pr-2 text-kb-surface shadow-[0_12px_30px_rgba(0,0,0,.25)] max-md:flex-wrap max-md:justify-center max-md:gap-1 max-md:rounded-[24px] max-md:px-2"
         role="group"
         aria-label="批量整理操作"
         onKeyDown={event => {

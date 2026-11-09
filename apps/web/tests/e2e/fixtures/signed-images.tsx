@@ -7,9 +7,9 @@ import { createAssetAccess } from '../../../src/features/assets/asset-access';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
 import type { AuthEvent } from '../../../src/features/auth/auth-session';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 const listeners = new Set<(event: AuthEvent) => void>();
 const subscribe = (listener: (event: AuthEvent) => void) => {

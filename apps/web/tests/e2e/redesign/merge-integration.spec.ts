@@ -26,6 +26,10 @@ test('export focuses search and starts without descendants', async ({ page }) =>
 test('hovered and touch media controls leave the header readable', async ({ page, browser }) => {
   const check = async (target: typeof page) => {
     await target.goto('/tests/e2e/fixtures/nodes-fidelity.html');
+    await expect(target.getByRole('img', { name: 'Mermaid 图表', exact: true })).toBeVisible();
+    await target.getByRole('img', { name: 'Mermaid 图表', exact: true }).evaluate(async image => {
+      await (image as HTMLImageElement).decode();
+    });
     const frame = target
       .locator('.image-presentation-frame')
       .filter({ has: target.locator('.diagram-block-toolbar') })

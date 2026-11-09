@@ -347,7 +347,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
   return (
     <DragHandle
       editor={editor}
-      className="block-drag-handle"
+      className="block-drag-handle z-25"
       nested
       onElementDragStart={startDrag}
       onNodeChange={({ node, pos }) => {
@@ -358,9 +358,12 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         }
       }}
     >
-      <div className="block-controls" style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}>
+      <div
+        className="block-controls relative flex gap-px pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0] max-[719px]:[translate:0_0]"
+        style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
+      >
         <button
-          className="block-control-button block-add inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
+          className="block-control-button block-add max-[1180px]:hidden inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
           type="button"
           aria-label="添加块"
           title="在下方添加块"
@@ -370,7 +373,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         </button>
         <button
           ref={gripRef}
-          className="block-control-button block-grip inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
+          className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
           type="button"
           aria-label="块操作"
           title="块操作；拖动可移动块"
@@ -381,7 +384,10 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
           <GripVertical aria-hidden size={18} />
         </button>
         {message ? (
-          <span className="block-action-status" role="status">
+          <span
+            className="block-action-status absolute top-[30px] left-0 w-max max-w-[220px] rounded-md border border-solid border-kb-line bg-kb-surface px-2 py-[5px] text-[13px]"
+            role="status"
+          >
             {message}
           </span>
         ) : null}

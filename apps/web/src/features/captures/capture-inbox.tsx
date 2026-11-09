@@ -14,7 +14,7 @@ import {
   useCaptureApi,
 } from './capture-api';
 import { CaptureCard } from './capture-card';
-import './capture-workbench.css';
+import '../../styles/base.css';
 import { CaptureUndoNotice } from './capture-undo';
 import { useCaptureListMotion } from './use-capture-list-motion';
 

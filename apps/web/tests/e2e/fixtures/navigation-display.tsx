@@ -7,7 +7,7 @@ import type { DocumentTreeItem } from '../../../src/features/workspace/document-
 import { PageTree } from '../../../src/features/workspace/page-tree';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 const items: DocumentTreeItem[] = Array.from({ length: 90 }, (_, index) => ({
   id: `page-${index}`,

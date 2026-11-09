@@ -39,7 +39,7 @@ import {
 import { PageNameButton } from './page-name-button';
 import type { DocumentTreeMoveRequest } from './use-document-tree';
 import { usePageTreeMotion } from './use-page-tree-motion';
-import './navigation-fidelity.css';
+import '../../styles/base.css';
 
 // Let touch gestures scroll the tree; moving on touch uses the page menu.
 class PageRowPointerSensor extends PointerSensor {
@@ -190,7 +190,9 @@ function PageTreeMenu({
           if (restoreMenuFocus.current) returnFocusRef.current?.focus({ preventScroll: true });
         }}
       >
-        <p className="page-tree-menu-title">{pageLabel(state.item)}</p>
+        <p className="page-tree-menu-title m-0 truncate px-[9px] pt-[7px] pb-1.5 text-[13px] leading-[1.35] text-kb-fg-muted">
+          {pageLabel(state.item)}
+        </p>
         {choosingDestination ? (
           <>
             <MenuItem
@@ -267,7 +269,10 @@ function PageTreeMenu({
           </>
         )}
         {copyStatus ? (
-          <p className="page-tree-menu-status" role={copyStatus.startsWith('无法') ? 'alert' : 'status'}>
+          <p
+            className="page-tree-menu-status mx-[9px] mt-1 mb-[5px] text-[13px] leading-[1.4] text-kb-fg-muted"
+            role={copyStatus.startsWith('无法') ? 'alert' : 'status'}
+          >
             {copyStatus}
           </p>
         ) : null}
@@ -390,7 +395,7 @@ function SortablePageRow({
             }}
           />
         </div>
-        <span className="page-row-actions ml-auto grid w-6! shrink-0 place-items-center bg-inherit! before:hidden pointer-coarse:w-11!">
+        <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto grid w-6! shrink-0 place-items-center bg-inherit! before:hidden pointer-coarse:w-11!">
           <button
             type="button"
             className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
@@ -701,7 +706,7 @@ export function SortablePageTree({
         onDragEnd={finishDrag}
       >
         <SortableContext items={flattened.map(item => item.id)} strategy={verticalListSortingStrategy}>
-          <ul {...tree.getContainerProps('工作区页面')} className="page-list mt-1 mb-0 list-none p-0">
+          <ul {...tree.getContainerProps('工作区页面')} className="page-list w-max min-w-full mt-1 mb-0 list-none p-0">
             {tree.getItems().map(treeItem => {
               const item = { ...treeItem.getItemData(), depth: treeItem.getItemMeta().level };
               return (

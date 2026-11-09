@@ -1,5 +1,17 @@
 /* 鼠尾草设计系统 token。值来自 docs/redesign/mockups/design-system.html。 */
 :root {
+  --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --kb-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --kb-code-keyword: #7945a0;
+  --kb-code-string: #326b46;
+  --kb-code-number: #975112;
+  --kb-code-function: #245ea8;
+  --kb-code-type: #7945a0;
+  --kb-code-property: #a52f36;
+  --kb-mark-blue: #dce9fa;
+  --kb-mark-purple: #eddff5;
+  --kb-on-image-handle: #ffffff;
+
   --kb-shell-from: #dde8e1;
   --kb-shell-to: #e8ebdc;
   --kb-surface: #ffffff;
@@ -98,6 +110,15 @@
 }
 
 [data-theme="dark"] {
+  --kb-code-keyword: #c8a4ed;
+  --kb-code-string: #7cc4a0;
+  --kb-code-number: #f5a35c;
+  --kb-code-function: #91bcf5;
+  --kb-code-type: #c8a4ed;
+  --kb-code-property: #f28b82;
+  --kb-mark-blue: #22334a;
+  --kb-mark-purple: #34283f;
+
   --kb-shell-from: #1b2420;
   --kb-shell-to: #22261c;
   --kb-surface: #232a26;

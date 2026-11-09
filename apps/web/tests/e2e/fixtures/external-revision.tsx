@@ -8,9 +8,9 @@ import { DocumentConflictError } from '../../../src/features/documents/save-cont
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
 import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const controls = document.getElementById('controls')!;

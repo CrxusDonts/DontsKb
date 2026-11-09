@@ -1,5 +1,0 @@
-/* The native top-layer backdrop cannot be represented by page layout utilities. */
-.image-viewer::backdrop {
-  background: var(--overlay-scrim-strong);
-  backdrop-filter: blur(6px);
-}

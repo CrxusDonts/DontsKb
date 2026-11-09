@@ -30,7 +30,7 @@ import {
   takeCaptureText,
   type ToolSession,
 } from './tool-bridge';
-import './tool-plugin.css';
+import '../../styles/base.css';
 
 function CompactDocumentChrome(props: WorkspaceShellProps) {
   useEffect(() => {
@@ -45,8 +45,11 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
       header.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
   }, [props.currentDocumentId, props.documentEditingDisabled, props.documentLoading]);
   return (
-    <section className="tool-document">
-      <header ref={header} className="tool-document-header">
+    <section className="tool-document mx-auto max-w-[880px] px-6 py-5">
+      <header
+        ref={header}
+        className="tool-document-header flex items-start gap-2 [&_.document-title-input]:min-w-0 [&_.document-title-input]:flex-1 [&_.document-title-input]:text-[26px]"
+      >
         <DocumentTitleInput
           title={props.documentTitle ?? ''}
           documentId={props.currentDocumentId}
@@ -74,7 +77,10 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
           {props.saveStatusDescription}
         </p>
       ) : null}
-      <div ref={editor} className="tool-editor">
+      <div
+        ref={editor}
+        className="tool-editor min-h-[60dvh] [&_.editor-toolbar]:sticky [&_.editor-toolbar]:top-0 [&_.editor-toolbar]:z-2"
+      >
         {props.editor}
       </div>
       {history ? (
@@ -128,7 +134,7 @@ export function ToolPage({
   }, [session, retry]);
   if (connectionError)
     return (
-      <div className="tool-search">
+      <div className="tool-search mx-auto max-w-[840px] p-5 [&_ul]:my-4 [&_ul]:list-none [&_ul]:p-0 [&_li]:flex [&_li]:items-center [&_li]:gap-2 [&_li]:border-0 [&_li]:border-b [&_li]:border-solid [&_li]:border-kb-line [&_small]:line-clamp-2 [&_small]:text-kb-fg-muted">
         <p role="alert">无法连接知识库，请检查网络后重试。</p>
         <Button type="button" onClick={() => setRetry(value => value + 1)}>
           重试连接
@@ -275,7 +281,7 @@ function AuthenticatedToolPage({
     : tree.items.map(item => ({ id: item.id, title: item.title, excerpt: '' }));
   return (
     <main
-      className="tool-plugin"
+      className="tool-plugin min-h-dvh bg-kb-subtle text-kb-fg [&_.inbox-content]:min-h-[calc(100dvh-64px)]"
       onClickCapture={event => {
         if (
           search.mode !== 'inbox' ||
@@ -296,7 +302,10 @@ function AuthenticatedToolPage({
       }}
     >
       {search.mode === 'editor' ? (
-        <div className="tool-document-navigation" aria-label="文章操作">
+        <div
+          className="tool-document-navigation flex justify-between gap-2 border-0 border-b border-solid border-kb-line px-4 py-2"
+          aria-label="文章操作"
+        >
           <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
             返回搜索
           </Button>
@@ -312,7 +321,10 @@ function AuthenticatedToolPage({
           </Button>
         </div>
       ) : (
-        <nav className="tool-navigation" aria-label="知识库工具">
+        <nav
+          className="tool-navigation flex flex-wrap items-center gap-1 border-0 border-b border-solid border-kb-line bg-kb-shell-from px-4 py-2.5 [&_button]:min-h-8 [&_button]:px-[9px] [&_button]:py-[5px] [&_button]:text-xs"
+          aria-label="知识库工具"
+        >
           <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
             文章
           </Button>
@@ -345,9 +357,18 @@ function AuthenticatedToolPage({
           />
         </DocumentChromeRenderer.Provider>
       ) : search.mode === 'inbox' ? (
-        <CaptureWorkbench compactFilters inlineNavigation api={captureApi} filters={filters} onFiltersChange={setFilters} />
+        <CaptureWorkbench
+          compactFilters
+          inlineNavigation
+          api={captureApi}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
       ) : (
-        <section className="tool-search" aria-label="搜索知识库">
+        <section
+          className="tool-search mx-auto max-w-[840px] p-5 [&_ul]:my-4 [&_ul]:list-none [&_ul]:p-0 [&_li]:flex [&_li]:items-center [&_li]:gap-2 [&_li]:border-0 [&_li]:border-b [&_li]:border-solid [&_li]:border-kb-line [&_small]:line-clamp-2 [&_small]:text-kb-fg-muted"
+          aria-label="搜索知识库"
+        >
           <Input
             aria-label="搜索文章"
             value={search.q ?? ''}
@@ -368,7 +389,7 @@ function AuthenticatedToolPage({
             {items.map(item => (
               <li key={item.id}>
                 <button
-                  className="tool-result-open"
+                  className="tool-result-open grid min-w-0 flex-1 cursor-pointer gap-[5px] rounded-lg border-0 bg-transparent px-2.5 py-3.5 text-left text-inherit hover:bg-kb-tint"
                   type="button"
                   onClick={event => {
                     if (event.metaKey || event.ctrlKey) openDocumentWindow(item.id, item.title);
@@ -379,7 +400,7 @@ function AuthenticatedToolPage({
                   {item.excerpt ? <small>{item.excerpt}</small> : null}
                 </button>
                 <Button
-                  className="tool-result-window"
+                  className="tool-result-window shrink-0 text-xs"
                   variant="ghost"
                   type="button"
                   aria-label={`在新窗口打开：${item.title || '未命名页面'}`}

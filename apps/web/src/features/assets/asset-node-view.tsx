@@ -11,7 +11,7 @@ import { ZoomableImage } from '../media/image-viewer';
 import type { AssetApi } from './asset-api';
 import { useAssetContent, useProtectedImage } from './asset-content';
 import { ImagePresentationFrame } from './image-controls';
-import '../editor/blocks-fidelity.css';
+import '../editor/editor-content.css';
 
 export function formatAssetSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -90,7 +90,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
   return (
     <NodeViewWrapper
       as="figure"
-      className="asset-image"
+      className="asset-image mx-0 my-5 w-[min(100%,46rem)] min-[960px]:[[data-reading-width=wide]_&]:w-full [&_img]:block [&_img]:max-w-full [&_img]:h-auto [&_img]:shadow-kb-card"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       contentEditable={false}
@@ -166,11 +166,17 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         <div className="media-block-viewport">
           {image.url === undefined ? (
             image.error === undefined ? (
-              <p className="block-feedback" role="status">
+              <p
+                className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed border-kb-control bg-kb-subtle p-4 text-sm text-kb-fg-muted wrap-anywhere"
+                role="status"
+              >
                 正在加载图片…
               </p>
             ) : (
-              <p className="block-feedback block-feedback-error" role="alert">
+              <p
+                className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
+                role="alert"
+              >
                 {image.error}{' '}
                 <Button size="sm" type="button" onClick={image.retry}>
                   重试

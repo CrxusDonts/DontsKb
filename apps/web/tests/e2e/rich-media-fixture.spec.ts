@@ -137,3 +137,32 @@ test('replacing an image preserves presentation and caption and is one undo step
   await page.getByRole('button', { name: '撤销测试操作' }).click();
   await expect(page.getByLabel('文档数据')).toHaveText(before!);
 });
+
+test('wide reading gives image alignment the full canvas width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(path);
+  await expect(page.getByRole('img', { name: '示例图片' })).toBeVisible();
+  await page.locator('main').evaluate(element => {
+    element.classList.add('writing-canvas');
+    element.dataset.readingWidth = 'wide';
+    element.style.maxWidth = '1100px';
+  });
+  const figure = page.locator('figure.asset-image');
+  await expect.poll(() => figure.evaluate(element => element.getBoundingClientRect().width)).toBe(1068);
+});
+
+test('failed attachment upload keeps its danger border and retry action', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/editor-controls.html');
+  await page.route('**/api/v1/assets**', route => route.abort());
+  await page
+    .locator('input[type=file]')
+    .last()
+    .setInputFiles({
+      name: '07-03-upload.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('style regression'),
+    });
+  const upload = page.getByRole('status', { name: '附件上传状态', exact: true });
+  await expect(upload.getByRole('button', { name: '重试上传', exact: true })).toBeVisible();
+  await expect(upload).toHaveCSS('border-top-color', 'rgb(198, 40, 40)');
+});

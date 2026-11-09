@@ -13,7 +13,7 @@ import { ImagePresentationFrame } from '../assets/image-controls';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
 import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
-import './diagram.css';
+import '../editor/editor-content.css';
 
 export const DiagramServicesContext = createContext<{
   assetApi?: AssetApi;
@@ -44,7 +44,7 @@ function Preview({
     />
   ) : (
     <p
-      className={`block-feedback${image.error ? ' block-feedback-error' : ''}`}
+      className={`block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere${image.error ? ' border-kb-danger bg-kb-danger-tint text-kb-danger' : ' border-kb-control bg-kb-subtle text-kb-fg-muted'}`}
       role={image.error ? 'alert' : 'status'}
     >
       {image.error ?? '正在加载图表…'}

@@ -1,0 +1,58 @@
+@layer theme, base, components, utilities;
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    min-block-size: 100%;
+    margin: 0;
+  }
+  body {
+    background: var(--kb-subtle);
+    color: var(--kb-fg);
+    font-family: var(--kb-font-ui);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--kb-tint);
+  }
+  @supports (scrollbar-width: thin) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--kb-control) transparent;
+    }
+  }
+  :where(button, a, summary, input, select, textarea, [tabindex], [contenteditable]):not(
+    .document-editor-content,
+    .document-title-input
+  ):focus-visible {
+    outline: 2px solid var(--kb-primary);
+    outline-offset: 2px;
+  }
+  /* Native bridge geometry is supplied at runtime; it is not a theme token. */
+  html[data-platform="mobile"] body {
+    padding-block: var(--mobile-safe-top, 0px) var(--mobile-safe-bottom, 0px);
+    padding-inline: calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px))
+      calc(var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
+  }
+  html[data-platform="mobile"]::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--mobile-safe-top, 0px);
+    background: var(--kb-subtle);
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  /* Native confirmations must remain interactive above Radix's modal body lock. */
+  body:has(.diagram-dialog) dialog[open],
+  body:has(.capture-batch-dialog, .capture-document-dialog) .brand-confirm {
+    pointer-events: auto;
+  }
+}

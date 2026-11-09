@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
-import './image-controls.css';
+import '../editor/editor-content.css';
 
 export function clampImageWidth(value: number) {
   return Math.max(20, Math.min(100, Math.round(value)));

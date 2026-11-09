@@ -12,9 +12,7 @@ import { DocumentConflictError, SaveController } from '../../src/features/docume
 import { MemoryDraftRepository } from '../support/memory-draft-repository';
 import '../../src/styles/tailwind.css';
 import '../../src/styles/tokens.css';
-import '../../src/styles/workspace.css';
-import '../../src/styles/desktop.css';
-import '../../src/styles/html.css';
+import '../../src/styles/base.css';
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const postId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

@@ -4,7 +4,7 @@ import type { DocumentTreeItem } from '../../../src/features/workspace/document-
 import { SortablePageTree } from '../../../src/features/workspace/sortable-page-tree';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 const initial: DocumentTreeItem[] = Array.from({ length: 90 }, (_, i) => ({
   id: `page-${i}`,

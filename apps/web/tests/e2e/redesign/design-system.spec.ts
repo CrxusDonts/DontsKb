@@ -9,8 +9,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { name: '设计系统' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const primary = page.getByRole('button', { name: '主要按钮' }).first();
-    const background = await primary.evaluate(node => getComputedStyle(node).backgroundColor);
-    expect(background).toBe(theme === 'light' ? 'rgb(63, 122, 94)' : 'rgb(124, 196, 160)');
+    await expect(primary).toHaveCSS(
+      'background-color',
+      theme === 'light' ? 'rgb(63, 122, 94)' : 'rgb(124, 196, 160)',
+    );
     await page.screenshot({ path: `${shots}/design-system-${theme}.png`, fullPage: true });
   });
 }

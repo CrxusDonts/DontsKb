@@ -9,7 +9,7 @@ import { FavoriteUndoNotice } from '../../../src/features/navigation/favorite-un
 import type { NavigationApi } from '../../../src/features/navigation/use-document-navigation';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 let favorite = true;
 let failRestore = false;

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { ToastNotice } from '../../../src/ui/toast-notice';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 function Fixture() {
   const [visible, setVisible] = useState(true);

@@ -1,7 +1,7 @@
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
-import '../../../src/features/captures/capture-workbench.css';
+import '../../../src/styles/base.css';
+
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProviders } from '../../../src/app/providers';

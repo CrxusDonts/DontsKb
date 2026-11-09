@@ -6,7 +6,7 @@ import type { DocumentApi } from '../documents/use-document';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
 import { useDocumentTree } from './use-document-tree';
-import './navigation-fidelity.css';
+import '../../styles/base.css';
 
 export interface PageTreeProps {
   contextOnly?: boolean;
@@ -238,7 +238,7 @@ export function PageTree({
               D
             </span>
           )}
-          <span className="workspace-brand-copy">
+          <span className="workspace-brand-copy flex min-w-0 flex-col gap-0.5">
             <span className="workspace-name text-base font-semibold tracking-tight">{heading ?? 'DontsKb'}</span>
             <span className="workspace-brand-caption">个人知识工作区</span>
           </span>
@@ -246,7 +246,7 @@ export function PageTree({
         <Button
           variant="ghost"
           size="sm"
-          className="icon-button p-0"
+          className="icon-button inline-grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-tint hover:text-kb-fg active:scale-[.92] pointer-coarse:size-11 motion-reduce:transition-none p-0"
           type="button"
           aria-label="收起页面列表"
           onClick={onCollapse}
@@ -356,7 +356,11 @@ export function PageTree({
           >
             <ChevronDown aria-hidden="true" size={14} style={{ transform: expanded ? undefined : 'rotate(-90deg)' }} />
             <span>知识节点树</span>
-            {pageCount !== undefined ? <span className="tree-section-count">{pageCount}</span> : null}
+            {pageCount !== undefined ? (
+              <span className="tree-section-count ml-auto px-[5px] text-[11px] font-normal text-kb-fg-muted tabular-nums">
+                {pageCount}
+              </span>
+            ) : null}
           </Button>
           <div
             ref={scrollRef}

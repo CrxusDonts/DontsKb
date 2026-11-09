@@ -20,9 +20,9 @@ import { mermaidContent } from './mermaid-content';
 import { nodesFidelityAssets, nodesFidelityContent } from './nodes-fidelity-content';
 import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
-import '../../../src/features/editor/editor.css';
+import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
+import '../../../src/styles/base.css';
 
 if (new URLSearchParams(location.search).has('mobile')) {
   configurePlatform({ ...getPlatform(), kind: 'mobile', apiOrigin: 'https://kb.example.test' });

@@ -74,7 +74,7 @@ export function usePageTreeResize(enabled: boolean) {
       aria-valuetext={`${width} 像素`}
       tabIndex={0}
       title="拖动调整宽度，双击恢复默认；方向键微调"
-      className="page-tree-resizer"
+      className="page-tree-resizer absolute inset-y-0 -right-1 z-4 w-2 cursor-col-resize touch-none after:absolute after:inset-y-0 after:inset-x-[3px] after:content-[''] hover:after:bg-kb-primary focus-visible:after:bg-kb-primary focus-visible:outline-offset-[-2px]"
       onPointerDown={event => {
         if (event.button !== 0) return;
         event.preventDefault();

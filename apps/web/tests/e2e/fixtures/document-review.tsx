@@ -15,8 +15,8 @@ import { CommandPalette } from '../../../src/features/shell/command-palette';
 import { TrashBrowser, type TrashDialogApi } from '../../../src/features/trash/trash-browser';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
-import '../../../src/styles/workspace.css';
-import '../../../src/features/editor/editor.css';
+import '../../../src/styles/base.css';
+import '../../../src/features/editor/editor-content.css';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 function reviewContent(markdown: string) {
