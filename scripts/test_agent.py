@@ -118,7 +118,59 @@ class SyntheticModel(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    @staticmethod
+    def chat_payload(payload):
+        # Responses remains stateless; reuse exactly the same deterministic business scripts.
+        assert payload.get('store') is False and payload.get('stream') is True
+        assert 'previous_response_id' not in payload
+        messages = []
+        for item in payload['input']:
+            if item.get('type') == 'function_call':
+                messages.append({'role': 'assistant', 'tool_calls': [{'id': item['call_id'], 'type': 'function', 'function': {'name': item['name'], 'arguments': item['arguments']}}]})
+            elif item.get('type') == 'function_call_output':
+                messages.append({'role': 'tool', 'tool_call_id': item['call_id'], 'content': item['output']})
+            elif 'role' in item:
+                content = item['content']
+                if isinstance(content, list):
+                    content = ''.join(block.get('text', '') for block in content)
+                messages.append({'role': item['role'], 'content': content})
+        tools = payload.get('tools', [])
+        assert all(tool['type'] == 'function' for tool in tools), 'Hosted tools must never be enabled'
+        result = {'messages': messages, 'tools': [{'type': 'function', 'function': {key: value for key, value in tool.items() if key != 'type'}} for tool in tools]}
+        choice = payload.get('tool_choice')
+        if isinstance(choice, dict):
+            result['tool_choice'] = {'type': 'function', 'function': {'name': choice['name']}}
+        return result
+
+    def response_event(self, kind, **values):
+        self.sequence += 1
+        values.update(type=kind, sequence_number=self.sequence)
+        self.wfile.write(('event: ' + kind + '\ndata: ' + json.dumps(values, ensure_ascii=False) + '\n\n').encode())
+        self.wfile.flush()
+
+    def response_terminal(self, status='completed', output=None):
+        self.response_event('response.' + status, response={'id': 'resp_synthetic', 'object': 'response',
+            'created_at': 1, 'status': status, 'model': 'contract-only', 'output': output or []})
+
     def emit(self, text=None, tool=None):
+        if self.responses_api:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            if tool is None:
+                self.response_event('response.output_text.delta', delta=text, item_id='msg_1', output_index=0, content_index=0)
+                self.response_terminal()
+            else:
+                item = {'id': 'fc_' + tool[0], 'type': 'function_call', 'call_id': tool[0], 'name': tool[1], 'arguments': ''}
+                self.response_event('response.output_item.added', output_index=0, item=item)
+                args = json.dumps(tool[2], ensure_ascii=False)
+                # Deliberately split JSON across frames to verify assembly and once-only tool budgets.
+                middle = len(args) // 2
+                for part in [args[:middle], args[middle:]]:
+                    self.response_event('response.function_call_arguments.delta', output_index=0, item_id=item['id'], delta=part)
+                item['arguments'] = args
+                self.response_terminal(output=[item])
+            return
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
@@ -236,6 +288,11 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        assert self.path in ['/v1/chat/completions', '/v1/responses']
+        self.responses_api = self.path.endswith('/responses')
+        self.sequence = 0
+        if self.responses_api:
+            payload = self.chat_payload(payload)
         if any('判断任务类型。answer：' in str(message.get('content')) for message in payload['messages'] if message.get('role') == 'system'):
             assert [tool['function']['name'] for tool in payload.get('tools', [])] == ['choose_task_kind']
             assert payload['tool_choice']['function']['name'] == 'choose_task_kind'
@@ -277,7 +334,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
         if 'FAIL' in question:
             self.send_response(503)
             self.end_headers()
-            self.wfile.write(b'{"error":{"message":"synthetic-sensitive-provider-error"}}')
+            self.wfile.write(json.dumps({"error": {"message": "synthetic-sensitive-provider-error " + str(self.headers.get("Authorization"))}}).encode())
             return
         if 'RECALL' in question:
             assert any(message.get('role') == 'user' and '解释任务快照' in str(message.get('content')) for message in payload['messages'][:-1]), 'Conversation history must reach the provider'
@@ -293,15 +350,21 @@ class SyntheticModel(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             for chunk in chunks:
-                body = {'id': 'synthetic-contract', 'object': 'chat.completion.chunk', 'model': 'contract-only',
-                        'choices': [{'index': 0, 'delta': {'content': chunk}, 'finish_reason': None}]}
-                self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\n').encode())
-                self.wfile.flush()
+                if self.responses_api:
+                    self.response_event('response.output_text.delta', delta=chunk, item_id='msg_1', output_index=0, content_index=0)
+                else:
+                    body = {'id': 'synthetic-contract', 'object': 'chat.completion.chunk', 'model': 'contract-only',
+                            'choices': [{'index': 0, 'delta': {'content': chunk}, 'finish_reason': None}]}
+                    self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\n').encode())
+                    self.wfile.flush()
                 if slow:
                     time.sleep(0.15)
-            final = {'id': 'synthetic-contract', 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'length' if 'TRUNCATED' in question else 'stop'}]}
-            self.wfile.write(('data: ' + json.dumps(final) + '\n\ndata: [DONE]\n\n').encode())
-            self.wfile.flush()
+            if self.responses_api:
+                self.response_terminal('incomplete' if 'TRUNCATED' in question else 'completed')
+            else:
+                final = {'id': 'synthetic-contract', 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'length' if 'TRUNCATED' in question else 'stop'}]}
+                self.wfile.write(('data: ' + json.dumps(final) + '\n\ndata: [DONE]\n\n').encode())
+                self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -401,7 +464,7 @@ class AgentRuntime(ClientRuntime):
                'BACKEND_ASSET_ENABLED': 'true', 'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}', 'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'agent-test', 'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret, 'BACKEND_APP_ORIGIN': web_origin,
                'BACKEND_AGENT_ENABLED': 'true', 'BACKEND_AGENT_ALLOW_LOOPBACK_HTTP': 'true',
                'BACKEND_AGENT_BASE_URL': f'http://127.0.0.1:{model.server_port}/v1',
-               'BACKEND_AGENT_API_KEY': 'synthetic-contract-only', 'BACKEND_AGENT_MODEL_NAME': 'contract-only'}
+               'BACKEND_AGENT_API_STYLE': self.api_style, 'BACKEND_AGENT_API_KEY': 'synthetic-contract-only', 'BACKEND_AGENT_MODEL_NAME': 'contract-only'}
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
         config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'read-tools':['operation_receipt'],'write-tools':{'update_note':{'risk':'content','receipt-tool':'operation_receipt'},'publish_note':{'risk':'high','receipt-tool':'operation_receipt'}}}
@@ -422,6 +485,7 @@ class AgentRuntime(ClientRuntime):
             other = self.login('agent-outsider')
             self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '外部来源不能伪造Agent', 'source': 'agent'}, status=400)
             model_view = self.call('GET', '/api/v1/agent/models', token)
+            assert model_view[0]['apiStyle'] == self.api_style
             assert model_view[0]['available'] and 'key' not in json.dumps(model_view).lower()
             operation = str(uuid.uuid4())
             conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': operation}, 201)['id']
@@ -795,7 +859,13 @@ class AgentRuntime(ClientRuntime):
             assert self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', token, status=409) == 'agent_resync_required'
             assert self.snapshot(token, conversation)['tasks'][0]['answer'] == complete['answer']
             checks.append('expired event prefix requires snapshot and retains authoritative answer')
-            (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True,
+            for logfile in self.directory.glob('java-*.log'):
+                assert 'synthetic-contract-only' not in logfile.read_text(), 'Model credentials must never enter application logs'
+            for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state']:
+                assert self.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%synthetic-contract-only%'") == '0', 'Model credentials must never enter persisted Agent state'
+            checks.append('model credentials absent from API, application logs, task/event and framework state rows')
+
+            (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style, 'syntheticModel': True,
                 'realModelVerified': False, 'realMcpVerified': False}, ensure_ascii=False, indent=2))
         finally:
             model.shutdown()
@@ -807,6 +877,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, required=True)
+    parser.add_argument('--api-style', choices=['chat', 'responses'], default='chat')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
     args = parser.parse_args()
@@ -815,6 +886,7 @@ def main():
     directory = ROOT / '.local/agent-tests' / run_id
     directory.mkdir(parents=True, mode=0o700)
     runtime = AgentRuntime(directory, args.client_root.resolve(), run_id)
+    runtime.api_style = args.api_style
     try:
         runtime.exercise_agent(not args.skip_jdbc, not args.skip_browser)
         print(f'Agent deterministic transport acceptance passed. Evidence: {directory}')

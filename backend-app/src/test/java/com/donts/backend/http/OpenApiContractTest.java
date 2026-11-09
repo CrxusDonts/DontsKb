@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.InputStream;
@@ -14,6 +15,31 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class OpenApiContractTest {
+  @Test
+  void modelBindingPublishesApiStyleWithoutConnectionSecrets() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> model = (Map<?, ?>) schemas.get("AgentModel");
+      assertThat((List<?>) model.get("required")).extracting(Object::toString).contains("apiStyle");
+      Map<?, ?> properties = (Map<?, ?>) model.get("properties");
+      assertThat((List<?>) ((Map<?, ?>) properties.get("apiStyle")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("chat", "responses");
+      for (String style : List.of("chat", "responses")) {
+        var binding = new AgentModelProperties();
+        binding.setApiStyle(style);
+        binding.setApiKey("synthetic-secret");
+        Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(binding.binding()), Map.class);
+        assertThat(json.keySet())
+            .extracting(Object::toString)
+            .containsExactlyInAnyOrder("id", "name", "version", "available", "apiStyle");
+        assertThat(json.get("apiStyle")).isEqualTo(style);
+        assertThat(JsonUtils.toJson(json)).doesNotContain("synthetic-secret");
+      }
+    }
+  }
+
   @Test
   void autoTaskAndResolutionEventMatchPublicJsonContract() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {

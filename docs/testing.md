@@ -197,6 +197,11 @@ Flyway、JDBC、Mapper 与 JSONB，不使用 H2 或单独的测试 schema。搜�
 
 ## Agent阶段1专用验收
 
+同一入口支持 `--api-style chat|responses`，默认 chat。两种协议共用业务脚本与真实中间件；Responses 使用无状态函数工具流。
+模型协议快速测试 `AgentModelFactoryTest` 使用本地 HttpServer，覆盖流式文本、分片参数、分类选择、完整历史、错误、超时、真实连接取消及订阅隔离。
+`OPENAI_LOG=debug` 下也可运行这些测试，SDK 客户端固定关闭日志。真实模型与外部 MCP 不属于合成协议通过的证明。
+
+
 快速测试 `./mvnw -pl agent -am test` 不需要模型密钥。`python3 scripts/test_agent.py --client-root <DontsKb绝对路径>`
 自建随机专用PG/Redis，显式设置 `TEST_DATABASE_URL` / `TEST_DATABASE_USER` / `TEST_DATABASE_PASSWORD` / `TEST_REDIS_PORT`
 ，调用 `agent-integration` profile；此profile未设置专用配置必须失败，不回退日常连接。四个 `Agent*AcceptanceIT` 不进入默认快速测试，普通 `integration` 也显式排除；仅由 `agent-integration` 选择，不同时启用两个集成profile。

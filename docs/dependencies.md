@@ -86,3 +86,22 @@ SDK留在Jackson2侧，产品HTTP/JSONB留在Jackson3侧，跨边界使用公开
 ASK/ConfirmResult/外部结果恢复，不新增依赖或采用上游main接口。执行状态以产品PG外部操作及租约为准，远端部署契约见[Agent运行](agent-runtime.md#经审批的外部服务操作)。
 
 私有附件签名使用官方 [S3Presigner](https://sdk.amazonaws.com/java/api/latest/software/amazon/awssdk/services/s3/presigner/S3Presigner.html)，本仓库样例见 [S3DirectUploadStorage](../asset/src/main/java/com/donts/backend/asset/infrastructure/storage/S3DirectUploadStorage.java)。外部端点与CORS见[操作说明](operations.md#s3直传端点与cors)，不自行实现SigV4。
+
+## Responses 官方扩展（2026-11-09 核对）
+
+新增实际依赖 `io.agentscope:agentscope-extensions-model-openai-official:2.0.4`，版本沿用 `agentscope.version`，
+由其正式 POM 传递使用 `com.openai:openai-java:4.52.0`（含 core/client-okhttp），均为 Apache-2.0。
+已核对 Maven Central 的正式 POM、sources JAR 与二进制公开签名，不以 dependencyManagement 登记代替接入证明。
+
+官方模型为 `io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel`，自定义地址使用 `baseUrl(String)`；
+内部工厂默认 `maxRetries(0)`，超时取 `GenerateOptions.executionConfig.timeout`。
+SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（授权头脱敏，但正文可能含秘密）。
+本项目通过固定版本薄桥接注入官方客户端，强制关闭重定向、SDK 日志、隐式重试与代理；维护边界见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
+
+选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；Chat 路径继续使用原扩展和受控传输。
+入口为 `AgentModelFactory`、`StatelessResponsesModel`、`ControlledResponsesModel`；升级必须重新运行协议及真实 JAR 验收。
+
+来源：[扩展 POM](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-model-openai-official/2.0.4/agentscope-extensions-model-openai-official-2.0.4.pom)、
+[模型源码](https://github.com/agentscope-ai/agentscope-java/blob/v2.0.4/agentscope-extensions/agentscope-extensions-model/agentscope-extensions-model-openai-official/src/main/java/io/agentscope/extensions/model/openaiofficial/OpenAIResponsesChatModel.java)、
+[SDK HTTP Builder](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-client-okhttp/src/main/kotlin/com/openai/client/okhttp/OpenAIOkHttpClient.kt)、
+[SDK 日志](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-core/src/main/kotlin/com/openai/core/LogLevel.kt)。

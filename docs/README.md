@@ -70,3 +70,5 @@ Agent当前验证：[阶段3文章审批切片](verification/2026-11-07-agent-st
 新增 Agent 验证：[受控MCP写入、未知结果核实与并发审查](verification/2026-11-07-agent-mcp-writes.md)。
 
 Agent会话状态与当前前端落实：[本次验证](verification/2026-11-07-agent-design-completion.md)。
+
+Responses 接入与两种协议验收：[验证记录](verification/2026-11-09-responses-api.md)。

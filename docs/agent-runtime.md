@@ -196,6 +196,7 @@ Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui`
 | 环境变量                            | 当前含义                                                                              |
 |-------------------------------------|---------------------------------------------------------------------------------------|
 | `BACKEND_AGENT_ENABLED`             | 默认 false；服务端显式允许受理模型任务                                                |
+| `BACKEND_AGENT_API_STYLE` | `chat`（默认）或 `responses`；其他值启动失败 |
 | `BACKEND_AGENT_BASE_URL`            | 部署者配置的 OpenAI-compatible endpoint，默认要求 HTTPS；禁止 userinfo/query/fragment |
 | `BACKEND_AGENT_MODEL_NAME`          | 部署者指定的模型名，最长200字符                                                       |
 | `BACKEND_AGENT_API_KEY`             | 进程注入密钥，不保存到产品表、不通过 API 返回                                         |
@@ -273,3 +274,28 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 收集提案确认的expired/rejected/cancelled终态在等待状态校验前返回；operationId、动作及digest指纹仍先核对。首次过期确认记录的原操作可精确重放，不能因任务已受阻改报409；更改digest或将原标识用于不同请求仍拒绝。
 
 四项评审修复的红绿、真实隔离结果与边界见[本轮验证](verification/2026-11-08-agent-review-fixes.md)。
+
+## Chat 与无状态 Responses
+
+`BACKEND_AGENT_API_STYLE=chat` 保留 Chat Completions 路径，`responses` 使用官方 Responses 模型。
+两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；自动分类请求沿用原有 512 token 上限。
+Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
+仅提供当前类型的应用函数工具，不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
+每次实际请求预留一次模型预算，每个实际业务工具调用计一次；选择任务类型与完成审查仍走原有计量链路。
+
+OpenRouter 公开地址配置示例（密钥通过进程环境安全注入）：
+
+```bash
+BACKEND_AGENT_ENABLED=true
+BACKEND_AGENT_API_STYLE=responses
+BACKEND_AGENT_BASE_URL=https://openrouter.ai/api/v1
+# BACKEND_AGENT_API_KEY 与 BACKEND_AGENT_MODEL_NAME 由部署环境提供
+```
+
+默认只允许 HTTPS；测试才显式允许字面量 `127.0.0.1` / `[::1]` 的 HTTP。
+地址禁止 userinfo、query、fragment；两条路径均关闭重定向和隐式重试，不使用环境代理。
+Responses 客户端强制 SDK 日志 OFF，即便宿主设置 OPENAI_LOG=debug 也不输出协议正文。
+SDK 注入边界和升级检查见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
+
+合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；
+缺省仍为 chat。合成通过不代表真实 OpenRouter 模型、外部 MCP 或原生设备已验收。

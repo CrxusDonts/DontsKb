@@ -378,3 +378,10 @@ SSE 的新事件 `kind_resolved` 沿用既有 envelope、sequence 与重同步�
 
 判断请求占用一次模型预算；有上下文不能选择 `answer`，没有已冻结的操作工具不能选择 `action`。
 失败、超时或无效输出按“有上下文 → research，否则 answer”回退。类型解析不扩大权限，写入仍遵守原有提案确认与收集授权规则。
+
+### Agent 模型绑定协议
+
+`GET /api/v1/agent/models` 的 `data` 列表项包含 `id`、`name`、`version`、`available` 与必填 `apiStyle`。
+`apiStyle` 是字符串枚举 `chat` / `responses`，来自服务端部署配置，不接受客户端按任务覆盖。
+切换协议会改变绑定版本指纹；缺省 chat 保留原有指纹。接口不返回密钥、base URL 或 SDK 内部对象。
+Responses 每次发送完整上下文并固定 store=false，无 previous_response_id 或托管工具，任务、审批与 SSE 事件语义保持一致。

@@ -21,6 +21,19 @@ public class AgentModelProperties {
    */
   private boolean enabled;
 
+  /** 固定的服务协议，仅接受 chat 或 responses。 */
+  private String apiStyle = CHAT;
+
+  /** 缺省 Chat Completions 协议。 */
+  private static final String CHAT = "chat";
+
+  public void setApiStyle(String apiStyle) {
+    if (!CHAT.equals(apiStyle) && !"responses".equals(apiStyle)) {
+      throw new IllegalArgumentException("BACKEND_AGENT_API_STYLE must be chat or responses");
+    }
+    this.apiStyle = apiStyle;
+  }
+
   /**
    * 是否显式允许回环地址使用HTTP，缺省关闭。
    */
@@ -53,7 +66,8 @@ public class AgentModelProperties {
 
   public ModelView binding() {
     // 先固定地址与模型名的版本指纹，再验证部署开关、端点和凭据；未配置不阻止应用启动。
-    String version = hash(baseUrl + "\n" + modelName);
+    String version =
+        hash(baseUrl + "\n" + modelName + (CHAT.equals(apiStyle) ? "" : "\n" + apiStyle));
     boolean valid = false;
     try {
       URI uri = URI.create(baseUrl);
@@ -74,6 +88,7 @@ public class AgentModelProperties {
         version,
         modelName,
         version,
-        enabled && valid && !apiKey.isBlank() && !modelName.isBlank() && modelName.length() <= 200);
+        enabled && valid && !apiKey.isBlank() && !modelName.isBlank() && modelName.length() <= 200,
+        apiStyle);
   }
 }

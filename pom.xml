@@ -53,6 +53,11 @@
         <version>${agentscope.version}</version>
       </dependency>
       <dependency>
+        <groupId>io.agentscope</groupId>
+        <artifactId>agentscope-extensions-model-openai-official</artifactId>
+        <version>${agentscope.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.commonmark</groupId>
         <artifactId>commonmark</artifactId>
         <version>${commonmark.version}</version>

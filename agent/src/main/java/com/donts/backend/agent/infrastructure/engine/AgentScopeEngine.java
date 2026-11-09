@@ -21,6 +21,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryModel;
+import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
@@ -33,12 +34,8 @@ import io.agentscope.core.event.*;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.model.ExecutionConfig;
-import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
-import io.agentscope.core.model.transport.HttpTransport;
 import io.agentscope.core.state.AgentStateStore;
-import io.agentscope.extensions.model.openai.OpenAIChatModel;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -148,7 +145,7 @@ public class AgentScopeEngine implements AgentEngine {
   /**
    * 禁用隐式重试、代理与重定向的模型HTTP传输。
    */
-  private final HttpTransport agentModelTransport;
+  private final AgentModelFactory modelFactory;
 
   private static boolean writes(ExecutionLease l) {
     return l.kind().equals(EDIT) || l.kind().equals(COLLECT) || l.kind().equals(VALUE_ACTION);
@@ -254,19 +251,7 @@ public class AgentScopeEngine implements AgentEngine {
     if (!binding.available() || !binding.version().equals(lease.modelVersion())) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    GenerateOptions.Builder optionsBuilder = GenerateOptions.builder().maxTokens(8192);
-    ExecutionConfig executionConfig =
-        ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofSeconds(90)).build();
-    GenerateOptions options = optionsBuilder.executionConfig(executionConfig).build();
-    Model provider =
-        OpenAIChatModel.builder()
-            .apiKey(properties.getApiKey())
-            .baseUrl(properties.getBaseUrl())
-            .httpTransport(agentModelTransport)
-            .modelName(binding.name())
-            .stream(true)
-            .generateOptions(options)
-            .build();
+    Model provider = modelFactory.create();
     PersonalMemoryModel memoryModel =
         new PersonalMemoryModel(provider, personalMemory, lease.ownerId());
     return new MeteredModel(

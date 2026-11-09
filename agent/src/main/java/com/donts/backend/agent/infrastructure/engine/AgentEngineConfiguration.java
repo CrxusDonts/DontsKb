@@ -9,8 +9,11 @@ import io.agentscope.extensions.jdbc.state.JdbcAgentStateStore;
 import java.net.Proxy;
 import java.time.Duration;
 import javax.sql.DataSource;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.OkHttpClient.Builder;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,6 +46,18 @@ public class AgentEngineConfiguration {
             .connectTimeout(Duration.ofSeconds(5))
             .readTimeout(Duration.ofSeconds(90))
             .callTimeout(Duration.ofSeconds(90))
+            .addInterceptor(
+                chain -> {
+                  Response response = chain.proceed(chain.request());
+                  if (response.isSuccessful()) {
+                    return response;
+                  }
+                  // 上游错误可能回显凭据；先去掉原始正文，再交给会记录错误正文的框架传输。
+                  response.close();
+                  ResponseBody safeBody =
+                      ResponseBody.create("Model request rejected", MediaType.get("text/plain"));
+                  return response.newBuilder().body(safeBody).build();
+                })
             .build();
     return new OkHttpTransport(client, HttpTransportConfig.defaults());
   }

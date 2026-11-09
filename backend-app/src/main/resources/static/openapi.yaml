@@ -10812,6 +10812,7 @@ components:
         - name
         - version
         - available
+        - apiStyle
       properties:
         id:
           type: string
@@ -10819,6 +10820,9 @@ components:
           type: string
         version:
           type: string
+        apiStyle:
+          type: string
+          enum: [chat, responses]
         available:
           type: boolean
     AgentTask:
