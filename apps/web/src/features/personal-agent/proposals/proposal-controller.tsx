@@ -224,7 +224,7 @@ export function ProposalViewer({
       aria-label={label}
       role="region"
       data-state={status}
-      className="my-3 min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+      className="@container/proposal my-3 min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
     >
       {content}
     </section>
@@ -235,7 +235,7 @@ export function ProposalViewer({
         if (!open) close();
       }}
     >
-      <DialogContent size="lg" aria-describedby={undefined} className="p-0">
+      <DialogContent size="lg" aria-describedby={undefined} className="@container/proposal p-0">
         <DialogTitle className="sr-only">{label}</DialogTitle>
         {content}
       </DialogContent>

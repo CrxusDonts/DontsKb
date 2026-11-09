@@ -123,7 +123,7 @@ it.each([
   expect(screen.queryByText(/^风险：/m)).not.toBeInTheDocument();
   expect(screen.getByText(/有效期至 2099年/)).toBeVisible();
   expect(screen.getByRole('table', { name: '全部参数' })).toHaveTextContent('nested');
-  fireEvent.click(screen.getByText('展开长值'));
+  fireEvent.click(screen.getByText('展开', { exact: true }));
   expect(screen.getByText('长'.repeat(220))).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
   await waitFor(() => expect(api.decide).toHaveBeenCalledWith('p', 'confirm', expect.any(String), proposal.digest));

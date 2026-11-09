@@ -1,6 +1,7 @@
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { FileText as FileTextIcon, X as XIcon } from 'lucide-react';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { FileText as FileTextIcon, Info, Square, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { MaterialViewer } from '../material-viewer';
 import type { ActionOutcome } from '../operation-outcome';
@@ -48,12 +49,31 @@ export function TaskRow({
         read={material}
         cancel={() => void cancel(task.id)}
         resume={() => void action(task, 'resume')}
+        executionActions={
+          <TooltipProvider>
+            <Tooltip content="执行详情">
+              <IconButton
+                ref={detailsTrigger}
+                size="sm"
+                label="执行详情"
+                icon={<Info aria-hidden />}
+                onClick={() => setDetailsOpen(true)}
+              />
+            </Tooltip>
+            {['running', 'stopping', 'waiting_confirmation'].includes(task.status) && (
+              <Tooltip content="停止">
+                <IconButton
+                  size="sm"
+                  label="停止"
+                  icon={<Square aria-hidden />}
+                  disabled={busy || task.status === 'stopping'}
+                  onClick={() => void cancel(task.id)}
+                />
+              </Tooltip>
+            )}
+          </TooltipProvider>
+        }
       />
-      {task.status === 'waiting_confirmation' && (
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void cancel(task.id)}>
-          停止
-        </Button>
-      )}
       {task.proposals?.map(item => (
         <ProposalViewer
           key={item.id}
@@ -89,11 +109,6 @@ export function TaskRow({
           close={() => setSelected(null)}
         />
       ) : null}
-      <div className="mt-2">
-        <Button ref={detailsTrigger} variant="ghost" size="sm" onClick={() => setDetailsOpen(true)}>
-          执行详情
-        </Button>
-      </div>
       {detailsOpen ? (
         <Dialog open onOpenChange={setDetailsOpen}>
           <DialogContent

@@ -11,7 +11,7 @@ import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/d
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../platform/runtime';
 import { useBlockDrag } from './block-drag';
@@ -270,12 +270,79 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
   const [controlGutter, setControlGutter] = useState(minimumControlGutter);
+  const mobile = useSyncExternalStore(
+    listen => {
+      const query = window.matchMedia?.('(max-width: 767px)');
+      query?.addEventListener('change', listen);
+      return () => query?.removeEventListener('change', listen);
+    },
+    () => window.matchMedia?.('(max-width: 767px)').matches ?? false,
+    () => false,
+  );
+  const [mobileTarget, setMobileTarget] = useState<HTMLElement | null>(null);
+  const mobileControls = useRef<HTMLDivElement>(null);
 
   const closeMenu = useCallback(() => {
     if (menuOpen) editor.view.dispatch(editor.state.tr.setMeta('lockDragHandle', false));
     setMenuOpen(false);
     setMenuTarget(null);
   }, [editor, menuOpen]);
+
+  useEffect(() => {
+    if (!mobile) {
+      setMobileTarget(null);
+      return;
+    }
+    const content = editor.view.dom;
+    let frame = 0;
+    const show = () => {
+      cancelAnimationFrame(frame);
+      // ProseMirror finishes click selection after pointerup, including NodeViews.
+      frame = requestAnimationFrame(() => {
+        if (!editor.isEditable || isComposing()) return;
+        const target = currentBlockTarget(editor);
+        const node = target && editor.view.nodeDOM(target.pos);
+        if (!(node instanceof HTMLElement)) return;
+        targetRef.current = target;
+        setMobileTarget(node);
+      });
+    };
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.block-controls, .block-menu')) return;
+      if (event.type === 'pointerdown' && content.contains(event.target as Node)) return;
+      cancelAnimationFrame(frame);
+      setMobileTarget(null);
+      closeMenu();
+    };
+    content.addEventListener('pointerup', show);
+    content.addEventListener('keydown', dismiss);
+    document.addEventListener('pointerdown', dismiss);
+    return () => {
+      cancelAnimationFrame(frame);
+      content.removeEventListener('pointerup', show);
+      content.removeEventListener('keydown', dismiss);
+      document.removeEventListener('pointerdown', dismiss);
+    };
+  }, [editor, mobile, isComposing, closeMenu]);
+
+  useLayoutEffect(() => {
+    const controls = mobileControls.current;
+    if (!mobile || !mobileTarget || !controls) return;
+    let active = true;
+    const cleanup = autoUpdate(mobileTarget, controls, () => {
+      void computePosition(mobileTarget, controls, {
+        strategy: 'fixed',
+        placement: 'top-end',
+        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
+      }).then(({ x, y }) => {
+        if (active) Object.assign(controls.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
+      });
+    });
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [mobile, mobileTarget]);
 
   const selectRange = () => {
     const target = currentTarget(editor, targetRef.current);
@@ -303,6 +370,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     editor.view.focus();
     setMessage(changed ? '' : '此位置无法执行该操作');
     targetRef.current = null;
+    if (mobile && changed) setMobileTarget(null);
   };
   const addBlock = () => runAction(() => editor.commands.insertSiblingBlock('after'));
   const copyLink = async () => {
@@ -344,7 +412,85 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     setMenuOpen(true);
   };
 
-  return (
+  const controls = (
+    <div
+      className={`block-controls relative flex gap-px ${mobile ? 'rounded-kb-control border border-kb-line bg-kb-surface p-1 shadow-kb-overlay' : 'pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0]'}`}
+      style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
+    >
+      <button
+        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
+        type="button"
+        aria-label="添加块"
+        title="在下方添加块"
+        onClick={addBlock}
+      >
+        <Plus aria-hidden size={16} />
+      </button>
+      <button
+        ref={gripRef}
+        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
+        type="button"
+        aria-label="块操作"
+        title="块操作；拖动可移动块"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        draggable={mobile || undefined}
+        onDragStart={mobile ? event => startDrag(event.nativeEvent) : undefined}
+        onClick={toggleMenu}
+      >
+        <GripVertical aria-hidden size={18} />
+      </button>
+      {message ? (
+        <span
+          className="block-action-status absolute top-[30px] left-0 w-max max-w-[220px] rounded-md border border-solid border-kb-line bg-kb-surface px-2 py-[5px] text-[13px]"
+          role="status"
+        >
+          {message}
+        </span>
+      ) : null}
+      {menuOpen
+        ? createPortal(
+            <BlockActionsMenu
+              onUnfold={
+                menuTarget?.node.type.name === 'details' || editor.isActive('details')
+                  ? () =>
+                      runAction(() =>
+                        editor
+                          .chain()
+                          .setTextSelection((menuTarget?.pos ?? 0) + 2)
+                          .unsetDetails()
+                          .run(),
+                      )
+                  : undefined
+              }
+              anchorRef={gripRef}
+              onDismiss={closeMenu}
+              onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
+              onCopyLink={documentId ? () => void copyLink() : undefined}
+              onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
+              onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
+              onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}
+              onClose={() => {
+                closeMenu();
+                gripRef.current?.focus();
+              }}
+              canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
+              onConvert={convertTo}
+              onDuplicate={duplicateBlock}
+              onDelete={deleteBlock}
+            />,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+  return mobile ? (
+    mobileTarget && createPortal(
+      <div ref={mobileControls} role="group" aria-label="当前块操作" className="fixed z-25" style={{ visibility: 'hidden' }}>
+        {controls}
+      </div>, document.body,
+    )
+  ) : (
     <DragHandle
       editor={editor}
       className="block-drag-handle z-25"
@@ -353,79 +499,10 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       onNodeChange={({ node, pos }) => {
         targetRef.current = node === null ? null : { node, pos };
         setControlGutter(node === null ? minimumControlGutter : targetControlGutter(editor, pos));
-        if (node === null) {
-          closeMenu();
-        }
+        if (node === null) closeMenu();
       }}
     >
-      <div
-        className="block-controls relative flex gap-px pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0] max-[719px]:[translate:0_0]"
-        style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
-      >
-        <button
-          className="block-control-button block-add max-[1180px]:hidden inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
-          type="button"
-          aria-label="添加块"
-          title="在下方添加块"
-          onClick={addBlock}
-        >
-          <Plus aria-hidden size={16} />
-        </button>
-        <button
-          ref={gripRef}
-          className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
-          type="button"
-          aria-label="块操作"
-          title="块操作；拖动可移动块"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={toggleMenu}
-        >
-          <GripVertical aria-hidden size={18} />
-        </button>
-        {message ? (
-          <span
-            className="block-action-status absolute top-[30px] left-0 w-max max-w-[220px] rounded-md border border-solid border-kb-line bg-kb-surface px-2 py-[5px] text-[13px]"
-            role="status"
-          >
-            {message}
-          </span>
-        ) : null}
-        {menuOpen
-          ? createPortal(
-              <BlockActionsMenu
-                onUnfold={
-                  menuTarget?.node.type.name === 'details' || editor.isActive('details')
-                    ? () =>
-                        runAction(() =>
-                          editor
-                            .chain()
-                            .setTextSelection((menuTarget?.pos ?? 0) + 2)
-                            .unsetDetails()
-                            .run(),
-                        )
-                    : undefined
-                }
-                anchorRef={gripRef}
-                onDismiss={closeMenu}
-                onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
-                onCopyLink={documentId ? () => void copyLink() : undefined}
-                onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
-                onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
-                onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}
-                onClose={() => {
-                  closeMenu();
-                  gripRef.current?.focus();
-                }}
-                canConvert={menuTarget !== null && blockSupportsTypeConversion(menuTarget.node)}
-                onConvert={convertTo}
-                onDuplicate={duplicateBlock}
-                onDelete={deleteBlock}
-              />,
-              document.body,
-            )
-          : null}
-      </div>
+      {controls}
     </DragHandle>
   );
 }

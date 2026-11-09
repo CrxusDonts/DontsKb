@@ -920,7 +920,7 @@ export function WorkspaceShell({
                 )}
                 <div
                   aria-busy={documentLoading || documentPreparing}
-                  className="editor-slot max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
+                  className="editor-slot md:max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
                 >
                   <AskAgentContext.Provider
                     value={

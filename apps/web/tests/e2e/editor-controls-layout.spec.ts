@@ -111,13 +111,19 @@ for (const viewport of [
     const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
     const paragraph = editor.locator('p').last();
     await expect(paragraph).toHaveText('Last paragraph');
-    await paragraph.hover();
+    if (viewport.width < 768) await paragraph.click();
+    else await paragraph.hover();
     const grip = page.getByRole('button', { name: '块操作', exact: true });
     await expect(grip).toBeVisible();
     const bounds = await page.locator('.block-controls').boundingBox();
     const main = await page.locator('.workspace-main').boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(main!.x);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual((await editor.boundingBox())!.x + 1);
+    if (viewport.width < 768) {
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(main!.x + main!.width);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual((await paragraph.boundingBox())!.y);
+    } else {
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual((await editor.boundingBox())!.x + 1);
+    }
     await grip.click();
     const menu = page.getByRole('menu', { name: '块操作菜单' });
     await expect(menu).toBeVisible();
@@ -148,14 +154,16 @@ for (const viewport of [
     await expect(menu).toHaveCount(0);
     await expect(grip).toBeFocused();
 
-    await paragraph.hover();
+    if (viewport.width < 768) await paragraph.click();
+    else await paragraph.hover();
     await grip.click();
     await menu.getByRole('menuitem', { name: '复制块', exact: true }).click();
     await expect(editor.locator('p')).toHaveText(['First paragraph', 'Last paragraph', 'Last paragraph']);
     await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(editor.locator('p')).toHaveText(['First paragraph', 'Last paragraph']);
-    await paragraph.hover();
+    if (viewport.width < 768) await paragraph.click();
+    else await paragraph.hover();
     await grip.click();
     await menu.getByRole('menuitem', { name: '一级标题', exact: true }).click();
     const heading = editor.getByRole('heading', { level: 1 });

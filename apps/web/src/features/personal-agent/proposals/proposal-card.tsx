@@ -1,8 +1,10 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@dontskb/ui/kit/dropdown-menu';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
-import { FilePenLine, Inbox, Plug } from 'lucide-react';
+import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ProposalDiffView } from './proposal-diff-view';
 
@@ -49,9 +51,11 @@ function Parameters({ text }: { text: string }) {
               </th>
               <td className="min-w-0 py-2">
                 {content.length > 160 ? (
-                  <details>
-                    <summary className="cursor-pointer break-words pointer-coarse:min-h-11">
-                      <span className="line-clamp-2">{content.slice(0, 120)}…</span>展开长值
+                  <details className="group/parameter">
+                    <summary className="list-none cursor-pointer break-words pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                      <span className="line-clamp-2 group-open/parameter:hidden">{content.slice(0, 120)}…</span>
+                      <span className="group-open/parameter:hidden">展开</span>
+                      <span className="hidden group-open/parameter:inline">收起</span>
                     </summary>
                     <pre className="whitespace-pre-wrap break-words">{content}</pre>
                   </details>
@@ -90,6 +94,7 @@ export function ProposalCard({
   const [parameters, setParameters] = useState(false);
   const compareTrigger = useRef<HTMLButtonElement>(null);
   const parametersTrigger = useRef<HTMLButtonElement>(null);
+  const adjustFocusTransfer = useRef(false);
   const parameterPanel = useRef<HTMLDivElement>(null);
   const document = proposal.kind === 'document_edit';
   const service = proposal.kind === 'mcp_action';
@@ -249,14 +254,49 @@ export function ProposalCard({
               </Button>
             )}
             {document && status === 'pending' && onAdjust && (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={onAdjust}>
+              <Button className="@max-[420px]/proposal:hidden" variant="secondary" size="sm" disabled={busy} onClick={onAdjust}>
                 调整要求
               </Button>
             )}
             {status === 'pending' && detail && (
-              <Button variant="ghost" size="sm" disabled={busy} onClick={onReject}>
+              <Button className={document || service ? '@max-[420px]/proposal:hidden' : undefined} variant="ghost" size="sm" disabled={busy} onClick={onReject}>
                 拒绝
               </Button>
+            )}
+            {(document || service) && status === 'pending' && detail && (
+              <DropdownMenu>
+                <TooltipProvider>
+                  <Tooltip content="更多提案操作">
+                    <DropdownMenuTrigger asChild>
+                      <IconButton className="hidden @max-[420px]/proposal:inline-flex" size="sm" label="更多提案操作" icon={<Ellipsis aria-hidden />} disabled={busy} />
+                    </DropdownMenuTrigger>
+                  </Tooltip>
+                </TooltipProvider>
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={event => {
+                    if (adjustFocusTransfer.current) {
+                      event.preventDefault();
+                      adjustFocusTransfer.current = false;
+                      // The menu's modal focus trap must be gone before the
+                      // composer consumes the adjustment and focuses its input.
+                      onAdjust?.();
+                    }
+                  }}
+                >
+                  {document && onAdjust && (
+                    <DropdownMenuItem
+                      disabled={busy}
+                      onSelect={() => {
+                        adjustFocusTransfer.current = true;
+                      }}
+                    >
+                      调整要求
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem disabled={busy} onSelect={onReject}>拒绝</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             {status === 'unknown' && (
               <Button size="sm" disabled={busy} onClick={onVerify}>

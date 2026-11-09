@@ -467,7 +467,7 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   await expect(input).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-composer-375-light.png` });
-  await page.getByRole('button', { name: '停止', exact: true }).click();
+  await input.locator('xpath=ancestor::form').getByRole('button', { name: '停止', exact: true }).click();
   await expect.poll(stops).toBe(1);
 });
 
@@ -570,6 +570,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await page.getByRole('button', { name: '关闭材料', exact: true }).click();
   await expect(source).toBeFocused();
   const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
+  await expect(log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
   await details.click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -642,9 +643,13 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
 });
 
 test('05-04 running steps expand and the streaming cursor respects reduced motion', async ({ page }) => {
-  await fixture(page, true);
+  const { stops } = await fixture(page, true);
   await agentPage(page);
   await expect(page.getByRole('log').locator('details').first()).toHaveAttribute('open', '');
+  const steps = page.getByRole('group', { name: '执行步骤' }).first();
+  await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
+  await expect(steps.getByRole('button', { name: '停止', exact: true })).toBeVisible();
+
   const cursor = page.getByLabel('正在输出');
   await expect(cursor).toBeVisible();
   const paragraph = page.getByLabel('Agent 回答').locator('p').last();
@@ -658,6 +663,8 @@ test('05-04 running steps expand and the streaming cursor respects reduced motio
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-running-1280-light.png` });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(cursor).toHaveCSS('animation-name', 'none');
+  await steps.getByRole('button', { name: '停止', exact: true }).click();
+  await expect.poll(stops).toBe(1);
 });
 
 test('05-05 proposal cards: comparison focus, draft adjustment, original approval replay, parameters and capture', async ({
@@ -768,10 +775,19 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await service.getByRole('button', { name: '查看参数' }).click();
   const params = page.getByRole('dialog', { name: '全部参数' });
   await expect(params.getByRole('table')).toContainText('repository');
-  await params.getByText('展开长值').click();
+  await params.getByText('展开', { exact: true }).click();
   await expect(params.getByText('先记录自己的估价。'.repeat(30), { exact: true })).toBeVisible();
+  await expect(params.getByText('展开', { exact: true })).toBeHidden();
+  await params.getByText('收起', { exact: true }).click();
+  await expect(params.getByText('先记录自己的估价。'.repeat(30), { exact: true })).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(service.getByRole('button', { name: '查看参数' })).toBeFocused();
+  await expect(doc.getByRole('button', { name: '调整要求', exact: true })).toBeVisible();
+  await expect(doc.getByRole('button', { name: '拒绝', exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const buttons = await Promise.all(['应用到页面', '查看全文对比', '调整要求', '拒绝'].map(name => doc.getByRole('button', { name, exact: true }).boundingBox()));
+    return Math.max(...buttons.map(box => box!.y)) - Math.min(...buttons.map(box => box!.y));
+  }).toBeLessThanOrEqual(1);
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme;
@@ -796,6 +812,33 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   const panelProposal = panel.getByRole('region', { name: '文章修改提案' });
   await expect(panelProposal.getByRole('button', { name: '应用到页面' })).toBeVisible();
+  await expect(panelProposal.getByRole('button', { name: '调整要求', exact: true })).toBeHidden();
+  await expect(panelProposal.getByRole('button', { name: '拒绝', exact: true })).toBeHidden();
+  const more = panelProposal.getByRole('button', { name: '更多提案操作' });
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: '调整要求', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '拒绝', exact: true })).toBeVisible();
+  expect(decisions).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.getByRole('menuitem', { name: '调整要求', exact: true }).click();
+  await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('已有草稿\n\n请调整：\n\n请调整：');
+  await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeFocused();
+  expect(decisions).toHaveLength(0);
+  const panelService = panel.getByRole('region', { name: '服务操作提案' });
+  await expect(panelService.getByRole('button', { name: '拒绝', exact: true })).toBeHidden();
+  await panelService.getByRole('button', { name: '更多提案操作' }).click();
+  await expect(page.getByRole('menuitem', { name: '拒绝', exact: true })).toBeVisible();
+  expect(decisions).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => {
+    const apply = (await panelProposal.getByRole('button', { name: '应用到页面' }).boundingBox())!;
+    const compare = (await panelProposal.getByRole('button', { name: '查看全文对比' }).boundingBox())!;
+    const menu = (await more.boundingBox())!;
+    return Math.max(apply.y, compare.y, menu.y) - Math.min(apply.y, compare.y, menu.y);
+  }).toBeLessThanOrEqual(1);
+
   await captureScenes(page, 'panel-proposal', async () => {
     await panelProposal.scrollIntoViewIfNeeded();
   });

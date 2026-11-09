@@ -305,10 +305,8 @@ export function CaptureWorkbench({
       data-testid="capture-workbench"
     >
       <div className="capture-list-topbar flex items-center gap-2.5 border-0 border-b border-solid border-kb-line px-[18px] py-2 max-md:flex-wrap">
-        <div>
-          <h2 className="inbox-title m-0 text-[13px] font-semibold">
-            {filters.trashed ? '收集回收站' : captureStateLabels[filters.organizationState ?? 'pending']}
-          </h2>
+        <div className="inbox-composer min-w-0 flex-1 max-md:w-full max-md:flex-auto [&>div]:m-0">
+          <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
         </div>
         <div className="capture-heading-actions ml-auto flex items-center gap-2 max-md:m-0 max-md:w-full">
           <label className="inbox-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
@@ -423,9 +421,6 @@ export function CaptureWorkbench({
             </Select>
           </>
         )}
-      </div>
-      <div className="inbox-composer">
-        <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
       </div>
       {dialogMode && (
         <CaptureBatchDialog

@@ -52,7 +52,9 @@ for (const width of [1440, 375]) {
       const parent = page.locator('[data-page-id="fixture-parent"]');
       await parent.getByRole('button', { name: '页面操作：原页面', exact: true }).click();
       const addChild = page.getByRole('menuitem', { name: '新建子页面', exact: true });
-      if (width < 720) expect((await addChild.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      if (width < 720) {
+        await expect.poll(async () => (await addChild.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
       await addChild.click();
       await expect(title).toHaveValue('');
       if (width < 720) await page.getByRole('button', { name: '打开侧栏' }).click();
@@ -93,6 +95,10 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const title = page.getByRole('textbox', { name: '页面标题' });
+  // Closing the old page menu may focus the old title before creation finishes.
+  await expect(title).toHaveValue('');
+  await expect(page.locator('.editor-slot')).toHaveAttribute('aria-busy', 'false');
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
   await expect(title).toBeFocused();
   await title.press('Enter');
   await expect(editor).toBeFocused();

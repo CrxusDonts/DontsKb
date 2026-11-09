@@ -273,10 +273,14 @@ it('preserves the latest canonical body when moving a stale cached page and then
   const f = fixture({ remoteRevision: 2 });
   f.releaseMove.resolve();
   await moveB();
+  // Revision 2 already existed before the move. Wait for the real move and its
+  // mutation callbacks rather than accidentally matching that initial snapshot.
+  await f.moveCommitted.promise;
+  await waitFor(() => expect(f.queryClient.isMutating()).toBe(0));
   await waitFor(() => expect(f.documents.get(f.b)?.revision).toBe(2));
   await waitFor(() => expect(f.queryClient.getQueryData<DocumentSnapshot>(['document', f.b])?.revision).toBe(1));
   await userEvent.click(screen.getByRole('button', { name: 'Page B' }));
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveTextContent('Body B v2'));
 
   await renameAndFlush(f, 'Renamed B', 'Page A');
 

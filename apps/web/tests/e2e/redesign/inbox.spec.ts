@@ -31,6 +31,16 @@ async function login(page: Page) {
 
 test('collection sidebar matches the light mockup and keeps filters in canonical URLs', async ({ page }) => {
   await login(page);
+  await expect(page.locator('[data-shell-top-bar]')).toHaveText('未整理');
+  await expect(page.getByRole('heading', { name: '未整理', exact: true })).toHaveCount(0);
+  const search = page.getByRole('searchbox', { name: '搜索收集' });
+  const quick = page.getByRole('textbox', { name: '快速收集' });
+  await expect(quick).toBeVisible();
+  await expect.poll(async () => {
+    const a = (await search.boundingBox())!;
+    const b = (await quick.boundingBox())!;
+    return Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+  }).toBeLessThanOrEqual(8);
   const sidebar = page.getByRole('navigation', { name: '收集箱筛选' });
   await expect(sidebar.getByRole('button', { name: /^未整理 \d+$/ })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: /^已整理 \d+$/ })).toBeVisible();

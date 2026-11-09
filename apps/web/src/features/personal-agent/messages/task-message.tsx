@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Copy, FileText, Globe, Inbox } from 'lucide-react';
-import { type ComponentProps, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { MaterialViewer } from '../material-viewer';
@@ -146,6 +146,7 @@ export function TaskMessage({
   read,
   cancel,
   resume,
+  executionActions,
 }: {
   task: PersonalTask;
   busy: boolean;
@@ -154,6 +155,7 @@ export function TaskMessage({
   read: PersonalAgentApi['material'];
   cancel?: (() => void) | undefined;
   resume?: (() => void) | undefined;
+  executionActions?: ReactNode;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -280,33 +282,38 @@ export function TaskMessage({
         resume={resume}
         onEdit={() => setEditing(true)}
       />
-      <details
-        open={expanded}
-        onToggle={e => setExpanded(e.currentTarget.open)}
-        className="my-3 border-l-2 border-kb-line pl-3 text-xs text-kb-fg-muted"
+      <div
+        role="group"
+        aria-label="执行步骤"
+        className="relative my-3 border-l-2 border-kb-line pl-3 text-xs text-kb-fg-muted"
       >
-        <summary className="cursor-pointer py-1 pointer-coarse:min-h-11">
-          已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 · 用时{' '}
-          {duration(task.activeMillis)}
-        </summary>
-        <ul className="my-2 space-y-1 pl-4">
-          {task.requestedKind === 'auto' && task.kind !== 'auto' && <li>已判断为：{kinds[task.kind]}</li>}
-          {task.materials
-            .filter(m => m.readCharacters > 0)
-            .map(m => (
-              <li key={m.id}>
-                已读取《{m.title}》 · {m.readCharacters} 字符
-              </li>
-            ))}
-          {task.activityEvents
-            ?.filter(e => e.kind === 'activity' && e.payload.task?.currentAction)
-            .map(e => (
-              <li key={e.eventId}>{tools[e.payload.task!.currentAction!] ?? e.payload.task!.currentAction}</li>
-            ))}
-          {active && task.currentAction && <li>当前：{tools[task.currentAction] ?? task.currentAction}</li>}
-        </ul>
-        {task.plan && <div className="whitespace-pre-wrap break-words border-t border-kb-line py-2">{task.plan}</div>}
-      </details>
+        <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)} className="min-w-0">
+          <summary
+            className={`min-h-8 cursor-pointer content-center py-1 pointer-coarse:min-h-11 ${executionActions ? 'pr-20 pointer-coarse:pr-24' : ''}`}
+          >
+            已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 · 用时{' '}
+            {duration(task.activeMillis)}
+          </summary>
+          <ul className="my-2 space-y-1 pl-4">
+            {task.requestedKind === 'auto' && task.kind !== 'auto' && <li>已判断为：{kinds[task.kind]}</li>}
+            {task.materials
+              .filter(m => m.readCharacters > 0)
+              .map(m => (
+                <li key={m.id}>
+                  已读取《{m.title}》 · {m.readCharacters} 字符
+                </li>
+              ))}
+            {task.activityEvents
+              ?.filter(e => e.kind === 'activity' && e.payload.task?.currentAction)
+              .map(e => (
+                <li key={e.eventId}>{tools[e.payload.task!.currentAction!] ?? e.payload.task!.currentAction}</li>
+              ))}
+            {active && task.currentAction && <li>当前：{tools[task.currentAction] ?? task.currentAction}</li>}
+          </ul>
+          {task.plan && <div className="whitespace-pre-wrap break-words border-t border-kb-line py-2">{task.plan}</div>}
+        </details>
+        {executionActions && <div className="absolute right-0 top-0 flex items-center gap-0.5">{executionActions}</div>}
+      </div>
       <div className="group min-w-0">
         {text ? (
           <>

@@ -54,9 +54,14 @@ test('reduced motion keeps both core hints static and browsing has no placeholde
 test('consecutive empty paragraphs show a hint only at the current text cursor', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(page.locator('.editor-slot')).toHaveAttribute('aria-busy', 'false');
   await editor.locator('p').click();
+  await expect(editor).toBeFocused();
   await page.keyboard.type('Body');
+  await expect(editor.locator('p')).toHaveText('Body');
   await page.keyboard.press('Enter');
+  await expect(editor.locator('p')).toHaveCount(2);
   await page.keyboard.press('Enter');
   await expect(editor.locator('p')).toHaveCount(3);
   await expect(editor.locator('p[data-placeholder]')).toHaveCount(1);

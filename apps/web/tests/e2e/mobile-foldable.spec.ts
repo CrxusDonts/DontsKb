@@ -5,10 +5,14 @@ test('folding preserves the editor, text and selection while changing navigation
   await page.goto('/tests/e2e/fixtures/editor-controls.html?mobile&writing&mode-controls');
   const editor = page.locator('.document-editor-content');
   await expect(editor).toBeVisible();
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(page.locator('.editor-slot')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible();
   await editor.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' foldable draft');
+  await expect(editor).toContainText('foldable draft');
   for (let index = 0; index < 5; index++) await page.keyboard.press('ArrowLeft');
   const selectionNode = await page.evaluateHandle(() => window.getSelection()?.anchorNode);
   const selectionOffset = await page.evaluate(() => window.getSelection()?.anchorOffset);
@@ -18,9 +22,9 @@ test('folding preserves the editor, text and selection while changing navigation
   await expect(page.getByRole('region', { name: '页面', exact: true })).toBeVisible();
   await expect(editor).toContainText('foldable draft');
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);
-  expect(await editor.evaluate(node => node === document.activeElement)).toBe(true);
-  expect(await selectionNode.evaluate(node => node === window.getSelection()?.anchorNode)).toBe(true);
-  expect(await page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(selectionOffset);
+  await expect(editor).toBeFocused();
+  await expect.poll(() => selectionNode.evaluate(node => node === window.getSelection()?.anchorNode)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(selectionOffset);
   await page.setViewportSize({ width: 412, height: 850 });
   await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible();
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);

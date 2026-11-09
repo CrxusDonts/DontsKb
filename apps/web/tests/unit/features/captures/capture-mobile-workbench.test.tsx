@@ -89,7 +89,7 @@ afterEach(() => {
 
 it('opens quick collection through the shared event without mutating or reordering loaded cards', async () => {
   setup();
-  await screen.findByRole('heading', { name: '未整理' });
+  await screen.findByRole('searchbox', { name: '搜索收集' });
   await screen.findByRole('link', { name: '打开卡片：站点标题' });
   const order = Array.from(document.querySelectorAll('[data-capture-id]')).map(card =>
     card.getAttribute('data-capture-id'),
@@ -110,10 +110,10 @@ it('opens quick collection through the shared event without mutating or reorderi
   }
 });
 
-it('retains desktop heading and collection controls without adding mobile handoff', async () => {
+it('retains desktop search and collection controls without adding mobile handoff', async () => {
   runtime.kind = 'web';
   const view = setup(true);
-  await screen.findByRole('heading', { name: '未整理' });
+  await screen.findByRole('searchbox', { name: '搜索收集' });
   expect(await screen.findByRole('button', { name: '添加图片或文件' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument();
   expect(view.container.querySelector('.capture-mobile-collect')).not.toBeInTheDocument();
@@ -141,7 +141,8 @@ it.each([false, true])('keeps quick collection reachable outside hidden list str
   try {
     const subscriptions = vi.spyOn(window, 'addEventListener');
     const view = setup(detail);
-    await screen.findByRole('heading', { name: detail ? '站点标题' : '未整理', level: detail ? 1 : 2 });
+    if (detail) await screen.findByRole('heading', { name: '站点标题', level: 1 });
+    else await screen.findByRole('searchbox', { name: '搜索收集' });
     expect(subscriptions.mock.calls.filter(call => call[0] === 'dontskb:capture-compose')).toHaveLength(1);
     const button = await screen.findByRole('button', { name: '添加图片或文件' });
     await waitFor(() => expect(button).not.toBeDisabled());
