@@ -4910,7 +4910,7 @@ paths:
         - Agent
       operationId: observeAgentEvents
       summary: authenticated fetch SSE；断开只停止观察
-      description: Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察最长25秒。增量保留至少7天；最终任务与结果随会话保留。
+      description: Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
       parameters:
         - in: path
           name: id
@@ -10949,20 +10949,21 @@ components:
           $ref: '#/components/schemas/AgentTask'
         text:
           type: string
+          description: message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。
         code:
           type: string
         kind:
           type: string
-          description: kind_resolved 的具体执行类型
+          description: 历史类型解析事件迁移为 activity 后保留的执行类型，新事件不写入
           enum: [answer, research, edit, collect, action]
         reason:
           type: string
           minLength: 1
           maxLength: 200
-          description: kind_resolved 的判断或回退理由
+          description: 历史类型解析事件迁移为 activity 后保留的判断理由，新事件不写入
         fallback:
           type: boolean
-          description: kind_resolved 是否使用确定性回退
+          description: 历史类型解析事件迁移为 activity 后保留的回退标记，新事件不写入
     AgentEvent:
       type: object
       additionalProperties: false
@@ -11000,7 +11001,7 @@ components:
             - error
             - activity
             - approval
-            - kind_resolved
+            - thinking_delta
         payload:
           $ref: '#/components/schemas/AgentEventPayload'
     AgentCreateConversation:

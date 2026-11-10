@@ -106,6 +106,9 @@ public interface AgentMapper {
       "UPDATE agent_tasks SET partial_text=partial_text || #{text},updated_at=now() WHERE id=#{task} AND octet_length(partial_text || #{text})<=65536")
   int delta(String task, String text);
 
+  @Update("UPDATE agent_tasks SET thinking_bytes=#{bytes} WHERE id=#{task}")
+  void thinkingBytes(String task, int bytes);
+
   @Update(
       "UPDATE agent_tasks SET status=#{status},answer=#{answer},blocker=#{blocker},updated_at=now() WHERE id=#{task}")
   void finishTask(String task, String status, String answer, String blocker);

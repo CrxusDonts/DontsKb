@@ -2,12 +2,15 @@ package com.donts.backend.agent.interfaces.http.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.infrastructure.events.EventSignal;
+import com.donts.backend.agent.infrastructure.events.EventSignal.Subscription;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
@@ -34,6 +37,9 @@ public class AgentEventsController {
    */
   private final TaskStore tasks;
 
+  /** 每会话共享的进程内唤醒通道。 */
+  private final EventSignal signal;
+
   /**
    * 本进程最多允许 64 个并发观察连接，断开后归还许可。
    */
@@ -50,21 +56,32 @@ public class AgentEventsController {
     }
     SseEmitter emitter = new SseEmitter(25000L);
     AtomicBoolean open = new AtomicBoolean(true);
-    emitter.onCompletion(() -> open.set(false));
-    emitter.onTimeout(() -> open.set(false));
-    emitter.onError(error -> open.set(false));
+    Subscription subscription = signal.register(id);
+    Runnable close =
+        () -> {
+          open.set(false);
+          subscription.close();
+        };
+    emitter.onCompletion(close);
+    emitter.onTimeout(close);
+    emitter.onError(error -> close.run());
     Thread.ofVirtual()
         .name("dontskb-agent-observer")
-        .start(() -> observe(emitter, open, session, id, after));
+        .start(() -> observe(emitter, open, session, id, after, subscription));
     return emitter;
   }
 
   private void observe(
-      SseEmitter emitter, AtomicBoolean open, SessionReference session, String id, long after) {
-    // 1. 每轮以权威序号续读并重新验证会话，轮询窗口以 24 秒为目标，不延长任务租约。
+      SseEmitter emitter,
+      AtomicBoolean open,
+      SessionReference session,
+      String id,
+      long after,
+      Subscription subscription) {
+    // 1. 每轮以权威序号续读并重新验证会话，连接窗口保持 24 秒，不延长任务租约。
     long cursor = after;
     long deadline = System.nanoTime() + 24_000_000_000L;
-    try {
+    try (subscription) {
       while (open.get() && System.nanoTime() < deadline) {
         if (!identity.isActive(session)) {
           break;
@@ -80,11 +97,18 @@ public class AgentEventsController {
           cursor = event.sequence();
         }
         if (events.size() < 200) {
-          SseEventBuilder heartbeat = SseEmitter.event().name("heartbeat");
-          String payload = JsonUtils.toJson(Map.of("sequence", cursor));
-          heartbeat.data(payload);
-          emitter.send(heartbeat);
-          Thread.sleep(1000);
+          long remaining = deadline - System.nanoTime();
+          if (remaining <= 0) {
+            break;
+          }
+          Duration wait = Duration.ofNanos(Math.min(15_000_000_000L, remaining));
+          boolean notified = subscription.await(wait);
+          if (!notified && open.get() && System.nanoTime() < deadline) {
+            SseEventBuilder heartbeat = SseEmitter.event().name("heartbeat");
+            String payload = JsonUtils.toJson(Map.of("sequence", cursor));
+            heartbeat.data(payload);
+            emitter.send(heartbeat);
+          }
         }
       }
       emitter.complete();

@@ -9,9 +9,9 @@ import lombok.Builder;
  * @param task 最新任务快照，无任务快照时为 null
  * @param text 增量文本，无文本时为 null
  * @param code 稳定业务编码，无对应错误时为 null
- * @param kind 自动判断后的具体类型，仅 kind_resolved 事件存在
- * @param reason 判断或回退理由，最多200个Unicode码点，仅 kind_resolved 事件存在
- * @param fallback 是否因约束或判断失败回退，仅 kind_resolved 事件存在
+ * @param kind 历史类型解析迁移为 activity 后保留的具体类型，新事件不写入
+ * @param reason 历史类型解析迁移后保留的理由，最多200个Unicode码点，新事件不写入
+ * @param fallback 历史类型解析迁移后保留的回退标记，新事件不写入
  */
 @Builder
 public record EventPayload(

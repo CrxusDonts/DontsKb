@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.*;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.*;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
@@ -21,6 +25,7 @@ import tools.jackson.databind.JsonNode;
 class UnifiedAgentIT extends BackendTestSupport {
   static HttpServer model;
   static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+  static volatile CountDownLatch streamingGate = new CountDownLatch(0);
 
   @BeforeAll
   static void configureUnifiedAgent() throws Exception {
@@ -30,6 +35,8 @@ class UnifiedAgentIT extends BackendTestSupport {
         exchange -> {
           JsonNode payload = JSON.readTree(exchange.getRequestBody().readAllBytes());
           requests.add(payload);
+          boolean thinking = payload.toString().contains("流式思考验收");
+          boolean overflow = payload.toString().contains("思考字节超限");
           boolean create = payload.toString().contains("统一新建页面");
           boolean capture = payload.toString().contains("统一收集审批恢复");
           boolean receipt = false;
@@ -67,8 +74,31 @@ class UnifiedAgentIT extends BackendTestSupport {
                       "unified-test",
                       "choices",
                       List.of(Map.of("index", 0, "delta", delta, "finish_reason", finish))));
-          byte[] body =
-              ("data: " + chunk + "\n\ndata: [DONE]\n\n").getBytes(StandardCharsets.UTF_8);
+          var stream = new StringBuilder();
+          if (thinking) {
+            try {
+              if (!streamingGate.await(10, TimeUnit.SECONDS))
+                throw new IOException("SSE observer not ready");
+            } catch (InterruptedException error) {
+              Thread.currentThread().interrupt();
+              throw new IOException(error);
+            }
+            List<String> thoughts =
+                overflow ? List.of("思".repeat(21845) + "a", "💡", "x") : List.of("先分析问题", "再核对材料");
+            for (String thought : thoughts) {
+              String reasoning =
+                  JSON.writeValueAsString(
+                      Map.of(
+                          "id",
+                          "unified-test",
+                          "choices",
+                          List.of(
+                              Map.of("index", 0, "delta", Map.of("reasoning_content", thought)))));
+              stream.append("data: ").append(reasoning).append("\n\n");
+            }
+          }
+          stream.append("data: ").append(chunk).append("\n\ndata: [DONE]\n\n");
+          byte[] body = stream.toString().getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
           exchange.sendResponseHeaders(200, body.length);
           try (var output = exchange.getResponseBody()) {
@@ -102,6 +132,145 @@ class UnifiedAgentIT extends BackendTestSupport {
   @BeforeEach
   void clearRequests() {
     requests.clear();
+  }
+
+  @Test
+  void thinkingEventsStreamImmediatelyAndOverflowDoesNotBlockCompletion() throws Exception {
+    for (boolean overflow : List.of(false, true)) {
+      String token = login("alice");
+      String conversation =
+          responseData(
+                  request(
+                      "POST",
+                      "/api/v1/agent/conversations",
+                      token,
+                      Map.of("operationId", UUID.randomUUID().toString())))
+              .get("id")
+              .asString();
+      streamingGate = new CountDownLatch(1);
+      String task =
+          responseData(
+                  request(
+                      "POST",
+                      "/api/v1/agent/conversations/" + conversation + "/tasks",
+                      token,
+                      Map.of(
+                          "operationId",
+                          UUID.randomUUID().toString(),
+                          "goal",
+                          "流式思考验收" + (overflow ? "思考字节超限" : "正常"))))
+              .get("id")
+              .asString();
+      var streamRequest =
+          HttpRequest.newBuilder(
+                  URI.create(
+                      origin + "/api/v1/agent/conversations/" + conversation + "/events?after=0"))
+              .header("Authorization", "Bearer " + token)
+              .timeout(Duration.ofSeconds(30))
+              .GET()
+              .build();
+      try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        var response = HTTP.send(streamRequest, HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(response.statusCode()).isEqualTo(200);
+        try (var reader =
+            new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+          // Backlog is already being sent while the model is gated; release only after receiving
+          // it.
+          assertThat(reader.readLine()).startsWith("id:");
+          long start = System.nanoTime();
+          streamingGate.countDown();
+          var reading =
+              executor.submit(
+                  () -> {
+                    var kinds = new ArrayList<String>();
+                    String kind = "";
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                      if (line.startsWith("event:")) kind = line.substring(6);
+                      if (line.startsWith("data:")
+                          && Set.of("thinking_delta", "message_delta").contains(kind)) {
+                        JsonNode event = JSON.readTree(line.substring(5));
+                        assertThat(event.get("kind").asString()).isEqualTo(kind);
+                        assertThat(event.get("sequence").asLong()).isPositive();
+                        assertThat(event.get("payload").get("text").asString()).isNotEmpty();
+                        assertThat(event.get("payload").has("task")).isFalse();
+                        kinds.add(kind);
+                        if (kind.equals("message_delta")) {
+                          assertThat(event.get("payload").get("text").asString())
+                              .isEqualTo("直接完成的回答");
+                          break;
+                        }
+                      }
+                    }
+                    return kinds;
+                  });
+          assertThat(reading.get(2, TimeUnit.SECONDS))
+              .containsExactlyElementsOf(
+                  overflow
+                      ? List.of("thinking_delta", "message_delta")
+                      : List.of("thinking_delta", "thinking_delta", "message_delta"));
+          double latency = (System.nanoTime() - start) / 1_000_000.0;
+          System.out.println(
+              "HTTP observer reasoning-to-answer latency (overflow="
+                  + overflow
+                  + "): "
+                  + latency
+                  + " ms");
+          assertThat(latency).isLessThan(2000);
+        }
+      } finally {
+        streamingGate.countDown();
+      }
+      await()
+          .atMost(Duration.ofSeconds(15))
+          .untilAsserted(
+              () -> {
+                var saved =
+                    responseData(
+                            request(
+                                "GET",
+                                "/api/v1/agent/conversations/" + conversation + "/snapshot",
+                                token,
+                                null))
+                        .get("tasks")
+                        .get(0);
+                assertThat(saved.get("status").asString()).isEqualTo("completed");
+                assertThat(saved.get("answer").asString()).isEqualTo("直接完成的回答");
+              });
+      try (var connection = database();
+          var query =
+              connection.prepareStatement(
+                  "SELECT partial_text,thinking_bytes FROM agent_tasks WHERE id=?")) {
+        query.setString(1, task);
+        try (var result = query.executeQuery()) {
+          assertThat(result.next()).isTrue();
+          assertThat(result.getString(1)).isEqualTo("直接完成的回答");
+          assertThat(result.getInt(2)).isEqualTo(overflow ? 65537 : 30);
+        }
+      }
+      try (var connection = database();
+          var query =
+              connection.prepareStatement(
+                  "SELECT kind,payload->>'text' FROM agent_events WHERE task_id=? AND kind IN ('thinking_delta','message_delta') ORDER BY sequence")) {
+        query.setString(1, task);
+        try (var result = query.executeQuery()) {
+          var kinds = new ArrayList<String>();
+          var thoughts = new StringBuilder();
+          while (result.next()) {
+            kinds.add(result.getString(1));
+            if (result.getString(1).equals("thinking_delta")) thoughts.append(result.getString(2));
+            else assertThat(result.getString(2)).isEqualTo("直接完成的回答");
+          }
+          assertThat(kinds)
+              .containsExactlyElementsOf(
+                  overflow
+                      ? List.of("thinking_delta", "message_delta")
+                      : List.of("thinking_delta", "thinking_delta", "message_delta"));
+          assertThat(thoughts.toString())
+              .isEqualTo(overflow ? "思".repeat(21845) + "a" : "先分析问题再核对材料");
+        }
+      }
+    }
   }
 
   @Test
@@ -445,6 +614,8 @@ class UnifiedAgentIT extends BackendTestSupport {
         }
       }
       sql.execute("UPDATE agent_tasks SET requested_kind='auto' WHERE id='edit'");
+      sql.execute(
+          "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('old-kind','c','answer',1,'kind_resolved','{\"kind\":\"answer\",\"reason\":\"历史判断\",\"fallback\":false}')");
     }
     Flyway.configure()
         .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
@@ -465,6 +636,23 @@ class UnifiedAgentIT extends BackendTestSupport {
         }
         assertThat(count).isEqualTo(6);
       }
+      try (var event =
+          sql.executeQuery(
+              "SELECT kind,payload->>'reason' FROM agent_events WHERE event_id='old-kind'")) {
+        assertThat(event.next()).isTrue();
+        assertThat(event.getString(1)).isEqualTo("activity");
+        assertThat(event.getString(2)).isEqualTo("历史判断");
+      }
+      assertThatThrownBy(
+              () ->
+                  sql.executeUpdate(
+                      "UPDATE agent_events SET kind='kind_resolved' WHERE event_id='old-kind'"))
+          .isInstanceOfSatisfying(
+              SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+      assertThat(
+              sql.executeUpdate(
+                  "UPDATE agent_events SET kind='thinking_delta',payload='{\"text\":\"思考\"}' WHERE event_id='old-kind'"))
+          .isEqualTo(1);
       for (String column : List.of("kind", "requested_kind")) {
         for (String invalid : List.of("auto", "unknown")) {
           assertThatThrownBy(

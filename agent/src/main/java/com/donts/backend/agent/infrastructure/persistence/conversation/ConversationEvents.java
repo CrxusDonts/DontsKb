@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.json.JsonUtils;
@@ -9,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 在业务写入所在事务内追加会话事件，统一序号分配与事件载荷编码。
@@ -23,6 +26,9 @@ public class ConversationEvents {
    */
   private final AgentMapper mapper;
 
+  /** 事务提交后唤醒本进程的会话观察者。 */
+  private final EventSignal signal;
+
   /**
    * 追加调用者已经准备好的载荷，保留消息增量和失败原因等事件语义。
    */
@@ -36,6 +42,19 @@ public class ConversationEvents {
         sequence,
         kind,
         JsonUtils.toJson(payload));
+    // SQL 执行成功尚不代表提交成功；回滚不通知，避免观察者提前续读后漏掉事件。
+    String conversationId = task.getConversationId();
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              signal.signal(conversationId);
+            }
+          });
+    } else {
+      signal.signal(conversationId);
+    }
   }
 
   /**

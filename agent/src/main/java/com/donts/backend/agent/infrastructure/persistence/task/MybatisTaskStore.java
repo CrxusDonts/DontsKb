@@ -223,6 +223,25 @@ public class MybatisTaskStore implements TaskStore {
 
   @Override
   @Transactional
+  public void thinking(ExecutionLease lease, String text) {
+    // 与回答使用同一会话锁与租约围栏；预算及事件共同提交，跨恢复仍受单任务上限约束。
+    lifecycle.assertFence(lease);
+    if (text == null || text.isEmpty()) {
+      return;
+    }
+    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
+    if (row.getThinkingBytes() > 65536) {
+      return;
+    }
+    long total = row.getThinkingBytes() + (long) text.getBytes(StandardCharsets.UTF_8).length;
+    mapper.thinkingBytes(lease.taskId(), (int) Math.min(total, 65537));
+    if (total <= 65536) {
+      events.append(row, "thinking_delta", new EventPayload(null, text, null));
+    }
+  }
+
+  @Override
+  @Transactional
   public void finish(ExecutionLease lease, String answer, String blocker) {
     lifecycle.finish(lease, answer, blocker);
   }

@@ -79,7 +79,12 @@ class OpenApiContractTest {
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEvent")).get("properties");
       assertThat((List<?>) ((Map<?, ?>) eventProperties.get("kind")).get("enum"))
           .extracting(Object::toString)
-          .contains("kind_resolved");
+          .contains("thinking_delta", "message_delta", "activity")
+          .doesNotContain("kind_resolved");
+      var thinking = new EventPayload(null, "思考增量", null);
+      assertThat(JsonUtils.toJson(thinking)).isEqualTo("{\"text\":\"思考增量\"}");
+      assertThat(JsonUtils.fromJson(JsonUtils.toJson(thinking), EventPayload.class))
+          .isEqualTo(thinking);
       Map<?, ?> payloadProperties =
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
       assertThat(payloadProperties.keySet())

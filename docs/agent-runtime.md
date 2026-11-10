@@ -326,3 +326,18 @@ SDK 注入边界和升级检查见 [ADR 0014](decisions/0014-responses-controlle
 缺省仍为 chat。合成通过不代表真实 OpenRouter 模型、外部 MCP 或原生设备已验收。
 
 真实模型兼容修复、两种协议连续验收、回归及边界见[本次记录](verification/2026-11-09-real-model-compatibility.md)。
+
+## 思考事件与实时观察
+
+`AgentScopeEngine.consume` 将 AgentScope 2.0.4 的 `ThinkingBlockDeltaEvent` 写为 `thinking_delta`，
+思考和回答增量共用 `EventPayload.text`。思考只存事件，独立的 `thinking_bytes` 预算跨执行恢复累计；
+单任务最多记录 65536 个 UTF-8 字节，导致超限的整段及后续思考不再记录，任务继续，回答与完成判定不受影响。
+V35 将历史 `kind_resolved` 转为 `activity`，保留原序号与载荷。
+
+会话事件在业务事务提交后通过 `EventSignal` 通知本进程内的全部观察者；回滚不通知。
+观察连接先注册再读取积压，以合并通知版本防止读取和等待之间丢失唤醒。
+积压发完后最多等待 15 秒，超时发送心跳，等待同时受原有 24 秒连接窗口限制。
+完成、超时、错误及观察循环退出都会注销等待；最后一位观察者注销时移除会话通道。
+数据库与序号仍是续传依据，进程内通知不用于跨实例广播。
+
+本次合成模型、真实 PostgreSQL/Redis 与 JAR/SSE 验证见[流式事件验收](verification/2026-11-11-agent-streaming.md)。

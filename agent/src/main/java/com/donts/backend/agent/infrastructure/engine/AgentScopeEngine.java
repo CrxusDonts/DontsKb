@@ -331,42 +331,14 @@ public class AgentScopeEngine implements AgentEngine {
       AtomicBoolean approval,
       AtomicBoolean external) {
     // 流片段仅用于展示；只有最终结果事件构成交付候选，审批事件只准备产品提案。
-    if (event instanceof TextBlockDeltaEvent text) {
+    if (event instanceof ThinkingBlockDeltaEvent thinking) {
+      tasks.thinking(lease, thinking.getDelta());
+    } else if (event instanceof TextBlockDeltaEvent text) {
       delta.accept(text.getDelta());
     } else if (event instanceof AgentResultEvent answer) {
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending && writes(lease)) {
-      for (ToolUseBlock call : pending.getToolCalls()) {
-        if (lease.kind().equals(TaskKind.AGENT.getCode())) {
-          if (call.getName().equals(McpActionTools.PREPARE)) {
-            actionTools.prepare(lease, call);
-            approval.set(true);
-          } else if (call.getName().equals(CaptureTools.CREATE)) {
-            if (captureTools.prepare(lease, call)) {
-              external.set(true);
-            } else {
-              approval.set(true);
-            }
-          } else if (Set.of(EditTools.PREPARE, EditTools.CREATE).contains(call.getName())) {
-            editTools.prepare(lease, call);
-            approval.set(true);
-          } else {
-            throw new IllegalStateException("Tool ACL denied");
-          }
-        } else if (lease.kind().equals(VALUE_ACTION)) {
-          actionTools.prepare(lease, call);
-          approval.set(true);
-        } else if (lease.kind().equals(COLLECT)) {
-          if (captureTools.prepare(lease, call)) {
-            external.set(true);
-          } else {
-            approval.set(true);
-          }
-        } else {
-          editTools.prepare(lease, call);
-          approval.set(true);
-        }
-      }
+      prepareApproval(pending, lease, approval, external);
     } else if (event instanceof RequireExternalExecutionEvent && writes(lease)) {
       external.set(true);
     } else if (event.getType() == AgentEventType.EXCEED_MAX_ITERS
@@ -374,6 +346,44 @@ public class AgentScopeEngine implements AgentEngine {
         || event.getType() == AgentEventType.REQUIRE_USER_CONFIRM
         || event.getType() == AgentEventType.REQUIRE_EXTERNAL_EXECUTION) {
       throw new IllegalStateException("Unsupported execution outcome");
+    }
+  }
+
+  private void prepareApproval(
+      RequireUserConfirmEvent pending,
+      ExecutionLease lease,
+      AtomicBoolean approval,
+      AtomicBoolean external) {
+    for (ToolUseBlock call : pending.getToolCalls()) {
+      if (lease.kind().equals(TaskKind.AGENT.getCode())) {
+        if (call.getName().equals(McpActionTools.PREPARE)) {
+          actionTools.prepare(lease, call);
+          approval.set(true);
+        } else if (call.getName().equals(CaptureTools.CREATE)) {
+          if (captureTools.prepare(lease, call)) {
+            external.set(true);
+          } else {
+            approval.set(true);
+          }
+        } else if (Set.of(EditTools.PREPARE, EditTools.CREATE).contains(call.getName())) {
+          editTools.prepare(lease, call);
+          approval.set(true);
+        } else {
+          throw new IllegalStateException("Tool ACL denied");
+        }
+      } else if (lease.kind().equals(VALUE_ACTION)) {
+        actionTools.prepare(lease, call);
+        approval.set(true);
+      } else if (lease.kind().equals(COLLECT)) {
+        if (captureTools.prepare(lease, call)) {
+          external.set(true);
+        } else {
+          approval.set(true);
+        }
+      } else {
+        editTools.prepare(lease, call);
+        approval.set(true);
+      }
     }
   }
 }

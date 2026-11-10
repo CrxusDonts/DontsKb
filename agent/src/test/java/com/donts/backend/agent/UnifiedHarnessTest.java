@@ -309,6 +309,82 @@ class UnifiedHarnessTest {
   }
 
   @Test
+  void thinkingDeltasPrecedeAnswerAndNeverReachAnswerCallback() {
+    var properties = new AgentModelProperties();
+    properties.setEnabled(true);
+    properties.setBaseUrl("https://example.invalid/v1");
+    properties.setApiKey("test-only");
+    properties.setModelName("deterministic");
+    var current = lease.toBuilder().modelVersion(properties.binding().version()).build();
+    when(tasks.snapshot("owner", "conversation"))
+        .thenReturn(
+            new ConversationSnapshot(
+                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
+    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
+        .when(tasks)
+        .fenced(eq(current), any());
+    var observed = new ArrayList<String>();
+    doAnswer(
+            invocation -> {
+              observed.add("thinking_delta:" + invocation.getArgument(1));
+              return null;
+            })
+        .when(tasks)
+        .thinking(eq(current), anyString());
+    var factory = mock(AgentModelFactory.class);
+    Model scripted =
+        new Model() {
+          public String getModelName() {
+            return "deterministic";
+          }
+
+          public Flux<ChatResponse> stream(
+              List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+            return Flux.just(
+                ChatResponse.builder()
+                    .content(List.of(ThinkingBlock.builder().thinking("先思考").build()))
+                    .build(),
+                ChatResponse.builder()
+                    .content(List.of(ThinkingBlock.builder().thinking("再检查").build()))
+                    .build(),
+                text());
+          }
+        };
+    when(factory.create()).thenReturn(scripted);
+    var memory = mock(PersonalMemoryStore.class);
+    when(memory.context("owner")).thenReturn("");
+    var engine =
+        new AgentScopeEngine(
+            properties,
+            memory,
+            knowledge,
+            mcp,
+            action,
+            edit,
+            capture,
+            new ApprovalResumption(
+                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
+            mock(CompletionReviewer.class),
+            new InMemoryAgentStateStore(),
+            tasks,
+            Schedulers.immediate(),
+            factory);
+    var answerDeltas = new StringBuilder();
+    String answer =
+        engine.execute(
+            current,
+            text -> {
+              observed.add("message_delta:" + text);
+              answerDeltas.append(text);
+            },
+            () -> true);
+    assertThat(observed)
+        .containsExactly("thinking_delta:先思考", "thinking_delta:再检查", "message_delta:统一回答");
+    assertThat(answer).isEqualTo("统一回答");
+    assertThat(answerDeltas.toString()).isEqualTo("统一回答");
+  }
+
+  @Test
   void changedGoalUsesSeparateCheckpointForUnifiedWriteApproval() {
     assertThat(FencedAgentStateStore.checkpointId(lease.toBuilder().goalRevision(2).build()))
         .isEqualTo("task:goal:2");

@@ -86,6 +86,8 @@ public interface TaskStore {
 
   void delta(ExecutionLease lease, String text);
 
+  void thinking(ExecutionLease lease, String text);
+
   void finish(ExecutionLease lease, String answer, String blocker);
 
   void recoverExpired();

@@ -68,6 +68,9 @@ public class TaskRow {
    */
   private String partialText;
 
+  /** 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。 */
+  private int thinkingBytes;
+
   /**
    * 已完成任务的最终回答；未完成时可以为空。
    */

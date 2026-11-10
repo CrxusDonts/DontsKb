@@ -79,7 +79,8 @@ class CaptureConfirmReplayTest {
             mock(CaptureGrantStore.class),
             mapper,
             agents,
-            new ConversationEvents(agents),
+            new ConversationEvents(
+                agents, new com.donts.backend.agent.infrastructure.events.EventSignal()),
             mock(TaskStore.class),
             mock(KnowledgeEditApi.class),
             mock(com.donts.backend.knowledge.api.KnowledgeApi.class),
