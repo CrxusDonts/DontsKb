@@ -7,7 +7,7 @@ import java.util.List;
  *
  * @param operationId        客户端 UUID 操作标识，用于同会话内精确幂等回放
  * @param goal               本次完整用户目标，由任务策略校验字符预算
- * @param kind               任务稳定编码；省略为 answer，其他为 research/edit/collect/action
+ * @param kind               任务编码；省略为 agent，显式传入时仅接受 agent
  * @param contextDocumentIds 显式文章 UUID 列表，null 表示不选文章
  * @param contextCaptureIds  显式收集卡片 UUID 列表，null 表示不选卡片；与文章合计最多五项
  */

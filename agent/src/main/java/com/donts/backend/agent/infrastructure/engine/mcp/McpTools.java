@@ -104,6 +104,15 @@ public class McpTools {
     if (readScopes(lease).isEmpty()) {
       return toolkit;
     }
+    return attachTools(toolkit, lease);
+  }
+
+  /** 通用入口始终装配目录，调用时仍校验真实连接授权。 */
+  public Toolkit toolkit(ExecutionLease lease) {
+    return attachTools(new Toolkit(), lease);
+  }
+
+  private Toolkit attachTools(Toolkit toolkit, ExecutionLease lease) {
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)

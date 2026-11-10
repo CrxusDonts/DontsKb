@@ -36,8 +36,9 @@ public class FencedAgentStateStore implements AgentStateStore {
    * 编辑目标修订后的旧ASK只能审计，不能在新意图中复活；同修订继续仍复用原断点。
    */
   public static String checkpointId(ExecutionLease lease) {
-    TaskKind.requireResolved(lease.kind());
-    return Set.of("edit", "collect", "action").contains(lease.kind()) && lease.goalRevision() > 1
+    TaskKind.fromCode(lease.kind());
+    return Set.of("agent", "edit", "collect", "action").contains(lease.kind())
+            && lease.goalRevision() > 1
         ? lease.taskId() + ":goal:" + lease.goalRevision()
         : lease.taskId();
   }

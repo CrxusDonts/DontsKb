@@ -23,7 +23,7 @@ import lombok.Builder;
  * @param historyTurns   冻结历史中实际保留的完整问答轮数
  * @param historyOmitted 因轮数或字符预算省略的历史问答轮数
  * @param kind           业务类型的稳定字符串编码
- * @param requestedKind  最初提交的类型编码，自动判断后仍保留 auto
+ * @param requestedKind  历史提交类型编码；新任务由数据库默认 agent，不再参与执行与幂等比较
  * @param plan           任务计划文本，尚未形成时为 null
  * @param currentAction  当前执行阶段的说明，可为空
  * @param toolCalls      任务各运行工具调用与外部核实请求的累计次数

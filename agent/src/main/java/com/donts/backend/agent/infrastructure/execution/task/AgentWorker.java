@@ -134,7 +134,7 @@ public class AgentWorker implements SmartLifecycle {
                 .findFirst()
                 .orElseThrow()
                 .kind();
-        TaskKind.requireResolved(resolvedKind);
+        TaskKind.fromCode(resolvedKind);
         code = resolvedKind.equals("edit") ? "edit_check_failed" : "research_check_failed";
       }
       if (code == null && error instanceof IncompleteModelOutputException) {

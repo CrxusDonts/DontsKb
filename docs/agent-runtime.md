@@ -26,30 +26,31 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 整理与本次验证见[工程规范记录](verification/2026-11-08-agent-code-organization.md)。
 
-## 自动判断任务类型
+## 统一任务入口
 
-提交 `kind=auto` 可带或不带显式页面、收集卡片，去重合计仍最多5个；省略 `kind` 继续默认 `answer`。
-租约首次执行时，先通过一次 `choose_task_kind` 结构化模型请求选择 `answer/research/edit/collect/action`，再装配对应类型的 harness。
-模型接收目标原文、页面与卡片数量、是否存在已冻结且当前有效的服务操作工具；不在判断阶段装载或执行业务工具。
+新任务只接受 `kind=agent`，省略类型也采用 `agent`；`auto`、五种旧类型及未知值返回400。
+显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 harness，不再调用分类模型或产生新的 `kind_resolved` 事件。
 
-判断保持流式，通过 AgentScope `ToolCallsAccumulator` 按调用标识累加工具参数；首片带 id/name、后续空 id 的 `__fragment__` 不再被误计为多次选择。只接受最终一个 `choose_task_kind`，冲突参数、额外调用、非法类型仍回退，思考块不参与参数解析。
+固定目录包含 `search_knowledge`、`read_document`、`read_document_structure`、`prepare_document_edit`、
+`read_capture`、`create_capture_note`、`list_connection_tools`、`query_connection`、`list_connection_actions`、
+`prepare_connection_action`。读取直接执行；三个写入准备工具采用 ASK，沿用产品提案、逐次确认和正式回执。
+已有收集授权的自动生效范围保持不变。MCP工具始终出现在统一目录，实际调用仍核对任务冻结授权与当前连接状态。
+不装配计划、技能、宿主文件、代码或任意联网工具；`prepare_document_create` 尚未实现。
 
-判断请求复用 `MeteredModel`，经 `BudgetReservations` 持久预留一次模型请求，计入每轮12次模型请求与300秒执行预算；单次请求最多90秒，无隐式重试。
-有上下文却选择 `answer` 时改为 `research`；缺少冻结操作工具却选择 `action` 时，按“有上下文 → research，否则 answer”回退。
-模型失败、超时或结构化返回无效时使用相同回退。预算耗尽、失租和取消直接中止，不借回退绕过执行限制。
+`agent` 正常输出回答即可通过通用完成条件，不调用 `CompletionReviewer`，不要求研究计划、自检或业务回执；
+回答本身不代表正式写入。取消、无回答、目标修订变化、阻塞、等待确认和失租仍按原有规则处理。
+写入断点沿用产品审批恢复，目标修订变化时使用独立检查点，旧审批不会在新目标中复活。
 
-判断结果在同一租约 fence 内写入 `agent_tasks.kind`，同时追加 `kind_resolved` 事件，载荷为 `{kind, reason, fallback}`；
-`reason` 最多200个Unicode码点，`fallback` 表示约束或失败导致的回退，不返回底层异常原文。
-快照的 `kind` 为当前类型（未判断时为 `auto`），`requestedKind` 始终保留最初提交值。幂等比较使用 `requestedKind`，同一操作重放不会因判断结果不同而冲突。
-已持久化后，恢复、重试、引导或修改目标均不重新判断；判断提交前中断的任务仍保留 `auto`，显式恢复后执行首次成功判断。
+历史的 `answer/research/edit/collect/action` 保留原工具与完成路径。V33 仅把双列中的历史 `auto` 改为 `agent`；
+其余旧类型不转换。`requested_kind` 只保留历史投影，新任务不再显式写入或用它比较幂等输入，默认值为 `agent`。
+旧 `kind_resolved` 事件及其载荷仍可读取；事件推送未在本步骤修改。生产开关保持关闭。
 
-具体类型继续使用原工具集、ACL、提案与完成校验，执行边界拒绝未解析的 `auto`。
-文章、收集与外部操作仍经原生 ASK 和现有用户确认；已有收集授权自动写入的范围与校验不变，不因选择类型获得新授权。
-生产开关保持关闭。
+以下按类型切片说明历史任务行为及统一入口复用的工具边界。本次范围与验证见
+[统一执行入口验收](verification/2026-11-10-unified-harness.md)。
 
-## 简单问答与知识研究
+## 历史简单问答与知识研究
 
-默认文字问答不强制计划或额外自检请求，工具目录为空。选择「知识研究」才装载原生 Plan Mode、可信 Skills 和知识只读工具。
+历史普通问答不强制计划或额外自检请求，工具目录为空。历史知识研究装载原生 Plan Mode、可信 Skills 和知识只读工具。
 `plan_enter` / `plan_write` 的工作区适配器只接受当前执行的 `plans/PLAN.md`，计划进入
 PostgreSQL，不开放宿主文件。研究始终只读，移除将计划转换为代码执行授权的 `plan_exit`。可信技能使用框架
 `HarnessSkillMiddleware` 与固定打包的研究方法；禁用本地技能扫描、动态技能、自学习、shell、任意文件、任意 URL 访问和子
@@ -75,7 +76,7 @@ UTF-16字符分页，避开代理对；读取位置持久化为连续前缀，�
 
 ## 文章修改切片
 
-选择「文章修改」才开放 `read_document_structure` 与 `prepare_document_edit`。工具描述显式提供以`type`为判别字段的语义操作JSON示例，模型准备不可变候选，不能调用正式确认入口。原生
+历史文章修改开放 `read_document_structure` 与 `prepare_document_edit`。工具描述显式提供以`type`为判别字段的语义操作JSON示例，模型准备不可变候选，不能调用正式确认入口。原生
 Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正文、候选、语义计划、基准修订、目标 revision、digest
 和30分钟有效期。超过16KiB的提案经稳定操作键进入私有S3；不把完整正文塞入SSE。
 
@@ -161,7 +162,7 @@ SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP�
 ## 数据、安全与协议
 
 V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V22增量加入研究材料、目标操作、阅读位置、授权预算轮次与完成检查，V23新增附件幂等准备记录，V24加入不可变提案、确认操作日志和待确认状态，V25–V28增加收集授权、个人记忆、连接及
-MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件。`JdbcAgentStateStore`
+MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件，V33把自动任务接入统一类型并收紧新任务类型。`JdbcAgentStateStore`
 独立commit，不等于业务事务；关闭自动建表。Redis仍使用既有Redisson/Sa-Token，不保存权威任务。
 
 后台最多2个任务、每会话1个活动任务。虚拟worker和专用有界Reactor
@@ -174,7 +175,7 @@ scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护�
 | GET `/models`                                     | 非秘密绑定及配置可受理状态，不代表模型实测                              |
 | GET/POST `/conversations`                         | 最近50个本人会话、幂等创建                                              |
 | GET `/conversations/{id}/snapshot`                | 一致快照、任务、计划、材料元数据、结果和sequence                        |
-| POST `/conversations/{id}/tasks`                  | `kind=auto/answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理 |
+| POST `/conversations/{id}/tasks`                  | 可选 `kind=agent`、可选显式文章/卡片、幂等受理 |
 | PATCH `/tasks/{id}`                               | 编辑排队目标；operationId、baseRevision、instruction                    |
 | POST `/tasks/{id}/steer`                          | 显式引导；同操作ID不能换输入                                            |
 | POST `/tasks/{id}/cancel`                         | 请求停止或撤销排队                                                      |
@@ -280,17 +281,17 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 ## Chat 与无状态 Responses
 
 `BACKEND_AGENT_API_STYLE=chat` 保留 Chat Completions 路径，`responses` 使用官方 Responses 模型。
-两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；自动分类为 2048，完成复核为 8192（包含推理 token）。
-推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。真实 `tencent/hy4` 分类探测用掉364–399输出token（其中311–348为推理），2048保留约五倍余量；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此复核沿用主执行8192上限。仍保留每请求90秒、每轮12次与300秒预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
+两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；历史任务完成复核为 8192（包含推理 token），统一任务不额外复核。
+推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此复核沿用主执行8192上限。仍保留每请求90秒、每轮12次与300秒预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
 
-完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响完成复核，分类与主执行不变。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
-本次 `/models` 元数据报告hy4默认high、支持high/low/none。独立high复核在8192下仍可耗尽token或90秒超时；low探测65秒完成但另次仍截断，故本次真实验收显式选择复核none，同一旧证据1.6秒返回含false的完整JSON。分类和主执行仍使用默认真实推理，没有取消rubric、引用、ASK或正式回执要求。输出预算计入推理token及强度控制见[OpenRouter官方说明](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)。
+完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响历史任务的完成复核，主执行不变。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
+此前真实模型验收的 `/models` 元数据报告hy4默认high、支持high/low/none。独立high复核在8192下仍可耗尽token或90秒超时；low探测65秒完成但另次仍截断，故当时真实验收显式选择复核none，同一旧证据1.6秒返回含false的完整JSON。这些结果仅证明当时的历史类型切片；统一任务已经去除复核和rubric要求，仍沿用ASK与正式回执边界，真实模型需重新验收。输出预算计入推理token及强度控制见[OpenRouter官方说明](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)。
 
 官方2.0.4适配器读取 Responses `usage.input_tokens_details.cache_write_tokens` 时假定字段存在，但OpenRouter实测仅返回 `cached_tokens`。受控客户端只在这项缺失时省略整段可选usage，避免SDK在终止事件处抛错；不伪造零计数，完整usage原样保留。任务展示仍使用服务端预留的请求数、工具数和实际用时，不依赖provider token细项。该兼容器按完整事件有界处理SSE（包含多行data、注释与id），工具、正文、状态继续由官方SDK解析，取消仍关闭真实连接。
 
 Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
-仅提供当前类型的应用函数工具，不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
-每次实际请求预留一次模型预算，每个实际业务工具调用计一次；选择任务类型与完成审查仍走原有计量链路。
+统一入口提供固定目录的应用函数工具，历史任务仍按原类型装配；不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
+每次实际请求预留一次模型预算，每个实际业务工具调用计一次；历史任务的完成审查仍走原有计量链路。
 
 OpenRouter 公开地址配置示例（密钥通过进程环境安全注入）：
 

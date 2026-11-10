@@ -56,11 +56,8 @@ public interface AgentMapper {
   TaskRow duplicate(String conversation, String operation);
 
   @Insert(
-      "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,kind,requested_kind,context_ids,status,model_id,model_version) VALUES(#{id},#{conversationId},#{ownerId},#{operationId},#{sessionDigest},#{goal},#{goal},#{kind},#{requestedKind},CAST(#{contextIds} AS jsonb),'queued',#{modelId},#{modelVersion})")
+      "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,kind,context_ids,status,model_id,model_version) VALUES(#{id},#{conversationId},#{ownerId},#{operationId},#{sessionDigest},#{goal},#{goal},#{kind},CAST(#{contextIds} AS jsonb),'queued',#{modelId},#{modelVersion})")
   void insertTask(TaskRow row);
-
-  @Update("UPDATE agent_tasks SET kind=#{kind},updated_at=now() WHERE id=#{task} AND kind='auto'")
-  int resolveKind(String task, String kind);
 
   @Update(
       "UPDATE agent_conversations SET title=CASE WHEN sequence=0 THEN left(#{goal},80) ELSE title END,updated_at=now() WHERE id=#{conversation}")

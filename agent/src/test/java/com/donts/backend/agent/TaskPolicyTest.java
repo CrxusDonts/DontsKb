@@ -17,14 +17,14 @@ class TaskPolicyTest {
     String first = "00000000-0000-0000-0000-000000000002";
     String second = "00000000-0000-0000-0000-000000000003";
     TaskSubmission simple = TaskSubmission.normalize(operation, "  提问  ", null, null, null);
-    assertThat(simple.kind()).isEqualTo(TaskKind.ANSWER);
+    assertThat(simple.kind().getCode()).isEqualTo("agent");
     assertThat(simple.goal()).isEqualTo("提问");
     assertThat(simple.contextIds()).isEmpty();
     TaskSubmission research =
         TaskSubmission.normalize(
-            operation, "研究", "research", List.of(second, first, second), List.of(first, first));
+            operation, "研究", "agent", List.of(second, first, second), List.of(first, first));
     assertThat(research.contextIds()).containsExactly(first, second, "capture:" + first);
-    assertThat(research.kind().getCode()).isEqualTo("research");
+    assertThat(research.kind().getCode()).isEqualTo("agent");
     assertThatThrownBy(() -> TaskSubmission.normalize(operation, "提问", "unknown", null, null))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
@@ -33,24 +33,49 @@ class TaskPolicyTest {
   }
 
   @Test
-  void autoAcceptsOptionalMixedContextButKeepsCombinedLimit() {
+  void agentAcceptsOptionalMixedContextButKeepsCombinedLimit() {
     String operation = "00000000-0000-0000-0000-000000000001";
     List<String> ids =
         java.util.stream.IntStream.rangeClosed(2, 7)
             .mapToObj(n -> "00000000-0000-0000-0000-%012d".formatted(n))
             .toList();
-    assertThat(TaskSubmission.normalize(operation, "自动判断", "auto", null, null).kind().getCode())
-        .isEqualTo("auto");
+    assertThat(TaskSubmission.normalize(operation, "统一任务", "agent", null, null).kind().getCode())
+        .isEqualTo("agent");
     assertThat(
             TaskSubmission.normalize(
-                    operation, "自动判断", "auto", ids.subList(0, 3), ids.subList(3, 5))
+                    operation, "统一任务", "agent", ids.subList(0, 3), ids.subList(3, 5))
                 .contextIds())
         .hasSize(5);
     assertThatThrownBy(
             () ->
                 TaskSubmission.normalize(
-                    operation, "自动判断", "auto", ids.subList(0, 3), ids.subList(3, 6)))
+                    operation, "统一任务", "agent", ids.subList(0, 3), ids.subList(3, 6)))
         .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void rejectsOldAndAutoSubmissionsButReadsHistoricalKinds() {
+    String operation = "00000000-0000-0000-0000-000000000001";
+    for (String kind : List.of("answer", "research", "edit", "collect", "action")) {
+      assertThat(TaskKind.fromCode(kind).getCode()).isEqualTo(kind);
+    }
+    for (String kind :
+        List.of("auto", "answer", "research", "edit", "collect", "action", "unknown", "")) {
+      assertThatThrownBy(() -> TaskSubmission.normalize(operation, "目标", kind, null, null))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              error ->
+                  assertThat(error.getCode())
+                      .isEqualTo(com.donts.backend.common.error.ErrorCode.INVALID_INPUT));
+    }
+    for (String kind : List.of("auto", "unknown")) {
+      assertThatThrownBy(() -> TaskKind.fromCode(kind))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              error ->
+                  assertThat(error.getCode())
+                      .isEqualTo(com.donts.backend.common.error.ErrorCode.INVALID_INPUT));
+    }
   }
 
   @Test

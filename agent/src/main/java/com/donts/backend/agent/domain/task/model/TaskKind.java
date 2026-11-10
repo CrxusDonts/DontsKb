@@ -2,8 +2,6 @@ package com.donts.backend.agent.domain.task.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.util.Arrays;
-import java.util.List;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -13,8 +11,8 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum TaskKind {
-  /** 首次执行时由模型判断，不能直接进入工具或完成策略。 */
-  AUTO("auto", "自动判断"),
+  /** 新任务使用全部受控工具，由模型决定执行步骤。 */
+  AGENT("agent", "个人助手"),
   /**
    * 无上下文材料的普通问答。
    */
@@ -45,18 +43,6 @@ public enum TaskKind {
    * 任务类型的中文含义，不参与权限或流程判断。
    */
   private final String desc;
-
-  public static List<TaskKind> resolvable() {
-    return Arrays.stream(values()).filter(kind -> kind != AUTO).toList();
-  }
-
-  public static TaskKind requireResolved(String code) {
-    TaskKind kind = fromCode(code);
-    if (kind == AUTO) {
-      throw new IllegalStateException("Task kind auto must be resolved before execution");
-    }
-    return kind;
-  }
 
   public static TaskKind fromCode(String code) {
     for (TaskKind kind : values()) {

@@ -125,8 +125,11 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   @Override
   @Transactional
   public ProposalSummary prepare(ExecutionLease l, String call, McpActionContent content) {
-    TaskKind.requireResolved(l.kind());
-    if (!l.kind().equals("action") || call == null || call.isBlank() || call.length() > 200) {
+    TaskKind.fromCode(l.kind());
+    if ((!l.kind().equals("action") && !l.kind().equals(TaskKind.AGENT.getCode()))
+        || call == null
+        || call.isBlank()
+        || call.length() > 200) {
       invalid();
     }
     // 在任务租约覆盖的事务内冻结受控写入定义，准备阶段不派发远程请求。

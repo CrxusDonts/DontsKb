@@ -8,7 +8,6 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.TaskKindResolver;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.*;
@@ -27,7 +26,7 @@ import reactor.core.scheduler.Schedulers;
 
 class EditHarnessTest {
   @Test
-  void autoChoiceStillSuspendsAtOriginalEditPermissionBoundary() {
+  void historicalEditStillSuspendsAtOriginalPermissionBoundary() {
     var lease =
         ExecutionLease.builder()
             .runId("run")
@@ -41,7 +40,7 @@ class EditHarnessTest {
             .modelId("m")
             .modelVersion("v")
             .history(HistoryWindow.freeze(List.of()))
-            .kind("auto")
+            .kind("edit")
             .previousOutput("")
             .build();
     var toolkit = new Toolkit();
@@ -58,19 +57,6 @@ class EditHarnessTest {
 
           public Flux<ChatResponse> stream(
               List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-            if (tools.stream().anyMatch(tool -> tool.getName().equals("choose_task_kind"))) {
-              return Flux.just(
-                  ChatResponse.builder()
-                      .content(
-                          List.of(
-                              ToolUseBlock.builder()
-                                  .id("choose")
-                                  .name("choose_task_kind")
-                                  .input(Map.of("kind", "edit", "reason", "修改文章"))
-                                  .build()))
-                      .finishReason("tool_calls")
-                      .build());
-            }
             assertThat(messages.getFirst().getTextContent()).contains("操作判别字段为type", "实际调用");
             assertThat(tools)
                 .extracting(ToolSchema::getName)
@@ -102,11 +88,6 @@ class EditHarnessTest {
                     .build());
           }
         };
-    var resolution =
-        new TaskKindResolver(Schedulers.immediate())
-            .resolve(model, lease.goal(), 1, 0, false, () -> true);
-    assertThat(resolution.kind()).isEqualTo("edit");
-    lease = lease.toBuilder().kind(resolution.kind()).build();
     var middleware =
         new TaskExecutionMiddleware(
             mock(TaskStore.class), lease, () -> true, Schedulers.immediate());

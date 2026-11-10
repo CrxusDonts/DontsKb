@@ -76,7 +76,7 @@ final class TaskLifecycle {
   private final ApprovalMapper approvals;
 
   private static String completionPolicy(TaskRow task) {
-    TaskKind.requireResolved(task.getKind());
+    TaskKind.fromCode(task.getKind());
     return switch (task.getKind()) {
       case "research" -> "research_rubric_v1";
       case EDIT, "collect", "action" -> "business_receipt_rubric_v1";
@@ -202,7 +202,7 @@ final class TaskLifecycle {
         TaskPolicy.answerComplete(
             task.getGoalRevision(), lease.goalRevision(), answer, stopping, blocker != null);
     if (valid) {
-      TaskKind.requireResolved(task.getKind());
+      TaskKind.fromCode(task.getKind());
     }
     if (Set.of(EDIT, "collect", "action").contains(task.getKind()) && valid) {
       valid = editComplete(task);

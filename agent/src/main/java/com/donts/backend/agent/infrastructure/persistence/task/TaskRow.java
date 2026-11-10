@@ -108,7 +108,7 @@ public class TaskRow {
    */
   private String kind;
 
-  /** 最初提交的类型，用于幂等比较，判断后不再改变。 */
+  /** 历史提交类型投影；新任务使用数据库默认值，不参与执行与幂等比较。 */
   private String requestedKind;
 
   /**

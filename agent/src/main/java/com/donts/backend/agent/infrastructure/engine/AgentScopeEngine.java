@@ -5,7 +5,6 @@ import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
-import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -36,6 +35,7 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -134,9 +134,6 @@ public class AgentScopeEngine implements AgentEngine {
    */
   private final TaskStore tasks;
 
-  /** 首次执行自动类型的结构化判断器，不开放业务工具。 */
-  private final TaskKindResolver kindResolver;
-
   /**
    * 隔离阻塞模型与工具调用的有界调度器。
    */
@@ -148,7 +145,10 @@ public class AgentScopeEngine implements AgentEngine {
   private final AgentModelFactory modelFactory;
 
   private static boolean writes(ExecutionLease l) {
-    return l.kind().equals(EDIT) || l.kind().equals(COLLECT) || l.kind().equals(VALUE_ACTION);
+    return l.kind().equals(TaskKind.AGENT.getCode())
+        || l.kind().equals(EDIT)
+        || l.kind().equals(COLLECT)
+        || l.kind().equals(VALUE_ACTION);
   }
 
   @Override
@@ -157,11 +157,9 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   @Override
-  public String execute(
-      ExecutionLease claimed, Consumer<String> delta, BooleanSupplier keepRunning) {
-    Model metered = executionModel(claimed, keepRunning);
-    ExecutionLease lease = resolveKind(metered, claimed, keepRunning);
-    TaskKind.requireResolved(lease.kind());
+  public String execute(ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning) {
+    TaskKind.fromCode(lease.kind());
+    Model metered = executionModel(lease, keepRunning);
     // 1. 固定本次模型并装饰预算与实时记忆；断点恢复时避免重复注入历史。
     ArrayList<Msg> input = initialInput(lease);
     AtomicReference<String> result = new AtomicReference<String>();
@@ -201,7 +199,9 @@ public class AgentScopeEngine implements AgentEngine {
           throw new ApprovalRequiredException();
         }
         // 4. 非问答任务记录完成复核；有缺口仅允许补交一次，不能因此扩大权限。
-        if (!lease.kind().equals(ANSWER) && result.get() != null) {
+        if (!lease.kind().equals(ANSWER)
+            && !lease.kind().equals(TaskKind.AGENT.getCode())
+            && result.get() != null) {
           List<Msg> executionContext = harness.getDelegate().getAgentState(ctx).getContext();
           RubricCheck check =
               completionReviewer.review(
@@ -226,27 +226,6 @@ public class AgentScopeEngine implements AgentEngine {
       }
       throw new ResearchCheckException();
     }
-  }
-
-  private ExecutionLease resolveKind(
-      Model model, ExecutionLease lease, BooleanSupplier keepRunning) {
-    if (!lease.kind().equals(TaskKind.AUTO.getCode())) {
-      return lease;
-    }
-    TaskView task =
-        tasks.fenced(
-            lease,
-            () ->
-                tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
-                    .filter(t -> t.id().equals(lease.taskId()))
-                    .findFirst()
-                    .orElseThrow());
-    int pages = (int) task.materials().stream().filter(m -> m.documentId() != null).count();
-    int captures = (int) task.materials().stream().filter(m -> m.captureId() != null).count();
-    boolean actions = actionTools.hasFrozenActions(lease);
-    TaskKindResolution resolution =
-        kindResolver.resolve(model, lease.goal(), pages, captures, actions, keepRunning);
-    return tasks.resolveKind(lease, resolution);
   }
 
   private Model executionModel(ExecutionLease lease, BooleanSupplier keepRunning) {
@@ -308,6 +287,7 @@ public class AgentScopeEngine implements AgentEngine {
     TaskExecutionMiddleware execution =
         new TaskExecutionMiddleware(tasks, lease, keepRunning, agentBlockingScheduler);
     return switch (lease.kind()) {
+      case "agent" -> HarnessFactory.agent(model, guarded, unifiedToolkit(lease), execution);
       case RESEARCH ->
           HarnessFactory.research(
               model,
@@ -326,6 +306,22 @@ public class AgentScopeEngine implements AgentEngine {
     };
   }
 
+  private Toolkit unifiedToolkit(ExecutionLease lease) {
+    Toolkit toolkit = knowledgeTools.toolkit(lease);
+    List<Toolkit> sources =
+        List.of(
+            editTools.toolkit(lease),
+            captureTools.toolkit(lease),
+            mcpTools.toolkit(lease),
+            actionTools.toolkit(lease));
+    for (Toolkit source : sources) {
+      for (String name : source.getToolNames()) {
+        toolkit.registerAgentTool(source.getTool(name));
+      }
+    }
+    return toolkit;
+  }
+
   private void consume(
       AgentEvent event,
       ExecutionLease lease,
@@ -340,7 +336,23 @@ public class AgentScopeEngine implements AgentEngine {
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending && writes(lease)) {
       for (ToolUseBlock call : pending.getToolCalls()) {
-        if (lease.kind().equals(VALUE_ACTION)) {
+        if (lease.kind().equals(TaskKind.AGENT.getCode())) {
+          if (call.getName().equals(McpActionTools.PREPARE)) {
+            actionTools.prepare(lease, call);
+            approval.set(true);
+          } else if (call.getName().equals(CaptureTools.CREATE)) {
+            if (captureTools.prepare(lease, call)) {
+              external.set(true);
+            } else {
+              approval.set(true);
+            }
+          } else if (call.getName().equals(EditTools.PREPARE)) {
+            editTools.prepare(lease, call);
+            approval.set(true);
+          } else {
+            throw new IllegalStateException("Tool ACL denied");
+          }
+        } else if (lease.kind().equals(VALUE_ACTION)) {
           actionTools.prepare(lease, call);
           approval.set(true);
         } else if (lease.kind().equals(COLLECT)) {

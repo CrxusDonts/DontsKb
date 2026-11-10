@@ -69,7 +69,7 @@ public class CompletionReviewer {
       String answer,
       BooleanSupplier keepRunning,
       List<Msg> executionContext) {
-    TaskKind.requireResolved(lease.kind());
+    TaskKind.fromCode(lease.kind());
     // 1. 从权威任务读取计划与正式证据；有界摘要保留limitations，不推断未读取的正文。
     ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
     TaskView task =

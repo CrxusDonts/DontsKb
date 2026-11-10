@@ -68,7 +68,7 @@ class AgentExternalActionAcceptanceIT {
   }
 
   @BeforeEach
-  void setup() throws Exception {
+  void setup(org.junit.jupiter.api.TestInfo test) throws Exception {
     String owner =
         identity.initialize("act-" + op().substring(0, 12), "isolated-contract-password-2026").id();
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
@@ -91,7 +91,7 @@ class AgentExternalActionAcceptanceIT {
         op(),
         "外部正式操作",
         AgentPersistenceAcceptanceIT.MODEL,
-        "action",
+        test.getTestMethod().orElseThrow().getName().startsWith("unified") ? "agent" : "action",
         List.of());
     task = tasks.claim().orElseThrow();
     var content =
@@ -101,6 +101,15 @@ class AgentExternalActionAcceptanceIT {
             Map.of("resourceId", "test-note", "baseRevision", 2, "text", "只供本次隔离测试"));
     proposal = external.prepare(task, "native-action", content);
     tasks.finish(task, null, "approval_required");
+  }
+
+  @Test
+  void unifiedTaskPreparesExternalActionWithoutDispatchBeforeApproval() {
+    assertThat(task.kind()).isEqualTo("agent");
+    assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("pending");
+    assertThat(external.claim()).isEmpty();
+    external.approve(session, proposal.id(), op(), proposal.digest());
+    assertThat(external.claim()).isPresent();
   }
 
   @AfterEach

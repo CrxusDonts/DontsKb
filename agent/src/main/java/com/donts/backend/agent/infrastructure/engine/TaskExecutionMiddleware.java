@@ -69,21 +69,23 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ActingInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
-              TaskKind.requireResolved(lease.kind());
+              TaskKind.fromCode(lease.kind());
               // 先检查活动身份与工具ACL并逐项预留预算，再让框架实际执行工具。
               for (ToolUseBlock call : input.toolCalls()) {
                 if (!active.getAsBoolean()) {
                   return Flux.error(new CancellationException());
                 }
-                if (!(TOOLS.contains(call.getName())
-                    || (lease.kind().equals("edit")
-                        && Set.of(EditTools.READ, EditTools.PREPARE).contains(call.getName()))
-                    || (lease.kind().equals("action")
-                        && Set.of(McpActionTools.LIST, McpActionTools.PREPARE)
-                            .contains(call.getName()))
-                    || (lease.kind().equals("collect")
-                        && Set.of(CaptureTools.READ, CaptureTools.CREATE)
-                            .contains(call.getName())))) {
+                if (!(lease.kind().equals(TaskKind.AGENT.getCode())
+                    ? AgentToolCatalog.NAMES.contains(call.getName())
+                    : TOOLS.contains(call.getName())
+                        || (lease.kind().equals("edit")
+                            && Set.of(EditTools.READ, EditTools.PREPARE).contains(call.getName()))
+                        || (lease.kind().equals("action")
+                            && Set.of(McpActionTools.LIST, McpActionTools.PREPARE)
+                                .contains(call.getName()))
+                        || (lease.kind().equals("collect")
+                            && Set.of(CaptureTools.READ, CaptureTools.CREATE)
+                                .contains(call.getName())))) {
                   return Flux.error(new IllegalStateException("Tool ACL denied"));
                 }
                 tasks.reserveTool(lease, call.getName());

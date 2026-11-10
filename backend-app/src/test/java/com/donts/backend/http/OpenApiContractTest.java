@@ -41,24 +41,33 @@ class OpenApiContractTest {
   }
 
   @Test
-  void autoTaskAndResolutionEventMatchPublicJsonContract() throws Exception {
+  void unifiedTaskSubmissionAndHistoricalEventsMatchPublicJsonContract() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
       Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
-      for (String name : List.of("AgentTask", "AgentCreateTask")) {
-        Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) schemas.get(name)).get("properties");
-        assertThat((List<?>) ((Map<?, ?>) properties.get("kind")).get("enum"))
-            .extracting(Object::toString)
-            .contains("auto");
-      }
+      Map<?, ?> createSchema = (Map<?, ?>) schemas.get("AgentCreateTask");
+      assertThat((List<?>) createSchema.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("kind");
+      Map<?, ?> createProperties = (Map<?, ?>) createSchema.get("properties");
+      Map<?, ?> createKind = (Map<?, ?>) createProperties.get("kind");
+      assertThat((List<?>) createKind.get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("agent");
+      assertThat(createKind.get("default")).isEqualTo("agent");
+      Map<?, ?> taskProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
+      assertThat((List<?>) ((Map<?, ?>) taskProperties.get("kind")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("agent", "answer", "research", "edit", "collect", "action");
       Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
       assertThat((List<?>) taskSchema.get("required"))
           .extracting(Object::toString)
           .contains("requestedKind");
-      var task = TaskView.builder().kind("edit").requestedKind("auto").build();
+      var task = TaskView.builder().kind("agent").requestedKind("agent").build();
       Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
-      assertThat(json.get("kind")).isEqualTo("edit");
-      assertThat(json.get("requestedKind")).isEqualTo("auto");
+      assertThat(json.get("kind")).isEqualTo("agent");
+      assertThat(json.get("requestedKind")).isEqualTo("agent");
       var payload = EventPayload.builder().kind("edit").reason("修改文章").fallback(false).build();
       assertThat(JsonUtils.toJson(payload))
           .isEqualTo("{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}");

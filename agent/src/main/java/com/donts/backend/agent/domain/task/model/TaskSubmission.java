@@ -29,7 +29,7 @@ public final class TaskSubmission {
   private final String goal;
 
   /**
-   * 已校验的任务类型，缺省为普通问答，对外继续使用其稳定编码。
+   * 已校验的任务类型，缺省为通用助手，对外继续使用其稳定编码。
    */
   private final TaskKind kind;
 
@@ -44,9 +44,12 @@ public final class TaskSubmission {
       String kind,
       List<String> documentIds,
       List<String> captureIds) {
-    // 1. 按原有输入顺序校验目标与任务类型；未提供类型时采用普通问答。
+    // 1. 按原有输入顺序校验目标与任务类型；未提供类型时采用通用助手。
     String normalizedGoal = TaskPolicy.goal(goal);
-    TaskKind mode = kind == null ? TaskKind.ANSWER : TaskKind.fromCode(kind);
+    TaskKind mode = kind == null ? TaskKind.AGENT : TaskKind.fromCode(kind);
+    if (mode != TaskKind.AGENT) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
 
     // 2. 规范化来源身份后合并、去重和排序，使幂等比较不受传入顺序影响。
     List<String> documents =
@@ -60,7 +63,7 @@ public final class TaskSubmission {
       }
     }
     List<String> contexts = sources.stream().distinct().sorted().toList();
-    if (contexts.size() > 5 || (mode == TaskKind.ANSWER && !contexts.isEmpty())) {
+    if (contexts.size() > 5) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return new TaskSubmission(operation(operationId), normalizedGoal, mode, contexts);

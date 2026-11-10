@@ -7,7 +7,6 @@ import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
-import com.donts.backend.agent.application.task.dto.TaskKindResolution;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -27,7 +26,7 @@ public interface TaskStore {
       String operationId,
       String goal,
       ModelView model) {
-    return enqueue(session, conversationId, operationId, goal, model, "answer", List.of());
+    return enqueue(session, conversationId, operationId, goal, model, "agent", List.of());
   }
 
   TaskView enqueue(
@@ -84,8 +83,6 @@ public interface TaskStore {
   boolean heartbeat(ExecutionLease lease);
 
   void reserveModel(ExecutionLease lease);
-
-  ExecutionLease resolveKind(ExecutionLease lease, TaskKindResolution resolution);
 
   void delta(ExecutionLease lease, String text);
 

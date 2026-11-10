@@ -182,8 +182,8 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Override
   @Transactional
   public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
-    TaskKind.requireResolved(lease.kind());
-    if (!lease.kind().equals("collect")) {
+    TaskKind.fromCode(lease.kind());
+    if (!lease.kind().equals("collect") && !lease.kind().equals(TaskKind.AGENT.getCode())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Note checked = captures.validateNote(note.title(), note.text());

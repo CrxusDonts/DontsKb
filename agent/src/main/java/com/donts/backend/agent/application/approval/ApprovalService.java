@@ -93,9 +93,9 @@ public class ApprovalService {
 
   public ProposalSummary prepareEdit(
       ExecutionLease lease, String call, String document, ContentEditPlan plan) {
-    // 1. 只有编辑任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
-    TaskKind.requireResolved(lease.kind());
-    if (!lease.kind().equals("edit")) {
+    // 1. 通用任务和历史编辑任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
+    TaskKind.fromCode(lease.kind());
+    if (!lease.kind().equals("edit") && !lease.kind().equals(TaskKind.AGENT.getCode())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Optional<ProposalSummary> existing =
