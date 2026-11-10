@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Agent stage-1 acceptance: real Java/PG/Redis/SSE with an explicitly synthetic model transport.
+"""Agent acceptance: real Java/PG/Redis/SSE with an explicitly synthetic model transport.
 
 Creates only this run's containers. Never reads .env or uses a real model key.
 The explicit TEST_DATABASE_URL is shared with JDBC acceptance; no daily DB fallback.
@@ -157,6 +157,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.end_headers()
+            if tool is not None:
+                self.response_event('response.reasoning_summary_text.delta', delta='合成内部思考，不应混入回答或工具参数。',
+                    item_id='rs_1', output_index=0, summary_index=0)
             if tool is None:
                 self.response_event('response.output_text.delta', delta=text, item_id='msg_1', output_index=0, content_index=0)
                 self.response_terminal()
@@ -190,11 +193,34 @@ class SyntheticModel(BaseHTTPRequestHandler):
         self.wfile.write(b'data: [DONE]\n\n')
         self.wfile.flush()
 
+    def agent(self, payload):
+        goals = [message['content'] for message in payload['messages']
+                 if message.get('role') == 'user' and 'AGENT_CREATE:' in str(message.get('content'))]
+        input_data = json.loads(goals[-1].split('AGENT_CREATE:', 1)[1])
+        results = {}
+        for message in payload['messages']:
+            if message.get('role') == 'tool':
+                content = message['content']
+                if isinstance(content, list):
+                    content = ''.join(block.get('text', '') for block in content)
+                results[message['tool_call_id']] = content
+        if 'agent-search' not in results:
+            return self.emit(tool=('agent-search', 'search_knowledge', {'q': input_data['query']}))
+        hits = json.loads(results['agent-search'])
+        assert len(hits) == 1 and hits[0]['title'] == input_data['query'], 'Search must return the real test-owned source'
+        if 'agent-create' not in results:
+            return self.emit(tool=('agent-create', 'prepare_document_create',
+                {'title': input_data['title'], 'markdown': input_data['markdown']}))
+        receipt = json.loads(results['agent-create'])
+        assert receipt['action'] == 'document_create' and receipt['targetId'] and receipt['resultHash']
+        return self.emit('已根据正式回执创建新页面。')
+
     def research(self, payload):
         catalog = {tool['function']['name'] for tool in payload['tools']}
         expected = {'load_skill_through_path', 'plan_enter', 'plan_write', 'search_knowledge', 'read_document'}
         if 'MCP_QUERY' in str(payload['messages']): expected |= {'list_connection_tools', 'query_connection'}
-        assert catalog == expected
+        unified = 'prepare_document_create' in catalog
+        assert expected - {'load_skill_through_path', 'plan_enter', 'plan_write'} <= catalog if unified else catalog == expected
         results = {}
         for message in payload['messages']:
             if message.get('role') == 'tool':
@@ -208,6 +234,8 @@ class SyntheticModel(BaseHTTPRequestHandler):
             ('research-plan', 'plan_write', {'content': '- 检索本人资料\n- 冻结并阅读文章\n- 比较结论并核对来源'}),
             ('research-search', 'search_knowledge', {'q': 'Agent研究验收'}),
         ]
+        if unified:
+            steps = steps[-1:]
         for call_id, name, args in steps:
             if call_id not in results:
                 return self.emit(tool=(call_id, name, args))
@@ -237,7 +265,8 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def edit(self, payload):
         catalog = {tool['function']['name'] for tool in payload['tools']}
-        assert catalog == {'read_document_structure', 'prepare_document_edit'}
+        expected = {'read_document_structure', 'prepare_document_edit'}
+        assert expected <= catalog if 'prepare_document_create' in catalog else catalog == expected
         goals = [str(message.get('content')) for message in payload['messages'] if message.get('role') == 'user' and 'EDIT_DOCUMENT:' in str(message.get('content'))]
         assert goals, 'Synthetic edit goal must explicitly identify test-owned documents'
         targets = re.findall(r'EDIT_DOCUMENT:([0-9a-f-]{36})', goals[-1])
@@ -331,7 +360,23 @@ class SyntheticModel(BaseHTTPRequestHandler):
             assert review_data['materials'] and all('text' in material for material in review_data['materials']), 'Rubric must receive actual read content, not metadata alone'
             gap = 'SELF_GAP' in str(payload['messages'][-1].get('content'))
             return self.emit(json.dumps({'covered': not gap, 'grounded': True, 'limitations': True, 'missing': ['合成验收缺口'] if gap else []}, ensure_ascii=False))
-        if payload.get('tools'):
+        catalog = {tool['function']['name'] for tool in payload.get('tools', [])}
+        if 'prepare_document_create' in catalog:
+            # Unified tasks expose all tools. Route from the current user goal, never catalog order.
+            goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
+            if 'AGENT_CREATE:' in goal:
+                assert {'search_knowledge', 'prepare_document_create'} <= catalog
+                return self.agent(payload)
+            if 'EDIT_DOCUMENT:' in goal:
+                return self.edit(payload)
+            if 'COLLECT_CAPTURE:' in goal:
+                return self.collect(payload)
+            if 'MCP_ACTION:' in goal:
+                return self.action(payload)
+            if 'RESEARCH_KNOWLEDGE' in goal or 'MCP_QUERY' in goal:
+                return self.research(payload)
+            # Ordinary answers still exercise streaming, failures, memory, steering and cancellation.
+        elif payload.get('tools'):
             if any(t['function']['name']=='prepare_connection_action' for t in payload['tools']):return self.action(payload)
             if any(t['function']['name'] == 'create_capture_note' for t in payload['tools']): return self.collect(payload)
             if any(tool['function']['name'] == 'prepare_document_edit' for tool in payload['tools']):
@@ -440,6 +485,74 @@ class AgentRuntime(ClientRuntime):
         self.wait_http(self.origin + '/health/ready', process)
         return process
 
+    def exercise_unified_agent(self, token, checks):
+        title = '统一 Agent 新建验收 ' + self.run_id
+        paragraphs = ['第一段：先检索知识库，再准备新建笔记。', '第二段保留 **纯文本**、中文与标点。\n段内换行也要保留。']
+        content = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [
+            {'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())},
+             'content': [{'type': 'text', 'text': '用于本次统一 Agent 搜索的真实资料。'}]}]}}
+        source = self.call('POST', '/api/v1/documents', token,
+            {'operationId': str(uuid.uuid4()), 'title': '统一 Agent 搜索来源 ' + self.run_id, 'content': content}, 201)
+        conversation = self.call('POST', '/api/v1/agent/conversations', token,
+            {'operationId': str(uuid.uuid4())}, 201)['id']
+        input_data = {'title': title, 'markdown': '\n\n'.join(paragraphs), 'query': source['title']}
+        task = self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
+            {'operationId': str(uuid.uuid4()), 'kind': 'agent',
+             'goal': '先搜索已有资料，再把输入记为新页面，等待我确认。AGENT_CREATE:' + json.dumps(input_data, ensure_ascii=False)}, 202)
+        waiting = self.task(token, conversation, task['id'], 'waiting_confirmation')
+        assert waiting['kind'] == 'agent' and not waiting.get('answer')
+        proposal, = waiting['proposals']
+        assert proposal['kind'] == 'document_create' and proposal['status'] == 'pending'
+        search_path = '/api/v1/documents/search?' + urllib.parse.urlencode({'q': title})
+        assert self.call('GET', search_path, token) == [], 'Preparing a proposal must not create a document'
+        assert [doc['id'] for doc in self.call('GET', '/api/v1/documents', token)] == [source['id']]
+        preview = self.call('GET', '/api/v1/agent/proposals/' + proposal['id'], token)
+        assert preview['afterTitle'] == title
+        assert [node['content'] for node in preview['afterContent']['editor']['content']] == [[{'type': 'text', 'text': text}] for text in paragraphs]
+        self.call('POST', '/api/v1/agent/proposals/' + proposal['id'] + '/confirm', token,
+            {'operationId': str(uuid.uuid4()), 'digest': proposal['digest']})
+        complete = self.task(token, conversation, task['id'], 'completed')
+        receipt = complete['proposals'][0]['receipt']
+        assert receipt['action'] == 'document_create'
+        document = self.call('GET', '/api/v1/documents/' + receipt['targetId'], token)
+        assert document['title'] == title
+        nodes = document['content']['editor']['content']
+        assert document['content']['schemaVersion'] == 4 and all(node['type'] == 'paragraph' for node in nodes)
+        assert [node['content'] for node in nodes] == [[{'type': 'text', 'text': text}] for text in paragraphs]
+        assert [hit['id'] for hit in self.call('GET', search_path, token)] == [document['id']]
+        assert {doc['id'] for doc in self.call('GET', '/api/v1/documents', token)} == {source['id'], document['id']}
+        # ASK is metered once before suspension and again when the confirmed call resumes.
+        assert complete['modelRequests'] == 3 and complete['toolCalls'] == 3
+        assert complete['answer'] == '已根据正式回执创建新页面。'
+        request = urllib.request.Request(self.origin + f'/api/v1/agent/conversations/{conversation}/events?after=0',
+            headers={'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream'})
+        events = []
+        with urllib.request.urlopen(request, timeout=20) as stream:
+            for raw in stream:
+                if raw.startswith(b'data:'):
+                    event = json.loads(raw[5:])
+                    events.append(event)
+                    # Confirmation also emits result; keep reading until the task itself completes.
+                    if event['kind'] == 'result' and event['payload']['task']['status'] == 'completed':
+                        break
+            else:
+                raise AssertionError('SSE ended before the unified Agent result')
+        thinking = ''.join(event['payload'].get('text', '') for event in events if event['kind'] == 'thinking_delta')
+        answer = ''.join(event['payload'].get('text', '') for event in events if event['kind'] == 'message_delta')
+        assert answer == complete['answer'], {'streamAnswer': answer, 'answer': complete['answer'], 'kinds': [event['kind'] for event in events]}
+        if thinking:
+            assert '合成内部思考' in thinking
+            assert thinking not in complete['answer'] and '合成内部思考' not in answer
+            assert '合成内部思考' not in (complete.get('partialText') or '')
+        thinking_events = sum(event['kind'] == 'thinking_delta' for event in events)
+        (self.directory / 'agent-report.json').write_text(json.dumps({
+            'apiStyle': self.api_style, 'taskId': task['id'], 'documentId': document['id'],
+            'title': document['title'], 'paragraphs': paragraphs, 'beforeConfirmationDocuments': 0,
+            'afterConfirmationDocuments': 1, 'modelRequests': complete['modelRequests'],
+            'toolCalls': complete['toolCalls'], 'thinkingEvents': thinking_events,
+            'answer': complete['answer'], 'syntheticModel': True}, ensure_ascii=False, indent=2))
+        checks.append('agent: real knowledge search -> pending document_create (no document) -> confirmation -> exact title/paragraphs and receipt; SSE thinking isolated from answer (' + str(thinking_events) + ' thinking events)')
+
     def exercise_agent(self, jdbc, browser):
         self.password = secrets.token_urlsafe(24)
         self.database = 'agent_test_' + self.run_id
@@ -505,24 +618,22 @@ class AgentRuntime(ClientRuntime):
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/snapshot', other, status=404)
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
             self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': ' ', 'ownerId': 'forged'}, 400)
+            self.exercise_unified_agent(token, checks)
+            if self.scenario == 'agent':
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style,
+                    'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False}, ensure_ascii=False, indent=2))
+                return
             task_op = str(uuid.uuid4())
             first = self.submit(token, conversation, '解释任务快照', task_op)
             assert self.submit(token, conversation, '解释任务快照', task_op)['id'] == first['id']
             complete = self.task(token, conversation, first['id'], 'completed')
             assert complete['answer'] and complete['modelRequests'] == 1
-            auto_input = {'operationId': str(uuid.uuid4()), 'goal': '自动判断的普通问答', 'kind': 'auto'}
-            auto = self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, auto_input, 202)
-            auto_complete = self.task(token, conversation, auto['id'], 'completed')
-            assert auto_complete['kind'] == 'answer' and auto_complete['requestedKind'] == 'auto'
-            assert auto_complete['modelRequests'] == 2 and auto_complete['toolCalls'] == 0
-            assert self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, auto_input, 202)['id'] == auto['id']
-            assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + auto['id'] + "' AND kind='kind_resolved' AND payload->>'kind'='answer' AND payload->>'fallback'='false'") == '1'
-            # SSE 使用实际协议传输判断事件；不只检查数据库中的载荷。
-            request = urllib.request.Request(self.origin + f'/api/v1/agent/conversations/{conversation}/events?after=0', headers={'Authorization': 'Bearer ' + token})
-            with urllib.request.urlopen(request, timeout=35) as stream:
-                events = stream.read().decode()
-            assert 'kind_resolved' in events and '合成模型按明确目标选择类型' in events
-            checks.append('auto answer: one metered choice, resolved SSE event, requested-kind replay and unchanged empty toolkit')
+            for kind in ['auto', 'answer', 'research', 'edit', 'collect', 'action']:
+                self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
+                    {'operationId': str(uuid.uuid4()), 'goal': '拒绝旧任务类型', 'kind': kind}, 400)
+            assert complete['kind'] == 'agent' and complete['requestedKind'] == 'agent'
+            assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE kind='kind_resolved'") == '0'
+            checks.append('unified admission: omitted kind uses agent, legacy kinds rejected, no classifier request/event')
             recall = self.submit(token, conversation, 'RECALL 前一个问题')
             self.task(token, conversation, recall['id'], 'completed')
             truncated = self.submit(token, conversation, 'TRUNCATED')
@@ -535,30 +646,26 @@ class AgentRuntime(ClientRuntime):
                 content = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [{'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())}, 'content': [{'type': 'text', 'text': body}]}]}}
                 docs.append(self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': 'Agent研究验收 ' + label, 'content': content}, 201))
             before_assets = self.sql(pg, "SELECT count(*) FROM assets")
-            invalid_context = {'operationId': str(uuid.uuid4()), 'goal': '无效上下文不能产生附件', 'kind': 'research', 'contextDocumentIds': [docs[-1]['id'], str(uuid.uuid4())]}
+            invalid_context = {'operationId': str(uuid.uuid4()), 'goal': '无效上下文不能产生附件', 'kind': 'agent', 'contextDocumentIds': [docs[-1]['id'], str(uuid.uuid4())]}
             self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, invalid_context, 404)
             assert self.sql(pg, "SELECT count(*) FROM assets") == before_assets
-            research_input = {'operationId': str(uuid.uuid4()), 'goal': '对比本人知识材料，说明依据和限制', 'kind': 'research', 'contextDocumentIds': [docs[0]['id']]}
+            research_input = {'operationId': str(uuid.uuid4()), 'goal': 'RESEARCH_KNOWLEDGE 对比本人知识材料，说明依据和限制', 'kind': 'agent', 'contextDocumentIds': [docs[0]['id']]}
             research = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, research_input, 202)
             complete_research = self.task(token, research_conversation, research['id'], 'completed')
-            assert complete_research['plan'] and len(complete_research['materials']) == 3 and complete_research['rubric']['covered']
-            assert complete_research['toolCalls'] >= 7 and complete_research['modelRequests'] >= 8
+            assert len(complete_research['materials']) == 3 and not complete_research.get('rubric')
+            assert complete_research['toolCalls'] >= 4 and complete_research['modelRequests'] >= 5
             assert self.sql(pg, "SELECT count(*) FROM agent_task_materials WHERE task_id='" + research['id'] + "' AND body IS NULL AND asset_id IS NOT NULL") == '1'
             for material in complete_research['materials']:
                 page = self.call('GET', f'/api/v1/agent/tasks/{research["id"]}/materials/{material["id"]}?offset=0', token)
                 assert page['text'] and material['readCharacters'] == material['characters']
                 self.call('GET', f'/api/v1/agent/tasks/{research["id"]}/materials/{material["id"]}', other, status=404)
             assert self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, research_input, 202)['id'] == research['id']
-            gap_input = {**research_input, 'operationId': str(uuid.uuid4()), 'goal': 'SELF_GAP 验证完成缺口'}
+            gap_input = {**research_input, 'operationId': str(uuid.uuid4()), 'goal': 'RESEARCH_KNOWLEDGE SELF_GAP 不再触发旧研究自检'}
             gap = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, gap_input, 202)
-            assert self.task(token, research_conversation, gap['id'], 'blocked')['blocker'] == 'research_check_failed'
-            checkpoint_before = int(self.sql(pg, "SELECT COALESCE(sum(version),0) FROM agent_scope_session_state WHERE session_id LIKE '%:" + gap['id'] + "'"))
-            assert checkpoint_before > 0, 'Actual Harness native checkpoint must exist'
-            self.call('POST', f'/api/v1/agent/tasks/{gap["id"]}/resume', token, {'operationId': str(uuid.uuid4()), 'baseRevision': gap['goalRevision']})
-            gap_resumed = self.task(token, research_conversation, gap['id'], 'blocked')
-            assert gap_resumed['blocker'] == 'research_check_failed'
-            assert int(self.sql(pg, "SELECT COALESCE(sum(version),0) FROM agent_scope_session_state WHERE session_id LIKE '%:" + gap['id'] + "'")) > checkpoint_before
-            checks.append('real Harness native Plan/Skills/tool loop, owner knowledge API, frozen source pagination, S3 large material and model self-check boundary')
+            gap_completed = self.task(token, research_conversation, gap['id'], 'completed')
+            assert not gap_completed.get('rubric')
+            assert int(self.sql(pg, "SELECT COALESCE(sum(version),0) FROM agent_scope_session_state WHERE session_id LIKE '%:" + gap['id'] + "'")) > 0
+            checks.append('real unified tool loop, owner knowledge API, frozen source pagination, S3 large material, native checkpoint and no legacy completion reviewer')
             edit_conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
             edit_content = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [{'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())}, 'content': [{'type': 'text', 'text': '审批原文与其他文字。'}]}]}}
             edit_docs = []
@@ -568,14 +675,14 @@ class AgentRuntime(ClientRuntime):
                     content['editor']['content'][0]['content'][0]['text'] += 'a' * 60000
                 edit_docs.append(self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': f'Agent审批验收 {index}', 'content': content}, 201))
             for index, document in enumerate(edit_docs):
-                edit_task = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'], 'kind': 'auto' if index == 0 else 'edit', 'contextDocumentIds': [document['id']]}, 202)
+                edit_task = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'], 'kind': 'agent', 'contextDocumentIds': [document['id']]}, 202)
                 waiting = self.task(token, edit_conversation, edit_task['id'], 'waiting_confirmation')
                 if index == 0:
-                    assert waiting['kind'] == 'edit' and waiting['requestedKind'] == 'auto' and waiting['proposals']
-                    assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '1'
+                    assert waiting['kind'] == 'agent' and waiting['requestedKind'] == 'agent' and waiting['proposals']
+                    assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '0'
                     current = self.call('GET', '/api/v1/documents/' + document['id'], token)
                     assert current['revision'] == document['revision'] and current['content'] == document['content']
-                    checks.append('auto edit loads only edit tools and creates pending proposal without changing document')
+                    checks.append('unified edit prepares pending proposal without classifier or document mutation')
                 proposal = waiting['proposals'][0]
                 assert waiting['answer'] is None if 'answer' in waiting else True
                 assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision']
@@ -608,8 +715,8 @@ class AgentRuntime(ClientRuntime):
                     assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision'] + 1
                     finished_edit = self.task(token, edit_conversation, edit_task['id'], 'completed')
                     if index == 0:
-                        assert finished_edit['requestedKind'] == 'auto' and finished_edit['kind'] == 'edit'
-                        assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '1'
+                        assert finished_edit['requestedKind'] == 'agent' and finished_edit['kind'] == 'agent'
+                        assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '0'
                     if index == 4:
                         assert len(detail['beforeMarkdown']) > 48000 and len(detail['afterMarkdown']) > 48000
                         assert finished_edit['proposals'][0]['receipt'] == result['receipt']
@@ -627,17 +734,18 @@ class AgentRuntime(ClientRuntime):
             auto_gap_document = self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': 'Auto编辑缺口验收', 'content': edit_content}, 201)
             auto_gap = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token,
                 {'operationId': str(uuid.uuid4()), 'goal': 'AUTO_EDIT_GAP 修改文章但自检发现缺口。EDIT_DOCUMENT:' + auto_gap_document['id'],
-                 'kind': 'auto', 'contextDocumentIds': [auto_gap_document['id']]}, 202)
+                 'kind': 'agent', 'contextDocumentIds': [auto_gap_document['id']]}, 202)
             auto_gap_waiting = self.task(token, edit_conversation, auto_gap['id'], 'waiting_confirmation')
             auto_gap_proposal = auto_gap_waiting['proposals'][0]
             self.call('POST', f'/api/v1/agent/proposals/{auto_gap_proposal["id"]}/confirm', token,
                 {'operationId': str(uuid.uuid4()), 'digest': auto_gap_proposal['digest']})
-            auto_gap_blocked = self.task(token, edit_conversation, auto_gap['id'], 'blocked')
-            assert auto_gap_blocked['kind'] == 'edit' and auto_gap_blocked['blocker'] == 'edit_check_failed'
-            checks.append('auto edit completion failure uses persisted edit kind in worker error mapping')
+            auto_gap_completed = self.task(token, edit_conversation, auto_gap['id'], 'completed')
+            assert auto_gap_completed['kind'] == 'agent' and not auto_gap_completed.get('rubric')
+            assert auto_gap_completed['proposals'][0]['receipt']['targetId'] == auto_gap_document['id']
+            checks.append('unified edit completes from confirmed receipt without legacy edit self-check')
 
             multi_docs = [self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': '多文章审批验收 ' + str(index), 'content': edit_content}, 201) for index in range(2)]
-            multi_input = {'operationId': str(uuid.uuid4()), 'goal': '逐项修改两篇文章，不能首篇成功就结束。' + ' '.join('EDIT_DOCUMENT:' + doc['id'] for doc in multi_docs), 'kind': 'edit', 'contextDocumentIds': [doc['id'] for doc in multi_docs]}
+            multi_input = {'operationId': str(uuid.uuid4()), 'goal': '逐项修改两篇文章，不能首篇成功就结束。' + ' '.join('EDIT_DOCUMENT:' + doc['id'] for doc in multi_docs), 'kind': 'agent', 'contextDocumentIds': [doc['id'] for doc in multi_docs]}
             multi = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, multi_input, 202)
             for index, document in enumerate(multi_docs):
                 waiting = self.task(token, edit_conversation, multi['id'], 'waiting_confirmation')
@@ -649,11 +757,11 @@ class AgentRuntime(ClientRuntime):
                     assert first_applied['status'] != 'completed', 'First proposal is not the whole user goal'
             finished_multi = self.task(token, edit_conversation, multi['id'], 'completed')
             assert len(finished_multi['proposals']) == 2 and all(proposal['receipt'] for proposal in finished_multi['proposals'])
-            assert finished_multi['rubric']['covered'] and finished_multi['authorization'] == 1
-            checks.append('real native permission plus external-result resumption continues remaining document goals with original budget and final receipt-backed completion check')
+            assert not finished_multi.get('rubric') and finished_multi['authorization'] == 1
+            checks.append('real native permission plus external-result resumption continues remaining document goals with original budget and final receipt-backed answer')
             collect_conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
             original_capture = self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '真实收集上下文', 'source': 'web'}, 201)
-            collect_input = {'operationId': str(uuid.uuid4()), 'goal': '整理新条目 COLLECT_CAPTURE:' + original_capture['id'], 'kind': 'collect', 'contextCaptureIds': [original_capture['id']]}
+            collect_input = {'operationId': str(uuid.uuid4()), 'goal': '整理新条目 COLLECT_CAPTURE:' + original_capture['id'], 'kind': 'agent', 'contextCaptureIds': [original_capture['id']]}
             collect_task = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, collect_input, 202)
             collect_waiting = self.task(token, collect_conversation, collect_task['id'], 'waiting_confirmation')
             pending_capture = collect_waiting['proposals'][0]
@@ -712,7 +820,7 @@ class AgentRuntime(ClientRuntime):
             grants_url = '/api/v1/agent/connections/' + connection['id'] + '/grants'
             self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'deceptively_write', 'seconds': 3600}, 400)
             mcp_grant = self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'lookup', 'seconds': 3600})
-            mcp_task = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': 'MCP_QUERY 查询并引用结果', 'kind': 'research'}, 202)
+            mcp_task = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': 'MCP_QUERY 查询并引用结果', 'kind': 'agent'}, 202)
             queried = self.task(token, research_conversation, mcp_task['id'], 'completed')
             assert any(m.get('externalSource') == 'mcp:' + connection['id'] + '/lookup' for m in queried['materials'])
             assert self.sql(pg, "SELECT status FROM agent_mcp_calls WHERE task_id='" + mcp_task['id'] + "'") == 'succeeded'
@@ -733,7 +841,7 @@ class AgentRuntime(ClientRuntime):
             for scenario in ['budget','normal','unknown','cancelled']:
                 marker=' LOSE_RESPONSE' if scenario=='unknown' else ' CANCEL_DURING_REMOTE' if scenario=='cancelled' else ''
                 before_writes=mcp.write_count
-                action_task=self.call('POST',f'/api/v1/agent/conversations/{action_conversation}/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'MCP_ACTION:test-'+scenario+marker,'kind':'action'},202)
+                action_task=self.call('POST',f'/api/v1/agent/conversations/{action_conversation}/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'MCP_ACTION:test-'+scenario+marker,'kind':'agent'},202)
                 awaiting=self.task(token,action_conversation,action_task['id'],'waiting_confirmation');proposed=awaiting['proposals'][0]
                 assert proposed['kind']=='mcp_action' and mcp.write_count==before_writes
                 preview=self.call('GET','/api/v1/agent/proposals/'+proposed['id'],token);assert 'baseRevision' in preview['afterMarkdown'] and 'operationId' not in preview['afterMarkdown']
@@ -889,6 +997,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, required=True)
+    parser.add_argument('--scenario', choices=['all', 'agent'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
     parser.add_argument('--api-style', choices=['chat', 'responses'], default='chat')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
@@ -899,6 +1008,7 @@ def main():
     directory.mkdir(parents=True, mode=0o700)
     runtime = AgentRuntime(directory, args.client_root.resolve(), run_id)
     runtime.api_style = args.api_style
+    runtime.scenario = args.scenario
     try:
         runtime.exercise_agent(not args.skip_jdbc, not args.skip_browser)
         print(f'Agent deterministic transport acceptance passed. Evidence: {directory}')

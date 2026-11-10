@@ -195,6 +195,27 @@ Flyway、JDBC、Mapper 与 JSONB，不使用 H2 或单独的测试 schema。搜�
 内容编辑与读取按功能组织测试，包含跨marks文字、身份/布局约束、有界游标、确定性Markdown、无写预览及持久幂等。入口与真实ContentOperationsIT见[对外内容操作](features/content-operations.md#验证)
 。客户端构建后CLI的prepare/preview/commit/replay和媒体替换纳入scripts/test_client.py实际联调。
 
+## 统一 Agent 端到端场景
+
+`scripts/test_agent.py` 默认在全部 HTTP 场景中运行 `agent` 场景，也可独立执行：
+
+```bash
+python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario agent --skip-browser
+```
+
+入口在随机端口启动本次专用 PostgreSQL、Redis、S3、真实 JAR 和脚本模型，不连接本机 8080、不读取模型密钥。
+默认先执行 `agent-integration` 构建与真实持久层验收；仅对已验证构建重复 HTTP 场景时才使用 `--skip-jdbc`。
+`--api-style responses` 可切换合成 Responses 协议，默认 `chat`。`--scenario agent` 只执行后端 HTTP/SSE 场景；
+完整后端回归使用默认 `--scenario all --skip-browser`，浏览器验收另需当前客户端。
+
+模型按请求工具名识别统一入口，依次调用 `search_knowledge`、`prepare_document_create`，确认恢复后检查正式回执再返回文本。
+断言确认前搜索不到新页面，确认后标题、段落、段内换行和纯文本格式符与输入一致；检查实际 SSE 中思考增量与回答隔离。
+证据保存在本次 `.local/agent-tests/<run-id>/agent-report.json` 和 `report.json`。
+
+原有 HTTP 业务场景改用统一 `agent` 类型提交，保留检索/分页、文章审批/冲突/拒绝、多文章续跑、收集授权、记忆、MCP、
+取消、引导和重启恢复等覆盖；原分类与类型自检断言改为旧类型返回 400、无分类事件、统一任务不触发旧自检。
+历史类型的模型脚本及 Java 测试继续保留。合成模型通过不代表真实模型、外部 MCP 或前端通过。实际命令与结果见[本次验收](verification/2026-11-11-unified-agent-e2e.md)。
+
 ## Agent阶段1专用验收
 
 同一入口支持 `--api-style chat|responses`，默认 chat。两种协议共用业务脚本与真实中间件；Responses 使用无状态函数工具流。
