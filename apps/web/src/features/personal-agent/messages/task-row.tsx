@@ -113,95 +113,96 @@ export function TaskRow({
         <Dialog open onOpenChange={setDetailsOpen}>
           <DialogContent
             size="lg"
+            showCloseButton={false}
             aria-describedby={undefined}
             onCloseAutoFocus={event => {
               event.preventDefault();
               detailsTrigger.current?.focus({ preventScroll: true });
             }}
           >
-            <header>
+            <IconButton
+              className="absolute right-3 top-3"
+              label="关闭任务详情"
+              icon={<XIcon aria-hidden />}
+              onClick={() => setDetailsOpen(false)}
+            />
+            <header className="pr-10">
               <DialogTitle>任务详情</DialogTitle>
-              <Button variant="ghost" size="sm" aria-label="关闭任务详情" onClick={() => setDetailsOpen(false)}>
-                <XIcon aria-hidden />
-              </Button>
+              <p className="mt-1 line-clamp-2 text-[13px] text-kb-fg-muted">{task.goal}</p>
             </header>
-            <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-sm leading-relaxed [&_h3]:text-sm [&_h3]:font-semibold">
+            <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
               <section>
-                <h3>目标与范围</h3>
-                <p>{taskKindLabels[task.kind]}</p>
-                <p>{task.goal}</p>
-                <p>
-                  目标版本 {task.goalRevision} · 授权轮次 {task.authorization}
-                </p>
-                <p>
-                  {
-                    {
-                      agent: '由助手自行决定步骤，写入须逐项确认',
-                      answer: '文字问答',
-                      research: '本人知识与已授权只读服务',
-                      edit: '文章修改须逐项确认',
-                      collect: '仅新建未发布收集文字',
-                      action: '外部服务操作须逐项确认',
-                    }[task.kind]
-                  }
-                </p>
+                <h3>用量</h3>
+                <dl className="grid grid-cols-3 gap-2">
+                  {[
+                    ['模型请求', `${task.modelRequests} 次`],
+                    ['工具调用', `${task.toolCalls} 次`],
+                    ['用时', `${Math.ceil(task.activeMillis / 1000)} 秒`],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-kb-control bg-kb-subtle px-3 py-2">
+                      <dt className="text-xs text-kb-fg-muted">{label}</dt>
+                      <dd className="m-0 mt-0.5 text-base font-medium tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-2 text-xs text-kb-fg-faint">每轮执行最多 12 次模型请求、32 次工具调用、300 秒。</p>
+              </section>
+              <section>
+                <h3>任务</h3>
+                <dl className="m-0 divide-y divide-kb-line rounded-kb-control border border-kb-line">
+                  {[
+                    ['类型', taskKindLabels[task.kind]],
+                    ['目标版本', `第 ${task.goalRevision} 版`],
+                    [
+                      '对话上下文',
+                      `${task.historyTurns} 轮${task.historyOmitted ? `，省略了 ${task.historyOmitted} 轮较早内容` : ''}`,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-4 px-3 py-2">
+                      <dt className="text-kb-fg-muted">{label}</dt>
+                      <dd className="m-0 text-right">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </section>
               <section>
                 <h3>材料与来源</h3>
                 {task.materials.length ? (
-                  task.materials.map(item => (
-                    <Button
-                      key={item.id}
-                      variant="ghost"
-                      size="sm"
-                      className="h-auto max-w-full justify-start text-left [&_small]:block"
-                      onClick={() => {
-                        setDetailsOpen(false);
-                        setSelected(item.id);
-                      }}
-                    >
-                      <FileTextIcon aria-hidden />
-                      <span>
-                        {item.title}
-                        <small>
-                          冻结版本 {item.revision} · {item.byteSize} 字节
-                        </small>
-                      </span>
-                    </Button>
-                  ))
+                  <ul className="m-0 list-none space-y-1 p-0">
+                    {task.materials.map(item => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-kb-control border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg hover:bg-kb-subtle"
+                          onClick={() => {
+                            setDetailsOpen(false);
+                            setSelected(item.id);
+                          }}
+                        >
+                          <FileTextIcon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
+                          <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                          <span className="shrink-0 text-xs text-kb-fg-faint">第 {item.revision} 版</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : (
-                  <p>尚无已冻结材料。</p>
+                  <p className="text-kb-fg-faint">这次没有读取页面或收集卡片。</p>
                 )}
               </section>
-              <section>
-                <h3>用量</h3>
-                <p>
-                  累计模型请求 {task.modelRequests} · 工具调用 {task.toolCalls} · 预算时间（含预留）{' '}
-                  {Math.ceil(task.activeMillis / 1000)} 秒
-                </p>
-                <p>
-                  每次执行授权最多12次模型请求、32次工具、300秒；引导不重置预算。外部核实使用明确授权的有界只读预算，累计用量保留。
-                </p>
-                <p>
-                  会话上下文 {task.historyTurns} 轮
-                  {task.historyOmitted ? `；已省略 ${task.historyOmitted} 轮较早或过长问答` : ''}
-                </p>
-              </section>
-              <section>
-                <h3>权限与回执</h3>
-                <p>工具与资源权限由服务端复核，材料正文不会取得额外授权。</p>
-                {task.proposals
-                  .filter(p => p.receipt)
-                  .map(p => (
-                    <p key={p.id} className="break-all text-xs text-kb-fg-muted">
-                      操作 {p.receipt?.operationId} · 结果修订 {p.receipt?.revision}
-                    </p>
-                  ))}
-              </section>
-              <section>
-                <h3>诊断</h3>
-                <p className="break-all text-xs text-kb-fg-muted">任务 {task.id}</p>
-              </section>
+              {task.proposals.some(p => p.receipt) && (
+                <section>
+                  <h3>写入回执</h3>
+                  {task.proposals
+                    .filter(p => p.receipt)
+                    .map(p => (
+                      <p key={p.id} className="break-all text-xs text-kb-fg-muted">
+                        操作 {p.receipt?.operationId} · 结果修订 {p.receipt?.revision}
+                      </p>
+                    ))}
+                </section>
+              )}
+              <p className="break-all text-xs text-kb-fg-faint">任务 ID {task.id}</p>
             </div>
           </DialogContent>
         </Dialog>

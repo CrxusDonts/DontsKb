@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { expect, type Page, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 const firstId = '05020000-0000-4000-8000-000000000001';
@@ -546,6 +547,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   ).toBeVisible();
   await details.click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toBeVisible();
+  await page.getByRole('dialog', { name: '任务详情' }).screenshot({ path: `${shots}/agent-task-details.png` });
   await page.keyboard.press('Escape');
   await expect(details).toBeFocused();
   const queued = log.locator('[data-row-key="queued-message"]');

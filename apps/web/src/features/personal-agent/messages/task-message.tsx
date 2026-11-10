@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Copy, FileText, Globe, Inbox } from 'lucide-react';
-import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { ChevronRight, Copy, FileText, Globe, Inbox } from 'lucide-react';
+import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { MaterialViewer } from '../material-viewer';
@@ -191,6 +191,17 @@ export function TaskMessage({
   useEffect(() => setThinkingOpen(active), [active]);
   const thinkingEvents = task.activityEvents?.filter(event => event.kind === 'thinking_delta') ?? [];
   const [expanded, setExpanded] = useState(active);
+  const steps: { key: string; label: string }[] = [];
+  for (const m of task.materials.filter(item => item.readCharacters > 0))
+    steps.push({ key: `material:${m.id}`, label: `读取《${m.title}》` });
+  let previous = '';
+  for (const event of task.activityEvents ?? []) {
+    const action = event.kind === 'activity' ? event.payload.task?.currentAction : undefined;
+    // "model" 只表示一次模型请求，不作为步骤展示；连续相同的工具只显示一次。
+    if (!action || action === 'model' || action === previous) continue;
+    previous = action;
+    steps.push({ key: event.eventId, label: tools[action] ?? action });
+  }
   useEffect(() => setExpanded(active), [active]);
   const text = task.answer ?? task.partialText;
   const numbers = new Map<string, number>();
@@ -308,33 +319,35 @@ export function TaskMessage({
           </p>
         </details>
       )}
-      <div
-        role="group"
-        aria-label="执行步骤"
-        className="relative my-3 border-l-2 border-kb-line pl-3 text-xs text-kb-fg-muted"
-      >
+      <div role="group" aria-label="执行步骤" className="relative my-3 text-xs text-kb-fg-muted">
         <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)} className="min-w-0">
           <summary
-            className={`min-h-8 cursor-pointer content-center py-1 pointer-coarse:min-h-11 ${executionActions ? 'pr-20 pointer-coarse:pr-24' : ''}`}
+            className={`flex min-h-8 cursor-pointer list-none items-center gap-1.5 py-1 hover:text-kb-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden ${executionActions ? 'pr-20 pointer-coarse:pr-24' : ''}`}
           >
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 shrink-0 overflow-visible transition-transform [details[open]_&]:rotate-90"
+            />
             已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 ·
             用时 {duration(task.activeMillis)}
           </summary>
-          <ul className="my-2 space-y-1 pl-4">
-            {task.materials
-              .filter(m => m.readCharacters > 0)
-              .map(m => (
-                <li key={m.id}>
-                  已读取《{m.title}》 · {m.readCharacters} 字符
-                </li>
-              ))}
-            {task.activityEvents
-              ?.filter(e => e.kind === 'activity' && e.payload.task?.currentAction)
-              .map(e => (
-                <li key={e.eventId}>{tools[e.payload.task!.currentAction!] ?? e.payload.task!.currentAction}</li>
-              ))}
-            {active && task.currentAction && <li>当前：{tools[task.currentAction] ?? task.currentAction}</li>}
-          </ul>
+          <ol className="my-1.5 ml-[5px] list-none space-y-1 border-l border-kb-line py-0.5 pl-3.5 text-kb-fg-muted">
+            {steps.map(step => (
+              <li key={step.key} className="flex items-baseline gap-2">
+                <span aria-hidden className="size-1 shrink-0 translate-y-[-2px] rounded-full bg-kb-fg-faint" />
+                <span className="min-w-0 break-words">{step.label}</span>
+              </li>
+            ))}
+            {active && task.currentAction && task.currentAction !== 'model' && (
+              <li className="flex items-baseline gap-2 text-kb-fg">
+                <span
+                  aria-hidden
+                  className="size-1 shrink-0 translate-y-[-2px] animate-pulse rounded-full bg-kb-primary"
+                />
+                <span>当前：{tools[task.currentAction] ?? task.currentAction}</span>
+              </li>
+            )}
+          </ol>
           {task.plan && <div className="whitespace-pre-wrap break-words border-t border-kb-line py-2">{task.plan}</div>}
         </details>
         {executionActions && <div className="absolute right-0 top-0 flex items-center gap-0.5">{executionActions}</div>}
