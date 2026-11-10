@@ -11,12 +11,23 @@ import type { PersonalTask } from '../task-stream';
 
 type Material = PersonalTask['materials'][number];
 const prefix = 'dontskb-material:';
-const kinds = { answer: '回答', research: '研究', edit: '修改文章', collect: '收集', action: '调用服务' };
+export const taskKindLabels = {
+  agent: '助手',
+  answer: '回答',
+  research: '研究',
+  edit: '修改文章',
+  collect: '收集',
+  action: '调用服务',
+};
 const tools: Record<string, string> = {
   search_knowledge: '搜索知识库',
   read_document: '读取材料',
   read_document_structure: '读取文章结构',
   prepare_document_edit: '准备修改提案',
+  prepare_document_create: '准备新建页面提案',
+  read_capture: '读取收集条目',
+  list_connection_tools: '查看可用服务',
+  query_connection: '查询服务',
   create_capture_note: '整理收集条目',
   list_connection_actions: '检查可用服务操作',
   prepare_connection_action: '准备服务操作提案',
@@ -176,6 +187,9 @@ export function TaskMessage({
     }
   }, [editing]);
   const active = task.status === 'running' || task.status === 'stopping';
+  const [thinkingOpen, setThinkingOpen] = useState(active);
+  useEffect(() => setThinkingOpen(active), [active]);
+  const thinkingEvents = task.activityEvents?.filter(event => event.kind === 'thinking_delta') ?? [];
   const [expanded, setExpanded] = useState(active);
   useEffect(() => setExpanded(active), [active]);
   const text = task.answer ?? task.partialText;
@@ -282,6 +296,18 @@ export function TaskMessage({
         resume={resume}
         onEdit={() => setEditing(true)}
       />
+      {thinkingEvents.length > 0 && (
+        <details
+          open={thinkingOpen}
+          onToggle={event => setThinkingOpen(event.currentTarget.open)}
+          className="my-3 text-xs text-kb-fg-muted"
+        >
+          <summary className="min-h-8 cursor-pointer content-center py-1 pointer-coarse:min-h-11">思考中…</summary>
+          <p className="whitespace-pre-wrap break-words leading-relaxed">
+            {thinkingEvents.map(event => event.payload.text ?? '').join('')}
+          </p>
+        </details>
+      )}
       <div
         role="group"
         aria-label="执行步骤"
@@ -295,7 +321,6 @@ export function TaskMessage({
             用时 {duration(task.activeMillis)}
           </summary>
           <ul className="my-2 space-y-1 pl-4">
-            {task.requestedKind === 'auto' && task.kind !== 'auto' && <li>已判断为：{kinds[task.kind]}</li>}
             {task.materials
               .filter(m => m.readCharacters > 0)
               .map(m => (

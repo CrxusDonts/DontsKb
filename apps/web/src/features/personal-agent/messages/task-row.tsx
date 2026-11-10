@@ -8,7 +8,7 @@ import type { ActionOutcome } from '../operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { PersonalTask } from '../task-stream';
-import { TaskMessage } from './task-message';
+import { TaskMessage, taskKindLabels } from './task-message';
 
 export function TaskRow({
   task,
@@ -128,6 +128,7 @@ export function TaskRow({
             <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-sm leading-relaxed [&_h3]:text-sm [&_h3]:font-semibold">
               <section>
                 <h3>目标与范围</h3>
+                <p>{taskKindLabels[task.kind]}</p>
                 <p>{task.goal}</p>
                 <p>
                   目标版本 {task.goalRevision} · 授权轮次 {task.authorization}
@@ -135,7 +136,7 @@ export function TaskRow({
                 <p>
                   {
                     {
-                      auto: '正在判断任务类型',
+                      agent: '由助手自行决定步骤，写入须逐项确认',
                       answer: '文字问答',
                       research: '本人知识与已授权只读服务',
                       edit: '文章修改须逐项确认',

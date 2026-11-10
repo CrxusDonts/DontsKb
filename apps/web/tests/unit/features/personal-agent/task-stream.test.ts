@@ -5,6 +5,7 @@ import {
   type TaskEvent,
   parseTaskEvents,
   TaskResyncRequired,
+  retainActivity,
 } from '../../../../src/features/personal-agent/task-stream';
 
 async function* frames(text: string) {
@@ -19,7 +20,7 @@ const task = {
   status: 'running' as const,
   modelId: 'm',
   kind: 'answer' as const,
-  requestedKind: 'auto' as const,
+  requestedKind: 'agent' as const,
   plan: '',
   toolCalls: 0,
   authorization: 1,
@@ -104,19 +105,39 @@ describe('personal Agent event protocol', () => {
   });
 });
 
-it('accepts kind_resolved without a task snapshot and preserves the resolved kind on replay', async () => {
-  const resolved = {
-    ...event,
-    kind: 'kind_resolved' as const,
-    payload: { kind: 'edit' as const, reason: '修改文章', fallback: false },
-  };
+it('rejects retired kind_resolved events even with a valid task snapshot', async () => {
+  for (const payload of [{ kind: 'edit' }, { task }]) {
+    await expect(async () => {
+      for await (const _ of parseTaskEvents(
+        frames(`event: kind_resolved\ndata: ${JSON.stringify({ ...event, kind: 'kind_resolved', payload })}\n\n`),
+        'c',
+      )) {
+        /* Consume the stream to validate the frame. */
+      }
+    }).rejects.toThrow(TaskResyncRequired);
+  }
+});
+
+it('parses thinking deltas and appends them in order without changing task fields', async () => {
+  const thinking: TaskEvent = { ...event, kind: 'thinking_delta', payload: { text: '先读材料。' } };
   const values = [];
-  for await (const item of parseTaskEvents(frames(`event: kind_resolved\ndata: ${JSON.stringify(resolved)}\n\n`), 'c'))
-    values.push(item);
-  const next = applyTaskEvent(snapshot, values[0]!);
-  expect(next.tasks[0]?.kind).toBe('edit');
-  expect(next.tasks[0]?.requestedKind).toBe('auto');
-  expect(applyTaskEvent(next, resolved)).toBe(next);
+  for await (const value of parseTaskEvents(
+    frames(`event: thinking_delta\ndata: ${JSON.stringify(thinking)}\n\n`),
+    'c',
+  ))
+    values.push(value);
+  expect(values).toEqual([thinking]);
+  const next = applyTaskEvent(snapshot, thinking);
+  expect(next.tasks[0]).toEqual({ ...task, activityEvents: [thinking] });
+  const second = {
+    ...thinking,
+    eventId: 'second',
+    sequence: 4,
+    payload: { text: '再准备提案。', task: { ...task, partialText: '不应覆盖' } },
+  };
+  const last = applyTaskEvent(next, second);
+  expect(last.tasks[0]).toEqual({ ...task, activityEvents: [thinking, second] });
+  expect(applyTaskEvent(last, second)).toBe(last);
 });
 
 it('retains real activity events across task replacements without duplicating replayed events', () => {
@@ -146,4 +167,26 @@ it('retains real activity events across task replacements without duplicating re
     payload: { task: { ...base.tasks[0]!, status: 'completed' } },
   });
   expect(result.tasks[0]?.activityEvents).toEqual([event]);
+});
+
+it('does not manufacture a task from a thinking event when its task is missing', () => {
+  const thinking: TaskEvent = { ...event, kind: 'thinking_delta', payload: { text: '思考', task } };
+  expect(() => applyTaskEvent({ ...snapshot, tasks: [] }, thinking)).toThrow(TaskResyncRequired);
+});
+it('retains thinking through task replacement and snapshot resynchronization without duplicate replay', () => {
+  const thinking: TaskEvent = { ...event, kind: 'thinking_delta', payload: { text: '思考' } };
+  const next = applyTaskEvent(snapshot, thinking);
+  const completed = applyTaskEvent(next, {
+    ...event,
+    eventId: 'completed',
+    sequence: 4,
+    kind: 'result',
+    payload: { task: { ...task, status: 'completed', answer: '正式回答' } },
+  });
+  expect(completed.tasks[0]?.activityEvents).toEqual([thinking]);
+  const replayed = retainActivity(
+    { ...snapshot, sequence: 4, tasks: [{ ...task, activityEvents: [thinking] }] },
+    completed,
+  );
+  expect(replayed.tasks[0]?.activityEvents).toEqual([thinking]);
 });

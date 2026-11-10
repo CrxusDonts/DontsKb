@@ -23,7 +23,7 @@ const task: PersonalTask = {
   goalRevision: 1,
   status: 'completed',
   kind: 'research',
-  requestedKind: 'auto',
+  requestedKind: 'agent',
   modelId: 'm',
   partialText: '',
   answer:
@@ -79,7 +79,7 @@ it('expands during execution, collapses on completion, and shows only real steps
   const view = render(<TaskMessage {...props} task={active} />);
   const summary = screen.getByText('已阅读 2 个来源 · 调用工具 2 次 · 用时 01:03');
   expect(summary.closest('details')).toHaveAttribute('open');
-  expect(screen.getByText('已判断为：研究')).toBeVisible();
+  expect(screen.queryByText(/已判断为/)).not.toBeInTheDocument();
   view.rerender(<TaskMessage {...props} />);
   expect(summary.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(summary);
@@ -191,3 +191,44 @@ it.each(['真实回答', '```js\nconst a = 1\n```'])(
     expect(writeText).toHaveBeenNthCalledWith(2, answer);
   },
 );
+
+it('replays thinking in order above execution steps, opens while streaming and closes on completion', () => {
+  const activityEvents = ['先读材料。', '再准备提案。'].map((text, index) => ({
+    schemaVersion: 1 as const,
+    eventId: `think-${index}`,
+    conversationId: 'c',
+    taskId: 't',
+    sequence: index + 1,
+    occurredAt: '',
+    kind: 'thinking_delta' as const,
+    payload: { text },
+  }));
+  const view = render(<TaskMessage {...props} task={{ ...task, kind: 'agent', status: 'running', activityEvents }} />);
+  const thinking = screen.getByText('思考中…').closest('details')!;
+  expect(thinking).toHaveAttribute('open');
+  expect(thinking).toHaveTextContent('先读材料。再准备提案。');
+  expect(
+    thinking.compareDocumentPosition(screen.getByRole('group', { name: '执行步骤' })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(screen.getByText('思考中…'));
+  expect(thinking).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByText('思考中…'));
+  expect(thinking).toHaveAttribute('open');
+  view.rerender(<TaskMessage {...props} task={{ ...task, kind: 'agent', activityEvents }} />);
+  expect(thinking).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByText('思考中…'));
+  expect(thinking).toHaveAttribute('open');
+  view.rerender(<TaskMessage {...props} />);
+  expect(screen.queryByText('思考中…')).not.toBeInTheDocument();
+});
+it.each([
+  ['prepare_document_create', '准备新建页面提案'],
+  ['read_capture', '读取收集条目'],
+  ['list_connection_tools', '查看可用服务'],
+  ['query_connection', '查询服务'],
+  ['unknown_tool', 'unknown_tool'],
+])('renders the execution label for %s', (currentAction, label) => {
+  render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction }} />);
+  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+});

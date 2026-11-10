@@ -1,10 +1,13 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../../src/features/personal-agent/proposals/proposal-controller';
 
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
-vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'http://local' }) }));
+vi.mock('../../../../src/platform/runtime', () => ({
+  getPlatform: () => ({ apiOrigin: 'http://local', storage: globalThis.localStorage, fetch: globalThis.fetch }),
+}));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
@@ -46,7 +49,11 @@ it('never offers to submit an unknown remote write again and retains the origina
     reconcile,
   } as unknown as PersonalAgentApi;
   const props = { proposal, api, scope: 'scope', close: vi.fn(), refresh: vi.fn() };
-  const panel = render(<ProposalViewer {...props} />);
+  const panel = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProposalViewer {...props} />
+    </QueryClientProvider>,
+  );
   await screen.findByText('完整参数');
   expect(screen.queryByRole('button', { name: '确认服务操作' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
@@ -54,7 +61,11 @@ it('never offers to submit an unknown remote write again and retains the origina
   await screen.findByRole('alert');
   const original = reconcile.mock.calls[0];
   panel.unmount();
-  render(<ProposalViewer {...props} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProposalViewer {...props} />
+    </QueryClientProvider>,
+  );
   await screen.findByText('完整参数');
   fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
   await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
@@ -104,14 +115,16 @@ it('keeps the immutable approval operation when a desktop inline preview becomes
     decide,
   } as unknown as PersonalAgentApi;
   const panel = render(
-    <ProposalViewer
-      proposal={proposal}
-      api={api}
-      scope="responsive-approval"
-      close={vi.fn()}
-      refresh={vi.fn()}
-      presentation="responsive"
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <ProposalViewer
+        proposal={proposal}
+        api={api}
+        scope="responsive-approval"
+        close={vi.fn()}
+        refresh={vi.fn()}
+        presentation="responsive"
+      />
+    </QueryClientProvider>,
   );
   try {
     await screen.findByRole('region', { name: '收集条目提案' });

@@ -25,7 +25,7 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     !('taskId' in value) ||
     typeof value.taskId !== 'string' ||
     !('kind' in value) ||
-    !['task', 'message_delta', 'result', 'error', 'activity', 'approval', 'kind_resolved'].includes(
+    !['task', 'message_delta', 'result', 'error', 'activity', 'approval', 'thinking_delta'].includes(
       String(value.kind),
     ) ||
     !('payload' in value) ||
@@ -88,7 +88,12 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
   const current = snapshot.tasks.find(task => task.id === event.taskId);
   const update = event.payload.task;
   let tasks = snapshot.tasks;
-  if (update !== undefined) {
+  if (event.kind === 'thinking_delta') {
+    if (!current) throw new TaskResyncRequired();
+    tasks = tasks.map(task =>
+      task.id === current.id ? { ...task, activityEvents: [...(task.activityEvents ?? []), event] } : task,
+    );
+  } else if (update !== undefined) {
     if (
       update.id !== event.taskId ||
       update.conversationId !== event.conversationId ||
@@ -98,17 +103,9 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     const activityEvents = current?.activityEvents ?? [];
     const next: PersonalTask = {
       ...update,
-      activityEvents:
-        event.kind === 'activity' || event.kind === 'kind_resolved' ? [...activityEvents, event] : activityEvents,
+      activityEvents: event.kind === 'activity' ? [...activityEvents, event] : activityEvents,
     };
     tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
-  } else if (
-    event.kind === 'kind_resolved' &&
-    current &&
-    event.payload.kind &&
-    ['answer', 'research', 'edit', 'collect', 'action'].includes(event.payload.kind)
-  ) {
-    tasks = tasks.map(task => (task.id === current.id ? { ...task, kind: event.payload.kind! } : task));
   } else if (event.kind === 'message_delta' && current && typeof event.payload.text === 'string') {
     tasks = tasks.map(task =>
       task.id === current.id ? { ...task, partialText: task.partialText + event.payload.text } : task,

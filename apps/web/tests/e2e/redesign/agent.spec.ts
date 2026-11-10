@@ -1,48 +1,52 @@
-import { loginAsOwner } from '../support/auth';
+import type { BackendComponents } from '@dontskb/api-client';
 import { expect, type Page, test } from '@playwright/test';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 const firstId = '05020000-0000-4000-8000-000000000001';
 const secondId = '05020000-0000-4000-8000-000000000002';
 const newId = '05020000-0000-4000-8000-000000000003';
-const stamp = Date.now();
-const title = `05-06 选区验证 ${stamp}`;
-let documentId: string;
-let authStorage: { name: string; value: string }[] = [];
-test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the running Java backend.');
+const title = '09-04 选区验证';
+const documentId = '09040000-0000-4000-8000-000000000001';
+const ownerId = '09040000-0000-4000-8000-000000000002';
+const unexpectedApi: string[] = [];
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-async function restore(page: Page) {
+// Every API request is intercepted. Unknown requests abort rather than reaching the local Java service.
+test.beforeEach(async ({ page, baseURL }) => {
+  unexpectedApi.length = 0;
   await page.addInitScript(
-    ({ entries, origin }) => {
-      if (location.origin === origin) for (const entry of entries) localStorage.setItem(entry.name, entry.value);
+    ({ origin, ownerId }) => {
+      if (location.origin !== origin) return;
+      localStorage.setItem(
+        `dontskb:backend:session:v1:${encodeURIComponent(origin)}`,
+        JSON.stringify({
+          protocol: 'opaque-bearer-v1',
+          origin,
+          token: 'scripted-agent-fixture',
+          expiresAt: '2099-01-01T00:00:00Z',
+          sessionId: 'scripted-session',
+          user: { id: ownerId, username: 'fixture' },
+        }),
+      );
     },
-    { entries: authStorage, origin: new URL(process.env.E2E_BASE_URL ?? 'http://localhost:5174').origin },
+    { origin: new URL(baseURL!).origin, ownerId },
   );
-}
-test.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage();
-  await loginAsOwner(page);
-  await page.goto('/settings?section=agent');
-  await expect(page.getByRole('region', { name: '设置', exact: true }).getByRole('heading').first()).toBeVisible();
-  const available = await page
-    .getByRole('region', { name: '设置', exact: true })
-    .getByRole('heading', { name: 'Agent', exact: true })
-    .isVisible();
-  if (!available) await page.close();
-  test.skip(!available, 'Agent 未启用：需要 VITE_AGENT_PREVIEW=true。');
-  authStorage = (await page.context().storageState()).origins.flatMap(origin =>
-    origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
-  );
-  documentId = await page.evaluate(async title => {
-    const modulePath = '/src/features/auth/auth-client.ts';
-    const { authenticatedFetch } = await import(modulePath);
-    const response = await authenticatedFetch('/api/v1/documents', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path === '/api/v1/auth/me') return json({ id: ownerId, username: 'fixture' });
+    if (path === '/api/v1/settings/preferences')
+      return json({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });
+    if (path === '/api/v1/document-tree') return json([{ id: documentId, title, parentId: null, position: 0 }]);
+    if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
+    if (path === `/api/v1/documents/${documentId}`)
+      return json({
+        id: documentId,
+        ownerId,
         title,
-        operationId: crypto.randomUUID(),
+        revision: 1,
+        createdAt: '2026-11-11T00:00:00Z',
+        updatedAt: '2026-11-11T00:00:00Z',
         content: {
           schemaVersion: 4,
           editor: {
@@ -50,40 +54,28 @@ test.beforeAll(async ({ browser }) => {
             content: [
               {
                 type: 'paragraph',
-                attrs: { blockId: crypto.randomUUID() },
+                attrs: { blockId: 'selection-block' },
                 content: [{ type: 'text', text: '这是需要交给 Agent 的选区正文。' }],
               },
             ],
           },
         },
-      }),
-    });
-    if (!response.ok) throw new Error('Cannot create task-owned document');
-    return (await response.json()).data.id;
-  }, title);
-  await page.close();
+      });
+    if (path.endsWith('/backlinks') || path.endsWith('/tags')) return json([]);
+    if (path.endsWith('/visit')) return json(null);
+    if (path === '/api/v1/captures') return json({ items: [], page: 1, pageSize: 20, total: 0 });
+    if (path === '/api/v1/agent/memory-settings') return json({ enabled: false, revision: 1 });
+    if (
+      path === '/api/v1/agent/memories' ||
+      path === '/api/v1/agent/connections' ||
+      path === '/api/v1/agent/connection-profiles'
+    )
+      return json([]);
+    unexpectedApi.push(`${route.request().method()} ${path}`);
+    return route.abort();
+  });
 });
-test.afterAll(async ({ browser }) => {
-  if (!documentId) return;
-  const page = await browser.newPage();
-  await restore(page);
-  await page.goto('/');
-  const cleaned = await page.evaluate(async id => {
-    const modulePath = '/src/features/auth/auth-client.ts';
-    const { authenticatedFetch } = await import(modulePath);
-    const detail = await authenticatedFetch(`/api/v1/documents/${id}`);
-    const { data } = await detail.json();
-    return (
-      await authenticatedFetch(`/api/v1/documents/${id}/trash`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ baseRevision: data.revision }),
-      })
-    ).ok;
-  }, documentId);
-  expect(cleaned, 'Clean only the document created by 05-06').toBe(true);
-  await page.close();
-});
+test.afterEach(() => expect(unexpectedApi, 'All API calls must be scripted; no Java backend is used').toEqual([]));
 
 async function fixture(page: Page, running = false) {
   const now = new Date().toISOString();
@@ -105,8 +97,8 @@ async function fixture(page: Page, running = false) {
     goalRevision: 1,
     status: running ? 'running' : 'completed',
     modelId: 'fixture',
-    requestedKind: 'auto',
-    kind: id === firstId ? 'auto' : 'answer',
+    requestedKind: 'agent',
+    kind: 'agent',
     plan: '',
     partialText: '',
     answer:
@@ -125,13 +117,13 @@ async function fixture(page: Page, running = false) {
   const submissions: Record<string, unknown>[] = [];
   const steers: Record<string, unknown>[] = [];
   let stops = 0;
-  let resolved = false;
   let creates = 0;
   await page.route('**/api/v1/agent/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
-    if (path.endsWith('/models')) return json([{ id: 'fixture', name: '测试绑定模型', version: '1', available: true }]);
+    if (path.endsWith('/models'))
+      return json([{ id: 'fixture', name: '测试绑定模型', version: '1', apiStyle: 'chat', available: true }]);
     if (path.endsWith('/conversations')) {
       if (request.method() === 'POST') {
         creates++;
@@ -144,22 +136,13 @@ async function fixture(page: Page, running = false) {
     if (path.endsWith('/snapshot')) {
       const id = path.split('/').at(-2)!;
       const current = task(id);
-      if (id === firstId && resolved) current.kind = 'research';
       return json({
         conversation: conversations.find(c => c.id === id),
         tasks: id === newId ? [] : [current],
-        sequence: id === firstId && resolved ? 1 : 0,
+        sequence: 0,
       });
     }
     if (path.endsWith('/events')) {
-      const id = path.split('/').at(-2)!;
-      if (id === firstId && !resolved) {
-        resolved = true;
-        return route.fulfill({
-          contentType: 'text/event-stream',
-          body: `event: kind_resolved\ndata: ${JSON.stringify({ schemaVersion: 1, eventId: 'resolved', conversationId: id, taskId: 'task-' + id, sequence: 1, occurredAt: now, kind: 'kind_resolved', payload: { kind: 'research', reason: '整理笔记', fallback: true } })}\n\n`,
-        });
-      }
       return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
     }
     if (path.endsWith('/tasks') && request.method() === 'POST') {
@@ -175,13 +158,10 @@ async function fixture(page: Page, running = false) {
       stops++;
       return json(task(firstId));
     }
-    return route.abort();
+    return route.fallback();
   });
   return { submissions, steers, stops: () => stops, creates: () => creates, task };
 }
-test.beforeEach(async ({ page }) => {
-  await restore(page);
-});
 
 async function captureScenes(page: Page, scene: string, ready?: () => Promise<void>) {
   for (const [width, theme] of [
@@ -213,14 +193,14 @@ async function agentPage(page: Page, id = firstId) {
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
 }
 
-test('URL selection, resolved events, usage, history, and auto submission', async ({ page }) => {
+test('URL selection, unified events, usage, history, and kind-free submission', async ({ page }) => {
   const { submissions } = await fixture(page);
   await agentPage(page, secondId);
   await agentPage(page);
   const steps = page.getByRole('log').locator('details').first();
   await expect(steps).not.toHaveAttribute('open');
   await steps.locator('summary').click();
-  await expect(page.getByText('已判断为：研究', { exact: true })).toBeVisible();
+  await expect(page.getByText(/已判断为/)).toHaveCount(0);
   await steps.locator('summary').click();
   await expect(page.getByRole('combobox', { name: '任务类型' })).toHaveCount(0);
   await page.getByRole('button', { name: '会话用量' }).click();
@@ -234,7 +214,8 @@ test('URL selection, resolved events, usage, history, and auto submission', asyn
   expect(submissions).toHaveLength(0);
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
-  expect(submissions[0]).toMatchObject({ kind: 'auto', goal: '浏览器中的未发送草稿' });
+  expect(submissions[0]).toMatchObject({ goal: '浏览器中的未发送草稿' });
+  expect(submissions[0]).not.toHaveProperty('kind');
   await page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: '05-02 最近对话' }).click();
   await expect(page).toHaveURL(new RegExp('c=' + secondId));
   await page.goBack();
@@ -246,7 +227,7 @@ test('URL selection, resolved events, usage, history, and auto submission', asyn
 test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }) => {
   await fixture(page);
   await agentPage(page);
-  await expect(page.getByText('已判断为：研究', { exact: true })).toBeAttached();
+  await expect(page.getByText(/已判断为/)).toHaveCount(0);
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
@@ -356,7 +337,6 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
-    kind: 'auto',
     goal: '> 这是需要交给 Agent\n\n解释选区',
     contextDocumentIds: [documentId],
   });
@@ -502,7 +482,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     goalRevision: revision,
     status: 'completed',
     modelId: 'fixture',
-    requestedKind: 'auto',
+    requestedKind: 'agent',
     kind: 'research',
     plan: '',
     partialText: '',
@@ -686,7 +666,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     goalRevision: 1,
     status: 'waiting_confirmation',
     modelId: 'fixture',
-    requestedKind: 'auto',
+    requestedKind: 'agent',
     kind: 'edit',
     plan: '',
     partialText: '',
@@ -879,7 +859,7 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     conversationId: firstId,
     goalRevision: 1,
     modelId: 'fixture',
-    requestedKind: 'auto',
+    requestedKind: 'agent',
     kind: 'research',
     plan: '',
     partialText: '',
@@ -1061,4 +1041,147 @@ test('05-06 simulated native keyboard keeps the composer above the reported over
       return !!box && box.y + box.height <= 812 - 240 + 1;
     })
     .toBe(true);
+});
+
+test('09-04 thinking, unified tools and page creation remain a proposal until its receipt arrives', async ({
+  page,
+}) => {
+  const { task } = await fixture(page, true);
+  const createdId = '09040000-0000-4000-8000-000000000003';
+  let proposal: BackendComponents['schemas']['AgentProposal'] = {
+    id: 'create-proposal',
+    taskId: 'task-' + firstId,
+    kind: 'document_create',
+    targetId: 'create-operation',
+    baseRevision: 0,
+    goalRevision: 1,
+    digest: 'b'.repeat(64),
+    status: 'pending',
+    summary: '创建阅读计划',
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  const detail = () => ({
+    proposal,
+    beforeTitle: '',
+    beforeMarkdown: '',
+    afterTitle: '阅读计划',
+    afterMarkdown: '每天阅读一章，并记录问题。',
+    beforeContent: null,
+    afterContent: null,
+    changedBlockIds: [],
+    warnings: [],
+  });
+  let current = {
+    ...task(firstId),
+    answer: '',
+    partialText: '',
+    currentAction: 'prepare_document_create',
+    proposals: [proposal],
+  };
+  let sequence = 0;
+  let stream = 0;
+  let confirms = 0;
+  let treeReads = 0;
+  let release!: () => void;
+  const approvalReady = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/document-tree', route => {
+    treeReads++;
+    return route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: [
+          { id: documentId, title, parentId: null, position: 0 },
+          ...(confirms ? [{ id: createdId, title: '阅读计划', parentId: null, position: 1 }] : []),
+        ],
+      },
+    });
+  });
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({
+        conversation: { id: firstId, title: '统一助手', sequence },
+        tasks: [{ ...current, proposals: sequence >= 3 ? [proposal] : [] }],
+        sequence,
+      });
+    if (path.endsWith('/events')) {
+      stream++;
+      const frame = (sequence: number, kind: string, payload: unknown) =>
+        `event: ${kind}\ndata: ${JSON.stringify({
+          schemaVersion: 1,
+          eventId: 'unified-' + sequence,
+          conversationId: firstId,
+          taskId: current.id,
+          sequence,
+          kind,
+          payload,
+        })}\n\n`;
+      if (stream === 1) {
+        sequence = 2;
+        return route.fulfill({
+          contentType: 'text/event-stream',
+          body:
+            frame(1, 'thinking_delta', { text: '先整理阅读目标，再准备新页面。' }) +
+            frame(2, 'activity', { task: { ...current, proposals: [] } }),
+        });
+      }
+      if (stream === 2) {
+        await approvalReady;
+        sequence = 3;
+        current = { ...current, status: 'waiting_confirmation' };
+        return route.fulfill({ contentType: 'text/event-stream', body: frame(3, 'approval', { task: current }) });
+      }
+      return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    }
+    if (path.endsWith('/proposals/create-proposal/confirm')) {
+      confirms++;
+      proposal = {
+        ...proposal,
+        status: 'applied',
+        receipt: {
+          action: 'document_create',
+          targetId: createdId,
+          operationId: 'confirmed-create',
+          revision: 1,
+          resultHash: 'hash',
+          changedBlockIds: [],
+        },
+      };
+      return json(proposal);
+    }
+    if (path.endsWith('/proposals/create-proposal')) return json(detail());
+    return route.fallback();
+  });
+  await page.goto('/');
+  await expect.poll(() => treeReads).toBeGreaterThan(0);
+  await page.goto('/agent?c=' + firstId);
+  const thinking = page.getByText('思考中…', { exact: true });
+  const thoughts = thinking.locator('..');
+  await expect(thoughts).toHaveAttribute('open');
+  await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
+  await thinking.click();
+  await expect(thoughts).not.toHaveAttribute('open');
+  await thinking.click();
+  await expect(thoughts).toHaveAttribute('open');
+  await expect(page.getByRole('group', { name: '执行步骤' })).toContainText('准备新建页面提案');
+  await expect(page.getByText(/已判断为/)).toHaveCount(0);
+  release();
+  const card = page.getByRole('region', { name: '新建页面提案' });
+  await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
+  await expect(thoughts).not.toHaveAttribute('open');
+  await expect(card.getByText(/基于第/)).toHaveCount(0);
+  await expect(card.getByRole('link', { name: '打开文章' })).toHaveCount(0);
+  expect(confirms).toBe(0);
+  const readsBefore = treeReads;
+  await card.getByRole('button', { name: '应用到页面' }).click();
+  await expect(card.getByText('已创建新页面')).toBeVisible();
+  await expect(card.getByRole('link', { name: '打开文章' })).toHaveAttribute('href', '/documents/' + createdId);
+  await page.goto('/');
+  await expect.poll(() => treeReads).toBeGreaterThan(readsBefore);
+  await expect(page.getByRole('treeitem', { name: /阅读计划/ })).toBeVisible();
+  expect(confirms).toBe(1);
 });

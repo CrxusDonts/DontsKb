@@ -7,6 +7,8 @@ import { documentTreeQueryKey } from '../workspace/use-document-tree';
 import { PageCreation } from './page-creation';
 import { type DocumentApi, useDocumentApi } from './use-document';
 
+export { documentTreeQueryKey } from '../workspace/use-document-tree';
+
 export async function createPage({
   api,
   queryClient,

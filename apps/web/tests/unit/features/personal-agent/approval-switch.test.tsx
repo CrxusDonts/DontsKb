@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TaskRow } from '../../../../src/features/personal-agent/messages/task-row';
@@ -55,7 +56,7 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     goal: '修改两篇文章',
     goalRevision: 1,
     kind: 'edit',
-    requestedKind: 'auto',
+    requestedKind: 'edit',
     status: 'waiting_confirmation',
     modelId: 'model',
     plan: '',
@@ -72,18 +73,20 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     updatedAt: new Date().toISOString(),
   };
   const view = render(
-    <TaskRow
-      task={task}
-      busy={false}
-      cancel={vi.fn()}
-      action={vi.fn()}
-      pendingEdit={() => null}
-      material={vi.fn()}
-      proposalApi={api}
-      approvalScope="scope"
-      refreshAfterWrite={vi.fn()}
-      beforeConfirm={beforeConfirm}
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <TaskRow
+        task={task}
+        busy={false}
+        cancel={vi.fn()}
+        action={vi.fn()}
+        pendingEdit={() => null}
+        material={vi.fn()}
+        proposalApi={api}
+        approvalScope="scope"
+        refreshAfterWrite={vi.fn()}
+        beforeConfirm={beforeConfirm}
+      />
+    </QueryClientProvider>,
   );
   try {
     const regions = await screen.findAllByRole('region', { name: '文章修改提案' });

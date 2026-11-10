@@ -4,6 +4,8 @@
 
 当前实现位于同级 `DontsKb-server/agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需单独验收，生产 `backendCapabilities.agent=false` 保持关闭。旧 Pi Provider 通过独立且永久关闭的 legacy 开关隔离，不随新 Agent 开关恢复；不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
 
+统一 Agent 的前端已按独立后端 `agent-unified` 契约适配，见[前端适配任务](redesign/tasks/09-04-unified-agent-frontend.md)。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
+
 ## 简单问答与知识研究
 
 默认文字问答不强制计划或额外自检请求，工具目录为空。任务解析为「知识研究」时装载原生 Plan Mode、可信 Skills 和知识只读工具。`plan_enter` / `plan_write` 的工作区适配器只接受当前执行的 `plans/PLAN.md`，计划进入 PostgreSQL，不开放宿主文件。研究始终只读，移除将计划转换为代码执行授权的 `plan_exit`。可信技能使用框架 `HarnessSkillMiddleware` 与固定打包的研究方法；禁用本地技能扫描、动态技能、自学习、shell、任意文件、任意 URL 访问和子 Agent；研究可使用后文显式授权的只读 MCP。
@@ -87,7 +89,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
 | GET/POST `/conversations` | 最近50个本人会话、幂等创建；包含本人活动任务、未结审批、已完成任务数量 |
 | GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
-| POST `/conversations/{id}/tasks` | `kind=auto/answer/research/edit/collect/action`、可选显式文章/卡片、幂等受理；Web 固定提交 `auto` |
+| POST `/conversations/{id}/tasks` | 可选 `kind=agent`、显式文章/卡片、幂等受理；Web 省略 `kind`，服务端缺省 `agent` |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
 | POST `/tasks/{id}/steer` | 显式引导；同操作ID不能换输入 |
 | POST `/tasks/{id}/cancel` | 请求停止或撤销排队 |
@@ -107,9 +109,9 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。原生壳报告的底部安全区与键盘重叠高度用于对话容器底部避让，不把浏览器模拟当成真机验收。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区保存为芯片并绑定原页面；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。发送时每行选区加 `> `，空一行后接用户输入，所在页面作为上下文；页面与收集卡片合计最多 5 个。
 
-任务创建固定提交 `kind=auto`，前端不推断任务类型，也不显示类型菜单。服务端首次执行时解析为回答、研究、修改文章、收集或调用服务；`requestedKind` 保留原始请求类型，`kind` 为当前执行类型。SSE `kind_resolved` 只有解析字段、不带任务快照，客户端按序更新任务并显示“已判断为…”，回退不另加提示。解析不改变现有写入审批边界，生产开关保持关闭。
+任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。执行步骤上方的“思考中…”可展开回放，输出时默认展开，停止输出后默认收起；没有思考事件则不展示。生产开关保持关闭。
 
-完整页与面板共用消息、三种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
+完整页与面板共用消息、四种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；新建页面复用文章差异卡片，显示“新建《标题》”，不显示基准版本，对比左侧为“（新页面）”；只有正式回执到达后才显示“已创建新页面”和指向回执 `targetId` 的“打开文章”，同时刷新文档与侧栏树。新建提案自身的 `targetId` 为创建操作号，不作为已有文章做草稿检查或加写入锁。服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
 
 只有用户点击确认按钮才写入；文章确认仍调用编辑器协调保存与本地草稿检查，并沿用外部写入锁。结果未知提供“核实结果”：未结审批重试原 `operationId/digest`，未知外部操作使用持久化的原核实操作号调用只读核实入口。已应用、拒绝、过期和执行中隐藏确认与拒绝按钮，冲突保留全文对比入口。每张提案的状态与持久键独立，不继承另一张提案的未知操作。会话草稿及未知受理操作仍按 origin/owner/conversation 隔离。
 
@@ -131,7 +133,15 @@ Vite DEV环境显式 `VITE_AGENT_PREVIEW=true` 可访问 `/agent`，不打开生
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
 ```
 
-浏览器验收脚本为 `apps/web/scripts/agent-acceptance.mjs`，按新页面角色与名称检查完整页、面板、草稿、提案及设置，不再断言旧配色、类型菜单或旧会话栏。后端当前合成类型判断器只返回 answer/edit，因此其中收集、MCP 查询和服务操作场景由公开 API 准备显式类型任务，再验证真实 UI 审批与回执；从输入框创建的任务仍逐次断言 `kind=auto`。路由拦截的 Agent E2E 另覆盖流式脚注、序列缺口重同步、排队编辑、受阻继续和响应式截图。
+统一 Agent 前端契约来自后端 `agent-unified` 工作树；此客户端适配不代表后端 `main`、本地 8080 或生产已切换。`apps/web/scripts/agent-acceptance.mjs` 是既有真实后端验收入口，仍面向旧的任务类型流程；统一 Agent 的真实后端浏览器联调需在服务端切换后另行验证。
+
+`tests/e2e/redesign/agent.spec.ts` 使用合成会话与页面，拦截全部 `/api/**` 请求，未脚本化请求直接中止并使测试失败，无需账号密码、8080 或真实模型。覆盖思考回放、新建页面提案与回执链接、流式脚注、序列缺口重同步、排队编辑、受阻继续和响应式截图。先按[开发指南](development.md#已运行后端与-redesign-工作树)启动 5174 Agent 预览，再运行：
+
+```sh
+cd apps/web
+corepack pnpm check && corepack pnpm test
+E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/redesign/agent.spec.ts
+```
 
 入口自建本次 PostgreSQL/Redis/S3，以显式TEST_DATABASE_URL验证真实迁移、JDBC、JAR、HTTP/SSE和浏览器；模型端是明确合成服务，不能替代真实模型、MCP、物理输入法、手机软键盘或屏幕阅读器验收。当前受控写入见[外部服务操作报告](superpowers/reports/2026-11-07-agent-mcp-writes.md)；[阶段1记录](superpowers/reports/2026-11-07-agent-stage-one.md)为历史切片。
 

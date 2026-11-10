@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { documentTreeQueryKey } from '../../../../../src/features/workspace/use-document-tree';
 import type { BackendComponents } from '@dontskb/api-client';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -7,7 +9,9 @@ import { ProposalViewer } from '../../../../../src/features/personal-agent/propo
 import { readAgentWrite } from '../../../../../src/features/personal-agent/write-recovery';
 
 vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
-vi.mock('../../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'http://local' }) }));
+vi.mock('../../../../../src/platform/runtime', () => ({
+  getPlatform: () => ({ apiOrigin: 'http://local', storage: globalThis.localStorage, fetch: globalThis.fetch }),
+}));
 type Proposal = BackendComponents['schemas']['AgentProposal'];
 const proposal: Proposal = {
   id: 'p',
@@ -33,7 +37,7 @@ const detail = {
   warnings: [],
 };
 beforeEach(() => localStorage.clear());
-function mount(p = proposal, fields = {}, extra = {}) {
+function mount(p = proposal, fields = {}, extra = {}, router = false) {
   const api = {
     proposal: vi.fn().mockResolvedValue({ ...detail, ...fields, proposal: p }),
     decide: vi.fn().mockResolvedValue({ ...p, status: 'applied' }),
@@ -48,7 +52,19 @@ function mount(p = proposal, fields = {}, extra = {}) {
     presentation: 'inline' as const,
     ...extra,
   };
-  return { ...render(<ProposalViewer {...props} />), api, props };
+  const cache = new QueryClient();
+  const routeTree = createRootRoute({ component: () => <ProposalViewer {...props} /> });
+  const routing = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
+  return {
+    ...render(
+      <QueryClientProvider client={cache}>
+        {router ? <RouterProvider router={routing} /> : <ProposalViewer {...props} />}
+      </QueryClientProvider>,
+    ),
+    api,
+    props,
+    cache,
+  };
 }
 it('renders document diff and only confirms after the editor guard, retaining the write lock and receipt', async () => {
   const beforeConfirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -169,6 +185,7 @@ it('allows reviewing capture text after the three-line preview before saving', a
 
 it.each([
   ['document_edit', '/documents/doc', '打开文章'],
+  ['document_create', '/documents/doc', '打开文章'],
   ['capture_note', '/captures/doc', '打开收集条目'],
 ] as const)('keeps navigation to the applied %s receipt target', async (kind, href, label) => {
   const p = {
@@ -192,7 +209,54 @@ it.each([
   });
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
   await router.load();
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', href);
   expect(screen.queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
+});
+
+it('previews a new page without a base revision and refreshes its receipt target and tree after confirmation', async () => {
+  const created = { ...proposal, kind: 'document_create' as const, targetId: 'create-operation', baseRevision: 0 };
+  const beforeConfirm = vi.fn().mockResolvedValue(false);
+  const { api, cache, props } = mount(
+    created,
+    { beforeTitle: '', beforeMarkdown: '', afterTitle: '新页面', afterMarkdown: '新正文' },
+    { beforeConfirm },
+    true,
+  );
+  cache.setQueryData(documentTreeQueryKey, []);
+  // Creation has no existing editor to guard; its operation ID is not a document ID.
+  api.decide.mockResolvedValue({
+    ...created,
+    status: 'applied',
+    targetId: 'create-operation',
+    receipt: {
+      action: 'document_create',
+      targetId: 'created-page',
+      operationId: 'op',
+      revision: 1,
+      resultHash: 'hash',
+      changedBlockIds: [],
+    },
+  });
+  await screen.findByRole('region', { name: '新建页面提案' });
+  await screen.findByRole('heading', { name: '新建《新页面》' });
+  expect(screen.queryByText(/基于第/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '打开文章' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看全文对比' }));
+  const compare = await screen.findByRole('dialog', { name: '全文对比' });
+  expect(within(compare).getByLabelText('修改前')).toHaveTextContent('（新页面）');
+  expect(within(compare).getByLabelText('修改后')).toHaveTextContent('新页面');
+  expect(within(compare).getByLabelText('修改后')).toHaveTextContent('新正文');
+  fireEvent.click(within(compare).getByRole('button', { name: '关闭' }));
+  fireEvent.click(screen.getByRole('button', { name: '应用到页面' }));
+  await screen.findByText('已创建新页面');
+  expect(cache.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
+  expect(props.refresh).toHaveBeenCalled();
+  expect(readAgentWrite('http://local', 'owner', 'created-page')?.status).toBe('applied');
+  expect(readAgentWrite('http://local', 'owner', 'create-operation')).toBeNull();
+  expect(beforeConfirm).not.toHaveBeenCalled();
 });

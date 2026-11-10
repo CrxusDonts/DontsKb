@@ -101,7 +101,8 @@ export function ProposalCard({
   const parametersTrigger = useRef<HTMLButtonElement>(null);
   const adjustFocusTransfer = useRef(false);
   const parameterPanel = useRef<HTMLDivElement>(null);
-  const document = proposal.kind === 'document_edit';
+  const create = proposal.kind === 'document_create';
+  const document = proposal.kind === 'document_edit' || create;
   const service = proposal.kind === 'mcp_action';
   const Icon = document ? FilePenLine : service ? Plug : Inbox;
   const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
@@ -116,7 +117,9 @@ export function ProposalCard({
   const title = !detail
     ? proposal.summary
     : document
-      ? `修改《${detail.beforeTitle}》`
+      ? create
+        ? `新建《${detail.afterTitle}》`
+        : `修改《${detail.beforeTitle}》`
       : service
         ? detail.beforeTitle
         : detail.afterTitle || proposal.summary;
@@ -137,7 +140,7 @@ export function ProposalCard({
         </span>
       </header>
       <div className="space-y-3 p-3.5 text-[13px] leading-relaxed">
-        {document && <p className="m-0 text-xs text-kb-fg-muted">基于第 {proposal.baseRevision} 版</p>}
+        {document && !create && <p className="m-0 text-xs text-kb-fg-muted">基于第 {proposal.baseRevision} 版</p>}
         <p className="m-0 text-[11px] text-kb-fg-faint">
           有效期至 {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
         </p>
@@ -156,10 +159,12 @@ export function ProposalCard({
               ? '服务结果已核实'
               : proposal.receipt.action === 'capture_note'
                 ? '收集条目已创建'
-                : `已写入第 ${proposal.receipt.revision} 版`}
+                : proposal.receipt.action === 'document_create'
+                  ? '已创建新页面'
+                  : `已写入第 ${proposal.receipt.revision} 版`}
           </p>
         )}
-        {proposal.receipt?.action === 'document_edit' && (
+        {(proposal.receipt?.action === 'document_edit' || proposal.receipt?.action === 'document_create') && (
           <Link
             className="text-xs text-kb-primary underline"
             to="/documents/$documentId"
@@ -180,7 +185,7 @@ export function ProposalCard({
         {detail ? (
           document ? (
             <ProposalDiffView
-              before={`# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
+              before={create ? '（新页面）' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
               after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
             />
           ) : service ? (
@@ -346,7 +351,7 @@ export function ProposalCard({
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 {(
                   [
-                    ['修改前', detail.beforeTitle, detail.beforeMarkdown],
+                    ['修改前', create ? '' : detail.beforeTitle, create ? '（新页面）' : detail.beforeMarkdown],
                     ['修改后', detail.afterTitle, detail.afterMarkdown],
                   ] as const
                 ).map(([label, title, body]) => (

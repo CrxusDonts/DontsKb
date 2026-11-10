@@ -1,10 +1,12 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
 import { DraftStore } from '../../documents/draft-store';
+import { documentTreeQueryKey } from '../../documents/use-create-page';
 import { type ApprovalDecision, decisionRecord } from '../approval-decision';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { publishAgentWrite } from '../write-recovery';
@@ -32,6 +34,8 @@ export function ProposalViewer({
   refresh: () => void;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
 }) {
+  const cache = useQueryClient();
+  const document = proposal.kind === 'document_edit' || proposal.kind === 'document_create';
   const wide = useSyncExternalStore(
     listen => {
       const query = window.matchMedia?.('(min-width: 768px)');
@@ -48,7 +52,9 @@ export function ProposalViewer({
       ? '服务操作提案'
       : proposal.kind === 'capture_note'
         ? '收集条目提案'
-        : '文章修改提案';
+        : proposal.kind === 'document_create'
+          ? '新建页面提案'
+          : '文章修改提案';
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
   const key = JSON.stringify(['dontskb:agent-approval:v1', scope, proposal.id]);
@@ -89,8 +95,14 @@ export function ProposalViewer({
     };
   }, [api, proposal.id, proposal.status]);
   function acknowledged(value: Proposal) {
-    if (current.kind === 'document_edit' && owner && pending?.action === 'confirm' && value.status !== 'pending')
-      publishAgentWrite(origin, owner, value.targetId, {
+    if (
+      document &&
+      owner &&
+      pending?.action === 'confirm' &&
+      value.status !== 'pending' &&
+      (value.kind !== 'document_create' || value.receipt)
+    )
+      publishAgentWrite(origin, owner, value.receipt?.targetId ?? value.targetId, {
         operationId: value.id,
         status: value.status === 'applied' ? 'applied' : 'finished',
       });
@@ -98,7 +110,11 @@ export function ProposalViewer({
       localStorage.removeItem(key);
       setPending(null);
     }
-    if (value.status !== 'pending') refresh();
+    if (value.status !== 'pending') {
+      refresh();
+      if (value.kind === 'document_create' && value.receipt)
+        void cache.invalidateQueries({ queryKey: documentTreeQueryKey });
+    }
   }
   async function reload() {
     setBusy(true);
@@ -139,8 +155,14 @@ export function ProposalViewer({
         publishAgentWrite(origin, owner, current.targetId, { operationId: current.id, status: 'pending' });
       }
       const result = await api.decide(current.id, action, record.operationId, record.digest);
-      if (current.kind === 'document_edit' && action === 'confirm' && owner && result.status !== 'pending')
-        publishAgentWrite(origin, owner, result.targetId, {
+      if (
+        document &&
+        action === 'confirm' &&
+        owner &&
+        result.status !== 'pending' &&
+        (result.kind !== 'document_create' || result.receipt)
+      )
+        publishAgentWrite(origin, owner, result.receipt?.targetId ?? result.targetId, {
           operationId: result.id,
           status: result.status === 'applied' ? 'applied' : 'finished',
         });
