@@ -1821,7 +1821,7 @@ export interface paths {
         };
         /**
          * authenticated fetch SSE；断开只停止观察
-         * @description Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察最长25秒。增量保留至少7天；最终任务与结果随会话保留。
+         * @description Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
          */
         get: operations["observeAgentEvents"];
         put?: never;
@@ -3930,6 +3930,8 @@ export interface components {
             id: string;
             name: string;
             version: string;
+            /** @enum {string} */
+            apiStyle: "chat" | "responses";
             available: boolean;
         };
         AgentTask: {
@@ -3954,12 +3956,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             /** @enum {string} */
-            kind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
+            kind: "agent" | "answer" | "research" | "edit" | "collect" | "action";
             /**
-             * @description 最初提交的类型，解析后仍保留 auto；kind 是当前执行类型
+             * @description 历史提交类型；新任务由数据库默认 agent，不再参与执行与幂等比较
              * @enum {string}
              */
-            requestedKind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
+            requestedKind: "agent" | "answer" | "research" | "edit" | "collect" | "action";
             plan: string;
             currentAction?: string;
             toolCalls: number;
@@ -3976,16 +3978,17 @@ export interface components {
         };
         AgentEventPayload: {
             task?: components["schemas"]["AgentTask"];
+            /** @description message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。 */
             text?: string;
             code?: string;
             /**
-             * @description kind_resolved 的具体执行类型
+             * @description 历史类型解析事件迁移为 activity 后保留的执行类型，新事件不写入
              * @enum {string}
              */
             kind?: "answer" | "research" | "edit" | "collect" | "action";
-            /** @description kind_resolved 的判断或回退理由 */
+            /** @description 历史类型解析事件迁移为 activity 后保留的判断理由，新事件不写入 */
             reason?: string;
-            /** @description kind_resolved 是否使用确定性回退 */
+            /** @description 历史类型解析事件迁移为 activity 后保留的回退标记，新事件不写入 */
             fallback?: boolean;
         };
         AgentEvent: {
@@ -3999,7 +4002,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "result" | "error" | "activity" | "approval" | "kind_resolved";
+            kind: "task" | "message_delta" | "result" | "error" | "activity" | "approval" | "thinking_delta";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -4011,11 +4014,12 @@ export interface components {
             operationId: string;
             goal: string;
             /**
-             * @default answer
+             * @description 可省略，仅接受 agent；五种旧类型只供历史任务读取
+             * @default agent
              * @enum {string}
              */
-            kind: "auto" | "answer" | "research" | "edit" | "collect" | "action";
-            /** @description 显式选择并在受理时冻结；answer 必须为空，auto 可选；页面与卡片去重合计最多5个 */
+            kind: "agent";
+            /** @description 显式选择并在受理时冻结；agent 可选；页面与卡片去重合计最多5个 */
             contextDocumentIds?: string[];
             contextCaptureIds?: string[];
         };
@@ -4117,7 +4121,7 @@ export interface components {
         };
         AgentOperationReceipt: {
             /** @enum {string} */
-            action: "document_edit" | "capture_note" | "mcp_action";
+            action: "document_edit" | "document_create" | "capture_note" | "mcp_action";
             targetId: string;
             operationId: string;
             /** Format: int64 */
@@ -4129,7 +4133,8 @@ export interface components {
             id: string;
             taskId: string;
             /** @enum {string} */
-            kind: "document_edit" | "capture_note" | "mcp_action";
+            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action";
+            /** @description 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。 */
             targetId: string;
             /** Format: int64 */
             baseRevision: number;
