@@ -9,7 +9,7 @@ import lombok.Builder;
  * @param id           审批提案稳定标识
  * @param taskId       所属任务标识
  * @param kind         业务类型的稳定字符串编码
- * @param targetId     目标资源标识；收集创建提案使用 new-inbox 占位目标
+ * @param targetId     目标资源标识；新建页面为创建操作UUID，收集创建为 new-inbox 占位目标
  * @param baseRevision 目标资源的基准修订号，用于并发检查
  * @param goalRevision 目标修订号，防止旧目标结果覆盖新目标
  * @param summary      可供用户审阅的提案摘要

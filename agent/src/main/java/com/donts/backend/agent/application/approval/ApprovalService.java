@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.approval;
 
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
@@ -44,6 +45,9 @@ public class ApprovalService {
    * 新建收集条目提案的稳定类型编码。
    */
   private static final String CAPTURE = "capture_note";
+
+  /** 新建知识页面提案的稳定类型编码。 */
+  private static final String CREATE = "document_create";
 
   /**
    * 提案准备、确认与权威回执的存储端口。
@@ -122,6 +126,10 @@ public class ApprovalService {
               EditProposalContent content = new EditProposalContent(plan, prepared);
               return approvals.prepare(lease, call, document, content);
             });
+    return offload(lease, proposal);
+  }
+
+  private ProposalSummary offload(ExecutionLease lease, ProposalSummary proposal) {
     // 3. 大正文以稳定提案身份幂等卸载，失去租约时不生成另一份提案副本。
     String body = approvals.body(lease.ownerId(), proposal.id());
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -136,6 +144,17 @@ public class ApprovalService {
       approvals.offload(lease, proposal.id(), asset.id());
     }
     return proposal;
+  }
+
+  public ProposalSummary prepareCreate(
+      ExecutionLease lease, String call, CreateProposalContent content) {
+    if (!TaskKind.AGENT.getCode().equals(lease.kind())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    // 只冻结待批准输入；校验原生树预算，不调用编辑预览或正式创建。
+    content.content();
+    ProposalSummary proposal = approvals.prepareCreate(lease, call, content);
+    return offload(lease, proposal);
   }
 
   public ProposalSummary prepareAction(
@@ -193,6 +212,22 @@ public class ApprovalService {
           .beforeContent(null)
           .afterContent(null)
           .changedBlockIds(List.of())
+          .warnings(List.of())
+          .build();
+    }
+    if (proposal.kind().equals(CREATE)) {
+      CreateProposalContent content =
+          JsonUtils.fromJson(approvals.body(owner, id), CreateProposalContent.class);
+      return ProposalDetail.builder()
+          .proposal(proposal)
+          .beforeTitle("新建页面")
+          .beforeMarkdown("")
+          .afterTitle(content.title())
+          .afterMarkdown(content.markdown())
+          .beforeContent(null)
+          .afterContent(content.content())
+          .changedBlockIds(
+              content.content().editor().children().stream().map(n -> n.blockId()).toList())
           .warnings(List.of())
           .build();
     }
@@ -289,6 +324,10 @@ public class ApprovalService {
     }
     String clientOperationId = uuid(operation);
     String body = approvals.body(session.ownerId(), id);
+    if (actionProposal.kind().equals(CREATE)) {
+      CreateProposalContent content = JsonUtils.fromJson(body, CreateProposalContent.class);
+      return approvals.confirmCreate(session, id, clientOperationId, digest, content);
+    }
     EditProposalContent content = JsonUtils.fromJson(body, EditProposalContent.class);
     return approvals.confirm(session, id, clientOperationId, digest, content);
   }

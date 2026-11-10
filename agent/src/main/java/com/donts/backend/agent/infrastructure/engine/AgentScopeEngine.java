@@ -40,6 +40,7 @@ import io.agentscope.harness.agent.HarnessAgent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -346,7 +347,7 @@ public class AgentScopeEngine implements AgentEngine {
             } else {
               approval.set(true);
             }
-          } else if (call.getName().equals(EditTools.PREPARE)) {
+          } else if (Set.of(EditTools.PREPARE, EditTools.CREATE).contains(call.getName())) {
             editTools.prepare(lease, call);
             approval.set(true);
           } else {

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.approval;
 
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
@@ -21,6 +22,8 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi.EditReceipt;
 import com.donts.backend.knowledge.api.edit.CommitContentEdit;
@@ -41,6 +44,12 @@ public class MybatisApprovalStore implements ApprovalStore {
    * 收集条目提案与回执的类型编码。
    */
   private static final String CAPTURE = "capture_note";
+
+  /** 新建知识页面提案与回执的稳定类型编码。 */
+  private static final String CREATE = "document_create";
+
+  /** 已有页面编辑提案与回执的类型编码。 */
+  private static final String EDIT = "document_edit";
 
   /**
    * 业务操作完成后的结果事件编码。
@@ -112,6 +121,9 @@ public class MybatisApprovalStore implements ApprovalStore {
    */
   private final KnowledgeEditApi edits;
 
+  /** 公开知识创建入口，复用创建幂等、导航和历史事务。 */
+  private final KnowledgeApi knowledge;
+
   /**
    * 可信设备会话身份与撤销状态查询入口。
    */
@@ -136,6 +148,21 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Transactional
   public ProposalSummary prepare(
       ExecutionLease lease, String call, String document, EditProposalContent content) {
+    return freeze(lease, call, document, content);
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary prepareCreate(
+      ExecutionLease lease, String call, CreateProposalContent content) {
+    if (!TaskKind.AGENT.getCode().equals(lease.kind())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return freeze(lease, call, content.operationId(), content);
+  }
+
+  private ProposalSummary freeze(
+      ExecutionLease lease, String call, String document, Object content) {
     // 在有效租约和会话锁覆盖的事务中准备提案，不在准备阶段执行业务修改。
     return tasks.fenced(
         lease,
@@ -167,10 +194,17 @@ public class MybatisApprovalStore implements ApprovalStore {
           row.setRunId(lease.runId());
           row.setGoalRevision(lease.goalRevision());
           row.setCallId(call);
-          row.setKind("document_edit");
           row.setTargetId(document);
-          row.setBaseRevision(content.plan().baseRevision());
-          row.setSummary("修改文章：" + content.prepared().before().title());
+          if (content instanceof CreateProposalContent create) {
+            row.setKind(CREATE);
+            row.setBaseRevision(0);
+            row.setSummary("新建页面：" + create.title());
+          } else {
+            EditProposalContent edit = (EditProposalContent) content;
+            row.setKind(EDIT);
+            row.setBaseRevision(edit.plan().baseRevision());
+            row.setSummary("修改文章：" + edit.prepared().before().title());
+          }
           row.setDigest(digest);
           row.setBody(body);
           mapper.insert(row);
@@ -359,6 +393,22 @@ public class MybatisApprovalStore implements ApprovalStore {
       String operation,
       String digest,
       EditProposalContent content) {
+    return confirmDocument(session, id, operation, digest, content);
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary confirmCreate(
+      SessionReference session,
+      String id,
+      String operation,
+      String digest,
+      CreateProposalContent content) {
+    return confirmDocument(session, id, operation, digest, content);
+  }
+
+  private ProposalSummary confirmDocument(
+      SessionReference session, String id, String operation, String digest, Object content) {
     // 1. 在会话锁内核对确认操作与提案摘要，已完成请求返回原有回执。
     ProposalRow row = locked(session.ownerId(), id, operation, CONFIRM, digest);
     if (!row.getStatus().equals(PENDING)) {
@@ -376,26 +426,51 @@ public class MybatisApprovalStore implements ApprovalStore {
       mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
       return fail(row, EXPIRED, "proposal_expired");
     }
-    // 2. 提案必须仍在有效期内且目标修订未变，冲突只记录受阻结果。
-    if (!edits.currentRevision(session.ownerId(), row.getTargetId(), row.getBaseRevision())) {
-      mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
-      return fail(row, "conflicted", "revision_conflict");
+    OperationReceipt receipt;
+    if (row.getKind().equals(CREATE) && content instanceof CreateProposalContent create) {
+      DocumentSnapshot saved =
+          knowledge.createDocument(
+              session.ownerId(),
+              create.operationId(),
+              create.title(),
+              create.content(),
+              null,
+              null);
+      String resultHash =
+          sha(
+              JsonUtils.toCanonicalJson(
+                  Map.of("title", saved.title(), "content", saved.content())));
+      receipt =
+          OperationReceipt.builder()
+              .action(CREATE)
+              .targetId(saved.id())
+              .operationId(create.operationId())
+              .revision(saved.revision())
+              .resultHash(resultHash)
+              .changedBlockIds(
+                  saved.content().editor().children().stream().map(n -> n.blockId()).toList())
+              .build();
+    } else if (row.getKind().equals(EDIT) && content instanceof EditProposalContent edit) {
+      // 2. 旧编辑提案仍要求原修订有效；新建页面没有已有修订可比较。
+      if (!edits.currentRevision(session.ownerId(), row.getTargetId(), row.getBaseRevision())) {
+        mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
+        return fail(row, "conflicted", "revision_conflict");
+      }
+      CommitContentEdit command =
+          new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
+      EditReceipt saved = edits.commit(session.ownerId(), row.getTargetId(), command);
+      receipt =
+          OperationReceipt.builder()
+              .action(EDIT)
+              .targetId(saved.documentId())
+              .operationId(saved.operationId())
+              .revision(saved.revision())
+              .resultHash(saved.resultHash())
+              .changedBlockIds(saved.changedBlockIds())
+              .build();
+    } else {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    // 3. 仅在提案未过期且原修订仍有效时提交公开编辑用例。
-    EditReceipt saved =
-        edits.commit(
-            session.ownerId(),
-            row.getTargetId(),
-            new CommitContentEdit(content.plan(), content.prepared().preview().digest()));
-    OperationReceipt receipt =
-        OperationReceipt.builder()
-            .action("document_edit")
-            .targetId(saved.documentId())
-            .operationId(saved.operationId())
-            .revision(saved.revision())
-            .resultHash(saved.resultHash())
-            .changedBlockIds(saved.changedBlockIds())
-            .build();
     // 4. 编辑回执、确认幂等记录、重新排队和事件与正文修改共同提交。
     String receiptJson = JsonUtils.toJson(receipt);
     mapper.resolve(id, APPLIED, receiptJson);

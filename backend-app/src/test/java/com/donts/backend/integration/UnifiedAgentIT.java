@@ -30,6 +30,7 @@ class UnifiedAgentIT extends BackendTestSupport {
         exchange -> {
           JsonNode payload = JSON.readTree(exchange.getRequestBody().readAllBytes());
           requests.add(payload);
+          boolean create = payload.toString().contains("统一新建页面");
           boolean capture = payload.toString().contains("统一收集审批恢复");
           boolean receipt = false;
           for (JsonNode message : payload.get("messages")) {
@@ -37,7 +38,7 @@ class UnifiedAgentIT extends BackendTestSupport {
           }
           Map<String, Object> delta = Map.of("content", "直接完成的回答");
           String finish = "stop";
-          if (capture && !receipt) {
+          if ((capture || create) && !receipt) {
             delta =
                 Map.of(
                     "tool_calls",
@@ -52,9 +53,11 @@ class UnifiedAgentIT extends BackendTestSupport {
                             "function",
                             Map.of(
                                 "name",
-                                "create_capture_note",
+                                create ? "prepare_document_create" : "create_capture_note",
                                 "arguments",
-                                "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}"))));
+                                create
+                                    ? "{\"title\":\"提案新页面\",\"markdown\":\"第一段 **字面格式**\\n段内换行\\n\\n第二段\"}"
+                                    : "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}"))));
             finish = "tool_calls";
           }
           String chunk =
@@ -238,6 +241,7 @@ class UnifiedAgentIT extends BackendTestSupport {
               "read_document",
               "read_document_structure",
               "prepare_document_edit",
+              "prepare_document_create",
               "read_capture",
               "create_capture_note",
               "list_connection_tools",
@@ -251,6 +255,156 @@ class UnifiedAgentIT extends BackendTestSupport {
             sql.executeQuery("SELECT count(*) FROM agent_events WHERE kind='kind_resolved'")) {
       assertThat(results.next()).isTrue();
       assertThat(results.getInt(1)).isZero();
+    }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void documentCreateOnlyWritesAfterApprovalAndRepeatedOperationHasOneDocument(boolean confirm)
+      throws Exception {
+    String token = login(confirm ? "alice" : "bob");
+    String conversation =
+        responseData(
+                request(
+                    "POST",
+                    "/api/v1/agent/conversations",
+                    token,
+                    Map.of("operationId", UUID.randomUUID().toString())))
+            .get("id")
+            .asString();
+    var task =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/agent/conversations/" + conversation + "/tasks",
+                token,
+                Map.of("operationId", UUID.randomUUID().toString(), "goal", "统一新建页面")));
+    String snapshot = "/api/v1/agent/conversations/" + conversation + "/snapshot";
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () -> {
+              var current = responseData(request("GET", snapshot, token, null)).get("tasks").get(0);
+              assertThat(current.get("status").asString()).isEqualTo("waiting_confirmation");
+            });
+    var proposal =
+        responseData(request("GET", snapshot, token, null))
+            .get("tasks")
+            .get(0)
+            .get("proposals")
+            .get(0);
+    assertThat(proposal.get("kind").asString()).isEqualTo("document_create");
+    String id = proposal.get("id").asString();
+    String owner;
+    String operation;
+    try (var connection = database();
+        var sql =
+            connection.prepareStatement("SELECT owner_id,body FROM agent_proposals WHERE id=?")) {
+      sql.setString(1, id);
+      try (var rows = sql.executeQuery()) {
+        assertThat(rows.next()).isTrue();
+        owner = rows.getString(1);
+        operation = JSON.readTree(rows.getString(2)).get("operationId").asString();
+      }
+    }
+    assertDocumentCount(owner, 0);
+    var detail = responseData(request("GET", "/api/v1/agent/proposals/" + id, token, null));
+    assertThat(detail.get("afterTitle").asString()).isEqualTo("提案新页面");
+    assertThat(detail.get("afterMarkdown").asString()).isEqualTo("第一段 **字面格式**\n段内换行\n\n第二段");
+    String path = "/api/v1/agent/proposals/" + id + (confirm ? "/confirm" : "/reject");
+    assertThat(
+            request(
+                    "POST",
+                    path,
+                    token,
+                    Map.of("operationId", UUID.randomUUID().toString(), "digest", "0".repeat(64)))
+                .statusCode())
+        .isEqualTo(409);
+    assertDocumentCount(owner, 0);
+    var decision =
+        Map.of(
+            "operationId",
+            UUID.randomUUID().toString(),
+            "digest",
+            proposal.get("digest").asString());
+    var result = responseData(request("POST", path, token, decision));
+    assertThat(result.get("status").asString()).isEqualTo(confirm ? "applied" : "rejected");
+    assertDocumentCount(owner, confirm ? 1 : 0);
+    if (confirm) {
+      var receipt = result.get("receipt");
+      assertThat(receipt.get("operationId").asString()).isEqualTo(operation);
+      assertThat(receipt.get("action").asString()).isEqualTo("document_create");
+      assertThat(responseData(request("POST", path, token, decision)).get("receipt"))
+          .isEqualTo(receipt);
+      var anotherDecision =
+          Map.of(
+              "operationId",
+              UUID.randomUUID().toString(),
+              "digest",
+              proposal.get("digest").asString());
+      assertThat(responseData(request("POST", path, token, anotherDecision)).get("receipt"))
+          .isEqualTo(receipt);
+      var document =
+          responseData(
+              request(
+                  "GET", "/api/v1/documents/" + receipt.get("targetId").asString(), token, null));
+      assertThat(document.get("title").asString()).isEqualTo("提案新页面");
+      var replay =
+          responseData(
+              request(
+                  "POST",
+                  "/api/v1/documents",
+                  token,
+                  Map.of(
+                      "operationId",
+                      operation,
+                      "title",
+                      "提案新页面",
+                      "content",
+                      document.get("content"))));
+      assertThat(replay.get("id")).isEqualTo(receipt.get("targetId"));
+      var paragraphs = document.get("content").get("editor").get("content");
+      assertThat(paragraphs.size()).isEqualTo(2);
+      assertThat(paragraphs.get(0).get("type").asString()).isEqualTo("paragraph");
+      assertThat(paragraphs.get(0).get("content").get(0).get("text").asString())
+          .isEqualTo("第一段 **字面格式**\n段内换行");
+      assertThat(paragraphs.get(1).get("content").get(0).get("text").asString()).isEqualTo("第二段");
+      assertDocumentCount(owner, 1);
+      try (var connection = database();
+          var sql =
+              connection.prepareStatement(
+                  "SELECT count(*) FROM knowledge_document_creations WHERE owner_id=? AND operation_id=?")) {
+        sql.setString(1, owner);
+        sql.setString(2, operation);
+        try (var rows = sql.executeQuery()) {
+          assertThat(rows.next()).isTrue();
+          assertThat(rows.getInt(1)).isEqualTo(1);
+        }
+      }
+      await()
+          .atMost(Duration.ofSeconds(30))
+          .untilAsserted(
+              () ->
+                  assertThat(
+                          responseData(request("GET", snapshot, token, null))
+                              .get("tasks")
+                              .get(0)
+                              .get("status")
+                              .asString())
+                      .isEqualTo("completed"));
+    }
+  }
+
+  void assertDocumentCount(String owner, int count) throws Exception {
+    try (var connection = database();
+        var sql =
+            connection.prepareStatement(
+                "SELECT count(*) FROM knowledge_documents WHERE owner_id=? AND title='提案新页面'")) {
+      sql.setString(1, owner);
+      try (var rows = sql.executeQuery()) {
+        assertThat(rows.next()).isTrue();
+        assertThat(rows.getInt(1)).isEqualTo(count);
+      }
     }
   }
 

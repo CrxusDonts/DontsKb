@@ -31,11 +31,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 新任务只接受 `kind=agent`，省略类型也采用 `agent`；`auto`、五种旧类型及未知值返回400。
 显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 harness，不再调用分类模型或产生新的 `kind_resolved` 事件。
 
-固定目录包含 `search_knowledge`、`read_document`、`read_document_structure`、`prepare_document_edit`、
+固定目录包含 `search_knowledge`、`read_document`、`read_document_structure`、`prepare_document_edit`、`prepare_document_create`、
 `read_capture`、`create_capture_note`、`list_connection_tools`、`query_connection`、`list_connection_actions`、
-`prepare_connection_action`。读取直接执行；三个写入准备工具采用 ASK，沿用产品提案、逐次确认和正式回执。
+`prepare_connection_action`。读取直接执行；四个写入准备工具采用 ASK，沿用产品提案、逐次确认和正式回执。
 已有收集授权的自动生效范围保持不变。MCP工具始终出现在统一目录，实际调用仍核对任务冻结授权与当前连接状态。
-不装配计划、技能、宿主文件、代码或任意联网工具；`prepare_document_create` 尚未实现。
+不装配计划、技能、宿主文件、代码或任意联网工具。
 
 `agent` 正常输出回答即可通过通用完成条件，不调用 `CompletionReviewer`，不要求研究计划、自检或业务回执；
 回答本身不代表正式写入。取消、无回答、目标修订变化、阻塞、等待确认和失租仍按原有规则处理。
@@ -91,6 +91,19 @@ Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正
 未知确认结果先按原操作或提案查询；仍无法确定时使用原ID/digest重试，不重建写入命令。浏览器按origin/owner/文章/提案分别持久化未结操作；任何pending优先保护编辑会话，旧响应不能覆盖另一提案的pending。收到成功回执后重新读取最新文章，再由现有修订/草稿保护流程接收；不会拿旧回执中的候选直接替换当前正文。文章情境侧栏与Agent中心使用同一会话/任务快照；附加上下文需要显式操作，只传已保存文章身份，不把本地未提交编辑当成服务器正文。确认前检查本机草稿，当前编辑器入口还会先协调保存。
 
 本切片读取文章原生结构限64KiB，完整提案封套限4MiB；超限明确受阻，不截断。收集箱、连接、受控远程写入与记忆现状见后续章节；未配置部署契约的写入工具禁止启用。
+
+## 新建页面提案
+
+通用 `agent` 提供 `prepare_document_create(title, markdown)`，历史编辑任务工具集不增加该工具。
+标题为1到200个 Unicode 码点，首尾空白归一化，控制字符与无效 Unicode 拒绝；纯文本正文为1到20000个码点。
+正文按空行拆成原生 `paragraph`，段内换行、缩进和 Markdown 符号保留，不执行 Markdown 格式解析。
+操作 UUID 由任务、目标修订及工具调用 ID 在服务端稳定生成，段落 ID 随该操作固定；模型不能指定操作 ID、父级或位置。
+
+`document_create` 冻结标题及正文，复用摘要、16KiB超限转存与确认/拒绝机制，准备阶段不调用编辑预览，也不创建知识页面。
+提案 `targetId` 为创建操作 UUID、`baseRevision=0`；确认回执的 `targetId` 才是实际文档 ID。
+确认使用可信账号调用公开创建入口，父级和位置均为 null，按默认根位置追加；页面、导航、初始历史、创建幂等记录与提案回执同事务提交。
+重复确认返回原回执，相同创建操作不生成第二篇。拒绝或摘要不匹配不创建页面；恢复只注入正式回执。
+实际自动化验收见[新建页面提案验证](verification/2026-11-10-document-create.md)，真实模型与前端适配需另行验收。
 
 ## 收集箱与提案调整
 
@@ -162,7 +175,7 @@ SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP�
 ## 数据、安全与协议
 
 V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V22增量加入研究材料、目标操作、阅读位置、授权预算轮次与完成检查，V23新增附件幂等准备记录，V24加入不可变提案、确认操作日志和待确认状态，V25–V28增加收集授权、个人记忆、连接及
-MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件，V33把自动任务接入统一类型并收紧新任务类型。`JdbcAgentStateStore`
+MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件，V33把自动任务接入统一类型并收紧新任务类型，V34增加新建页面提案类型。`JdbcAgentStateStore`
 独立commit，不等于业务事务；关闭自动建表。Redis仍使用既有Redisson/Sa-Token，不保存权威任务。
 
 后台最多2个任务、每会话1个活动任务。虚拟worker和专用有界Reactor

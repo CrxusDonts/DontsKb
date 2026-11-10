@@ -82,6 +82,7 @@ class CaptureConfirmReplayTest {
             new ConversationEvents(agents),
             mock(TaskStore.class),
             mock(KnowledgeEditApi.class),
+            mock(com.donts.backend.knowledge.api.KnowledgeApi.class),
             identity,
             mock(ObjectProvider.class));
     var session = new SessionReference("owner", "session");

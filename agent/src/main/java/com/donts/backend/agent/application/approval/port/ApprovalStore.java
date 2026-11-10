@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.approval.port;
 
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
@@ -12,6 +13,15 @@ import java.util.Optional;
 public interface ApprovalStore {
   ProposalSummary prepare(
       ExecutionLease lease, String call, String document, EditProposalContent content);
+
+  ProposalSummary prepareCreate(ExecutionLease lease, String call, CreateProposalContent content);
+
+  ProposalSummary confirmCreate(
+      SessionReference session,
+      String id,
+      String operation,
+      String digest,
+      CreateProposalContent content);
 
   Optional<ProposalSummary> byCall(String owner, String task, long revision, String call);
 

@@ -11,7 +11,7 @@ import java.util.Set;
 public final class AgentToolCatalog {
   /** 写入仅准备不可变提案，由产品确认或已有收集授权决定是否生效。 */
   public static final Set<String> WRITES =
-      Set.of(EditTools.PREPARE, CaptureTools.CREATE, McpActionTools.PREPARE);
+      Set.of(EditTools.PREPARE, EditTools.CREATE, CaptureTools.CREATE, McpActionTools.PREPARE);
 
   /** 当前已实现的全部通用工具，不包含研究计划或宿主能力。 */
   public static final Set<String> NAMES =
@@ -20,6 +20,7 @@ public final class AgentToolCatalog {
           KnowledgeTools.READ,
           EditTools.READ,
           EditTools.PREPARE,
+          EditTools.CREATE,
           CaptureTools.READ,
           CaptureTools.CREATE,
           McpTools.LIST,

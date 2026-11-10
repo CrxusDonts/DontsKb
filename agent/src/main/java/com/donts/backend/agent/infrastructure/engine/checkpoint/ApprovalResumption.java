@@ -56,7 +56,7 @@ public class ApprovalResumption {
     // 4. 外部执行阶段只注入匹配callId的正式回执，不在框架中重放业务写入。
     ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
     for (ToolUseBlock call : pending) {
-      if (!Set.of(EditTools.PREPARE, CaptureTools.CREATE, McpActionTools.PREPARE)
+      if (!Set.of(EditTools.PREPARE, EditTools.CREATE, CaptureTools.CREATE, McpActionTools.PREPARE)
           .contains(call.getName())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }

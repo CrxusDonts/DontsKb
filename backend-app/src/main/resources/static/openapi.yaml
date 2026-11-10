@@ -11307,6 +11307,7 @@ components:
           type: string
           enum:
             - document_edit
+            - document_create
             - capture_note
             - mcp_action
         targetId:
@@ -11346,10 +11347,12 @@ components:
           type: string
           enum:
             - document_edit
+            - document_create
             - capture_note
             - mcp_action
         targetId:
           type: string
+          description: 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。
         baseRevision:
           type: integer
           format: int64
