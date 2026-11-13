@@ -80,7 +80,7 @@ async function send(goal) {
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const task = (await (await sent).json()).data;
-  assert.equal(task.requestedKind, 'auto');
+  assert.equal(task.requestedKind, 'agent');
   return page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
 }
 let conversation;
@@ -104,14 +104,13 @@ async function permissions(target = page) {
   await target.getByRole('option', { name: title, exact: true }).click();
   return group;
 }
-// The read-only server fixture resolver chooses only answer/edit. Preserve real
-// collect/action transport + approval coverage by seeding those explicit API kinds;
-// UI sends above still assert auto. Research attaches a real page to exercise fallback.
-async function seed(target, goal, kind, extra = {}) {
+// All UI/API submissions use the unified agent kind; the deterministic provider
+// chooses a business script from the explicit test goal, matching the live tool catalog.
+async function seed(target, goal, extra = {}) {
   const task = await call(target, `conversations/${conversation}/tasks`, {
     operationId: crypto.randomUUID(),
     goal,
-    kind,
+    kind: 'agent',
     ...extra,
   });
   return target.getByRole('log').locator(`[data-row-key="${task.id}"]`);
@@ -154,6 +153,7 @@ try {
   await page
     .getByRole('navigation', { name: 'Agent 会话' })
     .getByRole('button', { name: '新对话', exact: true })
+    .first()
     .click();
   await expect(input).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
@@ -204,14 +204,14 @@ try {
   await send('错误之后继续提问');
   await state(rows(page).last(), 'completed');
   checks.push(
-    'auto submission, empty suggestion, composition guard, long-answer layouts, durable draft, stop and model-error recovery',
+    'unified agent submission, empty suggestion, composition guard, long-answer layouts, durable draft, stop and model-error recovery',
   );
 
   await page.getByRole('button', { name: '添加附件' }).click();
   await page.getByRole('menuitem', { name: '添加页面', exact: true }).click();
   await page.getByRole('combobox', { name: '搜索页面' }).fill('Agent研究验收');
   await page.getByRole('option', { name: /Agent研究验收 甲/ }).click();
-  await send('比较三份知识材料，列出依据和限制');
+  await send('RESEARCH_KNOWLEDGE 比较三份知识材料，列出依据和限制');
   await state(rows(page).last(), 'completed');
   // Start the inspection from a settled completed snapshot, independent of the
   // active stream's automatic scrolling and late material preview layout.
@@ -219,10 +219,12 @@ try {
   await page.reload();
   let research = rows(page).last();
   await state(research, 'completed');
-  await expect(research.locator('details').first()).not.toHaveAttribute('open');
-  await research.locator('summary').first().click();
-  await expect(research.locator('details').first()).toHaveAttribute('open', '');
-  await expect(research.getByText(/冻结并阅读文章/)).toBeVisible();
+  const execution = research.getByRole('group', { name: '执行步骤' });
+  await expect(execution.locator('details')).not.toHaveAttribute('open');
+  await execution.locator('summary').click();
+  await expect(execution.locator('details')).toHaveAttribute('open', '');
+  await expect(execution.getByText('读取《Agent研究验收 长文》', { exact: true })).toBeVisible();
+  await expect(execution.locator('summary')).toContainText('已阅读 3 个来源');
   await research
     .getByRole('region', { name: '来源', exact: true })
     .getByRole('button', { name: /Agent研究验收 长文/ })
@@ -248,7 +250,7 @@ try {
   await page.screenshot({ path: join(screenshots, 'task-details-mobile-dark.png') });
   await details.getByRole('button', { name: '关闭任务详情' }).click();
   await expect(research.getByRole('button', { name: '执行详情' })).toBeFocused();
-  checks.push('auto research fallback, real paginated frozen materials, plan and task-details focus restoration');
+  checks.push('unified research, real paginated frozen materials and task-details focus restoration');
 
   await send('SLOW 排队编辑与引导');
   const steered = rows(page).last();
@@ -283,8 +285,8 @@ try {
   const compare = approval.getByRole('button', { name: '查看全文对比' });
   await compare.click();
   const comparison = page.getByRole('dialog', { name: '全文对比' });
-  await expect(comparison.getByLabel('修改前')).toContainText('审批原文');
-  await expect(comparison.getByLabel('修改后')).toContainText('审批新文');
+  await expect(comparison.getByLabel('修改前', { exact: true })).toContainText('审批原文');
+  await expect(comparison.getByLabel('修改后', { exact: true })).toContainText('审批新文');
   await page.keyboard.press('Escape');
   await expect(compare).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -349,7 +351,7 @@ try {
   const captureSide = page.getByRole('region', { name: 'Agent 面板' });
   await captureSide.getByRole('button', { name: '附加当前卡片' }).click();
   await expect(captureSide.getByRole('button', { name: /移除卡片/ })).toBeVisible();
-  await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, 'collect', { contextCaptureIds: [captureId] });
+  await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
   let collect = captureSide.locator('article[data-row-key]').last();
   await state(collect, 'waiting_confirmation');
   let captureApproval = collect.getByRole('region', { name: '收集条目提案' });
@@ -374,7 +376,7 @@ try {
     const otherGrants = await permissions(other);
     await expect(otherGrants.getByText('其他设备', { exact: true }).first()).toBeVisible();
     await agent(other);
-    await seed(other, '另一设备应等待确认 COLLECT_CAPTURE:' + captureId, 'collect', { contextCaptureIds: [captureId] });
+    await seed(other, '另一设备应等待确认 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
     await state(rows(other).last(), 'waiting_confirmation');
     await rows(other).last().getByRole('button', { name: '停止', exact: true }).click();
     await state(rows(other).last(), 'cancelled');
@@ -410,7 +412,7 @@ try {
     await page.evaluate(() => !Object.values(localStorage).some(value => value.includes('synthetic-mcp-only'))),
   );
   await agent();
-  await seed(page, 'MCP_QUERY 查询并引用连接证据', 'research');
+  await seed(page, 'MCP_QUERY 查询并引用连接证据');
   await state(rows(page).last(), 'completed');
   await expect(rows(page).last().getByRole('region', { name: '来源', exact: true })).toContainText('lookup');
   await settings('connections');
@@ -427,7 +429,7 @@ try {
   await group.getByRole('checkbox', { name: '允许此设备提出操作申请 update_note', exact: true }).click();
   await expect(group.getByRole('checkbox', { name: '允许此设备提出操作申请 update_note', exact: true })).toBeChecked();
   await agent();
-  await seed(page, 'MCP_ACTION:browser-normal', 'action');
+  await seed(page, 'MCP_ACTION:browser-normal');
   await state(rows(page).last(), 'waiting_confirmation');
   let action = rows(page).last().getByRole('region', { name: '服务操作提案' });
   await expect(action).toContainText('browser-normal');
@@ -437,7 +439,7 @@ try {
   await action.getByRole('button', { name: '确认执行', exact: true }).click();
   await expect(action.getByText('服务结果已核实', { exact: true })).toBeVisible();
   await state(rows(page).last(), 'completed');
-  await seed(page, 'MCP_ACTION:browser-unknown LOSE_RESPONSE', 'action');
+  await seed(page, 'MCP_ACTION:browser-unknown LOSE_RESPONSE');
   await state(rows(page).last(), 'waiting_confirmation');
   action = rows(page).last().getByRole('region', { name: '服务操作提案' });
   await action.getByRole('button', { name: '确认执行', exact: true }).click();
@@ -474,7 +476,7 @@ try {
   await expect(rows(page).last().getByRole('region', { name: '文章修改提案' })).toHaveCount(2);
   await state(rows(page).last(), 'waiting_confirmation');
   await rows(page).last().getByRole('button', { name: '执行详情' }).click();
-  await expect(page.getByRole('dialog', { name: '任务详情' })).toContainText('目标版本 2');
+  await expect(page.getByRole('dialog', { name: '任务详情' })).toContainText('目标版本第 2 版');
   await page.getByRole('button', { name: '关闭任务详情' }).click();
   await rows(page).last().getByRole('button', { name: '停止', exact: true }).click();
   await state(rows(page).last(), 'cancelled');

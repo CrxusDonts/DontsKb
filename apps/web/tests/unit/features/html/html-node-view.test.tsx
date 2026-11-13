@@ -5,6 +5,7 @@ import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
 import { createHtmlNodeViewExtension } from '../../../../src/features/html/html-node-view';
+import { HtmlPreviewPolicyProvider } from '../../../../src/features/html/html-preview-policy';
 import { HtmlServicesProvider } from '../../../../src/features/html/html-services';
 
 const replacement = {
@@ -76,7 +77,7 @@ const services = {
   assetApi: { upload: vi.fn() },
   onPending: vi.fn(),
 };
-function mount(editable = true) {
+function mount(editable = true, manualPreview = false) {
   editor = new Editor({
     extensions: [
       ...createEditorExtensions().filter(extension => extension.name !== 'htmlEmbed'),
@@ -88,7 +89,9 @@ function mount(editable = true) {
   return render(
     <AssetContentProvider value={assets}>
       <HtmlServicesProvider value={services}>
-        <EditorContent editor={editor ?? null} />
+        <HtmlPreviewPolicyProvider value={manualPreview ? 'manual' : 'automatic'}>
+          <EditorContent editor={editor ?? null} />
+        </HtmlPreviewPolicyProvider>
       </HtmlServicesProvider>
     </AssetContentProvider>,
   );
@@ -241,4 +244,13 @@ describe('HTML node view', () => {
     expect(editor?.getJSON().content?.[0]?.attrs?.height).toBe(420);
     expect(editor?.getJSON().content?.[0]?.attrs?.blockHeight).toBeNull();
   });
+});
+
+it('does not run HTML in an approval preview until the user explicitly activates it', async () => {
+  mount(false, true);
+  await screen.findByText('预览已暂停');
+  expect(screen.queryByTitle('HTML 预览夹具')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'HTML 更多操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '重新运行预览' }));
+  expect(await screen.findByTitle('HTML 预览夹具')).toBeVisible();
 });

@@ -128,6 +128,9 @@ export function AgentConversation({
       {!available && !agent.models.isPending && (
         <div role="status" className="border-b border-kb-line p-3 text-xs text-kb-fg-muted">
           模型尚未就绪，输入会保留在本机。
+          <Button size="sm" variant="ghost" asChild>
+            <a href="/settings?section=models&returnTo=/agent">配置模型服务</a>
+          </Button>
           <Button size="sm" variant="ghost" onClick={() => void agent.models.refetch()}>
             重新检查模型
           </Button>

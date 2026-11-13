@@ -223,12 +223,45 @@ it('replays thinking in order above execution steps, opens while streaming and c
   expect(screen.queryByText('思考中…')).not.toBeInTheDocument();
 });
 it.each([
-  ['prepare_document_create', '准备新建页面提案'],
+  ['prepare_document_create', '生成文章候选'],
   ['read_capture', '读取收集条目'],
   ['list_connection_tools', '查看可用服务'],
   ['query_connection', '查询服务'],
   ['unknown_tool', 'unknown_tool'],
 ])('renders the execution label for %s', (currentAction, label) => {
   render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction }} />);
+  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+});
+
+it.each([
+  ['tavily_search', '搜索互联网'],
+  ['tavily_extract', '提取网页'],
+  ['tavily_crawl', '爬取站点'],
+  ['tavily_research', '发起网络研究'],
+  ['tavily_research_result', '查询研究结果'],
+])('shows the readable action for %s', (currentAction, label) => {
+  render(
+    <TaskMessage
+      {...props}
+      task={{ ...task, kind: 'agent', status: 'running', currentAction, materials: [], answer: '' }}
+    />,
+  );
+  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+});
+
+it.each([
+  ['get_document_capabilities', '了解文章格式'],
+  ['read_document_blocks', '读取文章结构'],
+  ['prepare_document_create', '生成文章候选'],
+  ['prepare_document_edit', '生成修改候选'],
+  ['inspect_document_candidate', '检查文章候选'],
+  ['request_document_approval', '请求文章确认'],
+])('shows the real candidate action %s as %s', (currentAction, label) => {
+  render(
+    <TaskMessage
+      {...props}
+      task={{ ...task, kind: 'agent', status: 'running', answer: '', materials: [], currentAction }}
+    />,
+  );
   expect(screen.getByText(`当前：${label}`)).toBeVisible();
 });

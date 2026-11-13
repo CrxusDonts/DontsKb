@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -11,6 +10,7 @@ import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ArrowUp, FileText, Inbox, Plus, Square, TextQuote, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 
 export interface SendOptions {
@@ -318,14 +318,15 @@ export function AgentComposer({
               </DropdownMenuContent>
             </DropdownMenu>
             {modelName && (
-              <Tooltip content="模型由服务端配置">
-                <span
-                  tabIndex={0}
-                  title="模型由服务端配置"
+              <Tooltip content="配置模型服务">
+                <a
+                  href="/settings?section=models&returnTo=/agent"
+                  aria-label="配置模型服务"
+                  title="配置模型服务"
                   className="max-w-36 truncate rounded-full bg-kb-subtle px-2.5 py-1 text-xs text-kb-fg-muted"
                 >
                   {modelName}
-                </span>
+                </a>
               </Tooltip>
             )}
             <div className="ml-auto flex items-center gap-1">

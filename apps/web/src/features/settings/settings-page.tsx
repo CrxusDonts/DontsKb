@@ -8,14 +8,15 @@ import { PersonalAgentSettings } from '../personal-agent/agent-settings-page';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { ConnectionsSettings } from './connections-settings';
 import { DataSettings } from './data-settings';
-import { TrashSettings } from './trash-settings';
-import { ShortcutsSettings } from './shortcuts-settings';
 import { DeviceSessionsSection } from './device-sessions';
+import { ModelSettingsSection } from './model-settings';
 import { settingsCategories } from './settings-categories';
 import { SettingsSectionHeader } from './settings-layout';
 import { SettingsNavigation, type SettingsSection } from './settings-navigation';
 import { SettingsPreferences } from './settings-preferences';
 import type { AgentSettingsTab } from './settings-search';
+import { ShortcutsSettings } from './shortcuts-settings';
+import { TrashSettings } from './trash-settings';
 export function SettingsPage({
   initialSection = '通用',
   agentTab,
@@ -85,6 +86,7 @@ export function SettingsPage({
                   close={() => void navigate({ href: returnTo })}
                 />
               )}
+              {section === '模型服务' && personalAgentEnabled() && <ModelSettingsSection />}
               {section === '通用' && <SettingsPreferences />}
               {section === '数据管理' && <DataSettings />}
               {section === '回收站' && <TrashSettings />}

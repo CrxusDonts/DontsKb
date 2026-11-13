@@ -8,10 +8,11 @@ beforeEach(() => {
   capability.enabled = true;
 });
 
-it('offers the eight categories in order when Agent is enabled', () => {
+it('offers the nine categories in order when Agent is enabled', () => {
   expect(settingsCategories.filter(category => category.visible()).map(category => category.label)).toEqual([
     '通用',
     'Agent',
+    '模型服务',
     '数据管理',
     '连接与授权',
     '博客',
@@ -21,7 +22,7 @@ it('offers the eight categories in order when Agent is enabled', () => {
   ]);
 });
 
-it('hides both Agent categories and resolves their deep links to general when disabled', () => {
+it('hides all Agent categories and resolves their deep links to general when disabled', () => {
   capability.enabled = false;
   expect(settingsCategories.filter(category => category.visible()).map(category => category.slug)).toEqual([
     'general',
@@ -31,8 +32,8 @@ it('hides both Agent categories and resolves their deep links to general when di
     'trash',
     'shortcuts',
   ]);
-  for (const section of ['agent', 'connections']) {
+  for (const section of ['agent', 'models', 'connections']) {
     expect(parseSettingsSearch({ section }).section).toBe('general');
-    expect(initialSettingsSection(section as 'agent' | 'connections')).toBe('通用');
+    expect(initialSettingsSection(section as 'agent' | 'models' | 'connections')).toBe('通用');
   }
 });

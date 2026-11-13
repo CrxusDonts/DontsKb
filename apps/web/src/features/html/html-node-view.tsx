@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
@@ -14,6 +13,7 @@ import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tip
 import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
+import { isImeComposing } from '../../ui/ime';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { formatAssetSize } from '../assets/asset-node-view';
@@ -24,6 +24,7 @@ import { HtmlDialog, rememberHtmlDialogTrigger } from './html-dialog';
 import type { HtmlDraft } from './html-draft-store';
 import { decodeHtmlInput } from './html-input';
 import { HtmlPreview } from './html-preview';
+import { useHtmlPreviewPolicy } from './html-preview-policy';
 import { useHtmlServices } from './html-services';
 import '../editor/editor-content.css';
 
@@ -57,7 +58,8 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const [runtimeVersion, setRuntimeVersion] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState<'preview' | 'source'>('preview');
-  const [paused, setPaused] = useState(false);
+  const previewPolicy = useHtmlPreviewPolicy();
+  const [paused, setPaused] = useState(previewPolicy === 'manual');
   const [expanded, setExpanded] = useState(false);
   const [inView, setInView] = useState(true);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);

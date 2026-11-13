@@ -1,12 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { documentTreeQueryKey } from '../../../../../src/features/workspace/use-document-tree';
 import type { BackendComponents } from '@dontskb/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../../../src/features/personal-agent/proposals/proposal-controller';
 import { readAgentWrite } from '../../../../../src/features/personal-agent/write-recovery';
+import { documentTreeQueryKey } from '../../../../../src/features/workspace/use-document-tree';
 
 vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../../src/platform/runtime', () => ({
@@ -259,4 +259,53 @@ it('previews a new page without a base revision and refreshes its receipt target
   expect(readAgentWrite('http://local', 'owner', 'created-page')?.status).toBe('applied');
   expect(readAgentWrite('http://local', 'owner', 'create-operation')).toBeNull();
   expect(beforeConfirm).not.toHaveBeenCalled();
+});
+
+it('shows the frozen native heading, emphasis and table as a read-only proposal before confirmation', async () => {
+  const paragraph = (id: string, text: string) => ({
+    type: 'paragraph',
+    attrs: { blockId: id },
+    content: [{ type: 'text', text }],
+  });
+  const cell = (id: string, text: string) => ({
+    type: 'tableCell',
+    attrs: { blockId: id },
+    content: [paragraph(id + '-p', text)],
+  });
+  const afterContent = {
+    schemaVersion: 4,
+    editor: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { blockId: 'h', level: 2 }, content: [{ type: 'text', text: '原生标题' }] },
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'p' },
+          content: [{ type: 'text', text: '重点内容', marks: [{ type: 'bold' }] }],
+        },
+        {
+          type: 'table',
+          attrs: { blockId: 'table' },
+          content: [{ type: 'tableRow', attrs: { blockId: 'row' }, content: [cell('c1', '项目'), cell('c2', '说明')] }],
+        },
+      ],
+    },
+  };
+  const { api } = mount(
+    { ...proposal, kind: 'document_create' },
+    { afterContent, afterMarkdown: '交换文字不能替代原生格式' },
+  );
+  const preview = await screen.findByRole('region', { name: '候选正文预览' });
+  expect(await within(preview).findByRole('heading', { name: '原生标题', level: 2 })).toBeVisible();
+  expect(within(preview).getByText('重点内容').closest('strong')).not.toBeNull();
+  expect(within(preview).getByRole('table')).toHaveTextContent('项目说明');
+  expect(within(preview).getByRole('textbox')).toHaveAttribute('contenteditable', 'false');
+  expect(api.decide).not.toHaveBeenCalled();
+});
+
+it('disables approval when provided native content cannot be parsed by the current editor', async () => {
+  const { api } = mount(proposal, { afterContent: { schemaVersion: 4, editor: { type: 'unknown-node' } } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('完整正文无法显示');
+  expect(screen.getByRole('button', { name: '应用到页面' })).toBeDisabled();
+  expect(api.decide).not.toHaveBeenCalled();
 });

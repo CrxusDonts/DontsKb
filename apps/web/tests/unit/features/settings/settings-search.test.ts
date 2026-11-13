@@ -6,9 +6,13 @@ import {
   parseSettingsSearch,
   settingsSectionSearch,
 } from '../../../../src/features/settings/settings-search';
+
 vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true }));
 
 describe('settings navigation search', () => {
+  it('opens the model service category directly', () => {
+    expect(initialSettingsSection(parseSettingsSearch({ section: 'models' }).section)).toBe('模型服务');
+  });
   it.each(settingsSections)('round trips category %s without resetting it to general', section => {
     expect(initialSettingsSection(parseSettingsSearch({ section: settingsSectionSearch(section) }).section)).toBe(
       section,

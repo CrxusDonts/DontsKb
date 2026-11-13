@@ -1,0 +1,70 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { ArtifactReports } from '../../../../../src/features/personal-agent/proposals/artifact-reports';
+
+const load = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../src/features/assets/asset-access', () => ({ assetAccess: { load } }));
+vi.mock('../../../../../src/features/assets/asset-content', () => ({
+  useProtectedImage: (id: string) => ({ url: `blob:${id}`, retry: vi.fn(), onError: vi.fn() }),
+}));
+it('shows every actual draw.io page and loads source only on explicit request', async () => {
+  load.mockResolvedValue(new Blob(['<mxfile>完整源码</mxfile>']));
+  const available = vi.fn();
+  render(
+    <ArtifactReports
+      reports={[
+        {
+          artifactId: 'a',
+          artifactVersion: 1,
+          kind: 'drawio',
+          status: 'ready',
+          sourceAssetId: 'source',
+          sourceHash: 'hash',
+          pages: [
+            { name: '第一页', assetId: 'one', width: 120, height: 60 },
+            { name: '第二页', assetId: 'two', width: 120, height: 60 },
+          ],
+          warnings: [],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+      onAvailabilityChange={available}
+    />,
+  );
+  expect(screen.getByText('整图替换 · 共 2 页')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '第一页' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '第二页' })).toBeInTheDocument();
+  expect(load).not.toHaveBeenCalled();
+  fireEvent.load(screen.getByRole('img', { name: '第一页' }));
+  fireEvent.load(screen.getByRole('img', { name: '第二页' }));
+  await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
+  fireEvent.click(screen.getByRole('button', { name: '查看完整源码' }));
+  expect(await screen.findByText('<mxfile>完整源码</mxfile>')).toBeInTheDocument();
+  expect(load).toHaveBeenCalledWith('source', expect.any(AbortSignal));
+});
+it('labels HTML limits and does not execute HTML or create an iframe', () => {
+  const { container } = render(
+    <ArtifactReports
+      reports={[
+        {
+          artifactId: 'h',
+          artifactVersion: 1,
+          kind: 'html',
+          status: 'ready',
+          sourceAssetId: 'html',
+          sourceHash: 'hash',
+          pages: [],
+          warnings: [{ code: 'HTML_STRUCTURE_ONLY', desc: '仅校验结构，未执行脚本' }],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+      onAvailabilityChange={() => {}}
+    />,
+  );
+  expect(screen.getByText('仅校验结构，未执行脚本')).toBeInTheDocument();
+  expect(container.querySelector('iframe')).toBeNull();
+});

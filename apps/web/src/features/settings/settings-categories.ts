@@ -1,17 +1,27 @@
 import {
+  Cpu,
   Database,
   Globe,
   Keyboard,
+  type LucideIcon,
   MonitorSmartphone,
   Plug,
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  type LucideIcon,
 } from 'lucide-react';
 import { personalAgentEnabled } from '../../app/capabilities';
 
-export type SettingsSlug = 'general' | 'agent' | 'data' | 'connections' | 'blog' | 'devices' | 'trash' | 'shortcuts';
+export type SettingsSlug =
+  | 'general'
+  | 'agent'
+  | 'models'
+  | 'data'
+  | 'connections'
+  | 'blog'
+  | 'devices'
+  | 'trash'
+  | 'shortcuts';
 export interface SettingsCategory {
   slug: SettingsSlug;
   label: string;
@@ -33,6 +43,13 @@ export const settingsCategories = [
     label: 'Agent',
     description: '管理 Agent 的长期记忆。',
     icon: Sparkles,
+    visible: personalAgentEnabled,
+  },
+  {
+    slug: 'models',
+    label: '模型服务',
+    description: '配置 Responses 模型服务。API Key 仅在服务端加密保存。',
+    icon: Cpu,
     visible: personalAgentEnabled,
   },
   {

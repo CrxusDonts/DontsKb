@@ -7,6 +7,9 @@ import type { ActionOutcome } from './operation-outcome';
 import type { PersonalTask } from './task-stream';
 
 const reasons: Record<string, string> = {
+  tavily_research_pending: 'Tavily 研究仍在运行，可稍后继续原任务获取报告。',
+  tavily_research_unknown: 'Tavily 研究提交结果未知，不能自动重发；请先核实远端状态。',
+  tavily_research_failed: 'Tavily 研究失败，已有材料已保留。',
   agent_model_unavailable: '模型配置已变化或暂不可用。',
   session_revoked: '设备会话已撤销或到期。',
   execution_interrupted: '上次执行被中断。',

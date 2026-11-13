@@ -10,7 +10,9 @@ import {
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
 import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { ArtifactReports } from './artifact-reports';
+import { NativeProposalContent, parseNativeProposal } from './native-proposal-content';
 import { ProposalDiffView } from './proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
@@ -94,6 +96,7 @@ export function ProposalCard({
   onAdjust?: (() => void) | undefined;
   onVerify: () => void;
 }) {
+  const [artifactReady, setArtifactReady] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [compare, setCompare] = useState(false);
   const [parameters, setParameters] = useState(false);
@@ -101,6 +104,9 @@ export function ProposalCard({
   const parametersTrigger = useRef<HTMLButtonElement>(null);
   const adjustFocusTransfer = useRef(false);
   const parameterPanel = useRef<HTMLDivElement>(null);
+  const beforeNative = useMemo(() => parseNativeProposal(detail?.beforeContent), [detail?.beforeContent]);
+  const afterNative = useMemo(() => parseNativeProposal(detail?.afterContent), [detail?.afterContent]);
+  const nativeInvalid = beforeNative.status === 'invalid' || afterNative.status === 'invalid';
   const create = proposal.kind === 'document_create';
   const document = proposal.kind === 'document_edit' || create;
   const service = proposal.kind === 'mcp_action';
@@ -226,6 +232,17 @@ export function ProposalCard({
         ) : (
           <p className="text-kb-fg-muted">正在读取完整提案…</p>
         )}
+        {document && afterNative.status === 'valid' && (
+          <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control border border-kb-line">
+            <NativeProposalContent content={afterNative.document} label="候选正文预览" />
+          </div>
+        )}
+        {detail?.artifacts && <ArtifactReports reports={detail.artifacts} onAvailabilityChange={setArtifactReady} />}
+        {document && nativeInvalid && (
+          <p role="alert" className="text-xs text-kb-danger">
+            完整正文无法显示，请重新生成提案后再确认。原始内容与格式属性已保留。
+          </p>
+        )}
         {!!detail?.warnings.length && (
           <p role="alert" className="text-xs text-kb-warning">
             交换文本预览存在格式限制：{detail.warnings.map(item => item.desc).join('；')}。请同时核对完整正文。
@@ -234,7 +251,12 @@ export function ProposalCard({
         {(status === 'pending' || status === 'unknown' || status === 'conflicted') && (
           <footer className="flex flex-wrap gap-1.5">
             {status === 'pending' && detail && (
-              <Button variant="primary" size="sm" disabled={busy} onClick={onConfirm}>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy || (document && nativeInvalid) || (!!detail?.artifacts?.length && !artifactReady)}
+                onClick={onConfirm}
+              >
                 {document ? '应用到页面' : service ? '确认执行' : '保存到收集箱'}
               </Button>
             )}
@@ -354,14 +376,21 @@ export function ProposalCard({
                     ['修改前', create ? '' : detail.beforeTitle, create ? '（新页面）' : detail.beforeMarkdown],
                     ['修改后', detail.afterTitle, detail.afterMarkdown],
                   ] as const
-                ).map(([label, title, body]) => (
-                  <section key={label} aria-label={label} className="min-w-0 rounded-kb-control bg-kb-subtle p-3">
-                    <h4 className="mb-2 font-semibold">
-                      {label} · {title}
-                    </h4>
-                    <pre className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-7">{body}</pre>
-                  </section>
-                ))}
+                ).map(([label, title, body]) => {
+                  const native = label === '修改后' ? afterNative : beforeNative;
+                  return (
+                    <section key={label} aria-label={label} className="min-w-0 rounded-kb-control bg-kb-subtle p-3">
+                      <h4 className="mb-2 font-semibold">
+                        {label} · {title}
+                      </h4>
+                      {native.status === 'valid' ? (
+                        <NativeProposalContent content={native.document} label={label + '原生正文'} />
+                      ) : (
+                        <pre className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-7">{body}</pre>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
               <details className="text-xs text-kb-fg-muted">
                 <summary className="cursor-pointer py-2">完整正文与格式属性</summary>

@@ -121,11 +121,11 @@ it('remembers steering mode after acknowledgement but binds each new instruction
   expect(send.mock.calls[1]?.[2]?.steer).toEqual({ id: 'task', goalRevision: 3 });
 });
 
-it('stops explicitly, ignores composing and Shift Enter, and keeps model display read only', async () => {
+it('stops explicitly, ignores composing and Shift Enter, and links the model to settings', async () => {
   const send = vi.fn().mockResolvedValue(true);
   const stop = vi.fn();
   render(<AgentComposer {...defaults} running onSend={send} onStop={stop} modelName="绑定模型" />);
-  expect(screen.getByText('绑定模型').closest('[title]')).toHaveAttribute('title', '模型由服务端配置');
+  expect(screen.getByText('绑定模型').closest('[title]')).toHaveAttribute('title', '配置模型服务');
   expect(screen.queryByRole('combobox', { name: /模型/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '停止' }));
   expect(stop).toHaveBeenCalledOnce();
@@ -266,4 +266,12 @@ it('retains a near-limit draft when adjustment would exceed storage limits', asy
   render(<AgentComposer {...props} />);
   expect(screen.getByRole('textbox')).toHaveValue(original);
   expect(props.onSend).not.toHaveBeenCalled();
+});
+
+it('opens model service settings from the current model chip', () => {
+  render(<AgentComposer {...defaults} onSend={vi.fn()} modelName="configured-model" />);
+  expect(screen.getByRole('link', { name: '配置模型服务' })).toHaveAttribute(
+    'href',
+    '/settings?section=models&returnTo=/agent',
+  );
 });

@@ -1726,6 +1726,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前账号的非秘密模型设置；固定Responses协议 */
+        get: operations["getAgentModelSettings"];
+        /** 幂等保存个人新版本；只影响新任务，旧任务按原版本恢复 */
+        put: operations["updateAgentModelSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/models": {
         parameters: {
             query?: never;
@@ -2268,7 +2286,7 @@ export interface components {
         };
         MarkdownWarning: {
             /** @enum {string} */
-            code: "html_as_text" | "image_as_text" | "unsafe_link" | "fence_info_as_text" | "lossy_format" | "asset_position_as_text";
+            code: "html_as_text" | "image_as_text" | "unsafe_link" | "fence_info_as_text" | "lossy_format" | "asset_position_as_text" | "TASK_CHECKED_STATE_REMOVED";
             /** @description 固定中文说明，不含正文、URL或资源地址 */
             desc: string;
         };
@@ -3926,12 +3944,44 @@ export interface components {
             /** Format: int64 */
             completedTasks: number;
         };
+        AgentModelSettings: {
+            /** Format: int64 */
+            revision: number;
+            baseUrl: string;
+            modelName: string;
+            enabled: boolean;
+            hasApiKey: boolean;
+            /** @enum {string} */
+            source: "personal" | "deployment";
+            credentialStorageReady: boolean;
+            /** @enum {string} */
+            apiStyle: "responses";
+        };
+        AgentModelSettingsMutation: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int64 */
+            baseRevision: number;
+            /** @description API基础地址，不包含/responses；HTTPS或部署明确允许的回环HTTP */
+            baseUrl: string;
+            modelName: string;
+            /** @description 新Key；缺省或null保持已保存个人Key，初次不可省略；不读取部署Key */
+            apiKey?: string | null;
+            enabled: boolean;
+        };
+        AgentModelSettingsResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelSettings"];
+        };
         AgentModel: {
             id: string;
             name: string;
             version: string;
             /** @enum {string} */
-            apiStyle: "chat" | "responses";
+            apiStyle: "responses";
             available: boolean;
         };
         AgentTask: {
@@ -4158,6 +4208,44 @@ export interface components {
             afterContent: components["schemas"]["DocumentContent"] | null;
             changedBlockIds: string[];
             warnings: components["schemas"]["MarkdownWarning"][];
+            artifacts: components["schemas"]["AgentArtifactReport"][];
+        };
+        AgentArtifactPage: {
+            name: string;
+            /** Format: uuid */
+            assetId: string;
+            width: number;
+            height: number;
+        };
+        AgentArtifactIssue: {
+            code: string;
+            path: string;
+            message: string;
+            actual: unknown;
+            expected: {
+                [key: string]: unknown;
+            };
+        };
+        AgentArtifactWarning: {
+            code: string;
+            desc: string;
+        };
+        AgentArtifactReport: {
+            /** Format: uuid */
+            artifactId: string;
+            artifactVersion: number;
+            /** @enum {string} */
+            kind: "mermaid" | "drawio" | "html";
+            /** @enum {string} */
+            status: "preparing" | "needs_correction" | "ready" | "bound" | "repair_stopped" | "unavailable";
+            /** Format: uuid */
+            sourceAssetId: string | null;
+            sourceHash: string | null;
+            pages: components["schemas"]["AgentArtifactPage"][];
+            warnings: components["schemas"]["AgentArtifactWarning"][];
+            issues: components["schemas"]["AgentArtifactIssue"][];
+            rendererVersion: string;
+            repairAttemptsRemaining: number;
         };
         AgentProposalDecision: {
             /** Format: uuid */
@@ -8926,6 +9014,54 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 个人配置或部署默认，不含Key或密文 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelSettingsMutation"];
+            };
+        };
+        responses: {
+            /** @description 原操作精确重放或新修订；Key仅服务端加密存储 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelSettingsResponse"];
+                };
+            };
             default: components["responses"]["Failure"];
         };
     };

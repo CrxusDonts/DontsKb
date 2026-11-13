@@ -133,7 +133,15 @@ Vite DEV环境显式 `VITE_AGENT_PREVIEW=true` 可访问 `/agent`，不打开生
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
 ```
 
-统一 Agent 前端契约来自后端 `agent-unified` 工作树；此客户端适配不代表后端 `main`、本地 8080 或生产已切换。`apps/web/scripts/agent-acceptance.mjs` 是既有真实后端验收入口，仍面向旧的任务类型流程；统一 Agent 的真实后端浏览器联调需在服务端切换后另行验证。
+统一Agent当前文章工具已分离“准备候选”和“请求批准”。新建支持真实Markdown或原生正文，错误诊断回到模型，修正后由当前候选版本/digest请求确认；正式回执仍来自Java。Web复用现有只读编辑器显示原生标题、样式、分栏、表格和代码，解析失败禁用确认；审批中的HTML默认暂停，用户主动运行后才启动隔离预览。
+
+`apps/web/scripts/agent-rich-content-acceptance.mjs`通过真实Java/PG/Redis/S3/SSE检查错误→修正→系统拒绝旧候选→正式批准→回执与刷新恢复，包含桌面/390px浅深截图；仅模型传输合成，不拦截业务API。服务端入口：`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario rich-content --skip-jdbc`，其中skip-jdbc要求先完成专用数据库/适配测试和JAR构建。既有`agent-acceptance.mjs`也已改为统一agent提交。
+
+已接入format_text、块包装/转换、列表、分栏和表格便捷语义操作，服务端编译为既有正式内容操作后冻结。`read_block_source`读取已保存块的真实源码并冻结为任务材料；`prepare_document_artifact`校验和准备Mermaid、draw.io、HTML；`inspect_document_artifact`检查报告和完整源分页。draw.io支持新建与整图替换，保留全部页，不提供cell编辑。
+
+新/替换作品必须引用当前目标READY作品；模型不能自行填写资产ID绕过证明。Mermaid和draw.io使用固定断网运行包实际渲染PNG；HTML只核实结构和外部资源声明，不在服务器执行脚本。提案卡展示全部页、按需完整源码和校验限制；HTML默认暂停，主动运行才创建既有隔离预览。私有源码/PNG沿统一鉴权资产客户端，预览失败禁用确认并允许重试。正式确认把作品绑定、正文CAS、历史资源与回执放在同一事务。
+
+后端实际图形准备需要配置固定镜像身份`BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE`；缺环境返回unavailable，不能伪造已渲染。Web生产开关仍关闭。
 
 `tests/e2e/redesign/agent.spec.ts` 使用合成会话与页面，拦截全部 `/api/**` 请求，未脚本化请求直接中止并使测试失败，无需账号密码、8080 或真实模型。覆盖思考回放、新建页面提案与回执链接、流式脚注、序列缺口重同步、排队编辑、受阻继续和响应式截图。先按[开发指南](development.md#已运行后端与-redesign-工作树)启动 5174 Agent 预览，再运行：
 
@@ -147,3 +155,9 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 
 旧 Nest/Pi 执行与迁移已从当前源码退役；历史记录仅通过 Git 查看，不是启动或恢复入口。见 [Java-only 清理](java-only.md)。
+
+## 模型服务设置
+
+统一「设置 → 模型服务」（`/settings?section=models`）提供本人API基础地址、模型名和API Key配置；Agent模型标签和未就绪提示可直达。只使用Responses，删除Chat Completions选项与运行分支。个人Key不回显、不存浏览器，服务端独立主密钥AES-GCM保存；空框只保持已有个人Key，不能复用部署Key。保存后新任务使用新版本，已受理及审批恢复中的Responses任务保持旧版本；个人停用不自动回退部署默认。
+
+保存采用操作UUID和baseRevision，未知结果沿同操作重试，多端冲突保留本地输入。显式重载只有成功时才替换表单；断网重载不会用旧查询缓存清空输入或Key。服务端密钥存储未就绪时明确提示并禁用保存，生产Agent开关不因此开放。真实模型质量、真机和物理输入法仍需独立验收。

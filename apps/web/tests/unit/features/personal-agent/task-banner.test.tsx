@@ -32,3 +32,12 @@ it('disables actions while busy and renders nothing for completed tasks', () => 
   view.rerender(<TaskBanner {...props} status="completed" />);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
+
+it.each([
+  ['tavily_research_pending', 'Tavily 研究仍在运行'],
+  ['tavily_research_unknown', 'Tavily 研究提交结果未知'],
+  ['tavily_research_failed', 'Tavily 研究失败'],
+])('explains the remote research blocker %s', (blocker, message) => {
+  render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
+  expect(screen.getByRole('status')).toHaveTextContent(message);
+});
