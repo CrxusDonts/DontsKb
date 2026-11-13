@@ -1,0 +1,311 @@
+package com.donts.backend.agent;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.donts.backend.agent.application.content.artifact.*;
+import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.content.artifact.port.*;
+import com.donts.backend.agent.application.material.*;
+import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.application.task.port.*;
+import com.donts.backend.agent.infrastructure.content.source.*;
+import com.donts.backend.agent.infrastructure.engine.*;
+import com.donts.backend.agent.infrastructure.engine.contentedit.*;
+import com.donts.backend.asset.api.*;
+import com.donts.backend.common.json.JsonUtils;
+import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.message.*;
+import io.agentscope.core.model.*;
+import io.agentscope.core.state.InMemoryAgentStateStore;
+import io.agentscope.core.tool.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
+
+class ArtifactHarnessTest {
+  @Test
+  void actualFrameworkReceivesInvalidSourceThenCorrectsSameArtifactBeforeAnyDocumentApproval() {
+    var tasks = mock(TaskStore.class);
+    when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+    var store = mock(DocumentArtifactStore.class);
+    var records = new HashMap<String, DocumentArtifact>();
+    when(store.find(any(), anyString()))
+        .thenAnswer(a -> Optional.ofNullable(records.get(a.getArgument(1))));
+    when(store.call(any(), anyString())).thenReturn(Optional.empty());
+    doAnswer(
+            a -> {
+              DocumentArtifact item = a.getArgument(0);
+              records.put(item.id(), item);
+              return null;
+            })
+        .when(store)
+        .save(any());
+    var uploads = mock(AssetUploadApi.class);
+    when(uploads.uploadOnce(any(), any(), any(), any(), any()))
+        .thenAnswer(
+            a ->
+                AssetApi.AssetView.builder()
+                    .id("11111111-1111-4111-8111-111111111111")
+                    .fileName("作品.html")
+                    .contentType("text/html")
+                    .size((long) ((byte[]) a.getArgument(4)).length)
+                    .build());
+    var artifacts =
+        new DocumentArtifacts(
+            store,
+            tasks,
+            new NativeArtifactSources(),
+            mock(ArtifactRenderer.class),
+            ArtifactFixtures.uploads(uploads),
+            mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
+    var tools =
+        new ArtifactTools(
+            artifacts,
+            mock(BlockSources.class),
+            mock(MaterialContentReader.class),
+            tasks,
+            Schedulers.immediate());
+    var lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .runId("run")
+            .fencing(1)
+            .goalRevision(1)
+            .kind("agent")
+            .build();
+    var toolkit = tools.toolkit(lease, () -> true);
+    for (String name : AgentToolCatalog.CORE_NAMES) {
+      if (!toolkit.getToolNames().contains(name))
+        toolkit.registerTool(
+            new SchemaOnlyTool(
+                name, "unrelated", Map.of("type", "object", "properties", Map.of())));
+    }
+    var rounds = new AtomicInteger();
+    Model model =
+        new Model() {
+          public String getModelName() {
+            return "deterministic-artifact";
+          }
+
+          public Flux<ChatResponse> stream(
+              List<Msg> context, List<ToolSchema> schemas, GenerateOptions options) {
+            int round = rounds.incrementAndGet();
+            if (round == 1)
+              return CandidateHarnessTest.response(
+                  "invalid",
+                  "prepare_document_artifact",
+                  Map.of("kind", "html", "source", "<h1>fragment</h1>"));
+            var results =
+                context.stream()
+                    .flatMap(m -> m.getContent().stream())
+                    .filter(ToolResultBlock.class::isInstance)
+                    .map(ToolResultBlock.class::cast)
+                    .flatMap(b -> b.getOutput().stream())
+                    .filter(TextBlock.class::isInstance)
+                    .map(TextBlock.class::cast)
+                    .map(TextBlock::getText)
+                    .toList();
+            if (round == 2) {
+              assertThat(results.getLast()).contains("HTML_DOCUMENT_REQUIRED");
+              assertThat(records.values())
+                  .allSatisfy(a -> assertThat(a.state()).isEqualTo(ArtifactState.INVALID));
+              verifyNoInteractions(uploads);
+              Map<?, ?> failure = JsonUtils.fromJson(results.getLast(), Map.class);
+              return CandidateHarnessTest.response(
+                  "correct",
+                  "prepare_document_artifact",
+                  Map.of(
+                      "kind",
+                      "html",
+                      "source",
+                      "<!doctype html><html><body><h1>完整作品</h1></body></html>",
+                      "artifactId",
+                      failure.get("artifactId"),
+                      "expectedVersion",
+                      1));
+            }
+            if (round == 3) {
+              assertThat(results.getLast()).contains("\"status\":\"ready\"", "HTML_STRUCTURE_ONLY");
+              return CandidateHarnessTest.response(
+                  "inspect",
+                  "inspect_document_artifact",
+                  Map.of("artifactId", records.values().iterator().next().id()));
+            }
+            assertThat(round).isEqualTo(4);
+            return Flux.just(
+                ChatResponse.builder()
+                    .content(List.of(TextBlock.builder().text("作品已准备，尚未保存文章").build()))
+                    .build());
+          }
+        };
+    var execution = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    try (var harness =
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
+      var events =
+          harness
+              .streamEvents(
+                  List.of(Msg.builder().role(MsgRole.USER).textContent("准备作品").build()),
+                  RuntimeContext.builder().userId("owner").sessionId("run").build())
+              .collectList()
+              .block();
+      assertThat(events)
+          .noneMatch(io.agentscope.core.event.RequireUserConfirmEvent.class::isInstance);
+      assertThat(rounds).hasValue(4);
+      assertThat(records.values())
+          .singleElement()
+          .satisfies(
+              a -> {
+                assertThat(a.version()).isEqualTo(2);
+                assertThat(a.state()).isEqualTo(ArtifactState.READY);
+              });
+    }
+  }
+
+  @Test
+  void actualHarnessRecoversUnknownUploadUsingReturnedArtifactIdentityAndSameVersion() {
+    var tasks = mock(TaskStore.class);
+    when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+    var store = mock(DocumentArtifactStore.class);
+    var records = new HashMap<String, DocumentArtifact>();
+    when(store.find(any(), anyString()))
+        .thenAnswer(a -> Optional.ofNullable(records.get(a.getArgument(1))));
+    when(store.call(any(), anyString())).thenReturn(Optional.empty());
+    doAnswer(
+            a -> {
+              DocumentArtifact item = a.getArgument(0);
+              records.put(item.id(), item);
+              return null;
+            })
+        .when(store)
+        .save(any());
+    var uploads = mock(AssetUploadApi.class);
+    when(uploads.uploadOnce(any(), any(), any(), any(), any()))
+        .thenAnswer(
+            a ->
+                AssetApi.AssetView.builder()
+                    .id("11111111-1111-4111-8111-111111111111")
+                    .fileName("作品.html")
+                    .contentType("text/html")
+                    .size((long) ((byte[]) a.getArgument(4)).length)
+                    .build());
+    var artifacts =
+        new DocumentArtifacts(
+            store,
+            tasks,
+            new NativeArtifactSources(),
+            mock(ArtifactRenderer.class),
+            ArtifactFixtures.uploads(uploads),
+            mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
+    var tools =
+        new ArtifactTools(
+            artifacts,
+            mock(BlockSources.class),
+            mock(MaterialContentReader.class),
+            tasks,
+            Schedulers.immediate());
+    var lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .runId("run")
+            .fencing(1)
+            .goalRevision(1)
+            .kind("agent")
+            .build();
+    var toolkit = tools.toolkit(lease, () -> true);
+    for (String name : AgentToolCatalog.CORE_NAMES) {
+      if (!toolkit.getToolNames().contains(name))
+        toolkit.registerTool(
+            new SchemaOnlyTool(
+                name, "unrelated", Map.of("type", "object", "properties", Map.of())));
+    }
+
+    var keys = new ArrayList<String>();
+    var attempts = new AtomicInteger();
+    doAnswer(
+            a -> {
+              keys.add(a.getArgument(1));
+              if (attempts.incrementAndGet() == 1)
+                throw new com.donts.backend.common.error.BusinessException(
+                    com.donts.backend.common.error.ErrorCode.DEPENDENCY_UNAVAILABLE);
+              return AssetApi.AssetView.builder()
+                  .id("11111111-1111-4111-8111-111111111111")
+                  .fileName("作品.html")
+                  .contentType("text/html")
+                  .size((long) ((byte[]) a.getArgument(4)).length)
+                  .build();
+            })
+        .when(uploads)
+        .uploadOnce(any(), any(), any(), any(), any());
+    var rounds = new AtomicInteger();
+    Model model =
+        new Model() {
+          public String getModelName() {
+            return "deterministic-upload-recovery";
+          }
+
+          public Flux<ChatResponse> stream(
+              List<Msg> context, List<ToolSchema> schemas, GenerateOptions options) {
+            int round = rounds.incrementAndGet();
+            String source = "<html><body>原作品</body></html>";
+            if (round == 1)
+              return CandidateHarnessTest.response(
+                  "upload", "prepare_document_artifact", Map.of("kind", "html", "source", source));
+            var result =
+                context.stream()
+                    .flatMap(m -> m.getContent().stream())
+                    .filter(ToolResultBlock.class::isInstance)
+                    .map(ToolResultBlock.class::cast)
+                    .flatMap(b -> b.getOutput().stream())
+                    .filter(TextBlock.class::isInstance)
+                    .map(TextBlock.class::cast)
+                    .map(TextBlock::getText)
+                    .toList()
+                    .getLast();
+            Map<String, Object> report = JsonUtils.fromJson(result, Map.class);
+            if (round == 2) {
+              assertThat(report).containsEntry("status", "preparing");
+              assertThat(result).contains("UPLOAD_RESULT_UNVERIFIED");
+              assertThat(report.get("artifactId")).isNotNull();
+              return CandidateHarnessTest.response(
+                  "recover",
+                  "prepare_document_artifact",
+                  Map.of(
+                      "kind",
+                      "html",
+                      "source",
+                      source,
+                      "artifactId",
+                      report.get("artifactId"),
+                      "expectedVersion",
+                      1));
+            }
+            assertThat(report).containsEntry("status", "ready").containsEntry("artifactVersion", 1);
+            return Flux.just(
+                ChatResponse.builder()
+                    .content(List.of(TextBlock.builder().text("仅准备，尚未正式保存").build()))
+                    .build());
+          }
+        };
+    var execution = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    try (var harness =
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
+      harness
+          .streamEvents(
+              List.of(Msg.builder().role(MsgRole.USER).textContent("准备作品").build()),
+              RuntimeContext.builder().userId("owner").sessionId("run").build())
+          .collectList()
+          .block();
+    }
+    assertThat(rounds).hasValue(3);
+    assertThat(keys).hasSize(2);
+    assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+    assertThat(records).hasSize(1);
+    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean());
+  }
+}

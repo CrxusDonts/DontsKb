@@ -17,9 +17,15 @@ import java.util.UUID;
  *
  * @param operationId 服务端生成的稳定创建操作 UUID
  * @param title 用户批准的标题，1到200个码点
- * @param markdown 用户批准的纯文本正文，1到20000个码点
+ * @param markdown 供预览的Markdown；无原生候选时沿原纯文本分段规则
+ * @param nativeContent 已校验并冻结的原生候选；有值时确认不得重新解释Markdown
  */
-public record CreateProposalContent(String operationId, String title, String markdown) {
+public record CreateProposalContent(
+    String operationId, String title, String markdown, DocumentContent nativeContent) {
+  public CreateProposalContent(String operationId, String title, String markdown) {
+    this(operationId, title, markdown, null);
+  }
+
   public CreateProposalContent {
     if (title == null
         || title.isBlank()
@@ -27,8 +33,8 @@ public record CreateProposalContent(String operationId, String title, String mar
         || !StandardCharsets.UTF_8.newEncoder().canEncode(title)
         || title.codePoints().anyMatch(Character::isISOControl)
         || markdown == null
-        || markdown.isBlank()
-        || markdown.codePointCount(0, markdown.length()) > 20000) {
+        || (nativeContent == null
+            && (markdown.isBlank() || markdown.codePointCount(0, markdown.length()) > 20000))) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     title = title.strip();
@@ -41,6 +47,9 @@ public record CreateProposalContent(String operationId, String title, String mar
 
   /** 按空行拆段；段落身份随冻结操作保持稳定，单换行和格式符号原样保留。 */
   public DocumentContent content() {
+    if (nativeContent != null) {
+      return nativeContent;
+    }
     String normalized = markdown.replace("\r\n", "\n").replace('\r', '\n');
     List<EditorNode> nodes = new ArrayList<>();
     StringBuilder paragraph = new StringBuilder();

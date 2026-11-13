@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.common.error.BusinessException;
@@ -29,6 +30,14 @@ public class ApprovalResumption {
   private final ApprovalStore approvals;
 
   public List<Msg> input(ExecutionLease lease, AgentStateStore state, List<Msg> fallback) {
+    return input(lease, state, fallback, Map.of());
+  }
+
+  public List<Msg> input(
+      ExecutionLease lease,
+      AgentStateStore state,
+      List<Msg> fallback,
+      Map<String, String> systemDecisions) {
     // 1. 读取当前目标修订的受控断点，没有待处理工具调用时继续原输入。
     Optional<AgentState> saved =
         state.get(lease.ownerId(), lease.runId(), "agent_state", AgentState.class);
@@ -50,13 +59,18 @@ public class ApprovalResumption {
         pending.stream().filter(call -> call.getState() == ToolCallState.ASKING).toList();
     // 3. ASK阶段仅恢复已决审批；待处理、执行中或未知结果继续暂停。
     if (!asking.isEmpty()) {
-      Msg confirmation = confirmation(asking, resolutions);
+      Msg confirmation = confirmation(asking, resolutions, systemDecisions);
       return List.of(confirmation);
     }
     // 4. 外部执行阶段只注入匹配callId的正式回执，不在框架中重放业务写入。
     ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
     for (ToolUseBlock call : pending) {
-      if (!Set.of(EditTools.PREPARE, EditTools.CREATE, CaptureTools.CREATE, McpActionTools.PREPARE)
+      if (!Set.of(
+              EditTools.PREPARE,
+              EditTools.CREATE,
+              CaptureTools.CREATE,
+              McpActionTools.PREPARE,
+              DocumentTool.REQUEST.getCode())
           .contains(call.getName())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
@@ -71,12 +85,27 @@ public class ApprovalResumption {
     return List.of(receipts);
   }
 
-  private Msg confirmation(List<ToolUseBlock> asking, Map<String, ProposalResolution> resolutions) {
+  private Msg confirmation(
+      List<ToolUseBlock> asking,
+      Map<String, ProposalResolution> resolutions,
+      Map<String, String> systemDecisions) {
     ArrayList<ConfirmResult> decisions = new ArrayList<ConfirmResult>();
     for (ToolUseBlock call : asking) {
       ProposalResolution resolution = resolutions.get(call.getId());
       if (resolution == null) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+        String reason = systemDecisions.get(call.getId());
+        if (!call.getName().equals(DocumentTool.REQUEST.getCode()) || reason == null) {
+          throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+        }
+        String diagnostic =
+            JsonUtils.toJson(
+                Map.of(
+                    "decisionSource",
+                    "system_validation",
+                    "diagnostic",
+                    JsonUtils.fromJson(reason, Object.class)));
+        decisions.add(new ConfirmResult(false, call, null, diagnostic));
+        continue;
       }
       if (Set.of("pending", "executing", "unknown").contains(resolution.status())) {
         throw new ApprovalRequiredException();

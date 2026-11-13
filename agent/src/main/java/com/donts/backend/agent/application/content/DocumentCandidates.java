@@ -1,0 +1,567 @@
+package com.donts.backend.agent.application.content;
+
+import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.*;
+import com.donts.backend.agent.application.content.dto.*;
+import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.common.error.*;
+import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.*;
+import com.donts.backend.knowledge.api.draft.*;
+import com.donts.backend.knowledge.api.edit.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 在当前任务租约事务中准备和修复候选；只有另一个明确入口能产生正式审批。
+ */
+@Component
+@RequiredArgsConstructor
+public class DocumentCandidates {
+  /**
+   * 新建模式。
+   */
+  private static final String CREATE_MODE = "create";
+
+  /**
+   * 已读修订诊断路径。
+   */
+  private static final String BASE_REVISION_PATH = "/baseRevision";
+
+  /**
+   * 修订冲突的稳定诊断。
+   */
+  private static final String REVISION_CONFLICT = "REVISION_CONFLICT";
+
+  /**
+   * 修订变化的固定修复指引。
+   */
+  private static final String REVISION_CHANGED = "文章已变化，请重读后重新准备。";
+
+  /**
+   * 候选/调用/修复权威存储。
+   */
+  private final DocumentCandidateStore store;
+
+  /**
+   * 知识模块公开的原生草稿准备和规则入口。
+   */
+  private final KnowledgeDraftApi drafts;
+
+  /**
+   * Markdown投影等知识公开能力。
+   */
+  private final KnowledgeApi knowledge;
+
+  /**
+   * 正式无写预览和修订检查。
+   */
+  private final KnowledgeEditApi edits;
+
+  /**
+   * 已有产品提案冻结和正式确认入口。
+   */
+  private final ApprovalService approvals;
+
+  /**
+   * 当前目标已核实作品。
+   */
+  private final com.donts.backend.agent.application.content.artifact.DocumentArtifacts artifacts;
+
+  /**
+   * 会话/租约/目标修订fencing。
+   */
+  private final TaskStore tasks;
+
+  public CandidateView prepare(ExecutionLease lease, String call, CandidateCommand command) {
+    return tasks.fenced(lease, () -> prepareLocked(lease, call, command));
+  }
+
+  private CandidateView prepareLocked(ExecutionLease lease, String call, CandidateCommand command) {
+    String hash = hash(JsonUtils.toCanonicalJson(command));
+    Optional<CandidateView> replay = replayed(lease, call, hash);
+    if (replay.isPresent()) {
+      return replay.get();
+    }
+    String target = target(command);
+    Optional<DocumentCandidate> previous =
+        command.candidateId() == null
+            ? store.active(lease, target)
+            : Optional.of(require(lease, command.candidateId()));
+    if (previous.isPresent() && !previous.get().targetKey().equals(target)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    DocumentCandidate old = previous.orElse(null);
+    if (old != null && !canRevise(old, command)) {
+      CandidateView stopped = diagnostic(old, "CANDIDATE_CONFLICT", "使用已有候选的当前版本；已提交或停止的候选不可原地更改。");
+      record(lease, call, hash, stopped);
+      return stopped;
+    }
+    if (old == null && command.expectedVersion() != null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (old != null && (old.attempts() >= 3 || store.repairs(lease) >= 6)) {
+      CandidateView stopped = diagnostic(old, "REPAIR_BUDGET_EXHAUSTED", "本目标自动修正预算已耗尽。");
+      record(lease, call, hash, stopped);
+      return stopped;
+    }
+    if (old != null) {
+      store.reserveRepair(lease);
+    }
+    String id = old == null ? UUID.randomUUID().toString() : old.id();
+    int version = old == null ? 1 : old.version() + 1;
+    String operation =
+        UUID.nameUUIDFromBytes((id + ":" + version).getBytes(StandardCharsets.UTF_8)).toString();
+    Prepared prepared = compile(lease, operation, command);
+    CandidateSeed seed = new CandidateSeed(id, version, hash);
+    return persistPrepared(lease, call, command, old, prepared, seed);
+  }
+
+  private CandidateView persistPrepared(
+      ExecutionLease lease,
+      String call,
+      CandidateCommand command,
+      DocumentCandidate old,
+      Prepared prepared,
+      CandidateSeed seed) {
+    String errorHash =
+        prepared.issues().isEmpty()
+            ? null
+            : hash(
+                JsonUtils.toCanonicalJson(
+                    Map.of("input", logicalInput(command), "issues", prepared.issues())));
+    CandidateState state =
+        prepared.issues().isEmpty() ? CandidateState.READY : CandidateState.INVALID;
+    if (errorHash != null
+        && (seed.version() >= 3
+            || store.repairs(lease) >= 6
+            || old != null && errorHash.equals(old.errorHash()))) {
+      state = CandidateState.STOPPED;
+    }
+    CandidateView view =
+        CandidateView.builder()
+            .status(state.getCode())
+            .candidateId(seed.id())
+            .candidateVersion(seed.version())
+            .baseRevision(command.baseRevision() == null ? 0 : command.baseRevision())
+            .digest(prepared.payload() == null ? null : hash(prepared.payload()))
+            .issues(prepared.issues())
+            .warnings(prepared.warnings())
+            .repairAttemptsRemaining(
+                state == CandidateState.STOPPED
+                    ? 0
+                    : Math.min(3 - seed.version(), 6 - store.repairs(lease)))
+            .build();
+    DocumentCandidate saved =
+        DocumentCandidate.builder()
+            .id(seed.id())
+            .ownerId(lease.ownerId())
+            .taskId(lease.taskId())
+            .goalRevision(lease.goalRevision())
+            .targetKey(target(command))
+            .version(seed.version())
+            .state(state)
+            .inputHash(seed.hash())
+            .errorHash(errorHash)
+            .attempts(seed.version())
+            .payload(prepared.payload())
+            .view(view)
+            .build();
+    store.save(saved);
+    record(lease, call, seed.hash(), view);
+    return view;
+  }
+
+  private Optional<CandidateView> replayed(ExecutionLease lease, String call, String hash) {
+    Optional<CandidateCall> replay = store.call(lease, call);
+    if (replay.isEmpty()) {
+      return Optional.empty();
+    }
+    if (!replay.get().inputHash().equals(hash)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    return Optional.of(JsonUtils.fromJson(replay.get().result(), CandidateView.class));
+  }
+
+  private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
+    return command.candidateId() != null
+        && command.expectedVersion() != null
+        && command.expectedVersion() == old.version()
+        && old.state() != CandidateState.STOPPED
+        && old.state() != CandidateState.SUBMITTED;
+  }
+
+  private Prepared compile(ExecutionLease lease, String operation, CandidateCommand command) {
+    try {
+      return compileContent(lease, operation, command);
+    } catch (
+        com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException failure) {
+      return new Prepared(null, List.of(failure.getIssue()), List.of());
+    }
+  }
+
+  private Prepared compileContent(
+      ExecutionLease lease, String operation, CandidateCommand command) {
+    Set<String> references =
+        com.donts.backend.agent.application.content.artifact.ArtifactReferences.ids(
+            command.mode().equals(CREATE_MODE) ? command.body() : command.operations());
+    List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact> proofs =
+        artifacts.ready(lease).stream().filter(a -> references.contains(a.id())).toList();
+
+    if (command.title() != null
+        && (command.title().codePointCount(0, command.title().length()) > 200
+            || command.title().codePoints().anyMatch(Character::isISOControl))) {
+      return issue("TITLE_INVALID", "/title", "标题最多200码点且不含控制符。");
+    }
+    if (command.mode().equals(CREATE_MODE)) {
+      return compileCreate(lease, operation, command, proofs);
+    }
+    if (command.baseRevision() == null || command.baseRevision() < 1) {
+      return issue("INVALID_ARGUMENT", BASE_REVISION_PATH, "修改必须提供已读取的正修订号。");
+    }
+    KnowledgeApi.DocumentSnapshot source =
+        knowledge.readSnapshot(lease.ownerId(), command.documentId());
+    if (source.revision() != command.baseRevision()) {
+      return issue(REVISION_CONFLICT, BASE_REVISION_PATH, REVISION_CHANGED);
+    }
+    Object resolvedOperations =
+        com.donts.backend.agent.application.content.artifact.ArtifactReferences.edits(
+            command.operations(), proofs, source.content());
+    DraftOperations operations =
+        proofs.isEmpty()
+            ? drafts.operations(lease.ownerId(), operation, resolvedOperations, source.content())
+            : drafts.operationsExpanded(
+                lease.ownerId(), operation, resolvedOperations, source.content());
+    if (!operations.issues().isEmpty()) {
+      return new Prepared(null, operations.issues(), operations.warnings());
+    }
+    ContentEditPlan plan =
+        new ContentEditPlan(
+            operation, command.baseRevision(), command.title(), operations.operations());
+    try {
+      KnowledgeEditApi.PreparedEdit prepared =
+          edits.preview(lease.ownerId(), command.documentId(), plan);
+      if (!operations.warnings().isEmpty()) {
+        List<MarkdownWarning> combined = new ArrayList<>(prepared.preview().warnings());
+        combined.addAll(operations.warnings());
+        ContentEditPreview preview =
+            prepared.preview().toBuilder().warnings(combined.stream().distinct().toList()).build();
+        prepared =
+            new KnowledgeEditApi.PreparedEdit(prepared.before(), prepared.candidate(), preview);
+      }
+      List<DraftIssue> artifactIssues =
+          CandidateArtifacts.check(
+              prepared.before().content(), prepared.candidate().content(), proofs);
+      if (!artifactIssues.isEmpty()) {
+        return new Prepared(null, artifactIssues, prepared.preview().warnings());
+      }
+      EditProposalContent edit = new EditProposalContent(plan, prepared);
+      CandidatePayload payload =
+          new CandidatePayload(prepared.candidate().content(), null, edit, proofs);
+      return new Prepared(JsonUtils.toJson(payload), List.of(), prepared.preview().warnings());
+    } catch (BusinessException failure) {
+      if (failure.getCode() == ErrorCode.REVISION_CONFLICT) {
+        return issue(REVISION_CONFLICT, BASE_REVISION_PATH, REVISION_CHANGED);
+      }
+      if (failure.getCode() != ErrorCode.INVALID_INPUT
+          && failure.getCode() != ErrorCode.PREVIEW_MISMATCH) {
+        throw failure;
+      }
+      return issue("CONTENT_INVALID", "/operations", "操作不符合已读块、匹配次数、原生结构或资源声明，请检查真实原文。");
+    }
+  }
+
+  private Prepared compileCreate(
+      ExecutionLease lease,
+      String operation,
+      CandidateCommand command,
+      List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact> proofs) {
+    if (command.title() == null || command.title().isBlank()) {
+      return issue("TITLE_INVALID", "/title", "新建标题不能为空。");
+    }
+    Object resolvedBody =
+        com.donts.backend.agent.application.content.artifact.ArtifactReferences.resolve(
+            command.body(), proofs);
+    DraftResult result =
+        proofs.isEmpty()
+            ? drafts.prepare(lease.ownerId(), operation, command.format(), resolvedBody)
+            : drafts.prepareExpanded(lease.ownerId(), operation, command.format(), resolvedBody);
+    if (!result.issues().isEmpty()) {
+      return new Prepared(null, result.issues(), result.warnings());
+    }
+    List<DraftIssue> artifactIssues = CandidateArtifacts.check(null, result.content(), proofs);
+    if (!artifactIssues.isEmpty()) {
+      return new Prepared(null, artifactIssues, result.warnings());
+    }
+    KnowledgeApi.MarkdownText projection = knowledge.renderMarkdown(result.content());
+    CreateProposalContent create =
+        new CreateProposalContent(
+            operation, command.title(), projection.markdown(), result.content());
+    CandidatePayload payload = new CandidatePayload(result.content(), create, null, proofs);
+    return new Prepared(JsonUtils.toJson(payload), List.of(), result.warnings());
+  }
+
+  public CandidateInspection inspect(ExecutionLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          DocumentCandidate candidate = require(lease, id);
+          if (candidate.version() != version) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          CandidatePayload payload =
+              candidate.payload() == null
+                  ? null
+                  : JsonUtils.fromJson(candidate.payload(), CandidatePayload.class);
+          return new CandidateInspection(
+              candidate.state().getCode(),
+              candidate.view(),
+              payload == null ? null : payload.content(),
+              candidate.proposalId());
+        });
+  }
+
+  public CandidateDecision request(
+      ExecutionLease lease, String call, String id, int version, String digest) {
+    CandidateDecision decision =
+        tasks.fenced(
+            lease,
+            () -> {
+              Optional<DocumentCandidate> found = store.find(lease, id);
+              if (found.isEmpty()) {
+                DraftIssue issue =
+                    new DraftIssue(
+                        "CANDIDATE_NOT_FOUND",
+                        "/candidateId",
+                        "当前目标下没有该候选；请检查本任务prepare/inspect返回的候选身份。",
+                        null,
+                        Map.of());
+                CandidateView diagnostic =
+                    invalidInput(
+                        lease,
+                        call,
+                        Map.of(
+                            "candidateId",
+                            id,
+                            "candidateVersion",
+                            version,
+                            "digest",
+                            Objects.toString(digest, "")),
+                        issue);
+                store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+                return new CandidateDecision(null, diagnostic);
+              }
+              DocumentCandidate candidate = found.get();
+              if (candidate.version() != version
+                  || candidate.state() != CandidateState.READY
+                  || digest == null
+                  || !digest.equals(candidate.view().digest())) {
+                CandidateView diagnostic =
+                    diagnostic(
+                        candidate, "CANDIDATE_NOT_READY", "仅可请求批准当前READY版本及相同digest；先检查现有候选。");
+                store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+                return new CandidateDecision(null, diagnostic);
+              }
+              CandidatePayload payload =
+                  JsonUtils.fromJson(candidate.payload(), CandidatePayload.class);
+              if (payload.edit() != null
+                  && !edits.currentRevision(
+                      lease.ownerId(),
+                      payload.edit().prepared().before().id(),
+                      payload.edit().plan().baseRevision())) {
+                CandidateView diagnostic =
+                    diagnostic(candidate, REVISION_CONFLICT, REVISION_CHANGED);
+                store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+                return new CandidateDecision(null, diagnostic);
+              }
+              List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact>
+                  ready = artifacts.ready(lease);
+              if (payload.artifacts().stream()
+                  .anyMatch(
+                      a ->
+                          ready.stream()
+                              .noneMatch(
+                                  current ->
+                                      current.id().equals(a.id())
+                                          && current.version() == a.version()
+                                          && Objects.equals(
+                                              current.sourceHash(), a.sourceHash())))) {
+                CandidateView diagnostic =
+                    diagnostic(candidate, "ARTIFACT_VERSION_CHANGED", "引用作品已变化，请重新准备并检查候选。");
+                store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+                return new CandidateDecision(null, diagnostic);
+              }
+              ProposalSummary proposal =
+                  payload.create() != null
+                      ? approvals.freezeCreate(lease, call, payload.create())
+                      : approvals.freezeEdit(lease, call, candidate.targetKey(), payload.edit());
+              DocumentCandidate submitted =
+                  candidate.toBuilder()
+                      .state(CandidateState.SUBMITTED)
+                      .proposalId(proposal.id())
+                      .build();
+              artifacts.link(
+                  lease,
+                  proposal.id(),
+                  payload.artifacts().stream()
+                      .map(
+                          com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact
+                              ::id)
+                      .toList());
+              store.save(submitted);
+              return new CandidateDecision(proposal, null);
+            });
+    if (decision.proposal() != null) {
+      approvals.offloadCandidate(lease, decision.proposal());
+    }
+    return decision;
+  }
+
+  public CandidateView invalidInput(
+      ExecutionLease lease, String call, Object input, DraftIssue issue) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          String fingerprint = hash("input_error:" + JsonUtils.toCanonicalJson(input));
+          Optional<CandidateView> replay = replayed(lease, call, fingerprint);
+          if (replay.isPresent()) {
+            return replay.get();
+          }
+          boolean stopped = store.failures(lease, fingerprint) > 0 || store.repairs(lease) >= 6;
+          if (!stopped) {
+            store.reserveRepair(lease);
+          }
+          CandidateView result =
+              CandidateView.builder()
+                  .status(stopped ? "repair_stopped" : "needs_correction")
+                  .issues(List.of(issue))
+                  .warnings(List.of())
+                  .repairAttemptsRemaining(stopped ? 0 : Math.min(2, 6 - store.repairs(lease)))
+                  .build();
+          record(lease, call, fingerprint, result);
+          return result;
+        });
+  }
+
+  public CandidateDecision rejectRequest(
+      ExecutionLease lease, String call, Object input, DraftIssue issue) {
+    CandidateView diagnostic = invalidInput(lease, call, input, issue);
+    tasks.fenced(
+        lease,
+        () -> {
+          store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+          return true;
+        });
+    return new CandidateDecision(null, diagnostic);
+  }
+
+  public Map<String, String> systemDecisions(ExecutionLease lease) {
+    return tasks.fenced(lease, () -> store.systemDecisions(lease));
+  }
+
+  public Map<String, Object> capabilities() {
+    return drafts.capabilities(null);
+  }
+
+  public Map<String, Object> capabilities(String family) {
+    return drafts.capabilities(family);
+  }
+
+  public void requireSettled(ExecutionLease lease) {
+    tasks.fenced(
+        lease,
+        () -> {
+          List<DocumentCandidate> current = store.list(lease);
+          if (current.isEmpty() && store.repairs(lease) > 0
+              || current.stream().anyMatch(value -> value.state() != CandidateState.SUBMITTED)) {
+            throw new CandidatePendingException();
+          }
+          return true;
+        });
+  }
+
+  private DocumentCandidate require(ExecutionLease lease, String id) {
+    return store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  private void record(ExecutionLease lease, String call, String hash, CandidateView result) {
+    CandidateCall saved = new CandidateCall(hash, JsonUtils.toJson(result));
+    store.record(lease, call, saved);
+  }
+
+  private static String target(CandidateCommand command) {
+    if (command.mode().equals(CREATE_MODE)) {
+      return "new";
+    }
+    if (!command.mode().equals("edit") || command.documentId() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    try {
+      return UUID.fromString(command.documentId()).toString();
+    } catch (IllegalArgumentException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static CandidateView diagnostic(
+      DocumentCandidate candidate, String code, String message) {
+    DraftIssue issue =
+        new DraftIssue(
+            code, "/candidateId", message, null, Map.of("candidateVersion", candidate.version()));
+    return CandidateView.builder()
+        .status(candidate.state() == CandidateState.STOPPED ? "repair_stopped" : "needs_correction")
+        .candidateId(candidate.id())
+        .candidateVersion(candidate.version())
+        .baseRevision(candidate.view().baseRevision())
+        .issues(List.of(issue))
+        .warnings(List.of())
+        .repairAttemptsRemaining(Math.max(0, 3 - candidate.attempts()))
+        .build();
+  }
+
+  private static Object logicalInput(CandidateCommand command) {
+    Map<?, ?> encoded = JsonUtils.fromJson(JsonUtils.toJson(command), Map.class);
+    Map<String, Object> content = new LinkedHashMap<>();
+    for (Map.Entry<?, ?> entry : encoded.entrySet()) {
+      if (!Set.of("candidateId", "expectedVersion").contains(entry.getKey())) {
+        content.put((String) entry.getKey(), entry.getValue());
+      }
+    }
+    return content;
+  }
+
+  private static String hash(String body) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private static Prepared issue(String code, String path, String message) {
+    DraftIssue issue = new DraftIssue(code, path, message, null, Map.of());
+    return new Prepared(null, List.of(issue), List.of());
+  }
+
+  /** 本次编译的稳定身份与调用指纹。
+   * @param id 稳定候选身份
+   * @param version 候选当前版本
+   * @param hash 本调用输入指纹
+   */
+  private record CandidateSeed(String id, int version, String hash) {}
+
+  /** 应用内部的一次无业务写编译结果。
+   * @param payload 冻结的完整原生批准输入
+   * @param issues 可定位且有界的诊断
+   * @param warnings 格式转换限制与告警
+   */
+  private record Prepared(
+      String payload, List<DraftIssue> issues, List<MarkdownWarning> warnings) {}
+}

@@ -45,10 +45,14 @@ public class MybatisApprovalStore implements ApprovalStore {
    */
   private static final String CAPTURE = "capture_note";
 
-  /** 新建知识页面提案与回执的稳定类型编码。 */
+  /**
+   * 新建知识页面提案与回执的稳定类型编码。
+   */
   private static final String CREATE = "document_create";
 
-  /** 已有页面编辑提案与回执的类型编码。 */
+  /**
+   * 已有页面编辑提案与回执的类型编码。
+   */
   private static final String EDIT = "document_edit";
 
   /**
@@ -121,7 +125,9 @@ public class MybatisApprovalStore implements ApprovalStore {
    */
   private final KnowledgeEditApi edits;
 
-  /** 公开知识创建入口，复用创建幂等、导航和历史事务。 */
+  /**
+   * 公开知识创建入口，复用创建幂等、导航和历史事务。
+   */
   private final KnowledgeApi knowledge;
 
   /**
@@ -133,6 +139,12 @@ public class MybatisApprovalStore implements ApprovalStore {
    * 可选的私有附件访问入口。
    */
   private final ObjectProvider<AssetApi> assets;
+
+  /**
+   * 正文与作品在同一业务事务绑定。
+   */
+  private final com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore
+      documentArtifacts;
 
   private static String sha(String data) {
     try {
@@ -471,6 +483,7 @@ public class MybatisApprovalStore implements ApprovalStore {
     } else {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
+    documentArtifacts.bind(session.ownerId(), id);
     // 4. 编辑回执、确认幂等记录、重新排队和事件与正文修改共同提交。
     String receiptJson = JsonUtils.toJson(receipt);
     mapper.resolve(id, APPLIED, receiptJson);

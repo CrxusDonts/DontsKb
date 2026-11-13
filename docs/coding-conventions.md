@@ -170,6 +170,8 @@ public enum TaskStatus {
 
 示例使用 Lombok 生成纯赋值构造与 getter，仍在源码中显式声明并注释 code、desc。注解不能替代业务编码、枚举含义或转换规则。
 
+Agent固定工具身份使用`infrastructure.engine.AgentTool`，任务允许范围和审批分组由`AgentToolCatalog`中的不可变`EnumSet`派生。中间件、Harness装配和权限规则共用目录，不再各写`Set<String>`白名单。SDK/模型边界仍使用原有工具code，不能发送枚举常量名或ordinal。`DocumentTool`、`TavilyOperation`继续承载各自schema/执行或供应商语义，中央身份引用其已有编码，避免重复字面量；动态MCP远程工具名仍由连接目录与服务端ACL校验，不硬编码成枚举。新增固定工具必须同步所属分组及权限/计量回归。
+
 枚举与协议、数据库之间的转换遵循以下约定：
 
 - 禁止使用 `ordinal()` 作为业务编码，也不直接依赖 `name()` 作为持久化或接口值。

@@ -62,8 +62,8 @@ public class AgentService {
   }
 
   public List<ModelView> models() {
-    identity.capture();
-    ModelView model = engine.model();
+    String owner = identity.capture().ownerId();
+    ModelView model = engine.model(owner);
     return List.of(model);
   }
 
@@ -114,7 +114,7 @@ public class AgentService {
     }
 
     // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
-    ModelView availableModel = engine.model();
+    ModelView availableModel = engine.model(session.ownerId());
     if (!availableModel.available()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
@@ -122,7 +122,7 @@ public class AgentService {
         submission.contextIds().stream()
             .map(doc -> materials.freeze(session.ownerId(), doc))
             .toList();
-    ModelView queuedModel = engine.model();
+    ModelView queuedModel = engine.model(session.ownerId());
     return store.enqueue(
         session,
         id,

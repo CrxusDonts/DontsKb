@@ -19,9 +19,10 @@ import lombok.Builder;
  * @param afterContent    编辑后的候选原生正文，非正文编辑提案为 null
  * @param changedBlockIds 已变更正文块的稳定标识列表
  * @param warnings        预览产生的内容损失或限制说明
+ * @param artifacts       与提案绑定的完整作品及预览报告
  */
 @JsonInclude(Include.ALWAYS)
-@Builder
+@Builder(toBuilder = true)
 public record ProposalDetail(
     ProposalSummary proposal,
     String beforeTitle,
@@ -31,4 +32,5 @@ public record ProposalDetail(
     DocumentContent beforeContent,
     DocumentContent afterContent,
     List<String> changedBlockIds,
-    List<MarkdownWarning> warnings) {}
+    List<MarkdownWarning> warnings,
+    List<com.donts.backend.agent.application.content.artifact.dto.ArtifactReport> artifacts) {}

@@ -119,7 +119,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
         pass
 
     @staticmethod
-    def chat_payload(payload):
+    def task_payload(payload):
         # Responses remains stateless; reuse exactly the same deterministic business scripts.
         assert payload.get('store') is False and payload.get('stream') is True
         assert 'previous_response_id' not in payload
@@ -152,47 +152,30 @@ class SyntheticModel(BaseHTTPRequestHandler):
         self.response_event('response.' + status, response={'id': 'resp_synthetic', 'object': 'response',
             'created_at': 1, 'status': status, 'model': 'contract-only', 'output': output or []})
 
-    def emit(self, text=None, tool=None):
-        if self.responses_api:
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/event-stream')
-            self.end_headers()
-            if tool is not None:
-                self.response_event('response.reasoning_summary_text.delta', delta='合成内部思考，不应混入回答或工具参数。',
-                    item_id='rs_1', output_index=0, summary_index=0)
-            if tool is None:
-                self.response_event('response.output_text.delta', delta=text, item_id='msg_1', output_index=0, content_index=0)
-                self.response_terminal()
-            else:
-                item = {'id': 'fc_' + tool[0], 'type': 'function_call', 'call_id': tool[0], 'name': tool[1], 'arguments': ''}
-                self.response_event('response.output_item.added', output_index=0, item=item)
-                args = json.dumps(tool[2], ensure_ascii=False)
-                # Deliberately split JSON across frames to verify assembly and once-only tool budgets.
-                middle = len(args) // 2
-                for part in [args[:middle], args[middle:]]:
-                    self.response_event('response.function_call_arguments.delta', output_index=0, item_id=item['id'], delta=part)
-                item['arguments'] = args
-                self.response_terminal(output=[item])
-            return
+    def emit(self, text=None, tool=None, tools=None):
+        if tool is not None and tools is not None:
+            raise ValueError('Choose single or batch fixture calls.')
+        calls = tools if tools is not None else ([tool] if tool is not None else [])
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
-        def frame(delta, finish=None):
-            body = {'id': 'synthetic-contract', 'model': 'contract-only', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
-            self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\n').encode())
-            self.wfile.flush()
-        if tool is None:
-            frame({'content': text}, 'stop')
+        if not calls:
+            self.response_event('response.output_text.delta', delta=text, item_id='msg_1', output_index=0, content_index=0)
+            self.response_terminal()
         else:
-            frame({'reasoning_content': '合成内部思考，不应混入回答或工具参数。'})
-            frame({'tool_calls': [{'index': 0, 'id': tool[0], 'type': 'function', 'function': {'name': tool[1], 'arguments': ''}}]})
-            args = json.dumps(tool[2], ensure_ascii=False)
-            for offset in range(0, len(args), 11):
-                frame({'tool_calls': [{'index': 0, 'function': {'arguments': args[offset:offset + 11]}}]})
-            frame({}, 'tool_calls')
-        self.wfile.write(b'data: [DONE]\n\n')
-        self.wfile.flush()
-
+            self.response_event('response.reasoning_summary_text.delta', delta='合成内部思考，不应混入回答或工具参数。', item_id='rs_1', output_index=0, summary_index=0)
+            output = []
+            for index, call in enumerate(calls):
+                item = {'id': 'fc_' + call[0], 'type': 'function_call', 'call_id': call[0], 'name': call[1], 'arguments': ''}
+                self.response_event('response.output_item.added', output_index=index, item=item)
+                args = json.dumps(call[2], ensure_ascii=False)
+                middle = len(args) // 2
+                for part in [args[:middle], args[middle:]]:
+                    self.response_event('response.function_call_arguments.delta', output_index=index, item_id=item['id'], delta=part)
+                item['arguments'] = args
+                output.append(item)
+            self.response_terminal(output=output)
+        return
     def agent(self, payload):
         goals = [message['content'] for message in payload['messages']
                  if message.get('role') == 'user' and 'AGENT_CREATE:' in str(message.get('content'))]
@@ -209,9 +192,18 @@ class SyntheticModel(BaseHTTPRequestHandler):
         hits = json.loads(results['agent-search'])
         assert len(hits) == 1 and hits[0]['title'] == input_data['query'], 'Search must return the real test-owned source'
         if 'agent-create' not in results:
-            return self.emit(tool=('agent-create', 'prepare_document_create',
-                {'title': input_data['title'], 'markdown': input_data['markdown']}))
-        receipt = json.loads(results['agent-create'])
+            # This scenario deliberately preserves literal plain text using native paragraphs.
+            body = {'type': 'doc', 'content': [{'type': 'paragraph', 'content': [{'type': 'text', 'text': text}]} for text in input_data['markdown'].split('\n\n')]}
+            return self.emit(tool=('agent-create', 'prepare_document_create', {'title': input_data['title'], 'format': 'native', 'body': body}))
+        candidate = json.loads(results['agent-create'])
+        assert candidate['status'] == 'ready'
+        if 'agent-inspect' not in results:
+            return self.emit(tool=('agent-inspect', 'inspect_document_candidate', {'candidateId': candidate['candidateId'], 'candidateVersion': candidate['candidateVersion'], 'view': 'native'}))
+        inspected = json.loads(results['agent-inspect'])
+        assert inspected['content']['schemaVersion'] == 4 and inspected['candidate']['digest'] == candidate['digest']
+        if 'agent-approve' not in results:
+            return self.emit(tool=('agent-approve', 'request_document_approval', {'candidateId': candidate['candidateId'], 'candidateVersion': candidate['candidateVersion'], 'digest': candidate['digest']}))
+        receipt = json.loads(results['agent-approve'])
         assert receipt['action'] == 'document_create' and receipt['targetId'] and receipt['resultHash']
         return self.emit('已根据正式回执创建新页面。')
 
@@ -265,8 +257,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def edit(self, payload):
         catalog = {tool['function']['name'] for tool in payload['tools']}
-        expected = {'read_document_structure', 'prepare_document_edit'}
-        assert expected <= catalog if 'prepare_document_create' in catalog else catalog == expected
+        unified = 'request_document_approval' in catalog
+        expected = {'read_document_blocks', 'prepare_document_edit', 'inspect_document_candidate', 'request_document_approval'} if unified else {'read_document_structure', 'prepare_document_edit'}
+        assert expected <= catalog if unified else catalog == expected
         goals = [str(message.get('content')) for message in payload['messages'] if message.get('role') == 'user' and 'EDIT_DOCUMENT:' in str(message.get('content'))]
         assert goals, 'Synthetic edit goal must explicitly identify test-owned documents'
         targets = re.findall(r'EDIT_DOCUMENT:([0-9a-f-]{36})', goals[-1])
@@ -280,15 +273,23 @@ class SyntheticModel(BaseHTTPRequestHandler):
         for target in targets:
             read_id, proposal_id = 'edit-read-' + target, 'edit-propose-' + target
             if read_id not in results:
-                return self.emit(tool=(read_id, 'read_document_structure', {'documentId': target}))
-            if proposal_id in results:
-                receipt = json.loads(results[proposal_id])
+                return self.emit(tool=(read_id, 'read_document_blocks' if unified else 'read_document_structure', {'documentId': target, **({'view': 'native'} if unified else {})}))
+            receipt_id = 'approve-' + proposal_id if unified else proposal_id
+            if receipt_id in results:
+                receipt = json.loads(results[receipt_id])
                 assert receipt['action'] == 'document_edit' and receipt['targetId'] == target
                 continue
+            if unified and proposal_id in results:
+                candidate = json.loads(results[proposal_id])
+                assert candidate['status'] == 'ready', candidate
+                inspect_id = 'inspect-' + proposal_id
+                if inspect_id not in results:
+                    return self.emit(tool=(inspect_id, 'inspect_document_candidate', {'candidateId': candidate['candidateId'], 'candidateVersion': candidate['candidateVersion'], 'view': 'summary'}))
+                return self.emit(tool=(receipt_id, 'request_document_approval', {'candidateId': candidate['candidateId'], 'candidateVersion': candidate['candidateVersion'], 'digest': candidate['digest']}))
             source = json.loads(results[read_id])
-            block = source['content']['editor']['content'][0]
+            block = source['node']['content'][0] if unified else source['content']['editor']['content'][0]
             operations = [{'type': 'replace_text', 'blockId': block['attrs']['blockId'], 'text': '审批原文', 'replacement': '审批新文', 'expectedOccurrences': 1}]
-            return self.emit(tool=(proposal_id, 'prepare_document_edit', {'documentId': source['id'], 'baseRevision': source['revision'], 'title': 'Agent确认的新标题', 'operationsJson': json.dumps(operations, ensure_ascii=False)}))
+            return self.emit(tool=(proposal_id, 'prepare_document_edit', {'documentId': target, 'baseRevision': source['revision'], 'title': 'Agent确认的新标题', **({'operations': operations} if unified else {'operationsJson': json.dumps(operations, ensure_ascii=False)})}))
         return self.emit('已按正式业务回执逐项完成修改。未进行发布、外发或其他未授权操作。')
 
     def collect(self, payload):
@@ -328,11 +329,11 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        assert self.path in ['/v1/chat/completions', '/v1/responses']
-        self.responses_api = self.path.endswith('/responses')
+        assert self.path in ['/v1/responses', '/responses']
+        if hasattr(self.server, 'model_settings_request'):
+            self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
-        if self.responses_api:
-            payload = self.chat_payload(payload)
+        payload = self.task_payload(payload)
         if any('判断任务类型。answer：' in str(message.get('content')) for message in payload['messages'] if message.get('role') == 'system'):
             assert [tool['function']['name'] for tool in payload.get('tools', [])] == ['choose_task_kind']
             assert payload['tool_choice']['function']['name'] == 'choose_task_kind'
@@ -364,6 +365,15 @@ class SyntheticModel(BaseHTTPRequestHandler):
         if 'prepare_document_create' in catalog:
             # Unified tasks expose all tools. Route from the current user goal, never catalog order.
             goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
+            if 'SEMANTIC_CONTENT:' in goal:
+                from agent_semantic_acceptance import model
+                return model(self,payload)
+            if 'ARTIFACT_CONTENT:' in goal:
+                from agent_artifact_acceptance import model
+                return model(self, payload)
+            if 'RICH_CONTENT:' in goal:
+                from agent_rich_acceptance import model
+                return model(self, payload)
             if 'AGENT_CREATE:' in goal:
                 assert {'search_knowledge', 'prepare_document_create'} <= catalog
                 return self.agent(payload)
@@ -407,21 +417,10 @@ class SyntheticModel(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             for chunk in chunks:
-                if self.responses_api:
-                    self.response_event('response.output_text.delta', delta=chunk, item_id='msg_1', output_index=0, content_index=0)
-                else:
-                    body = {'id': 'synthetic-contract', 'object': 'chat.completion.chunk', 'model': 'contract-only',
-                            'choices': [{'index': 0, 'delta': {'content': chunk}, 'finish_reason': None}]}
-                    self.wfile.write(('data: ' + json.dumps(body, ensure_ascii=False) + '\n\n').encode())
-                    self.wfile.flush()
+                self.response_event('response.output_text.delta', delta=chunk, item_id='msg_1', output_index=0, content_index=0)
                 if slow:
                     time.sleep(0.15)
-            if self.responses_api:
-                self.response_terminal('incomplete' if 'TRUNCATED' in question else 'completed')
-            else:
-                final = {'id': 'synthetic-contract', 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'length' if 'TRUNCATED' in question else 'stop'}]}
-                self.wfile.write(('data: ' + json.dumps(final) + '\n\ndata: [DONE]\n\n').encode())
-                self.wfile.flush()
+            self.response_terminal('incomplete' if 'TRUNCATED' in question else 'completed')
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -469,9 +468,9 @@ class AgentRuntime(ClientRuntime):
     def task(self, token, conversation, task, state):
         def read():
             value = next((value for value in self.snapshot(token, conversation)['tasks'] if value['id'] == task), None)
-            if value and state == 'waiting_confirmation' and value['status'] == 'blocked':
+            if value and state in {'waiting_confirmation','completed'} and value['status'] in {'blocked','failed','cancelled'}:
                 (self.directory / 'task-failure.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
-                raise RuntimeError('Expected HITL task blocked: ' + str(value.get('blocker')))
+                raise RuntimeError('Expected task state '+state+' but got '+value['status']+': ' + str(value.get('blocker')))
             return value if value and value['status'] == state else None
         return until(read)
 
@@ -522,7 +521,7 @@ class AgentRuntime(ClientRuntime):
         assert [hit['id'] for hit in self.call('GET', search_path, token)] == [document['id']]
         assert {doc['id'] for doc in self.call('GET', '/api/v1/documents', token)} == {source['id'], document['id']}
         # ASK is metered once before suspension and again when the confirmed call resumes.
-        assert complete['modelRequests'] == 3 and complete['toolCalls'] == 3
+        assert complete['modelRequests'] == 5 and complete['toolCalls'] == 5
         assert complete['answer'] == '已根据正式回执创建新页面。'
         request = urllib.request.Request(self.origin + f'/api/v1/agent/conversations/{conversation}/events?after=0',
             headers={'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream'})
@@ -587,9 +586,10 @@ class AgentRuntime(ClientRuntime):
                'BACKEND_DATABASE_PASSWORD': self.password, 'BACKEND_REDIS_HOST': '127.0.0.1',
                'BACKEND_REDIS_PORT': str(redis_port), 'BACKEND_REDIS_PASSWORD': '',
                'BACKEND_ASSET_ENABLED': 'true', 'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}', 'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'agent-test', 'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret, 'BACKEND_APP_ORIGIN': web_origin,
+               'BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE': os.environ.get('ARTIFACT_RENDERER_IMAGE',''),
                'BACKEND_AGENT_ENABLED': 'true', 'BACKEND_AGENT_ALLOW_LOOPBACK_HTTP': 'true',
                'BACKEND_AGENT_BASE_URL': f'http://127.0.0.1:{model.server_port}/v1',
-               'BACKEND_AGENT_API_STYLE': self.api_style, 'BACKEND_AGENT_API_KEY': 'synthetic-contract-only', 'BACKEND_AGENT_MODEL_NAME': 'contract-only'}
+               'BACKEND_AGENT_MODEL_MASTER_KEY': base64.b64encode(secrets.token_bytes(32)).decode(), 'BACKEND_AGENT_API_KEY': 'synthetic-contract-only', 'BACKEND_AGENT_MODEL_NAME': 'contract-only'}
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
         config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'read-tools':['operation_receipt'],'write-tools':{'update_note':{'risk':'content','receipt-tool':'operation_receipt'},'publish_note':{'risk':'high','receipt-tool':'operation_receipt'}}}
@@ -608,6 +608,23 @@ class AgentRuntime(ClientRuntime):
             app = self.launch_backend(env, command)
             token = self.login('agent-test')
             other = self.login('agent-outsider')
+            if self.scenario == 'model-settings':
+                from agent_model_settings_acceptance import exercise as exercise_model_settings
+                def restart_model_settings_app():
+                    nonlocal app
+                    app.terminate()
+                    app.wait(timeout=15)
+                    app = self.launch_backend(env, command)
+                exercise_model_settings(self, token, other, checks, model, pg, restart_model_settings_app)
+                if browser:
+                    self.rich_browser(web_origin, web_port)
+                    for key in ['synthetic-ui-key', 'ui-unsaved-private-key']:
+                        for log in self.directory.glob('java*.log'):
+                            assert key not in log.read_text()
+                        for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state', 'agent_model_settings_operations', 'agent_model_configuration_versions']:
+                            assert self.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
+                (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'apiStyle':'responses'},ensure_ascii=False,indent=2))
+                return
             self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '外部来源不能伪造Agent', 'source': 'agent'}, status=400)
             model_view = self.call('GET', '/api/v1/agent/models', token)
             assert model_view[0]['apiStyle'] == self.api_style
@@ -619,6 +636,26 @@ class AgentRuntime(ClientRuntime):
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
             self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': ' ', 'ownerId': 'forged'}, 400)
             self.exercise_unified_agent(token, checks)
+            from agent_rich_acceptance import exercise as exercise_rich
+            exercise_rich(self, token, other, checks, model, pg)
+            from agent_semantic_acceptance import exercise as exercise_semantic
+            exercise_semantic(self,token,checks,model)
+            if self.scenario == 'artifacts':
+                if not os.environ.get('ARTIFACT_RENDERER_IMAGE','').startswith('sha256:'):
+                    raise RuntimeError('Explicit fixed ARTIFACT_RENDERER_IMAGE required; real renderer acceptance cannot be mocked.')
+                from agent_artifact_acceptance import exercise as exercise_artifacts
+                exercise_artifacts(self,token,other,checks,model,pg)
+                if browser:
+                    self.rich_browser(web_origin,web_port)
+                (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realRenderer':True},ensure_ascii=False,indent=2))
+                return
+            if self.scenario == 'rich-content':
+                if browser:
+                    self.rich_browser(web_origin, web_port)
+                    checks.append('real browser native rich proposal, confirmation, replay, responsive light/dark and fixed composer')
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style,
+                    'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False}, ensure_ascii=False, indent=2))
+                return
             if self.scenario == 'agent':
                 (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style,
                     'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False}, ensure_ascii=False, indent=2))
@@ -993,12 +1030,24 @@ class AgentRuntime(ClientRuntime):
             mcp.shutdown()
             mcp.server_close()
 
+    def rich_browser(self, web_origin, web_port):
+        client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': self.origin, 'VITE_AGENT_PREVIEW': 'true'}
+        vite_config = self.directory / 'vite-agent.config.mjs'
+        vite_config.write_text('import config from ' + json.dumps((self.client / 'apps/web/vite.config.ts').as_uri())
+            + '; export default {...config, cacheDir: ' + json.dumps(str(self.directory / 'vite-cache')) + '};\n')
+        web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host', '127.0.0.1',
+                           '--port', str(web_port), '--strictPort', '--config', str(vite_config), '--configLoader', 'runner'], client_env, self.client, 'web')
+        self.wait_http(web_origin, web)
+        self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-model-settings-acceptance.mjs' if self.scenario == 'model-settings' else 'scripts/agent-artifact-acceptance.mjs' if self.scenario == 'artifacts' else 'scripts/agent-rich-content-acceptance.mjs'],
+            {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',
+             'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory)}, self.client, 'rich-browser', 180)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, required=True)
-    parser.add_argument('--scenario', choices=['all', 'agent'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
-    parser.add_argument('--api-style', choices=['chat', 'responses'], default='chat')
+    parser.add_argument('--scenario', choices=['all', 'agent', 'rich-content', 'artifacts', 'model-settings'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
+    parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
     args = parser.parse_args()

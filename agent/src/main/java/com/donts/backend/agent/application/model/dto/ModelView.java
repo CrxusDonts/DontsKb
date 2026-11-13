@@ -6,7 +6,7 @@ package com.donts.backend.agent.application.model.dto;
  * @param id        服务端配置的模型标识
  * @param name      供用户识别的名称
  * @param version   服务端绑定的模型部署版本
- * @param apiStyle  固定的模型服务协议，chat 或 responses
+ * @param apiStyle  固定responses协议
  * @param available 当前模型配置是否可用于接纳新任务
  */
 public record ModelView(

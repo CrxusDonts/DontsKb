@@ -149,3 +149,7 @@ python3 -m unittest discover -s scripts/tests
 
 当前没有生产部署工作流；CI
 只构建验证，不发布镜像或部署服务。当前只有上述停写备份/空目标恢复工具及本地隔离演练；生产部署、备份调度、密钥注入、保留期、GC、发布与回滚尚未形成执行方案。提交、推送、发布与生产变更仍分别按当前授权执行。
+
+## 个人模型凭据主密钥
+
+模型设置中的个人Key使用`BACKEND_AGENT_MODEL_MASTER_KEY`（默认v1，Base64编码32随机字节）独立加密，密文及版本在PostgreSQL，主密钥由部署安全配置提供。备份除数据库和附件外，必须独立安全保存所有主密钥版本和对应关系；不要把密钥提交Git、写入镜像或日志。恢复空目标时先恢复对应主密钥，再迁移/启动。缺失密钥不能恢复旧Key或在途模型任务，重新填写Key只产生新版本。轮换通过`backend.agent.model-settings.master-keys`保留旧版本并调整`key-version`；详见[模型设置](features/model-settings.md)。

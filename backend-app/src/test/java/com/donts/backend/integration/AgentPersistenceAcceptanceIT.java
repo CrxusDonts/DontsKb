@@ -41,7 +41,7 @@ class AgentPersistenceAcceptanceIT {
   String owner;
   SessionReference session;
   static final ModelView MODEL =
-      new ModelView("contract-model", "deterministic-only", "contract-v1", true, "chat");
+      new ModelView("contract-model", "deterministic-only", "contract-v1", true, "responses");
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry registry) {

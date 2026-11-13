@@ -24,11 +24,24 @@ public class ApprovalController {
    */
   private final ExecutionIdentity identity;
 
+  /**
+   * 提案冻结的作品报告，按同一可信owner读取。
+   */
+  private final com.donts.backend.agent.application.content.artifact.DocumentArtifacts artifacts;
+
   @GetMapping("/proposals/{id}")
   public ApiResponse<ProposalDetail> detail(@PathVariable String id) {
     SessionReference session = identity.capture();
     ProposalDetail detail = approvals.detail(session.ownerId(), id);
-    return ApiResponse.success(detail);
+    ProposalDetail result =
+        detail.toBuilder()
+            .artifacts(
+                artifacts.proposal(session.ownerId(), id).stream()
+                    .map(
+                        com.donts.backend.agent.application.content.artifact.dto.ArtifactReport::of)
+                    .toList())
+            .build();
+    return ApiResponse.success(result);
   }
 
   @PostMapping("/proposals/{id}/confirm")

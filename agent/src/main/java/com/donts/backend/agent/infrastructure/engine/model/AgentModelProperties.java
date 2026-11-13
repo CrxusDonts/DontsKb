@@ -15,23 +15,24 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties("backend.agent")
 @Getter
 @Setter
-public class AgentModelProperties {
+public class AgentModelProperties
+    implements com.donts.backend.agent.application.model.port.ModelDefaults {
   /**
    * 是否启用真实模型绑定，缺省关闭。
    */
   private boolean enabled;
 
-  /** 固定的服务协议，仅接受 chat 或 responses。 */
-  private String apiStyle = CHAT;
+  /** 唯一受支持的服务协议。 */
+  private static final String RESPONSES = "responses";
 
-  /** 缺省 Chat Completions 协议。 */
-  private static final String CHAT = "chat";
+  public String getApiStyle() {
+    return RESPONSES;
+  }
 
   public void setApiStyle(String apiStyle) {
-    if (!CHAT.equals(apiStyle) && !"responses".equals(apiStyle)) {
-      throw new IllegalArgumentException("BACKEND_AGENT_API_STYLE must be chat or responses");
+    if (!RESPONSES.equals(apiStyle)) {
+      throw new IllegalArgumentException("Only Responses API is supported");
     }
-    this.apiStyle = apiStyle;
   }
 
   /** 部署者按模型支持范围显式选择完成复核推理强度；缺省不发送，避免影响不支持此参数的模型。 */
@@ -84,7 +85,7 @@ public class AgentModelProperties {
             baseUrl
                 + "\n"
                 + modelName
-                + (CHAT.equals(apiStyle) ? "" : "\n" + apiStyle)
+                + "\nresponses"
                 + (completionReasoningEffort == null
                     ? ""
                     : "\ncompletion-reasoning:" + completionReasoningEffort));
@@ -109,6 +110,38 @@ public class AgentModelProperties {
         modelName,
         version,
         enabled && valid && !apiKey.isBlank() && !modelName.isBlank() && modelName.length() <= 200,
-        apiStyle);
+        RESPONSES);
+  }
+
+  @Override
+  public boolean allowsLoopbackHttp() {
+    return allowLoopbackHttp;
+  }
+
+  @Override
+  public com.donts.backend.agent.application.model.dto.ModelSettingsView settings() {
+    String endpoint = "";
+    try {
+      URI uri = URI.create(baseUrl);
+      if (uri.getHost() != null
+          && uri.getRawUserInfo() == null
+          && uri.getRawQuery() == null
+          && uri.getRawFragment() == null
+          && !baseUrl.codePoints().anyMatch(Character::isISOControl)) {
+        endpoint = baseUrl;
+      }
+    } catch (IllegalArgumentException ignored) {
+      /* invalid deployment metadata is not exposed */
+    }
+    return com.donts.backend.agent.application.model.dto.ModelSettingsView.builder()
+        .revision(0)
+        .baseUrl(endpoint)
+        .modelName(modelName)
+        .enabled(enabled)
+        .hasApiKey(!apiKey.isBlank())
+        .source("deployment")
+        .credentialStorageReady(false)
+        .apiStyle(RESPONSES)
+        .build();
   }
 }

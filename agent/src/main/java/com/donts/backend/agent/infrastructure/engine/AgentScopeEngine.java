@@ -16,6 +16,8 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumpti
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
+import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
@@ -25,8 +27,7 @@ import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
-import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.*;
@@ -40,7 +41,7 @@ import io.agentscope.harness.agent.HarnessAgent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -111,9 +112,25 @@ public class AgentScopeEngine implements AgentEngine {
   private final EditTools editTools;
 
   /**
+   * 可修正候选、真实检查与唯一文章批准入口。
+   */
+  private final CandidateTools candidateTools;
+
+  /**
+   * 受控作品与源码工具。
+   */
+  private final com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools
+      artifactTools;
+
+  /**
    * 收集材料读取及新建条目提案工具。
    */
   private final CaptureTools captureTools;
+
+  /**
+   * 按配置装配的联网工具与持久研究完成检查。
+   */
+  private final TavilyTools tavilyTools;
 
   /**
    * 将产品审批决议与正式回执接回框架断点。
@@ -153,8 +170,8 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   @Override
-  public ModelView model() {
-    return properties.binding();
+  public ModelView model(String owner) {
+    return modelFactory.binding(owner);
   }
 
   @Override
@@ -186,8 +203,16 @@ public class AgentScopeEngine implements AgentEngine {
           }
           result.set(null);
           external.set(false);
+          Map<String, String> systemDecisions =
+              lease.kind().equals(TaskKind.AGENT.getCode())
+                  ? candidateTools.systemDecisions(lease)
+                  : Map.of();
           List<Msg> nextInput =
-              writes(lease) ? approvalResumption.input(lease, guarded, input) : input;
+              writes(lease)
+                  ? (systemDecisions.isEmpty()
+                      ? approvalResumption.input(lease, guarded, input)
+                      : approvalResumption.input(lease, guarded, input, systemDecisions))
+                  : input;
           harness
               .streamEvents(nextInput, ctx)
               .subscribeOn(agentBlockingScheduler)
@@ -198,6 +223,14 @@ public class AgentScopeEngine implements AgentEngine {
         } while (external.get());
         if (approval.get()) {
           throw new ApprovalRequiredException();
+        }
+        if (result.get() != null
+            && (lease.kind().equals(TaskKind.AGENT.getCode()) || lease.kind().equals(RESEARCH))) {
+          tavilyTools.requireSettled(lease);
+          if (lease.kind().equals(TaskKind.AGENT.getCode())) {
+            candidateTools.requireSettled(lease);
+            artifactTools.requireSettled(lease);
+          }
         }
         // 4. 非问答任务记录完成复核；有缺口仅允许补交一次，不能因此扩大权限。
         if (!lease.kind().equals(ANSWER)
@@ -230,11 +263,7 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private Model executionModel(ExecutionLease lease, BooleanSupplier keepRunning) {
-    ModelView binding = model();
-    if (!binding.available() || !binding.version().equals(lease.modelVersion())) {
-      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
-    }
-    Model provider = modelFactory.create();
+    Model provider = modelFactory.create(lease);
     PersonalMemoryModel memoryModel =
         new PersonalMemoryModel(provider, personalMemory, lease.ownerId());
     return new MeteredModel(
@@ -288,12 +317,13 @@ public class AgentScopeEngine implements AgentEngine {
     TaskExecutionMiddleware execution =
         new TaskExecutionMiddleware(tasks, lease, keepRunning, agentBlockingScheduler);
     return switch (lease.kind()) {
-      case "agent" -> HarnessFactory.agent(model, guarded, unifiedToolkit(lease), execution);
+      case "agent" ->
+          HarnessFactory.agent(model, guarded, unifiedToolkit(lease, keepRunning), execution);
       case RESEARCH ->
           HarnessFactory.research(
               model,
               guarded,
-              mcpTools.attach(knowledgeTools.toolkit(lease), lease),
+              researchToolkit(lease, keepRunning),
               new PlanFilesystem(tasks, lease),
               execution);
       case VALUE_ACTION ->
@@ -307,14 +337,25 @@ public class AgentScopeEngine implements AgentEngine {
     };
   }
 
-  private Toolkit unifiedToolkit(ExecutionLease lease) {
+  private Toolkit researchToolkit(ExecutionLease lease, BooleanSupplier active) {
+    Toolkit toolkit = mcpTools.attach(knowledgeTools.toolkit(lease), lease);
+    Toolkit tavily = tavilyTools.toolkit(lease, active);
+    for (String name : tavily.getToolNames()) {
+      toolkit.registerAgentTool(tavily.getTool(name));
+    }
+    return toolkit;
+  }
+
+  private Toolkit unifiedToolkit(ExecutionLease lease, BooleanSupplier active) {
     Toolkit toolkit = knowledgeTools.toolkit(lease);
     List<Toolkit> sources =
         List.of(
-            editTools.toolkit(lease),
+            candidateTools.toolkit(lease, active),
+            artifactTools.toolkit(lease, active),
             captureTools.toolkit(lease),
             mcpTools.toolkit(lease),
-            actionTools.toolkit(lease));
+            actionTools.toolkit(lease),
+            tavilyTools.toolkit(lease, active));
     for (Toolkit source : sources) {
       for (String name : source.getToolNames()) {
         toolkit.registerAgentTool(source.getTool(name));
@@ -341,12 +382,27 @@ public class AgentScopeEngine implements AgentEngine {
       prepareApproval(pending, lease, approval, external);
     } else if (event instanceof RequireExternalExecutionEvent && writes(lease)) {
       external.set(true);
+    } else if (event instanceof AllToolsDeniedEvent denied
+        && trustedValidationDenial(lease, denied)) {
+      // 可信系统校验拒绝的诊断已写回框架；允许原生循环继续修正，不能当作用户批准。
     } else if (event.getType() == AgentEventType.EXCEED_MAX_ITERS
         || event.getType() == AgentEventType.ALL_TOOLS_DENIED
         || event.getType() == AgentEventType.REQUIRE_USER_CONFIRM
         || event.getType() == AgentEventType.REQUIRE_EXTERNAL_EXECUTION) {
       throw new IllegalStateException("Unsupported execution outcome");
     }
+  }
+
+  private boolean trustedValidationDenial(ExecutionLease lease, AllToolsDeniedEvent event) {
+    if (!lease.kind().equals(TaskKind.AGENT.getCode()) || event.getDeniedToolCalls().isEmpty()) {
+      return false;
+    }
+    Map<String, String> decisions = candidateTools.systemDecisions(lease);
+    return event.getDeniedToolCalls().stream()
+        .allMatch(
+            call ->
+                call.getName().equals(DocumentTool.REQUEST.getCode())
+                    && decisions.containsKey(call.getId()));
   }
 
   private void prepareApproval(
@@ -365,9 +421,12 @@ public class AgentScopeEngine implements AgentEngine {
           } else {
             approval.set(true);
           }
-        } else if (Set.of(EditTools.PREPARE, EditTools.CREATE).contains(call.getName())) {
-          editTools.prepare(lease, call);
-          approval.set(true);
+        } else if (DocumentTool.REQUEST.getCode().equals(call.getName())) {
+          if (candidateTools.request(lease, call).proposal() != null) {
+            approval.set(true);
+          } else {
+            external.set(true);
+          }
         } else {
           throw new IllegalStateException("Tool ACL denied");
         }

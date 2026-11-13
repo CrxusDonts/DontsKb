@@ -40,6 +40,9 @@
 | 私有草稿、不可变公开快照、媒体授权与撤回        | [发布](features/publishing.md)                                                                                       |
 | 多文件与ZIP预览、原子导入、原生往返导出         | [工作区交换](features/exchange.md)                                                                                   |
 | 通用个人 Agent 阶段1与后续边界                  | [Agent 运行边界](agent-runtime.md)                                                                                   |
+| Tavily Search、Extract、Crawl、异步Research | [联网工具](features/tavily.md) |
+| Agent原生语义与受控作品准备 | [实现与验收入口](features/agent-rich-content.md) |
+| Agent原生富文本与特殊块目标设计（分片实施） | [特殊块读写设计](superpowers/specs/2026-11-11-agent-rich-blocks-design.md) |
 | Agent 分包、职责与字段/流程注释                 | [工程规范整理](verification/2026-11-08-agent-code-organization.md)                                                   |
 | JAR、镜像、资源与生产边界                       | [操作说明](operations.md)                                                                                            |
 | 开发协作与提交                                  | [贡献说明](../CONTRIBUTING.md)                                                                                       |
@@ -72,3 +75,9 @@ Agent当前验证：[阶段3文章审批切片](verification/2026-11-07-agent-st
 Agent会话状态与当前前端落实：[本次验证](verification/2026-11-07-agent-design-completion.md)。
 
 Responses 接入与两种协议验收：[验证记录](verification/2026-11-09-responses-api.md)。
+
+Agent原生语义与三类作品的当前实现、红绿、真实验收及限制见[完整补齐验证](verification/2026-11-12-agent-rich-blocks-completion.md)。
+
+[模型服务设置](features/model-settings.md)说明个人Responses配置、加密主密钥、任务版本与恢复边界。
+
+[E2B沙箱与脚本复用设计](superpowers/specs/2026-11-14-agent-sandbox-design.md)及[实施计划](superpowers/plans/2026-11-14-agent-sandbox.md)记录已确认的执行与真实S3目录方向，尚未实施，不代表当前已开放代码能力。

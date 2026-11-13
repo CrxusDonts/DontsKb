@@ -212,14 +212,14 @@ Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui`
 | 环境变量                            | 当前含义                                                                              |
 |-------------------------------------|---------------------------------------------------------------------------------------|
 | `BACKEND_AGENT_ENABLED`             | 默认 false；服务端显式允许受理模型任务                                                |
-| `BACKEND_AGENT_API_STYLE` | `chat`（默认）或 `responses`；其他值启动失败 |
-| `BACKEND_AGENT_BASE_URL`            | 部署者配置的 OpenAI-compatible endpoint，默认要求 HTTPS；禁止 userinfo/query/fragment |
-| `BACKEND_AGENT_MODEL_NAME`          | 部署者指定的模型名，最长200字符                                                       |
-| `BACKEND_AGENT_API_KEY`             | 进程注入密钥，不保存到产品表、不通过 API 返回                                         |
+| `BACKEND_AGENT_MODEL_MASTER_KEY` | 个人模型凭据的独立Base64 AES-256部署主密钥；缺省未就绪，不能保存个人Key |
+| `BACKEND_AGENT_BASE_URL`            | 未保存个人配置时的部署默认Responses基础地址，默认要求 HTTPS；禁止 userinfo/query/fragment |
+| `BACKEND_AGENT_MODEL_NAME`          | 部署默认模型名，最长200字符                                                       |
+| `BACKEND_AGENT_API_KEY`             | 部署默认凭据；个人Key由独立主密钥保护的版本表保存，任何Key均不回显                                         |
 | `BACKEND_AGENT_ALLOW_LOOPBACK_HTTP` | 默认 false；仅显式开启时允许字面量回环 HTTP，供本地受控 provider 验证                 |
 
 不从默认凭据链或旧仓库 `.env` 读取密钥。模型和连接重定向均关闭，不把授权头转发到另一来源；禁用 AgentScope
-原始日志，应用只记录安全状态与异常类别。配置可受理不代表真实模型能力已验证。当前是服务端安装的单个模型绑定，用户自定义模型管理仍待后续实现。
+原始日志，应用只记录安全状态与异常类别。配置可受理不代表真实模型能力已验证。统一「设置 → 模型服务」可保存本人地址、模型名与Key，新任务直接使用最新个人版本；旧任务及审批恢复保持原Responses版本。个人配置停用不会偷偷回退部署默认；详情见[模型服务设置](features/model-settings.md)。
 
 公开 HTTP 见[静态 OpenAPI](../backend-app/src/main/resources/static/openapi.yaml)。SSE 为显式流式例外，以 authenticated
 fetch 消费；快照和 sequence 恢复、重复事件去重、7天增量过期边界和未来游标强制重同步。单连接25秒，最多64观察者；最终任务/回答不依赖增量保留。
@@ -291,10 +291,12 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 
 四项评审修复的红绿、真实隔离结果与边界见[本轮验证](verification/2026-11-08-agent-review-fixes.md)。
 
-## Chat 与无状态 Responses
+## 无状态 Responses 单协议
 
-`BACKEND_AGENT_API_STYLE=chat` 保留 Chat Completions 路径，`responses` 使用官方 Responses 模型。
-两条路径都采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；历史任务完成复核为 8192（包含推理 token），统一任务不额外复核。
+可选联网能力见 [Tavily工具](features/tavily.md)：受控Search/Extract/Crawl和持久化异步Research，配置后才装配，沿用任务预算、材料与恢复边界。它们是应用函数工具，下文仍禁止模型供应商托管web_search。
+
+只保留官方Responses运行路径，已删除Chat Completions分支与直接模型扩展依赖。旧`api-style=chat`显式配置会启动失败；历史Chat任务保留审计并按模型不可用受阻，不重放或自动转换。
+Responses采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；历史任务完成复核为 8192（包含推理 token），统一任务不额外复核。
 推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此复核沿用主执行8192上限。仍保留每请求90秒、每轮12次与300秒预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
 
 完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响历史任务的完成复核，主执行不变。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
@@ -310,7 +312,6 @@ OpenRouter 公开地址配置示例（密钥通过进程环境安全注入）：
 
 ```bash
 BACKEND_AGENT_ENABLED=true
-BACKEND_AGENT_API_STYLE=responses
 BACKEND_AGENT_BASE_URL=https://openrouter.ai/api/v1
 # 本次hy4验收只对完成复核关闭内部推理；其他模型按各自支持范围选择或留空
 BACKEND_AGENT_COMPLETION_REASONING_EFFORT=none
@@ -318,14 +319,14 @@ BACKEND_AGENT_COMPLETION_REASONING_EFFORT=none
 ```
 
 默认只允许 HTTPS；测试才显式允许字面量 `127.0.0.1` / `[::1]` 的 HTTP。
-地址禁止 userinfo、query、fragment；两条路径均关闭重定向和隐式重试，不使用环境代理。
+地址禁止 userinfo、query、fragment；Responses关闭重定向和隐式重试，不使用环境代理。
 Responses 客户端强制 SDK 日志 OFF，即便宿主设置 OPENAI_LOG=debug 也不输出协议正文。
 SDK 注入边界和升级检查见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
 合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；
-缺省仍为 chat。合成通过不代表真实 OpenRouter 模型、外部 MCP 或原生设备已验收。
+缺省为responses且不再接受chat。合成通过不代表真实OpenRouter模型、外部MCP或原生设备已验收。
 
-真实模型兼容修复、两种协议连续验收、回归及边界见[本次记录](verification/2026-11-09-real-model-compatibility.md)。
+此前真实模型兼容修复及当时双协议的历史回归边界见[本次记录](verification/2026-11-09-real-model-compatibility.md)。
 
 ## 思考事件与实时观察
 
@@ -341,3 +342,17 @@ V35 将历史 `kind_resolved` 转为 `activity`，保留原序号与载荷。
 数据库与序号仍是续传依据，进程内通知不用于跨实例广播。
 
 本次合成模型、真实 PostgreSQL/Redis 与 JAR/SSE 验证见[流式事件验收](verification/2026-11-11-agent-streaming.md)。
+
+## 原生文章候选与模型纠错
+
+统一agent任务现使用六个文章工具：`get_document_capabilities`、`read_document_blocks`、`prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`request_document_approval`。prepare执行实际Markdown/原生校验，返回可定位的结构化诊断；只有request触发AgentScope原生ASK。旧类型历史任务仍沿原装配处理。
+
+新建正文复用正式CommonMark解析器；native和结构化operations保留原生节点、marks、blockId及baseRevision。候选与调用结果通过V37保存，按owner/task/goalRevision隔离；同call精确重放，版本CAS、初次加最多两次修正、目标累计六次修正及重复错误停止跨恢复有效。错误修正不创建正式审批；模型结束时仍有未提交/无效候选会阻塞。只读参数错误不消耗内容修复预算。
+
+request只冻结当前READY版本和digest；旧版本、错抄或不属于当前目标的候选返回不泄漏内容的系统拒绝，通过已持久的系统决议恢复为模型可读诊断。系统拒绝不是用户拒绝。实际确认仍走原审批、知识库事务与正式回执；新建与修改冻结真实原生正文，确认不重新解释候选。大提案S3上传在fenced数据库事务外执行。
+
+目录/native读取有界；outline每页64块、游标绑定owner/文章/修订/子树；native超64KiB明确要求缩小子树，绝不截断JSON。候选inspect读取保存的真实内容或摘要。
+
+原生语义处理器与`read_block_source`、`prepare_document_artifact`、`inspect_document_artifact`已接入通用任务。Mermaid/draw.io使用固定实际离线渲染器，HTML只结构校验；READY作品通过临时引用编译进原生候选，正式确认同事务绑定。draw.io只新建/整图替换。公开提案详情新增作品报告，Web可核对全部页与完整源码；生产开关保持关闭。配置、错误恢复、材料预算与实际边界见[原生语义与作品](features/agent-rich-content.md)。
+
+隔离验收：`python3 scripts/test_rich_content.py`建立本次专用PG并显式传入TEST_DATABASE_URL；`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario rich-content --skip-jdbc`使用已构建JAR，在本次PG/Redis/S3上运行真实HTTP/SSE和浏览器，模型传输为明确合成服务，不代表真实模型或外网渲染。

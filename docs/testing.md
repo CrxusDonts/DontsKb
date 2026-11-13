@@ -218,6 +218,8 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 ## Agent阶段1专用验收
 
+Tavily联网工具另有不需要密钥的`Tavily*Test`，覆盖实际回环HTTP、ACL/预算、Harness执行和研究状态机。`python3 scripts/test_tavily.py`创建本轮专用PostgreSQL，显式注入`TEST_DATABASE_URL`，验证V36及真实MyBatis存储；`--live --agent-env agent-model.env`显式运行真实四类Tavily API，不使用日常数据库。真实模型选择工具与真实外部服务响应是两项独立验收，详见[Tavily工具](features/tavily.md)。
+
 同一入口支持 `--api-style chat|responses`，默认 chat。两种协议共用业务脚本与真实中间件；Responses 使用无状态函数工具流。
 模型协议快速测试 `AgentModelFactoryTest` 使用本地 HttpServer，覆盖流式文本、分片参数、分类选择、完整历史、错误、超时、真实连接取消及订阅隔离。
 `OPENAI_LOG=debug` 下也可运行这些测试，SDK 客户端固定关闭日志。真实模型与外部 MCP 不属于合成协议通过的证明。
@@ -249,3 +251,22 @@ HTTP/SSE 和回环 MCP JSON-RPC 服务。`AgentPersistenceAcceptanceIT`、`Agent
 
 HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远端已提交但丢失响应、刷新后按原操作只读核实、停止后既成回执不消失；不重复发送写命令。报告与限制见[受控写入验证](verification/2026-11-07-agent-mcp-writes.md)
 。数据库测试仍只接受显式专用 `TEST_DATABASE_URL`。
+
+## Agent 语义操作与实际作品
+
+`SemanticOperationsTest`、`TableSemanticTest`覆盖原生无损语义编译；`ArtifactSourceTest`检查XML/压缩/资源/完整HTML，`ArtifactPreparationTest`与`ArtifactRecoveryTest`检查持久预算、稳定上传键、版本/停止恢复及私有资源关闭启动。`ArtifactToolRecoveryTest`覆盖可纠正参数与鉴权异常分离，`ArtifactRuntimeTest`在显式镜像身份下执行实际浏览器渲染、多页、错误与取消回收。
+
+```sh
+./mvnw -q -pl backend-app -am -DskipTests -Dspotless.check.skip=true package
+python3 scripts/build_agent_renderer.py
+python3 scripts/test_rich_content.py
+ARTIFACT_RENDERER_IMAGE=sha256:固定构建镜像身份 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
+```
+
+隔离入口创建自己拥有的PG/Redis/S3，真实JDBC/HTTP/SSE与Web，无日常库回退。作品场景验证三种坏源→同身份修正→全部页与私有源→单次确认/幂等回执/BOUND，再读取实际旧源并整体替换三类作品。浏览器检查默认HTML暂停与显式隔离执行、完整长源、桌面/窄屏浅深、刷新和确认。模型提供方明确为合成协议，不能由这些测试推断真实模型质量或真实外部MCP、物理输入法、真机原生壳及屏幕阅读器已验收。
+
+## 模型服务设置与Responses单协议
+
+`ModelSettingsTest`和`ModelCredentialsTest`先红后绿验证CAS、精确操作回放、旧版本/owner隔离及独立GCM。`PersonalModelFactoryTest`实际HTTP检查旧任务原model/Key及根地址；`ModelNetworkBoundaryTest`在派发前拒绝字面私网。`OpenApiContractTest`限定公开元数据与writeOnly Key，拒绝chat协议。
+
+`python3 scripts/test_rich_content.py --test-class ModelSettingsPersistenceTest`只在新建专用显式TEST_DATABASE_URL中检查V39、并发幂等及密文。`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario model-settings`运行真实JAR/HTTP/PG/Redis、配置轮换后JVM重启及旧审批恢复，再经统一设置浏览器保存/冲突重载和新Responses任务；提供方明确合成。主密钥仅对测试专用进程注入，不改用户环境文件。

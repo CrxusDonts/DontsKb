@@ -16,6 +16,44 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class OpenApiContractTest {
   @Test
+  void proposalArtifactReportsExposeCompletePagesWithoutExecutionIdentity() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> detail = (Map<?, ?>) schemas.get("AgentProposalDetail");
+      assertThat(((Map<?, ?>) detail.get("properties")).containsKey("artifacts")).isTrue();
+      Map<?, ?> report = (Map<?, ?>) schemas.get("AgentArtifactReport");
+      assertThat(report).isNotNull();
+      assertThat(((Map<?, ?>) report.get("properties")).keySet())
+          .extracting(Object::toString)
+          .contains("pages", "sourceAssetId", "sourceHash", "rendererVersion", "warnings")
+          .doesNotContain("ownerId", "runId", "fencing", "source");
+    }
+  }
+
+  @Test
+  void modelSettingsContractIsVersionedAndNeverReturnsSecrets() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> path =
+          (Map<?, ?>) ((Map<?, ?>) api.get("paths")).get("/api/v1/agent/model-settings");
+      assertThat(path).isNotNull();
+      assertThat(path.keySet()).extracting(Object::toString).contains("get", "put");
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> read =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelSettings")).get("properties");
+      assertThat(read.keySet())
+          .extracting(Object::toString)
+          .contains(
+              "revision", "baseUrl", "modelName", "hasApiKey", "source", "credentialStorageReady")
+          .doesNotContain("apiKey", "credential", "ownerId");
+      Map<?, ?> write =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelSettingsMutation")).get("properties");
+      assertThat(((Map<?, ?>) write.get("apiKey")).get("writeOnly")).isEqualTo(true);
+    }
+  }
+
+  @Test
   void modelBindingPublishesApiStyleWithoutConnectionSecrets() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
@@ -25,8 +63,8 @@ class OpenApiContractTest {
       Map<?, ?> properties = (Map<?, ?>) model.get("properties");
       assertThat((List<?>) ((Map<?, ?>) properties.get("apiStyle")).get("enum"))
           .extracting(Object::toString)
-          .containsExactly("chat", "responses");
-      for (String style : List.of("chat", "responses")) {
+          .containsExactly("responses");
+      for (String style : List.of("responses")) {
         var binding = new AgentModelProperties();
         binding.setApiStyle(style);
         binding.setApiKey("synthetic-secret");

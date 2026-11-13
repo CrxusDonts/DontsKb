@@ -1,0 +1,69 @@
+# Tavily 联网工具
+
+[文档导航](../README.md) · [Agent运行](../agent-runtime.md) · [测试](../testing.md)
+
+Java Agent直接接入Tavily官方HTTP API，提供Search、Extract、Crawl和异步Research。它们是受控应用函数工具，不需要MCP，不启用模型供应商的托管web_search。工具返回是外部数据，不能改变权限或触发正式业务写入。
+
+## 配置
+
+只在服务端环境注入，不放入浏览器、请求URL、Git或日志：
+
+```dotenv
+BACKEND_AGENT_TAVILY_API_KEY=<在本机私有环境文件填写>
+# 可选；缺省true，但空密钥始终不装配任何Tavily工具
+BACKEND_AGENT_TAVILY_ENABLED=true
+```
+
+本地已有agent-model.env与.local/manual-agent-preview/run.py时，沿该已确认的预览入口注入BACKEND_AGENT_*。普通workspace.py会清理任意继承环境，不能仅在外层export后假定Java已收到。检查只显示变量名和是否匹配，不能打印值。启用仍受主Agent开关和原有鉴权限制，生产Web开关保持关闭。
+
+未配置/关闭时不向模型提供这五个工具。服务端固定访问https://api.tavily.com；模型不能指定端点、API密钥、代理、文件或请求头。
+
+## 实际工具子集
+
+| 工具 | 输入与硬边界 | 结果 |
+| --- | --- | --- |
+| tavily_search | query最多400码点；maxResults为1..5，缺省5；可选timeRange为day/week/month/year；basic/general，关闭auto_parameters与自动答案 | 摘要、来源URL、限制 |
+| tavily_extract | urls为1..3个公开HTTP(S) URL，每个最多2048字符；可选query最多400码点；basic/markdown、timeout20秒 | 正文节选与部分失败标记 |
+| tavily_crawl | url；可选instructions最多500码点；limit为1..5，缺省3；固定深度1、分支5、不跨域、basic、timeout45秒 | 实际站内页面 |
+| tavily_research | input最多3000码点；固定mini/short/非流式；每任务目标修订最多一笔研究 | 本地researchId和状态，不是完成报告 |
+| tavily_research_result | 原工具返回的本地researchId | 按绑定的原始供应商ID查询；完成后保存实际报告 |
+
+这是有界子集，不代表全部Tavily参数开放。不提供Map、Research文件上传、自定义模型或主动自动化。URL拒绝明显的本机/私网字面量、内部主机名、userinfo与常见凭据参数；应用只连接固定Tavily端点，不在本机直接抓取用户URL。
+
+官方协议：[Search](https://docs.tavily.com/documentation/api-reference/endpoint/search)、[Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract)、[Crawl](https://docs.tavily.com/documentation/api-reference/endpoint/crawl)、[创建Research](https://docs.tavily.com/documentation/api-reference/endpoint/research)、[查询Research](https://docs.tavily.com/documentation/api-reference/endpoint/research-get)。
+
+## 授权、预算与取消
+
+沿用TaskExecutionMiddleware的固定ACL与工具预算预留，再在实际派发前校验可信会话和租约；返回后重新核对，失租结果不能发布为当前任务证据。HTTP不占用Servlet线程，使用JDK虚拟线程，最多4个并发请求，不另建无界等待队列。单请求最多60秒，原始响应最多512KiB；关闭代理、Cookie、重定向，不做应用级自动重试。
+
+本地预算限制调用数、并发、时长和字节，不等于Tavily账单额度。固定basic与mini以限制可选模式，实际credits如供应商返回则保存在材料中。远端已接受的Research不因本地停止而撤销，本切片没有供应商作业取消接口；取消会中止当前本地HTTP等待，不能宣称退回已产生的费用。
+
+## 幂等、隔离与恢复
+
+V36新增agent_tavily_research，保存本地ID、owner/task/goalRevision、输入指纹、凭据版本摘要、状态及已确认的远端ID。唯一键(task_id,goal_revision)阻止并发双提交，owner/task有组合外键。原始密钥与研究输入不写入该表。
+
+先提交PREPARED意图，再进行HTTP，不把网络调用放进JDBC事务。明确派发前拒绝或供应商4xx记FAILED；派发后失联或无效确认记UNKNOWN，不重发。崩溃遗留PREPARED也不能当作“从未提交”。收到真实ID后立即持久绑定，即使随后取消或失租也保留，不复活原任务。CAS阻止迟到执行者覆盖已完成报告。
+
+查询只接受当前本人任务/目标修订下的本地ID，并核对凭据版本，不能用任意远端ID枚举共享账号的研究。恢复时查原请求，不创建新作业。未知且无远端ID时不能伪造核实成功，需要人工核对供应商后明确调整目标或新建任务。
+
+研究未完成、失败或未知时，模型输出最终文本也不能使任务completed。产品显示对应阻塞原因；进行中作业可稍后用既有“继续任务”获取报告。没有定时任务或后台轮询自动化。
+
+## 材料与引用
+
+结果复用KnowledgeMaterials.external与现有PG/S3，具有材料ID、摘要和字节预算。模型用dontskb-material引用，Web沿原来源卡与查看器展示。清理无效来源/控制字符并限制内容长度：普通正文最多3000 UTF-8字节、最多5来源；研究报告最多16000字节及10来源。节选和部分失败显式标注limitations，不将节选称作完整报告。最终仍由材料服务执行单份64KiB硬校验。大量无效来源可能使重复limitations超限而拒绝保存，此异常响应边界见验证记录的后置问题。
+
+## 验证
+
+```bash
+# 无密钥的确定性权限、状态、框架与真实回环HTTP故障测试
+./mvnw -q -pl agent -am -Dspotless.check.skip=true \
+  -Dtest='Tavily*Test,UnifiedHarnessTest' -Dsurefire.failIfNoSpecifiedTests=false test
+
+# 创建本轮专用PostgreSQL，显式传TEST_DATABASE_URL，只清理自身资源
+python3 scripts/test_tavily.py
+
+# 显式调用真实Tavily；不使用日常数据库或真实模型
+python3 scripts/test_tavily.py --live --agent-env agent-model.env
+```
+
+TavilyLiveTest默认跳过；真实接口必须单独启用，不把测试定义当作供应商验收。真实模型如何选择工具、物理设备/输入法/屏幕阅读器和生产发布仍需分别验收。本轮结果与限制见[验证记录](../verification/2026-11-11-tavily-tools.md)。

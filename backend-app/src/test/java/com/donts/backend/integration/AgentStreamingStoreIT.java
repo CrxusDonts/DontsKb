@@ -62,7 +62,7 @@ class AgentStreamingStoreIT {
             .id();
     var session = new SessionReference(owner, "a".repeat(64));
     String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "deterministic-only", "contract-v1", true, "chat");
+    var model = new ModelView("contract", "deterministic-only", "contract-v1", true, "responses");
     tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "思考事务", model);
     var lease = tasks.claim().orElseThrow();
     long baseline = tasks.snapshot(owner, conversation).sequence();

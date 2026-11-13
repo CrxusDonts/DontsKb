@@ -40,8 +40,11 @@ public class StatelessResponsesModel implements Model {
                       .build();
               GenerateOptions effective = GenerateOptions.mergeOptions(policy, options);
               Map<String, List<ToolUseBlock>> fragments = new LinkedHashMap<>();
-              return delegate.stream(messages, tools, effective)
-                  .map(response -> normalize(response, fragments));
+              // 官方映射器拒绝没有加密内容的思考块，重放前必须去掉不可重放的思考。
+              return delegate.stream(replayable(messages), tools, effective)
+                  .map(
+                      response ->
+                          normalize(ReasoningTextTranslator.translate(response), fragments));
             })
         .onErrorMap(error -> new IllegalStateException("Agent model request failed"));
   }
@@ -57,11 +60,8 @@ public class StatelessResponsesModel implements Model {
         }
         fragments.computeIfAbsent(call.getId(), ignored -> new ArrayList<>()).add(call);
       } else if (block instanceof ThinkingBlock thinking) {
-        // 官方映射器只接受可重放的加密思考；普通摘要不是用户上下文，不能伪造为消息。
-        if (thinking.getMetadata() != null
-            && thinking.getMetadata().get("openai.reasoning.encrypted_content")
-                instanceof String encrypted
-            && !encrypted.isBlank()) {
+        // 带文本的思考要流式展示；可重放的加密思考原样保留。空白思考块丢弃。
+        if (!blank(thinking.getThinking()) || replayable(thinking)) {
           content.add(block);
         }
       } else {
@@ -94,5 +94,33 @@ public class StatelessResponsesModel implements Model {
         .usage(response.getUsage())
         .finishReason(finish)
         .build();
+  }
+
+  /** 官方映射器遇到没有加密内容的思考块会抛错，重放前去掉这类块，其余内容原样保留。 */
+  private List<Msg> replayable(List<Msg> messages) {
+    return messages.stream().map(this::replayable).toList();
+  }
+
+  private Msg replayable(Msg message) {
+    if (message.getContent().stream()
+        .noneMatch(b -> b instanceof ThinkingBlock t && !replayable(t))) {
+      return message;
+    }
+    List<ContentBlock> kept =
+        message.getContent().stream()
+            .filter(b -> !(b instanceof ThinkingBlock t) || replayable(t))
+            .toList();
+    return message.withContent(kept);
+  }
+
+  private boolean replayable(ThinkingBlock thinking) {
+    return thinking.getMetadata() != null
+        && thinking.getMetadata().get("openai.reasoning.encrypted_content")
+            instanceof String encrypted
+        && !encrypted.isBlank();
+  }
+
+  private static boolean blank(String text) {
+    return text == null || text.isBlank();
   }
 }

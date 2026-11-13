@@ -231,11 +231,16 @@ class ArchitectureTest {
           .haveFullyQualifiedName("tools.jackson.databind.json.JsonMapper");
 
   /**
-   * 运行日志通过 SLF4J，不能绕过日志配置写标准输出。
+   * 运行日志通过SLF4J。唯一例外为不启动Spring的离线一次性RenderWorker，其stdout是有界IPC协议，不能写日志。
    */
   @ArchTest
   static final ArchRule productionMustNotWriteSystemOut =
-      noClasses().should().accessField(System.class, "out");
+      noClasses()
+          .that()
+          .doNotHaveFullyQualifiedName(
+              "com.donts.backend.agent.infrastructure.content.render.RenderWorker")
+          .should()
+          .accessField(System.class, "out");
 
   /**
    * 标准错误也不能替代日志级别、格式和输出策略。

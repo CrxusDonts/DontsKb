@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public interface AgentEngine {
-  ModelView model();
+  ModelView model(String owner);
 
   String execute(ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning);
 }

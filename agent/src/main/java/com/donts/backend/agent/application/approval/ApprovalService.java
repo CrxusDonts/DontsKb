@@ -157,6 +157,31 @@ public class ApprovalService {
     return offload(lease, proposal);
   }
 
+  /** 候选已由产品校验；仅冻结PG提案，调用方可与候选状态同事务提交。 */
+  public ProposalSummary freezeCreate(
+      ExecutionLease lease, String call, CreateProposalContent content) {
+    if (!lease.kind().equals(TaskKind.AGENT.getCode())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    content.content();
+    return approvals.prepareCreate(lease, call, content);
+  }
+
+  /** 冻结此前检查的确切候选，不重新解释操作或调用预览。 */
+  public ProposalSummary freezeEdit(
+      ExecutionLease lease, String call, String document, EditProposalContent content) {
+    if (!lease.kind().equals(TaskKind.AGENT.getCode())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return approvals.prepare(lease, call, document, content);
+  }
+
+  /** PG提案与候选提交后再执行不可变材料上传，不把外部I/O放进JDBC事务。 */
+  public ProposalSummary offloadCandidate(ExecutionLease lease, ProposalSummary proposal) {
+    tasks.fenced(lease, () -> true);
+    return offload(lease, proposal);
+  }
+
   public ProposalSummary prepareAction(
       ExecutionLease lease, String call, McpActionContent content) {
     return external.prepare(lease, call, content);

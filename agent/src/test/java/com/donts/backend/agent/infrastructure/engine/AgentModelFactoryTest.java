@@ -37,7 +37,7 @@ class AgentModelFactoryTest {
   static class BindingConfiguration {}
 
   @Test
-  void bindsDefaultAndBothStylesAndFailsStartupForInvalidStyle() {
+  void defaultsToResponsesAndRejectsChatCompletionsConfiguration() {
     var runner =
         new ApplicationContextRunner()
             .withInitializer(
@@ -47,21 +47,22 @@ class AgentModelFactoryTest {
                         .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
             .withUserConfiguration(BindingConfiguration.class);
     runner.run(
-        ctx -> assertThat(ctx.getBean(AgentModelProperties.class).getApiStyle()).isEqualTo("chat"));
-    for (String style : List.of("chat", "responses")) {
+        ctx ->
+            assertThat(ctx.getBean(AgentModelProperties.class).getApiStyle())
+                .isEqualTo("responses"));
+    runner
+        .withPropertyValues("backend.agent.api-style=responses")
+        .run(
+            ctx ->
+                assertThat(ctx.getBean(AgentModelProperties.class).binding().apiStyle())
+                    .isEqualTo("responses"));
+    for (String style : List.of("chat", "unknown"))
       runner
           .withPropertyValues("backend.agent.api-style=" + style)
           .run(
               ctx ->
-                  assertThat(ctx.getBean(AgentModelProperties.class).binding().apiStyle())
-                      .isEqualTo(style));
-    }
-    runner
-        .withPropertyValues("backend.agent.api-style=unknown")
-        .run(
-            ctx ->
-                assertThat(ctx.getStartupFailure())
-                    .hasStackTraceContaining("BACKEND_AGENT_API_STYLE must be chat or responses"));
+                  assertThat(ctx.getStartupFailure())
+                      .hasStackTraceContaining("Only Responses API is supported"));
   }
 
   @Test
@@ -128,7 +129,11 @@ class AgentModelFactoryTest {
         server.start();
         var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
         try (var factory =
-            new AgentModelFactory(properties("responses", base(server)), transport)) {
+            new AgentModelFactory(
+                properties("responses", base(server)),
+                transport,
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.model.ModelSettings.class))) {
           Model metered =
               new MeteredModel(factory.create(), () -> {}, () -> true, Schedulers.immediate());
           var responses =
@@ -158,8 +163,8 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void configuredReasoningEffortIsVersionedAndUsesBothNativeProtocolFields() throws Exception {
-    for (String style : List.of("chat", "responses")) {
+  void configuredReasoningEffortIsVersionedAndUsesResponsesNativeField() throws Exception {
+    for (String style : List.of("responses")) {
       var request = new AtomicReference<Map<?, ?>>();
       HttpServer server = server();
       server.createContext(
@@ -169,10 +174,7 @@ class AgentModelFactoryTest {
                 JsonUtils.fromJson(
                     new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
                     Map.class));
-            String body =
-                style.equals("responses")
-                    ? terminal("completed", List.of())
-                    : "data: {\"id\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"回答\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+            String body = terminal("completed", List.of());
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             e.getResponseHeaders().add("Content-Type", "text/event-stream");
             e.sendResponseHeaders(200, bytes.length);
@@ -186,7 +188,12 @@ class AgentModelFactoryTest {
       assertThat(p.getCompletionReasoningEffort()).isNull();
       p.setCompletionReasoningEffort("none");
       assertThat(p.binding().version()).isNotEqualTo(defaultVersion);
-      try (var factory = new AgentModelFactory(p, transport)) {
+      try (var factory =
+          new AgentModelFactory(
+              p,
+              transport,
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class))) {
         assertThat(
                 factory.create().stream(
                         messages(),
@@ -198,9 +205,7 @@ class AgentModelFactoryTest {
                     .collectList()
                     .block(Duration.ofSeconds(5)))
             .isNotEmpty();
-        if (style.equals("chat"))
-          assertThat(request.get().get("reasoning_effort")).isEqualTo("none");
-        else assertThat(request.get().get("reasoning")).isEqualTo(Map.of("effort", "none"));
+        assertThat(request.get().get("reasoning")).isEqualTo(Map.of("effort", "none"));
         p.setCompletionReasoningEffort("");
         assertThat(p.getCompletionReasoningEffort()).isNull();
         assertThat(p.binding().version()).isEqualTo(defaultVersion);
@@ -215,7 +220,7 @@ class AgentModelFactoryTest {
 
   @Test
   void checksAddressesAndNeverSerializesSecrets() {
-    for (String style : List.of("chat", "responses")) {
+    for (String style : List.of("responses")) {
       var p = properties(style, "https://models.example/v1");
       p.setAllowLoopbackHttp(false);
       assertThat(p.binding().available()).isTrue();
@@ -245,7 +250,7 @@ class AgentModelFactoryTest {
 
   @Test
   void refusesCrossOriginRedirectsWithoutForwardingAuthorization() throws Exception {
-    for (String style : List.of("chat", "responses")) {
+    for (String style : List.of("responses")) {
       for (int code : List.of(301, 302, 303, 307, 308)) {
         AtomicInteger targetCalls = new AtomicInteger();
         HttpServer target = server();
@@ -272,7 +277,12 @@ class AgentModelFactoryTest {
             });
         source.start();
         var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-        try (var factory = new AgentModelFactory(properties(style, base(source)), transport)) {
+        try (var factory =
+            new AgentModelFactory(
+                properties(style, base(source)),
+                transport,
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.model.ModelSettings.class))) {
           assertThatThrownBy(
                   () ->
                       factory.create().stream(messages(), List.of(), null)
@@ -322,7 +332,12 @@ class AgentModelFactoryTest {
         });
     server.start();
     var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties("responses", base(server)), transport)) {
+    try (var factory =
+        new AgentModelFactory(
+            properties("responses", base(server)),
+            transport,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class))) {
       Model model = factory.create();
       var responses =
           model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
@@ -388,7 +403,12 @@ class AgentModelFactoryTest {
         });
     server.start();
     var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties("responses", base(server)), transport)) {
+    try (var factory =
+        new AgentModelFactory(
+            properties("responses", base(server)),
+            transport,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class))) {
       AtomicInteger reservations = new AtomicInteger();
       Model metered =
           new MeteredModel(
@@ -500,7 +520,12 @@ class AgentModelFactoryTest {
       var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
       PrintStream old = System.err;
       ByteArrayOutputStream logs = new ByteArrayOutputStream();
-      try (var factory = new AgentModelFactory(properties("responses", base(server)), transport);
+      try (var factory =
+              new AgentModelFactory(
+                  properties("responses", base(server)),
+                  transport,
+                  org.mockito.Mockito.mock(
+                      com.donts.backend.agent.application.model.ModelSettings.class));
           var captured = new PrintStream(logs, true, StandardCharsets.UTF_8)) {
         System.setErr(captured);
         Model metered =
@@ -550,7 +575,12 @@ class AgentModelFactoryTest {
         });
     server.start();
     var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties("responses", base(server)), transport)) {
+    try (var factory =
+        new AgentModelFactory(
+            properties("responses", base(server)),
+            transport,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class))) {
       ExecutionConfig config =
           ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofMillis(150)).build();
       GenerateOptions options = GenerateOptions.builder().executionConfig(config).build();
@@ -578,7 +608,11 @@ class AgentModelFactoryTest {
   void forbidsServerStateAndHostedToolsBeforeNetworkDispatch() {
     var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
     try (var factory =
-        new AgentModelFactory(properties("responses", "https://models.example/v1"), transport)) {
+        new AgentModelFactory(
+            properties("responses", "https://models.example/v1"),
+            transport,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class))) {
       for (Map<String, Object> params :
           List.of(
               Map.<String, Object>of("store", true),
@@ -599,7 +633,7 @@ class AgentModelFactoryTest {
 
   @Test
   void doesNotLogSecretsEchoedInHttpErrorBodiesForEitherStyle() throws Exception {
-    for (String style : List.of("chat", "responses")) {
+    for (String style : List.of("responses")) {
       HttpServer server = server();
       server.createContext(
           "/",
@@ -618,7 +652,12 @@ class AgentModelFactoryTest {
           new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
       appender.start();
       logger.addAppender(appender);
-      try (var factory = new AgentModelFactory(properties(style, base(server)), transport)) {
+      try (var factory =
+          new AgentModelFactory(
+              properties(style, base(server)),
+              transport,
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class))) {
         assertThatThrownBy(
                 () ->
                     factory.create().stream(messages(), List.of(), null)
@@ -638,8 +677,8 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void refusesSameOriginRedirectsForBothStyles() throws Exception {
-    for (String style : List.of("chat", "responses")) {
+  void refusesSameOriginRedirectsForResponses() throws Exception {
+    for (String style : List.of("responses")) {
       AtomicInteger targetCalls = new AtomicInteger();
       HttpServer server = server();
       server.createContext(
@@ -659,7 +698,12 @@ class AgentModelFactoryTest {
           });
       server.start();
       var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-      try (var factory = new AgentModelFactory(properties(style, base(server)), transport)) {
+      try (var factory =
+          new AgentModelFactory(
+              properties(style, base(server)),
+              transport,
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class))) {
         assertThatThrownBy(
                 () ->
                     factory.create().stream(messages(), List.of(), null)
@@ -728,7 +772,12 @@ class AgentModelFactoryTest {
         });
     server.start();
     var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties("responses", base(server)), transport)) {
+    try (var factory =
+        new AgentModelFactory(
+            properties("responses", base(server)),
+            transport,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class))) {
       Model model = factory.create();
       ToolSchema schema = ToolSchema.builder().name("read_document").description("read").build();
       var first =
@@ -799,7 +848,12 @@ class AgentModelFactoryTest {
           });
       server.start();
       var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-      try (var factory = new AgentModelFactory(properties("responses", base(server)), transport)) {
+      try (var factory =
+          new AgentModelFactory(
+              properties("responses", base(server)),
+              transport,
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class))) {
         Model model = factory.create();
         var first =
             model.stream(messages(), List.of(), null).subscribe(ignored -> {}, ignored -> {});

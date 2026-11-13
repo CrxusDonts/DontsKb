@@ -4767,6 +4767,45 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ContentEditCommitRequest"
+  /api/v1/agent/model-settings:
+    get:
+      tags: [Agent]
+      operationId: getAgentModelSettings
+      summary: 当前账号的非秘密模型设置；固定Responses协议
+      responses:
+        '200':
+          description: 个人配置或部署默认，不含Key或密文
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModelSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      tags: [Agent]
+      operationId: updateAgentModelSettings
+      summary: 幂等保存个人新版本；只影响新任务，旧任务按原版本恢复
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentModelSettingsMutation'
+      responses:
+        '200':
+          description: 原操作精确重放或新修订；Key仅服务端加密存储
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModelSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/models:
     get:
       tags:
@@ -5898,6 +5937,7 @@ components:
             - fence_info_as_text
             - lossy_format
             - asset_position_as_text
+            - TASK_CHECKED_STATE_REMOVED
         desc:
           type: string
           description: 固定中文说明，不含正文、URL或资源地址
@@ -10804,6 +10844,72 @@ components:
           type: integer
           format: int64
           minimum: 0
+    AgentModelSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, baseUrl, modelName, enabled, hasApiKey, source, credentialStorageReady, apiStyle]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        baseUrl:
+          type: string
+          maxLength: 2048
+        modelName:
+          type: string
+          maxLength: 200
+        enabled:
+          type: boolean
+        hasApiKey:
+          type: boolean
+        source:
+          type: string
+          enum: [personal, deployment]
+        credentialStorageReady:
+          type: boolean
+        apiStyle:
+          type: string
+          enum: [responses]
+    AgentModelSettingsMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseRevision, baseUrl, modelName, enabled]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        baseUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: API基础地址，不包含/responses；HTTPS或部署明确允许的回环HTTP
+        modelName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        apiKey:
+          type: [string, 'null']
+          maxLength: 4096
+          writeOnly: true
+          description: 新Key；缺省或null保持已保存个人Key，初次不可省略；不读取部署Key
+        enabled:
+          type: boolean
+    AgentModelSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code:
+          const: success
+        desc:
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentModelSettings'
     AgentModel:
       type: object
       additionalProperties: false
@@ -10822,7 +10928,7 @@ components:
           type: string
         apiStyle:
           type: string
-          enum: [chat, responses]
+          enum: [responses]
         available:
           type: boolean
     AgentTask:
@@ -11395,6 +11501,7 @@ components:
         - afterContent
         - changedBlockIds
         - warnings
+        - artifacts
       properties:
         proposal:
           $ref: '#/components/schemas/AgentProposal'
@@ -11424,6 +11531,60 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarkdownWarning'
+        artifacts:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/AgentArtifactReport'
+    AgentArtifactPage:
+      type: object
+      additionalProperties: false
+      required: [name, assetId, width, height]
+      properties:
+        name: {type: string}
+        assetId: {type: string, format: uuid}
+        width: {type: integer, minimum: 1, maximum: 4096}
+        height: {type: integer, minimum: 1, maximum: 4096}
+    AgentArtifactIssue:
+      type: object
+      additionalProperties: false
+      required: [code, path, message, actual, expected]
+      properties:
+        code: {type: string}
+        path: {type: string}
+        message: {type: string}
+        actual: {}
+        expected: {type: object, additionalProperties: true}
+    AgentArtifactWarning:
+      type: object
+      additionalProperties: false
+      required: [code, desc]
+      properties:
+        code: {type: string}
+        desc: {type: string}
+    AgentArtifactReport:
+      type: object
+      additionalProperties: false
+      required: [artifactId, artifactVersion, kind, status, sourceAssetId, sourceHash, pages, warnings, issues, rendererVersion, repairAttemptsRemaining]
+      properties:
+        artifactId: {type: string, format: uuid}
+        artifactVersion: {type: integer, minimum: 1, maximum: 3}
+        kind: {type: string, enum: [mermaid, drawio, html]}
+        status: {type: string, enum: [preparing, needs_correction, ready, bound, repair_stopped, unavailable]}
+        sourceAssetId: {type: [string, 'null'], format: uuid}
+        sourceHash: {type: [string, 'null']}
+        pages:
+          type: array
+          maxItems: 10
+          items: {$ref: '#/components/schemas/AgentArtifactPage'}
+        warnings:
+          type: array
+          items: {$ref: '#/components/schemas/AgentArtifactWarning'}
+        issues:
+          type: array
+          items: {$ref: '#/components/schemas/AgentArtifactIssue'}
+        rendererVersion: {type: string}
+        repairAttemptsRemaining: {type: integer, minimum: 0, maximum: 2}
     AgentProposalDecision:
       type: object
       additionalProperties: false

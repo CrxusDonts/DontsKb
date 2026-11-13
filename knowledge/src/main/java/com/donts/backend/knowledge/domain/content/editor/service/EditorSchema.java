@@ -14,6 +14,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EditorSchema {
   /**
+   * 原生文字颜色mark。
+   */
+  private static final String TEXT_COLOR = "textColor";
+
+  /**
+   * 原生高亮mark。
+   */
+  private static final String HIGHLIGHT = "highlight";
+
+  /**
    * 文字颜色和高亮共用的原生样式属性键。
    */
   private static final String COLOR = "color";
@@ -29,6 +39,17 @@ public final class EditorSchema {
    */
   private static final Set<String> BACKGROUND_COLORS =
       Set.of("#e8e6e1", "#f8dfe0", "#fae8cf", "#dcecdf", "#dce9fa", "#eddff5");
+
+  /**
+   * 返回当前原生规则实际使用的不可变调色板，不允许能力说明另建宽松颜色集合。
+   */
+  public static Set<String> allowedColors(String mark) {
+    return switch (mark) {
+      case TEXT_COLOR -> TEXT_COLORS;
+      case HIGHLIGHT -> BACKGROUND_COLORS;
+      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+    };
+  }
 
   public static Map<String, Object> immutableAttributes(Map<String, Object> attributes) {
     if (attributes == null) {
@@ -51,17 +72,17 @@ public final class EditorSchema {
     Set<String> allowed =
         switch (type == null ? "" : type) {
           case "bold", "italic", "strike", "underline", "code" -> Set.of();
-          case "highlight", "textColor" -> Set.of(COLOR);
+          case HIGHLIGHT, TEXT_COLOR -> Set.of(COLOR);
           case "link" -> Set.of("href", "target", "rel", "class", "title");
           default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
         };
     if (!allowed.containsAll(values.keySet())) {
       fail();
     }
-    if (type.equals("textColor")) {
+    if (type.equals(TEXT_COLOR)) {
       choice(values.get(COLOR), false, TEXT_COLORS);
     }
-    if (type.equals("highlight")) {
+    if (type.equals(HIGHLIGHT)) {
       choice(values.get(COLOR), true, BACKGROUND_COLORS);
     }
     if (type.equals("link")) {

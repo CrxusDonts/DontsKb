@@ -1,8 +1,10 @@
 package com.donts.backend.agent.infrastructure.execution.task;
 
+import com.donts.backend.agent.application.content.dto.CandidatePendingException;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.tavily.dto.TavilyResearchIncompleteException;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
@@ -136,6 +138,12 @@ public class AgentWorker implements SmartLifecycle {
                 .kind();
         TaskKind.fromCode(resolvedKind);
         code = resolvedKind.equals("edit") ? "edit_check_failed" : "research_check_failed";
+      }
+      if (code == null && error instanceof TavilyResearchIncompleteException research) {
+        code = research.code();
+      }
+      if (code == null && error instanceof CandidatePendingException) {
+        code = "document_candidate_pending";
       }
       if (code == null && error instanceof IncompleteModelOutputException) {
         code = "model_output_incomplete";

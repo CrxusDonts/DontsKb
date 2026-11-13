@@ -129,3 +129,5 @@ integration 统一入口。
 模型环境与边界见[Agent运行](agent-runtime.md)。Web生产开关保持关闭；本地Vite显式设置 `VITE_AGENT_PREVIEW=true` 后可访问
 `/agent`。隔离验收使用 `python3 scripts/test_agent.py --client-root <客户端绝对路径>`，自建本次数据库并显式注入
 `TEST_DATABASE_URL`，不读取日常/生产连接。合成provider不代表真实模型兼容性。
+
+本地个人模型设置启用后，`.local/agent-model-secrets/master-v1.key`是凭据恢复所需的持久私有数据（0600），不能作为`.local`测试产物清理；先按模型设置/运维说明独立安全备份。模型Key和主密钥不得进入Git或构建日志。

@@ -17,7 +17,7 @@ import lombok.Builder;
  * @param truncated         身份集合是否截断
  * @param warnings          Markdown转换损失告警
  */
-@Builder
+@Builder(toBuilder = true)
 public record ContentEditPreview(
     String documentId,
     long baseRevision,

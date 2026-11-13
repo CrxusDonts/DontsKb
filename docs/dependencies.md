@@ -79,6 +79,8 @@ SDK默认JDK HttpClient不能固定DNS到socket，Agent对其标准HttpClient接
 5.6.5的DNS resolver/直接连接/TLS能力；agent直接声明该既有依赖，不新增WebFlux或另一套Jackson mapper。模型/MCP
 SDK留在Jackson2侧，产品HTTP/JSONB留在Jackson3侧，跨边界使用公开值和JSON文本。
 
+Tavily四类工具直接使用Java25的`java.net.http.HttpClient`，不增加SDK或Maven依赖；响应通过共享`JsonUtils`转为JDK值，不能在业务适配中直接依赖Jackson树类型。工具注册使用已选AgentScope2.0.4的`ToolBase`与`Toolkit`，权限、持久材料和任务状态仍归产品层。协议、固定调用参数与真实服务验证入口见[Tavily工具](features/tavily.md)。
+
 正式产物：[AgentScope harness 2.0.4 sources](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-harness/2.0.4/agentscope-harness-2.0.4-sources.jar)、[MCP SDK 0.17.2 sources](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/0.17.2/mcp-core-0.17.2-sources.jar)
 。实际边界与未验证项目见[Agent运行](agent-runtime.md)。
 
@@ -98,7 +100,7 @@ ASK/ConfirmResult/外部结果恢复，不新增依赖或采用上游main接口�
 SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（授权头脱敏，但正文可能含秘密）。
 本项目通过固定版本薄桥接注入官方客户端，强制关闭重定向、SDK 日志、隐式重试与代理；维护边界见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
-选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；Chat 路径继续使用原扩展和受控传输。
+选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；当前只保留Responses，已删除原Chat路径和`agentscope-extensions-model-openai`直接依赖。
 入口为 `AgentModelFactory`、`StatelessResponsesModel`、`ControlledResponsesModel`；升级必须重新运行协议及真实 JAR 验收。
 
 来源：[扩展 POM](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-model-openai-official/2.0.4/agentscope-extensions-model-openai-official-2.0.4.pom)、
@@ -106,4 +108,10 @@ SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（�
 [SDK HTTP Builder](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-client-okhttp/src/main/kotlin/com/openai/client/okhttp/OpenAIOkHttpClient.kt)、
 [SDK 日志](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-core/src/main/kotlin/com/openai/core/LogLevel.kt)。
 
-真实hy4兼容验收补充：分类复用2.0.4的`ToolCallsAccumulator`；Responses保留官方SDK编解码，仅在受控HTTP层省略缺少cache_write_tokens的可选usage。该有界SSE事件适配使用现有传递依赖OkHttp 5.3.2/Okio 3.16.4（由最终JAR核实），未新增依赖。多行事件、真实取消、完整usage及完成复核reasoningEffort的Chat/Responses映射均有本地HTTP回归；详见[真实模型记录](verification/2026-11-09-real-model-compatibility.md)。
+真实hy4兼容验收补充：分类复用2.0.4的`ToolCallsAccumulator`；Responses保留官方SDK编解码，仅在受控HTTP层省略缺少cache_write_tokens的可选usage。该有界SSE事件适配使用现有传递依赖OkHttp 5.3.2/Okio 3.16.4（由最终JAR核实），未新增依赖。多行事件、真实取消、完整usage及完成复核reasoningEffort的Responses映射均有本地HTTP回归（旧双协议结果只保留在历史报告）；详见[真实模型记录](verification/2026-11-09-real-model-compatibility.md)。
+
+## 受控作品渲染
+
+agent实际接入Playwright Java1.62.0（Maven无1.62.1），正式driver/driver-bundle及Gson2.13.2；Java-WebSocket、slf4j-simple和JUnit在该版本父POM为test范围，最终JAR没有引入这些运行依赖。OpenTest4J1.3.0为SDK正式传递依赖。jsoup沿已选1.24.1直接声明，用于HTML结构与图形标签检查。版本公开签名通过正式JAR的javap核对，driver预装变量PLAYWRIGHT_DRIVER_DIR亦核对该发布包。
+
+固定Mermaid11.17.2（MIT）和draw.io26.2.2（Apache-2.0）运行包与许可证纳入JAR，来源/hash见vendor manifest；不是根据源码自行生成示意图。实际隔离运行、构建和验收见[作品准备](features/agent-rich-content.md)。官方资料：[Java浏览器版本](https://playwright.dev/java/docs/browsers)、[Docker sandbox](https://playwright.dev/docs/docker)、[固定seccomp](https://github.com/microsoft/playwright/blob/v1.62.0/utils/docker/seccomp_profile.json)、[draw.io固定源码](https://github.com/jgraph/drawio/tree/v26.2.2/src/main/webapp)。

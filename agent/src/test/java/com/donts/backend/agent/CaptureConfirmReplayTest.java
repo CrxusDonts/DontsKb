@@ -85,7 +85,10 @@ class CaptureConfirmReplayTest {
             mock(KnowledgeEditApi.class),
             mock(com.donts.backend.knowledge.api.KnowledgeApi.class),
             identity,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            mock(
+                com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore
+                    .class));
     var session = new SessionReference("owner", "session");
     var first = store.confirmCapture(session, "proposal", "operation", "digest");
     assertThat(first.status()).isEqualTo("expired");

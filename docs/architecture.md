@@ -182,3 +182,15 @@ Agent通过`capture.api.CaptureAgentApi`新建未发布文字条目及读取卡�
 正式提交语义修改；不能调用业务模块Mapper。业务写入、正式回执与产品审批同事务，原生HITL/checkpoint独立提交。Memory在provider边界通过当前Harness
 Memory
 API临时读取产品确认内容，删除不依赖清理一个可能迟到提交的框架副本。MCP连接、授权、任务工具快照和证据重放由产品数据库控制；远程只读提示不替代ACL，远程写入仍禁止。详见[Agent运行](agent-runtime.md)。
+
+## Agent 原生作品边界
+
+Agent的语义适配只生成知识模块公开`ContentEditOperation`，正式确认消费已冻结预览，不在确认时重算模型意图。`DocumentArtifacts`维护V38版本/预算/提案绑定，外部渲染和`AssetUploadApi.uploadOnce`在fenced事务之外；PREPARING记录先行，READY和用户确认分别重验可信身份与租约。未知上传保留原版本、稳定操作键及保守字节预留，不将临时环境故障当作内容错误反复修复。
+
+`ContainerArtifactRenderer`仅执行固定sha256镜像，无请求时安装、宿主挂载、凭据或网络；`RenderWorker`不是业务服务，唯一stdout用途为有界JSON/PNG IPC，架构测试只为该精确类名豁免日志禁令。实际Mermaid/draw.io运行包解析与渲染，HTML仅结构检查。知识正文/历史/资源引用与作品BOUND在正式审批事务中一起提交。详细协议和预算见[Agent原生语义与作品](features/agent-rich-content.md)。
+
+## 个人模型设置与任务版本
+
+`application/model/ModelSettings`负责owner隔离、CAS及操作回执；V39维护配置头、不可变版本和原操作结果。个人版本先注册现有模型外键，任务受理按owner选当前版本，后台工厂仅按可信lease的owner/modelId/modelVersion读取原版本。地址、模型或Key更新不改变已受理的Responses任务，个人停用不自动回退部署默认。
+
+Key只经统一Bearer写入，使用独立部署主密钥和owner/model版本AAD的AES-256-GCM保存。网页只读`hasApiKey`和非秘密元数据，空Key保持个人旧凭据，不能复用部署Key。连接验证字面IP和全部DNS结果，禁止私网/元数据、重定向与代理；模型根基础地址适配不放宽MCP路径策略。详见[模型服务设置](features/model-settings.md)。
