@@ -1,7 +1,7 @@
 package com.donts.backend.agent.application.tavily;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.*;
 import com.donts.backend.common.error.BusinessException;
@@ -36,7 +36,7 @@ public class TavilyResearch {
   /**
    * 校验当前会话、任务状态和租约令牌。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   public static String fingerprint(TavilyRequest request) {
     try {

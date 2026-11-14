@@ -3,7 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.tavily;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
@@ -72,7 +72,7 @@ public class TavilyTools {
   /**
    * 执行前后可信会话和租约校验。
    */
-  private final TaskStore tasks;
+  private final FencedTaskMaterials tasks;
 
   /**
    * 保持HTTP/JDBC工具调用离开Servlet与Reactor事件线程。

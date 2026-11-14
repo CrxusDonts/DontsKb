@@ -2,7 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.contentedit;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -20,7 +20,7 @@ public class ArtifactVisuals {
   private final ObjectProvider<AssetApi> assets;
 
   /** 读取前后复核当前租约。 */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /** 每次最多四页、总计8MiB；先查元数据再取字节。 */
   private static final long MAX_BYTES = 8L * 1024 * 1024;

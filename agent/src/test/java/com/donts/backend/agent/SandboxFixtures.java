@@ -9,8 +9,8 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 final class SandboxFixtures {
   private SandboxFixtures() {}
 
-  static com.donts.backend.agent.infrastructure.sandbox.E2bExecutionSession connection() {
-    return new com.donts.backend.agent.infrastructure.sandbox.E2bExecutionSession(
+  static com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession connection() {
+    return new com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession(
         org.mockito.Mockito.mock(io.agentscope.harness.agent.sandbox.Sandbox.class),
         null,
         new okhttp3.OkHttpClient(),

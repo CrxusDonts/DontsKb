@@ -6,6 +6,9 @@ import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.infrastructure.content.render.*;
 import com.donts.backend.agent.infrastructure.content.source.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 

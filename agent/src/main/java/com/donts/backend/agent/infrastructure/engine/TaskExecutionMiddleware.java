@@ -1,7 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskExecutionContext;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
@@ -24,7 +24,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final TaskStore tasks;
+  private final TaskExecutionContext tasks;
 
   /**
    * 当前执行的可信身份、目标修订和租约。

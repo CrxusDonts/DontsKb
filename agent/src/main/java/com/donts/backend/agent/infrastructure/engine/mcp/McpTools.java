@@ -11,7 +11,7 @@ import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
@@ -70,7 +70,7 @@ public class McpTools {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final TaskStore tasks;
+  private final FencedTaskMaterials tasks;
 
   /**
    * 任务材料服务，负责冻结读取证据与有界内容。

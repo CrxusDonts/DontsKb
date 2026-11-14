@@ -20,7 +20,7 @@ class WorkspaceMutationCheckpointTest {
     var fixture = new UnifiedHarnessTest();
     var files =
         org.mockito.Mockito.mock(
-            com.donts.backend.agent.infrastructure.sandbox.WorkspaceFiles.class);
+            com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles.class);
     var checkpoints =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints.class);
@@ -34,7 +34,7 @@ class WorkspaceMutationCheckpointTest {
         org.mockito.Mockito.mock(com.donts.backend.agent.application.sandbox.SandboxRuns.class);
     var skills =
         org.mockito.Mockito.mock(
-            com.donts.backend.agent.infrastructure.sandbox.SandboxSkills.class);
+            com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills.class);
     org.mockito.Mockito.when(
             skills.repository(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))

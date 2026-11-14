@@ -2,7 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.trace;
 
 import com.donts.backend.agent.application.execution.dto.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
 import io.agentscope.core.event.*;
 import java.time.Instant;
 import java.util.*;
@@ -13,7 +13,7 @@ public final class ExecutionMessages {
   private static final String ASSISTANT_NAME = "assistant";
 
   /** 在租约下写入任务执行记录。 */
-  private final TaskStore tasks;
+  private final ExecutionHistoryStore tasks;
 
   /** 当前租约，不序列化到公开历史。 */
   private final ExecutionLease lease;
@@ -27,7 +27,7 @@ public final class ExecutionMessages {
   /** 当前响应是否调用工具。 */
   private boolean acting;
 
-  public ExecutionMessages(TaskStore tasks, ExecutionLease lease) {
+  public ExecutionMessages(ExecutionHistoryStore tasks, ExecutionLease lease) {
     this.tasks = tasks;
     this.lease = lease;
   }

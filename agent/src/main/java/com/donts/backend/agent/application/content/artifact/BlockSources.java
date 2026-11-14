@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskMaterialStore;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.error.*;
@@ -62,7 +62,7 @@ public class BlockSources {
   /**
    * 冻结本人任务材料，不把源字节塞入SSE。
    */
-  private final TaskStore tasks;
+  private final TaskMaterialStore tasks;
 
   /**
    * Mermaid大源使用原材料ID幂等卸载。

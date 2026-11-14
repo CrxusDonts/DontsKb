@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -110,7 +110,7 @@ public class DocumentCandidates {
   /**
    * 会话/租约/目标修订fencing。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
     return command.candidateId() != null

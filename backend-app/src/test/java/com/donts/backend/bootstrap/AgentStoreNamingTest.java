@@ -18,7 +18,7 @@ class AgentStoreNamingTest {
         new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.donts.backend.agent.infrastructure.persistence")) {
-      for (JavaClass port : adapter.getAllRawInterfaces()) {
+      for (JavaClass port : adapter.getRawInterfaces()) {
         if (port.getPackageName().startsWith("com.donts.backend.agent.application.")
             && port.getPackageName().endsWith(".port")
             && port.getSimpleName().endsWith("Store")

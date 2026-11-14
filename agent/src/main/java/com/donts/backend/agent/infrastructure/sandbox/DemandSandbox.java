@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;

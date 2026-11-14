@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.sandbox;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

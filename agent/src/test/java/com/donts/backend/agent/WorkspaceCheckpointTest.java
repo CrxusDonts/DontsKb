@@ -2,7 +2,7 @@ package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.infrastructure.sandbox.BoundedWorkspaceArchive;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.BoundedWorkspaceArchive;
 import java.io.*;
 import org.apache.commons.compress.archivers.tar.*;
 import org.junit.jupiter.api.Test;

@@ -94,7 +94,7 @@ class AssetSafetyPersistenceTest {
         sessions
             .getConfiguration()
             .getMappedStatement(
-                "com.donts.backend.asset.infrastructure.persistence.AssetUploadMapper.expiredUnpublishedTemporary");
+                "com.donts.backend.asset.infrastructure.persistence.uploadrequest.AssetUploadMapper.expiredUnpublishedTemporary");
     var bound = statement.getBoundSql(Map.of("now", Instant.now(), "limit", 32));
     try (var connection = jdbc.getDataSource().getConnection();
         var explain =

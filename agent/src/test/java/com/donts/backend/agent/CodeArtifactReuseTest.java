@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.AssetApi.*;
 import java.time.Instant;

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;

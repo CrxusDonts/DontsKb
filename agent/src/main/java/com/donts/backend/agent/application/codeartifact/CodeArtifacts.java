@@ -11,7 +11,7 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRunStatus;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.asset.api.placement.ArtifactFilePlacement;
@@ -48,7 +48,7 @@ public class CodeArtifacts {
   /**
    * 在有效任务租约下执行短事务。
    */
-  private final TaskStore tasks;
+  private final FencedExecutionHistory tasks;
 
   /**
    * 校验沙箱运行和授权状态。

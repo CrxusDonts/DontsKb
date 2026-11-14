@@ -1,6 +1,6 @@
 package com.donts.backend.blog.interfaces.http;
 
-import com.donts.backend.blog.application.PublishingService;
+import com.donts.backend.blog.application.*;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.dto.SourceView;
 import com.donts.backend.blog.domain.model.PostRecord;
@@ -23,14 +23,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/publishing")
 @RequiredArgsConstructor
 public class PublishingController {
-  /**
-   * 真实发布用例，不直接访问原文或对象存储。
-   */
-  private final PublishingService service;
+  /** 真实发布用例，不直接访问原文或对象存储。 */
+  private final SiteService siteService;
 
-  /**
-   * 服务端可信账号，任何管理请求都不能自报owner。
-   */
+  private final DraftService draftService;
+  private final PreviewService previewService;
+  private final PublicationService publicationService;
+  private final PublicationMedia media;
+
+  /** 服务端可信账号，任何管理请求都不能自报owner。 */
   private final CurrentActor actor;
 
   @ModelAttribute
@@ -41,34 +42,36 @@ public class PublishingController {
 
   @GetMapping("/site")
   public ApiResponse<SiteRecord> site() {
-    SiteRecord site = service.site(actor.requireUserId());
+    SiteRecord site = siteService.site(actor.requireUserId());
     return ApiResponse.success(site);
   }
 
   @PutMapping("/site")
   public ApiResponse<SiteRecord> saveSite(@RequestBody SiteInput input) {
-    SiteRecord site = service.saveSite(actor.requireUserId(), input.baseRevision(), input.draft());
+    SiteRecord site =
+        siteService.saveSite(actor.requireUserId(), input.baseRevision(), input.draft());
     return ApiResponse.success(site);
   }
 
   @PostMapping("/site/withdrawals")
   public ApiResponse<PublicationReceipt> closeSite(@RequestBody WithdrawInput input) {
     PublicationReceipt receipt =
-        service.withdrawSite(actor.requireUserId(), input.baseRevision(), input.operationId());
+        publicationService.withdrawSite(
+            actor.requireUserId(), input.baseRevision(), input.operationId());
     return ApiResponse.success(receipt);
   }
 
   @PostMapping("/site/previews")
   public ApiResponse<PreviewView> prepareSite(@RequestBody RevisionInput input) {
     String owner = actor.requireUserId();
-    PublicationSnapshot preview = service.prepareSite(owner, input.baseRevision());
+    PublicationSnapshot preview = previewService.prepareSite(owner, input.baseRevision());
     PreviewView previewView = view(owner, preview);
     return ApiResponse.success(previewView);
   }
 
   @GetMapping("/sources/{id}")
   public ApiResponse<SourceView> source(@PathVariable String id) {
-    SourceView source = service.source(actor.requireUserId(), id);
+    SourceView source = draftService.source(actor.requireUserId(), id);
     return ApiResponse.success(source);
   }
 
@@ -80,14 +83,14 @@ public class PublishingController {
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int pageSize) {
     PageResult<PostRecord> posts =
-        service.posts(actor.requireUserId(), q.trim(), status, tag, page, pageSize);
+        draftService.posts(actor.requireUserId(), q.trim(), status, tag, page, pageSize);
     return ApiResponse.success(posts);
   }
 
   @PostMapping("/posts/drafts")
   public ApiResponse<PostRecord> draft(@RequestBody DraftInput input) {
     PostRecord post =
-        service.saveDraft(
+        draftService.saveDraft(
             actor.requireUserId(),
             input.sourceDocumentId(),
             input.baseRevision(),
@@ -99,7 +102,8 @@ public class PublishingController {
   public ApiResponse<PreviewView> prepare(@RequestBody PrepareInput input) {
     String owner = actor.requireUserId();
     PublicationSnapshot preview =
-        service.preparePost(owner, input.postId(), input.baseRevision(), input.sourceRevision());
+        previewService.preparePost(
+            owner, input.postId(), input.baseRevision(), input.sourceRevision());
     PreviewView view = view(owner, preview);
     return ApiResponse.success(view);
   }
@@ -107,7 +111,7 @@ public class PublishingController {
   @GetMapping("/previews/{id}")
   public ApiResponse<PreviewView> preview(@PathVariable String id) {
     String owner = actor.requireUserId();
-    PublicationSnapshot preview = service.preview(owner, id);
+    PublicationSnapshot preview = previewService.preview(owner, id);
     PreviewView view = view(owner, preview);
     return ApiResponse.success(view);
   }
@@ -115,7 +119,7 @@ public class PublishingController {
   @PostMapping("/publications")
   public ApiResponse<PublicationReceipt> publish(@RequestBody PublishInput input) {
     PublicationReceipt receipt =
-        service.publish(actor.requireUserId(), input.previewId(), input.operationId());
+        publicationService.publish(actor.requireUserId(), input.previewId(), input.operationId());
     return ApiResponse.success(receipt);
   }
 
@@ -123,19 +127,20 @@ public class PublishingController {
   public ApiResponse<PublicationReceipt> withdraw(
       @PathVariable String id, @RequestBody WithdrawInput input) {
     PublicationReceipt receipt =
-        service.withdraw(actor.requireUserId(), id, input.baseRevision(), input.operationId());
+        publicationService.withdraw(
+            actor.requireUserId(), id, input.baseRevision(), input.operationId());
     return ApiResponse.success(receipt);
   }
 
   @GetMapping("/previews/{id}/media/{key}")
   public void media(@PathVariable String id, @PathVariable String key, HttpServletResponse response)
       throws IOException {
-    PublicMedia media = service.previewMedia(actor.requireUserId(), id, key);
+    PublicMedia media = this.media.previewMedia(actor.requireUserId(), id, key);
     PublicBlogController.writeMedia(media, response);
   }
 
   private PreviewView view(String owner, PublicationSnapshot preview) {
-    SiteRecord site = service.site(owner);
+    SiteRecord site = siteService.site(owner);
     String prefix =
         PublishingRules.PUBLIC_BLOG_API_PREFIX
             + site.draft().siteKey()

@@ -7,7 +7,7 @@ import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -121,7 +121,7 @@ public class ArtifactTools {
   /**
    * 校验任务归属、预算和租约。
    */
-  private final TaskStore tasks;
+  private final FencedTaskMaterials tasks;
 
   /**
    * 将数据库和渲染调用调度到后台，避免阻塞 Servlet 线程。

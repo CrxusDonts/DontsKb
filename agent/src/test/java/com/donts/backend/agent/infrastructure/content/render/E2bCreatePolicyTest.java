@@ -5,6 +5,10 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bCreatePolicy;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.IOException;
 import java.util.Map;

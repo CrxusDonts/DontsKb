@@ -3,7 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.research;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskRunContext;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.model.*;
@@ -27,7 +27,7 @@ public class PlanFilesystem implements AbstractFilesystem {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final TaskStore tasks;
+  private final TaskRunContext tasks;
 
   /**
    * 当前执行的可信身份、目标修订和租约。

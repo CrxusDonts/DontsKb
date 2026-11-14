@@ -3,7 +3,7 @@ package com.donts.backend.agent.application.sandbox;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +18,7 @@ public class SandboxCommands {
   /**
    * 工具预算已在中间件预留，派发记录仍须原围栏事务。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 命令原调用账本。

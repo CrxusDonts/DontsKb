@@ -2,6 +2,8 @@ package com.donts.backend.agent.infrastructure.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bFiles;
+import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

@@ -2,7 +2,7 @@ package com.donts.backend.agent.interfaces.http.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.ConversationStore;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.events.EventSignal.Subscription;
 import com.donts.backend.common.error.BusinessException;
@@ -41,7 +41,7 @@ public class AgentEventsController {
   /**
    * 读取事件和快照以支持续传；观察连接不控制任务执行。
    */
-  private final TaskStore tasks;
+  private final ConversationStore tasks;
 
   /**
    * 每会话共享的进程内唤醒通道。

@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -60,7 +60,7 @@ public class DocumentArtifacts {
   /**
    * 校验任务目标、会话和租约。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 解析作品格式，不执行 HTML。

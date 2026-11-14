@@ -3,7 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.infrastructure.sandbox.E2bCreatePolicy;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bCreatePolicy;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.IOException;
 import java.util.*;

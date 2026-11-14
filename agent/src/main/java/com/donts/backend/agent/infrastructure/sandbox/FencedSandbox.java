@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;

@@ -15,7 +15,7 @@ import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceiptStatus;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
@@ -69,7 +69,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   /**
    * 读取任务并校验执行租约。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * MCP 连接与授权快照访问入口。

@@ -112,6 +112,8 @@ asset 把原始字节放入私有 S3 兼容桶，PostgreSQL 只保存归属与�
 或按私有 assetId 公开访问。发布媒体另以当前不可变快照的独立清单 key 授权。文档手工附件列表与正文引用分开维护；原生 v4
 的图片、附件、HTML 和图表资源节点已实际接入现有编辑器，工作区交换同时保留正文资源与手工附件关系。
 
+附件持久化在 `infrastructure.persistence` 下按 `metadata`、`directupload`、`uploadrequest` 和 `ephemeral` 分组。每组集中维护对应 Mapper、Row 和适配器，MyBatis 扫描仍覆盖整个业务模块；跨业务调用只使用 `asset.api`。
+
 Redis 统一使用单一 RedissonClient，官方 Sa-Token Redisson DAO/Jackson3 插件保存会话，RRateLimiter OVERALL
 管理账号与地址额度。这里不使用手写 Lua 计数器或 RedisTemplate；文档写入仍使用数据库事务与行锁。readiness 探测数据库及
 Redisson 连接，不探测 S3。
@@ -159,6 +161,12 @@ Compress 分别承担语法解析与归档读取，不执行输入 HTML 或访�
 全工程封装与抽象检查见[本轮记录](verification/2026-11-07-encapsulation-audit.md)
 。标题、设备兑换和导入状态转换的不变量由对应领域对象保证，JSON边界显式转换稳定编码。架构测试约束所有当前业务模块只能使用其他模块的公开契约，以及公共基础不能反向依赖业务或Spring；增加业务模块时同步维护架构测试的模块清单。
 
+## 博客应用用例
+
+博客的站点配置、文章草稿、冻结预览、发布/撤回和公开读取分别由 `SiteService`、`DraftService`、`PreviewService`、`PublicationService` 和 `PublicBlogService` 负责，控制器直接依赖对应服务。`PublicationMedia` 集中维护媒体清单、授权与完整性校验；`PublishingAccess` 复用站点、文章和预览的归属与状态检查。
+
+写用例的事务声明保留在服务公开方法，覆盖所有者锁、修订校验、快照写入与操作回执。共享读取协作者参与调用方事务，不以新事务拆开一次发布，也不依靠同类自调用触发事务。
+
 ## Agent 阶段1
 
 新增 `agent` 为独立业务边界，拥有用户会话、任务受理/取消、完成检查、结果与事件；与身份的编译期依赖只通过公开
@@ -170,7 +178,7 @@ SSE。知识读取/语义修改、收集文字条目及附件材料均通过所�
 
 ### Agent存储与网络内部协作
 
-存储适配统一为MybatisApprovalStore、MybatisExternalActionStore、MybatisCaptureGrantStore、MybatisMcpConnectionStore、MybatisPersonalMemoryStore和MybatisTaskStore，仍实现原能力端口。TaskStore公开门面保留原事务，TaskLifecycle协调状态/完成/fencing，BudgetReservations协调模型与工具预算SQL；两者是同包内部协作者，未上移为应用用例。
+存储适配统一为MybatisApprovalStore、MybatisExternalActionStore、MybatisCaptureGrantStore、MybatisMcpConnectionStore、MybatisPersonalMemoryStore和MybatisTaskStore。任务存储按会话、任务命令、执行租约与预算、材料、执行历史和围栏拆成能力端口；调用者依赖所需能力或明确的能力组合，TaskStore只作为适配器的组合入口。执行记录方法必须显式实现，不提供空默认实现。MybatisTaskStore保留原事务，TaskLifecycle协调状态/完成/fencing，BudgetReservations协调模型与工具预算SQL；两者仍是同包内部协作者。
 
 McpGateway仍是公开门面；CatalogProbes负责目录和部署契约，ActionExecutor负责只读/写入/核实调用，CredentialCodec保留HTTP请求构造回调中的延迟解密。McpEndpointPolicy、PinnedMcpHttpClient、BoundedMcpHttpClient位于infrastructure/mcp/transport，应用端口包只留能力接口；当前不需要额外的空McpTransport接口。
 
@@ -199,7 +207,7 @@ Responses 使用固定 AgentScope 2.0.4 原生摘要与工具增量；应用只�
 
 Key只经统一Bearer写入，使用独立部署主密钥和owner/model版本AAD的AES-256-GCM保存。网页只读`hasApiKey`和非秘密元数据，空Key保持个人旧凭据，不能复用部署Key。连接验证字面IP和全部DNS结果，禁止私网/元数据、重定向与代理；模型根基础地址适配不放宽MCP路径策略。详见[模型服务设置](features/model-settings.md)。
 
-Agent 的所有 E2B 执行经 `infrastructure.sandbox.E2bRuntime` 与 `E2bExecutionSession` 创建/连接/收尾，`E2bFiles` 统一文件协议；`SandboxExecutionTemplate` 是服务端预置程序及输入/输出文件约定。图表组件只做业务编码/校验，不依赖 E2B SDK 或 OkHttp，通用任务桥接也不自行构建 SDK/HTTP；`SandboxRuntimeArchitectureTest` 固定此边界。单一环境包含图表和 Python/Node，详见[代码沙箱](features/agent-sandbox.md)。
+Agent 的所有 E2B 执行经 `infrastructure.sandbox.e2b.E2bRuntime` 与同包的 `E2bExecutionSession` 创建/连接/收尾，`E2bFiles` 统一文件协议。`sandbox.shared` 保存配置、路径、会话规格及固定执行模板；`sandbox.workspace` 负责归档、输入材料与技能投影。按需会话、围栏、会话桥接和状态加密留在 `sandbox`，不让 SDK 适配反向依赖业务装配。图表组件只做业务编码/校验，不依赖 E2B SDK 或 OkHttp，通用任务桥接也不自行构建 SDK/HTTP；`SandboxRuntimeArchitectureTest` 固定此边界。单一环境包含图表和 Python/Node，详见[代码沙箱](features/agent-sandbox.md)。
 
 ### Agent 按需执行环境
 

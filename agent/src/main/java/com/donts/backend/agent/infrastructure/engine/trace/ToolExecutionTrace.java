@@ -6,7 +6,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.event.*;
@@ -23,7 +23,7 @@ public final class ToolExecutionTrace {
   private static final String STATUS_FIELD = "status";
 
   /** 在租约保护下写入执行记录。 */
-  private final TaskStore tasks;
+  private final ExecutionHistoryStore tasks;
 
   /** 当前可信执行上下文。 */
   private final ExecutionLease lease;
@@ -31,7 +31,8 @@ public final class ToolExecutionTrace {
   /** 按框架调用 ID 索引的结果收集器，各自限制大小。 */
   private final Map<String, Call> calls = new LinkedHashMap<>();
 
-  public ToolExecutionTrace(TaskStore tasks, ExecutionLease lease, List<ToolUseBlock> input) {
+  public ToolExecutionTrace(
+      ExecutionHistoryStore tasks, ExecutionLease lease, List<ToolUseBlock> input) {
     this.tasks = tasks;
     this.lease = lease;
     for (ToolUseBlock tool : input) {

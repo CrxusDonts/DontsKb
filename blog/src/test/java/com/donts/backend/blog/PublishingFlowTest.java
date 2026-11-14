@@ -8,7 +8,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
-import com.donts.backend.blog.application.PublishingService;
+import com.donts.backend.blog.application.*;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.render.BlogRenderer;
@@ -44,42 +44,36 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
 class PublishingFlowTest {
-  /**
-   * 模拟发布数据存储，保留发布流程和渲染。
-   */
+  /** 模拟发布数据存储，保留发布流程和渲染。 */
   private final PublishingRepository store = mock(PublishingRepository.class);
 
-  /**
-   * 模拟知识模块快照 API。
-   */
+  /** 模拟知识模块快照 API。 */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
-  /**
-   * 模拟附件元数据和字节读取。
-   */
+  /** 模拟附件元数据和字节读取。 */
   private final AssetApi assets = mock(AssetApi.class);
 
-  /**
-   * 附件可选依赖容器。
-   */
+  /** 附件可选依赖容器。 */
   @SuppressWarnings("unchecked")
   private final ObjectProvider<AssetApi> provider = mock(ObjectProvider.class);
 
-  /**
-   * 固定时钟使预览过期与版本时间可确定。
-   */
+  /** 固定时钟使预览过期与版本时间可确定。 */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
-  /**
-   * 被测发布服务。
-   */
-  private final PublishingService service =
-      new PublishingService(store, knowledge, provider, new BlogRenderer(), clock);
+  /** 被测发布服务。 */
+  private final PublishingAccess access = new PublishingAccess(store, clock);
+
+  private final PublicationMedia media = new PublicationMedia(store, provider, access);
+  private final PreviewService previewService =
+      new PreviewService(store, knowledge, new BlogRenderer(), clock, access, media);
+  private final PublicationService publicationService =
+      new PublicationService(store, knowledge, clock, access, media);
+  private final PublicBlogService publicService = new PublicBlogService(store, access);
 
   @Test
   void previewsIndependentSourceAndRequiresExactDraftAndSourceRevisionsBeforePublishing() {
     setup();
-    PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     assertThat(preview.source().title()).isEqualTo("私人原标题");
     assertThat(preview.metadata().title()).isEqualTo("公开标题");
     assertThat(preview.projection().html()).contains("正文", "<p").doesNotContain("<script>");
@@ -88,24 +82,28 @@ class PublishingFlowTest {
     when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
     when(store.consumePreview("owner", preview.id())).thenReturn(true);
     when(store.operation(eq("owner"), any())).thenReturn(Optional.empty());
-    service.publish("owner", preview.id(), "11111111-1111-4111-8111-111111111111");
+    publicationService.publish("owner", preview.id(), "11111111-1111-4111-8111-111111111111");
     verify(store).saveVersion(preview, clock.instant());
     verify(store).savePost(any());
     when(knowledge.readSnapshot("owner", "doc")).thenReturn(snapshot(2));
     assertCode(
         ErrorCode.REVISION_CONFLICT,
-        () -> service.publish("owner", preview.id(), "22222222-2222-4222-8222-222222222222"));
+        () ->
+            publicationService.publish(
+                "owner", preview.id(), "22222222-2222-4222-8222-222222222222"));
   }
 
   @Test
   void staleDraftAndForeignPreviewFailWithoutPublishingOrReadingBytes() {
     setup();
-    assertCode(ErrorCode.REVISION_CONFLICT, () -> service.preparePost("owner", "post", 2, 1));
+    assertCode(
+        ErrorCode.REVISION_CONFLICT, () -> previewService.preparePost("owner", "post", 2, 1));
     when(store.preview("other", "preview")).thenReturn(Optional.empty());
     when(store.operation(eq("other"), any())).thenReturn(Optional.empty());
     assertCode(
         ErrorCode.NOT_FOUND,
-        () -> service.publish("other", "preview", "11111111-1111-4111-8111-111111111111"));
+        () ->
+            publicationService.publish("other", "preview", "11111111-1111-4111-8111-111111111111"));
     verify(store, never()).saveVersion(any(), any());
     verify(assets, never()).read(any(), any());
   }
@@ -184,18 +182,18 @@ class PublishingFlowTest {
     when(store.publicVersion("site", "version")).thenReturn(Optional.empty());
     assertCode(
         ErrorCode.NOT_FOUND,
-        () -> service.publicMedia("site", "version", "11111111-1111-4111-8111-111111111111"));
+        () -> media.publicMedia("site", "version", "11111111-1111-4111-8111-111111111111"));
     verify(assets, never()).read(any(), any());
   }
 
   @Test
   void publishedReadsUseOnlyFrozenSnapshotEvenAfterPrivateSourceAndDraftChange() {
     setup();
-    PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     when(store.publicPost("site", "article"))
         .thenReturn(Optional.of(new Published(preview, clock.instant(), clock.instant())));
     when(knowledge.readSnapshot("owner", "doc")).thenReturn(snapshot(20));
-    PublicBlogPost published = service.publicPost("site", "article");
+    PublicBlogPost published = publicService.publicPost("site", "article");
     assertThat(published.summary().title()).isEqualTo("公开标题");
     assertThat(published.summary().tags()).extracting(BlogTag::name).containsExactly("公开标签");
     assertThat(published.html()).contains("正文");
@@ -209,20 +207,21 @@ class PublishingFlowTest {
         new PublicationReceipt(
             "post", 2, "version", 1, "published", "/blog/site/article", clock.instant());
     // 先取得真实请求摘要，随后重试不再要求预览仍存在或原文仍保持旧修订。
-    PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
     when(store.consumePreview("owner", preview.id())).thenReturn(true);
     when(store.operation(eq("owner"), any())).thenReturn(Optional.empty());
     String operation = "11111111-1111-4111-8111-111111111111";
-    service.publish("owner", preview.id(), operation);
+    publicationService.publish("owner", preview.id(), operation);
     ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
     verify(store).saveOperation(eq("owner"), eq(operation), hash.capture(), any());
     when(store.operation("owner", operation))
         .thenReturn(Optional.of(new Operation(hash.getValue(), receipt)));
     when(store.preview("owner", preview.id())).thenReturn(Optional.empty());
-    assertThat(service.publish("owner", preview.id(), operation)).isEqualTo(receipt);
+    assertThat(publicationService.publish("owner", preview.id(), operation)).isEqualTo(receipt);
     assertCode(
-        ErrorCode.OPERATION_CONFLICT, () -> service.publish("owner", "different", operation));
+        ErrorCode.OPERATION_CONFLICT,
+        () -> publicationService.publish("owner", "different", operation));
   }
 
   @Test
@@ -264,7 +263,7 @@ class PublishingFlowTest {
             .createdAt(clock.instant())
             .build();
     when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(metadata));
-    PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     String key = preview.resources().getFirst().key();
     assertThat(key).isNotEqualTo(assetId);
     assertThat(preview.projection().html()).contains(key).doesNotContain(assetId);
@@ -272,13 +271,13 @@ class PublishingFlowTest {
     verify(assets, never()).read(any(), any());
     when(store.publicVersion("site", preview.id()))
         .thenReturn(Optional.of(new Published(preview, clock.instant(), clock.instant())));
-    assertCode(ErrorCode.NOT_FOUND, () -> service.publicMedia("site", preview.id(), assetId));
+    assertCode(ErrorCode.NOT_FOUND, () -> media.publicMedia("site", preview.id(), assetId));
     when(assets.read("owner", assetId))
         .thenReturn(new AssetDownload(metadata, new byte[] {1, 2, 3}));
-    assertThat(service.publicMedia("site", preview.id(), key).bytes())
+    assertThat(media.publicMedia("site", preview.id(), key).bytes())
         .containsExactly((byte) 1, (byte) 2, (byte) 3);
     when(store.publicVersion("site", preview.id())).thenReturn(Optional.empty());
-    assertCode(ErrorCode.NOT_FOUND, () -> service.publicMedia("site", preview.id(), key));
+    assertCode(ErrorCode.NOT_FOUND, () -> media.publicMedia("site", preview.id(), key));
   }
 
   @Test
@@ -347,7 +346,7 @@ class PublishingFlowTest {
     when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(asset));
 
     // 图片公开不自动授权附件下载；显式选择前，附件只显示文字。
-    PublicationSnapshot imageOnly = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot imageOnly = previewService.preparePost("owner", "post", 1, 1);
     assertThat(imageOnly.resources().getFirst().downloadAllowed()).isFalse();
     assertThat(imageOnly.projection().html()).contains("<img").doesNotContain("download=");
     assertThat(imageOnly.projection().warnings()).containsExactly("resource_not_public");
@@ -358,7 +357,7 @@ class PublishingFlowTest {
         .thenReturn(
             Optional.of(
                 new PostRecord("post", "owner", "site-id", "doc", 1, metadata, null, null, null)));
-    PublicationSnapshot downloadable = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot downloadable = previewService.preparePost("owner", "post", 1, 1);
 
     // 同一清单项同时支持封面、正文图片与显式附件下载，媒体响应仍可内联展示。
     assertThat(downloadable.resources()).hasSize(1);
@@ -372,7 +371,7 @@ class PublishingFlowTest {
   void sitePreviewIsExplicitAndExpiredPreviewOrUnownedResourcesCannotBeCommitted() {
     setup();
     when(store.nextVersion("owner", "site-id")).thenReturn(1L);
-    PublicationSnapshot site = service.prepareSite("owner", 1);
+    PublicationSnapshot site = previewService.prepareSite("owner", 1);
     assertThat(site.kind()).isEqualTo("site");
     assertThat(site.site().name()).isEqualTo("站点");
     verify(store, never()).saveSite(any());
@@ -394,7 +393,7 @@ class PublishingFlowTest {
             .expiresAt(clock.instant())
             .build();
     when(store.preview("owner", site.id())).thenReturn(Optional.of(expired));
-    assertCode(ErrorCode.REVISION_CONFLICT, () -> service.preview("owner", site.id()));
+    assertCode(ErrorCode.REVISION_CONFLICT, () -> previewService.preview("owner", site.id()));
     PostMetadata metadata =
         new PostMetadata(
             "标题",
@@ -410,7 +409,7 @@ class PublishingFlowTest {
                 new PostRecord("post", "owner", "site-id", "doc", 1, metadata, null, null, null)));
     when(provider.getIfAvailable()).thenReturn(assets);
     when(assets.listOwned(eq("owner"), anyList())).thenReturn(List.of());
-    assertCode(ErrorCode.NOT_FOUND, () -> service.preparePost("owner", "post", 1, 1));
+    assertCode(ErrorCode.NOT_FOUND, () -> previewService.preparePost("owner", "post", 1, 1));
   }
 
   @Test
@@ -419,13 +418,13 @@ class PublishingFlowTest {
     SiteRecord existing = store.site("owner").orElseThrow();
     existing = new SiteRecord(existing.id(), existing.ownerId(), 2, existing.draft(), "current");
     when(store.site("owner")).thenReturn(Optional.of(existing));
-    PublicationSnapshot preview = service.preparePost("owner", "post", 1, 1);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     when(store.operation(eq("owner"), any())).thenReturn(Optional.empty());
     assertCode(
         ErrorCode.REVISION_CONFLICT,
-        () -> service.withdrawSite("owner", 1, "11111111-1111-4111-8111-111111111111"));
+        () -> publicationService.withdrawSite("owner", 1, "11111111-1111-4111-8111-111111111111"));
     PublicationReceipt receipt =
-        service.withdrawSite("owner", 2, "11111111-1111-4111-8111-111111111111");
+        publicationService.withdrawSite("owner", 2, "11111111-1111-4111-8111-111111111111");
     assertThat(receipt.status()).isEqualTo("withdrawn");
     ArgumentCaptor<SiteRecord> saved = ArgumentCaptor.forClass(SiteRecord.class);
     verify(store).saveSite(saved.capture());
@@ -434,15 +433,17 @@ class PublishingFlowTest {
     assertThat(closed.revision()).isEqualTo(3);
     when(store.site("owner")).thenReturn(Optional.of(closed));
     when(store.siteByKey("site")).thenReturn(Optional.of(closed));
-    assertCode(ErrorCode.NOT_FOUND, () -> service.publicSite("site"));
+    assertCode(ErrorCode.NOT_FOUND, () -> publicService.publicSite("site"));
     when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
     assertCode(
         ErrorCode.REVISION_CONFLICT,
-        () -> service.publish("owner", preview.id(), "22222222-2222-4222-8222-222222222222"));
+        () ->
+            publicationService.publish(
+                "owner", preview.id(), "22222222-2222-4222-8222-222222222222"));
     when(store.site("other")).thenReturn(Optional.empty());
     assertCode(
         ErrorCode.NOT_FOUND,
-        () -> service.withdrawSite("other", 2, "33333333-3333-4333-8333-333333333333"));
+        () -> publicationService.withdrawSite("other", 2, "33333333-3333-4333-8333-333333333333"));
   }
 
   private void setup() {
@@ -504,39 +505,39 @@ class PublishingFlowTest {
     DocumentContent content =
         JsonUtils.fromJson(
             """
-          {"schemaVersion":4,"editor":{"type":"doc","content":[
-            {"type":"paragraph","attrs":{"blockId":"styles","textAlign":"right"},
-             "content":[{"type":"text","text":"样式<&>","marks":[
-               {"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"underline"},
-               {"type":"highlight","attrs":{"color":"#e8e6e1"}},
-               {"type":"textColor","attrs":{"color":"#245ea8"}}]}]},
-            {"type":"codeBlock","attrs":{"blockId":"code","language":"java",
-               "widthPercent":80,"alignment":"center","blockHeight":240},
-             "content":[{"type":"text","text":"if (x < 2) {}"}]},
-            {"type":"orderedList","attrs":{"blockId":"ordered","start":3,"type":"A"},
-             "content":[{"type":"listItem","attrs":{"blockId":"list-item"},
-               "content":[{"type":"paragraph","attrs":{"blockId":"list-text"},
-                 "content":[{"type":"text","text":"列表"}]}]}]},
-            {"type":"taskList","attrs":{"blockId":"tasks"},"content":[
-              {"type":"taskItem","attrs":{"blockId":"task","checked":true},
-               "content":[{"type":"paragraph","attrs":{"blockId":"task-text"},
-                 "content":[{"type":"text","text":"已完成"}]}]}]},
-            {"type":"table","attrs":{"blockId":"table"},"content":[
-              {"type":"tableRow","attrs":{"blockId":"row"},"content":[
-                {"type":"tableHeader","attrs":{"blockId":"header","colspan":2,
-                   "rowspan":1,"align":"center"},"content":[
-                  {"type":"paragraph","attrs":{"blockId":"cell-text"},
-                   "content":[{"type":"text","text":"表头"}]}]}]}]},
-            {"type":"columns","attrs":{"blockId":"columns","ratios":[40,60]},"content":[
-              {"type":"column","attrs":{"blockId":"left"},"content":[
-                {"type":"paragraph","attrs":{"blockId":"left-text"},
-                 "content":[{"type":"text","text":"左栏"}]}]},
-              {"type":"column","attrs":{"blockId":"right"},"content":[
-                {"type":"callout","attrs":{"blockId":"tip","kind":"tip"},"content":[
-                  {"type":"paragraph","attrs":{"blockId":"tip-text"},
-                   "content":[{"type":"text","text":"提示"}]}]}]}]}
-          ]}}
-          """,
+            {"schemaVersion":4,"editor":{"type":"doc","content":[
+              {"type":"paragraph","attrs":{"blockId":"styles","textAlign":"right"},
+               "content":[{"type":"text","text":"样式<&>","marks":[
+                 {"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"underline"},
+                 {"type":"highlight","attrs":{"color":"#e8e6e1"}},
+                 {"type":"textColor","attrs":{"color":"#245ea8"}}]}]},
+              {"type":"codeBlock","attrs":{"blockId":"code","language":"java",
+                 "widthPercent":80,"alignment":"center","blockHeight":240},
+               "content":[{"type":"text","text":"if (x < 2) {}"}]},
+              {"type":"orderedList","attrs":{"blockId":"ordered","start":3,"type":"A"},
+               "content":[{"type":"listItem","attrs":{"blockId":"list-item"},
+                 "content":[{"type":"paragraph","attrs":{"blockId":"list-text"},
+                   "content":[{"type":"text","text":"列表"}]}]}]},
+              {"type":"taskList","attrs":{"blockId":"tasks"},"content":[
+                {"type":"taskItem","attrs":{"blockId":"task","checked":true},
+                 "content":[{"type":"paragraph","attrs":{"blockId":"task-text"},
+                   "content":[{"type":"text","text":"已完成"}]}]}]},
+              {"type":"table","attrs":{"blockId":"table"},"content":[
+                {"type":"tableRow","attrs":{"blockId":"row"},"content":[
+                  {"type":"tableHeader","attrs":{"blockId":"header","colspan":2,
+                     "rowspan":1,"align":"center"},"content":[
+                    {"type":"paragraph","attrs":{"blockId":"cell-text"},
+                     "content":[{"type":"text","text":"表头"}]}]}]}]},
+              {"type":"columns","attrs":{"blockId":"columns","ratios":[40,60]},"content":[
+                {"type":"column","attrs":{"blockId":"left"},"content":[
+                  {"type":"paragraph","attrs":{"blockId":"left-text"},
+                   "content":[{"type":"text","text":"左栏"}]}]},
+                {"type":"column","attrs":{"blockId":"right"},"content":[
+                  {"type":"callout","attrs":{"blockId":"tip","kind":"tip"},"content":[
+                    {"type":"paragraph","attrs":{"blockId":"tip-text"},
+                     "content":[{"type":"text","text":"提示"}]}]}]}]}
+            ]}}
+            """,
             DocumentContent.class);
 
     ContentProjection projection =

@@ -6,7 +6,7 @@ import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskMaterialContext;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -50,7 +50,7 @@ public class KnowledgeMaterials {
   /**
    * 具有持久化租约隔离的任务与材料存储端口。
    */
-  private final TaskStore tasks;
+  private final TaskMaterialContext tasks;
 
   /**
    * 可选的幂等附件上传入口，用于卸载超过内联预算的正文。

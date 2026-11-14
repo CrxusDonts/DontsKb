@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 

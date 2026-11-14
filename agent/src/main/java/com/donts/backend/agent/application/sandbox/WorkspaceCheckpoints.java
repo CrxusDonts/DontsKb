@@ -4,7 +4,7 @@ import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.common.error.*;
@@ -36,7 +36,7 @@ public class WorkspaceCheckpoints {
   /**
    * 产品围栏事务。
    */
-  private final TaskStore tasks;
+  private final FencedExecutionHistory tasks;
 
   /**
    * 本次执行绑定。

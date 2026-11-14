@@ -1,7 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
@@ -26,7 +26,7 @@ public class FencedAgentStateStore implements AgentStateStore {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 当前执行的可信身份、目标修订和租约。
@@ -38,7 +38,7 @@ public class FencedAgentStateStore implements AgentStateStore {
    */
   private final Runnable executionGuard;
 
-  public FencedAgentStateStore(AgentStateStore delegate, TaskStore tasks, ExecutionLease lease) {
+  public FencedAgentStateStore(AgentStateStore delegate, TaskFence tasks, ExecutionLease lease) {
     this(delegate, tasks, lease, () -> {});
   }
 

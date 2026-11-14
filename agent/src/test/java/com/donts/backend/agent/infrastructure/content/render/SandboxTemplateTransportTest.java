@@ -6,6 +6,11 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;
 import io.agentscope.harness.agent.sandbox.ExecResult;
 import io.agentscope.harness.agent.sandbox.Sandbox;

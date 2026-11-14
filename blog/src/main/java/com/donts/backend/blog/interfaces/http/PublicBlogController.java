@@ -1,6 +1,7 @@
 package com.donts.backend.blog.interfaces.http;
 
-import com.donts.backend.blog.application.PublishingService;
+import com.donts.backend.blog.application.PublicBlogService;
+import com.donts.backend.blog.application.PublicationMedia;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
 import com.donts.backend.blog.application.dto.PublicBlogSite;
@@ -27,19 +28,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping(PublishingRules.PUBLIC_BLOG_API_PREFIX + "{siteKey}")
 @RequiredArgsConstructor
 public class PublicBlogController {
-  /**
-   * RSS 订阅响应媒体类型。
-   */
+  /** RSS 订阅响应媒体类型。 */
   private static final String RSS_MEDIA_TYPE = "application/rss+xml";
 
-  /**
-   * 只读公开用例，所有内容以当前发布指针授权。
-   */
-  private final PublishingService service;
+  /** 只读公开用例，所有内容以当前发布指针授权。 */
+  private final PublicBlogService service;
 
-  /**
-   * 安全DOM生成的feed和sitemap，不解析外部XML。
-   */
+  private final PublicationMedia media;
+
+  /** 安全DOM生成的feed和sitemap，不解析外部XML。 */
   private final BlogSyndication syndication;
 
   static void writeMedia(PublicMedia media, HttpServletResponse response) throws IOException {
@@ -180,7 +177,7 @@ public class PublicBlogController {
       @PathVariable String key,
       HttpServletResponse response)
       throws IOException {
-    PublicMedia media = service.publicMedia(siteKey, versionId, key);
+    PublicMedia media = this.media.publicMedia(siteKey, versionId, key);
     writeMedia(media, response);
   }
 }

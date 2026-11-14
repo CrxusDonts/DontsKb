@@ -11,7 +11,7 @@ import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.AgentEngine;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskManagementStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskSubmission;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
@@ -39,7 +39,7 @@ public class AgentService {
   /**
    * 任务接纳、状态及会话读写端口。
    */
-  private final TaskStore store;
+  private final TaskManagementStore store;
 
   /**
    * 模型信息与任务执行端口。

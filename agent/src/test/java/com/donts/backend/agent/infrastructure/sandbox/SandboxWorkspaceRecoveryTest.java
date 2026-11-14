@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.BoundedWorkspaceArchive;
 import com.donts.backend.asset.api.*;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.sandbox.*;

@@ -3,7 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.contentedit;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -142,7 +142,7 @@ public class CandidateTools {
   /**
    * 调用前后会话/租约隔离。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 阻塞数据库和正文处理离开事件/Servlet线程。

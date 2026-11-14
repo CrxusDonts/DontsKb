@@ -14,14 +14,15 @@ import org.junit.jupiter.api.Test;
 class E2bArtifactRendererTest {
   private static E2bArtifactRenderer renderer(java.util.function.Supplier<TestProgram> factory) {
     var runtime =
-        org.mockito.Mockito.mock(com.donts.backend.agent.infrastructure.sandbox.E2bRuntime.class);
+        org.mockito.Mockito.mock(
+            com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime.class);
     org.mockito.Mockito.when(runtime.prepare(org.mockito.ArgumentMatchers.any()))
         .thenAnswer(
             ignored -> {
               TestProgram program = factory.get();
               var session =
                   org.mockito.Mockito.mock(
-                      com.donts.backend.agent.infrastructure.sandbox.E2bExecutionSession.class);
+                      com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession.class);
               org.mockito.Mockito.when(
                       session.execute(
                           org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))

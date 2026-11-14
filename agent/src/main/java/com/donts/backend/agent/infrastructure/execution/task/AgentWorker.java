@@ -4,7 +4,7 @@ import com.donts.backend.agent.application.content.dto.CandidatePendingException
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskRunContext;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchIncompleteException;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskKind;
@@ -33,7 +33,7 @@ public class AgentWorker implements SmartLifecycle {
   /**
    * 读取任务并校验执行租约。
    */
-  private final TaskStore tasks;
+  private final TaskRunContext tasks;
 
   /**
    * 执行模型与工具调用的 Agent 引擎。

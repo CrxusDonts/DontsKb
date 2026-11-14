@@ -3,7 +3,7 @@ package com.donts.backend.agent.application.sandbox;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.time.*;
@@ -26,7 +26,7 @@ public class SandboxRuns {
   /**
    * 产品租约事务。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 运行账本与owner槽。

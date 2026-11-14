@@ -7,7 +7,7 @@ import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.ConversationStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.completion.model.DocumentReadEvidence;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
@@ -41,7 +41,7 @@ public class CompletionReviewer {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final TaskStore tasks;
+  private final ConversationStore tasks;
 
   /**
    * 创建不可变提案并读取审批结果。

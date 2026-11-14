@@ -11,7 +11,7 @@ import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.FencedConversation;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -61,7 +61,7 @@ public class ApprovalService {
   /**
    * 具有持久化租约隔离的任务与材料存储端口。
    */
-  private final TaskStore tasks;
+  private final FencedConversation tasks;
 
   /**
    * 可选的幂等附件上传入口，用于卸载超过内联预算的正文。

@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.infrastructure.sandbox.WorkspacePaths;
+import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.BusinessException;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.artifact.*;

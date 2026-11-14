@@ -1,6 +1,6 @@
 package com.donts.backend.blog.application.render;
 
-import com.donts.backend.blog.application.PublishingService;
+import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
 import com.donts.backend.blog.application.dto.PublicBlogSite;
 import com.donts.backend.blog.domain.model.PostMetadata.BlogTag;
@@ -17,21 +17,15 @@ import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
-/**
- * 只从当前公开读模型构造RSS与有界sitemap，不包含原文或私有资源地址。
- */
+/** 只从当前公开读模型构造RSS与有界sitemap，不包含原文或私有资源地址。 */
 @Component
 @RequiredArgsConstructor
 public class BlogSyndication {
-  /**
-   * sitemap的标准地址元素。
-   */
+  /** sitemap的标准地址元素。 */
   private static final String SITEMAP_LOCATION = "loc";
 
-  /**
-   * 当前公开版本读取入口，撤回后不会从历史快照回退。
-   */
-  private final PublishingService publishing;
+  /** 当前公开版本读取入口，撤回后不会从历史快照回退。 */
+  private final PublicBlogService publishing;
 
   private static void text(Document document, Element parent, String name, String value) {
     Element element = document.createElement(name);

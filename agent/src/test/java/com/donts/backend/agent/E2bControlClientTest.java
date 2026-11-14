@@ -3,6 +3,8 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.infrastructure.sandbox.*;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import java.util.ArrayList;
 import java.util.List;
 import okhttp3.*;

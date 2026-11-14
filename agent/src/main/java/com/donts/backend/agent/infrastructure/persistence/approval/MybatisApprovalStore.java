@@ -13,7 +13,7 @@ import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
@@ -84,7 +84,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   /**
    * 读取任务并校验执行租约。
    */
-  private final TaskStore tasks;
+  private final TaskFence tasks;
 
   /**
    * 知识模块公开编辑入口，负责预览确认与业务回执。
