@@ -157,7 +157,7 @@ it('prefills a chosen task without sending and preserves an existing local draft
   view.rerender(<AgentComposer {...props} starter={{ id: 'two', text: '修改文章' }} />);
   expect(screen.getByRole('textbox')).toHaveValue('我的未发送草稿');
   expect(consumed).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v1:starter')!).text).toBe('我的未发送草稿');
+  expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v2:starter')!).text).toBe('我的未发送草稿');
 });
 
 it('adds selected text as a chip without sending or replacing the current draft', async () => {
@@ -204,7 +204,7 @@ it('enforces the combined five-item context limit without discarding existing at
   const contexts = Array.from({ length: 4 }, (_, i) => ({ id: `doc-${i}`, title: `文章${i}` }));
   const captures = [{ id: 'capture', title: '已有卡片' }];
   localStorage.setItem(
-    'dontskb:personal-agent-draft:v1:limit',
+    'dontskb:personal-agent-draft:v2:limit',
     JSON.stringify({ text: '待发送', options: { contexts, captures } }),
   );
   render(
@@ -225,5 +225,5 @@ it('enforces the combined five-item context limit without discarding existing at
   expect(screen.getByRole('button', { name: '附加当前文章' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '附加当前文章' }));
   expect(screen.getByRole('button', { name: '附加当前卡片' })).toBeDisabled();
-  expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v1:limit')!).options.captures).toEqual(captures);
+  expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v2:limit')!).options.captures).toEqual(captures);
 });

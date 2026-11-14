@@ -1,9 +1,9 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { CapturePermissions } from '../../../../src/features/personal-agent/capture-permissions';
-import { ConnectionSettingsPanel } from '../../../../src/features/personal-agent/connection-settings';
-import { MemorySettingsPanel } from '../../../../src/features/personal-agent/memory-settings';
+import { CapturePermissions } from '../../../../src/features/personal-agent/settings/capture-permissions';
+import { ConnectionSettingsPanel } from '../../../../src/features/personal-agent/settings/connection-settings';
+import { MemorySettingsPanel } from '../../../../src/features/personal-agent/settings/memory-settings';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 
 beforeEach(() => {

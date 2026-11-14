@@ -7,7 +7,7 @@ test('untouched editor adopts external content; saved editor retains local undo 
   page,
 }) => {
   await page.goto('/tests/e2e/fixtures/external-revision.html');
-  // Wait for local draft checks before typing.
+  // 等本地草稿检查完成后再输入。
   await enterEditMode(page);
   const editor = page.getByRole('textbox', { name: '正文编辑器', includeHidden: true });
   await expect(editor).toHaveAttribute('contenteditable', 'true');
@@ -45,7 +45,7 @@ test('root notification confirms a checkpoint without stealing focus and expires
   await checkpoint.click();
   const notice = page.getByText('已创建当前页面的检查点。', { exact: true });
   await expect(notice).toBeVisible();
-  // The pending checkpoint button is disabled; the result notice must never receive focus.
+  // 检查点仍在等待时按钮不可用，结果提示不应抢走焦点。
   await expect
     .poll(() =>
       page.evaluate(() => !document.querySelector('#dontskb-toast-viewport')?.contains(document.activeElement)),

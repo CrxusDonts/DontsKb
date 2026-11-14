@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createWorkspacePanelState,
   workspacePanelReducer,
-} from '../../../../src/features/workspace/workspace-panel-state';
+} from '../../../../src/features/workspace/panels/workspace-panel-state';
 
 describe('workspacePanelReducer', () => {
   it('mounts lazy surfaces once while their visibility changes independently', () => {

@@ -3,8 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
-// Invoked only by the isolated server test_agent.py: real Java/PG/S3/SSE,
-// explicitly synthetic model/MCP; no interception, trace, HAR or credential artifacts.
+// 仅由 test_agent.py 在隔离环境启动。
+// Java、PostgreSQL、S3、SSE 接真实服务；模型和 MCP 使用测试实现。
+// 不拦截响应、不录制 trace/HAR，不生成包含凭据的产物。
 const expect = playwrightExpect.configure({ timeout: 25000 });
 const origin = process.env.DONTS_TEST_ORIGIN;
 const username = process.env.DONTS_TEST_USERNAME;
@@ -195,7 +196,7 @@ try {
   await state(rows(page).last(), 'completed');
   await send('SLOW 请验证停止');
   await state(rows(page).last(), 'running');
-  await rows(page).last().getByRole('button', { name: '停止', exact: true }).click();
+  await page.getByRole('button', { name: '停止', exact: true }).click();
   await state(rows(page).last(), 'cancelled');
   await send('FAIL');
   await state(rows(page).last(), 'blocked');
@@ -220,11 +221,11 @@ try {
   let research = rows(page).last();
   await state(research, 'completed');
   const execution = research.getByRole('group', { name: '执行步骤' });
-  await expect(execution.locator('details')).not.toHaveAttribute('open');
-  await execution.locator('summary').click();
-  await expect(execution.locator('details')).toHaveAttribute('open', '');
-  await expect(execution.getByText('读取《Agent研究验收 长文》', { exact: true })).toBeVisible();
-  await expect(execution.locator('summary')).toContainText('已阅读 3 个来源');
+  const processRecord = execution.locator(':scope > details');
+  await expect(processRecord).not.toHaveAttribute('open');
+  await processRecord.locator(':scope > summary').click();
+  await expect(processRecord).toHaveAttribute('open', '');
+  await expect(execution.getByText('已阅读 3 个来源', { exact: true })).toBeVisible();
   await research
     .getByRole('region', { name: '来源', exact: true })
     .getByRole('button', { name: /Agent研究验收 长文/ })
@@ -291,11 +292,10 @@ try {
   await expect(compare).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
   const history = page.getByRole('navigation', { name: 'Agent 会话' });
-  await history.getByRole('button', { name: '待确认', exact: true }).click();
-  await expect(history.getByRole('button', { name: /LONG 请展示/ })).toBeVisible();
-  await history.getByRole('button', { name: '已完成', exact: true }).click();
-  await expect(history.getByRole('button', { name: /LONG 请展示/ })).toHaveCount(0);
-  await history.getByRole('button', { name: '全部', exact: true }).click();
+  const conversationEntry = history.getByRole('button', { name: /LONG 请展示/ }).locator('..');
+  await expect(conversationEntry.getByRole('button', { name: '1 项待你确认', exact: true })).toBeVisible();
+  await conversationEntry.getByRole('button', { name: '1 项待你确认', exact: true }).click();
+  await expect(approval).toBeVisible();
   await approval.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(screenshots, 'approval-pending-desktop-dark.png') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -311,7 +311,7 @@ try {
   await expect(approval.getByText(/已写入第/)).toBeVisible();
   await state(rows(page).last(), 'completed');
   checks.push(
-    'pending history filter, full comparison, offline unknown approval persisted and original operation retried to receipt',
+    'history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt',
   );
 
   await send('将审批原文改为审批新文。EDIT_DOCUMENT:' + conflictDocument);
@@ -378,7 +378,7 @@ try {
     await agent(other);
     await seed(other, '另一设备应等待确认 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
     await state(rows(other).last(), 'waiting_confirmation');
-    await rows(other).last().getByRole('button', { name: '停止', exact: true }).click();
+    await other.getByRole('button', { name: '停止', exact: true }).click();
     await state(rows(other).last(), 'cancelled');
   } finally {
     await sibling.close();
@@ -475,10 +475,12 @@ try {
   await page.getByRole('button', { name: '发送引导' }).click();
   await expect(rows(page).last().getByRole('region', { name: '文章修改提案' })).toHaveCount(2);
   await state(rows(page).last(), 'waiting_confirmation');
+  const adjustedProcess = rows(page).last().locator(':scope > div details').first();
+  await adjustedProcess.locator(':scope > summary').click();
   await rows(page).last().getByRole('button', { name: '执行详情' }).click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toContainText('目标版本第 2 版');
   await page.getByRole('button', { name: '关闭任务详情' }).click();
-  await rows(page).last().getByRole('button', { name: '停止', exact: true }).click();
+  await page.getByRole('button', { name: '停止', exact: true }).click();
   await state(rows(page).last(), 'cancelled');
   checks.push(
     'adjustment only fills draft; explicit steering advances revision, retains old proposal and awaits separate approval',

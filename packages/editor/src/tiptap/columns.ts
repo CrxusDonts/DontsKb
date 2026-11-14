@@ -22,7 +22,7 @@ export function validColumnRatios(value: unknown, count: number): value is numbe
     Math.abs(value.reduce((a, b) => a + b, 0) - 100) < 0.001
   );
 }
-/** Validates nesting separately because ProseMirror's block group is recursive. */
+/** ProseMirror 的 block 组允许递归，因此这里单独检查列的嵌套关系。 */
 interface ColumnTree {
   type: string;
   attrs?: Record<string, unknown>;

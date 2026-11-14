@@ -11,7 +11,11 @@ import { useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { PagePicker } from '../../ui/page-picker';
 import { createDocumentApi, type DocumentApi } from '../documents/use-document';
-import { createDocumentTagsApi, type DocumentTagsApi, workspaceTagsQueryKey } from '../documents/use-document-tags';
+import {
+  createDocumentTagsApi,
+  type DocumentTagsApi,
+  workspaceTagsQueryKey,
+} from '../documents/tags/use-document-tags';
 import { isUnnamedDocument, useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import { SearchSnippet } from '../search/search-snippet';
@@ -23,8 +27,8 @@ import {
   searchResultKey,
   useDocumentSearch,
 } from '../search/use-document-search';
-import { flattenDocumentTree } from '../workspace/document-tree';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { flattenDocumentTree } from '../workspace/tree/document-tree';
+import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 export interface PaletteCommand {
   id: string;
   label: string;

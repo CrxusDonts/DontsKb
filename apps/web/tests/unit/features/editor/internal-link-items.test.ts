@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createInternalLinkItems, filterInternalLinkItems } from '../../../../src/features/editor/internal-link-items';
+import {
+  createInternalLinkItems,
+  filterInternalLinkItems,
+} from '../../../../src/features/editor/menus/internal-link-items';
 
 const treeItems = [
   {

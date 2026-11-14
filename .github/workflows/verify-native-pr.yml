@@ -1,0 +1,57 @@
+name: Verify native clients
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/verify-native-pr.yml'
+permissions:
+  contents: read
+concurrency:
+  group: native-verification-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RUSTUP_TOOLCHAIN: '1.97.1'
+jobs:
+  desktop:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - run: corepack enable && corepack pnpm install --frozen-lockfile
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - run: corepack pnpm --filter @dontskb/desktop shell:check
+      - run: corepack pnpm --filter @dontskb/desktop desktop:test
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android
+      - run: corepack pnpm --filter @dontskb/mobile mobile:build:debug

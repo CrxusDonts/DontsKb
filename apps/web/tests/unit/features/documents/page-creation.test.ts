@@ -1,6 +1,6 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it, vi } from 'vitest';
-import { PageCreation } from '../../../../src/features/documents/page-creation';
+import { PageCreation } from '../../../../src/features/documents/creation/page-creation';
 
 describe('page creation intent', () => {
   it('reuses frozen input after lost response and remount, then reuses receipt after follow-up failure', async () => {

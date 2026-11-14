@@ -11,8 +11,8 @@ import {
   createCaptureWriterApi,
   UnknownOutcomeError,
 } from '../../../../src/features/captures/capture-api';
-import { CaptureComposer } from '../../../../src/features/captures/capture-composer';
-import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
+import { CaptureComposer } from '../../../../src/features/captures/composing/capture-composer';
+import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
 import { seedLegacyFrozenDraft } from './legacy-capture-draft';
 

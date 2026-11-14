@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
-import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
-import { type CaptureFilterState, searchFromFilters } from '../../../../src/features/captures/capture-filter-model';
+import { InboxSidebar } from '../../../../src/features/captures/listing/inbox-sidebar';
+import {
+  type CaptureFilterState,
+  searchFromFilters,
+} from '../../../../src/features/captures/listing/capture-filter-model';
 
 it('navigates through the guard and keeps kind and source single selected', async () => {
   const navigate = vi.fn();

@@ -33,9 +33,6 @@ importers:
       '@dontskb/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@dontskb/blog-content':
-        specifier: workspace:*
-        version: link:../../packages/blog-content
       astro:
         specifier: 6.4.8
         version: 6.4.8(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.64.0)(supports-color@10.2.2)(tsx@4.20.5)(yaml@2.9.0)
@@ -300,12 +297,6 @@ importers:
       openapi-typescript:
         specifier: 7.10.1
         version: 7.10.1(typescript@5.9.3)
-
-  packages/blog-content:
-    dependencies:
-      '@dontskb/editor':
-        specifier: workspace:*
-        version: link:../editor
 
   packages/editor:
     dependencies:

@@ -5,7 +5,7 @@ export async function freezeDesktopEditing(): Promise<() => void> {
   const previous = document.activeElement;
   const events = ['beforeinput', 'keydown', 'paste', 'cut', 'drop', 'click', 'pointerdown'] as const;
   const block = (event: Event) => {
-    // Confirmation dialogs are mounted outside the application root.
+    // 确认对话框挂在应用根节点之外。
     if (event.target instanceof Element && event.target.closest('.brand-confirm')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -13,7 +13,7 @@ export async function freezeDesktopEditing(): Promise<() => void> {
   for (const event of events) document.addEventListener(event, block, true);
   if (root) root.inert = true;
   if (previous instanceof HTMLElement) previous.blur();
-  // Let blur/composition-end and React's pending input updates settle first.
+  // 先让失焦、输入法结束事件和 React 尚未处理的输入更新完成。
   await new Promise<void>(resolve => {
     let frame = 0;
     const finish = () => {
@@ -21,7 +21,7 @@ export async function freezeDesktopEditing(): Promise<() => void> {
       cancelAnimationFrame(frame);
       resolve();
     };
-    // Hidden/minimized WebViews can suspend animation frames. Never gate exit on visibility.
+    // 隐藏或最小化的 WebView 可能暂停动画帧，退出流程不能依赖页面可见。
     const timeout = setTimeout(finish, 100);
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(finish);

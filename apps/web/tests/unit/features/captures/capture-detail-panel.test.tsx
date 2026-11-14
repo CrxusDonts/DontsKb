@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { CaptureDetailPanel } from '../../../../src/features/captures/capture-detail-panel';
+import { CaptureDetailPanel } from '../../../../src/features/captures/detail/capture-detail-panel';
 import { captureFixture } from './capture-fixture';
 
 it('labels the detail, offers a real full-page link and closes on Escape without consuming IME', () => {

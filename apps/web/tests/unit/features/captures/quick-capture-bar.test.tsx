@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CaptureWriterApi } from '../../../../src/features/captures/capture-api';
-import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
-import { QuickCaptureBar } from '../../../../src/features/captures/quick-capture-bar';
+import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
+import { QuickCaptureBar } from '../../../../src/features/captures/composing/quick-capture-bar';
 import { captureFixture } from './capture-fixture';
 
 const stores: CaptureStore[] = [];

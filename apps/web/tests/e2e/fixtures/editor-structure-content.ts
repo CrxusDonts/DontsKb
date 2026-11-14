@@ -10,7 +10,7 @@ const heading = (blockId: string, text: string, level = 2) => ({
   attrs: { blockId, level },
   content: [{ type: 'text', text }],
 });
-// Synthetic representative content; no account or persistent document writes.
+// 使用模拟正文，不访问账号或写入持久化文档。
 export const editorStructureContent: EditorDocument = {
   type: 'doc',
   content: [

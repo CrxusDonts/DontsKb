@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 export const blockHeightSchema = z.number().int().min(160).max(1600).nullable().optional();
 
-/** Formats 6/7 add image/diagram layout; format 9 adds code/HTML and 10 adds whole-block height. */
+/** 格式 6/7 增加图片和图表布局，格式 9 增加代码与 HTML，格式 10 增加整块高度。 */
 export const ImagePresentation = Extension.create({
   name: 'imagePresentation',
   addOptions() {

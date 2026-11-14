@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useActiveHeading } from '../../../../src/features/workspace/use-active-heading';
+import { useActiveHeading } from '../../../../src/features/workspace/panels/use-active-heading';
 
 afterEach(() => {
   document.body.innerHTML = '';

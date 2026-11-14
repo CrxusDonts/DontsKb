@@ -1,8 +1,8 @@
-// In-memory fixture: no real accounts, database or API transport.
+// 使用内存夹具，不访问真实账号、数据库或 API。
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReferencesPanel } from '../../../src/features/documents/references-panel';
+import { ReferencesPanel } from '../../../src/features/documents/references/references-panel';
 import { ExportDialog } from '../../../src/features/exports/export-dialog';
 import { FavoriteButton } from '../../../src/features/navigation/favorite-pages';
 import { FavoriteUndoNotice } from '../../../src/features/navigation/favorite-undo-notice';

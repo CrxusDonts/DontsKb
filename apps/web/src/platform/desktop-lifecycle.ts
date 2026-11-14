@@ -1,4 +1,4 @@
-/** Shared close transaction; native window destruction happens only after all guards accept. */
+/** 统一处理关闭；所有离开检查通过后才销毁原生窗口。 */
 export function createDesktopLifecycle(deps: {
   complete: () => Promise<void>;
   restart?: () => Promise<void>;
@@ -61,7 +61,11 @@ export function createDesktopLifecycle(deps: {
     close: () => close(),
     restart: () => close('restart'),
     reload: () => close('reload'),
-    navigate: (navigate: () => Promise<void>) => close('navigate', navigate),
+    navigate: async (navigate: () => Promise<void>) => {
+      // 已有关闭或重载可能取消；等它结束后重新检查导航，不能复用其结果而丢掉回调。
+      while (pending !== undefined) await pending;
+      await close('navigate', navigate);
+    },
     registerNavigationGuard(guard: () => Promise<boolean>) {
       const key = Symbol('desktop document navigation');
       navigationGuards.set(key, guard);
@@ -100,7 +104,7 @@ let registerNavigationGuard: ((guard: () => Promise<boolean>) => () => void) | u
 export function configureDesktopNavigationGuards(register: typeof registerNavigationGuard) {
   registerNavigationGuard = register;
 }
-/** Document pushes need their existing departure guard; other routes use router blockers. */
+/** 文档导航沿用现有离开检查，其他路由使用 Router blocker。 */
 export function registerDesktopNavigationGuard(guard: () => Promise<boolean>): () => void {
   return registerNavigationGuard?.(guard) ?? (() => {});
 }

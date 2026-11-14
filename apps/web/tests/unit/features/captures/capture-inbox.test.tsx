@@ -2,9 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { type CaptureApi, captureKeys, notifyCaptureCreated } from '../../../../src/features/captures/capture-api';
-import { captureFiltersFromState, filtersFromSearch } from '../../../../src/features/captures/capture-filter-model';
-import { CaptureInbox, type CaptureInboxProps } from '../../../../src/features/captures/capture-inbox';
-import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
+import {
+  captureFiltersFromState,
+  filtersFromSearch,
+} from '../../../../src/features/captures/listing/capture-filter-model';
+import { CaptureInbox, type CaptureInboxProps } from '../../../../src/features/captures/listing/capture-inbox';
+import { InboxSidebar } from '../../../../src/features/captures/listing/inbox-sidebar';
 import { captureFixture } from './capture-fixture';
 
 function setup(api: CaptureApi, filters = {}, workbench?: CaptureInboxProps['workbench']) {

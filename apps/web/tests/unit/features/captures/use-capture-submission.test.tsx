@@ -2,8 +2,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CaptureWriterApi } from '../../../../src/features/captures/capture-api';
 import { CaptureRejectedError } from '../../../../src/features/captures/capture-api';
-import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
-import { useCaptureSubmission } from '../../../../src/features/captures/use-capture-submission';
+import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
+import { useCaptureSubmission } from '../../../../src/features/captures/composing/use-capture-submission';
 import { captureFixture } from './capture-fixture';
 
 const stores: CaptureStore[] = [];

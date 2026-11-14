@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AgentConversation } from '../../../../../src/features/personal-agent/agent-conversation';
-import type { usePersonalAgent } from '../../../../../src/features/personal-agent/use-personal-agent';
+import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
+import type { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => null }));

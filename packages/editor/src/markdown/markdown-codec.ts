@@ -46,8 +46,7 @@ function normalizeImportedContent(
   context?: MarkdownImportContext,
   allowBlockAssets = false,
 ): EditorBlock {
-  // Canonical inline code excludes every other mark. Prefer its literal text
-  // semantics when Markdown nests it inside a link or presentation mark.
+  // 正文格式规定行内代码不能带其他标记；Markdown 嵌套时仍按纯文本代码处理。
   const code = node.marks?.find(mark => mark.type === 'code');
   if (code && node.marks!.some(mark => mark.type !== 'code')) {
     warnings.push({
@@ -209,13 +208,11 @@ export function toMarkdown(
       !node.marks?.length &&
       /[:@]|www\./i.test(node.text ?? '')
     ) {
-      // Only ordinary inline containers use escaped Markdown text rendering.
-      // Raw containers such as codeBlock read child.text directly.
+      // 普通行内容器需要转义 Markdown；代码块等原始容器直接读取 child.text。
       return { type: 'exportLiteralText', attrs: { text: node.text } };
     }
     if (node.type === 'text' && node.marks?.some(mark => mark.type === 'code')) {
-      // The manager computes mark delimiters using a synthetic placeholder, so
-      // code needs an inline exchange node whose renderer sees the actual text.
+      // 管理器用占位文字计算标记分隔符；代码需单独渲染，才能保留原文。
       return { type: 'exportCode', attrs: { text: node.text } };
     }
     if (node.type === 'internalLink') {
@@ -230,7 +227,7 @@ export function toMarkdown(
       const { assetId, title, caption, height, externalResources, widthPercent, alignment, blockHeight } =
         parseHtmlEmbedAttributes(node.attrs);
       const mapped = context.assetHref(assetId);
-      // JSON keeps asset paths and metadata inert, even in ordinary Markdown readers.
+      // 用 JSON 保存资源路径和元数据，避免普通 Markdown 阅读器把它们当作链接处理。
       const source = safeExchangeHref(mapped) ?? (/^(?![/.])[^:\\\u0000-\u0020\u007f]+$/.test(mapped) ? mapped : '');
       if (!source) warn(path, 'Unsafe HTML export URL omitted; HTML metadata is preserved.');
       return {
@@ -295,7 +292,7 @@ export function toMarkdown(
       const label = String(node.type === 'assetImage' ? node.attrs?.alt || node.attrs?.filename : node.attrs?.filename);
       const mapped = link(label, context.assetHref(String(node.attrs?.assetId)), path);
       if (node.type === 'assetImage' && mapped.marks?.length) {
-        // A dedicated renderer keeps image syntax separate from arbitrary inline text.
+        // 单独渲染图片，避免与普通行内文字混在一起。
         return { type: 'exportImage', attrs: { label, href: mapped.marks[0]!.attrs!.href } };
       }
       return { type: 'paragraph', content: [mapped] };

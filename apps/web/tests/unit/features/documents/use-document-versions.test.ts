@@ -2,8 +2,8 @@
 import { createBackendClient } from '@dontskb/api-client';
 import { createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
-import { DocumentConflictError } from '../../../../src/features/documents/save-controller';
-import { createDocumentVersionApi } from '../../../../src/features/documents/use-document-versions';
+import { DocumentConflictError } from '../../../../src/features/documents/editing/save-controller';
+import { createDocumentVersionApi } from '../../../../src/features/documents/history/use-document-versions';
 
 const body = createEmptyDocument('history-block');
 const entry = {

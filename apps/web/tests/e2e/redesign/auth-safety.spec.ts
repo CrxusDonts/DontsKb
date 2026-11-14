@@ -51,7 +51,7 @@ test('owner session is reused across contexts and renewed only after invalidatio
     await loginAsOwner(first);
     await loginAsOwner(second);
     expect(logins).toBeLessThanOrEqual(1);
-    // Simulate server-side invalidation for the validation probe only.
+    // 仅为校验请求模拟服务端失效。
     await expired.route(
       '**/api/v1/auth/me',
       async route => {

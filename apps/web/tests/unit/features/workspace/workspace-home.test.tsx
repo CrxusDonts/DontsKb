@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NavigationApi } from '../../../../src/features/navigation/use-document-navigation';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 import { WorkspaceHome } from '../../../../src/features/workspace/workspace-home';
 
 const root: DocumentTreeItem = {

@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AskAgentContext } from '../../../../src/features/editor/ask-agent-context';
-import { SelectionToolbar, selectionToolbarOptions } from '../../../../src/features/editor/selection-toolbar';
+import { AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
+import { SelectionToolbar, selectionToolbarOptions } from '../../../../src/features/editor/toolbars/selection-toolbar';
 
 let editor: Editor | undefined;
 

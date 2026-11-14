@@ -1,4 +1,4 @@
-/** All callers are trusted extension pages. The worker alone owns application state. */
+/** 调用方都来自可信扩展页面；只有 worker 保存应用状态。 */
 export interface StorageArea {
   get(key: string): Promise<Record<string, unknown>>;
   set(values: Record<string, unknown>): Promise<void>;

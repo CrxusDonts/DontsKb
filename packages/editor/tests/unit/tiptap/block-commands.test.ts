@@ -4,7 +4,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestEditor } from '../../support/create-test-editor';
-import * as publicApi from '../../../src/index';
+import * as publicApi from '../../../src';
 
 const p = (id: string): JSONContent => ({
   type: 'paragraph',

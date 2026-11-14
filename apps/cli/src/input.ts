@@ -55,7 +55,7 @@ function readStdin(signal?: AbortSignal): Promise<string> {
   });
 }
 
-/** Bounded binary stdin for immutable resources; reject before UTF-8 replacement can hide invalid bytes. */
+/** 有大小限制地读取二进制输入，不把可能无效的 UTF-8 字节先解码。 */
 export function readBytesInput(value: string, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
   if (value !== '-') throw new CliError('usage', 'Binary input currently requires stdin (-).');
   return new Promise((resolve, reject) => {

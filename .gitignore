@@ -19,6 +19,7 @@ playwright-report/
 *.log
 /.idea/
 /.worktrees/
+/.local/
 # macOS desktop build products
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
@@ -30,3 +31,6 @@ apps/blog/.astro/
 
 # Retired backend: preserve local artifacts without re-adding them to the client workspace.
 /apps/api/
+
+# Local Bun compiler output
+/.*.bun-build

@@ -3,9 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, it, vi } from 'vitest';
 import { TaskRow } from '../../../../src/features/personal-agent/messages/task-row';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
-import type { PersonalTask } from '../../../../src/features/personal-agent/task-stream';
+import type { PersonalTask } from '../../../../src/features/personal-agent/runtime/task-stream';
 
-vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({ usePersonalAgent: vi.fn() }));
+vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({ usePersonalAgent: vi.fn() }));
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../src/platform/runtime', () => ({
   getPlatform: () => ({ apiOrigin: 'http://local', storage: globalThis.localStorage }),
@@ -62,6 +62,7 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     plan: '',
     materials: [],
     proposals: [a, b],
+    codeArtifacts: [],
     partialText: '',
     modelRequests: 1,
     activeMillis: 1,

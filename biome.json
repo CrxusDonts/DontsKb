@@ -8,6 +8,7 @@
   "files": {
     "includes": [
       "**",
+      "!.local",
       "!packages/api-client/src/backend-schema.d.ts",
       "!packages/editor/tests/fixtures",
       "!.stitch/designs",

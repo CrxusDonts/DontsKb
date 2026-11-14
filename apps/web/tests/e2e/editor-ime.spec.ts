@@ -57,19 +57,18 @@ test('WebKit candidate commit preserves text, block identity, undo and normal En
   await expect
     .poll(() => editor.evaluate(element => (element as HTMLElement & { editor: Editor }).editor.state.doc.textContent))
     .toBe("ce'shi");
-  // A user may pause to choose a candidate beyond the history grouping delay.
+  // 用户可能会停顿选字，超过撤销记录的合并时间。
   await page.waitForTimeout(600);
   await editor.evaluate(element => {
     const text = element.querySelector('p')!.firstChild!;
     const range = new StaticRange({ startContainer: text, startOffset: 0, endContainer: text, endOffset: 6 });
-    // Replay the native WKWebView sequence observed with Sogou: removing the
-    // complete preedit text temporarily removes its paragraph as well.
+    // 重放搜狗输入法在 WKWebView 中的事件顺序：删除整段预编辑文字时，段落也会暂时消失。
     const beforeInput = new InputEvent('beforeinput', {
       bubbles: true,
       inputType: 'deleteCompositionText',
       isComposing: true,
     });
-    // Untrusted InputEvents expose no native target ranges in these engines.
+    // 这些引擎不会为脚本创建的 InputEvent 提供原生目标范围。
     Object.defineProperty(beforeInput, 'getTargetRanges', { value: () => [range] });
     element.dispatchEvent(beforeInput);
     element.replaceChildren(document.createElement('br'));

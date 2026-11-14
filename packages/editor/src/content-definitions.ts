@@ -27,11 +27,11 @@ function definition(overrides: Partial<ContentTypeDefinition> = {}): ContentType
 const textBlock = () => definition({ searchable: true, linkSource: true });
 const container = () => definition({ documentSeparator: '\n' });
 
-/** Node roles supplement the versioned ProseMirror schema; they do not define structure or defaults. */
+/** 节点角色补充 ProseMirror 版本化结构，不定义节点结构或默认值。 */
 export const CONTENT_TYPE_DEFINITIONS: Readonly<Record<string, ContentTypeDefinition>> = {
   doc: container(),
   text: definition({ ownText: node => node.text ?? '' }),
-  // Existing document text omits these inline atoms; search includes their visible text.
+  // 正文纯文本不包含这些行内节点，搜索文字则保留它们显示的内容。
   hardBreak: definition({ ownText: (_node, mode) => (mode === 'search' ? '\n' : '') }),
   internalLink: definition({
     validateAttributes: node => {

@@ -6,8 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
-// This entry is invoked only by the backend's isolated runtime. It never reads .env,
-// captures traces/HAR, intercepts business responses, or contacts the old backend.
+// 仅由后端隔离环境调用；不读取 .env、不录 trace/HAR、不拦截业务响应，也不访问旧后端。
 const expect = playwrightExpect.configure({ timeout: 20_000 });
 const origin = process.env.DONTS_TEST_ORIGIN;
 const backend = process.env.DONTS_TEST_BACKEND_ORIGIN;

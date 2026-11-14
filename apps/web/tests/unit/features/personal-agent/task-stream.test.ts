@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
-  type TaskSnapshot,
-  type TaskEvent,
   parseTaskEvents,
-  TaskResyncRequired,
   retainActivity,
-} from '../../../../src/features/personal-agent/task-stream';
+  type TaskEvent,
+  TaskResyncRequired,
+  type TaskSnapshot,
+} from '../../../../src/features/personal-agent/runtime/task-stream';
 
 async function* frames(text: string) {
   const data = new TextEncoder().encode(text);
@@ -26,6 +26,7 @@ const task = {
   authorization: 1,
   materials: [],
   proposals: [],
+  codeArtifacts: [],
   partialText: '',
   modelRequests: 1,
   activeMillis: 1,
@@ -39,9 +40,7 @@ const snapshot = {
     id: 'c',
     title: '对话',
     sequence: 2,
-    activeTasks: 1,
-    pendingApprovals: 0,
-    completedTasks: 0,
+    attention: [],
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
   },
@@ -189,4 +188,69 @@ it('retains thinking through task replacement and snapshot resynchronization wit
     completed,
   );
   expect(replayed.tasks[0]?.activityEvents).toEqual([thinking]);
+});
+
+it('replays sandbox and artifact events by sequence without falling back to resync', async () => {
+  for (const kind of [
+    'sandbox_state',
+    'code_artifact_ready',
+    'code_artifact_failed',
+    'workspace_checkpointed',
+  ] as const) {
+    const value: TaskEvent = {
+      ...event,
+      kind,
+      payload: {
+        task: {
+          ...task,
+          sandbox: {
+            status: 'closed',
+            outcome: null,
+            resumable: true,
+            deadline: null,
+            executionStatus: 'succeeded',
+          },
+          codeArtifacts: [],
+        },
+      },
+    };
+    const received: TaskEvent[] = [];
+    for await (const parsed of parseTaskEvents(frames(`event: ${kind}\ndata: ${JSON.stringify(value)}\n\n`), 'c'))
+      received.push(parsed);
+    expect(received).toEqual([value]);
+    expect(applyTaskEvent(snapshot, value).tasks[0]?.sandbox?.resumable).toBe(true);
+  }
+});
+
+it('continues the current response and replays execution summaries without a task replacement', () => {
+  const fresh = { ...snapshot, tasks: [{ ...task, partialText: '早前说明。', currentText: '' }] };
+  const next = applyTaskEvent(fresh, event);
+  expect(next.tasks[0]?.currentText).toBe('中文');
+  expect(next.tasks[0]?.partialText).toBe('早前说明。中文');
+  const item = {
+    id: 'item',
+    taskId: 't',
+    callId: 'call',
+    kind: 'tool' as const,
+    name: 'search_knowledge',
+    status: 'failed' as const,
+    preview: 'MySQL',
+    outputPreview: '读取失败',
+    durationMillis: 1,
+    startedAt: task.createdAt,
+    revision: 2,
+  };
+  const execution: TaskEvent = {
+    ...event,
+    eventId: 'execution',
+    sequence: 4,
+    kind: 'activity',
+    payload: { executionItem: item },
+  };
+  const replay = applyTaskEvent(next, execution);
+  expect(replay.tasks[0]?.activityEvents?.at(-1)?.payload.executionItem?.status).toBe('failed');
+  expect(applyTaskEvent(replay, execution)).toBe(replay);
+  expect(() =>
+    applyTaskEvent(next, { ...execution, payload: { executionItem: { ...item, taskId: 'other' } } }),
+  ).toThrow(TaskResyncRequired);
 });

@@ -19,11 +19,31 @@ flowchart LR
 
 ## 客户端职责
 
-- apps/web 保留编辑器、页面树、收集、发布、偏好、设备授权及个人 Agent。`features/shell/app-shell.tsx` 负责渐变外壳、232px 侧栏、顶栏、340px 共享右侧面板及手机抽屉/底部导航；`WorkspaceAppFrame` 为设置和 Agent 页面提供薄包装。`WorkspaceShell` 保留保存、草稿和离开保护，并把业务内容接入插槽。`Sidebar` 与 `KnowledgeSidebar` 组合业务入口、首页、收藏、页面树和账户菜单；`CommandPalette` 复用搜索数据并承载全局命令。`useShellLayout` 保存侧栏折叠状态和详情栏偏好，Agent 面板不自动恢复；`useShellShortcuts` 处理含组合输入保护的快捷键。
+- apps/web 保留编辑器、页面树、收集、发布、偏好、设备授权及个人 Agent。`features/shell/app-shell.tsx` 提供侧栏、顶栏、右侧面板与移动抽屉的布局插槽。`shared-shell.tsx` 复用账户菜单、快捷键和 Agent 面板，`shell-commands.ts` 生成公共导航与主题命令。`WorkspaceShell` 装配文档相关功能，`WorkspaceAppFrame` 为独立页面提供外壳；两者不再分别维护公共命令表。`DocumentWorkspaceHost` 保持外壳挂载，文档模块继续负责草稿、保存与离开保护。
 - packages/editor 是本地 Tiptap 模型、Markdown 与编辑操作；本地编辑版本与 Java schemaVersion=4 传输封装分离。document-contract 只做明确适配，不建立第二套服务端兼容协议。
 - packages/api-client 保存唯一 Java OpenAPI 镜像与生成类型；backend-client 统一业务 envelope，附件原始下载保留二进制。
 - packages/sdk 的根入口与 /java 导出同一个 Java 客户端；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。
-- apps/blog 使用公开快照和独立预览能力；不接收应用 Bearer。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。
+- apps/blog 展示 Java 返回的公开 HTML、目录和下载信息，并提供独立预览；不接收应用 Bearer。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
+
+## Feature 内部组织与公开入口
+
+文件按共同变化的功能归组，组件、控制器、API 与相关类型可以共置，不按扩展名拆成全局目录。
+
+| Feature | 内部功能组 |
+| --- | --- |
+| editor | clipboard、menus、toolbars、node-views、selection、insertion |
+| documents | editing、history、references、tags、creation |
+| captures | composing、listing、detail、workflow |
+| personal-agent | conversation、runtime、settings、approval，以及 composer、messages、proposals、code |
+| workspace | tree、panels、navigation；页面与外壳入口留在根部 |
+
+跨 feature 使用的具体模块列在 `apps/web/feature-boundaries.json`，内部实现不能自动成为新的公开入口。直接模块入口限制跨 feature 耦合，也避免文案等轻量逻辑经由组件文件引入无关运行时依赖。例如 `AgentSelection` 独立于会话组件，收集卡片文案独立于卡片 UI；不使用全量聚合导出。
+
+## 平台与应用装配
+
+`platform` 提供传输、存储、原生生命周期和应用动作通道，不导入 `app` 或业务 feature。启动仍先完成平台初始化，再加载应用；会话客户端因此获得正确的 origin 与安全存储。
+
+桌面与移动回调向 `platform/app-actions.ts` 派发导航、返回和快速收集动作。应用在 React 提交后注册 `app/native-actions.ts` 的处理器；注册前的动作保序等待，导航继续经过原有离开保护。原生分享提交属于收集业务，位于 `captures/composing`。
 
 ## 保存、审批与数据
 

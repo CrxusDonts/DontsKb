@@ -27,7 +27,7 @@ export type JavaCapture = BackendComponents['schemas']['Capture'];
 export type JavaCaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'> &
   Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'>>;
 export type JavaSessionRecord = JavaLogin & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
-/** Java设备凭据是有限期opaque Bearer。持久化实现必须使用独立命名空间、原子写入和排他锁。 */
+/** Java Bearer 会话有有效期；持久化时要与其他会话分开，并用原子写入和排他锁保护。 */
 export interface JavaSessionStore {
   read(): Promise<JavaSessionRecord | null>;
   write(record: JavaSessionRecord): Promise<void>;
@@ -99,7 +99,7 @@ function sdkError(error: unknown): never {
   throw new SdkError('transport', '服务器请求失败。');
 }
 
-/** 显式Java协议入口；不读取旧JWT/refresh/workspace会话，不向旧Nest端点回退。 */
+/** 只使用 Java 会话和接口；不读取旧 JWT、refresh、workspace 会话，也不回退到 Nest 接口。 */
 export function createJavaClient(options: JavaClientOptions) {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? 30_000;

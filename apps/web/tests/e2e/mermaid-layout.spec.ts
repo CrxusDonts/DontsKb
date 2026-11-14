@@ -2,6 +2,30 @@ import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite in-memory editor fixture.');
 
+for (const theme of ['light', 'dark']) {
+  test(`diagram viewer uses the workspace surface in ${theme} mode`, async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid&readonly');
+    await page.evaluate(value => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    const flow = page.locator('[data-blockid="diagram-flow"]');
+    await expect(flow.getByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+    const trigger = flow.getByRole('button', { name: '放大查看：Mermaid 图表' });
+    await trigger.click();
+    const viewer = page.getByRole('dialog', { name: 'Mermaid 图表' });
+    await expect(viewer).toBeVisible();
+    const colors = await viewer.evaluate(el => ({
+      surface: getComputedStyle(el).backgroundColor,
+      canvas: getComputedStyle(el.querySelector('.image-viewer-canvas')!).backgroundColor,
+    }));
+    expect(colors.canvas).toBe(colors.surface);
+    await viewer.getByRole('button', { name: '放大', exact: true }).click();
+    await viewer.getByRole('button', { name: '适应窗口', exact: true }).click();
+    await viewer.getByRole('button', { name: '关闭查看器' }).click();
+    await expect(trigger).toBeFocused();
+  });
+}
+
 test('renders multiple diagrams, edits source, preserves undo and recovers from invalid syntax', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?mermaid');
   const flow = page.locator('[data-blockid="diagram-flow"]');
@@ -97,7 +121,7 @@ for (const id of ['diagram-tall', 'diagram-wide', 'diagram-small']) {
           parseFloat(padding.borderBottomWidth);
         const expectedScale = Math.min(width / viewBox[2]!, height / viewBox[3]!);
         const rect = img.getBoundingClientRect();
-        // object-fit contains the entire graph inside the image's painted rectangle.
+        // object-fit 会把整张图缩放到图片实际绘制区域内。
         const actualScale = Math.min(rect.width / viewBox[2]!, rect.height / viewBox[3]!);
         return {
           width: viewBox[2]! * actualScale,
@@ -193,7 +217,7 @@ for (const viewport of [
       expect(size.height).toBeLessThanOrEqual(Math.min(480, viewport.height * 0.6) + 1);
       expect(size.width).toBeLessThanOrEqual(size.naturalWidth + 1);
       expect(size.height).toBeLessThanOrEqual(size.naturalHeight + 1);
-      // Compare against the SVG's exact dimensions, not the browser's rounded intrinsic size.
+      // 用 SVG 的精确尺寸比较，不使用浏览器取整后的固有尺寸。
       expect(Math.abs(size.height - size.width / size.sourceAspectRatio)).toBeLessThanOrEqual(1);
       expect(size.inside).toBe(true);
       expect(size.scrolls).toBe(false);

@@ -3,8 +3,8 @@ import { expect, it } from 'vitest';
 import {
   createCaptureDocumentApi,
   DocumentCreateUnknown,
-} from '../../../../src/features/captures/capture-document-api';
-import { createCaptureWorkflowApi } from '../../../../src/features/captures/capture-workflow-api';
+} from '../../../../src/features/captures/workflow/capture-document-api';
+import { createCaptureWorkflowApi } from '../../../../src/features/captures/workflow/capture-workflow-api';
 
 const content = {
   schemaVersion: 4,

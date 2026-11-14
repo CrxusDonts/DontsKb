@@ -65,7 +65,7 @@ for (const width of [1440, 375, 320]) {
     expect(
       await attachment.getByRole('button').evaluate(el => {
         const range = document.createRange();
-        // Count text lines, rather than counting the icon as another line.
+        // 只计算文字行，不能把图标也算作一行。
         const label = Array.from(el.childNodes).find(
           node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
         );

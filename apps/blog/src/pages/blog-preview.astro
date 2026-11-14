@@ -60,7 +60,7 @@ Astro.response.headers.set('Content-Security-Policy', `frame-ancestors ${appOrig
       if (currentGeneration !== generation) return;
       parent.postMessage({ type: 'blog-preview-rendered', nonce }, event.origin);
     });
-    // The initial handshake contains only a random nonce; private content is accepted only from the configured list above.
+    // 握手仅发送随机 nonce；接收私有内容时仍校验上面配置的来源列表。
     parent.postMessage({ type: 'blog-preview-ready', nonce }, '*');
   }
   addEventListener('pagehide', event => { if (!event.persisted) urls.forEach(url => URL.revokeObjectURL(url)); });

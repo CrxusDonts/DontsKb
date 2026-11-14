@@ -1,12 +1,12 @@
 import { type EditorDocument, fromMarkdown } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
-// Browser layout fixture: real components, in-memory content, no account or database.
+// 浏览器布局夹具使用真实组件和内存内容，不访问账号或数据库。
 import { createRoot } from 'react-dom/client';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { SessionBoundary } from '../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
-import type { DocumentTagsApi } from '../../../src/features/documents/use-document-tags';
+import type { DocumentTagsApi } from '../../../src/features/documents/tags/use-document-tags';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import type { WorkspaceExportApi } from '../../../src/features/exports/export-api';
 import { ExportDialog } from '../../../src/features/exports/export-dialog';

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { notifyCaptureCreated, useCaptureApi } from '../../../../src/features/captures/capture-api';
 import { updateCaptureCaches } from '../../../../src/features/captures/capture-cache';
-import { useCaptureCounts } from '../../../../src/features/captures/use-capture-counts';
+import { useCaptureCounts } from '../../../../src/features/captures/listing/use-capture-counts';
 import { captureFixture } from './capture-fixture';
 
 it('loads independent totals and refreshes status and shell counts on creation and edits', async () => {

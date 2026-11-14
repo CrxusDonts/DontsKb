@@ -28,11 +28,11 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R01 多标签页草稿与保护状态不一致
 
-[draft-store.ts](../../apps/web/src/features/documents/draft-store.ts#L47) 以 `documentId` 作为唯一主键，`put` 在第 80 行覆盖该文档现有草稿。草稿没有编辑会话身份，也没有防止另一个标签页覆盖的 CAS 或写入所有权。两个标签页离线编辑同一文档时，后写者覆盖先写者的唯一持久副本。
+[draft-store.ts](../../apps/web/src/features/documents/editing/draft-store.ts#L47) 以 `documentId` 作为唯一主键，`put` 在第 80 行覆盖该文档现有草稿。草稿没有编辑会话身份，也没有防止另一个标签页覆盖的 CAS 或写入所有权。两个标签页离线编辑同一文档时，后写者覆盖先写者的唯一持久副本。
 
-[save-controller.ts](../../apps/web/src/features/documents/save-controller.ts#L97) 的离开保护只看内存中的 `draftProtected`，无法感知另一标签页覆盖；[document-departure.ts](../../apps/web/src/features/documents/document-departure.ts#L60) 因此允许先写者直接离开。当前代码和共享内存草稿仓库复现：A 状态为 `offline`，`hasUnprotectedChanges=false`，唯一草稿内容为 B。A 关闭或离开后，其尚未同步内容没有可恢复副本。[保留冲突副本](../../apps/web/src/features/documents/use-document-editing-session.ts#L401) 在没有 `revisionConflictDraft` 时也读取共享槽，可能复制另一个会话的正文。
+[save-controller.ts](../../apps/web/src/features/documents/editing/save-controller.ts#L97) 的离开保护只看内存中的 `draftProtected`，无法感知另一标签页覆盖；[document-departure.ts](../../apps/web/src/features/documents/editing/document-departure.ts#L60) 因此允许先写者直接离开。当前代码和共享内存草稿仓库复现：A 状态为 `offline`，`hasUnprotectedChanges=false`，唯一草稿内容为 B。A 关闭或离开后，其尚未同步内容没有可恢复副本。[保留冲突副本](../../apps/web/src/features/documents/editing/use-document-editing-session.ts#L401) 在没有 `revisionConflictDraft` 时也读取共享槽，可能复制另一个会话的正文。
 
-另一个同源缺陷在自动保存的 [rebase false 分支](../../apps/web/src/features/documents/save-controller.ts#L348)：它只改成 `storage-error`，不清除 `draftProtected/persisted`。模拟另一会话清理新草稿后，输出为 `storage-error`、`hasUnprotectedChanges=false`、持久草稿为空；[retryDraftStorage](../../apps/web/src/features/documents/save-controller.ts#L155) 因保护标志仍为 true 而直接返回。这个分支本身为 P2；与共享草稿竞争结合时加重数据丢失风险。同文件第 230 行的 metadata revision 路径已经正确使保护失效，两处应统一。
+另一个同源缺陷在自动保存的 [rebase false 分支](../../apps/web/src/features/documents/editing/save-controller.ts#L348)：它只改成 `storage-error`，不清除 `draftProtected/persisted`。模拟另一会话清理新草稿后，输出为 `storage-error`、`hasUnprotectedChanges=false`、持久草稿为空；[retryDraftStorage](../../apps/web/src/features/documents/editing/save-controller.ts#L155) 因保护标志仍为 true 而直接返回。这个分支本身为 P2；与共享草稿竞争结合时加重数据丢失风险。同文件第 230 行的 metadata revision 路径已经正确使保护失效，两处应统一。
 
 建议按编辑会话保留独立草稿，或者建立明确的文档编辑所有权并保留竞争快照。所有 rebase/写入失败统一使保护状态失效，冲突副本使用当前会话的权威编辑快照。验收需要真实浏览器中两个标签页和 IndexedDB，覆盖离线、关闭、导航、同时确认保存及副本保留；本次复现使用内存替身，没有做浏览器事件顺序验收。
 
@@ -60,7 +60,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R05 页面创建与后续步骤共用失败语义
 
-[use-create-page.ts](../../apps/web/src/features/documents/use-create-page.ts#L20) 新建页面不传已支持的 `operationId`，创建和导航共处一次 try/catch；第 58 行把两者失败都提示为创建失败。[保留冲突副本](../../apps/web/src/features/documents/use-document-editing-session.ts#L405) 同样不传 operation ID，并把创建后的本地草稿清理失败当作副本创建失败。
+[use-create-page.ts](../../apps/web/src/features/documents/creation/use-create-page.ts#L20) 新建页面不传已支持的 `operationId`，创建和导航共处一次 try/catch；第 58 行把两者失败都提示为创建失败。[保留冲突副本](../../apps/web/src/features/documents/editing/use-document-editing-session.ts#L405) 同样不传 operation ID，并把创建后的本地草稿清理失败当作副本创建失败。
 
 服务器写入成功但响应丢失、导航失败，或者副本已创建而本地清理失败时，再试会创建新页面。建议冻结完整创建请求与 ID，保留已确认回执，把创建、导航和清理分开重试。可参考现有导入对 `confirmedImport` 的处理；导入目前正确区分未知结果，不自动重放，缺少持久化导入回执属于后续协议能力，不是静默重试缺陷。
 

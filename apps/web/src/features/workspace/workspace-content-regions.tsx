@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { ContextPanel } from './context-panel';
+import { ContextPanel } from './panels/context-panel';
 import { useWorkspaceLiveContent } from './workspace-live-content';
 
 export function WorkspaceContextPanel(props: ComponentProps<typeof ContextPanel>) {

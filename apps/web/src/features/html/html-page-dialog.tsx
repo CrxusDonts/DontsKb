@@ -5,9 +5,9 @@ import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import type { DocumentApi } from '../documents/use-document';
-import { documentAncestors } from '../workspace/document-breadcrumbs';
-import { type DocumentTreeItem } from '../workspace/document-tree';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { documentAncestors } from '../workspace/navigation/document-breadcrumbs';
+import { type DocumentTreeItem } from '../workspace/tree/document-tree';
+import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { HtmlDialog } from './html-dialog';
 import { type HtmlDraft, htmlDraftStore } from './html-draft-store';
 

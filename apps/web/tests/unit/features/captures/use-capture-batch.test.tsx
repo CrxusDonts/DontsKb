@@ -4,8 +4,8 @@ import { expect, it, vi } from 'vitest';
 import {
   type CaptureWorkflowApi,
   CaptureWorkflowConflict,
-} from '../../../../src/features/captures/capture-workflow-api';
-import { useCaptureBatch } from '../../../../src/features/captures/use-capture-batch';
+} from '../../../../src/features/captures/workflow/capture-workflow-api';
+import { useCaptureBatch } from '../../../../src/features/captures/workflow/use-capture-batch';
 import { captureFixture } from './capture-fixture';
 
 const departure = vi.hoisted(() => ({

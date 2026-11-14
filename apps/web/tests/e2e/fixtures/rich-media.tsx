@@ -1,4 +1,4 @@
-// Real editor/node views with public synthetic content; no account, API or persistence.
+// 使用真实编辑器和节点视图，正文为模拟数据，不访问账号、API 或持久化存储。
 
 import { createEditorExtensions, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -10,7 +10,7 @@ import {
   ImageReplacementServicesProvider,
 } from '../../../src/features/assets/asset-node-view';
 import { createDiagramNodeViewExtension } from '../../../src/features/diagrams/diagram-node-view';
-import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
+import { createColumnsNodeViewExtension } from '../../../src/features/editor/node-views/columns-node-view';
 import { PagePreview } from '../../../src/features/editor/page-preview';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';

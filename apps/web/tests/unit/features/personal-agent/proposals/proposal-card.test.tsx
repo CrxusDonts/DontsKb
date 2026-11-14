@@ -5,8 +5,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../../../src/features/personal-agent/proposals/proposal-controller';
-import { readAgentWrite } from '../../../../../src/features/personal-agent/write-recovery';
-import { documentTreeQueryKey } from '../../../../../src/features/workspace/use-document-tree';
+import { readAgentWrite } from '../../../../../src/features/personal-agent/approval/write-recovery';
+import { documentTreeQueryKey } from '../../../../../src/features/workspace/tree/use-document-tree';
 
 vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../../src/platform/runtime', () => ({

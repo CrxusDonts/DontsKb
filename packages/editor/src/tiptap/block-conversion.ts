@@ -110,7 +110,7 @@ export function convertBlockRange(
   let content = Fragment.fromArray(converted);
   let offset = 0;
   const parent = range.$from.parent;
-  // Lift a subset of list items, retaining a list on either side of the selection.
+  // 只提升选中的列表项，选区两侧其余项仍保留在列表中。
   if (lists.has(parent.type.name)) {
     const before = parent.content.cut(0, range.$from.parentOffset);
     const after = parent.content.cut(range.$to.parentOffset);

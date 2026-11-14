@@ -1,6 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { expect, type Page, test } from '@playwright/test';
-import { loginAsOwner } from '../support/auth';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 const firstId = '05020000-0000-4000-8000-000000000001';
@@ -12,7 +11,7 @@ const ownerId = '09040000-0000-4000-8000-000000000002';
 const unexpectedApi: string[] = [];
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-// Every API request is intercepted. Unknown requests abort rather than reaching the local Java service.
+// 所有 API 请求都由测试拦截；未知请求直接中止，不会访问本地 Java 服务。
 test.beforeEach(async ({ page, baseURL }) => {
   unexpectedApi.length = 0;
   await page.addInitScript(
@@ -84,9 +83,7 @@ async function fixture(page: Page, running = false) {
     id,
     title: name,
     sequence: 0,
-    activeTasks: 0,
-    pendingApprovals: 0,
-    completedTasks: 1,
+    attention: [],
     createdAt: now,
     updatedAt: now,
   });
@@ -123,6 +120,7 @@ async function fixture(page: Page, running = false) {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/execution-items')) return json({ items: [] });
     if (path.endsWith('/models'))
       return json([{ id: 'fixture', name: '测试绑定模型', version: '1', apiStyle: 'chat', available: true }]);
     if (path.endsWith('/conversations')) {
@@ -200,13 +198,13 @@ test('URL selection, unified events, usage, history, and kind-free submission', 
   await agentPage(page);
   const steps = page.getByRole('log').locator('details').first();
   await expect(steps).not.toHaveAttribute('open');
-  await steps.locator('summary').click();
+  await steps.locator('summary').first().click();
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
-  await steps.locator('summary').click();
+  await steps.locator('summary').first().click();
   await expect(page.getByRole('combobox', { name: '任务类型' })).toHaveCount(0);
   await page.getByRole('button', { name: '会话用量' }).click();
   await expect(page.getByText('模型请求 3 次', { exact: true })).toBeVisible();
-  await expect(page.getByText('工具调用 2 次', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('工具调用 2 次', { exact: true })).toBeVisible();
   await expect(page.getByText('用时 01:03', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
@@ -421,7 +419,7 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   await page.getByRole('button', { name: '发送引导' }).click();
   await expect.poll(() => steers.length).toBe(1);
   expect(steers[0]).toMatchObject({ baseRevision: 1, instruction: '缩小范围' });
-  // A captured request is not yet an acknowledgement; reloading first correctly freezes the unknown draft.
+  // 请求发出不代表已收到回执；重载后应保留结果未知的草稿供恢复。
   await expect(input).toHaveValue('');
   await page.reload();
   await expect(page.getByRole('combobox', { name: '发送方式' })).toHaveText('引导当前任务');
@@ -541,6 +539,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await expect(page.getByRole('dialog', { name: '思考，快与慢' })).toBeVisible();
   await page.getByRole('button', { name: '关闭材料', exact: true }).click();
   await expect(source).toBeFocused();
+  await log.getByRole('group', { name: '执行步骤' }).first().locator('summary').first().click();
   const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
   await expect(
     log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true }),
@@ -617,13 +616,15 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-empty-panel-1280-light.png` });
 });
 
-test('05-04 running steps expand and the streaming cursor respects reduced motion', async ({ page }) => {
+test('05-04 running steps stay collapsed and only the composer stops execution', async ({ page }) => {
   const { stops } = await fixture(page, true);
   await agentPage(page);
-  await expect(page.getByRole('log').locator('details').first()).toHaveAttribute('open', '');
+  await expect(page.getByRole('log').locator('details').first()).not.toHaveAttribute('open');
   const steps = page.getByRole('group', { name: '执行步骤' }).first();
+  await expect(steps.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
+  await steps.locator('summary').first().click();
   await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
-  await expect(steps.getByRole('button', { name: '停止', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(1);
 
   const cursor = page.getByLabel('正在输出');
   await expect(cursor).toBeVisible();
@@ -632,13 +633,13 @@ test('05-04 running steps expand and the streaming cursor respects reduced motio
     .poll(async () => {
       const caret = await cursor.boundingBox();
       const line = await paragraph.boundingBox();
-      return !!caret && !!line && caret.y < line.y + line.height;
+      return !!caret && !!line && caret.y <= line.y + line.height + 28;
     })
     .toBe(true);
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-running-1280-light.png` });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(cursor).toHaveCSS('animation-name', 'none');
-  await steps.getByRole('button', { name: '停止', exact: true }).click();
+  await page.getByRole('button', { name: '停止', exact: true }).click();
   await expect.poll(stops).toBe(1);
 });
 
@@ -1009,7 +1010,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('Agent 回答')).toContainText('流式回答');
   await expect(page.getByRole('button', { name: '来源 1：流式来源' })).toBeVisible();
   await expect(page.getByRole('region', { name: '来源' })).toContainText('流式来源的真实摘录');
-  // The next connection skips sequence 3: no invented delta is applied; a fresh snapshot wins.
+  // 下次连接跳过序号 3 时，不补造增量，而以新快照为准。
   await page.route('**/api/v1/agent/conversations/*/events?*', route =>
     route.fulfill({
       contentType: 'text/event-stream',
@@ -1022,9 +1023,9 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toHaveCount(0);
   const steps = page.getByRole('log').locator('details').first();
   await expect(steps).not.toHaveAttribute('open');
-  await steps.locator('summary').press('Enter');
-  await expect(steps.getByText('检查流式来源', { exact: true })).toBeVisible();
-  await steps.locator('summary').press('Enter');
+  await steps.locator('summary').first().press('Enter');
+  await expect(steps.getByText('已阅读 1 个来源', { exact: true })).toBeVisible();
+  await steps.locator('summary').first().press('Enter');
   await expect(steps).not.toHaveAttribute('open');
 });
 
@@ -1161,20 +1162,19 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await page.goto('/');
   await expect.poll(() => treeReads).toBeGreaterThan(0);
   await page.goto('/agent?c=' + firstId);
-  const thinking = page.getByText('思考中…', { exact: true });
+  await page.getByRole('group', { name: '执行步骤' }).locator('summary').first().click();
+  const thinking = page.getByText('思考过程', { exact: true });
   const thoughts = thinking.locator('..');
-  await expect(thoughts).toHaveAttribute('open');
-  await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
-  await thinking.click();
   await expect(thoughts).not.toHaveAttribute('open');
   await thinking.click();
   await expect(thoughts).toHaveAttribute('open');
-  await expect(page.getByRole('group', { name: '执行步骤' })).toContainText('准备新建页面提案');
+  await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
+  await expect(page.getByRole('group', { name: '执行步骤' })).toContainText('生成文章候选');
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
   release();
   const card = page.getByRole('region', { name: '新建页面提案' });
   await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
-  await expect(thoughts).not.toHaveAttribute('open');
+  await expect(thoughts).toHaveAttribute('open');
   await expect(card.getByText(/基于第/)).toHaveCount(0);
   await expect(card.getByRole('link', { name: '打开文章' })).toHaveCount(0);
   expect(confirms).toBe(0);
@@ -1186,4 +1186,137 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await expect.poll(() => treeReads).toBeGreaterThan(readsBefore);
   await expect(page.getByRole('treeitem', { name: /阅读计划/ })).toBeVisible();
   expect(confirms).toBe(1);
+});
+
+test('execution timeline interleaves narration, preserves failed attempts, loads details and finishes with a distinct answer', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  const taskId = 'task-' + firstId;
+  const base = { taskId, durationMillis: 120, startedAt: '2026-11-14T00:00:00Z', revision: 2 };
+  const narration = {
+    ...base,
+    id: 'narration',
+    callId: 'reply-1',
+    kind: 'message',
+    name: 'assistant',
+    status: 'completed',
+    preview: '先检查文章结构，再生成图表。',
+    outputPreview: '',
+  };
+  const failed = {
+    ...base,
+    id: 'failed-attempt',
+    callId: 'call-1',
+    kind: 'tool',
+    name: 'prepare_document_create',
+    status: 'needs_correction',
+    preview: '{"title":"MySQL 架构"}',
+    outputPreview: '表格缺少列定义',
+    errorCode: 'needs_correction',
+  };
+  const corrected = {
+    ...base,
+    id: 'corrected-attempt',
+    callId: 'call-2',
+    kind: 'tool',
+    name: 'prepare_document_create',
+    status: 'running',
+    preview: '{"title":"修正后的 MySQL 架构"}',
+    outputPreview: '',
+    revision: 1,
+  };
+  let finished = false;
+  let detailAttempts = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const current = () => ({
+    id: taskId,
+    conversationId: firstId,
+    goal: '生成 MySQL 架构图',
+    goalRevision: 1,
+    kind: 'agent',
+    requestedKind: 'agent',
+    modelId: 'fixture',
+    modelRequests: 2,
+    toolCalls: 2,
+    activeMillis: 3200,
+    authorization: 1,
+    materials: [],
+    proposals: [],
+    codeArtifacts: [],
+    historyTurns: 0,
+    historyOmitted: 0,
+    plan: '',
+    createdAt: '2026-11-14T00:00:00Z',
+    updatedAt: '2026-11-14T00:00:00Z',
+    status: finished ? 'completed' : 'running',
+    answer: finished ? 'MySQL 架构图已准备好。' : undefined,
+    currentText: finished ? 'MySQL 架构图已准备好。' : '',
+    partialText: '旧说明不会拼进正文。',
+    currentAction: finished ? 'model' : 'prepare_document_create',
+  });
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({
+        conversation: { id: firstId, title: '执行时间线', sequence: finished ? 2 : 0, attention: [] },
+        tasks: [current()],
+        sequence: finished ? 2 : 0,
+      });
+    if (path.endsWith('/execution-items')) return json({ items: [corrected, failed, narration] });
+    if (path.includes('/execution-items/')) {
+      if (++detailAttempts === 1)
+        return route.fulfill({
+          status: 503,
+          json: { code: 'service_unavailable', desc: 'synthetic detail retry', data: null },
+        });
+      return json({
+        item: failed,
+        input: '{"title":"MySQL 架构","format":"native"}',
+        output: '{"status":"needs_correction","diagnostics":[{"path":"table.columns","message":"表格缺少列定义"}]}',
+        inputTruncated: false,
+        outputTruncated: false,
+      });
+    }
+    if (path.endsWith('/events')) {
+      if (finished) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+      await gate;
+      const frame = (sequence: number, kind: string, payload: unknown) =>
+        `event: ${kind}\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId, eventId: 'timeline-' + sequence, sequence, kind, payload })}\n\n`;
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          frame(1, 'activity', { executionItem: { ...corrected, status: 'completed', revision: 2 } }) +
+          frame(2, 'result', { task: current() }),
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto('/agent?c=' + firstId);
+  await expect(page.getByText(narration.preview)).toBeVisible();
+  await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
+  const correction = page
+    .locator('details')
+    .filter({ has: page.getByText('需修正', { exact: true }) })
+    .last();
+  await correction.locator('summary').click();
+  await expect(correction.getByRole('button', { name: '重试', exact: true })).toBeVisible();
+  await correction.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(correction.getByRole('heading', { name: '输入', exact: true })).toBeVisible();
+  await expect(correction.locator('pre').last()).toContainText('table.columns');
+  await expect.poll(() => page.getByRole('log', { name: 'Agent 对话' }).evaluate(el => el.scrollTop)).toBe(0);
+  await page.screenshot({ path: `${shots}/agent-timeline-running.png` });
+  finished = true;
+  release();
+  await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
+  await expect(page.getByRole('group', { name: '执行步骤' }).locator('details').first()).not.toHaveAttribute('open');
+  await page.getByRole('group', { name: '执行步骤' }).locator('summary').first().click();
+  await expect(page.getByText('需修正', { exact: true })).toBeVisible();
+  await expect(page.getByText('已返回', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: `${shots}/agent-timeline-mobile.png` });
 });

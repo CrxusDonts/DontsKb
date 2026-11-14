@@ -1,8 +1,8 @@
 import type { APIContext } from 'astro';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createBlogReader } from '../src/lib/api';
-import { GET as rss } from '../src/pages/blog/[siteKey]/-/rss.xml';
-import { GET as sitemap } from '../src/pages/blog/[siteKey]/-/sitemap.xml';
+import { GET as rss } from '../src/pages/blog/[siteKey]/-/rss.xml.ts';
+import { GET as sitemap } from '../src/pages/blog/[siteKey]/-/sitemap.xml.ts';
 
 const site = {
   siteKey: 'alice',

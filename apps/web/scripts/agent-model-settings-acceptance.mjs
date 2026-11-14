@@ -3,8 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
-// Invoked only by the isolated server test_agent.py: real Java/PG/S3/SSE,
-// explicitly synthetic model/MCP; no interception, trace, HAR or credential artifacts.
+// 仅由 test_agent.py 在隔离环境启动。
+// Java、PostgreSQL、S3、SSE 接真实服务；模型和 MCP 使用测试实现。
+// 不拦截响应、不录制 trace/HAR，不生成包含凭据的产物。
 const expect = playwrightExpect.configure({ timeout: 25000 });
 const origin = process.env.DONTS_TEST_ORIGIN;
 const username = process.env.DONTS_TEST_USERNAME;
@@ -84,6 +85,7 @@ try {
   await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('');
   await form.getByLabel('模型名称', { exact: true }).fill('ui-personal');
   await form.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
+  await form.getByRole('switch', { name: '显示推理摘要', exact: true }).click();
   const saved = page.waitForResponse(
     response =>
       response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/v1/agent/model-settings',
@@ -91,6 +93,7 @@ try {
   await form.getByRole('button', { name: '保存配置', exact: true }).click();
   const result = (await (await saved).json()).data;
   assert.equal(result.hasApiKey, true);
+  assert.equal(result.reasoningSummary, true);
   assert.ok(!('apiKey' in result) && !('credential' in result));
   await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('');
   await expect(form.getByText('已保存，新的任务将使用此配置。')).toBeVisible();
@@ -123,6 +126,7 @@ try {
       baseUrl: current.baseUrl,
       modelName: 'ui-remote',
       enabled: true,
+      reasoningSummary: current.reasoningSummary,
       apiKey: null,
     },
     'PUT',

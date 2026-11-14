@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { invoke, listen, navigate } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -13,13 +13,26 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('../../../src/app/app', () => ({ router: { navigate } }));
 
+import { createNativeActionHandler } from '../../../src/app/native-actions';
+import { platformAppActions } from '../../../src/platform/app-actions';
 import { initializeDesktop } from '../../../src/platform/desktop';
 import { registerDesktopNavigationGuard } from '../../../src/platform/desktop-lifecycle';
 import { configurePlatform, getPlatform } from '../../../src/platform/runtime';
 
 const browser = getPlatform();
+let unregisterActions: () => void;
+beforeEach(() => {
+  unregisterActions = platformAppActions.register(
+    createNativeActionHandler({
+      navigate,
+      history: { canGoBack: () => false, back: () => {} },
+      state: { location: { pathname: '/captures' } },
+    }),
+  );
+});
 const config = { bridgeVersion: 1, apiOrigin: 'https://kb.ddonts.com', updatesEnabled: false, allowLocalHttp: false };
 afterEach(() => {
+  unregisterActions();
   configurePlatform(browser);
   vi.resetAllMocks();
 });

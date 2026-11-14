@@ -1,4 +1,4 @@
-// Public synthetic assets in memory. This fixture never opens an account or database.
+// 资源只保存在内存中；此夹具不访问账号或数据库。
 import { createEditorExtensions, EDITOR_COLORS, fromMarkdown, parseEditorDocument } from '@dontskb/editor';
 import { CellSelection } from '@tiptap/pm/tables';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -10,12 +10,12 @@ import {
   createDiagramNodeViewExtension,
   DiagramServicesProvider,
 } from '../../../src/features/diagrams/diagram-node-view';
-import { BlockControls } from '../../../src/features/editor/block-controls';
-import { createCalloutNodeViewExtension } from '../../../src/features/editor/callout-node-view';
-import { createCodeBlockNodeViewExtension } from '../../../src/features/editor/code-block-node-view';
-import { createColumnsNodeViewExtension } from '../../../src/features/editor/columns-node-view';
+import { BlockControls } from '../../../src/features/editor/selection/block-controls';
+import { createCalloutNodeViewExtension } from '../../../src/features/editor/node-views/callout-node-view';
+import { createCodeBlockNodeViewExtension } from '../../../src/features/editor/node-views/code-block-node-view';
+import { createColumnsNodeViewExtension } from '../../../src/features/editor/node-views/columns-node-view';
 import { EditorEditabilityProvider } from '../../../src/features/editor/editability-context';
-import { TableToolbar } from '../../../src/features/editor/table-toolbar';
+import { TableToolbar } from '../../../src/features/editor/toolbars/table-toolbar';
 import { createHtmlNodeViewExtension } from '../../../src/features/html/html-node-view';
 import { nodesFidelityAssets, nodesFidelityContent, nodesFidelityDiagramServices } from './nodes-fidelity-content';
 import '../../../src/styles/tokens.css';

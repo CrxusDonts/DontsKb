@@ -1,4 +1,4 @@
-/** Persisted format identifiers; intentionally independent of Tiptap and validation. */
+/** 已保存的内容格式版本；不依赖 Tiptap 或校验实现。 */
 export const SUPPORTED_CONTENT_SCHEMA_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export type ContentSchemaVersion = (typeof SUPPORTED_CONTENT_SCHEMA_VERSIONS)[number];
 export const CURRENT_CONTENT_SCHEMA_VERSION = 10 as const;

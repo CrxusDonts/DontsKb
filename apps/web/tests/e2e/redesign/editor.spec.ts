@@ -199,7 +199,7 @@ test('history checkpoint, review mode, focus and reference details work', async 
   const list = page.getByRole('list', { name: '版本记录' });
   await expect(list.getByRole('listitem').first()).toBeVisible();
   const count = await list.getByRole('listitem').count();
-  // A checkpoint pins a real revision; ensure a new saved revision first.
+  // 检查点绑定具体修订；先保存一个新修订。
   const title = page.getByRole('textbox', { name: '页面标题' });
   await title.fill(`${fixtureTitle} 已审阅`);
   await expect(page.getByLabel('保存状态', { exact: true })).toHaveText('已保存');

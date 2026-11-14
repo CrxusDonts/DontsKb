@@ -6,7 +6,7 @@ import { queryKeys } from '../../app/query-keys';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import {
   createWorkspaceImportApi,
   type ImportedDocument,

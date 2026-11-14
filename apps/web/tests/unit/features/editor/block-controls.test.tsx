@@ -8,7 +8,7 @@ import {
   BlockActionsMenu,
   blockControlGutter,
   blockSupportsTypeConversion,
-} from '../../../../src/features/editor/block-controls';
+} from '../../../../src/features/editor/selection/block-controls';
 
 const nestedListDocument: EditorDocument = {
   type: 'doc',

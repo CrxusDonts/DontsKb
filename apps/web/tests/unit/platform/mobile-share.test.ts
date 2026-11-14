@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 import { CaptureAssetRejectedError } from '../../../src/features/captures/capture-api';
-import { type MobileShare, submitMobileShare } from '../../../src/platform/mobile-share';
+import { type MobileShare, submitMobileShare } from '../../../src/features/captures/composing/mobile-share';
 
 function fixture() {
   const share: MobileShare = {

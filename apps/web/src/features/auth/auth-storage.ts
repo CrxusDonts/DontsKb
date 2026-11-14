@@ -1,3 +1,5 @@
+import { sessionStorageKey } from '../../platform/session-storage-key';
+export { sessionStorageKey } from '../../platform/session-storage-key';
 export type AuthStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export interface SessionUser {
   id: string;
@@ -11,9 +13,6 @@ export interface SessionCredential {
   user: SessionUser;
   /** Public login boundary, not a credential; changes on every explicit sign-in. */
   sessionId: string;
-}
-export function sessionStorageKey(apiOrigin: string): string {
-  return `dontskb:backend:session:v1:${encodeURIComponent(new URL(apiOrigin).origin)}`;
 }
 export function readSession(storage: AuthStorage, apiOrigin: string): SessionCredential | null {
   const raw = storage.getItem(sessionStorageKey(apiOrigin));

@@ -17,7 +17,7 @@ interface UploadCheckpoint {
   assetId: string;
 }
 
-/** Java-only pending receipts; capabilities and credentials never enter these records. */
+/** 只保存 Java 上传回执；记录中不放临时授权链接或登录凭据。 */
 export async function uploadJavaAsset(
   client: JavaClient,
   input: JavaFile,

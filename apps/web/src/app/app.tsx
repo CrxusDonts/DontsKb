@@ -20,14 +20,15 @@ import {
   filtersFromSearch,
   searchFromFilters,
   useCaptureFilterController,
-} from '../features/captures/capture-filter-model';
+} from '../features/captures/listing/capture-filter-model';
 import { CaptureWorkbench } from '../features/captures/capture-workbench';
-import { InboxSidebar } from '../features/captures/inbox-sidebar';
-import { MobileShareInbox } from '../features/captures/mobile-share-inbox';
-import { useCreatePage } from '../features/documents/use-create-page';
-import { useDocumentHistoryDepartureGuard } from '../features/documents/use-document-history-departure';
+import { InboxSidebar } from '../features/captures/listing/inbox-sidebar';
+import { MobileShareInbox } from '../features/captures/composing/mobile-share-inbox';
+import { useCreatePage } from '../features/documents/creation/use-create-page';
+import { useDocumentHistoryDepartureGuard } from '../features/documents/editing/use-document-history-departure';
 import { ImportDialog } from '../features/imports/import-dialog';
 import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
+import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
 import { SettingsPage } from '../features/settings/settings-page';
 import {
   initialSettingsSection,
@@ -40,7 +41,7 @@ import { ToolPage } from '../features/tool-plugin/tool-page';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { backendCapabilities } from './capabilities';
 
-export { createPage } from '../features/documents/use-create-page';
+export { createPage } from '../features/documents/creation/use-create-page';
 
 import { Button } from '@dontskb/ui/kit/button';
 import type { AssetApi } from '../features/assets/asset-api';
@@ -49,13 +50,13 @@ import type { AuthSession } from '../features/auth/auth-session';
 import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
 import { LoginPage } from '../features/auth/login-page';
 import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
-import type { DocumentDepartureGuard } from '../features/documents/document-departure';
+import type { DocumentDepartureGuard } from '../features/documents/editing/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
-import type { DraftStore } from '../features/documents/draft-store';
+import type { DraftStore } from '../features/documents/editing/draft-store';
 import { type DocumentApi } from '../features/documents/use-document';
-import type { DocumentVersionApi } from '../features/documents/use-document-versions';
+import type { DocumentVersionApi } from '../features/documents/history/use-document-versions';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
-import { useDocumentTree } from '../features/workspace/use-document-tree';
+import { useDocumentTree } from '../features/workspace/tree/use-document-tree';
 import { WorkspaceHome } from '../features/workspace/workspace-home';
 import { WorkspaceShell } from '../features/workspace/workspace-shell';
 import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
@@ -588,13 +589,12 @@ const PersonalAgentPage = lazy(() => import('../features/personal-agent/agent-pa
 const personalAgentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/agent',
-  validateSearch: (search: Record<string, unknown>): { c?: string } =>
-    typeof search.c === 'string' && search.c.trim() ? { c: search.c } : {},
+  validateSearch: agentSearch,
   beforeLoad: requireSession,
   component: () =>
     backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true') ? (
       <Suspense fallback={<p>正在加载 Agent…</p>}>
-        <PersonalAgentPage c={personalAgentRoute.useSearch().c} />
+        <PersonalAgentPage {...personalAgentRoute.useSearch()} />
       </Suspense>
     ) : (
       <main className="p-8">

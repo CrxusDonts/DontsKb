@@ -2,8 +2,8 @@ import { fromMarkdown } from '@dontskb/editor';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { ConflictDialog } from '../../../../src/features/documents/conflict-dialog';
-import { RecoveryComparison } from '../../../../src/features/documents/recovery-comparison';
+import { ConflictDialog } from '../../../../src/features/documents/editing/conflict-dialog';
+import { RecoveryComparison } from '../../../../src/features/documents/editing/recovery-comparison';
 
 it('switches recovery comparison without changing either snapshot', async () => {
   const local = { title: '本机标题', content: fromMarkdown('本机正文').content, updatedAt: 1 };

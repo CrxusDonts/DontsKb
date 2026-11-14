@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createEmptyDocument } from '@dontskb/editor';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
-import { DocumentBreadcrumbs } from '../../../../src/features/workspace/document-breadcrumbs';
+import { DocumentBreadcrumbs } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 

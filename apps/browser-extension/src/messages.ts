@@ -103,7 +103,7 @@ export function parseMessage(value: unknown): ExtensionMessage | null {
       return null;
   }
 }
-/** A matching extension ID alone also matches content scripts. Require our exact popup URL; an extension page opened as a tab is also trusted. */
+/** 同时校验 popup 的完整 URL，避免把 content script 当作可信发送方。 */
 export function trustedSender(sender: chrome.runtime.MessageSender, id: string, popupUrl: string) {
   return sender.id === id && sender.url === popupUrl;
 }

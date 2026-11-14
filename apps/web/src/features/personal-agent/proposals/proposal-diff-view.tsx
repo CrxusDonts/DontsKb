@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useMemo, useState } from 'react';
-import { proposalDiff } from '../proposal-diff';
+import { proposalDiff } from './proposal-diff';
 
 export function ProposalDiffView({ before, after }: { before: string; after: string }) {
   const patch = useMemo(() => proposalDiff(before, after), [before, after]);

@@ -29,7 +29,7 @@ export class BackendApiError extends Error {
 
 type EnvelopeData<T> = T extends { data: infer D } ? D : never;
 
-/** Only JSON business responses use this helper. Binary downloads retain their original response/body. */
+/** 解包 JSON 响应；二进制下载保留原始响应体。 */
 export function backendData<T>(result: { data?: T; error?: unknown; response: Response }): EnvelopeData<T> {
   const body: unknown = result.response.ok ? result.data : result.error;
   if (

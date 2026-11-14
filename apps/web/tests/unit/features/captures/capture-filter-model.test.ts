@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filtersFromSearch, searchFromFilters } from '../../../../src/features/captures/capture-filter-model';
+import { filtersFromSearch, searchFromFilters } from '../../../../src/features/captures/listing/capture-filter-model';
 
 describe('capture filter URL contract', () => {
   it('round trips canonical filters without emitting default values', () => {

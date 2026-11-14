@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 import { ExportDialog } from '../../../../src/features/exports/export-dialog';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
 import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 import { deferred } from '../../../support/deferred';

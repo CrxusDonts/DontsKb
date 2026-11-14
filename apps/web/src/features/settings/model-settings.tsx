@@ -34,6 +34,7 @@ export function ModelSettingsPanel({ api, scope }: { api: ModelSettingsApi; scop
   const [modelName, setModelName] = useState('');
   const [key, setKey] = useState('');
   const [enabled, setEnabled] = useState(true);
+  const [reasoningSummary, setReasoningSummary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'conflict' | 'unknown' | 'invalid' | null>(null);
   const [saved, setSaved] = useState(false);
@@ -46,6 +47,7 @@ export function ModelSettingsPanel({ api, scope }: { api: ModelSettingsApi; scop
     setBaseUrl(value.baseUrl);
     setModelName(value.modelName);
     setEnabled(value.enabled);
+    setReasoningSummary(value.reasoningSummary ?? false);
     setKey('');
     pending.current = null;
     setError(null);
@@ -73,6 +75,7 @@ export function ModelSettingsPanel({ api, scope }: { api: ModelSettingsApi; scop
       baseUrl,
       modelName,
       enabled,
+      reasoningSummary,
       apiKey: key === '' ? null : key,
     };
     pending.current = input;
@@ -165,6 +168,21 @@ export function ModelSettingsPanel({ api, scope }: { api: ModelSettingsApi; scop
               onCheckedChange={value => {
                 edit();
                 setEnabled(value);
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          label="显示推理摘要"
+          description="仅在模型支持时开启，使用提供方返回的实时摘要；不支持时会报错，不会自动重发请求。"
+          control={
+            <Switch
+              aria-label="显示推理摘要"
+              checked={reasoningSummary}
+              disabled={busy}
+              onCheckedChange={value => {
+                edit();
+                setReasoningSummary(value);
               }}
             />
           }

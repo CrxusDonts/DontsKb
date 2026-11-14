@@ -5,7 +5,7 @@ import { AgentComposer } from '../../../../../src/features/personal-agent/compos
 beforeEach(() => localStorage.clear());
 const document = { id: 'page', title: '当前页面', revision: 7 };
 const defaults = { scope: 'composer', running: false, available: true, busy: false };
-const key = 'dontskb:personal-agent-draft:v1:composer';
+const key = 'dontskb:personal-agent-draft:v2:composer';
 
 it('keeps selected text in a removable chip and quotes every line before the user goal', async () => {
   const send = vi.fn().mockResolvedValue(false);
@@ -183,7 +183,7 @@ it('retains a selection after a storage failure and retries only on an explicit 
   const fail = () => {
     throw new DOMException('full', 'QuotaExceededError');
   };
-  // A finite failure sequence makes the old effect loop fail deterministically instead of hanging the runner.
+  // 限定失败次数，验证旧 effect 循环时避免测试一直挂起。
   const storage = vi
     .spyOn(Storage.prototype, 'setItem')
     .mockImplementationOnce(fail)

@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
@@ -13,17 +12,17 @@ import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
+import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
-import { useAccountProfile } from '../auth/use-account-profile';
-import type { ReferenceTargets } from '../documents/document-references';
-import { ReferencesSummary } from '../documents/references-summary';
-import type { SaveStatus } from '../documents/save-controller';
-import type { BacklinksState } from '../documents/use-backlinks';
+import type { ReferenceTargets } from '../documents/references/document-references';
+import { ReferencesSummary } from '../documents/references/references-summary';
+import type { SaveStatus } from '../documents/editing/save-controller';
+import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentApi } from '../documents/use-document';
-import type { DocumentTagsApi } from '../documents/use-document-tags';
-import { AskAgentContext } from '../editor/ask-agent-context';
-import { EditorToolbarHost, type ToolbarBinding } from '../editor/format-toolbar';
+import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
+import { AskAgentContext } from '../editor/selection/ask-agent-context';
+import { EditorToolbarHost, type ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import { ExportDialog } from '../exports/export-dialog';
 import { rememberHtmlDialogTrigger } from '../html/html-dialog';
@@ -31,10 +30,8 @@ import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { ImportDialog } from '../imports/import-dialog';
 import { FavoriteButton } from '../navigation/favorite-pages';
-import { AgentPanel } from '../personal-agent/agent-panel';
-import type { AgentSelection } from '../personal-agent/agent-conversation';
+import type { AgentSelection } from '../personal-agent/conversation/agent-selection';
 import type { DocumentSearchApi } from '../search/use-document-search';
-import { AccountMenu } from '../shell/account-menu';
 import { AppShell, type AppShellProps } from '../shell/app-shell';
 import { type CollectionPanelRequest, CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
@@ -44,11 +41,12 @@ import { PageActionSlotContext } from '../shell/page-action-slot';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-import { useShellShortcuts } from '../shell/use-shell-shortcuts';
+import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
+import { shellCommands } from '../shell/shell-commands';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
-import { type ContextTab } from './context-panel';
-import { DocumentBreadcrumbs } from './document-breadcrumbs';
+import { type ContextTab } from './panels/context-panel';
+import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
 import { DocumentPageMoreMenu } from './document-page-more-menu';
 import { DocumentTitleInput } from './document-title-input';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
@@ -57,7 +55,7 @@ import '../../styles/base.css';
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
-  sidebarContext?: ReactNode;
+  sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
   collectionTitle?: string;
   contentLayout?: 'document' | 'collection' | 'home' | 'settings' | 'agent';
@@ -200,7 +198,6 @@ export function WorkspaceShell({
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
-  const account = useAccountProfile();
   const accountScope = accountId ?? workspaceId;
   const [readingWidth] = useReadingWidthPreference();
   const [readingFont] = useReadingFontPreference();
@@ -216,10 +213,6 @@ export function WorkspaceShell({
     if (!contextOpen) dispatch({ type: 'togglePanel', panel: 'details' });
   };
   const closePanel = () => dispatch({ type: 'closePanel' });
-  const toggleRightPanel = (panel: 'details' | 'agent') => {
-    dispatch({ type: 'setDrawer', open: false });
-    dispatch({ type: 'togglePanel', panel });
-  };
   const openSearch = () => {
     setSearchMounted(true);
     setSearchOpen(true);
@@ -240,14 +233,13 @@ export function WorkspaceShell({
       setSearchOpen(true);
     }
   }, [searchQuery]);
-  useShellShortcuts({
-    onCommandPalette: openSearch,
-    onShortcutHelp: () => {
-      if (!document.querySelector('[role="dialog"], dialog[open]')) openShortcuts();
-    },
-    onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
-    ...(documentLayout ? { onDetails: () => toggleRightPanel('details') } : {}),
-    ...(agentEnabled && contentLayout !== 'settings' ? { onAgent: () => toggleRightPanel('agent') } : {}),
+  useWorkspaceShortcuts({
+    agentEnabled: agentEnabled && contentLayout !== 'settings',
+    detailsEnabled: documentLayout,
+    dispatch,
+    onSearch: openSearch,
+    onShortcuts: openShortcuts,
+    dialogSelector: '[role="dialog"], dialog[open]',
   });
   const captureScrollAnchor = useCallback(() => {
     const main = shellRef.current?.querySelector<HTMLElement>('main');
@@ -469,39 +461,17 @@ export function WorkspaceShell({
         })();
       },
     },
-    ...[
-      { id: 'home', label: '首页', href: '/' },
-      { id: 'captures', label: '收集箱', href: '/captures' },
-      ...(agentEnabled ? [{ id: 'agent', label: 'Agent', href: '/agent' }] : []),
-      { id: 'settings', label: '设置', href: '/settings' },
-    ].map(item => ({
-      id: item.id,
-      label: item.label,
-      group: '前往' as const,
-      run: () => {
-        void navigate(item.href);
+    ...shellCommands({
+      agentEnabled,
+      settingsHref: '/settings',
+      theme,
+      changeTheme,
+      navigate: href => {
+        void navigate(href);
       },
-    })),
-    {
-      id: 'trash',
-      label: '回收站',
-      group: '前往',
-      run: openTrash,
-    },
-    ...(
-      [
-        { value: 'light', label: '浅色' },
-        { value: 'dark', label: '暗色' },
-        { value: 'system', label: '跟随系统' },
-      ] as const
-    ).map(item => ({
-      id: `theme:${item.value}`,
-      label: item.label,
-      group: '外观' as const,
-      checked: theme === item.value,
-      run: () => changeTheme(item.value),
-    })),
-    { id: 'shortcuts', label: '键盘快捷键', group: '帮助', shortcut: '⌘/', run: openShortcuts },
+      openTrash,
+      openShortcuts,
+    }),
   ];
   const sidebar = (
     <div data-shell-sidebar className="h-full min-h-0">
@@ -520,17 +490,14 @@ export function WorkspaceShell({
         }}
         onOpenCommandPalette={openSearch}
         onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
-        account={
-          <AccountMenu
-            displayName={account.data?.username || '我的账户'}
-            onSettings={openSettings}
-            onOpenTrash={openTrash}
-            onOpenShortcuts={openShortcuts}
-          />
-        }
+        account={<ShellAccountMenu onSettings={openSettings} onOpenTrash={openTrash} onOpenShortcuts={openShortcuts} />}
         context={
           (contentLayout === 'collection' || contentLayout === 'agent') && sidebarContext != null ? (
-            sidebarContext
+            typeof sidebarContext === 'function' ? (
+              sidebarContext(() => dispatch({ type: 'setDrawer', open: false }))
+            ) : (
+              sidebarContext
+            )
           ) : contentLayout === 'home' || documentLayout ? (
             <KnowledgeSidebar
               isHome={contentLayout === 'home'}
@@ -831,7 +798,8 @@ export function WorkspaceShell({
                   onActiveTabChange={selectContextTab}
                 />
               ) : layout.rightPanel === 'agent' && agentEnabled && contentLayout !== 'settings' ? (
-                <AgentPanel
+                <ShellAgentPanel
+                  visible
                   selection={agentSelection}
                   onSelectionConsumed={() => setAgentSelection(undefined)}
                   onOpenFullPage={href =>

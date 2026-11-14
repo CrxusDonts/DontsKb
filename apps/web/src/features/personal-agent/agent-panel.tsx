@@ -11,8 +11,8 @@ import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
-import { AgentConversation, type AgentConversationProps } from './agent-conversation';
-import { usePersonalAgent } from './use-personal-agent';
+import { AgentConversation, type AgentConversationProps } from './conversation/agent-conversation';
+import { usePersonalAgent } from './runtime/use-personal-agent';
 
 export function AgentPanel({
   onClose,

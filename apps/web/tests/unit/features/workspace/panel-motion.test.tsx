@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ContextPanel } from '../../../../src/features/workspace/context-panel';
+import { ContextPanel } from '../../../../src/features/workspace/panels/context-panel';
 
 afterEach(() => vi.unstubAllGlobals());
 

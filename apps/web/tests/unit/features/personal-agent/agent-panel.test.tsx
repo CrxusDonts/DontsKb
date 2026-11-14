@@ -4,7 +4,7 @@ import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel'
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 const { navigate, select, create } = vi.hoisted(() => ({ navigate: vi.fn(), select: vi.fn(), create: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({
+vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
   usePersonalAgent: () => ({
     conversationId: 'shared',
     snapshot: { conversation: { title: '共享会话' } },
@@ -13,7 +13,7 @@ vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({
     create,
   }),
 }));
-vi.mock('../../../../src/features/personal-agent/agent-conversation', () => ({
+vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
   AgentConversation: ({ selection }: any) => <div>{selection?.text ?? '共享对话'}</div>,
 }));
 it('expands with the same c and closes the panel', () => {

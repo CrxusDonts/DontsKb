@@ -71,7 +71,7 @@ const canonical = `${publicOrigin()}${Astro.url.pathname}`;
         const current = document.documentElement.dataset.theme;
         const dark = current === 'dark' || (current !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         const next = dark ? 'light' : 'dark'; document.documentElement.dataset.theme = next;
-        try { localStorage.setItem('blog-theme', next); } catch { /* browser privacy mode */ }
+        try { localStorage.setItem('blog-theme', next); } catch { /* 存储不可用时仍切换当前页面主题。 */ }
       });
     </script>
   </body>

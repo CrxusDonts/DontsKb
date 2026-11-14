@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prepareDocumentDeparture } from '../../../../src/features/documents/document-departure';
-import type { SaveState } from '../../../../src/features/documents/save-controller';
+import { prepareDocumentDeparture } from '../../../../src/features/documents/editing/document-departure';
+import type { SaveState } from '../../../../src/features/documents/editing/save-controller';
 
 function setup() {
   return {

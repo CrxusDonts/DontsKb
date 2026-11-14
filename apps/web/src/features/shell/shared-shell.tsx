@@ -1,0 +1,59 @@
+import type { ComponentProps } from 'react';
+import { AgentPanel } from '../personal-agent/agent-panel';
+import { useAccountProfile } from '../auth/use-account-profile';
+import { AccountMenu } from './account-menu';
+import type { ShellLayoutAction } from './shell-layout-state';
+import { useShellShortcuts } from './use-shell-shortcuts';
+
+export function ShellAccountMenu(props: {
+  onSettings: () => void;
+  onOpenTrash: () => void;
+  onOpenShortcuts: () => void;
+}) {
+  const account = useAccountProfile();
+  return <AccountMenu displayName={account.data?.username || '我的账户'} {...props} />;
+}
+
+export function useWorkspaceShortcuts(options: {
+  disabled?: boolean;
+  agentEnabled: boolean;
+  detailsEnabled?: boolean;
+  closeDrawerOnPanelToggle?: boolean;
+  dispatch: (action: ShellLayoutAction) => void;
+  onSearch: () => void;
+  onShortcuts: () => void;
+  dialogSelector: string;
+}) {
+  const {
+    disabled,
+    agentEnabled,
+    detailsEnabled,
+    closeDrawerOnPanelToggle = true,
+    dispatch,
+    onSearch,
+    onShortcuts,
+    dialogSelector,
+  } = options;
+  const togglePanel = (panel: 'agent' | 'details') => {
+    if (closeDrawerOnPanelToggle) dispatch({ type: 'setDrawer', open: false });
+    dispatch({ type: 'togglePanel', panel });
+  };
+  useShellShortcuts(
+    disabled
+      ? {}
+      : {
+          onCommandPalette: onSearch,
+          onShortcutHelp: () => {
+            if (!document.querySelector(dialogSelector)) onShortcuts();
+          },
+          onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
+          ...(detailsEnabled ? { onDetails: () => togglePanel('details') } : {}),
+          ...(agentEnabled ? { onAgent: () => togglePanel('agent') } : {}),
+        },
+  );
+  return { togglePanel };
+}
+
+export function ShellAgentPanel({ visible, ...props }: ComponentProps<typeof AgentPanel> & { visible: boolean }) {
+  return visible ? <AgentPanel {...props} /> : null;
+}

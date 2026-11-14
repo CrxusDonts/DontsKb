@@ -10,7 +10,7 @@ for (const width of [1440, 375, 667]) {
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     const heading = page.getByRole('button', { name: '搜索或执行命令' });
     await expect.poll(async () => (await heading.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(8);
-    // Wait for the drawer entrance before comparing positions.
+    // 等抽屉打开后再比较位置。
     await heading.click({ trial: true });
     const before = await heading.boundingBox();
     await expect(scroll).toBeVisible();
@@ -47,7 +47,7 @@ for (const width of [1440, 375, 667]) {
     await page.keyboard.up('Shift');
     await expect.poll(() => scroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     expect(await scroll.evaluate(el => el.scrollTop)).toBe(verticalBefore);
-    // At the far edge the complete longest title stays clear of the fixed action column.
+    // 滚到最右侧时，最长标题仍须避开固定操作列。
     await scroll.evaluate(el => {
       el.scrollLeft = el.scrollWidth;
     });
@@ -64,7 +64,7 @@ for (const width of [1440, 375, 667]) {
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     if (width !== 667) expect(await heading.boundingBox()).toEqual(before);
     else {
-      // Landscape permits the whole sidebar to scroll so its tree and footer remain reachable.
+      // 横屏时允许整个侧栏滚动，让目录和底部操作都能触达。
       await page.getByRole('dialog', { name: '侧栏导航' }).evaluate(el => {
         el.scrollTop = 0;
       });
@@ -157,7 +157,7 @@ test('tree keyboard navigation separates focus, activation and expansion', async
   await moving.focus();
   await page.keyboard.press('Space');
   await expect(moving).toHaveAttribute('data-dragging', 'true');
-  // KeyboardSensor attaches its listener in the next task, after measuring rows.
+  // KeyboardSensor 会在下一轮任务测量行项目后注册监听器。
   await moving.evaluate(
     () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );

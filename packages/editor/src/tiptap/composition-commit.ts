@@ -2,9 +2,8 @@ import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-// WebKit can remove the paragraph itself while replacing a whole IME preedit
-// range. ProseMirror interprets that temporary <br> as a synthetic Enter.
-// Apply the announced text deletion instead, retaining the block and its ID.
+// WebKit 替换整段输入法预编辑文字时，可能暂时移除整个段落。
+// ProseMirror 会把临时的 <br> 当作 Enter；这里改为执行输入事件报告的文字删除，并保留段落和 ID。
 export const CompositionCommit = Extension.create({
   name: 'compositionCommit',
   priority: 1000,
@@ -60,8 +59,7 @@ export const CompositionCommit = Extension.create({
             const { from, to } = deletion;
             deletion = null;
             const transaction = view.state.tr.delete(from, to);
-            // Keep a paused candidate selection in the same undo group as its
-            // preedit and final text, even beyond history's normal time window.
+            // 用户停下来挑选候选字时，也要把预编辑和最终文字留在同一组撤销记录中。
             const composition = key.getState(view.state);
             if (composition != null) transaction.setMeta('composition', composition);
             view.dispatch(transaction);

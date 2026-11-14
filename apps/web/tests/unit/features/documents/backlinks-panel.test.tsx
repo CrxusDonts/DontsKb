@@ -2,8 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BacklinksPanel } from '../../../../src/features/documents/backlinks-panel';
-import type { BacklinksState } from '../../../../src/features/documents/use-backlinks';
+import { BacklinksPanel } from '../../../../src/features/documents/references/backlinks-panel';
+import type { BacklinksState } from '../../../../src/features/documents/references/use-backlinks';
 
 const backlink = {
   sourceDocumentId: '11111111-1111-4111-8111-111111111111',

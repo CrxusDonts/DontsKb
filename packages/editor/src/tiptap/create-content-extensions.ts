@@ -99,7 +99,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
     ...versionedExtensions,
     ...(contentSchemaVersion >= 4 ? [TextColor] : []),
     ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
-    // Keep the persisted attribute contract independent of UniqueID's browser lifecycle.
+    // 持久化属性不依赖 UniqueID 扩展在浏览器中的生命周期。
     Extension.create({
       name: 'blockIdAttributes',
       priority: 10000,

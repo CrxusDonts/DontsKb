@@ -87,7 +87,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | 接口 | 行为 |
 | --- | --- |
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
-| GET/POST `/conversations` | 最近50个本人会话、幂等创建；包含本人活动任务、未结审批、已完成任务数量 |
+| GET/POST `/conversations` | 最近50个本人会话、幂等创建；返回本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
 | GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
 | POST `/conversations/{id}/tasks` | 可选 `kind=agent`、显式文章/卡片、幂等受理；Web 省略 `kind`，服务端缺省 `agent` |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
@@ -105,11 +105,11 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 
 SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。
 
-Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=<会话 id>` 的当前会话由 URL 决定；仅在没有 `c` 时，将旧的 origin/owner 会话选择缓存用于初始跳转。`WorkspaceShell.sidebarContext` 承载按今天、昨天、过去 7 天、更早分组的历史列表，保留搜索、状态筛选与每会话待确认数。主区顶栏高 46px，对话区最大宽 680px；用量弹层合计当前会话任务的模型请求数、工具调用数与执行毫秒数。
+Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=<会话 id>` 的当前会话由 URL 决定；仅在没有 `c` 时，将旧的 origin/owner 会话选择缓存用于初始跳转。`WorkspaceShell.sidebarContext` 承载按今天、昨天、过去 7 天、更早分组的历史列表，保留标题搜索、最近活动排序；不按任务状态筛选会话。普通会话只显示标题，活跃任务和待你确认事项以可操作提示显示。主区顶栏高 46px，对话区最大宽 680px；用量弹层合计当前会话任务的模型请求数、工具调用数与执行毫秒数。
 
 除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。原生壳报告的底部安全区与键盘重叠高度用于对话容器底部避让，不把浏览器模拟当成真机验收。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区保存为芯片并绑定原页面；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。发送时每行选区加 `> `，空一行后接用户输入，所在页面作为上下文；页面与收集卡片合计最多 5 个。
 
-任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。执行步骤上方的“思考中…”可展开回放，输出时默认展开，停止输出后默认收起；没有思考事件则不展示。生产开关保持关闭。
+任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。生产开关保持关闭。
 
 完整页与面板共用消息、四种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；新建页面复用文章差异卡片，显示“新建《标题》”，不显示基准版本，对比左侧为“（新页面）”；只有正式回执到达后才显示“已创建新页面”和指向回执 `targetId` 的“打开文章”，同时刷新文档与侧栏树。新建提案自身的 `targetId` 为创建操作号，不作为已有文章做草稿检查或加写入锁。服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
 
@@ -117,7 +117,7 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 排队、受阻、超限停止和已停止横幅位于对应用户消息下方。排队编辑沿用原目标冻结与核实逻辑；受阻可显式继续任务并使用新预算。`payload_too_large` 说明回答大小超限；`agent_budget_exhausted` 只说明执行预算用尽，当前公开契约没有具体耗尽维度，不能根据跨预算累计用量推断。
 
-会话筛选使用 PostgreSQL 的 `activeTasks/pendingApprovals/completedTasks` 投影，当前会话从实时任务快照计算，其他会话目录在前台每15秒刷新。进行中包括排队/运行/停止；待确认包括待批/执行中/未知结果；已完成要求有完成任务且没有活动任务或未结审批，不把某一条完成当作整段会话已结束。搜索范围仍为最近50个会话。首次使用只显示“还没有会话”，不展示无效搜索或筛选；搜索/筛选无结果提供清除/查看全部操作，读取失败单独显示重试，不与空库混淆。列表不常驻显示实现上限。
+会话目录使用 PostgreSQL owner 隔离的 `attention` 事项投影，不再提供任务状态筛选或三个聚合计数。提示包含具体 taskId/proposalId：任务为排队/运行/停止，审批仅为当前目标修订下未过期且待用户决定的 pending 提案。executing/unknown 不属于待你确认。当前会话从实时任务快照计算提示，其他会话目录在前台每15秒刷新。搜索范围仍为最近50个会话。首次使用只显示“还没有会话”，不展示无效搜索；搜索无结果提供清除操作，读取失败单独显示重试，不与空库混淆。列表不常驻显示实现上限。
 
 `WorkspaceShell` 与 `WorkspaceAppFrame` 共用一级导航组件，文章离开前仍经过原草稿/保存保护。Agent 设置直达 `/settings?section=agent`，复用既有设置分类、标题与响应式外壳；记忆、服务连接、收集授权以页内标签呈现，已访问标签保持挂载以保留未发送表单。授权页显式选择本人会话，来源会话与返回路径只接受已校验本地值；敏感凭据不进入路由。无模型配置继续显示真实不可用状态。此次修复见[导航与设置一致性报告](superpowers/reports/2026-11-08-agent-workspace-consistency.md)。
 
@@ -161,3 +161,59 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 统一「设置 → 模型服务」（`/settings?section=models`）提供本人API基础地址、模型名和API Key配置；Agent模型标签和未就绪提示可直达。只使用Responses，删除Chat Completions选项与运行分支。个人Key不回显、不存浏览器，服务端独立主密钥AES-GCM保存；空框只保持已有个人Key，不能复用部署Key。保存后新任务使用新版本，已受理及审批恢复中的Responses任务保持旧版本；个人停用不自动回退部署默认。
 
 保存采用操作UUID和baseRevision，未知结果沿同操作重试，多端冲突保留本地输入。显式重载只有成功时才替换表单；断网重载不会用旧查询缓存清空输入或Key。服务端密钥存储未就绪时明确提示并禁用保存，生产Agent开关不因此开放。真实模型质量、真机和物理输入法仍需独立验收。
+
+## 显式 E2B 代码任务
+
+代码能力已经接入同级 Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。材料菜单可选择已有代码作品，任务只携带executionInputs中的inputAssetIds与固定reuse版本。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡可查看完整版本、纯文本源码/HTML/SVG、有界 PNG，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
+
+个人代码技能从作品卡显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 sandbox_state/code_artifact_ready/code_artifact_failed/workspace_checkpointed 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
+
+生产的 backendCapabilities.agent 与 legacyAgentEnabled 仍为 false；本地预览仅沿既有 VITE_AGENT_PREVIEW=true 入口，且后端执行能力由部署配置控制。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在同级 DontsKb-server 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见同级 DontsKb-server 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+
+按需执行移除旧sandbox.enabled协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用v2协议键，旧v1记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP正式写入仍须原审批。
+
+
+## 会话历史与事项定位
+
+会话是可持续交流的容器，任务状态不提升为会话状态。`GET /api/v1/agent/conversations` 与快照内的会话对象以 `attention` 替换 `activeTasks` / `pendingApprovals` / `completedTasks`。每个入口包含 `kind`（`task` 或 `approval`）、`taskId`、`proposalId`（任务入口为 null）、`title`、`status`。服务端同一 owner 隔离查询投影排队/运行/停止任务，以及当前目标修订下未过期、仍待用户决定的 pending 提案；executing/unknown 不属于待用户确认事项。无新迁移。
+
+Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早分组。点击标题打开会话；点击单项提示直接定位，多项提示通过菜单选择具体任务或提案。`/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 保存定位，URL 不含凭据。客户端等待匹配的会话快照及侧栏/菜单关闭，再在对应任务内滚动并聚焦内容容器，不聚焦或自动触发写入按钮。重复点击可重新定位；流式更新不抢焦点或将目标拉到末尾。“回到最新”清除定位。失效目标提供返回会话的提示；已处理提案仍可定位原记录。
+
+选中会话的提示来自当前任务快照，随认证 SSE 更新；其他会话沿用 15 秒列表刷新。提案确认/拒绝继续使用既有审批和回执流程；历史提示不增加授权，也不绕过 owner、设备会话、digest、过期或修订校验。
+
+
+## 对话中的执行过程
+
+等待模型时使用带轻量旋转动效的“思考中”，工具执行时显示当前工具的可读动作；正文开始流式输出后使用回答光标，不再叠加“等待模型响应”占位。遵循系统减少动态效果设置。执行过程默认折叠，停止后以实际用时作为入口，不使用“处理记录”栏目名；展开后按需查看调用步骤、思考过程、计划与执行详情。连续相同动作合并展示次数，更早步骤可显式展开，原始工具标识放在单步详情内。不展示零来源计数，不在会话中添加回执实现说明或重复的“已调用”标签。
+
+消息区域沿用工作区 tokens、字体和轻量缩进，不使用独立的大卡片样式。停止入口只保留在 composer；排队撤销、审批、受阻恢复沿原有操作。长正文在展示层按句分段，保留代码、引用与 Markdown 原文复制。现有 activity 事件只有当前动作，不携带逐调用返回结果，不能据此显示单次成功或失败。此处展示不等同于改进模型工具循环质量。
+
+本轮实现、红绿测试与浏览器边界见[对话样式验证](superpowers/reports/2026-11-14-agent-message-polish.md)。
+
+## 原生流式进度与模型摘要偏好
+
+模型设置增加“显示推理摘要”，默认关闭，只对提供方明确支持的模型启用。服务端将 `reasoningSummary` 随不可变模型版本保存，实际发送 Responses `reasoning.summary=auto`；不支持时正常报错，不自动降级重发。API Key 无需回显或重新填写。
+
+原生模型开始与工具调用片段会及时更新任务阶段。`currentAction=preparing:工具名` 表示正在生成该工具的调用参数，前端显示“正在准备：…”；它不增加工具调用次数，也不进入已经预留的执行尝试记录。完整 JSON 通过服务端校验后才允许执行，准备进度不等于成功、批准或正式业务回执。
+
+回答文本与原生推理摘要逐段到达，最终 raw reasoning 元数据不再被转换成看似实时的思考文本。authenticated fetch、快照/sequence续传和错误重同步保持；刷新时当前准备阶段来自权威快照。生产 `backendCapabilities.agent=false`、`legacyAgentEnabled=false` 均保持关闭，本地验收仅沿既有 preview 配置。
+
+## 对话执行时间线
+
+Web 的 Agent 交互按执行中、待审批、已完成和中断恢复组织。执行中说明与工具项按时间交错，单项输入/返回按需展开；当前模型回复用 `currentText` 独立展示，不把早前各轮说明拼入当前正文。完成后收起过程，突出最终回答和已有业务结果入口。计划、审批、排队/引导、composer 的唯一停止入口和跨端恢复沿原有业务流程。展开步骤会暂停跟随滚动，避免读取详情时被自动拉到末尾；可显式回到最新。
+
+同级 Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bearer 客户端。`activity.payload.executionItem` 推送有 ID/revision 的安全摘要；`GET /api/v1/agent/tasks/{id}/execution-items` 用游标分页读取，`/{itemId}` 按需读取有界脱敏的输入和输出。同工具的独立调用不合并丢失结果；只在框架 callId 相同的再次派发上保留 retryOf。`completed` 仅表示该工具已返回，正式写入仍由审批与业务回执判定。缺少结束记录且原运行失租的调用显示结果待核实。
+
+历史 activity 没有记录输入/结果的部分不补造；非文本返回不内联 SDK 对象或私有签名 URL，作品仍使用已有作品卡。工具输入最多4096 UTF-16单元、文本输出最多16384；说明正文按已有任务预算有界，截断可见。不会执行返回的 HTML 或把日志当成新指令。
+
+实现与本轮实际验证见[Agent 对话交互报告](superpowers/reports/2026-11-14-agent-conversation-interaction.md)。
+
+## 图像反馈和审批状态
+
+作品准备及 `inspect_document_artifact(view=preview,page=1)` 将当前账号的真实渲染 PNG 作为 AgentScope 图片块交给模型。服务器先核实附件归属、类型、字节数与租约；每批最多4页、合计8MiB，不向模型提供私有附件 URL。源码和摘要视图不重复读取图片。渲染成功与模型的视觉判断分别保留，模型仍须判断文字、背景、布局与连线是否合理。图片块可能随框架执行状态持久化，产品权威文件仍在私有对象存储；工具日志不内联 Base64。
+
+正文已经展示原生 Mermaid 时，审批不重复显示作品缩略图、像素尺寸或成功校验说明；源码和实际错误仍可展开。隐藏重复缩略图仍保留附件加载检查，资源不可读时禁用确认并提供重试。文章放大查看器使用工作区 surface token，浅色为浅色画布，深色随主题切换。
+
+`request_document_approval` 的执行项按相同 owner、task、goalRevision 与 callId 关联权威提案。未决为 `waiting_confirmation`；已应用且有正式回执才为 `completed`；拒绝、过期、取消、冲突分别保留实际提案状态；真实未知结果仍为 `unknown`。SSE、摘要、详情与刷新使用同一投影，审批卡变化会刷新已展开的执行记录。普通工具失租仍沿原有未知结果语义。
+
+真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。具体实测和人工介入见[反馈修复报告](superpowers/reports/2026-11-14-agent-visual-feedback-fixes.md)。

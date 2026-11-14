@@ -2,7 +2,7 @@
 import { createBackendClient } from '@dontskb/api-client';
 import { CURRENT_CONTENT_SCHEMA_VERSION, createEmptyDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
-import { DocumentConflictError } from '../../../../src/features/documents/save-controller';
+import { DocumentConflictError } from '../../../../src/features/documents/editing/save-controller';
 import { createDocumentApi, DocumentNotFoundError } from '../../../../src/features/documents/use-document';
 
 const body = createEmptyDocument('block-1');

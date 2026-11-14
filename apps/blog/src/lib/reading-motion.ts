@@ -204,7 +204,7 @@ export function enhanceReadingMotion() {
     currentDrawer.addEventListener(
       'close',
       () => {
-        // Native close events are queued: a previous close must not change a reopened drawer.
+        // 原生关闭事件会延后处理；旧事件不能关闭刚重新打开的抽屉。
         if (currentDrawer.open || !scrollLocked) return;
         drawerAnimation?.cancel();
         drawerAnimation = undefined;

@@ -134,7 +134,7 @@ export async function installSelectionMenu() {
     documentUrlPatterns: ['http://*/*', 'https://*/*'],
   });
 }
-/** Handles only the registered explicit selection gesture. */
+/** 只处理用户明确触发的选区菜单操作。 */
 export async function handleSelectionMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
   if (info.editable || info.menuItemId !== SELECTION_MENU || tab?.id === undefined || !info.selectionText?.trim())
     return;
@@ -155,7 +155,7 @@ export async function handleSelectionMenu(info: chrome.contextMenus.OnClickData,
       const metadata = await readTabMetadata(tab.id, info.frameId);
       if (metadata.url === sourceUrl) page = { ...metadata, selection: info.selectionText };
     } catch {
-      /* The gesture's explicit selection and source survive missing metadata. */
+      /* 即使缺少页面元数据，也保留用户选中的文字和来源。 */
     }
     const expected = { server: status.server, identity: status.identity };
     const generation = authGeneration;
@@ -201,8 +201,8 @@ chrome.runtime.onInstalled.addListener(() => {
   void installSelectionMenu().catch(() => {});
   wake();
 });
-// Recreate this watchdog after every start: Chrome does not promise alarms survive
-// browser restart. It is a wake event, not a permanently running timer.
+// 每次启动都重建看门闹钟，因为 Chrome 重启后不保证闹钟还在。
+// 闹钟只负责唤醒 worker，不是常驻计时器。
 void chrome.alarms
   .create(QUEUE_ALARM, { periodInMinutes: 0.5 })
   .then(wake)

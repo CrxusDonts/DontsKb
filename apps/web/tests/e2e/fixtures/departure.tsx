@@ -5,8 +5,8 @@ import { createBrowserHistory, RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentVersionApi } from '../../../src/features/documents/use-document-versions';
-import type { DocumentTreeItem } from '../../../src/features/workspace/document-tree';
+import type { DocumentVersionApi } from '../../../src/features/documents/history/use-document-versions';
+import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
 import {
   configureDesktopDeparture,
@@ -192,7 +192,7 @@ const versions: DocumentVersionApi = {
     };
   },
 };
-// The app module exports a default router; this fixture owns the only browser history.
+// app 模块导出了默认 Router；此夹具独占浏览器历史记录。
 defaultRouter.history.destroy();
 window.history.replaceState(null, '', '/documents/fixture-parent');
 const router = createAppRouter({

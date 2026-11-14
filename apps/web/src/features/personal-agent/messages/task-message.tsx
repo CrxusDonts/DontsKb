@@ -1,13 +1,17 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { ChevronRight, Copy, FileText, Globe, Inbox } from 'lucide-react';
+import { Copy, FileText, Globe, Inbox } from 'lucide-react';
 import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { MaterialViewer } from '../material-viewer';
-import type { ActionOutcome } from '../operation-outcome';
+import type { CodeArtifactApi } from '../code/code-artifact-api';
+import { CodeArtifactCard, type ReuseCodeArtifact } from '../code/code-artifact-card';
+import { MaterialViewer } from './material-viewer';
+import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { QueuedTaskEditor, TaskBanner } from '../task-banner';
-import type { PersonalTask } from '../task-stream';
+import { QueuedTaskEditor, TaskBanner } from './task-banner';
+import type { PersonalTask } from '../runtime/task-stream';
+import { readableParagraphs } from './readable-paragraphs';
+import { TaskProgress } from './task-progress';
 
 type Material = PersonalTask['materials'][number];
 const prefix = 'dontskb-material:';
@@ -19,37 +23,8 @@ export const taskKindLabels = {
   collect: '收集',
   action: '调用服务',
 };
-const tools: Record<string, string> = {
-  tavily_search: '搜索互联网',
-  tavily_extract: '提取网页',
-  tavily_crawl: '爬取站点',
-  tavily_research: '发起网络研究',
-  tavily_research_result: '查询研究结果',
-  search_knowledge: '搜索知识库',
-  read_document: '读取材料',
-  read_document_structure: '读取文章结构',
-  read_document_blocks: '读取文章结构',
-  get_document_capabilities: '了解文章格式',
-  inspect_document_candidate: '检查文章候选',
-  request_document_approval: '请求文章确认',
-  prepare_document_edit: '生成修改候选',
-  prepare_document_create: '生成文章候选',
-  read_capture: '读取收集条目',
-  list_connection_tools: '查看可用服务',
-  query_connection: '查询服务',
-  create_capture_note: '整理收集条目',
-  list_connection_actions: '检查可用服务操作',
-  prepare_connection_action: '准备服务操作提案',
-  plan_enter: '梳理任务目标',
-  plan_write: '更新工作计划',
-  load_skill_through_path: '加载研究方法',
-};
 function materialIcon(material: Material) {
   return material.captureId ? Inbox : material.externalSource ? Globe : FileText;
-}
-function duration(millis: number) {
-  const seconds = Math.floor(millis / 1000);
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [status, setStatus] = useState('');
@@ -167,8 +142,15 @@ export function TaskMessage({
   cancel,
   resume,
   executionActions,
+  executionApi,
+  codeApi,
+  onReuse,
+  approvalScope,
 }: {
   task: PersonalTask;
+  approvalScope?: string | undefined;
+  codeApi?: CodeArtifactApi | undefined;
+  onReuse?: ReuseCodeArtifact | undefined;
   busy: boolean;
   pending: string | null;
   save: (goal: string) => Promise<ActionOutcome>;
@@ -176,6 +158,7 @@ export function TaskMessage({
   cancel?: (() => void) | undefined;
   resume?: (() => void) | undefined;
   executionActions?: ReactNode;
+  executionApi?: Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -196,23 +179,11 @@ export function TaskMessage({
     }
   }, [editing]);
   const active = task.status === 'running' || task.status === 'stopping';
-  const [thinkingOpen, setThinkingOpen] = useState(active);
-  useEffect(() => setThinkingOpen(active), [active]);
-  const thinkingEvents = task.activityEvents?.filter(event => event.kind === 'thinking_delta') ?? [];
-  const [expanded, setExpanded] = useState(active);
-  const steps: { key: string; label: string }[] = [];
-  for (const m of task.materials.filter(item => item.readCharacters > 0))
-    steps.push({ key: `material:${m.id}`, label: `读取《${m.title}》` });
-  let previous = '';
-  for (const event of task.activityEvents ?? []) {
-    const action = event.kind === 'activity' ? event.payload.task?.currentAction : undefined;
-    // "model" 只表示一次模型请求，不作为步骤展示；连续相同的工具只显示一次。
-    if (!action || action === 'model' || action === previous) continue;
-    previous = action;
-    steps.push({ key: event.eventId, label: tools[action] ?? action });
-  }
-  useEffect(() => setExpanded(active), [active]);
-  const text = task.answer ?? task.partialText;
+  const text =
+    task.answer ??
+    (active && task.currentText !== undefined && task.currentAction && task.currentAction !== 'model'
+      ? ''
+      : (task.currentText ?? task.partialText));
   const numbers = new Map<string, number>();
   // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
   // links (including reference links), so code fences never consume citation numbers.
@@ -222,6 +193,7 @@ export function TaskMessage({
     skipHtml: true,
     remarkPlugins: [
       remarkGfm,
+      readableParagraphs,
       () => (tree: Node) => {
         const definitions = new Map<string, string>();
         function visit(node: Node, fn: (node: Node) => void) {
@@ -316,58 +288,14 @@ export function TaskMessage({
         resume={resume}
         onEdit={() => setEditing(true)}
       />
-      {thinkingEvents.length > 0 && (
-        <details
-          open={thinkingOpen}
-          onToggle={event => setThinkingOpen(event.currentTarget.open)}
-          className="my-3 text-xs text-kb-fg-muted"
-        >
-          <summary className="min-h-8 cursor-pointer content-center py-1 pointer-coarse:min-h-11">思考中…</summary>
-          <p className="whitespace-pre-wrap break-words leading-relaxed">
-            {thinkingEvents.map(event => event.payload.text ?? '').join('')}
-          </p>
-        </details>
-      )}
-      <div role="group" aria-label="执行步骤" className="relative my-3 text-xs text-kb-fg-muted">
-        <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)} className="min-w-0">
-          <summary
-            className={`flex min-h-8 cursor-pointer list-none items-center gap-1.5 py-1 hover:text-kb-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden ${executionActions ? 'pr-20 pointer-coarse:pr-24' : ''}`}
-          >
-            <ChevronRight
-              aria-hidden
-              className="size-3.5 shrink-0 overflow-visible transition-transform [details[open]_&]:rotate-90"
-            />
-            已阅读 {task.materials.filter(m => m.readCharacters > 0).length} 个来源 · 调用工具 {task.toolCalls} 次 ·
-            用时 {duration(task.activeMillis)}
-          </summary>
-          <ol className="my-1.5 ml-[5px] list-none space-y-1 border-l border-kb-line py-0.5 pl-3.5 text-kb-fg-muted">
-            {steps.map(step => (
-              <li key={step.key} className="flex items-baseline gap-2">
-                <span aria-hidden className="size-1 shrink-0 translate-y-[-2px] rounded-full bg-kb-fg-faint" />
-                <span className="min-w-0 break-words">{step.label}</span>
-              </li>
-            ))}
-            {active && task.currentAction && task.currentAction !== 'model' && (
-              <li className="flex items-baseline gap-2 text-kb-fg">
-                <span
-                  aria-hidden
-                  className="size-1 shrink-0 translate-y-[-2px] animate-pulse rounded-full bg-kb-primary"
-                />
-                <span>当前：{tools[task.currentAction] ?? task.currentAction}</span>
-              </li>
-            )}
-          </ol>
-          {task.plan && <div className="whitespace-pre-wrap break-words border-t border-kb-line py-2">{task.plan}</div>}
-        </details>
-        {executionActions && <div className="absolute right-0 top-0 flex items-center gap-0.5">{executionActions}</div>}
-      </div>
+      <TaskProgress task={task} hasText={!!text} executionActions={executionActions} api={executionApi} />
       <div className="group min-w-0">
         {text ? (
           <>
             <div
               aria-label="Agent 回答"
               data-streaming={active}
-              className="data-[streaming=true]:[&>p:last-of-type]:inline break-words text-[16px] leading-[1.8] [&_p]:my-3 [&_h2]:mt-6 [&_h2]:text-lg [&_h3]:mt-5 [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-subtle [&_pre]:p-4 [&_pre]:text-[13px] [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:p-2 [&_th]:border [&_th]:border-kb-line [&_th]:p-2 [&_a]:text-kb-primary"
+              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-7 sm:text-base [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_h2]:mt-6 [&_h2]:text-lg [&_h3]:mt-5 [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-subtle [&_pre]:p-4 [&_pre]:text-[13px] [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:p-2 [&_th]:border [&_th]:border-kb-line [&_th]:p-2 [&_a]:text-kb-primary"
             >
               <CitationContext.Provider value={{ numbers, materials: task.materials, open: setSelected }}>
                 {content}
@@ -380,9 +308,18 @@ export function TaskMessage({
               )}
             </div>
           </>
-        ) : active ? (
-          <p className="text-sm text-kb-fg-muted">等待模型响应…</p>
         ) : null}
+        {codeApi &&
+          onReuse &&
+          task.codeArtifacts?.map(artifact => (
+            <CodeArtifactCard
+              key={`${artifact.artifactId}:${artifact.version}`}
+              artifact={artifact}
+              api={codeApi}
+              onReuse={onReuse}
+              scope={approvalScope}
+            />
+          ))}
         {!!ordered.length && (
           <section aria-label="来源" className="mt-3 grid grid-cols-2 gap-2">
             {ordered.map(m => (

@@ -46,6 +46,14 @@ E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filte
 
 保持减少动效、减少透明、强制颜色和粗指针适配；状态带文字，图标按钮有可访问名称与提示。菜单、弹窗和编辑器的组合输入、选区、关闭保护和焦点返回由现有控制器负责，不能为换肤删除或放宽测试。开发画廊 `/dev/design-system?theme=light`（或 `dark`）无需登录；[视觉稿](redesign/mockups/)用于比例和层次对照。
 
+## 目录与依赖边界
+
+大 feature 按具体功能分组，同一功能的组件、状态和适配代码放在一起。根目录保留页面入口、跨组契约与少量组装文件；小功能不必机械增加子目录。正文样式继续使用 `features/editor/editor-content.css` 单一入口。
+
+跨 feature 导入必须经过 `apps/web/feature-boundaries.json` 列出的模块；新增公开入口时同时说明其消费者，避免直接暴露整个 UI 实现。功能内部可以直接引用同组或同 feature 模块，不添加全量 barrel。
+
+移动模块时同时更新静态导入、类型导入、动态导入、测试 mock、浏览器 `/src/...` URL 和 CSS 引用。平台模块不依赖业务 feature 或应用路由，原生动作由应用装配。依赖守卫通过 `corepack pnpm test:tooling` 执行。
+
 ## 公开协议生成
 
 Java OpenAPI 是唯一协议来源。修改后生成客户端镜像和类型，不手改生成文件：

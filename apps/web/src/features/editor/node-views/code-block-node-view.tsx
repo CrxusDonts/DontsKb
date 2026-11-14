@@ -1,0 +1,415 @@
+import { isImeComposing } from '../../../ui/ime';
+import { Button } from '@dontskb/ui/kit/button';
+import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { closeHistory } from '@tiptap/pm/history';
+import { NodeSelection } from '@tiptap/pm/state';
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import {
+  CornerDownLeft as ArrowElbowDownLeftIcon,
+  ChevronRight as CaretRightIcon,
+  Check as CheckIcon,
+  Code as CodeIcon,
+  Copy as CopyIcon,
+  Download as DownloadSimpleIcon,
+  Workflow as GraphIcon,
+} from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ImagePresentationFrame } from '../../assets/image-controls';
+import { BlockOptionsMenu } from '../menus/block-options-menu';
+
+import { useEditorEditable } from '../editability-context';
+import { MermaidPreview } from './mermaid-preview';
+import '../editor-content.css';
+import {
+  editorCodeHighlighter,
+  normalizeSyntaxLanguage,
+  syntaxLanguageLabel,
+  syntaxLanguages,
+} from './syntax-languages';
+
+type CopyStatus = 'copied' | 'failed' | null;
+const plainTextOption = '__plain__';
+
+export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
+  const editable = useEditorEditable(editor);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>(null);
+  const [wrap, setWrap] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const lineCount = node.textContent.split('\n').length;
+  const canCollapse = lineCount > 16;
+  const isCollapsed = canCollapse && collapsed;
+  const language = normalizeSyntaxLanguage(node.attrs.language);
+  const knownLanguage = syntaxLanguages.some(item => item.value === language);
+  const isMermaid = language.toLowerCase() === 'mermaid';
+  const [view, setView] = useState<'source' | 'diagram'>(() => (node.textContent.trim() ? 'diagram' : 'source'));
+  const showDiagram = isMermaid && view === 'diagram';
+  const [svgUrl, setSvgUrl] = useState<string | null>(null);
+  const [sourceDrawer, setSourceDrawer] = useState(false);
+  const focusSource = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!focusSource.current || showDiagram || isCollapsed) return;
+    focusSource.current = false;
+    const position = getPos();
+    if (editor.isEditable && typeof position === 'number') {
+      editor.commands.setTextSelection(position + 1);
+      editor.view.focus();
+    }
+  }, [editor, getPos, showDiagram, isCollapsed]);
+
+  useEffect(() => {
+    const revealSelection = () => {
+      const position = getPos();
+      const { selection } = editor.state;
+      if (
+        editor.isEditable &&
+        editor.view.hasFocus() &&
+        editor.view.dom.ownerDocument.activeElement === editor.view.dom &&
+        typeof position === 'number' &&
+        selection.$from.parent.type.name === 'codeBlock' &&
+        selection.to > position &&
+        selection.from < position + node.nodeSize
+      ) {
+        setCollapsed(false);
+        if (isMermaid && !sourceDrawer) setView('source');
+      }
+    };
+    editor.on('selectionUpdate', revealSelection);
+    editor.on('focus', revealSelection);
+    return () => {
+      editor.off('selectionUpdate', revealSelection);
+      editor.off('focus', revealSelection);
+    };
+  }, [editor, getPos, isMermaid, node.nodeSize, sourceDrawer]);
+
+  const changeView = (next: 'source' | 'diagram') => {
+    focusSource.current = next === 'source';
+    if (next === 'source') setCollapsed(false);
+    setSourceDrawer(false);
+    setView(next);
+    const position = getPos();
+    if (editor.isEditable && typeof position === 'number') {
+      // Never leave a text cursor in a hidden contentDOM.
+      if (next === 'diagram') editor.commands.setNodeSelection(position);
+    }
+  };
+
+  useEffect(() => setCopyStatus(null), [node.textContent]);
+  useEffect(() => {
+    if (copyStatus !== 'copied') return;
+    const timer = setTimeout(() => setCopyStatus(null), 2500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  const toggleCollapsed = () => {
+    const position = getPos();
+    if (!isCollapsed && editor.isEditable && typeof position === 'number') {
+      editor.commands.setNodeSelection(position);
+    }
+    if (isCollapsed) focusSource.current = true;
+    setCollapsed(!isCollapsed);
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(node.textContent);
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('failed');
+    }
+  };
+
+  return (
+    <NodeViewWrapper
+      className="code-block-node"
+      data-collapsed={isCollapsed}
+      data-wrap={wrap}
+      data-blockid={node.attrs.blockId}
+      data-language={language || undefined}
+      role="group"
+      aria-label="代码块"
+    >
+      <ImagePresentationFrame
+        gestureKey={`${node.attrs.blockId}:${language}`}
+        label={isMermaid ? 'Mermaid' : '代码块'}
+        width={node.attrs.widthPercent ?? 100}
+        alignment={node.attrs.alignment ?? 'left'}
+        height={node.attrs.blockHeight}
+        allowEditing
+        editable={editable}
+        editor={editor}
+        getPos={getPos}
+        onChange={attrs => {
+          const position = getPos();
+          if (typeof position !== 'number' || !editor.isEditable) return;
+          const current = editor.state.doc.nodeAt(position);
+          if (!current || current.attrs.blockId !== node.attrs.blockId) return;
+          const transaction = closeHistory(editor.state.tr).setNodeMarkup(position, undefined, {
+            ...current.attrs,
+            ...attrs,
+          });
+          transaction.setSelection(NodeSelection.create(transaction.doc, position));
+          editor.view.dispatch(transaction);
+          editor.view.dispatch(closeHistory(editor.state.tr));
+        }}
+      >
+        <div
+          className={`code-block overflow-hidden rounded-[10px] bg-kb-subtle text-kb-fg${isMermaid ? ' mermaid-block' : ''}`}
+          data-collapsed={isCollapsed}
+          data-wrap={wrap}
+          data-language={language || undefined}
+        >
+          <div
+            className="code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b border-kb-line px-2 py-1 font-kb-ui text-[12px] text-kb-fg-muted [&_button]:h-7 [&_button]:rounded-[7px] [&_button]:text-[12px]"
+            contentEditable={false}
+          >
+            {editable && !showDiagram ? (
+              <label>
+                <span className="sr-only">代码语言</span>
+                <Select
+                  value={language || plainTextOption}
+                  onValueChange={language =>
+                    updateAttributes({ language: language === plainTextOption ? null : language })
+                  }
+                >
+                  <SelectTrigger
+                    size="sm"
+                    onKeyDownCapture={event => {
+                      if (isImeComposing(event)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }
+                    }}
+                    aria-label="代码语言"
+                    className="ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!knownLanguage ? <SelectItem value={language}>{syntaxLanguageLabel(language)}</SelectItem> : null}
+                    {syntaxLanguages.map(item => (
+                      <SelectItem key={item.value} value={item.value || plainTextOption}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            ) : !isMermaid ? (
+              <span className="code-block-language ml-auto font-semibold">{syntaxLanguageLabel(language)}</span>
+            ) : null}
+            {isMermaid ? (
+              <div
+                className="code-block-view-switch"
+                onKeyDownCapture={event => {
+                  if (isImeComposing(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
+              >
+                <Segmented
+                  aria-label="Mermaid 显示方式"
+                  size="sm"
+                  value={showDiagram ? 'diagram' : 'source'}
+                  options={[
+                    { value: 'diagram', label: '查看图表' },
+                    { value: 'source', label: '查看源码' },
+                  ]}
+                  onValueChange={changeView}
+                />
+              </div>
+            ) : null}
+            <BlockOptionsMenu label={isMermaid ? 'Mermaid 更多操作' : '代码块更多操作'}>
+              {isMermaid ? (
+                <MenuItem
+                  disabled={!svgUrl}
+                  onSelect={() => {
+                    if (!svgUrl) return;
+                    const anchor = document.createElement('a');
+                    anchor.href = svgUrl;
+                    anchor.download = 'diagram.svg';
+                    anchor.click();
+                  }}
+                >
+                  <DownloadSimpleIcon size={15} aria-hidden="true" />
+                  导出 SVG
+                </MenuItem>
+              ) : null}
+              <MenuItem onSelect={() => void copyCode()}>
+                <CopyIcon size={16} aria-hidden="true" />
+                复制代码
+              </MenuItem>
+              {isMermaid ? (
+                <MenuItem onSelect={() => changeView(showDiagram ? 'source' : 'diagram')}>
+                  {showDiagram ? <CodeIcon size={16} aria-hidden="true" /> : <GraphIcon size={16} aria-hidden="true" />}
+                  {showDiagram ? '查看 Mermaid 源码' : '查看 Mermaid 图表'}
+                </MenuItem>
+              ) : (
+                <MenuItem aria-pressed={wrap} onSelect={() => setWrap(value => !value)}>
+                  <ArrowElbowDownLeftIcon size={16} aria-hidden="true" />
+                  {wrap ? '关闭自动换行' : '开启自动换行'}
+                </MenuItem>
+              )}
+              {isMermaid && showDiagram ? (
+                <MenuItem
+                  aria-expanded={sourceDrawer}
+                  onSelect={() => {
+                    const position = getPos();
+                    if (sourceDrawer && editor.isEditable && typeof position === 'number')
+                      editor.commands.setNodeSelection(position);
+                    setSourceDrawer(value => !value);
+                  }}
+                >
+                  <CodeIcon size={16} aria-hidden="true" />
+                  {sourceDrawer ? '收起 Mermaid DSL 片段' : '查看嵌入式 Mermaid DSL 片段'}
+                </MenuItem>
+              ) : null}
+              {!isMermaid && canCollapse ? (
+                <MenuItem onSelect={toggleCollapsed}>{isCollapsed ? '展开代码' : '收起代码'}</MenuItem>
+              ) : null}
+            </BlockOptionsMenu>
+            {!showDiagram ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                className="code-block-wrap aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                aria-label="自动换行"
+                aria-pressed={wrap}
+                title="超长行按代码块宽度折行，不改变代码内容"
+                onClick={() => setWrap(value => !value)}
+              >
+                <ArrowElbowDownLeftIcon size={16} aria-hidden="true" />
+                <span>自动换行</span>
+              </Button>
+            ) : null}
+            {!showDiagram ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                className="code-block-copy data-[copied=true]:text-kb-success"
+                data-copied={copyStatus === 'copied'}
+                onClick={() => void copyCode()}
+                aria-label="复制代码"
+              >
+                {copyStatus === 'copied' ? (
+                  <CheckIcon size={16} aria-hidden="true" />
+                ) : (
+                  <CopyIcon size={16} aria-hidden="true" />
+                )}
+                <span>{copyStatus === 'copied' ? '已复制' : '复制'}</span>
+              </Button>
+            ) : null}
+            {copyStatus === 'copied' ? (
+              <span className="sr-only" role="status">
+                已复制
+              </span>
+            ) : null}
+          </div>
+          {copyStatus === 'failed' ? (
+            <p
+              className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
+              contentEditable={false}
+              role="alert"
+            >
+              复制失败，请手动选择代码
+            </p>
+          ) : null}
+          {isMermaid ? (
+            <div
+              className="state-switch-panel media-block-viewport"
+              contentEditable={false}
+              hidden={!showDiagram}
+              // Image descendants are not treated as buttons by the node view's default
+              // stopEvent. Keep their mousedown out of ProseMirror's selection handling.
+              onMouseDownCapture={event => event.stopPropagation()}
+            >
+              <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
+            </div>
+          ) : null}
+          {isMermaid && (!showDiagram || sourceDrawer) ? (
+            <div className="mermaid-source-footer" contentEditable={false}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                aria-expanded={showDiagram ? sourceDrawer : true}
+                onClick={() => {
+                  if (!showDiagram) {
+                    changeView('diagram');
+                    return;
+                  }
+                  const position = getPos();
+                  if (sourceDrawer && editor.isEditable && typeof position === 'number')
+                    editor.commands.setNodeSelection(position);
+                  setSourceDrawer(value => !value);
+                }}
+              >
+                <CaretRightIcon size={14} aria-hidden="true" />
+                {showDiagram
+                  ? sourceDrawer
+                    ? '收起 Mermaid DSL 片段'
+                    : '查看嵌入式 Mermaid DSL 片段'
+                  : '返回图表预览'}
+              </Button>
+              <span>{lineCount} 行指令</span>
+            </div>
+          ) : null}
+          <pre
+            className="state-switch-panel media-block-viewport"
+            hidden={(showDiagram && !sourceDrawer) || (!isMermaid && isCollapsed)}
+          >
+            <NodeViewContent<'code'>
+              as="code"
+              style={{ whiteSpace: wrap ? 'pre-wrap' : 'pre', overflowWrap: wrap ? 'anywhere' : 'normal' }}
+            />
+          </pre>
+          {!isMermaid ? (
+            <div
+              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line px-3 py-1 font-kb-ui text-[11px] text-kb-fg-muted"
+              contentEditable={false}
+            >
+              <span>
+                {lineCount} 行代码 · {new TextEncoder().encode(node.textContent).length} 字节 · UTF-8
+              </span>
+              {canCollapse ? (
+                <Button variant="ghost" size="sm" type="button" aria-expanded={!isCollapsed} onClick={toggleCollapsed}>
+                  {isCollapsed ? '展开代码' : '收起代码'}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </ImagePresentationFrame>
+    </NodeViewWrapper>
+  );
+}
+
+const CodeBlockWithNodeView = CodeBlockLowlight.configure({
+  lowlight: editorCodeHighlighter,
+  enableTabIndentation: true,
+  tabSize: 4,
+}).extend({
+  priority: 1_000,
+
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      Escape: () => this.editor.commands.exitCode(),
+      'Mod-Enter': () => this.editor.commands.exitCode(),
+    };
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockNodeView);
+  },
+});
+
+export function createCodeBlockNodeViewExtension() {
+  return CodeBlockWithNodeView;
+}

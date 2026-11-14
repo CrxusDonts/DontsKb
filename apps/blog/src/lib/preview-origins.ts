@@ -1,5 +1,5 @@
 const nativeOrigins = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost']);
-/** Exact parent origins configured by the deployment, never inferred from incoming messages. */
+/** 只信任部署时配置的父页面来源，不从收到的消息中推断。 */
 export function trustedPreviewOrigins(env: { APP_ORIGINS?: string; APP_ORIGIN?: string }): string[] {
   const values = (env.APP_ORIGINS ?? env.APP_ORIGIN ?? 'http://localhost:5173').split(/[\s,]+/).filter(Boolean);
   if (!values.length) throw new Error('APP_ORIGINS must contain an explicit trusted application origin.');

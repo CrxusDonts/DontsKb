@@ -1,14 +1,26 @@
-import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { FileText as FileTextIcon, Info, Square, X as XIcon } from 'lucide-react';
+import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { MaterialViewer } from '../material-viewer';
-import type { ActionOutcome } from '../operation-outcome';
+import type { CodeArtifactApi } from '../code/code-artifact-api';
+import type { ReuseCodeArtifact } from '../code/code-artifact-card';
+import { MaterialViewer } from './material-viewer';
+import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
-import type { PersonalTask } from '../task-stream';
+import type { PersonalTask } from '../runtime/task-stream';
 import { TaskMessage, taskKindLabels } from './task-message';
+
+const sandboxStatusLabels: Record<string, string> = {
+  not_started: '尚未使用执行环境',
+  creating: '正在创建隔离环境',
+  running: '正在隔离环境中运行',
+  closing: '正在释放执行环境',
+  closed: '执行环境已释放',
+  failed: '执行环境启动失败',
+  unknown: '执行结果尚未核实',
+};
 
 export function TaskRow({
   task,
@@ -22,8 +34,12 @@ export function TaskRow({
   refreshAfterWrite,
   beforeConfirm,
   onAdjust,
+  codeApi,
+  onReuse,
 }: {
   task: PersonalTask;
+  codeApi?: CodeArtifactApi | undefined;
+  onReuse?: ReuseCodeArtifact | undefined;
   busy: boolean;
   cancel: (id: string) => Promise<void>;
   action: (task: PersonalTask, kind: 'resume' | 'edit', instruction?: string) => Promise<ActionOutcome>;
@@ -40,9 +56,21 @@ export function TaskRow({
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
-    <article ref={row} data-row-key={task.id} className="mb-7 min-w-0" data-kind={task.kind} data-state={task.status}>
+    <article
+      ref={row}
+      data-row-key={task.id}
+      tabIndex={-1}
+      aria-label={`任务：${task.goal.slice(0, 120)}`}
+      className="mb-7 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus:ring-2 focus:ring-kb-primary"
+      data-kind={task.kind}
+      data-state={task.status}
+    >
       <TaskMessage
         task={task}
+        executionApi={proposalApi}
+        codeApi={codeApi}
+        approvalScope={approvalScope}
+        onReuse={onReuse}
         busy={busy}
         pending={pendingEdit(task)}
         save={goal => action(task, 'edit', goal)}
@@ -60,17 +88,6 @@ export function TaskRow({
                 onClick={() => setDetailsOpen(true)}
               />
             </Tooltip>
-            {['running', 'stopping', 'waiting_confirmation'].includes(task.status) && (
-              <Tooltip content="停止">
-                <IconButton
-                  size="sm"
-                  label="停止"
-                  icon={<Square aria-hidden />}
-                  disabled={busy || task.status === 'stopping'}
-                  onClick={() => void cancel(task.id)}
-                />
-              </Tooltip>
-            )}
           </TooltipProvider>
         }
       />
@@ -145,8 +162,22 @@ export function TaskRow({
                     </div>
                   ))}
                 </dl>
-                <p className="mt-2 text-xs text-kb-fg-faint">每轮执行最多 12 次模型请求、32 次工具调用、300 秒。</p>
+                <p className="mt-2 text-xs text-kb-fg-faint">
+                  {task.sandbox != null
+                    ? '代码任务每轮最多 30 次模型请求、80 次工具调用、600 秒。'
+                    : '每轮执行最多 12 次模型请求、32 次工具调用、300 秒。'}
+                </p>
               </section>
+              {task.sandbox != null && (
+                <section>
+                  <h3>执行记录</h3>
+                  <p>
+                    {sandboxStatusLabels[task.sandbox.status] ?? '执行状态暂不可用'} ·{' '}
+                    {task.sandbox.resumable ? '工作区检查点可恢复' : '没有可恢复的工作区检查点'}
+                  </p>
+                  <p className="text-xs text-kb-fg-muted">已发布的代码作品独立保存，可在新任务中再次使用。</p>
+                </section>
+              )}
               <section>
                 <h3>任务</h3>
                 <dl className="m-0 divide-y divide-kb-line rounded-kb-control border border-kb-line">

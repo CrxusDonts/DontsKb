@@ -7,7 +7,7 @@ import {
   CaptureRevisionConflictError,
   captureKeys,
 } from '../../../../src/features/captures/capture-api';
-import { CaptureDetail } from '../../../../src/features/captures/capture-detail';
+import { CaptureDetail } from '../../../../src/features/captures/detail/capture-detail';
 import { confirmAction } from '../../../../src/ui/confirm-action';
 import { deferred } from '../../../support/deferred';
 import { captureFixture } from './capture-fixture';

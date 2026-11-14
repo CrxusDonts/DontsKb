@@ -11,14 +11,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
-import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks';
+import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
-} from '../../../src/features/documents/use-document-versions';
+} from '../../../src/features/documents/history/use-document-versions';
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
-import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
+import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
 import { matchMediaStub } from '../../support/match-media';
 
 Object.defineProperty(window, 'matchMedia', {

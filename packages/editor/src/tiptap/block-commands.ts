@@ -78,7 +78,7 @@ function restoreTextSelection(tr: Transaction, selection: TextSelection) {
   if (anchor >= 0 && head >= 0) tr.setSelection(TextSelection.create(tr.doc, anchor, head));
 }
 
-/** Move an exact contiguous sibling range to a schema-valid insertion boundary. */
+/** 把连续的兄弟块移动到结构允许的插入位置。 */
 export function moveSelectedBlocksTo(state: EditorState, destination: number): Transaction | null {
   const range = selectedBlockRange(state);
   if (
@@ -92,8 +92,7 @@ export function moveSelectedBlocksTo(state: EditorState, destination: number): T
   const content = state.doc.slice(range.from, range.to).content;
   const index = $destination.index();
   if (!$destination.parent.canReplace(index, index, content)) return null;
-  // deleteRange removes a list/callout only when its last child leaves. It
-  // retains all nonempty ancestors and avoids synthesizing phantom blocks.
+  // deleteRange 只会在最后一个子节点移出时删除列表或提示框；非空祖先会保留，也不会补出空块。
   const tr = state.tr.deleteRange(range.from, range.to);
   const at = tr.mapping.map(destination, destination < range.from ? -1 : 1);
   tr.insert(at, content);
@@ -164,10 +163,8 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
     return finish(tr);
   }
   if (!['listItem', 'taskItem'].includes(first.type.name)) return null;
-  // schema-list expects a text selection inside the items, including when the
-  // UI currently holds a NodeRangeSelection around the entire sibling items.
-  // The last item may end in another list, so fixed offsets can resolve to a
-  // non-inline wrapper. Search the selected items for real textblock endpoints.
+  // schema-list 需要列表项里的文本选区。整组列表项被选中时，固定偏移可能落在嵌套列表外层；
+  // 因此要在选中项中查找真正的文本块边界。
   let anchor: number | undefined;
   let head: number | undefined;
   state.doc.nodesBetween(range.from, range.to, (node, pos) => {
@@ -223,8 +220,7 @@ declare module '@tiptap/core' {
 function transformCommand(operation: BlockOperation): Command {
   return ({ state, tr, dispatch, editor }) => {
     if (!editor.isEditable || editor.view.composing) return false;
-    // Nested can() shares its enclosing command's chainable state/tr. A dry
-    // run must see pending chain edits without writing into that transaction.
+    // 内层 can() 与外层命令共用待处理事务。预检查要看到这些改动，但不能写入事务。
     const transformState = dispatch
       ? state
       : EditorState.create({
@@ -234,7 +230,7 @@ function transformCommand(operation: BlockOperation): Command {
           storedMarks: state.storedMarks,
         });
     if (!dispatch && operation.kind === 'convert') {
-      // Availability checks must not allocate permanent identities or run repair.
+      // 检查命令是否可用时，不分配正式 ID，也不修复文档。
       let sequence = 0;
       return (
         convertBlockRange(transformState, operation.type, operation.level, () => `can-conversion-${sequence++}`) !==
@@ -310,8 +306,7 @@ export const BlockCommands = Extension.create({
   },
 });
 
-// Normalizers may append both trailing content and fresh IDs in separate passes.
-// Finish the undo group only after those canonical IDs have been assigned.
+// 规范化可能分两步补尾部内容和新 ID；等 ID 补齐后再结束这组撤销记录。
 const blockHistoryKey = new PluginKey<boolean>('blockHistoryBoundary');
 export const BlockHistoryBoundary = Extension.create({
   name: 'blockHistoryBoundary',

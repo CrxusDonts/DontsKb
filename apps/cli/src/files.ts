@@ -7,14 +7,13 @@ export async function ensureDir(dir: string, mode = 0o700): Promise<void> {
   await chmod(dir, mode);
 }
 
-/** Creates a parent for user-selected output without changing an existing directory's mode. */
+/** 为用户选择的输出创建父目录，不修改已有目录的权限。 */
 export async function ensureOutputDir(dir: string, mode = 0o700): Promise<void> {
   const created = await mkdir(dir, { recursive: true, mode });
   if (created !== undefined) await chmod(dir, mode);
 }
 
-/** Writes a file durably: temp file in the same directory, fsync, atomic rename.
- * The resulting file has exactly the requested mode regardless of prior state. */
+/** 在同一目录写临时文件、同步磁盘后原子替换；结果文件使用指定权限。 */
 export async function writeAtomic(file: string, data: string, mode = 0o600): Promise<void> {
   const dir = dirname(file);
   await ensureOutputDir(dir);

@@ -5,11 +5,11 @@ import {
   type CaptureDocumentApi,
   DocumentCreateUnknown,
   type DocumentPreview,
-} from '../../../../src/features/captures/capture-document-api';
+} from '../../../../src/features/captures/workflow/capture-document-api';
 import {
   CaptureDocumentContent,
   CaptureDocumentDialog,
-} from '../../../../src/features/captures/capture-document-dialog';
+} from '../../../../src/features/captures/workflow/capture-document-dialog';
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => undefined }));
 vi.mock('../../../../src/features/auth/logout-button', () => ({ useLogoutDeparture: () => () => () => {} }));

@@ -11,7 +11,7 @@ import {
   removeAssetUpload,
   retryAssetUpload,
   startAssetUpload,
-} from '../../../../src/features/editor/asset-upload-extension';
+} from '../../../../src/features/editor/insertion/asset-upload-extension';
 
 const metadata: AssetMetadata = {
   id: '11111111-1111-4111-8111-111111111111',

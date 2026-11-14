@@ -6,7 +6,7 @@ import { useContext, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import { EditorToolbarHost } from '../../../../src/features/editor/format-toolbar';
+import { EditorToolbarHost } from '../../../../src/features/editor/toolbars/format-toolbar';
 import { CurrentDocumentTrashAction } from '../../../../src/features/trash/current-document-trash-action';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { getPlatform } from '../../../../src/platform/runtime';

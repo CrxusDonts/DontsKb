@@ -11,7 +11,7 @@ describe('native Java editor content contract', () => {
     const schema = getSchema(createContentExtensions());
     const document = schema.nodeFromJSON(parsed);
     document.check();
-    const json = document.toJSON(); // Editor.getJSON() delegates to state.doc.toJSON().
+    const json = document.toJSON(); // Editor.getJSON() 实际调用 state.doc.toJSON()。
     if (process.env.NATIVE_EDITOR_FIXTURE_OUT) {
       writeFileSync(process.env.NATIVE_EDITOR_FIXTURE_OUT, `${JSON.stringify(json, null, 2)}\n`);
     } else {

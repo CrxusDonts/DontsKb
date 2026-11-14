@@ -1,7 +1,7 @@
 import '../../../src/styles/tailwind.css';
 import { createBackendClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-// In-memory editor; Java metadata and byte endpoints are supplied by the browser test.
+// 编辑器只使用内存数据；Java 元数据和字节接口由浏览器测试提供。
 import { createRoot } from 'react-dom/client';
 import { createAssetAccess } from '../../../src/features/assets/asset-access';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';

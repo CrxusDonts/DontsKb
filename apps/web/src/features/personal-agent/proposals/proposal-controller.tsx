@@ -5,11 +5,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
-import { DraftStore } from '../../documents/draft-store';
-import { documentTreeQueryKey } from '../../documents/use-create-page';
-import { type ApprovalDecision, decisionRecord } from '../approval-decision';
+import { DraftStore } from '../../documents/editing/draft-store';
+import { documentTreeQueryKey } from '../../documents/creation/use-create-page';
+import { type ApprovalDecision, decisionRecord } from '../approval/approval-decision';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { publishAgentWrite } from '../write-recovery';
+import { publishAgentWrite } from '../approval/write-recovery';
 import { ProposalCard } from './proposal-card';
 
 const approvalDrafts = new DraftStore();
@@ -242,6 +242,8 @@ export function ProposalViewer({
   return inline ? (
     <section
       ref={panel}
+      data-proposal-id={proposal.id}
+      data-location-ready={detail !== null || error !== null}
       tabIndex={-1}
       aria-label={label}
       role="region"

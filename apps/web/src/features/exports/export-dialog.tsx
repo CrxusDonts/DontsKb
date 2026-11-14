@@ -12,8 +12,8 @@ import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
-import type { DocumentTreeItem } from '../workspace/document-tree';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import type { DocumentTreeItem } from '../workspace/tree/document-tree';
+import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { createWorkspaceExportApi, type WorkspaceExportApi } from './export-api';
 
 type ExportTreeApi = Pick<DocumentApi, 'listDocumentTree'>;

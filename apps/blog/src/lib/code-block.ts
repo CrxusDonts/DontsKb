@@ -1,4 +1,4 @@
-/** Enhancements add chrome around the source; layout stays on the complete outer frame. */
+/** 增强代码块外观时，把布局属性留在完整的外层容器上。 */
 export function transferMediaPresentation(source: HTMLElement, target: HTMLElement) {
   if (!source.hasAttribute('data-width-percent') && !source.hasAttribute('data-block-height')) return;
   for (const name of ['data-width-percent', 'data-alignment', 'data-block-height', 'style']) {
@@ -8,7 +8,7 @@ export function transferMediaPresentation(source: HTMLElement, target: HTMLEleme
   }
 }
 
-/** The captured text remains authoritative even after syntax highlighting changes the DOM. */
+/** 语法高亮会改动 DOM；后续处理仍以捕获的原文为准。 */
 export function enhanceCodeBlock(code: HTMLElement, source: string, language?: string) {
   const pre = code.parentElement!;
   const block = document.createElement('div');

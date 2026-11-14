@@ -1,6 +1,6 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
-        // NDK 27 defaults to 4 KiB; Android 17 devices can use 16 KiB pages.
+        // NDK 27 默认使用 4 KiB 页；Android 17 设备也可能使用 16 KiB 页。
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
     }
     println!("cargo:rerun-if-env-changed=DONTSKB_MOBILE_API_ORIGIN");

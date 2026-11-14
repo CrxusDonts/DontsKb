@@ -9,7 +9,7 @@ export interface MobileFoldInfo {
   readonly occluding: boolean;
 }
 
-/** Window coordinates in CSS dp, including system bars, independent of the IME viewport. */
+/** 窗口尺寸使用 CSS dp，包含系统栏，不随输入法缩小后的视口变化。 */
 export interface MobileWindowInfo {
   readonly width: number;
   readonly height: number;
@@ -92,7 +92,7 @@ function applyLayout(info: MobileWindowInfo): void {
   }
 }
 
-/** Accepts validated native or simulated profiles; malformed profiles leave the cached snapshot untouched. */
+/** 忽略格式错误的数据，避免覆盖最近一次有效窗口信息。 */
 export function acceptMobileWindowInfo(value: unknown): boolean {
   const next = parse(value);
   if (!next) return false;
@@ -103,7 +103,7 @@ export function acceptMobileWindowInfo(value: unknown): boolean {
   return true;
 }
 
-/** Stable reference until a valid, changed profile arrives; null until the native ready snapshot. */
+/** 新的有效窗口信息到来前保持同一对象；收到 native 就绪信息前返回 null。 */
 export function getMobileWindowInfo(): MobileWindowInfo | null {
   return snapshot;
 }
@@ -119,7 +119,7 @@ function receive(event: Event): void {
   if (event instanceof CustomEvent) acceptMobileWindowInfo(event.detail);
 }
 
-/** Install before mobile_ready. Each caller releases its own reference to the native listener. */
+/** 在 mobile_ready 前安装；每个调用方只释放自己持有的原生监听器引用。 */
 export function initializeMobileWindow(): () => void {
   if (typeof window === 'undefined') return () => {};
   if (initializationCount++ === 0) window.addEventListener('dontskb:mobile-window', receive);

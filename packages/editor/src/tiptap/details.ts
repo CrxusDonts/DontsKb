@@ -2,7 +2,7 @@ import Details from '@tiptap/extension-details';
 import { findParentNode } from '@tiptap/core';
 import { Fragment } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
-/** Keep the summary's stable identity when it becomes an ordinary paragraph. */
+/** summary 转为普通段落时保留原有 ID。 */
 export const EditorDetails = Details.extend({
   addCommands() {
     return {

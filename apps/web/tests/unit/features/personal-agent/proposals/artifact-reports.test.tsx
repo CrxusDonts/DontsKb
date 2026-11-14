@@ -2,6 +2,37 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ArtifactReports } from '../../../../../src/features/personal-agent/proposals/artifact-reports';
 
+it('keeps Mermaid availability checks without repeating the native preview or technical success prose', async () => {
+  const available = vi.fn();
+  render(
+    <ArtifactReports
+      previewInBody
+      reports={[
+        {
+          artifactId: 'm',
+          artifactVersion: 1,
+          kind: 'mermaid',
+          status: 'ready',
+          sourceAssetId: 'source',
+          sourceHash: 'hash',
+          pages: [{ name: 'Mermaid', assetId: 'preview', width: 316, height: 284 }],
+          warnings: [],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+      onAvailabilityChange={available}
+    />,
+  );
+  expect(screen.queryByText(/已通过服务端/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: 'Mermaid' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/316.*284/)).not.toBeInTheDocument();
+  expect(available).not.toHaveBeenLastCalledWith(true);
+  fireEvent.load(screen.getByAltText('Mermaid'));
+  await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
+});
+
 const load = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../src/features/assets/asset-access', () => ({ assetAccess: { load } }));
 vi.mock('../../../../../src/features/assets/asset-content', () => ({

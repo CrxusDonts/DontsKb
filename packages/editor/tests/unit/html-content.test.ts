@@ -14,7 +14,7 @@ import {
   validateContentAttributes,
   type EditorBlock,
   type EditorDocument,
-} from '../../src/index';
+} from '../../src';
 import { createContentExtensions } from '../../src/tiptap/create-content-extensions';
 
 const assetId = '00000000-0000-4000-8000-000000000080';

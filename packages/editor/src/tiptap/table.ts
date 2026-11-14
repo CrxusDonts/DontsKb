@@ -40,8 +40,7 @@ const BoundedTable = Table.extend({
         if (props.dispatch) closeHistory(props.tr);
         if (!commands.splitCell!()(props)) return false;
         if (props.dispatch) {
-          // ProseMirror copies the merged cell attrs to each new cell. Only the
-          // first keeps its identity; UniqueID assigns IDs to the new cells.
+          // ProseMirror 会把合并单元格的属性复制到新单元格；只有第一个保留原 ID，其余由 UniqueID 分配。
           const seen = new Set<string>();
           props.tr.doc.descendants((node, pos) => {
             if (!['tableCell', 'tableHeader'].includes(node.type.name)) return;
@@ -89,7 +88,7 @@ export function validateTableAttributes(node: EditorBlock): void {
 }
 
 export function validateTableGeometry(table: Node): void {
-  // Bound allocation before building the occupancy map (including row/column spans).
+  // 先限制表格尺寸，再构造包含行列跨度的占用表。
   if (table.childCount > 100 || table.firstChild === null) throw new Error('Invalid table size.');
   let maxWidth = 0;
   table.forEach(row => {

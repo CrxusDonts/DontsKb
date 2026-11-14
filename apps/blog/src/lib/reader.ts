@@ -49,7 +49,7 @@ function render(state: Diagram): Promise<void> {
       const svg = await renderDiagram(state.source, theme);
       if (generation !== state.generation || !state.figure.isConnected) return;
       url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-      // Decode separately so a late theme render cannot replace a newer image.
+      // 单独解码图片，避免较晚完成的主题渲染覆盖新图片。
       const candidate = new Image();
       candidate.src = url;
       await candidate.decode();
@@ -139,8 +139,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
   }
   enhanceMotion(root);
   await Promise.all(tasks);
-  // A theme change can supersede the initial render while a preview is waiting.
-  // Only report completion after the latest connected generations have settled.
+  // 等待预览时可能又切换了主题；等最新一轮渲染完成后再报告完成。
   let pending: (Promise<void> | undefined)[];
   let current: Diagram[];
   do {

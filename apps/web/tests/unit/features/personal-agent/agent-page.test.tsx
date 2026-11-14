@@ -21,13 +21,13 @@ const { navigate, hook, state } = vi.hoisted(() => ({
   },
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({
+vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
   usePersonalAgent: (...args: unknown[]) => {
     hook(...args);
     return state;
   },
 }));
-vi.mock('../../../../src/features/personal-agent/agent-conversation', () => ({
+vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
   AgentConversation: () => <div>共享对话</div>,
 }));
 vi.mock('../../../../src/features/workspace/workspace-shell', () => ({

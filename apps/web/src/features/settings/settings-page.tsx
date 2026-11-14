@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { BlogSettings } from '../blog/blog-settings';
-import { PersonalAgentSettings } from '../personal-agent/agent-settings-page';
+import { PersonalAgentSettings } from '../personal-agent/settings/agent-settings-page';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { ConnectionsSettings } from './connections-settings';
 import { DataSettings } from './data-settings';

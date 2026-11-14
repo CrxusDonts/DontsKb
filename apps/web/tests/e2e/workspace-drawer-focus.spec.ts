@@ -129,7 +129,7 @@ test('Escape cancels keyboard tree movement before closing the mobile drawer', a
   await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: '侧栏导航' });
   const row = drawer.getByRole('treeitem', { name: '工程笔记', exact: true });
-  // Wait for the sheet's initial focus handoff before focusing a tree row.
+  // 等抽屉完成初始焦点切换后再聚焦目录项。
   await expect.poll(() => drawer.evaluate(node => node.contains(document.activeElement))).toBe(true);
   const order = await drawer
     .getByRole('treeitem')
@@ -138,8 +138,7 @@ test('Escape cancels keyboard tree movement before closing the mobile drawer', a
   await expect(row).toBeFocused();
   await row.press('Space');
   await expect(row).toHaveAttribute('data-dragging', 'true');
-  // KeyboardSensor registers its document keydown listener in the next task.
-  // The rendered dragging flag alone can precede that registration under load.
+  // KeyboardSensor 会在下一轮任务注册键盘监听器；负载较高时，拖动标记可能先出现。
   await row.evaluate(() => new Promise<void>(resolve => setTimeout(resolve)));
   await page.keyboard.press('Escape');
   await expect(drawer).toBeVisible();

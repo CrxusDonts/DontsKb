@@ -5,8 +5,8 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { backlinksQueryKey } from '../../../src/features/documents/use-backlinks';
-import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
+import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
+import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
 import { createAppRouter } from '../../../src/app/app';
 
 it('redirects a document route without a session to login and preserves the return path', async () => {

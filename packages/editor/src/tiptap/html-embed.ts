@@ -2,7 +2,7 @@ import { Node } from '@tiptap/core';
 import { z } from 'zod';
 import { blockHeightSchema } from './image-presentation';
 
-/** Complete persisted attributes; defaults belong to new-node construction only. */
+/** 持久化内容必须包含完整属性；默认值只用于创建新节点。 */
 export const htmlEmbedAttributesSchema = z
   .object({
     blockHeight: blockHeightSchema,
@@ -54,8 +54,7 @@ export const HtmlEmbed = Node.create({
     };
   },
 
-  // Private HTML can only be restored from validated native JSON. HTML parsing
-  // must never promote arbitrary pasted markup into an executable asset node.
+  // 私有 HTML 只能从校验过的原生 JSON 恢复；解析 HTML 时不能把粘贴内容变成可执行资源节点。
   renderHTML({ node }) {
     const { blockId, title, caption, filename } = parseHtmlEmbedAttributes(node.attrs);
     return [

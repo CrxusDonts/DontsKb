@@ -16,7 +16,7 @@ export interface SearchBlock {
 }
 
 export interface DocumentLinkOptions {
-  /** Absolute hyperlinks count only when they belong to this application origin. */
+  /** 只把属于当前应用来源的绝对链接识别为应用内链接。 */
   appOrigin?: string | undefined;
 }
 

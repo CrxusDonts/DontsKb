@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createBackendClient } from '@dontskb/api-client';
 import { describe, expect, it } from 'vitest';
-import { createDocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
+import { createDocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 
 const tag = { id: 'tag-1', ownerId: 'alice', name: 'TypeScript', createdAt: '2026-11-07T00:00:00Z' };
 const success = (data: unknown, status = 200) => Response.json({ code: 'success', desc: '成功', data }, { status });

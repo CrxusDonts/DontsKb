@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { ContextPanel } from '../../../../src/features/workspace/context-panel';
-import { DocumentOutlinePanel } from '../../../../src/features/workspace/document-outline-panel';
+import { ContextPanel } from '../../../../src/features/workspace/panels/context-panel';
+import { DocumentOutlinePanel } from '../../../../src/features/workspace/panels/document-outline-panel';
 
 const content: EditorDocument = {
   type: 'doc',

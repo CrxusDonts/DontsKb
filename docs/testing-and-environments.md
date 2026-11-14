@@ -22,6 +22,10 @@ test/check 禁用 Turbo 测试缓存，依赖构建可缓存。默认客户端�
 
 Web Vitest 的 logic 项目运行纯 TS，components 项目使用 jsdom；浏览器事件顺序另需真实浏览器。编辑器测试显式声明 Node 类型依赖，不依赖已删除后端的传递类型。
 
+`test:tooling` 同时检查平台到应用、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 的跨 feature 入口。未解析的相对模块会使入口检查失败；浏览器运行时构造的 `/src/...` URL 仍需对应 fixture 测试。
+
+`verify-native-pr.yml` 在客户端、共享包或原生配置变更时触发桌面和 Android 检查。桌面执行 shell 类型检查与 Rust 测试，Android 构建 debug APK；这些检查不签名、不发布。签名发行仍由独立的手动工作流执行。本地 Web 检查通过不能代替原生工作流运行结果。
+
 ## 真实 Java 验收
 
 同级后端须已有 verify 构建的 JAR，且 Docker 正常。客户端入口委托后端正式脚本：

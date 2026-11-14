@@ -3,14 +3,16 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { Info } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { WorkspaceShell } from '../workspace/workspace-shell';
-import { AgentConversation } from './agent-conversation';
-import { AgentHistory } from './agent-history';
-import { taskCounts } from './conversation-filter';
-import { usePersonalAgent } from './use-personal-agent';
+import { AgentConversation } from './conversation/agent-conversation';
+import { AgentHistory } from './conversation/agent-history';
+import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
+import type { AgentSearch } from './conversation/conversation-location';
+import { usePersonalAgent } from './runtime/use-personal-agent';
 
-export default function AgentPage({ c }: { c?: string | undefined }) {
+export default function AgentPage({ c, task, proposal }: AgentSearch) {
+  const [locationRequest, setLocationRequest] = useState(0);
   const navigate = useNavigate();
   const agent = usePersonalAgent(c, id => void navigate({ to: '/agent', search: { c: id } }));
   useEffect(() => {
@@ -27,14 +29,28 @@ export default function AgentPage({ c }: { c?: string | undefined }) {
   );
   const seconds = Math.floor(usage.millis / 1000);
   const duration = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const history = (
+  const history = (closeSidebar: () => void) => (
     <AgentHistory
       conversations={(agent.list.data ?? []).map(item =>
-        item.id === agent.snapshot?.conversation.id ? { ...item, ...taskCounts(tasks) } : item,
+        item.id === agent.snapshot?.conversation.id ? { ...item, attention: conversationAttention(tasks) } : item,
       )}
       selectedId={agent.conversationId}
-      onSelect={agent.select}
-      onCreate={() => void agent.create()}
+      onSelect={id => {
+        closeSidebar();
+        agent.select(id);
+      }}
+      onLocate={(id: string, target: ConversationAttention) => {
+        closeSidebar();
+        setLocationRequest(value => value + 1);
+        void navigate({
+          to: '/agent',
+          search: { c: id, task: target.taskId, ...(target.proposalId ? { proposal: target.proposalId } : {}) },
+        });
+      }}
+      onCreate={() => {
+        closeSidebar();
+        void agent.create();
+      }}
       busy={agent.busy}
       loading={agent.list.isPending}
       error={agent.list.isError}
@@ -69,7 +85,22 @@ export default function AgentPage({ c }: { c?: string | undefined }) {
       editor={
         <section className="flex min-h-0 flex-1 flex-col" aria-label="Agent 完整页">
           <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-            <AgentConversation agent={agent} />
+            <AgentConversation
+              agent={agent}
+              focusTarget={
+                c && task
+                  ? {
+                      conversationId: c,
+                      taskId: task,
+                      proposalId: proposal,
+                      requestKey: JSON.stringify([c, task, proposal, locationRequest]),
+                    }
+                  : undefined
+              }
+              onClearFocus={() =>
+                void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
+              }
+            />
           </div>
         </section>
       }

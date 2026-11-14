@@ -115,7 +115,7 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     }
     await page.goto(`/documents/${created[1]}`);
     await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
-    // Keep account preferences untouched. Only this page's rendering theme is overridden.
+    // 不改账号偏好，只覆盖当前页面的显示主题。
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'light';
     });
@@ -124,7 +124,7 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     await expect(details.getByRole('button', { name: `${prefix} 引用目标`, exact: true })).toBeVisible();
     await expect.poll(async () => Math.round((await details.boundingBox())!.width)).toBe(340);
     await page.screenshot({ animations: 'disabled', path: `${shots}/details-references-1280-light.png` });
-    // A local response supplies a blog draft for screenshots; no account configuration or public post is written.
+    // 截图使用本地草稿响应，不修改账号设置或发布公开文章。
     await page.route('**/api/v1/publishing/site', route =>
       route.fulfill({ json: { code: 'success', desc: '成功', data: { draft: { siteKey: 'remaining-pages' } } } }),
     );

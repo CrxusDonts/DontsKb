@@ -6,15 +6,15 @@ import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
-import type { DocumentTreeItem } from '../workspace/document-tree';
-import { documentMutations, useDocumentMutationPending } from './document-mutations';
+import type { DocumentTreeItem } from '../workspace/tree/document-tree';
+import { documentMutations, useDocumentMutationPending } from './editing/document-mutations';
 import {
   DocumentConflictError,
   type DocumentSaveApi,
   type DocumentUpdate,
   type DocumentUpdateResult,
-} from './save-controller';
-import type { Backlink, BacklinksApi } from './use-backlinks';
+} from './editing/save-controller';
+import type { Backlink, BacklinksApi } from './references/use-backlinks';
 
 export { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';
 import { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';

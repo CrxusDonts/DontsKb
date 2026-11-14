@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as editor from '../../src/index';
+import * as editor from '../../src';
 import type { EditorBlock, EditorDocument } from '../../src/content-schema';
 import type { ContentOperation } from '../../src/content-operations';
 

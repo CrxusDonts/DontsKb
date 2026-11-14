@@ -1,16 +1,16 @@
-// Isolated UI fixture; every read/write below stays in memory.
+// 隔离的界面夹具；读写都只发生在内存中。
 import { CURRENT_CONTENT_SCHEMA_VERSION, fromMarkdown } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConflictDialog } from '../../../src/features/documents/conflict-dialog';
-import { RecoveryComparison } from '../../../src/features/documents/recovery-comparison';
+import { ConflictDialog } from '../../../src/features/documents/editing/conflict-dialog';
+import { RecoveryComparison } from '../../../src/features/documents/editing/recovery-comparison';
 import type {
   DocumentVersionApi,
   DocumentVersionSnapshot,
-} from '../../../src/features/documents/use-document-versions';
-import { VersionHistory } from '../../../src/features/documents/version-history';
+} from '../../../src/features/documents/history/use-document-versions';
+import { VersionHistory } from '../../../src/features/documents/history/version-history';
 import { CommandPalette } from '../../../src/features/shell/command-palette';
 import { TrashBrowser, type TrashDialogApi } from '../../../src/features/trash/trash-browser';
 import '../../../src/styles/tailwind.css';

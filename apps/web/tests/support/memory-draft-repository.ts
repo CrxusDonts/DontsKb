@@ -1,4 +1,4 @@
-import type { DocumentDraft, DraftRepository } from '../../src/features/documents/draft-store';
+import type { DocumentDraft, DraftRepository } from '../../src/features/documents/editing/draft-store';
 
 export class MemoryDraftRepository implements DraftRepository {
   private readonly drafts = new Map<string, DocumentDraft>();

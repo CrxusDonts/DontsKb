@@ -1,6 +1,6 @@
 import { fromMarkdown } from '@dontskb/editor';
 
-// A representative Chinese guide with all writing levels, lists, quotes and code.
+// 用一篇中文指南覆盖标题、列表、引用和代码等正文结构。
 export const editorTypographyContent = fromMarkdown(`
 # 从想法到可复用的知识
 

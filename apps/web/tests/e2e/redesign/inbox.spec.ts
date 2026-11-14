@@ -10,7 +10,7 @@ async function login(page: Page) {
   await loginAsOwner(page);
   await page.goto('/captures');
   await expect(page.getByRole('navigation', { name: '收集箱筛选' })).toBeVisible();
-  // Only alter the browser view; do not write account preferences.
+  // 只改当前浏览器视图，不写入账号偏好。
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
@@ -190,11 +190,11 @@ test('quick capture shares a durable draft, fences IME, retries focus and matche
     await quick.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true });
     await quick.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229 });
     await quick.dispatchEvent('compositionend');
-    // Wait past the local checkpoint debounce; no create may be triggered by composition.
+    // 等本地草稿保存延迟结束，确认输入法提交不会触发创建。
     await expect
       .poll(() =>
         quick.evaluate(async input => {
-          const storePath = '/src/features/captures/capture-store.ts';
+          const storePath = '/src/features/captures/composing/capture-store.ts';
           const { CaptureStore } = await import(storePath);
           const storagePath = '/src/platform/storage-scope.ts';
           const { platformStorageName } = await import(storagePath);
@@ -357,7 +357,7 @@ test('batch bar stays in the content surface and merge reviews ordered materials
     await settleVisuals(page);
     await page.screenshot({ path: `${shots}/inbox-batch-preview-1280.png`, scale: 'css' });
     await page.screenshot({ path: `${shots}/inbox-merge-dialog.png`, scale: 'css' });
-    // Never confirm a merge or append against the shared owner account.
+    // 不在共用账号上确认合并或追加操作。
     await review.getByRole('button', { name: '返回调整', exact: true }).click();
     await page.getByRole('dialog', { name: '整理材料' }).getByRole('button', { name: '关闭', exact: true }).click();
     await page.getByRole('button', { name: '继续整理', exact: true }).click();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockDropLabel } from '../../../../src/features/editor/block-drag';
+import { blockDropLabel } from '../../../../src/features/editor/selection/block-drag';
 
 describe('block drop hierarchy', () => {
   it('describes user-visible list nesting without counting internal item wrappers', () => {

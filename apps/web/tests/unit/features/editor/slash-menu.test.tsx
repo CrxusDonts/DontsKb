@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { slashItems } from '../../../../src/features/editor/slash-items';
-import { SlashMenu } from '../../../../src/features/editor/slash-menu';
+import { slashItems } from '../../../../src/features/editor/menus/slash-items';
+import { SlashMenu } from '../../../../src/features/editor/menus/slash-menu';
 
 describe('SlashMenu', () => {
   it('groups available commands under clear visible category labels', async () => {

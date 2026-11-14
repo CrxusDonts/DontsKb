@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { CaptureBatchBar } from '../../../../src/features/captures/capture-batch-bar';
+import { CaptureBatchBar } from '../../../../src/features/captures/workflow/capture-batch-bar';
 
 const props = () => ({
   count: 2,

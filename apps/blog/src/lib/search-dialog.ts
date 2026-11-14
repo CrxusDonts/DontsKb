@@ -227,7 +227,7 @@ export function initializeSearch() {
       event.preventDefault();
       returnFocus = trigger;
       open();
-      // Pointer activation does not always focus an anchor before opening.
+      // 指针点击并不总会先把焦点移到打开入口上。
       returnFocus = trigger;
     },
     { signal },
@@ -253,7 +253,7 @@ export function initializeSearch() {
         return;
       }
       if (event.key !== 'Escape') return;
-      // Search inputs otherwise consume the first Escape by clearing their value.
+      // 否则搜索框会先响应第一次 Escape 并清空内容。
       event.preventDefault();
       event.stopPropagation();
       close();

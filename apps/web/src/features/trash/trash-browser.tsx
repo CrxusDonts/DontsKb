@@ -15,8 +15,8 @@ import {
   createCaptureApi,
   createCaptureDetailApi,
 } from '../captures/capture-api';
-import { captureCardCopy } from '../captures/capture-card';
-import { documentTreeQueryKey } from '../workspace/use-document-tree';
+import { captureCardCopy } from '../captures/listing/capture-copy';
+import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { createTrashApi, type TrashApi, type TrashedDocument } from './trash-api';
 
 export const trashQueryKey = queryKeys.documents.trash;

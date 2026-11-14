@@ -52,7 +52,7 @@ function enhanceDisclosure(details: HTMLDetailsElement) {
     animations.add(animation);
     animation.onfinish = settle;
   });
-  // Rendering failures can open the Mermaid source without a click.
+  // Mermaid 渲染失败时会自动展开源码，无需用户点击。
   details.addEventListener('toggle', () => {
     if (animation) return;
     expanded = details.open;

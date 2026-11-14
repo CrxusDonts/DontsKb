@@ -237,7 +237,7 @@ NestJS 基础设施层使用 `@langfuse/tracing`、`@langfuse/otel` 和 OpenTele
 - [assistant-ui primitives](https://www.assistant-ui.com/docs/primitives)：无样式聊天组件。
 - [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search) 与 [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract)。
 - [现有 SDK](../../../packages/sdk/README.md)、[内容变更服务](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/knowledge/application/document-changes-service.ts)、[知识模块](https://github.com/CrxusDonts/DontsKb/blob/4075439f88946ee4a5e62ddf1f5406e5d568406f/apps/api/src/modules/knowledge/knowledge.module.ts)。
-- [编辑会话](../../../apps/web/src/features/documents/use-document-editing-session.ts)、[工作区布局](../../../apps/web/src/features/workspace/workspace-shell.tsx)、[运维手册](../../operations.md)。
+- [编辑会话](../../../apps/web/src/features/documents/editing/use-document-editing-session.ts)、[工作区布局](../../../apps/web/src/features/workspace/workspace-shell.tsx)、[运维手册](../../operations.md)。
 
 
 ## 实现后架构审查修正

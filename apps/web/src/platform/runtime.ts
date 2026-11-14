@@ -1,4 +1,4 @@
-import type { AuthStorage } from '../features/auth/auth-storage';
+type AuthStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export interface RuntimePlatform {
   kind: 'web' | 'desktop' | 'mobile';

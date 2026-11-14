@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { filterSlashItems } from '../../../../src/features/editor/slash-items';
+import { filterSlashItems } from '../../../../src/features/editor/menus/slash-items';
 
 describe('slash command filtering', () => {
   it('finds image and attachment entries by Chinese aliases', () => {

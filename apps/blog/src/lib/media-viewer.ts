@@ -5,7 +5,7 @@ let disposeViewer: (() => void) | undefined;
 const duration = 300;
 const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-// Resource replacement and page departure cannot wait for a visual exit.
+// 资源被替换或页面离开时，不能等待退出动画结束。
 export function closeMediaViewer() {
   disposeViewer?.();
 }
@@ -91,7 +91,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
           if (!disposed && animation === current) complete();
         },
         () => {
-          // Superseded animations never finish another interaction.
+          // 已被新操作取代的动画不能结束后续操作。
         },
       );
     };
@@ -99,7 +99,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       flight = document.createElement('div');
       flight.className = 'media-flight';
       flight.setAttribute('aria-hidden', 'true');
-      // The dialog has no transform; fixed coordinates remain viewport-relative.
+      // 对话框没有 transform，fixed 坐标仍相对于视口。
       flight.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;transform-origin:center;`;
       flight.style.backgroundImage = `url(${JSON.stringify(large.currentSrc || large.src)})`;
       dialog.append(flight);

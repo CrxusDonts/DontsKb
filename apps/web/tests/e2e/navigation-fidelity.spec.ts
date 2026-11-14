@@ -73,7 +73,7 @@ test('outline shows real counts, normalized heading levels and reveals the readi
   await last.click();
   await expect(last).toHaveAttribute('aria-current', 'location');
   await expect(last).toBeInViewport();
-  // Move in the article itself; the outline must follow its current section.
+  // 在正文中移动，确认目录跟随当前章节。
   await page.locator('.document-editor-content [data-blockid="section-20"]').evaluate(element => {
     const main = element.closest('main')!;
     main.scrollBy({

@@ -5,7 +5,7 @@ import {
   projectDocumentDrop,
   type DocumentTreeItem,
   type DocumentTreeNode,
-} from '../../../../src/features/workspace/document-tree';
+} from '../../../../src/features/workspace/tree/document-tree';
 
 function item(
   id: string,

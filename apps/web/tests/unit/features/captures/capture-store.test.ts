@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, expect, it } from 'vitest';
-import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/capture-store';
+import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
 import { seedLegacyFrozenDraft } from './legacy-capture-draft';
 

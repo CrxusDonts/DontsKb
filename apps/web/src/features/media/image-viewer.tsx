@@ -1,8 +1,8 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 
 type ImageProps = {
   src: string;
@@ -12,7 +12,7 @@ type ImageProps = {
   referrerPolicy?: 'no-referrer' | undefined;
 };
 
-/** The caller owns the URL and its authorization lifecycle; the viewer never stores or fetches grants. */
+/** URL 的授权和生命周期由调用方负责；查看器不保存授权信息，也不申请授权。 */
 export function ZoomableImage({
   onSelect,
   previewSizing = 'full-width',
@@ -287,7 +287,7 @@ function ImageViewer({
           </Button>
         </header>
         <div
-          className="image-viewer-canvas bg-black/90 min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
+          className="image-viewer-canvas bg-kb-surface min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
           ref={setViewport}
           tabIndex={0}
           aria-label="图片画布，可滚动查看"

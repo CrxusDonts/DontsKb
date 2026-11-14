@@ -3,10 +3,10 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
+import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/node-views/code-block-node-view';
 
 const renderDiagram = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/features/editor/mermaid-renderer', () => ({ renderMermaid: renderDiagram }));
+vi.mock('../../../../src/features/editor/node-views/mermaid-renderer', () => ({ renderMermaid: renderDiagram }));
 let editor: Editor;
 const source = 'flowchart LR\n  A[开始] --> B[完成]';
 function mount(editable = true, text = source) {

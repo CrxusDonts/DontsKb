@@ -2,8 +2,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
-// Recompute from the resolved cursor, including nested textblocks. The upstream
-// incremental includeChildren path can retain decorations on adjacent paragraphs.
+// 根据实际光标位置重新计算，也检查嵌套文本块；上游增量更新可能把装饰留在相邻段落。
 export const CurrentBlockPlaceholder = Placeholder.extend({
   addProseMirrorPlugins() {
     if (!this.options.showOnlyCurrent) return this.parent?.() ?? [];

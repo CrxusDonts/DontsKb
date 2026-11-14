@@ -21,7 +21,7 @@ for (const kind of ['paragraph', 'heading', 'bulletList']) {
       await page.keyboard.type('/divider');
       await expect(page.getByRole('listbox', { name: '插入块' })).toBeVisible();
       await expect(editor).toHaveText('前文后文'.slice(0, offset) + '/divider' + '前文后文'.slice(offset));
-      // Separate typing from command history, so undo must restore the slash range too.
+      // 让普通输入与命令分属两次撤销，确认撤销命令也会恢复斜杠选区。
       await page.waitForTimeout(600);
       await page.keyboard.press('Enter');
       await expect(editor.locator('hr')).toHaveCount(1);

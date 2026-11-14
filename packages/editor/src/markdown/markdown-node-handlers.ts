@@ -29,12 +29,10 @@ function escapeParagraphLines(markdown: string): string {
   return markdown
     .split('\n')
     .map(line => {
-      // Entities preserve indentation without allowing CommonMark to interpret it as
-      // an indented code block (or strip it as block-prefix whitespace).
+      // 用实体保留缩进，避免 CommonMark 把它识别为代码块或删掉行首空格。
       if (/^[ \t]/.test(line))
         return line.replace(/^[ \t]+/, spaces => [...spaces].map(char => `&#${char.charCodeAt(0)};`).join(''));
-      // Inline rendering already escapes emphasis/backticks. Guard the remaining
-      // block openers, including setext headings on subsequent paragraph lines.
+      // 行内渲染已转义强调和反引号；这里再处理数字列表等块级标记和后续的 setext 标题。
       if (/^\d{1,9}[.)]\s/.test(line)) return line.replace(/^(\d{1,9})([.)])/, '$1\\$2');
       return /^(?:#{1,6}(?:\s|$)|>|[-+](?:\s|$)|[-=]+\s*$|~{3,})/.test(line) ? `\\${line}` : line;
     })
@@ -57,8 +55,7 @@ const ExchangeStarterKit = StarterKit.extend({
           })
         : extension.name === 'hardBreak'
           ? extension.extend({
-              // An explicit break survives leading/trailing and consecutive breaks;
-              // CommonMark's two-space syntax loses these at paragraph boundaries.
+              // 显式换行能保留段首、段尾和连续换行；CommonMark 的双空格写法在段落边界会丢失。
               renderMarkdown: () => '<br>',
             })
           : extension,
@@ -81,8 +78,7 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
     Extension.create({
       name: 'exportLiteralText',
       renderMarkdown: (node, helpers) =>
-        // GFM otherwise promotes an unmarked URL/email into a link on re-import.
-        // Keep shared inline escaping, then guard only the autolink punctuation.
+        // GFM 会把未标记的 URL 或邮箱自动变成链接。先用通用规则转义，再处理自动链接标点。
         helpers
           .renderChildren([{ type: 'text', text: String(node.attrs?.text ?? '') }])
           .replace(/[:@]/g, '\\$&')
@@ -98,8 +94,7 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
       renderMarkdown: node => {
         const body = String(node.attrs?.text ?? '');
         const fence = '`'.repeat(Math.max(0, ...(body.match(/`+/g) ?? []).map(run => run.length)) + 1);
-        // CommonMark strips one boundary space only when both ends are spaces
-        // and the content is not entirely spaces. Padding also separates ticks.
+        // CommonMark 只在两端都有空格且内容不全为空格时删去边界空格；填充空格也能隔开反引号。
         const pad =
           body.startsWith('`') ||
           body.endsWith('`') ||
@@ -131,8 +126,7 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
           return fallback;
         }
         try {
-          // Asset metadata comes from the trusted resolver; private identity and
-          // raw HTML bytes are never accepted from the directive itself.
+          // 资源信息只从可信解析器读取；指令本身不能提供私有 ID 或 HTML 原始内容。
           const attrs = parseHtmlEmbedAttributes({
             blockId: 'imported-html',
             assetId: asset.assetId,
@@ -167,12 +161,9 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
       markdownTokenName: 'literalHtml',
       parseMarkdown: token => {
         const raw = token.text ?? token.raw ?? '';
-        // This exact, attribute-free HTML subset is a safe Markdown line break.
-        // Literal user text is entity-escaped by the exporter and never reaches
-        // this token handler. All other HTML remains inert, literal text.
+        // 只把不带属性的 br 识别为换行。导出器已转义用户输入；其他 HTML 都按普通文字处理。
         if (/^(?:<br\s*\/?>\s*)+$/i.test(raw)) {
-          // Block HTML tokens may absorb spaces/tabs following the break. Keep
-          // that user text, while leaving structural block newlines to the lexer.
+          // 块级 HTML token 可能吞掉换行后的空格；保留用户文字，结构性换行仍交给词法器处理。
           const breaks = [...raw.matchAll(/<br\s*\/?>([ \t]*)/gi)].flatMap(match => [
             { type: 'hardBreak' },
             ...text(match[1] ?? ''),
@@ -198,16 +189,15 @@ export function createMarkdownManager(warnings: ConversionWarning[], context?: M
     }),
   ];
   const manager = new MarkdownManager({ extensions, markedOptions: { gfm: true } });
-  // Rename HTML tokens before MarkdownManager's built-in HTML path can call generateJSON.
-  // Marked still owns tokenization (including multiline HTML, comments and inline tags).
+  // 在 MarkdownManager 内置 HTML 处理调用 generateJSON 前改写 token 类型。
+  // token 化仍由 Marked 负责，包括多行 HTML、注释和行内标签。
   const tokenizer = new manager.instance.Tokenizer();
   new manager.instance.Lexer({ ...manager.instance.defaults, tokenizer });
   manager.instance.use({
     extensions: [
       {
-        // The pinned manager decodes named entities but not numeric references.
-        // Consume the two standard references emitted for paragraph indentation
-        // as lexer tokens, so escaped literal entity text is never decoded twice.
+        // 当前管理器会解码命名实体，但不解码数字引用。把段落缩进用到的两种引用作为 token 处理，
+        // 避免再次解码已转义的普通文字。
         name: 'paragraphIndent',
         level: 'inline',
         start: src => src.indexOf('&#'),

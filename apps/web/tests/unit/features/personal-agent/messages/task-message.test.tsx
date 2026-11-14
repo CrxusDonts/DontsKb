@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
-import type { PersonalTask } from '../../../../../src/features/personal-agent/task-stream';
+import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 const material = (id: string, title: string) => ({
   id,
@@ -30,6 +30,7 @@ const task: PersonalTask = {
     '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
   materials,
   proposals: [],
+  codeArtifacts: [],
   modelRequests: 1,
   toolCalls: 2,
   activeMillis: 63000,
@@ -74,16 +75,14 @@ it('does not display sources without materials and copies Markdown verbatim', as
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
 });
-it('expands during execution, collapses on completion, and shows only real steps', () => {
-  const active: PersonalTask = { ...task, status: 'running', currentAction: 'read_document' };
-  const view = render(<TaskMessage {...props} task={active} />);
-  const summary = screen.getByText('已阅读 2 个来源 · 调用工具 2 次 · 用时 01:03');
-  expect(summary.closest('details')).toHaveAttribute('open');
-  expect(screen.queryByText(/已判断为/)).not.toBeInTheDocument();
-  view.rerender(<TaskMessage {...props} />);
+it('keeps processing details collapsed until explicitly opened', () => {
+  const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction: 'read_document' }} />);
+  const summary = screen.getByText('读取材料');
   expect(summary.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(summary);
   expect(summary.closest('details')).toHaveAttribute('open');
+  view.rerender(<TaskMessage {...props} />);
+  expect(screen.getByText('用时 1 分 3 秒', { selector: 'summary span' })).toBeVisible();
 });
 it('edits only queued messages inline and freezes unknown edits until reconciliation', async () => {
   const save = vi.fn(async () => 'unknown' as const);
@@ -192,7 +191,7 @@ it.each(['真实回答', '```js\nconst a = 1\n```'])(
   },
 );
 
-it('replays thinking in order above execution steps, opens while streaming and closes on completion', () => {
+it('keeps thinking available inside collapsed processing details', () => {
   const activityEvents = ['先读材料。', '再准备提案。'].map((text, index) => ({
     schemaVersion: 1 as const,
     eventId: `think-${index}`,
@@ -204,33 +203,25 @@ it('replays thinking in order above execution steps, opens while streaming and c
     payload: { text },
   }));
   const view = render(<TaskMessage {...props} task={{ ...task, kind: 'agent', status: 'running', activityEvents }} />);
-  const thinking = screen.getByText('思考中…').closest('details')!;
-  expect(thinking).toHaveAttribute('open');
+  const thinking = screen.getByText('思考过程').closest('details')!;
+  expect(thinking).not.toHaveAttribute('open');
   expect(thinking).toHaveTextContent('先读材料。再准备提案。');
-  expect(
-    thinking.compareDocumentPosition(screen.getByRole('group', { name: '执行步骤' })) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  fireEvent.click(screen.getByText('思考中…'));
-  expect(thinking).not.toHaveAttribute('open');
-  fireEvent.click(screen.getByText('思考中…'));
-  expect(thinking).toHaveAttribute('open');
-  view.rerender(<TaskMessage {...props} task={{ ...task, kind: 'agent', activityEvents }} />);
-  expect(thinking).not.toHaveAttribute('open');
-  fireEvent.click(screen.getByText('思考中…'));
+  fireEvent.click(screen.getByText('正在回复', { selector: 'summary span' }));
+  fireEvent.click(screen.getByText('思考过程'));
   expect(thinking).toHaveAttribute('open');
   view.rerender(<TaskMessage {...props} />);
-  expect(screen.queryByText('思考中…')).not.toBeInTheDocument();
+  expect(screen.queryByText('思考过程')).not.toBeInTheDocument();
 });
 it.each([
   ['prepare_document_create', '生成文章候选'],
   ['read_capture', '读取收集条目'],
   ['list_connection_tools', '查看可用服务'],
   ['query_connection', '查询服务'],
-  ['unknown_tool', 'unknown_tool'],
+  ['unknown_tool', '工具操作'],
 ])('renders the execution label for %s', (currentAction, label) => {
   render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction }} />);
-  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+  fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
+  expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
 
 it.each([
@@ -246,7 +237,8 @@ it.each([
       task={{ ...task, kind: 'agent', status: 'running', currentAction, materials: [], answer: '' }}
     />,
   );
-  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+  fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
+  expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
 
 it.each([
@@ -263,5 +255,72 @@ it.each([
       task={{ ...task, kind: 'agent', status: 'running', answer: '', materials: [], currentAction }}
     />,
   );
-  expect(screen.getByText(`当前：${label}`)).toBeVisible();
+  fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
+  expect(screen.getByText(label, { exact: true })).toBeVisible();
+});
+
+it('shows thinking deltas immediately instead of still claiming it is waiting for the model', () => {
+  const active: PersonalTask = {
+    ...task,
+    kind: 'agent',
+    status: 'running',
+    answer: '',
+    partialText: '',
+    materials: [],
+    currentAction: 'model',
+    activityEvents: [],
+  };
+  const view = render(<TaskMessage {...props} task={active} />);
+  expect(screen.getByText('思考中')).toBeVisible();
+  const first = {
+    schemaVersion: 1 as const,
+    eventId: 'first',
+    conversationId: 'c',
+    taskId: 't',
+    sequence: 1,
+    occurredAt: '',
+    kind: 'thinking_delta' as const,
+    payload: { text: '第一段正在到达。' },
+  };
+  view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
+  fireEvent.click(screen.getByText('思考中'));
+  fireEvent.click(screen.getByText('思考过程'));
+  expect(screen.getByText('第一段正在到达。')).toBeVisible();
+  expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
+  view.rerender(
+    <TaskMessage
+      {...props}
+      task={{
+        ...active,
+        activityEvents: [first, { ...first, eventId: 'second', sequence: 2, payload: { text: '第二段继续到达。' } }],
+      }}
+    />,
+  );
+  expect(screen.getByText('第一段正在到达。第二段继续到达。')).toBeVisible();
+});
+it('breaks long Chinese paragraphs at sentence boundaries while preserving inline code and copy source', async () => {
+  const sentence = '这是保留原始含义的长篇说明，需要有舒适的段落层次，阅读过程不能挤成一整块文字。';
+  const answer = sentence.repeat(4) + '`needs_correction`' + sentence.repeat(4);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(<TaskMessage {...props} task={{ ...task, materials: [], answer }} />);
+  expect(screen.getByLabelText('Agent 回答').querySelectorAll('p').length).toBeGreaterThan(1);
+  expect(screen.getByText('needs_correction', { selector: 'code' })).toBeVisible();
+  expect(screen.getByLabelText('Agent 回答').textContent?.replaceAll('\n', '')).toBe(answer.replaceAll('`', ''));
+  fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(answer));
+});
+
+it('keeps current response separate from earlier execution commentary', () => {
+  const value = {
+    ...task,
+    status: 'running',
+    currentAction: 'model',
+    answer: null,
+    partialText: '旧执行说明。现在的正文。',
+    currentText: '现在的正文。',
+  } as unknown as PersonalTask;
+  render(<TaskMessage {...props} task={value} />);
+  expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('现在的正文。');
+  expect(screen.getByLabelText('Agent 回答')).not.toHaveTextContent('旧执行说明');
 });

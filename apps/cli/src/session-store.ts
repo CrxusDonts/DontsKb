@@ -15,7 +15,7 @@ export class LockBusy extends Error {
   }
 }
 
-/** True cross-process lock: mkdir-based lockfile with staleness detection and bounded waiting. */
+/** 用 mkdir 锁文件协调不同进程，并检测过期锁、限制等待时间。 */
 export async function withFileLock<T>(file: string, options: LockOptions, action: () => Promise<T>): Promise<T> {
   await ensureDir(dirname(file));
   const deadline = Date.now() + options.waitMs;

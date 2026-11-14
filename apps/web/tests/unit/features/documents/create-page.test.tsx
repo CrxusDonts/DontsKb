@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
-import { createPage } from '../../../../src/features/documents/use-create-page';
-import { PageCreation } from '../../../../src/features/documents/page-creation';
+import { createPage } from '../../../../src/features/documents/creation/use-create-page';
+import { PageCreation } from '../../../../src/features/documents/creation/page-creation';
 
 it('retries navigation using confirmed creation receipt after remount', async () => {
   const key = `navigation-${crypto.randomUUID()}`;

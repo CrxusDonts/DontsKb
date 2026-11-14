@@ -1,6 +1,6 @@
 import { House } from 'lucide-react';
 import { FavoritePages } from '../navigation/favorite-pages';
-import { PageTree, type PageTreeProps } from '../workspace/page-tree';
+import { PageTree, type PageTreeProps } from '../workspace/tree/page-tree';
 import { navigateFromLink, sidebarLinkClass } from './area-nav';
 
 export interface KnowledgeSidebarProps

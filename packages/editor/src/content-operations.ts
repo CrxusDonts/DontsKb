@@ -74,7 +74,7 @@ function indexBlocks(document: EditorDocument, operationIndex: number): Map<stri
   return index;
 }
 
-/** Apply a sequential batch on a copy; only the final tree must match the content schema. */
+/** 在副本上依次执行一组操作，只校验最后得到的内容结构。 */
 export function applyContentOperations(
   content: EditorDocument,
   operations: readonly ContentOperation[],
@@ -222,7 +222,7 @@ export function applyContentOperations(
         remove(select(operation.blockIds));
         break;
     }
-    // Keep IDs unambiguous for every subsequent operation, including newly inserted descendants.
+    // 每步后检查块 ID 是否缺失或重复，也检查新插入的子块。
     indexBlocks(document, operationIndex);
   }
   try {

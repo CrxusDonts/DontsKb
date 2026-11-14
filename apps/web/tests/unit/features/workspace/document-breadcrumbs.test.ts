@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { documentAncestors } from '../../../../src/features/workspace/document-breadcrumbs';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
+import { documentAncestors } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 const item = (id: string, parentId: string | null): DocumentTreeItem => ({
   id,
   parentId,

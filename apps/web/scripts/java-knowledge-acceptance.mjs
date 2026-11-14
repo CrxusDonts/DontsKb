@@ -11,7 +11,7 @@ const native = text => ({
   },
 });
 
-/** Invoked only by the parent's isolated Java runtime; no route mocks, trace, HAR or credential screenshots. */
+/** 仅由隔离的 Java 环境调用；使用真实路由，不录 trace、HAR 或含凭据的截图。 */
 export async function runKnowledgeAcceptance({ page, context, call, token, origin, documentId, documentUrl, checks }) {
   assert.ok(context && page && typeof call === 'function');
   const ensureDetails = async () => {

@@ -1,4 +1,4 @@
-// Public synthetic assets, isolated from account and database access.
+// 使用公开模拟资源，不访问账号或数据库。
 import type { EditorDocument } from '@dontskb/editor';
 import { createAssetContent } from '../../../src/features/assets/asset-content';
 

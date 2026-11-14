@@ -3,16 +3,14 @@ import { useState } from 'react';
 import { personalAgentEnabled } from '../../app/capabilities';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
-import { useAccountProfile } from '../auth/use-account-profile';
-import { AgentPanel } from '../personal-agent/agent-panel';
-import { AccountMenu } from '../shell/account-menu';
 import { AppShell } from '../shell/app-shell';
-import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
+import { CommandPalette } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-import { useShellShortcuts } from '../shell/use-shell-shortcuts';
+import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
+import { shellCommands } from '../shell/shell-commands';
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'settings';
 
@@ -37,7 +35,6 @@ function StandaloneFrame({
 }: Parameters<typeof WorkspaceAppFrame>[0]) {
   const [layout, dispatch] = useShellLayout();
   const workspaceId = useAccountId();
-  const account = useAccountProfile();
   const [theme, changeTheme] = useThemePreference();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,49 +51,24 @@ function StandaloneFrame({
     else window.location.assign(href);
     dispatch({ type: 'setDrawer', open: false });
   };
-  useShellShortcuts(
-    navigationDisabled
-      ? {}
-      : {
-          ...(active !== 'settings' && personalAgentEnabled()
-            ? { onAgent: () => dispatch({ type: 'togglePanel', panel: 'agent' }) }
-            : {}),
-          onCommandPalette: () => setSearchOpen(true),
-          onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
-          onShortcutHelp: () => {
-            if (!document.querySelector('[aria-modal="true"], dialog[open]')) navigate(utilityHref('shortcuts'));
-          },
-        },
-  );
-  const commands: PaletteCommand[] = [
-    ...[
-      { id: 'home', label: '首页', href: '/' },
-      { id: 'captures', label: '收集箱', href: '/captures' },
-      ...(personalAgentEnabled() ? [{ id: 'agent', label: 'Agent', href: '/agent' }] : []),
-      { id: 'settings', label: '设置', href: settingsHref },
-    ].map(item => ({ id: item.id, label: item.label, group: '前往' as const, run: () => navigate(item.href) })),
-    { id: 'trash', label: '回收站', group: '前往', run: () => navigate(utilityHref('trash')) },
-    ...(
-      [
-        { value: 'light', label: '浅色' },
-        { value: 'dark', label: '暗色' },
-        { value: 'system', label: '跟随系统' },
-      ] as const
-    ).map(item => ({
-      id: `theme:${item.value}`,
-      label: item.label,
-      group: '外观' as const,
-      checked: theme === item.value,
-      run: () => changeTheme(item.value),
-    })),
-    {
-      id: 'shortcuts',
-      label: '键盘快捷键',
-      group: '帮助',
-      shortcut: '⌘/',
-      run: () => navigate(utilityHref('shortcuts')),
-    },
-  ];
+  useWorkspaceShortcuts({
+    closeDrawerOnPanelToggle: false,
+    disabled: navigationDisabled,
+    agentEnabled: active !== 'settings' && personalAgentEnabled(),
+    dispatch,
+    onSearch: () => setSearchOpen(true),
+    onShortcuts: () => navigate(utilityHref('shortcuts')),
+    dialogSelector: '[aria-modal="true"], dialog[open]',
+  });
+  const commands = shellCommands({
+    agentEnabled: personalAgentEnabled(),
+    settingsHref,
+    theme,
+    changeTheme,
+    navigate,
+    openTrash: () => navigate(utilityHref('trash')),
+    openShortcuts: () => navigate(utilityHref('shortcuts')),
+  });
   const overlays = (
     <>
       <CommandPalette
@@ -121,7 +93,7 @@ function StandaloneFrame({
       <AppShell
         rightPanel={
           active !== 'settings' && personalAgentEnabled() && layout.rightPanel === 'agent' ? (
-            <AgentPanel onClose={() => dispatch({ type: 'closePanel' })} />
+            <ShellAgentPanel visible onClose={() => dispatch({ type: 'closePanel' })} />
           ) : undefined
         }
         rightPanelLabel="Agent"
@@ -162,8 +134,7 @@ function StandaloneFrame({
             onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
             context={null}
             account={
-              <AccountMenu
-                displayName={account.data?.username || '我的账户'}
+              <ShellAccountMenu
                 onSettings={() => navigate(settingsHref)}
                 onOpenTrash={() => navigate(utilityHref('trash'))}
                 onOpenShortcuts={() => navigate(utilityHref('shortcuts'))}

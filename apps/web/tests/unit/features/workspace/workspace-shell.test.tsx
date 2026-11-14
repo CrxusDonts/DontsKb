@@ -6,7 +6,7 @@ import { useContext } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import { AskAgentContext } from '../../../../src/features/editor/ask-agent-context';
+import { AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
 import { CollectionPanelPortal } from '../../../../src/features/shell/collection-panel-slot';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
 import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';

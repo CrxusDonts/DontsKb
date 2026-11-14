@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { FavoritePages } from '../../../../src/features/navigation/favorite-pages';
-import { DocumentBreadcrumbs } from '../../../../src/features/workspace/document-breadcrumbs';
+import { DocumentBreadcrumbs } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
 
 vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
   useDocumentNavigation: () => ({

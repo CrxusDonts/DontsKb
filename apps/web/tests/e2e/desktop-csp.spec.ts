@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-// Exercise the shipped policy in a real browser: native attachment downloads
-// read an already-authorized in-memory Blob before passing its bytes to Rust.
+// 在浏览器中检查正式 CSP；附件先读取已授权的内存 Blob，再把字节交给 Rust。
 for (const config of ['tauri.conf.json', 'tauri.local.conf.json']) {
   test(`desktop attachment bytes remain readable under ${config}`, async ({ page }) => {
     const { app } = JSON.parse(readFileSync(new URL(`../../../desktop/src-tauri/${config}`, import.meta.url), 'utf8'));

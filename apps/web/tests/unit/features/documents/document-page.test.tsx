@@ -16,17 +16,17 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
-import * as agentDocumentWrite from '../../../../src/features/personal-agent/use-agent-document-write';
-import { ReferencesSummary } from '../../../../src/features/documents/references-summary';
+import * as agentDocumentWrite from '../../../../src/features/personal-agent/approval/use-agent-document-write';
+import { ReferencesSummary } from '../../../../src/features/documents/references/references-summary';
 import { DocumentPage } from '../../../../src/features/documents/document-page';
 import {
   type DocumentDraft,
   type DraftRepository,
   DraftStore,
   UnsupportedDraftContentVersionError,
-} from '../../../../src/features/documents/draft-store';
-import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/save-controller';
-import type { Backlink } from '../../../../src/features/documents/use-backlinks';
+} from '../../../../src/features/documents/editing/draft-store';
+import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/editing/save-controller';
+import type { Backlink } from '../../../../src/features/documents/references/use-backlinks';
 import {
   type CreateDocumentInput,
   type DocumentApi,
@@ -35,20 +35,19 @@ import {
   type MoveDocumentInput,
   type MoveDocumentResult,
 } from '../../../../src/features/documents/use-document';
-import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
+import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
-} from '../../../../src/features/documents/use-document-versions';
+} from '../../../../src/features/documents/history/use-document-versions';
 import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
 import type { TrashApi } from '../../../../src/features/trash/trash-api';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
-import { documentTreeQueryKey } from '../../../../src/features/workspace/use-document-tree';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
+import { documentTreeQueryKey } from '../../../../src/features/workspace/tree/use-document-tree';
 import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
 import { placeCursorAtEnd } from '../../../support/selection';
 
-// The document behavior is supplied through DocumentApi below; navigation metadata
-// uses its real generated client with a dedicated, successful HTTP fixture.
+// 文档行为由下方的 DocumentApi 提供；导航元数据仍走生成客户端和专用成功响应。
 vi.mock('../../../../src/app/providers', () => ({
   useBackendClient: () => navigationClient,
 }));

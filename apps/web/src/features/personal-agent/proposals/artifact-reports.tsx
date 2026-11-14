@@ -6,16 +6,22 @@ import { useProtectedImage } from '../../assets/asset-content';
 
 type Report = BackendComponents['schemas']['AgentArtifactReport'];
 type Page = BackendComponents['schemas']['AgentArtifactPage'];
-function ArtifactImage({ page, onReady }: { page: Page; onReady: (id: string, ready: boolean) => void }) {
+function ArtifactImage({
+  page,
+  onReady,
+  hidden = false,
+}: {
+  page: Page;
+  onReady: (id: string, ready: boolean) => void;
+  hidden?: boolean;
+}) {
   const image = useProtectedImage(page.assetId);
   useEffect(() => {
     if (image.error) onReady(page.assetId, false);
   }, [image.error, page.assetId, onReady]);
   return (
-    <figure className="m-0 min-w-0 rounded-kb-control border border-kb-line p-2">
-      <figcaption className="mb-2 text-xs text-kb-fg-muted">
-        {page.name} · {page.width} × {page.height}
-      </figcaption>
+    <figure hidden={hidden && !image.error} className="m-0 min-w-0 rounded-kb-control border border-kb-line p-2">
+      <figcaption className="mb-2 text-xs text-kb-fg-muted">{page.name}</figcaption>
       {image.url ? (
         <img
           src={image.url}
@@ -89,9 +95,11 @@ function ArtifactSource({ id, onFailure }: { id: string; onFailure: (failed: boo
 export function ArtifactReports({
   reports,
   onAvailabilityChange,
+  previewInBody = false,
 }: {
   reports: Report[];
   onAvailabilityChange: (available: boolean) => void;
+  previewInBody?: boolean;
 }) {
   const [images, setImages] = useState<Record<string, boolean>>({});
   const [sourceErrors, setSourceErrors] = useState<Record<string, boolean>>({});
@@ -116,18 +124,24 @@ export function ArtifactReports({
     <section aria-label="作品校验与完整预览" className="min-w-0 space-y-4 border-t border-kb-line pt-3">
       {reports.map(report => (
         <section key={`${report.artifactId}:${report.artifactVersion}`} className="min-w-0 space-y-3">
-          <div>
-            <h4 className="m-0 text-sm font-medium">
-              {report.kind === 'drawio' ? 'draw.io 完整图源' : report.kind === 'mermaid' ? 'Mermaid 图形' : 'HTML 作品'}
-            </h4>
-            <p className="m-0 text-xs text-kb-fg-muted">
-              {report.kind === 'drawio'
-                ? `整图替换 · 共 ${report.pages.length} 页`
-                : report.kind === 'html'
-                  ? '仅做结构校验；在候选正文中主动运行隔离预览。'
-                  : '已通过服务端语法检查和实际渲染。'}
-            </p>
-          </div>
+          {!(previewInBody && report.kind === 'mermaid') && (
+            <div>
+              <h4 className="m-0 text-sm font-medium">
+                {report.kind === 'drawio'
+                  ? 'draw.io 完整图源'
+                  : report.kind === 'mermaid'
+                    ? 'Mermaid 图形'
+                    : 'HTML 作品'}
+              </h4>
+              {report.kind !== 'mermaid' && (
+                <p className="m-0 text-xs text-kb-fg-muted">
+                  {report.kind === 'drawio'
+                    ? `整图替换 · 共 ${report.pages.length} 页`
+                    : '仅做结构校验；在候选正文中主动运行隔离预览。'}
+                </p>
+              )}
+            </div>
+          )}
           {report.warnings.map(warning => (
             <p key={warning.code} className="m-0 text-xs text-kb-warning">
               {warning.desc}
@@ -140,7 +154,12 @@ export function ArtifactReports({
           ))}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             {report.pages.map(page => (
-              <ArtifactImage key={page.assetId} page={page} onReady={onReady} />
+              <ArtifactImage
+                key={page.assetId}
+                page={page}
+                onReady={onReady}
+                hidden={previewInBody && report.kind === 'mermaid'}
+              />
             ))}
           </div>
           {report.sourceAssetId && (

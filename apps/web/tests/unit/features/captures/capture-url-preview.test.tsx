@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Capture, CaptureDetailApi } from '../../../../src/features/captures/capture-api';
-import { CaptureUrlPreviewPanel } from '../../../../src/features/captures/capture-url-preview';
+import { CaptureUrlPreviewPanel } from '../../../../src/features/captures/detail/capture-url-preview';
 
 const capture = {
   id: 'card',

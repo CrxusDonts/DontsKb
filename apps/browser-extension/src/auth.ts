@@ -75,8 +75,7 @@ export class ExtensionAuth {
       errorCode: state?.errorCode ?? null,
     };
   }
-  /** The target check and durable intake share the auth lifecycle lock with
-   * login/adoption/logout. No network send belongs inside this callback. */
+  /** 目标校验和持久化入队与登录、切换、退出共用同一把锁；回调内不能发送网络请求。 */
   async withCaptureBinding<T>(expected: CaptureBinding, action: () => Promise<T>, allowSignedOut = false) {
     return this.deps.lock('auth-lifecycle', async () => {
       const current = await this.status();
@@ -93,8 +92,7 @@ export class ExtensionAuth {
   async start(value: string) {
     const server = normalizeServer(value);
     if (!(await this.deps.contains(serverPermission(server)))) throw new Error('SERVER_PERMISSION_REQUIRED');
-    // Cancel any poll before waiting on the lifecycle lock. SDK adoption is also
-    // signal-fenced; logout's final clear cannot be overtaken by a late response.
+    // 等生命周期锁之前先取消轮询；SDK 切换也受 signal 保护，旧响应不能晚于退出清理写回。
     this.controller.abort();
     return this.deps.lock('auth-lifecycle', async () => {
       await this.clearSession();
@@ -127,7 +125,7 @@ export class ExtensionAuth {
       return this.status();
     });
   }
-  /** One alarm/event performs at most one bounded poll. Durable state survives worker suspension. */
+  /** 每次闹钟或事件最多执行一次有限轮询；worker 挂起后仍可从持久状态继续。 */
   async resume() {
     await this.deps.lock('auth-lifecycle', async () => {
       const state = await this.state();
@@ -186,7 +184,7 @@ export class ExtensionAuth {
       try {
         await this.api(state.server).auth.logout();
       } catch {
-        /* Revocation is best effort; local logout is authoritative. */
+        /* 服务端撤销尽力而为；本地退出仍须完成。 */
       }
     }
     await this.deps.store.withExclusiveLock(() => this.deps.store.clear());

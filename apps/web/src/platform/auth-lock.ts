@@ -1,4 +1,4 @@
-import type { AuthLock } from '../features/auth/auth-session';
+type AuthLock = <T>(run: () => Promise<T>, scope?: 'session' | 'storage') => Promise<T>;
 import type { RuntimePlatform } from './runtime';
 
 export function createPlatformAuthLock(
@@ -13,8 +13,7 @@ export function createPlatformAuthLock(
       );
   if (kind === 'web') return undefined;
 
-  // Native desktop guarantees one process and one main window. Its local queues
-  // are safe without Web Locks; browsers must still coordinate across tabs.
+  // 原生桌面只有一个进程和主窗口，本地队列无需 Web Locks；浏览器仍须协调多个标签页。
   const queues = new Map<string, Promise<void>>();
   return async (run, scope = 'session') => {
     const previous = queues.get(scope) ?? Promise.resolve();

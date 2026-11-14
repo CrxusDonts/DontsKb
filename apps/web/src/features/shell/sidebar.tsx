@@ -45,7 +45,11 @@ export function Sidebar({
           variant="ghost"
           className="mb-2 h-8 w-full justify-start gap-2 rounded-kb-control bg-white/60 px-2.5 font-normal text-kb-fg-muted hover:bg-white/85 [[data-theme=dark]_&]:bg-white/5 [[data-theme=dark]_&]:hover:bg-white/10"
           aria-label="搜索或执行命令"
-          onClick={onOpenCommandPalette}
+          onClick={event => {
+            // WebKit 点击按钮时未必聚焦，命令面板需记住这个触发器以便关闭后返回。
+            event.currentTarget.focus();
+            onOpenCommandPalette();
+          }}
         >
           <Search aria-hidden="true" />
           <span className="truncate">搜索或执行命令</span>

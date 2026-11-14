@@ -4,7 +4,7 @@ export interface CaptureJob {
   id: string;
   clientOperationId: string;
   input: JavaCaptureInput;
-  /** A saved request can never migrate to a different configured server. */
+  /** 已保存的请求不能改发到另一台服务器。 */
   server: string;
   owner: JavaIdentity | null;
   state: 'queued' | 'sending' | 'succeeded' | 'failed' | 'unknown';
@@ -109,7 +109,7 @@ export class CaptureQueue {
   async pendingCount() {
     return (await this.read()).jobs.filter(job => ['queued', 'unknown', 'sending'].includes(job.state)).length;
   }
-  /** Logout invalidates all outstanding responses without deleting recoverable source data. */
+  /** 退出会作废未完成的响应，但保留之后还能恢复的原始内容。 */
   async invalidate() {
     await this.mutate(state => {
       state.epoch += 1;
@@ -123,8 +123,7 @@ export class CaptureQueue {
   async run(sender: QueueSender | null, force = false, onlyId?: string) {
     if (!sender || sender.isCurrent?.() === false) return;
     await this.lock('queue-worker', async () => {
-      // Acquiring this lock proves any prior worker is gone. A persisted sending
-      // request may have committed remotely, so replay only its frozen operation.
+      // 拿到锁后说明旧 worker 已退出。旧请求可能已在服务器提交，只能原样重放。
       const snapshot = await this.mutate(state => {
         for (const job of state.jobs) if (job.state === 'sending') job.state = 'unknown';
         return {

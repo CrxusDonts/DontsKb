@@ -1,4 +1,4 @@
-/** Explicit migration boundary. Deferred Agent code must not initialize sessions or issue legacy API calls. */
+/** Agent 尚未启用时，不初始化会话或调用旧接口。 */
 export const backendCapabilities = { agent: false } as const;
 
 /** Stage acceptance is opt-in in local Vite only; production stays closed. */

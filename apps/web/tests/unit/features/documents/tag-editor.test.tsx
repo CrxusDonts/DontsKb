@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { TagEditor } from '../../../../src/features/documents/tag-editor';
-import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
+import { TagEditor } from '../../../../src/features/documents/tags/tag-editor';
+import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import { deferred } from '../../../support/deferred';
 
 function normalizedTag(name: string): DocumentTag {

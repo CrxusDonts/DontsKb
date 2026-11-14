@@ -3,7 +3,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestEditor } from '../../support/create-test-editor';
-import * as api from '../../../src/index';
+import * as api from '../../../src';
 let editor: Editor;
 afterEach(() => editor?.destroy());
 const p = (id: string) => ({ type: 'paragraph', attrs: { blockId: id }, content: [{ type: 'text', text: id }] });

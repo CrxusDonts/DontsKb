@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import userEvent from '@testing-library/user-event';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentCenter from '../../../../src/features/personal-agent/agent-page';
 
@@ -21,9 +21,7 @@ const state = vi.hoisted(() => ({
       id: string;
       title: string;
       updatedAt: string;
-      activeTasks: number;
-      pendingApprovals: number;
-      completedTasks: number;
+      attention: import('@dontskb/api-client').BackendComponents['schemas']['AgentConversationAttention'][];
     }[],
     isPending: false,
     isError: false,
@@ -35,7 +33,9 @@ const state = vi.hoisted(() => ({
   proposalApi: {},
   retry: vi.fn(),
 }));
-vi.mock('../../../../src/features/personal-agent/use-personal-agent', () => ({ usePersonalAgent: () => state }));
+vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
+  usePersonalAgent: () => state,
+}));
 vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true, legacyAgentEnabled: false }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (
@@ -76,32 +76,12 @@ it('provides a clear-search action only for a real search with no results', () =
       id: 'conversation',
       title: '已有会话',
       updatedAt: '2026-11-08T00:00:00Z',
-      activeTasks: 1,
-      pendingApprovals: 0,
-      completedTasks: 0,
+      attention: [],
     },
   ];
   render(<AgentCenter />);
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索会话' }), { target: { value: '不存在' } });
   fireEvent.click(screen.getByRole('button', { name: '清除搜索' }));
-  expect(screen.getByRole('button', { name: '已有会话' })).toBeVisible();
-});
-it('lets a user clear an empty status filter without creating another conversation', () => {
-  state.list.data = [
-    {
-      sequence: 0,
-      createdAt: '2026-11-08T00:00:00Z',
-      id: 'conversation',
-      title: '已有会话',
-      updatedAt: '2026-11-08T00:00:00Z',
-      activeTasks: 1,
-      pendingApprovals: 0,
-      completedTasks: 0,
-    },
-  ];
-  render(<AgentCenter />);
-  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
-  fireEvent.click(screen.getByRole('button', { name: '查看全部会话' }));
   expect(screen.getByRole('button', { name: '已有会话' })).toBeVisible();
 });
 it('keeps read failures distinct from an empty account and offers retry', () => {

@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
-import { CaptureBatchDialog } from '../../../../src/features/captures/capture-batch-dialog';
+import { CaptureBatchDialog } from '../../../../src/features/captures/workflow/capture-batch-dialog';
 import {
   type CaptureWorkflowApi,
   CaptureWorkflowConflict,
-} from '../../../../src/features/captures/capture-workflow-api';
-import { useCaptureBatch } from '../../../../src/features/captures/use-capture-batch';
+} from '../../../../src/features/captures/workflow/capture-workflow-api';
+import { useCaptureBatch } from '../../../../src/features/captures/workflow/use-capture-batch';
 import { confirmAction } from '../../../../src/ui/confirm-action';
 import { captureFixture } from './capture-fixture';
 

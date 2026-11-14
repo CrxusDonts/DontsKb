@@ -6,7 +6,7 @@ import { StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetMetadata } from '../../../../src/features/assets/asset-api';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
-import type { InternalLinkItem } from '../../../../src/features/editor/internal-link-items';
+import type { InternalLinkItem } from '../../../../src/features/editor/menus/internal-link-items';
 
 const architectureId = '11111111-1111-4111-8111-111111111111';
 

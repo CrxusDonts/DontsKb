@@ -7,8 +7,8 @@ import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
   DocumentVersionSnapshot,
-} from '../../../../src/features/documents/use-document-versions';
-import { VersionHistory } from '../../../../src/features/documents/version-history';
+} from '../../../../src/features/documents/history/use-document-versions';
+import { VersionHistory } from '../../../../src/features/documents/history/version-history';
 import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 import { deferred } from '../../../support/deferred';
 

@@ -11,9 +11,12 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ArrowUp, FileText, Inbox, Plus, Square, TextQuote, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
+import type { CodeArtifact, CodeArtifactApi, ExecutionInputs } from '../code/code-artifact-api';
+import { CodeArtifactPicker } from '../code/code-artifact-picker';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 
 export interface SendOptions {
+  executionInputs?: ExecutionInputs | undefined;
   captures?: Attachment[] | undefined;
   contexts?: Attachment[] | undefined;
   steer?: { id: string; goalRevision: number } | undefined;
@@ -25,6 +28,7 @@ interface Selection {
 }
 interface Draft {
   text: string;
+  codeTitle?: string | undefined;
   operationId?: string | undefined;
   options?: SendOptions | undefined;
   sendMode?: 'queue' | 'steer';
@@ -62,7 +66,9 @@ export function AgentComposer({
   onStop,
   starter,
   onStarterConsumed,
+  codeApi,
 }: {
+  codeApi?: CodeArtifactApi | undefined;
   scope: string;
   running: boolean;
   available: boolean;
@@ -76,11 +82,18 @@ export function AgentComposer({
   modelName?: string | undefined;
   onStop?: (() => void) | undefined;
   starter?:
-    | { id: string; text: string; append?: boolean; selection?: boolean; document?: Attachment | undefined }
+    | {
+        id: string;
+        text: string;
+        append?: boolean;
+        reuse?: CodeArtifact | undefined;
+        selection?: boolean;
+        document?: Attachment | undefined;
+      }
     | undefined;
   onStarterConsumed?: (() => void) | undefined;
 }) {
-  const key = `dontskb:personal-agent-draft:v1:${scope}`;
+  const key = `dontskb:personal-agent-draft:v2:${scope}`;
   const [draft, setDraft] = useState<Draft>(() => readDraft(key));
   const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -90,6 +103,7 @@ export function AgentComposer({
   const composing = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedStarter = useRef<string | undefined>(undefined);
+  const [codePicker, setCodePicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const frozenInput = !!draft.operationId || sending;
   const contexts = draft.options?.contexts ?? [];
@@ -97,7 +111,22 @@ export function AgentComposer({
   const full = contexts.length + captures.length >= 5;
   const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
   const steering = !!activeTask && sendMode === 'steer';
-  const incompatibleAttachments = !draft.operationId && steering && contexts.length + captures.length > 0;
+  const executionInputs = draft.options?.executionInputs;
+  const incompatibleAttachments =
+    !draft.operationId && steering && (contexts.length + captures.length > 0 || !!executionInputs);
+  function chooseCode(artifact: CodeArtifact) {
+    if (frozenInput) return;
+    persist({
+      ...draft,
+      codeTitle: `${artifact.title} · v${artifact.version}`,
+      options: {
+        ...draft.options,
+        executionInputs: { reuse: { artifactId: artifact.artifactId, version: artifact.version } },
+      },
+    });
+    setCodePicker(false);
+    input.current?.focus({ preventScroll: true });
+  }
   function persist(next: Draft) {
     setDraft(next);
     try {
@@ -135,11 +164,32 @@ export function AgentComposer({
     } else if (!draft.text || starter.append) {
       const text = starter.append && draft.text ? `${draft.text}\n\n${starter.text}` : starter.text;
       if (text.length > 18000) {
+        consumedStarter.current = starter.id;
+        onStarterConsumed?.();
         setAdjustmentTooLong(true);
         return;
       }
       setAdjustmentTooLong(false);
-      if (!persist({ ...draft, text })) return;
+      if (
+        !persist({
+          ...draft,
+          text,
+          ...(starter.reuse
+            ? {
+                codeTitle: `${starter.reuse.title} · v${starter.reuse.version}`,
+                sendMode: 'queue' as const,
+                options: {
+                  ...draft.options,
+                  steer: undefined,
+                  executionInputs: {
+                    reuse: { artifactId: starter.reuse.artifactId, version: starter.reuse.version },
+                  },
+                },
+              }
+            : {}),
+        })
+      )
+        return;
       input.current?.focus({ preventScroll: true });
     }
     consumedStarter.current = starter.id;
@@ -275,7 +325,10 @@ export function AgentComposer({
             placeholder={
               steering ? '补充当前任务的要求…' : running ? '当前任务结束后，再处理这个问题…' : '给 Agent 发送消息…'
             }
-            onChange={event => persist({ ...draft, text: event.target.value })}
+            onChange={event => {
+              persist({ ...draft, text: event.target.value });
+              setAdjustmentTooLong(false);
+            }}
             onCompositionStart={() => {
               composing.current = true;
             }}
@@ -289,6 +342,22 @@ export function AgentComposer({
               }
             }}
           />
+          {executionInputs?.reuse && (
+            <div className="mb-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle px-2 py-1 text-xs text-kb-fg-muted">
+              <span className="min-w-0 flex-1 truncate">
+                代码：{draft.codeTitle ?? `固定版本 v${executionInputs.reuse.version}`}
+              </span>
+              <IconButton
+                size="sm"
+                label="移除代码作品"
+                icon={<X aria-hidden />}
+                disabled={frozenInput}
+                onClick={() =>
+                  persist({ ...draft, codeTitle: undefined, options: { ...draft.options, executionInputs: undefined } })
+                }
+              />
+            </div>
+          )}
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <DropdownMenu>
               <Tooltip content={steering ? '引导使用当前任务已有材料；添加附件请排队发送' : '添加附件'}>
@@ -304,7 +373,7 @@ export function AgentComposer({
               <DropdownMenuContent
                 align="start"
                 onCloseAutoFocus={event => {
-                  if (picker) event.preventDefault();
+                  if (picker || codePicker) event.preventDefault();
                 }}
               >
                 <DropdownMenuItem disabled={full || !onSearch} onSelect={() => setPicker('page')}>
@@ -314,6 +383,10 @@ export function AgentComposer({
                 <DropdownMenuItem disabled={full || !onSearchCaptures} onSelect={() => setPicker('capture')}>
                   <Inbox aria-hidden />
                   添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!codeApi} onSelect={() => setCodePicker(true)}>
+                  <FileText aria-hidden />
+                  添加代码作品
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -412,8 +485,20 @@ export function AgentComposer({
         )}
         {incompatibleAttachments && (
           <p role="status" className="mt-2 text-xs text-kb-warning">
-            引导当前任务不能新增附件，请切换为排队发送，或移除附件。
+            引导当前任务不能新增材料，请切换为排队发送，或移除新增内容。
           </p>
+        )}
+        {codePicker && codeApi && (
+          <CodeArtifactPicker
+            api={codeApi}
+            onSelect={chooseCode}
+            onClose={() => setCodePicker(false)}
+            onNew={() => {
+              setCodePicker(false);
+              input.current?.focus({ preventScroll: true });
+            }}
+            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
+          />
         )}
         {adjustmentTooLong && (
           <p role="alert" className="mt-2 text-xs text-kb-warning">

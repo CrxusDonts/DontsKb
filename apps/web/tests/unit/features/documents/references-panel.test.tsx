@@ -2,8 +2,8 @@ import type { EditorDocument } from '@dontskb/editor';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import type { ReferenceTargets } from '../../../../src/features/documents/document-references';
-import { ReferencesPanel } from '../../../../src/features/documents/references-panel';
+import type { ReferenceTargets } from '../../../../src/features/documents/references/document-references';
+import { ReferencesPanel } from '../../../../src/features/documents/references/references-panel';
 
 it('groups mixed links using current titles and locates the current page without leaving it', async () => {
   const targetId = '11111111-1111-4111-8111-111111111111';

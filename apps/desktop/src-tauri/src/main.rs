@@ -59,8 +59,7 @@ fn update_window(window: &WebviewWindow) -> Result<(), &'static str> {
     main_window(window).or_else(|_| shell_window(window))
 }
 
-// WKWebView's Started callback happens only after navigation commits. Arm an
-// initial deadline before navigate too, so DNS/TLS/connection failures can retry.
+// WKWebView 只有提交导航后才会触发 Started。开始导航前也设超时，才能处理 DNS、TLS 或连接失败并重试。
 fn arm_load_timeout(window: WebviewWindow, app: tauri::AppHandle, generation: u64) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(30));
@@ -71,8 +70,7 @@ fn arm_load_timeout(window: WebviewWindow, app: tauri::AppHandle, generation: u6
                 if !state.load.lock().unwrap().fail(generation) {
                     return;
                 }
-                // A provisional connection failure leaves the shell visible: update
-                // its status directly instead of a same-document navigation.
+                // 连接尚未建立时启动页仍可见，直接更新状态即可，无需再次导航。
                 if window
                     .url()
                     .is_ok_and(|url| remote_web::shell_page(&url, cfg!(debug_assertions)))
@@ -487,7 +485,7 @@ fn main() {
                 .on_new_window(move |url, _| {
                     let state = open_handle.state::<DesktopState>();
                     if remote_web::trusted_page(&url, &state.remote) {
-                        // Let the workspace persist drafts and run departure guards.
+                        // 交给工作区保存草稿并执行离开页面检查。
                         let _ = open_handle.emit_to("main", "desktop:open-url", url.as_str());
                     } else if let Ok(url) = policy::external_url(url.as_str()) {
                         let _ = open_handle.opener().open_url(url.as_str(), None::<&str>);
@@ -552,7 +550,7 @@ fn main() {
                 ],
             )?;
             app.set_menu(menu)?;
-            // A conflicting system shortcut must not prevent opening the workspace.
+            // 系统快捷键冲突时仍应允许打开工作区。
             if app
                 .global_shortcut()
                 .register("CommandOrControl+Shift+Space")

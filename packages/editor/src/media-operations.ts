@@ -3,7 +3,7 @@ import type { EditorBlock } from './content-schema';
 import { parseAssetBlockAttributes } from './tiptap/asset-block';
 import { parseDiagramAttributes } from './tiptap/diagram';
 
-/** Pure metadata patch: applying it preserves block identity and presentation. */
+/** 只修改元数据，保留块 ID 和展示方式。 */
 export function buildImageReplacement(
   node: EditorBlock,
   asset: { id: string; filename: string; mimeType: string; size: number },
@@ -17,7 +17,7 @@ export function buildImageReplacement(
   return { type: 'updateBlockAttributes', blockId: current.blockId, attributes };
 }
 
-/** Source and preview are published together; existing diagram title is retained. */
+/** 同时更新源码和预览，并保留已有图表标题。 */
 export function buildDiagramReplacement(
   node: EditorBlock,
   source: { id: string; mimeType: string },

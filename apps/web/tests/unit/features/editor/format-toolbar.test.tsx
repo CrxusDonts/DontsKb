@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
-import { EditorToolbarHost, type ToolbarBinding } from '../../../../src/features/editor/format-toolbar';
+import { EditorToolbarHost, type ToolbarBinding } from '../../../../src/features/editor/toolbars/format-toolbar';
 
 it('publishes openFind and undo/redo through the current editor and releases stale bindings', async () => {
   let current: ToolbarBinding | null = null;

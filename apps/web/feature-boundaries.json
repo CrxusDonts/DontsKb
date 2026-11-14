@@ -1,0 +1,68 @@
+{
+  "editor": [
+    "features/editor/document-editor.tsx",
+    "features/editor/editability-context.ts",
+    "features/editor/editor-content.css",
+    "features/editor/menus/internal-link-items.ts",
+    "features/editor/selection/ask-agent-context.ts",
+    "features/editor/toolbars/format-toolbar.tsx"
+  ],
+  "documents": [
+    "features/documents/creation/page-creation.ts",
+    "features/documents/creation/use-create-page.ts",
+    "features/documents/document-contract.ts",
+    "features/documents/document-outline.ts",
+    "features/documents/document-page.tsx",
+    "features/documents/editing/document-departure.ts",
+    "features/documents/editing/document-mutations.ts",
+    "features/documents/editing/draft-store.ts",
+    "features/documents/editing/save-controller.ts",
+    "features/documents/editing/use-document-editing-session.ts",
+    "features/documents/editing/use-document-history-departure.ts",
+    "features/documents/history/use-document-versions.ts",
+    "features/documents/references/backlinks-panel.tsx",
+    "features/documents/references/document-link-target.ts",
+    "features/documents/references/document-references.ts",
+    "features/documents/references/references-panel.tsx",
+    "features/documents/references/references-summary.tsx",
+    "features/documents/references/use-backlinks.ts",
+    "features/documents/tags/tag-editor.tsx",
+    "features/documents/tags/use-document-tags.ts",
+    "features/documents/use-document.ts"
+  ],
+  "captures": [
+    "features/captures/capture-api.ts",
+    "features/captures/capture-workbench.tsx",
+    "features/captures/composing/capture-composer.tsx",
+    "features/captures/composing/mobile-share-inbox.tsx",
+    "features/captures/listing/capture-copy.ts",
+    "features/captures/listing/capture-filter-model.ts",
+    "features/captures/listing/inbox-sidebar.tsx"
+  ],
+  "personal-agent": [
+    "features/personal-agent/agent-page.tsx",
+    "features/personal-agent/agent-panel.tsx",
+    "features/personal-agent/approval/use-agent-document-write.ts",
+    "features/personal-agent/conversation/agent-selection.ts",
+    "features/personal-agent/conversation/conversation-location.ts",
+    "features/personal-agent/personal-agent-api.ts",
+    "features/personal-agent/settings/agent-settings-page.tsx",
+    "features/personal-agent/settings/capture-permissions.tsx",
+    "features/personal-agent/settings/connection-settings.tsx"
+  ],
+  "workspace": [
+    "features/workspace/document-title-input.tsx",
+    "features/workspace/modal-focus.ts",
+    "features/workspace/navigation/document-breadcrumbs.tsx",
+    "features/workspace/panels/context-panel.tsx",
+    "features/workspace/reading-preference.ts",
+    "features/workspace/tree/document-tree.ts",
+    "features/workspace/tree/page-tree.tsx",
+    "features/workspace/tree/use-document-tree.ts",
+    "features/workspace/workspace-app-frame.tsx",
+    "features/workspace/workspace-content.tsx",
+    "features/workspace/workspace-home.tsx",
+    "features/workspace/workspace-live-content.ts",
+    "features/workspace/workspace-shell.tsx"
+  ]
+}

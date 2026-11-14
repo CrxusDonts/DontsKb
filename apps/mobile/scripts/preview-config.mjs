@@ -13,7 +13,7 @@ function trustedOrigin(value, debug) {
     );
   return url.origin;
 }
-/** Public reader origin is build configuration; it never grants credentials to that iframe. */
+/** 公开阅读器地址由构建配置提供；iframe 不会因此获得应用凭据。 */
 export function mobilePreviewConfig(csp, env, debug) {
   const origin = trustedOrigin(
     env.DONTSKB_MOBILE_WEB_ORIGIN ?? env.DONTSKB_MOBILE_API_ORIGIN ?? 'https://kb.ddonts.com',

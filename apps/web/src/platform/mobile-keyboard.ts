@@ -1,4 +1,4 @@
-/** Extra bottom occlusion after accounting for Android WebViews that already resize their layout viewport. */
+/** 扣除 Android 已缩小视口部分后，键盘额外遮住的高度。 */
 export function mobileKeyboardOverlap(imeHeight: number, windowHeight: number, viewportHeight: number): number {
   if (
     ![imeHeight, windowHeight, viewportHeight].every(Number.isFinite) ||

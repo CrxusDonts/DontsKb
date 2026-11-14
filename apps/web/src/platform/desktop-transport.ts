@@ -3,7 +3,7 @@ type NativeFetch = (
   init?: RequestInit & { maxRedirections?: number; connectTimeout?: number },
 ) => Promise<Response>;
 
-/** Tauri's plugin reads cancellation from init, not Request.signal. */
+/** Tauri 插件从 init 读取取消信号，不读取 Request.signal。 */
 export function createDesktopTransport(
   apiOrigin: string,
   nativeFetch: NativeFetch,

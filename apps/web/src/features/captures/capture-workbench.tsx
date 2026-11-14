@@ -13,11 +13,11 @@ import { ToastNotice } from '../../ui/toast-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import { CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
-import { CaptureBatchBar } from './capture-batch-bar';
-import { CaptureBatchDialog } from './capture-batch-dialog';
-import { CaptureComposerHost } from './capture-compose-surface';
-import { CaptureDetail } from './capture-detail';
-import { CaptureDetailPanel, CaptureDetailSurface } from './capture-detail-panel';
+import { CaptureBatchBar } from './workflow/capture-batch-bar';
+import { CaptureBatchDialog } from './workflow/capture-batch-dialog';
+import { CaptureComposerHost } from './composing/capture-compose-surface';
+import { CaptureDetail } from './detail/capture-detail';
+import { CaptureDetailPanel, CaptureDetailSurface } from './detail/capture-detail-panel';
 import {
   CaptureFilterNavigationContext,
   captureFiltersFromState,
@@ -26,10 +26,10 @@ import {
   captureStateNames as captureStateLabels,
   filtersFromSearch,
   searchFromFilters,
-} from './capture-filter-model';
-import { CaptureInbox } from './capture-inbox';
-import { type CaptureWorkflowApi, createCaptureWorkflowApi } from './capture-workflow-api';
-import { useCaptureBatch } from './use-capture-batch';
+} from './listing/capture-filter-model';
+import { CaptureInbox } from './listing/capture-inbox';
+import { type CaptureWorkflowApi, createCaptureWorkflowApi } from './workflow/capture-workflow-api';
+import { useCaptureBatch } from './workflow/use-capture-batch';
 export function CaptureWorkbench({
   filters: rawFilters,
   onFiltersChange,

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { ChoiceSelect as Select } from '../../../tests/support/choice-select';
+import { ChoiceSelect as Select } from '../../support/choice-select';
 import userEvent from '@testing-library/user-event';
 
 function Choice({ name }: { name?: string }) {

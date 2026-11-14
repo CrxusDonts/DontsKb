@@ -1,6 +1,6 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { describe, expect, it } from 'vitest';
-import { compareDocumentVersions } from '../../../../src/features/documents/version-diff';
+import { compareDocumentVersions } from '../../../../src/features/documents/history/version-diff';
 
 const paragraph = (id: string, text = id, bold = false) => ({
   type: 'paragraph',

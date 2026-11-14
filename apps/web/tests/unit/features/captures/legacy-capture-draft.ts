@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import type { CaptureDraft } from '../../../../src/features/captures/capture-store';
+import type { CaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
 // Frozen historical projections; deliberately do not call today's fingerprint.
 export async function seedLegacyFrozenDraft(

@@ -15,7 +15,6 @@
   "dependencies": {
     "@astrojs/node": "10.1.4",
     "@dontskb/api-client": "workspace:*",
-    "@dontskb/blog-content": "workspace:*",
     "astro": "6.4.8",
     "highlight.js": "11.11.2",
     "mermaid": "11.17.2"

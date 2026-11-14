@@ -1,7 +1,7 @@
 import { createEmptyDocument } from '@dontskb/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { DocumentDraft } from '../../../../src/features/documents/draft-store';
+import type { DocumentDraft } from '../../../../src/features/documents/editing/draft-store';
 import { deferred, type Deferred } from '../../../support/deferred';
 import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
 import {
@@ -10,7 +10,7 @@ import {
   type DocumentSaveApi,
   type DocumentUpdate,
   type DocumentUpdateResult,
-} from '../../../../src/features/documents/save-controller';
+} from '../../../../src/features/documents/editing/save-controller';
 
 const documentA = createEmptyDocument('block-a');
 const documentB = createEmptyDocument('block-b');

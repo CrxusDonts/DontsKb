@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { publishAgentWrite, readAgentWrite } from '../../../../src/features/personal-agent/write-recovery';
+import { publishAgentWrite, readAgentWrite } from '../../../../src/features/personal-agent/approval/write-recovery';
 
 beforeEach(() => localStorage.clear());
 it('isolates pending formal writes by origin, owner and document and retains their identity across reload', () => {

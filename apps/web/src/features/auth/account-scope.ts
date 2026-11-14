@@ -3,7 +3,7 @@ import { getPlatform } from '../../platform/runtime';
 import { authSession } from './auth-client';
 import { readSession } from './auth-storage';
 
-/** Login's public User.id scopes UI caches; protected writes still resolve and verify the actor on the server. */
+/** 用公开用户 ID 隔离界面缓存；受保护的写入仍由服务端校验。 */
 export function useAccountId(): string | undefined {
   return useSyncExternalStore(authSession.subscribe, () => {
     if (authSession.sessionBoundary() === null) return undefined;

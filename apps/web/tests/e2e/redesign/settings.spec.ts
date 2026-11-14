@@ -105,7 +105,7 @@ test('Agent, connections and devices use independent settings groups without acc
   });
   const settings = page.getByRole('region', { name: '设置', exact: true });
   await expect(settings.getByRole('heading').first()).toBeVisible();
-  // Agent categories exist only with the backend capability or VITE_AGENT_PREVIEW=true on the dev server.
+  // 只有后端启用 Agent，或开发服务器设置 VITE_AGENT_PREVIEW=true，才会显示 Agent 分类。
   test.skip(
     !(await settings.getByRole('heading', { name: 'Agent', exact: true }).isVisible()),
     'Agent 未启用：需要后端 Agent 能力或以 VITE_AGENT_PREVIEW=true 启动开发服务器。',
@@ -171,7 +171,7 @@ test('Agent, connections and devices use independent settings groups without acc
   await expect(settings.getByRole('alert')).toHaveCount(0);
   await page.screenshot({ path: `${shots}/settings-devices-1280-light.png` });
 
-  // Read-only fixtures exercise late layout growth without configuring real connections.
+  // 只读夹具检查延迟撑开布局的情况，不配置真实连接。
   let releaseConnections!: () => void;
   const connectionsReady = new Promise<void>(resolve => {
     releaseConnections = resolve;
@@ -292,7 +292,7 @@ test('data, trash and shortcut categories retain dialog focus and route utility 
 
 test('blog settings guard category navigation and expose all available categories without writes', async ({ page }) => {
   await loginAsOwner(page);
-  // Bind additional context restoration to this origin.
+  // 为当前来源配置额外的上下文恢复信息。
   const authStorage = (await page.context().storageState()).origins.flatMap(origin =>
     origin.localStorage.filter(item => item.name.startsWith('dontskb:backend:session:v1:')),
   );
@@ -391,7 +391,7 @@ test('blog settings guard category navigation and expose all available categorie
   await confirmation.getByRole('button', { name: '重新读取', exact: true }).click();
   await expect(field).toHaveValue(original);
   await expect(settings.getByText('有未保存的修改')).toHaveCount(0);
-  // A hidden but mounted blog keeps the same local draft when revisited.
+  // 隐藏但未卸载的博客设置页再次打开时应保留本地草稿。
   await categories.getByRole('button', { name: '通用', exact: true }).click();
   await categories.getByRole('button', { name: '博客', exact: true }).click();
   await expect(field).toHaveValue(original);
@@ -409,7 +409,7 @@ test('blog settings guard category navigation and expose all available categorie
   await statusList.dispatchEvent('compositionend');
   await page.keyboard.press('Escape');
   await expect(status).toBeFocused();
-  // Read-only display fixture exercises the new dialog without changing the shared catalog.
+  // 只读展示夹具检查新对话框，不修改共用目录。
   await page.route('**/api/v1/publishing/tags*', async route => {
     if (route.request().method() !== 'GET') {
       await route.fallback();

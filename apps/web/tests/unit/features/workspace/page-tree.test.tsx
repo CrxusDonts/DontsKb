@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { PageTree } from '../../../../src/features/workspace/page-tree';
+import { PageTree } from '../../../../src/features/workspace/tree/page-tree';
 
 it('offers one global create entry even when a page is selected', async () => {
   const create = vi.fn();

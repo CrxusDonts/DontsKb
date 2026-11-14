@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { AgentConversation } from '../../../../../src/features/personal-agent/agent-conversation';
+import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => <p>消息</p> }));

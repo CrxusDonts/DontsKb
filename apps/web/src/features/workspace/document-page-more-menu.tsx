@@ -17,9 +17,9 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { documentPageMenuItemClass } from '../shell/page-action-slot';
 import { notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
-import type { ToolbarBinding } from '../editor/format-toolbar';
-import { copyDocumentPageLink, documentMoveTargets } from './document-tree';
-import { documentTreeQueryKey } from './use-document-tree';
+import type { ToolbarBinding } from '../editor/toolbars/format-toolbar';
+import { copyDocumentPageLink, documentMoveTargets } from './tree/document-tree';
+import { documentTreeQueryKey } from './tree/use-document-tree';
 
 export function DocumentPageMoreMenu({
   documentId,

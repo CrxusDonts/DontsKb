@@ -14,19 +14,19 @@ import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from 
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { authSession } from '../auth/auth-client';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
-import { documentLinkTarget } from '../documents/document-link-target';
+import { documentLinkTarget } from '../documents/references/document-link-target';
 import { HtmlDialog, rememberHtmlDialogTrigger } from '../html/html-dialog';
 import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
-import { createAssetUploadExtension, startAssetUpload } from './asset-upload-extension';
-import { BlockControls } from './block-controls';
-import { BlockTarget, type BlockTargetStorage } from './block-target-extension';
-import { createCalloutNodeViewExtension } from './callout-node-view';
-import { ClipboardExtension } from './clipboard-extension';
-import { createCodeBlockNodeViewExtension } from './code-block-node-view';
-import { createColumnsNodeViewExtension } from './columns-node-view';
+import { createAssetUploadExtension, startAssetUpload } from './insertion/asset-upload-extension';
+import { BlockControls } from './selection/block-controls';
+import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
+import { createCalloutNodeViewExtension } from './node-views/callout-node-view';
+import { ClipboardExtension } from './clipboard/clipboard-extension';
+import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-view';
+import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
 import { EditorEditabilityProvider } from './editability-context';
 import {
   canStartInternalLink,
@@ -39,23 +39,23 @@ import {
   type SlashSession,
   slashQuery,
   slashTextInRange,
-} from './editor-menu-commands';
+} from './menus/editor-menu-commands';
 import { FindReplacePanel } from './find-replace-panel';
-import { EditorToolbarHost } from './format-toolbar';
+import { EditorToolbarHost } from './toolbars/format-toolbar';
 import {
   captureHtmlInsertionTarget,
   type HtmlInsertionTarget,
   insertHtmlAtTarget,
   mapHtmlInsertionTarget,
-} from './html-insertion-target';
-import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
-import { InternalLinkMenu } from './internal-link-menu';
+} from './insertion/html-insertion-target';
+import { filterInternalLinkItems, type InternalLinkItem } from './menus/internal-link-items';
+import { InternalLinkMenu } from './menus/internal-link-menu';
 import { PagePreview } from './page-preview';
 import { revealDetails } from './reveal-details';
-import { SelectionToolbar } from './selection-toolbar';
-import { filterSlashItems, type SlashItem } from './slash-items';
-import { SlashMenu } from './slash-menu';
-import { TableToolbar } from './table-toolbar';
+import { SelectionToolbar } from './toolbars/selection-toolbar';
+import { filterSlashItems, type SlashItem } from './menus/slash-items';
+import { SlashMenu } from './menus/slash-menu';
+import { TableToolbar } from './toolbars/table-toolbar';
 import { useEmptyEditorHint } from './use-empty-editor-hint';
 
 interface DocumentEditorProps {

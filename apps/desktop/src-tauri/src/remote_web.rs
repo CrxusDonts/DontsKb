@@ -36,8 +36,8 @@ pub fn trusted_page(url: &Url, config: &RemoteWebConfig) -> bool {
         && url.origin().ascii_serialization() == config.page_origin
 }
 
-// WKWebView sends iframe srcdoc navigations through the window navigation hook.
-// This permits the HTML runtime document without granting it workspace trust or IPC.
+// WKWebView 会把 iframe 的 srcdoc 导航交给窗口导航钩子处理。
+// 允许 HTML 预览文档通过此处加载，但不授予工作区信任或 IPC 权限。
 pub fn html_srcdoc_page(url: &Url) -> bool {
     url.scheme() == "about"
         && url.path() == "srcdoc"

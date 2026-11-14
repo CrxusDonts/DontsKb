@@ -7,9 +7,9 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRouter } from '../../../src/app/app';
-import { DraftStore } from '../../../src/features/documents/draft-store';
+import { DraftStore } from '../../../src/features/documents/editing/draft-store';
 import { createDocumentApi, type DocumentSnapshot } from '../../../src/features/documents/use-document';
-import { documentTreeQueryKey } from '../../../src/features/workspace/use-document-tree';
+import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
 import { deferred } from '../../support/deferred';
 
 let apiClient: ReturnType<typeof createBackendClient>;

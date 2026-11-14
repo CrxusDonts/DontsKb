@@ -4,7 +4,7 @@ import { useCaptureCountEvents } from './capture-count-events';
 import { useBackendClient } from '../../app/providers';
 
 type BackendCapture = BackendComponents['schemas']['Capture'];
-/** Explicit UI model. Java-owned fields stay native; deferred metadata is absent until its real API returns it. */
+/** 收集卡片的界面类型；预览元数据在界面模型中可选。 */
 export type Capture = Omit<
   BackendCapture,
   | 'linkedDocuments'
@@ -30,7 +30,7 @@ export type Capture = Omit<
   previewImageAssetId?: string | null;
   previewStatus?: 'pending' | 'ready' | 'unavailable' | null | undefined;
   previewSourceRevision?: number | null;
-  /** Present only in legacy injected fixtures. Never invented by the Java adapter. */
+  /** 仅兼容注入的旧测试数据；Java 适配器不会补造这些字段。 */
   workspaceId?: string;
   actorId?: string;
   clientOperationId?: string;
@@ -156,7 +156,7 @@ export function createCaptureApi(client: Client): CaptureApi {
           ...(signal ? { signal } : {}),
         }),
       );
-      // This is UI pagination state; the Java API returns page numbers and a real total.
+      // Java 接口返回页码和总数；这里转换为界面使用的下一页游标。
       return {
         items: page.items.map(toCapture),
         total: page.total,

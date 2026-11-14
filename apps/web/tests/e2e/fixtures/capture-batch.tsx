@@ -5,10 +5,10 @@ import '../../../src/styles/base.css';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProviders } from '../../../src/app/providers';
-import { CaptureBatchBar } from '../../../src/features/captures/capture-batch-bar';
-import { CaptureBatchDialog } from '../../../src/features/captures/capture-batch-dialog';
-import type { CaptureWorkflowApi, MergePreview } from '../../../src/features/captures/capture-workflow-api';
-import { useCaptureBatch } from '../../../src/features/captures/use-capture-batch';
+import { CaptureBatchBar } from '../../../src/features/captures/workflow/capture-batch-bar';
+import { CaptureBatchDialog } from '../../../src/features/captures/workflow/capture-batch-dialog';
+import type { CaptureWorkflowApi, MergePreview } from '../../../src/features/captures/workflow/capture-workflow-api';
+import { useCaptureBatch } from '../../../src/features/captures/workflow/use-capture-batch';
 import { captureFixture } from '../../unit/features/captures/capture-fixture';
 
 function Fixture() {

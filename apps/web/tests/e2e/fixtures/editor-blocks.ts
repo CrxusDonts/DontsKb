@@ -73,7 +73,7 @@ export const blockStatesContent: EditorDocument = {
   ],
 };
 
-// Only the external byte boundary is replaced; production node views and Blob cleanup remain real.
+// 只替换字节读取；节点视图和 Blob 清理仍走真实实现。
 async function loadFixtureAsset(assetId: string): Promise<Blob> {
   if (assetId !== '00000000-0000-4000-8000-000000000001') throw new Error('Fixture resource unavailable');
   return new Blob(

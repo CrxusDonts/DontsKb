@@ -105,7 +105,7 @@ function attributesOf(node: EditorBlock, schema: Schema, path: (string | number)
   return issues;
 }
 
-/** Checks complete attributes, not a partial patch; combine a patch with current attributes first. */
+/** 校验完整属性；传入局部修改前，先与现有属性合并。 */
 export function validateContentAttributes(
   type: string,
   attrs: unknown,
@@ -174,7 +174,7 @@ function validateTree(input: unknown, version: number, document: boolean): Conte
   }
   visit(root, []);
   if (issues.length) return issues;
-  // A standalone column has an unknown outside parent; complete documents must enforce placement.
+  // 单独校验列时不知道外层父节点；完整文档仍须检查列的位置是否合法。
   if (!validateColumns(root, !document && root.type === 'column'))
     issues.push(issue('invalid_structure', [], 'Invalid column layout.', root));
   function structure(parsedNode: ProseMirrorNode, node: EditorBlock, path: (string | number)[]): void {
@@ -196,7 +196,7 @@ function validateTree(input: unknown, version: number, document: boolean): Conte
     return [...issues, ...errorIssues(error, 'invalid_structure', [], root)];
   }
   structure(parsedRoot, root, []);
-  // PM also enforces mark sets and mark attribute rules beyond parent content matching.
+  // ProseMirror 还会检查标记组合和标记属性，这些规则不由父节点结构校验覆盖。
   if (!issues.length) {
     try {
       parsedRoot.check();
@@ -219,7 +219,7 @@ export function validateDocumentContent(
   return validateTree(input, version, true);
 }
 export function parseValidatedDocument(input: unknown, version: number): EditorDocument {
-  // Keep unsupported-version exceptions distinguishable for future-version recovery.
+  // 保留专用的版本错误，方便调用方识别并恢复较新版本的文档。
   requireSupportedContentSchemaVersion(version);
   const issues = validateDocumentContent(input, version);
   if (issues.length) throw new ContentValidationError(issues);

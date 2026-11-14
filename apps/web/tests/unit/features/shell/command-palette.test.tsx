@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import type { DocumentTagsApi } from '../../../../src/features/documents/use-document-tags';
+import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 
 import { CommandPalette, type PaletteCommand } from '../../../../src/features/shell/command-palette';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';

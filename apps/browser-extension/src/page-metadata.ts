@@ -6,8 +6,7 @@ export interface PageMetadata {
   siteName: string | null;
   selection: string | null;
 }
-/** Self-contained for chrome.scripting serialization; never inspect page storage,
- * forms, scripts or HTML. Text is data, never rendered as HTML in the popup. */
+/** 可由 chrome.scripting 单独序列化；不读取页面存储、表单、脚本或 HTML。弹窗把文字当数据，不当 HTML 渲染。 */
 export function readPageMetadata(doc: Document = document): PageMetadata {
   const bounded = (text: string | null | undefined, limit: number) =>
     text?.trim() ? [...text.trim()].slice(0, limit).join('') : null;
@@ -42,7 +41,7 @@ export function toCaptureInput(page: PageMetadata, note: string, clientOperation
     assetIds: [],
   };
 }
-/** Call only from popup activation or an explicit selection-menu event. */
+/** 仅从弹窗激活或用户明确触发的选区菜单调用。 */
 export async function readTabMetadata(tabId: number, frameId?: number) {
   const results = await chrome.scripting.executeScript({
     target: { tabId, ...(frameId !== undefined ? { frameIds: [frameId] } : {}) },

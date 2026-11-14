@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createCalloutNodeViewExtension } from '../../../../src/features/editor/callout-node-view';
+import { createCalloutNodeViewExtension } from '../../../../src/features/editor/node-views/callout-node-view';
 
 const content: EditorDocument = {
   type: 'doc',

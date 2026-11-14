@@ -1,7 +1,7 @@
 import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
 
-// Run against a Vite dev server; this fixture never signs in or writes daily data.
+// 使用 Vite 开发服务器；测试不会登录或写入日常数据。
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the Vite source fixture (E2E_LAYOUT_FIXTURE=true).');
 for (const width of [1440, 375]) {
   test(`long page names use a stable row and a dismissible tooltip at ${width}px`, async ({ page }) => {
@@ -59,7 +59,7 @@ test('short page names do not show a redundant tooltip', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
   const link = page.locator('.page-link');
   await link.hover();
-  // Wait beyond the intentional hover delay before asserting absence.
+  // 等过悬停延迟后再检查控件是否出现。
   await page.waitForTimeout(450);
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 });
@@ -76,7 +76,7 @@ for (const width of [1440, 375]) {
     await page.keyboard.press('Enter');
     const codeBlock = editor.getByRole('group', { name: '代码块', exact: true });
     await expect(codeBlock).toBeVisible();
-    // Decorations live on the React node-view wrapper, outside the toolbar.
+    // 装饰位于 React NodeView 外壳，不在工具栏中。
     await expect
       .poll(() =>
         editor
@@ -91,7 +91,7 @@ for (const width of [1440, 375]) {
     await page.keyboard.type('const answer = 42;');
     await expect(codeBlock.locator('code')).toHaveText('const answer = 42;');
     await page.keyboard.press('Escape');
-    // exitCode inserts a paragraph before the editor's existing trailing paragraph.
+    // exitCode 会在编辑器原有的末尾段落前插入新段落。
     const paragraph = editor.locator('p[data-placeholder]');
     await expect(paragraph).toHaveText('');
     await expect.poll(() => paragraph.evaluate(el => getComputedStyle(el, '::before').content)).toContain('输入 /');

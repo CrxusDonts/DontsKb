@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decisionRecord } from '../../../../src/features/personal-agent/approval-decision';
+import { decisionRecord } from '../../../../src/features/personal-agent/approval/approval-decision';
 
 describe('immutable approval decision recovery', () => {
   it('keeps the original digest, action and operation after a lost response', () => {

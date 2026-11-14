@@ -6,8 +6,8 @@ import { type CaptureApi, useCaptureApi } from '../captures/capture-api';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { type NavigationApi, useDocumentNavigation } from '../navigation/use-document-navigation';
 import { useCaptureInboxCount } from '../shell/use-capture-inbox-count';
-import { documentAncestors } from './document-breadcrumbs';
-import type { DocumentTreeItem } from './document-tree';
+import { documentAncestors } from './navigation/document-breadcrumbs';
+import type { DocumentTreeItem } from './tree/document-tree';
 
 interface WorkspaceHomeProps {
   items: readonly DocumentTreeItem[];

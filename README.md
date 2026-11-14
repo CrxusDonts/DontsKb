@@ -106,7 +106,6 @@ flowchart LR
 
 ```text
 apps/web/                已接 Java 的 React 工作区与编辑器；Agent 源码延后
-apps/api/                旧 Nest 服务与历史迁移，非当前开发入口
 ../DontsKb-server/       当前 Java 后端、权威 OpenAPI 与增量迁移
 apps/desktop/            Tauri macOS 客户端
 apps/mobile/             Tauri Android 折叠屏客户端
@@ -115,10 +114,9 @@ apps/cli/                dontskb CLI 与收集 Skill
 apps/blog/               Astro 个人博客
 packages/editor/         正文契约、编辑扩展与 Markdown 转换
 packages/api-client/     Java OpenAPI 快照、生成类型及统一响应解包
-packages/sdk/            当前 Java SDK；保留旧协议参考源码
+packages/sdk/            Java API 的多端 SDK
 packages/ui/             Web、桌面与扩展的公共组件与主题
-packages/blog-content/   博客内容转换与阅读契约
-packages/shared/         共享类型
+packages/shared/         共享类型与文档排序
 ops/ · scripts/ · tests/ 部署、开发与验证工具
 docs/                    当前专题文档与历史设计记录
 ```

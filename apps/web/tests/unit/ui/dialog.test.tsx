@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
-import { ChoiceSelect as Select } from '../../../tests/support/choice-select';
+import { ChoiceSelect as Select } from '../../support/choice-select';
 import userEvent from '@testing-library/user-event';
 
 it('keeps nested Escape inside the selection and restores the launcher after dialog close', async () => {

@@ -109,8 +109,7 @@ case "$installed_help" in
     ;;
 esac
 
-# Stage every bundled file before replacing the installed binary. A failed Skill
-# directory/copy/chmod leaves the existing CLI untouched.
+# 先准备好所有随包文件，再替换已安装的程序。创建 Skill 目录或复制、改权限失败时，保留旧版本。
 mkdir -p "$install_dir"
 staged_path="$install_dir/.dontskb.new.$$"
 cp "$extract_dir/dontskb" "$staged_path"
@@ -130,9 +129,8 @@ fi
 mv "$staged_path" "$install_dir/dontskb"
 staged_path=''
 
-# Keep resources in the CLI install directory; never discover or mutate an AI
-# runtime. Two paths cannot be atomically renamed together, so report a late
-# publication failure accurately rather than claiming a complete installation.
+# 资源留在 CLI 安装目录，不查找或修改 AI 运行环境。程序和资源不能同时原子替换，
+# 因此最后一步失败时要如实报告安装未完成。
 if [ -n "$staged_skill_path" ]; then
   if ! mv "$staged_skill_path" "$skill_dir/SKILL.md"; then
     printf 'Partial installation: CLI %s is installed at %s/dontskb, but the bundled Skill could not be published. Retry the installer after fixing %s; AI runtime Skills are unchanged.\n' "$version" "$install_dir" "$skill_dir" >&2

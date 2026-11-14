@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { sessionStorageKey } from '../features/auth/auth-storage';
+import { sessionStorageKey } from './session-storage-key';
+import { platformAppActions } from './app-actions';
 import {
   configureDesktopDeparture,
   configureDesktopNavigationGuards,
@@ -97,10 +98,9 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
       });
     } else if (new URL(anchor.href).origin === config.apiOrigin) {
       event.preventDefault();
-      void lifecycle.navigate(async () => {
-        const { router } = await import('../app/app');
-        void router.navigate({ href: target.href });
-      });
+      platformAppActions.dispatch({ type: 'navigate', href: target.href }, deliver =>
+        lifecycle.navigate(async () => deliver()),
+      );
     }
   });
   window.addEventListener('dontskb:mobile-back', () => {
@@ -111,9 +111,11 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
       return;
     }
     if (!window.dispatchEvent(new Event('dontskb:mobile-back-action', { cancelable: true }))) return;
-    void import('../app/app').then(({ router }) => {
-      if (router.history.canGoBack()) router.history.back();
-      else void lifecycle.close();
+    platformAppActions.dispatch({
+      type: 'back',
+      fallback: () => {
+        void lifecycle.close();
+      },
     });
   });
   return async () => {

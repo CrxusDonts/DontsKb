@@ -6,9 +6,9 @@ import {
   CaptureFilterNavigationContext,
   filtersFromSearch,
   useCaptureFilterController,
-} from '../../../../src/features/captures/capture-filter-model';
+} from '../../../../src/features/captures/listing/capture-filter-model';
 import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
-import { InboxSidebar } from '../../../../src/features/captures/inbox-sidebar';
+import { InboxSidebar } from '../../../../src/features/captures/listing/inbox-sidebar';
 import { captureFixture } from './capture-fixture';
 
 const runtime = vi.hoisted(() => ({ kind: 'mobile' }));
@@ -37,7 +37,7 @@ vi.mock('../../../../src/features/auth/auth-client', async () => {
     },
   };
 });
-vi.mock('../../../../src/features/captures/capture-composer', () => ({
+vi.mock('../../../../src/features/captures/composing/capture-composer', () => ({
   CaptureComposer: ({ open, onClose }: { open: boolean; onClose: () => void }) => {
     const [text, setText] = useState('');
     return open ? (

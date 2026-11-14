@@ -95,7 +95,7 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await page.getByRole('button', { name: '新建页面', exact: true }).click();
   const editor = page.getByRole('textbox', { name: '正文编辑器' });
   const title = page.getByRole('textbox', { name: '页面标题' });
-  // Closing the old page menu may focus the old title before creation finishes.
+  // 关闭旧页面菜单时，新页面可能还没创建完成，焦点会暂时回到旧标题。
   await expect(title).toHaveValue('');
   await expect(page.locator('.editor-slot')).toHaveAttribute('aria-busy', 'false');
   await expect(editor).toHaveAttribute('contenteditable', 'true');
@@ -113,7 +113,7 @@ test('a new article accepts writing immediately and title Enter returns to the b
   await title.dispatchEvent('compositionend');
   await title.dispatchEvent('keydown', { key: 'Enter', isComposing: true, keyCode: 229 });
   await expect(title).toBeFocused();
-  // A separate Enter follows the composition commit frame.
+  // 等输入法提交帧结束，再单独发送 Enter。
   await title.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   await title.press('Enter');
   await expect(editor).toBeFocused();

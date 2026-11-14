@@ -1,6 +1,6 @@
 import { applyPatch } from 'diff';
 import { expect, it } from 'vitest';
-import { proposalDiff } from '../../../../src/features/personal-agent/proposal-diff';
+import { proposalDiff } from '../../../../src/features/personal-agent/proposals/proposal-diff';
 
 it('compares the actual title and body, preserves Unicode and newline changes, and round trips the immutable candidate', () => {
   const before = '# 原标题\n\n保留中文😀\n旧段落\n';

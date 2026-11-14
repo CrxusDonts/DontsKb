@@ -7,10 +7,10 @@ import { expect, it, vi } from 'vitest';
 
 import type { DocumentApi, MoveDocumentResult } from '../../../../src/features/documents/use-document';
 import { DocumentMoveConflictError } from '../../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/document-tree';
-import { PageTree } from '../../../../src/features/workspace/page-tree';
-import { SortablePageTree } from '../../../../src/features/workspace/sortable-page-tree';
-import { useDocumentTree } from '../../../../src/features/workspace/use-document-tree';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
+import { PageTree } from '../../../../src/features/workspace/tree/page-tree';
+import { SortablePageTree } from '../../../../src/features/workspace/tree/sortable-page-tree';
+import { useDocumentTree } from '../../../../src/features/workspace/tree/use-document-tree';
 
 function treeItem(id: string, workspaceId: string, sortOrder: string): DocumentTreeItem {
   return { id, workspaceId, title: id, parentId: null, sortOrder, revision: 1 };

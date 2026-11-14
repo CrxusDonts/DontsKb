@@ -1,8 +1,8 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { definitelyRejected } from '../../../../src/features/personal-agent/operation-outcome';
-import { QueuedTaskEditor } from '../../../../src/features/personal-agent/task-banner';
+import { definitelyRejected } from '../../../../src/features/personal-agent/runtime/operation-outcome';
+import { QueuedTaskEditor } from '../../../../src/features/personal-agent/messages/task-banner';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -30,4 +30,7 @@ it('keeps unknown queued edits frozen and open until the exact input is acknowle
   fireEvent.click(screen.getByRole('button', { name: '核实上次编辑' }));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   expect(save.mock.calls).toEqual([['编辑A'], ['编辑A']]);
+});
+it('lets the user correct a definitively rejected code admission without freezing it as unknown', () => {
+  expect(definitelyRejected(new BackendApiError(503, 'agent_sandbox_unavailable', '代码沙箱不可用'))).toBe(true);
 });

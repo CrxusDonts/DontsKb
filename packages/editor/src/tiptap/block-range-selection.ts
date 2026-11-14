@@ -3,8 +3,8 @@ import { NodeSelection, type EditorState } from '@tiptap/pm/state';
 
 export { NodeRangeSelection, isNodeRangeSelection };
 
-// Keep upstream decorations and pointer support, but never steal native text
-// selection shortcuts. BlockCommands owns keyboard entry/exit and extension.
+// 保留上游的装饰和指针操作，但不接管原生文字选择快捷键。
+// 键盘选择、退出和扩展范围由 BlockCommands 处理。
 export const BlockRangeSelection = NodeRange.extend({
   addKeyboardShortcuts() {
     return {};
@@ -19,7 +19,7 @@ export function selectedBlockRange(state: EditorState): NodeRangeSelection | nul
   }
   const { $from, $to } = selection;
   let depth = $from.depth;
-  // A list item's lead paragraph is manipulated together with its nested list.
+  // 列表项的首段需要和其中的嵌套列表一起操作。
   if (depth > 1 && ['listItem', 'taskItem'].includes($from.node(depth - 1).type.name)) depth -= 1;
   if (depth === 0) return null;
   if ($from.before(depth) <= $to.pos && $to.pos <= $from.after(depth)) {
@@ -51,7 +51,7 @@ export function adjacentBlockSelection(
           : null;
     if (!next) return selection;
     const nextHead = head + (direction === 'up' ? -next.nodeSize : next.nodeSize);
-    // A range always contains one block; crossing its anchor flips direction.
+    // 选区始终包含一个块；越过锚点时反转选区方向。
     if (nextHead === selection.anchor) {
       const other = direction === 'up' ? selection.$from.nodeBefore : selection.$to.nodeAfter;
       if (!other) return selection;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TaskBanner } from '../../../../src/features/personal-agent/task-banner';
+import { TaskBanner } from '../../../../src/features/personal-agent/messages/task-banner';
 
 const props = { busy: false, onEdit: vi.fn(), cancel: vi.fn(), resume: vi.fn() };
 it('offers edit and cancellation for queued tasks', () => {
@@ -19,7 +19,8 @@ it('resumes blocked tasks with explicit new budget notice', () => {
 it('states an unspecified budget truthfully and allows resuming', () => {
   render(<TaskBanner {...props} status="blocked" blocker="agent_budget_exhausted" />);
   expect(screen.getByRole('status')).toHaveTextContent('执行预算已用尽');
-  expect(screen.getByRole('status')).toHaveTextContent('未提供具体耗尽项');
+  expect(screen.getByRole('status')).not.toHaveTextContent('服务端');
+  expect(screen.getByRole('status')).not.toHaveTextContent('具体耗尽项');
 });
 it('shows stopped content retention and no decision buttons', () => {
   render(<TaskBanner {...props} status="cancelled" />);
@@ -40,4 +41,10 @@ it.each([
 ])('explains the remote research blocker %s', (blocker, message) => {
   render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
   expect(screen.getByRole('status')).toHaveTextContent(message);
+});
+
+it('presents an explicit stop as a neutral stopped state instead of a blocker', () => {
+  render(<TaskBanner {...props} status="blocked" blocker="execution_stopped" />);
+  expect(screen.getByRole('status')).not.toHaveTextContent('受阻');
+  expect(screen.getByRole('status')).toHaveTextContent('已停止');
 });

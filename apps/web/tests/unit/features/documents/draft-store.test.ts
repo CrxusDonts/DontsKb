@@ -5,7 +5,7 @@ import { createEmptyDocument, fromMarkdown } from '@dontskb/editor';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DraftStore, type DocumentDraft } from '../../../../src/features/documents/draft-store';
+import { DraftStore, type DocumentDraft } from '../../../../src/features/documents/editing/draft-store';
 
 const databaseNames: string[] = [];
 

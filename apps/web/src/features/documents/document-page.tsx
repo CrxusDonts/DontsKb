@@ -7,25 +7,25 @@ import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
 import { DocumentEditor } from '../editor/document-editor';
-import { createInternalLinkItems } from '../editor/internal-link-items';
+import { createInternalLinkItems } from '../editor/menus/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { useRecordDocumentVisit } from '../navigation/use-document-navigation';
-import { useAgentDocumentWrite } from '../personal-agent/use-agent-document-write';
+import { useAgentDocumentWrite } from '../personal-agent/approval/use-agent-document-write';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
-import type { ContextTab } from '../workspace/context-panel';
-import type { DocumentTreeItem } from '../workspace/document-tree';
+import type { ContextTab } from '../workspace/panels/context-panel';
+import type { DocumentTreeItem } from '../workspace/tree/document-tree';
 import { containModalFocus } from '../workspace/modal-focus';
-import { documentTreeQueryKey, useDocumentTree } from '../workspace/use-document-tree';
+import { documentTreeQueryKey, useDocumentTree } from '../workspace/tree/use-document-tree';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
-import { ConflictDialog } from './conflict-dialog';
-import type { DocumentDepartureGuard } from './document-departure';
-import { useDocumentMutationPending } from './document-mutations';
-import { type DraftRepository, DraftStore } from './draft-store';
-import { RecoveryComparison } from './recovery-comparison';
-import { useBacklinks } from './use-backlinks';
+import { ConflictDialog } from './editing/conflict-dialog';
+import type { DocumentDepartureGuard } from './editing/document-departure';
+import { useDocumentMutationPending } from './editing/document-mutations';
+import { type DraftRepository, DraftStore } from './editing/draft-store';
+import { RecoveryComparison } from './editing/recovery-comparison';
+import { useBacklinks } from './references/use-backlinks';
 import {
   type DocumentApi,
   DocumentNotFoundError,
@@ -33,10 +33,10 @@ import {
   useDocument,
   useDocumentApi,
 } from './use-document';
-import { useDocumentEditingSession } from './use-document-editing-session';
-import type { DocumentTagsApi } from './use-document-tags';
-import { type DocumentVersionApi, useDocumentVersionApi } from './use-document-versions';
-import { VersionHistory } from './version-history';
+import { useDocumentEditingSession } from './editing/use-document-editing-session';
+import type { DocumentTagsApi } from './tags/use-document-tags';
+import { type DocumentVersionApi, useDocumentVersionApi } from './history/use-document-versions';
+import { VersionHistory } from './history/version-history';
 
 const defaultDraftStore = new DraftStore();
 

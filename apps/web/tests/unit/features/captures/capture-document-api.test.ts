@@ -5,7 +5,7 @@ import {
   DocumentCreateUnknown,
   type DocumentPreview,
   DocumentPreviewConflict,
-} from '../../../../src/features/captures/capture-document-api';
+} from '../../../../src/features/captures/workflow/capture-document-api';
 
 const preview = {
   captureId: 'id',

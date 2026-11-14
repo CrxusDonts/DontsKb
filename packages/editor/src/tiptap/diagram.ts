@@ -31,7 +31,7 @@ export const Diagram = Node.create({
   addAttributes() {
     return { title: { default: '图表' }, sourceAssetId: { default: null }, previewAssetId: { default: null } };
   },
-  // Private asset references are restored only through validated native JSON.
+  // 私有资源引用只能从校验过的原生 JSON 中恢复。
   renderHTML({ HTMLAttributes }) {
     return [
       'figure',

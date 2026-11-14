@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { sessionStorageKey } from '../features/auth/auth-storage';
+import { sessionStorageKey } from './session-storage-key';
+import { platformAppActions } from './app-actions';
 import { assertCompatibleBridge } from './desktop-bridge';
 import { freezeDesktopEditing } from './desktop-freeze';
 import {
@@ -79,14 +80,14 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
     } catch {
       return;
     }
-    void lifecycle.navigate(async () => {
-      const { router } = await import('../app/app');
-      // A cancelled history blocker leaves TanStack's navigation promise pending.
-      // Route blockers own their dialogs; do not keep native input/exit frozen.
-      void router
-        .navigate({ href: `${url.pathname}${url.search}${url.hash}` })
-        .catch(() => report('无法跳转，请稍后重试。'));
-    });
+    platformAppActions.dispatch(
+      {
+        type: 'navigate',
+        href: `${url.pathname}${url.search}${url.hash}`,
+        onError: () => report('无法跳转，请稍后重试。'),
+      },
+      deliver => lifecycle.navigate(async () => deliver()),
+    );
   });
   await listen('desktop:close-requested', () => {
     void lifecycle.close();
@@ -115,18 +116,10 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
   };
   await listen('desktop:check-update', () => checkUpdate());
   await listen('desktop:quick-capture', () => {
-    void import('../app/app')
-      .then(async ({ router }) => {
-        await router.navigate({ to: '/captures' });
-        if (router.state.location.pathname !== '/captures') return;
-        // Wait for the inbox's effect to register its existing compose action.
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            window.dispatchEvent(new Event('dontskb:capture-compose'));
-          }),
-        );
-      })
-      .catch(() => report('暂时无法打开收集箱，请检查登录状态。'));
+    platformAppActions.dispatch({
+      type: 'quick-capture',
+      onError: () => report('暂时无法打开收集箱，请检查登录状态。'),
+    });
   });
   return async () => {
     await invoke('desktop_ready');

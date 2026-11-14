@@ -7,8 +7,8 @@ import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
-import { CapturePermissions } from '../personal-agent/capture-permissions';
-import { ConnectionSettingsPanel } from '../personal-agent/connection-settings';
+import { CapturePermissions } from '../personal-agent/settings/capture-permissions';
+import { ConnectionSettingsPanel } from '../personal-agent/settings/connection-settings';
 import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
 
 export function ConnectionsSettings({

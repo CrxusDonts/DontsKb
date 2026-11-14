@@ -1,10 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import {
-  activeCaptureDocumentCount,
-  CaptureCard,
-  captureCardCopy,
-} from '../../../../src/features/captures/capture-card';
+import { activeCaptureDocumentCount, CaptureCard } from '../../../../src/features/captures/listing/capture-card';
+import { captureCardCopy } from '../../../../src/features/captures/listing/capture-copy';
 import { captureFixture } from './capture-fixture';
 
 it('uses domain and path for a URL-only card without repeating the raw URL', () => {

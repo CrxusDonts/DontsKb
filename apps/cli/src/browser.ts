@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 
-/** Best-effort browser opener; failure is non-fatal because the URL is always printed. */
+/** 尽力打开浏览器；失败不影响流程，终端始终会打印链接。 */
 export function openBrowser(url: string, launch: typeof spawn = spawn): Promise<boolean> {
   const command =
     process.platform === 'darwin'

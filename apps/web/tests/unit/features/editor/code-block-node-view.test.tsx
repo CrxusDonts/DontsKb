@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/code-block-node-view';
+import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/node-views/code-block-node-view';
 import { EditorEditabilityProvider } from '../../../../src/features/editor/editability-context';
 
 const codeText = 'const ready: boolean = true;\nconsole.log(ready);';

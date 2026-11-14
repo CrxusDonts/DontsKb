@@ -4,8 +4,14 @@ import { Editor, type Extension } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { richHtml } from '../../../../../../packages/editor/tests/fixtures/markdown/samples';
 import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
-import { createAssetUploadExtension, startAssetUpload } from '../../../../src/features/editor/asset-upload-extension';
-import { ClipboardExtension, INTERNAL_CLIPBOARD_MIME } from '../../../../src/features/editor/clipboard-extension';
+import {
+  createAssetUploadExtension,
+  startAssetUpload,
+} from '../../../../src/features/editor/insertion/asset-upload-extension';
+import {
+  ClipboardExtension,
+  INTERNAL_CLIPBOARD_MIME,
+} from '../../../../src/features/editor/clipboard/clipboard-extension';
 
 import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
 

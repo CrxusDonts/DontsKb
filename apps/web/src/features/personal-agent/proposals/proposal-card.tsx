@@ -237,7 +237,13 @@ export function ProposalCard({
             <NativeProposalContent content={afterNative.document} label="候选正文预览" />
           </div>
         )}
-        {detail?.artifacts && <ArtifactReports reports={detail.artifacts} onAvailabilityChange={setArtifactReady} />}
+        {detail?.artifacts && (
+          <ArtifactReports
+            reports={detail.artifacts}
+            previewInBody={afterNative.status === 'valid'}
+            onAvailabilityChange={setArtifactReady}
+          />
+        )}
         {document && nativeInvalid && (
           <p role="alert" className="text-xs text-kb-danger">
             完整正文无法显示，请重新生成提案后再确认。原始内容与格式属性已保留。

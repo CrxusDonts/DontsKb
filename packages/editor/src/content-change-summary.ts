@@ -40,7 +40,7 @@ function index(document: EditorDocument): Map<string, Entry> {
   visit(document, null);
   return entries;
 }
-// The LIS keeps the largest unchanged sibling sequence; insertion/deletion shifts disappear.
+// 最长递增子序列找出未变的兄弟块；插入或删除造成的位置偏移不会被算成移动。
 function stableIds(ids: string[], positions: Map<string, number>): Set<string> {
   const tails: number[] = [];
   const previous = new Array<number>(ids.length).fill(-1);
@@ -75,7 +75,7 @@ function localText(node: EditorBlock): string {
 }
 function localAttributes(node: EditorBlock): unknown {
   const children = (node.content ?? []).filter(child => typeof child.attrs?.blockId !== 'string');
-  // Equivalent adjacent text runs have the same formatting regardless of segmentation.
+  // 相邻且格式相同的文本合并后比较，避免分段方式影响结果。
   const inline: { value: unknown; length?: number }[] = [];
   let previousTextStyle: string | undefined;
   for (const child of children) {
@@ -94,7 +94,7 @@ function localAttributes(node: EditorBlock): unknown {
       Object.entries(node.attrs ?? {}).filter(([key]) => key !== 'blockId' && !resourceKeys(node).has(key)),
     ),
     marks: node.marks ?? [],
-    // Addressable descendants own their changes. Text is compared separately.
+    // 有独立 ID 的子块单独比较；这里不再比较它们的文字。
     content: onlyPlainText ? [] : inline,
   };
 }
@@ -102,7 +102,7 @@ function resources(node: EditorBlock): unknown {
   return Object.fromEntries(Object.entries(node.attrs ?? {}).filter(([key]) => resourceKeys(node).has(key)));
 }
 
-/** Pure net comparison of validated snapshots, independent of the operations used. */
+/** 只比较两个已校验快照的最终差异，不依赖产生差异的操作。 */
 export function summarizeContentChanges(before: Snapshot, after: Snapshot): ContentChangeSummary {
   const oldEntries = index(before.content);
   const newEntries = index(after.content);

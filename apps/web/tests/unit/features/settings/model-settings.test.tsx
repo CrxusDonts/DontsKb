@@ -34,6 +34,16 @@ function setup(initial = personal) {
   );
   return { api, client, user: userEvent.setup() };
 }
+it('explicitly enables native reasoning summaries without changing stored credentials', async () => {
+  const { api, user } = setup();
+  await screen.findByText('Responses API');
+  const summary = screen.getByRole('switch', { name: '显示推理摘要' });
+  expect(summary).not.toBeChecked();
+  await user.click(summary);
+  await user.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(api.save).toHaveBeenCalledOnce());
+  expect(api.save.mock.calls[0]?.[0]).toMatchObject({ reasoningSummary: true, apiKey: null });
+});
 it('uses the Responses-only settings form and never prefills a saved key', async () => {
   const { api, user, client } = setup();
   expect(await screen.findByText('Responses API')).toBeVisible();

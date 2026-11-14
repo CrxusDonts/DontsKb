@@ -1,5 +1,5 @@
 import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
-import { parseTaskEvents, TaskResyncRequired } from './task-stream';
+import { parseTaskEvents, TaskResyncRequired } from './runtime/task-stream';
 
 export type AgentModels = BackendComponents['schemas']['AgentModel'][];
 export function createPersonalAgentApi(
@@ -8,6 +8,22 @@ export function createPersonalAgentApi(
   origin: string,
 ) {
   return {
+    async executionItems(id: string, cursor?: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/tasks/{id}/execution-items', {
+          params: { path: { id }, query: { ...(cursor ? { cursor } : {}) } },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async executionItem(id: string, itemId: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/tasks/{id}/execution-items/{itemId}', {
+          params: { path: { id, itemId } },
+          signal: signal ?? null,
+        }),
+      );
+    },
     async models(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/models', { signal: signal ?? null }));
     },
@@ -31,6 +47,7 @@ export function createPersonalAgentApi(
       goal: string,
       contextDocumentIds: string[] = [],
       contextCaptureIds: string[] = [],
+      executionInputs?: BackendComponents['schemas']['AgentExecutionInputs'],
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
@@ -41,6 +58,7 @@ export function createPersonalAgentApi(
             goal,
             contextDocumentIds,
             contextCaptureIds,
+            ...(executionInputs ? { executionInputs } : {}),
           } as BackendComponents['schemas']['AgentCreateTask'],
         }),
       );

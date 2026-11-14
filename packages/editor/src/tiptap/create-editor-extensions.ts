@@ -18,7 +18,7 @@ interface EditorExtensionOptions extends ContentExtensionOptions {
 export function createEditorExtensions(options: EditorExtensionOptions = {}): Extensions {
   return [
     ...createContentExtensions(options),
-    // The content factory owns all nodes and marks, including caller-provided NodeViews.
+    // 所有节点和标记都由内容扩展工厂提供，包括调用方传入的 NodeView。
     StarterKit.configure({
       document: false,
       text: false,
@@ -50,7 +50,7 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     BlockCommands,
     BlockHistoryBoundary,
     BlockRangeSelection,
-    // Attributes come from the shared content contract; only generation runs here.
+    // 属性由共享内容契约定义；此处只负责生成 ID。
     UniqueID.extend({ addGlobalAttributes: () => [] }).configure({
       attributeName: 'blockId',
       types: [...BLOCK_ID_NODE_TYPES],

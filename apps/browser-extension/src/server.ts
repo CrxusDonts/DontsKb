@@ -29,7 +29,7 @@ export function verificationUrl(value: string, server: string): string {
       url.pathname !== '/authorize-device'
     )
       throw new Error();
-    // Only the human confirmation code belongs in a browser URL, never device/access/refresh credentials.
+    // 浏览器 URL 只允许包含用户确认码，不能放设备码或访问凭据。
     if ([...url.searchParams.keys()].some(key => key !== 'user_code')) throw new Error();
     return url.href;
   } catch {
