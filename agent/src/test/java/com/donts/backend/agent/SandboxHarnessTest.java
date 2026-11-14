@@ -28,10 +28,24 @@ class SandboxHarnessTest {
         List.of("execute", "write_file", "deliver_artifact", "prepare_code_artifact")) {
       var call = ToolUseBlock.builder().id(name).name(name).input(Map.of()).build();
       var input = new ActingInput(List.of(call));
-      var plain = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+      var plain =
+          new TaskExecutionMiddleware(
+              tasks,
+              lease,
+              () -> true,
+              Schedulers.immediate(),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
       assertThatCode(() -> plain.onActing(null, null, input, ignored -> Flux.empty()).blockLast())
           .doesNotThrowAnyException();
-      var enabled = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+      var enabled =
+          new TaskExecutionMiddleware(
+              tasks,
+              lease,
+              () -> true,
+              Schedulers.immediate(),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
       assertThatCode(() -> enabled.onActing(null, null, input, ignored -> Flux.empty()).blockLast())
           .doesNotThrowAnyException();
     }
@@ -59,7 +73,9 @@ class SandboxHarnessTest {
             mock(TaskStore.class),
             ExecutionLease.builder().kind(TaskKind.AGENT).build(),
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.sandboxAgent(
             mock(Model.class),
@@ -104,7 +120,9 @@ class SandboxHarnessTest {
             mock(TaskStore.class),
             ExecutionLease.builder().kind(TaskKind.AGENT).build(),
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     var called = new java.util.concurrent.atomic.AtomicInteger();
     try (var harness =
         HarnessFactory.sandboxAgent(

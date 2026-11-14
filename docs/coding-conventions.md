@@ -414,6 +414,10 @@ Java 类型或全局序列化配置猜测传输结果。
 
 ## 9. 日志、配置与验证
 
+### AgentScope 扩展位置
+
+模型直接使用AgentScope官方实现。模型调用前的业务预算、活动租约检查和临时上下文注入，使用固定版本公开的`MiddlewareBase.onModelCall`，不为这些职责另写`Model`包装；不为额外检查或自设参数约定增加协议适配层。计数与任务完成判定仍属于应用，不复制框架的执行循环、重试、流式累加或取消机制。固定版本兼容问题先以原生完整流程复现并报告，不静默添加过滤、状态转换或异常包装来掩盖。
+
 日志统一通过 SLF4J 参数化调用，运行实现沿用 Spring Boot 默认 Logback。普通业务类默认通过 Lombok `@Slf4j` 生成 SLF4J
 Logger，不重复手写日志字段；禁止 `System.out`、`System.err`、`printStackTrace()`、`java.util.logging`，以及直接调用 Logback
 或其他日志后端 API。只有出现明确的输出、轮转或结构化需求时才添加自定义 Logback 配置，不预建无用途配置。

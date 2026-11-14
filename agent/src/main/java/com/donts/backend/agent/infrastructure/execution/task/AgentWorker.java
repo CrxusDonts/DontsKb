@@ -10,7 +10,6 @@ import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
-import com.donts.backend.agent.infrastructure.engine.model.IncompleteModelOutputException;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.Set;
@@ -148,9 +147,6 @@ public class AgentWorker implements SmartLifecycle {
       }
       if (code == null && error instanceof CandidatePendingException) {
         code = TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
-      }
-      if (code == null && error instanceof IncompleteModelOutputException) {
-        code = TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
       }
       if (code == null) {
         code =

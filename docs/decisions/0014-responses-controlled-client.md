@@ -1,8 +1,16 @@
 # 0014 Responses 使用受控官方客户端
 
-- 状态：accepted
+- 状态：superseded（2026-11-15，采用官方公开 Builder）
 - 日期：2026-11-09
 - 关联：后端 Responses 接入任务、[Agent 运行说明](../agent-runtime.md)
+
+## 当前决定（2026-11-15）
+
+按用户确认简化模型传输：AgentModelFactory直接使用OpenAIResponsesChatModel公开Builder，删除ControlledResponsesModel、ResponsesProvider、CancellableModelHttpClient、ResponsesUsageCompatibility和专属HttpTransport Bean。不再使用包级构造器或SDK internal构造器，不自行登记网络Call、不改写SSE usage。
+
+传输、日志、重定向、代理及取消沿官方模型/SDK行为；应用保留任务预算、无状态参数、模型版本和业务审批。历史兼容器不再保证缺cache_write_tokens的供应商usage可用，实际供应商需单独核验。以下内容仅保留当时决策依据，不是当前运行规范。
+
+同日继续删除MeteredModel、PersonalMemoryModel和StatelessResponsesModel；当前工厂直接返回官方模型，使用原生模型钩子接业务预算/记忆，不再有应用Model包装。最新验证见[直接官方模型](../verification/2026-11-15-direct-official-model.md)。
 
 ## 背景与约束
 

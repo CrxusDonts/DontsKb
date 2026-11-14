@@ -9,7 +9,6 @@ import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
-import io.agentscope.core.model.transport.OkHttpTransport;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
@@ -108,9 +107,9 @@ class ResponsesNativeStreamingTest {
                     "backend.agent.reasoning-summary",
                     "true")));
     var properties = bound.bind("backend.agent", Bindable.of(AgentModelProperties.class)).get();
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
     var settings = mock(ModelSettings.class);
-    try (var factory = new AgentModelFactory(properties, transport, settings)) {
+    try {
+      var factory = new AgentModelFactory(properties, settings);
       var subscription =
           factory.create().stream(messages(), List.of(), null)
               .subscribeOn(Schedulers.boundedElastic())
@@ -139,13 +138,13 @@ class ResponsesNativeStreamingTest {
         release.countDown();
         assertThat(done.await(3, TimeUnit.SECONDS)).isTrue();
         assertThat(failure.get()).isNull();
-        assertThat(responses.getLast().getFinishReason()).isEqualTo("tool_calls");
+        assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
       } finally {
         release.countDown();
         subscription.dispose();
       }
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }

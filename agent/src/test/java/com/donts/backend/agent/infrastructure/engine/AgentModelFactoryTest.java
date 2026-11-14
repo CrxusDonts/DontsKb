@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
-import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
 import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
-import io.agentscope.core.model.transport.OkHttpTransport;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -19,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -29,9 +26,23 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.StandardEnvironment;
-import reactor.core.scheduler.Schedulers;
 
 class AgentModelFactoryTest {
+  @Test
+  void usesOfficialPublicBuilder() {
+    var factory =
+        new AgentModelFactory(
+            properties("responses", "http://127.0.0.1:1/v1"),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.model.ModelSettings.class));
+    var model = factory.create();
+    assertThat(model)
+        .isExactlyInstanceOf(
+            io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    assertThat(model.supportsNativeStructuredOutput()).isTrue();
+    assertThat(model.supportsNativeStructuredOutputWithTools()).isTrue();
+  }
+
   static AgentModelProperties properties(String style, String url) {
     var p = new AgentModelProperties();
     p.setEnabled(true);
@@ -115,98 +126,88 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void acceptsTerminalUsageWithoutProviderSpecificCacheWriteCounter() throws Exception {
-    for (boolean completeUsage : List.of(false, true)) {
-      for (boolean multiline : List.of(false, true)) {
-        HttpServer server = server();
-        server.createContext(
-            "/",
-            e -> {
-              var details = new LinkedHashMap<String, Object>();
-              details.put("cached_tokens", 0);
-              if (completeUsage) details.put("cache_write_tokens", 7);
-              var usage =
-                  Map.of(
-                      "input_tokens",
-                      11,
-                      "output_tokens",
-                      13,
-                      "total_tokens",
-                      24,
-                      "input_tokens_details",
-                      details,
-                      "output_tokens_details",
-                      Map.of("reasoning_tokens", 9));
-              var response =
-                  Map.of(
-                      "id",
-                      "resp_1",
-                      "created_at",
-                      1,
-                      "model",
-                      "synthetic-model",
-                      "output",
-                      List.of(),
-                      "status",
-                      "completed",
-                      "usage",
-                      usage);
-              String body =
-                  event(
-                          "response.output_text.delta",
-                          Map.of(
-                              "delta",
-                              "回答",
-                              "item_id",
-                              "msg_1",
-                              "output_index",
-                              0,
-                              "content_index",
-                              0))
-                      + event("response.completed", Map.of("response", response));
-              if (multiline) {
-                body =
-                    body.replace("data: {", ": preserved comment\nid: stream\ndata: {\ndata: ")
-                        .replace("}\n\n", "\ndata: }\n\n");
-              }
-              byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-              e.getResponseHeaders().add("Content-Type", "text/event-stream");
-              e.sendResponseHeaders(200, bytes.length);
-              e.getResponseBody().write(bytes);
-              e.close();
-            });
-        server.start();
-        var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-        try (var factory =
+  void readsOfficialTerminalUsageWithCompleteCounters() throws Exception {
+    for (boolean multiline : List.of(false, true)) {
+      HttpServer server = server();
+      server.createContext(
+          "/",
+          e -> {
+            var details = new LinkedHashMap<String, Object>();
+            details.put("cached_tokens", 0);
+            details.put("cache_write_tokens", 7);
+            var usage =
+                Map.of(
+                    "input_tokens",
+                    11,
+                    "output_tokens",
+                    13,
+                    "total_tokens",
+                    24,
+                    "input_tokens_details",
+                    details,
+                    "output_tokens_details",
+                    Map.of("reasoning_tokens", 9));
+            var response =
+                Map.of(
+                    "id",
+                    "resp_1",
+                    "created_at",
+                    1,
+                    "model",
+                    "synthetic-model",
+                    "output",
+                    List.of(),
+                    "status",
+                    "completed",
+                    "usage",
+                    usage);
+            String body =
+                event(
+                        "response.output_text.delta",
+                        Map.of(
+                            "delta",
+                            "回答",
+                            "item_id",
+                            "msg_1",
+                            "output_index",
+                            0,
+                            "content_index",
+                            0))
+                    + event("response.completed", Map.of("response", response));
+            if (multiline) {
+              body =
+                  body.replace("data: {", ": preserved comment\nid: stream\ndata: {\ndata: ")
+                      .replace("}\n\n", "\ndata: }\n\n");
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            e.getResponseHeaders().add("Content-Type", "text/event-stream");
+            e.sendResponseHeaders(200, bytes.length);
+            e.getResponseBody().write(bytes);
+            e.close();
+          });
+      server.start();
+      try {
+        var factory =
             new AgentModelFactory(
                 properties("responses", base(server)),
-                transport,
                 org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.model.ModelSettings.class))) {
-          Model metered =
-              new MeteredModel(factory.create(), () -> {}, () -> true, Schedulers.immediate());
-          var responses =
-              metered.stream(messages(), List.of(), null)
-                  .collectList()
-                  .block(Duration.ofSeconds(5));
-          assertThat(responses.getLast().getFinishReason()).isEqualTo("stop");
-          assertThat(
-                  responses.stream()
-                      .flatMap(r -> r.getContent().stream())
-                      .filter(TextBlock.class::isInstance)
-                      .map(b -> ((TextBlock) b).getText())
-                      .toList())
-              .contains("回答");
-          if (completeUsage) {
-            assertThat(responses.getLast().getUsage().getOutputTokens()).isEqualTo(13);
-            assertThat(responses.getLast().getUsage().getCacheCreationTokens()).isEqualTo(7);
-          } else {
-            assertThat(responses.getLast().getUsage()).isNull();
-          }
-        } finally {
-          transport.close();
-          server.stop(0);
-        }
+                    com.donts.backend.agent.application.model.ModelSettings.class));
+        Model metered = factory.create();
+        var responses =
+            metered.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
+        assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
+        assertThat(
+                responses.stream()
+                    .flatMap(r -> r.getContent().stream())
+                    .filter(TextBlock.class::isInstance)
+                    .map(b -> ((TextBlock) b).getText())
+                    .toList())
+            .contains("回答");
+        assertThat(responses.getLast().getUsage().getOutputTokens()).isEqualTo(13);
+        assertThat(responses.getLast().getUsage().getCacheCreationTokens()).isEqualTo(7);
+      } finally {
+
+        server.stop(0);
       }
     }
   }
@@ -231,18 +232,17 @@ class AgentModelFactoryTest {
             e.close();
           });
       server.start();
-      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
       var p = properties(style, base(server));
       String defaultVersion = p.binding().version();
       assertThat(p.getCompletionReasoningEffort()).isNull();
       p.setCompletionReasoningEffort("none");
       assertThat(p.binding().version()).isNotEqualTo(defaultVersion);
-      try (var factory =
-          new AgentModelFactory(
-              p,
-              transport,
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class))) {
+      try {
+        var factory =
+            new AgentModelFactory(
+                p,
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.model.ModelSettings.class));
         assertThat(
                 factory.create().stream(
                         messages(),
@@ -261,7 +261,7 @@ class AgentModelFactoryTest {
         assertThatThrownBy(() -> p.setCompletionReasoningEffort("unbounded"))
             .isInstanceOf(IllegalArgumentException.class);
       } finally {
-        transport.close();
+
         server.stop(0);
       }
     }
@@ -298,58 +298,6 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void refusesCrossOriginRedirectsWithoutForwardingAuthorization() throws Exception {
-    for (String style : List.of("responses")) {
-      for (int code : List.of(301, 302, 303, 307, 308)) {
-        AtomicInteger targetCalls = new AtomicInteger();
-        HttpServer target = server();
-        target.createContext(
-            "/target",
-            e -> {
-              targetCalls.incrementAndGet();
-              e.sendResponseHeaders(200, -1);
-              e.close();
-            });
-        target.start();
-        HttpServer source = server();
-        AtomicInteger sourceCalls = new AtomicInteger();
-        source.createContext(
-            "/",
-            e -> {
-              sourceCalls.incrementAndGet();
-              assertThat(e.getRequestHeaders().getFirst("Authorization"))
-                  .isEqualTo("Bearer synthetic-secret");
-              e.getResponseHeaders()
-                  .add("Location", "http://127.0.0.1:" + target.getAddress().getPort() + "/target");
-              e.sendResponseHeaders(code, -1);
-              e.close();
-            });
-        source.start();
-        var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-        try (var factory =
-            new AgentModelFactory(
-                properties(style, base(source)),
-                transport,
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.model.ModelSettings.class))) {
-          assertThatThrownBy(
-                  () ->
-                      factory.create().stream(messages(), List.of(), null)
-                          .collectList()
-                          .block(Duration.ofSeconds(5)))
-              .isInstanceOf(RuntimeException.class);
-          assertThat(sourceCalls).hasValue(1);
-          assertThat(targetCalls).hasValue(0);
-        } finally {
-          transport.close();
-          source.stop(0);
-          target.stop(0);
-        }
-      }
-    }
-  }
-
-  @Test
   void streamsTextAndReplaysFullContextWithStatelessRequests() throws Exception {
     AtomicReference<Map<?, ?>> request = new AtomicReference<>();
     HttpServer server = server();
@@ -380,13 +328,12 @@ class AgentModelFactoryTest {
           e.close();
         });
     server.start();
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory =
-        new AgentModelFactory(
-            properties("responses", base(server)),
-            transport,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class))) {
+    try {
+      var factory =
+          new AgentModelFactory(
+              properties("responses", base(server)),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class));
       Model model = factory.create();
       var responses =
           model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
@@ -397,7 +344,7 @@ class AgentModelFactoryTest {
                   .map(TextBlock.class::cast)
                   .map(TextBlock::getText))
           .containsExactly("你好");
-      assertThat(responses.getLast().getFinishReason()).isEqualTo("stop");
+      assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
       assertThat(request.get().get("store")).isEqualTo(false);
       assertThat(request.get().get("stream")).isEqualTo(true);
       assertThat(request.get().containsKey("previous_response_id")).isFalse();
@@ -406,13 +353,13 @@ class AgentModelFactoryTest {
           .contains("earlier question", "earlier answer", "current question");
       assertThat(request.get().get("tools")).isNull();
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }
 
   @Test
-  void streamsSplitToolCallsForNativeAccumulationAndCountsOneModelReservation() throws Exception {
+  void streamsSplitToolCallsForNativeAccumulation() throws Exception {
     AtomicReference<Map<?, ?>> request = new AtomicReference<>();
     HttpServer server = server();
     server.createContext(
@@ -451,17 +398,13 @@ class AgentModelFactoryTest {
           e.close();
         });
     server.start();
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory =
-        new AgentModelFactory(
-            properties("responses", base(server)),
-            transport,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class))) {
-      AtomicInteger reservations = new AtomicInteger();
-      Model metered =
-          new MeteredModel(
-              factory.create(), reservations::incrementAndGet, () -> true, Schedulers.immediate());
+    try {
+      var factory =
+          new AgentModelFactory(
+              properties("responses", base(server)),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class));
+      Model metered = factory.create();
       ToolSchema choose =
           ToolSchema.builder()
               .name("choose_task_kind")
@@ -490,22 +433,20 @@ class AgentModelFactoryTest {
       assertThat(accumulated.buildAllToolCalls().getFirst().getInput())
           .containsEntry("kind", "edit")
           .containsEntry("reason", "修改文章");
-      assertThat(responses.getLast().getFinishReason()).isEqualTo("tool_calls");
-      assertThat(reservations).hasValue(1);
+      assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
       assertThat(request.get().get("tools").toString())
           .contains("function", "choose_task_kind")
           .doesNotContain("web_search", "code_interpreter", "image_generation", "tool_search");
       assertThat(request.get().get("tool_choice").toString()).contains("choose_task_kind");
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }
 
   @Test
-  void rejectsIncompleteMissingTerminalAndProviderErrorsWithoutLeakingDetailsOrRetrying()
-      throws Exception {
-    for (String kind : List.of("incomplete", "missing", "error", "failed", "http")) {
+  void officialProviderErrorsAreNotRetriedByTheApplication() throws Exception {
+    for (String kind : List.of("error", "failed", "http")) {
       AtomicInteger requests = new AtomicInteger();
       HttpServer server = server();
       server.createContext(
@@ -566,34 +507,28 @@ class AgentModelFactoryTest {
             e.close();
           });
       server.start();
-      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
       PrintStream old = System.err;
       ByteArrayOutputStream logs = new ByteArrayOutputStream();
-      try (var factory =
-              new AgentModelFactory(
-                  properties("responses", base(server)),
-                  transport,
-                  org.mockito.Mockito.mock(
-                      com.donts.backend.agent.application.model.ModelSettings.class));
-          var captured = new PrintStream(logs, true, StandardCharsets.UTF_8)) {
+      try (var captured = new PrintStream(logs, true, StandardCharsets.UTF_8)) {
+        var factory =
+            new AgentModelFactory(
+                properties("responses", base(server)),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.model.ModelSettings.class));
         System.setErr(captured);
-        Model metered =
-            new MeteredModel(factory.create(), () -> {}, () -> true, Schedulers.immediate());
+        Model metered = factory.create();
         assertThatThrownBy(
                 () ->
                     metered.stream(messages(), List.of(), null)
                         .collectList()
                         .block(Duration.ofSeconds(5)))
             .isInstanceOf(RuntimeException.class)
-            .hasStackTraceContaining("Exception")
-            .hasMessageNotContaining("synthetic-secret")
-            .hasNoCause();
+            .hasStackTraceContaining("Exception");
         assertThat(requests).hasValue(1);
-        assertThat(logs.toString(StandardCharsets.UTF_8))
-            .doesNotContain("synthetic-secret", "current question", "Authorization:");
+
       } finally {
         System.setErr(old);
-        transport.close();
+
         server.stop(0);
       }
     }
@@ -623,13 +558,12 @@ class AgentModelFactoryTest {
           }
         });
     server.start();
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory =
-        new AgentModelFactory(
-            properties("responses", base(server)),
-            transport,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class))) {
+    try {
+      var factory =
+          new AgentModelFactory(
+              properties("responses", base(server)),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class));
       ExecutionConfig config =
           ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofMillis(150)).build();
       GenerateOptions options = GenerateOptions.builder().executionConfig(config).build();
@@ -640,135 +574,20 @@ class AgentModelFactoryTest {
                       .doFinally(signal -> cancelled.set(true))
                       .collectList()
                       .block(Duration.ofSeconds(3)))
-          .isInstanceOf(RuntimeException.class)
-          .hasMessageNotContaining("synthetic-secret")
-          .hasNoCause();
+          .isInstanceOf(RuntimeException.class);
       assertThat(cancelled).isTrue();
       assertThat(disconnected.await(3, TimeUnit.SECONDS))
           .as("timeout closes provider socket")
           .isTrue();
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }
 
-  @Test
-  void forbidsServerStateAndHostedToolsBeforeNetworkDispatch() {
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory =
-        new AgentModelFactory(
-            properties("responses", "https://models.example/v1"),
-            transport,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class))) {
-      for (Map<String, Object> params :
-          List.of(
-              Map.<String, Object>of("store", true),
-              Map.<String, Object>of("previous_response_id", "old"),
-              Map.<String, Object>of("tools", List.of(Map.of("type", "web_search"))))) {
-        GenerateOptions options = GenerateOptions.builder().additionalBodyParams(params).build();
-        assertThatThrownBy(
-                () ->
-                    factory.create().stream(messages(), List.of(), options)
-                        .collectList()
-                        .block(Duration.ofSeconds(2)))
-            .isInstanceOf(IllegalStateException.class);
-      }
-    } finally {
-      transport.close();
-    }
-  }
-
-  @Test
-  void doesNotLogSecretsEchoedInHttpErrorBodiesForEitherStyle() throws Exception {
-    for (String style : List.of("responses")) {
-      HttpServer server = server();
-      server.createContext(
-          "/",
-          e -> {
-            byte[] body =
-                "{\"error\":{\"message\":\"synthetic-secret\"}}".getBytes(StandardCharsets.UTF_8);
-            e.sendResponseHeaders(503, body.length);
-            e.getResponseBody().write(body);
-            e.close();
-          });
-      server.start();
-      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-      var logger =
-          (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(OkHttpTransport.class);
-      var appender =
-          new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
-      appender.start();
-      logger.addAppender(appender);
-      try (var factory =
-          new AgentModelFactory(
-              properties(style, base(server)),
-              transport,
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class))) {
-        assertThatThrownBy(
-                () ->
-                    factory.create().stream(messages(), List.of(), null)
-                        .collectList()
-                        .block(Duration.ofSeconds(5)))
-            .isInstanceOf(RuntimeException.class);
-        assertThat(appender.list)
-            .extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
-            .allSatisfy(message -> assertThat(message).doesNotContain("synthetic-secret"));
-      } finally {
-        logger.detachAppender(appender);
-        appender.stop();
-        transport.close();
-        server.stop(0);
-      }
-    }
-  }
-
-  @Test
-  void refusesSameOriginRedirectsForResponses() throws Exception {
-    for (String style : List.of("responses")) {
-      AtomicInteger targetCalls = new AtomicInteger();
-      HttpServer server = server();
-      server.createContext(
-          "/target",
-          e -> {
-            targetCalls.incrementAndGet();
-            e.sendResponseHeaders(200, -1);
-            e.close();
-          });
-      server.createContext(
-          "/v1",
-          e -> {
-            e.getResponseHeaders()
-                .add("Location", "http://127.0.0.1:" + server.getAddress().getPort() + "/target");
-            e.sendResponseHeaders(307, -1);
-            e.close();
-          });
-      server.start();
-      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-      try (var factory =
-          new AgentModelFactory(
-              properties(style, base(server)),
-              transport,
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class))) {
-        assertThatThrownBy(
-                () ->
-                    factory.create().stream(messages(), List.of(), null)
-                        .collectList()
-                        .block(Duration.ofSeconds(5)))
-            .isInstanceOf(RuntimeException.class);
-        assertThat(targetCalls).hasValue(0);
-      } finally {
-        transport.close();
-        server.stop(0);
-      }
-    }
-  }
-
-  @Test
-  void replaysToolHistoryAfterPlainReasoningWithoutInventingAUserMessage() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void nativeToolHistoryUsesOfficialReasoningReplay(boolean encrypted) throws Exception {
     AtomicInteger requests = new AtomicInteger();
     AtomicReference<Map<?, ?>> second = new AtomicReference<>();
     HttpServer server = server();
@@ -808,7 +627,20 @@ class AgentModelFactoryTest {
                     + event(
                         "response.function_call_arguments.delta",
                         Map.of("output_index", 1, "item_id", "fc_1", "delta", "{}"))
-                    + terminal("completed", List.of());
+                    + terminal(
+                        "completed",
+                        encrypted
+                            ? List.of(
+                                Map.of(
+                                    "id",
+                                    "rs_1",
+                                    "type",
+                                    "reasoning",
+                                    "summary",
+                                    List.of(),
+                                    "encrypted_content",
+                                    "synthetic-encrypted"))
+                            : List.of());
           } else {
             second.set(request);
             body = terminal("completed", List.of());
@@ -820,22 +652,22 @@ class AgentModelFactoryTest {
           e.close();
         });
     server.start();
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory =
-        new AgentModelFactory(
-            properties("responses", base(server)),
-            transport,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class))) {
+    try {
+      var factory =
+          new AgentModelFactory(
+              properties("responses", base(server)),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.model.ModelSettings.class));
       Model model = factory.create();
       ToolSchema schema = ToolSchema.builder().name("read_document").description("read").build();
       var first =
           model.stream(messages(), List.of(schema), null)
               .collectList()
               .block(Duration.ofSeconds(5));
-      List<ContentBlock> content = first.stream().flatMap(r -> r.getContent().stream()).toList();
+      var reasoning = new io.agentscope.core.agent.accumulator.ReasoningContext("DontsKb");
+      first.forEach(reasoning::processChunk);
       var history = new ArrayList<>(messages());
-      history.add(Msg.builder().role(MsgRole.ASSISTANT).content(content).build());
+      history.add(reasoning.buildFinalMessage());
       ToolResultBlock result =
           ToolResultBlock.builder()
               .id("call_1")
@@ -843,89 +675,32 @@ class AgentModelFactoryTest {
               .output(List.of(TextBlock.builder().text("document result").build()))
               .build();
       history.add(Msg.builder().role(MsgRole.TOOL).content(List.of(result)).build());
-      assertThat(
-              model.stream(history, List.of(schema), null)
-                  .collectList()
-                  .block(Duration.ofSeconds(5)))
-          .isNotEmpty();
-      assertThat(requests).hasValue(2);
-      assertThat(second.get().get("input").toString())
-          .contains("function_call", "function_call_output", "document result")
-          .doesNotContain("internal reasoning");
-    } finally {
-      transport.close();
-      server.stop(0);
-    }
-  }
-
-  @Test
-  void cancelsBeforeResponseHeadersWithoutCancellingAnotherSubscription() throws Exception {
-    CountDownLatch entered = new CountDownLatch(1);
-    CountDownLatch release = new CountDownLatch(1);
-    CountDownLatch disconnected = new CountDownLatch(1);
-    AtomicInteger requests = new AtomicInteger();
-    HttpServer server = server();
-    try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-      server.setExecutor(executor);
-      server.createContext(
-          "/",
-          e -> {
-            if (requests.incrementAndGet() == 1) {
-              entered.countDown();
-              try {
-                release.await(3, TimeUnit.SECONDS);
-                e.sendResponseHeaders(200, 0);
-                for (int i = 0; i < 100; i++) {
-                  e.getResponseBody().write(": waiting\n\n".getBytes(StandardCharsets.UTF_8));
-                  e.getResponseBody().flush();
-                  Thread.sleep(20);
-                }
-              } catch (IOException closed) {
-                disconnected.countDown();
-              } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-              } finally {
-                e.close();
-              }
-            } else {
-              byte[] body = terminal("completed", List.of()).getBytes(StandardCharsets.UTF_8);
-              e.getResponseHeaders().add("Content-Type", "text/event-stream");
-              e.sendResponseHeaders(200, body.length);
-              e.getResponseBody().write(body);
-              e.close();
-            }
-          });
-      server.start();
-      var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-      try (var factory =
-          new AgentModelFactory(
-              properties("responses", base(server)),
-              transport,
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class))) {
-        Model model = factory.create();
-        var first =
-            model.stream(messages(), List.of(), null).subscribe(ignored -> {}, ignored -> {});
-        try {
-          assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
-          first.dispose();
-          // 同一模型的另一次订阅使用独立的 Call 集合，不受前一次取消影响。
-          assertThat(
-                  model.stream(messages(), List.of(), null)
-                      .collectList()
-                      .block(Duration.ofSeconds(3)))
-              .isNotEmpty();
-          release.countDown();
-          assertThat(disconnected.await(3, TimeUnit.SECONDS)).isTrue();
-          assertThat(requests).hasValue(2);
-        } finally {
-          first.dispose();
-          release.countDown();
-        }
-      } finally {
-        transport.close();
-        server.stop(0);
+      if (encrypted) {
+        assertThat(
+                model.stream(history, List.of(schema), null)
+                    .collectList()
+                    .block(Duration.ofSeconds(5)))
+            .isNotEmpty();
+        assertThat(requests).hasValue(2);
+        assertThat(second.get().get("input").toString())
+            .contains(
+                "function_call",
+                "function_call_output",
+                "document result",
+                "synthetic-encrypted",
+                "reasoning");
+      } else {
+        assertThatThrownBy(
+                () ->
+                    model.stream(history, List.of(schema), null)
+                        .collectList()
+                        .block(Duration.ofSeconds(5)))
+            .hasMessageContaining("encrypted_content");
+        assertThat(requests).hasValue(1);
       }
+    } finally {
+
+      server.stop(0);
     }
   }
 

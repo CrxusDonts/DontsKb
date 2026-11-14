@@ -20,6 +20,6 @@ ADR 记录会影响后续实现的选择。每条写背景、候选、理由、�
 | [0012](0012-native-content-only.md)                    | accepted                                               | 删除原型正文与root字段，只保留原生协议及增量数据库约束                                         |
 | [0013](0013-consolidate-business-modules.md)           | accepted                                               | 七模块边界、blog命名、导入导出归knowledge、账号偏好归identity、全局搜索归app、纯错误包归common |
 
-| [0014](0014-responses-controlled-client.md) | accepted（本次 Responses 接入） | 官方模型受控客户端与固定版本桥接 |
+| [0014](0014-responses-controlled-client.md) | superseded（采用官方公开 Builder） | 历史受控客户端桥接，已删除 |
 
 状态使用 proposed、accepted、superseded。改变 accepted 决定时建立新 ADR，并在旧记录中标注替代关系；不抹去原始取舍。文档“已接受”不能代替代码与测试的完成证据。

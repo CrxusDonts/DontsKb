@@ -199,13 +199,13 @@ Agent的语义适配只生成知识模块公开`ContentEditOperation`，正式�
 
 ## 个人模型设置与任务版本
 
-Responses 使用固定 AgentScope 2.0.4 原生摘要与工具增量；应用只在最终完整性校验后允许框架派发工具。`preparing:<tool>` 是持久化的展示进度，不预留执行预算、不代表调用已经执行。推理摘要由个人模型版本的 `reasoningSummary` 明确选择，V49保存不可变版本；不支持时直接暴露供应商错误，不隐式降级重发。
+Responses直接使用固定AgentScope2.0.4官方模型，协议解析、工具参数累加和历史重放使用原生实现，不再有应用Model包装。业务ACL、授权、预算和正式写入仍在产品边界检查；任务完成处拒绝官方最终元数据中明确非completed的结果。`preparing:<tool>` 是展示进度，不预留执行预算、不代表调用已经执行。推理摘要由个人模型版本的`reasoningSummary`明确选择，V49保存不可变版本；不支持时直接返回供应商错误，不隐式降级重发。
 
 恢复按真实框架断点区分未派发 PENDING、权限确认和带 external request 标记的外部执行；后者只有匹配的正式业务回执才能续接。受控 MCP 使用原生客户端握手和显式有界分页；沙箱在命令前后保存工作区，成功结果必须匹配执行后快照，未知命令不得自动重派。验证范围见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
 
 `application/model/ModelSettings`负责owner隔离、CAS及操作回执；V39维护配置头、不可变版本和原操作结果。个人版本先注册现有模型外键，任务受理按owner选当前版本，后台工厂仅按可信lease的owner/modelId/modelVersion读取原版本。地址、模型或Key更新不改变已受理的Responses任务，个人停用不自动回退部署默认。
 
-Key只经统一Bearer写入，使用独立部署主密钥和owner/model版本AAD的AES-256-GCM保存。网页只读`hasApiKey`和非秘密元数据，空Key保持个人旧凭据，不能复用部署Key。连接验证字面IP和全部DNS结果，禁止私网/元数据、重定向与代理；模型根基础地址适配不放宽MCP路径策略。详见[模型服务设置](features/model-settings.md)。
+Key只经统一Bearer写入，使用独立部署主密钥和owner/model版本AAD的AES-256-GCM保存。网页只读`hasApiKey`和非秘密元数据，空Key保持个人旧凭据，不能复用部署Key。模型保存时保留地址策略校验；执行直接使用官方Responses公开Builder，DNS、重定向、代理与取消沿官方SDK，不再维护模型HTTP注入。MCP保持自身网络策略，详见[模型服务设置](features/model-settings.md)。
 
 Agent 的所有 E2B 执行经 `infrastructure.sandbox.e2b.E2bRuntime` 与同包的 `E2bExecutionSession` 创建/连接/收尾，`E2bFiles` 统一文件协议。`sandbox.shared` 保存配置、路径、会话规格及固定执行模板；`sandbox.workspace` 负责归档、输入材料与技能投影。按需会话、围栏、会话桥接和状态加密留在 `sandbox`，不让 SDK 适配反向依赖业务装配。图表组件只做业务编码/校验，不依赖 E2B SDK 或 OkHttp，通用任务桥接也不自行构建 SDK/HTTP；`SandboxRuntimeArchitectureTest` 固定此边界。单一环境包含图表和 Python/Node，详见[代码沙箱](features/agent-sandbox.md)。
 

@@ -123,6 +123,7 @@ class SyntheticMcp(BaseHTTPRequestHandler):
 
 
 class SyntheticModel(BaseHTTPRequestHandler):
+    reasoning_fixture = 'summary-only'
     def log_message(self, *_):
         pass
 
@@ -151,14 +152,20 @@ class SyntheticModel(BaseHTTPRequestHandler):
         return result
 
     def response_event(self, kind, **values):
+        if kind == 'response.reasoning_summary_text.delta':
+            self.reasoning_item_id = values['item_id']
         self.sequence += 1
         values.update(type=kind, sequence_number=self.sequence)
         self.wfile.write(('event: ' + kind + '\ndata: ' + json.dumps(values, ensure_ascii=False) + '\n\n').encode())
         self.wfile.flush()
 
     def response_terminal(self, status='completed', output=None):
+        output = list(output or [])
+        if self.reasoning_fixture == 'encrypted' and getattr(self, 'reasoning_item_id', None):
+            output.insert(0, {'id': self.reasoning_item_id, 'type': 'reasoning', 'summary': [],
+                              'encrypted_content': 'c3ludGhldGljLXJlYXNvbmluZw=='})
         self.response_event('response.' + status, response={'id': 'resp_synthetic', 'object': 'response',
-            'created_at': 1, 'status': status, 'model': 'contract-only', 'output': output or []})
+            'created_at': 1, 'status': status, 'model': 'contract-only', 'output': output})
 
     def emit(self, text=None, tool=None, tools=None):
         if tool is not None and tools is not None:
@@ -1111,10 +1118,13 @@ def main():
     parser.add_argument('--client-root', type=Path, required=True)
     parser.add_argument('--scenario', choices=['all', 'history', 'agent', 'rich-content', 'artifacts', 'model-settings'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
+    parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
+                        help='Explicit synthetic reasoning replay mode; summary-only retains the native 2.0.4 failure probe')
     parser.add_argument('--skip-format-check', action='store_true', help='Skip only Spotless for known unrelated worktree formatting; still run all unit and JDBC tests')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
     args = parser.parse_args()
+    SyntheticModel.reasoning_fixture = args.reasoning_fixture
     signal.signal(signal.SIGTERM, stop)
     run_id = secrets.token_hex(6)
     directory = ROOT / '.local/agent-tests' / run_id

@@ -137,7 +137,7 @@ class ClientRuntime:
 
     def exercise(self, skip_blog_build: bool):
         jar = ROOT / 'backend-app/target/donts-backend.jar'
-        acceptance = self.client / 'apps/web/scripts/java-acceptance.mjs'
+        acceptance = self.client / 'apps/web/scripts/client-acceptance.mjs'
         if not jar.is_file() or not acceptance.is_file():
             raise RuntimeError('Build the backend JAR and provide the migrated client checkout first.')
         # 固定本次运行使用的构建产物，避免后续构建改变测试对象。
@@ -197,7 +197,7 @@ class ClientRuntime:
                           client_env, self.client, 'web')
         self.wait_http(web_origin, web)
         self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node',
-                  'scripts/java-acceptance.mjs'],
+                  'scripts/client-acceptance.mjs'],
                  {**client_env, 'DONTS_TEST_ORIGIN': web_origin,
                   'DONTS_TEST_BACKEND_ORIGIN': backend_origin,
                   'DONTS_TEST_USERNAME': 'client-test', 'DONTS_TEST_PASSWORD': password,

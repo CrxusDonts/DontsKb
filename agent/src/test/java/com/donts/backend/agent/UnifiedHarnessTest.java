@@ -146,7 +146,14 @@ class UnifiedHarnessTest {
 
   @Test
   void fixedCatalogReservesEveryAllowedToolAndRejectsHostAndLegacyPlanTools() {
-    var middleware = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var middleware =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     var calls = new AtomicInteger();
     for (String name : EXPECTED) {
       var input = new ActingInput(List.of(call(name)));
@@ -185,7 +192,14 @@ class UnifiedHarnessTest {
                   .containsExactlyInAnyOrderElementsOf(EXPECTED);
               return text();
             });
-    var middleware = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var middleware =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit(), middleware)) {
       assertThat(AgentToolCatalog.NAMES).containsAll(EXPECTED).containsAll(TavilyOperation.NAMES);
@@ -221,7 +235,13 @@ class UnifiedHarnessTest {
                       .finishReason("tool_calls")
                       .build());
       var middleware =
-          new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+          new TaskExecutionMiddleware(
+              tasks,
+              lease,
+              () -> true,
+              Schedulers.immediate(),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
       try (var harness =
           HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit(), middleware)) {
         var events =
@@ -256,7 +276,14 @@ class UnifiedHarnessTest {
                         .finishReason("tool_calls")
                         .build()
                     : text());
-    var middleware = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var middleware =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit(), middleware)) {
       var events =

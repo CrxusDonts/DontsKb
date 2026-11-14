@@ -116,7 +116,13 @@ class AgentToolPolicyTest {
         TaskStore store = mock(TaskStore.class);
         ExecutionLease lease = ExecutionLease.builder().kind(kind).build();
         var middleware =
-            new TaskExecutionMiddleware(store, lease, () -> true, Schedulers.immediate());
+            new TaskExecutionMiddleware(
+                store,
+                lease,
+                () -> true,
+                Schedulers.immediate(),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
         ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();
         var input = new ActingInput(List.of(call));
         AtomicInteger dispatches = new AtomicInteger();

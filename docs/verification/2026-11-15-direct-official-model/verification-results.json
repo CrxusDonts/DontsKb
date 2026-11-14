@@ -1,0 +1,28 @@
+{
+  "command": "python3 scripts/test_agent.py --client-root /Users/donts/Desktop/DontsKb --reasoning-fixture encrypted",
+  "exit": 0,
+  "unit": {
+    "tests": 897,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 33
+  },
+  "jdbc": {
+    "tests": 39,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "browser": true,
+  "checkstyle": true,
+  "spotless": true,
+  "testExclusions": [],
+  "modelFixture": "encrypted",
+  "syntheticModel": true,
+  "realModel": false,
+  "realExternalMcp": false,
+  "realE2b": false,
+  "summaryOnlyKnownFailure": ".local/agent-tests/958a8cfdf01a",
+  "evidence": ".local/agent-tests/55920aecb5d9",
+  "obsoleteClassesInJar": []
+}

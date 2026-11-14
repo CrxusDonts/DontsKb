@@ -145,7 +145,14 @@ class ArtifactHarnessTest {
                     .build());
           }
         };
-    var execution = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var execution =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
       var events =
@@ -295,7 +302,14 @@ class ArtifactHarnessTest {
                     .build());
           }
         };
-    var execution = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var execution =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
       harness

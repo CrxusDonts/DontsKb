@@ -18,7 +18,8 @@
 `TaskKind` 使用稳定 code/desc，公开 JSON 与存储仍使用既有 code。`MaterialContentReader` 负责正文加载、字节/hash 校验和
 UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料用例协调。
 
-`AgentScopeEngine` 负责模型与能力装配、断点/审批恢复、事件推进及一次补交；`CompletionReviewer` 使用同一个计费模型进行无工具完成复核，不绕过任务预算。
+`AgentScopeEngine` 负责模型与能力装配、断点/审批恢复、事件推进及一次补交。模型预算、活动检查和已确认个人记忆在`TaskExecutionMiddleware.onModelCall`接入原生生命周期，不再装配MeteredModel或PersonalMemoryModel。`PersonalMemoryContext`仅生成临时请求上下文，不实现Model、不写框架历史；下一次调用重新读取权威记忆。
+`CompletionReviewer`的历史无工具复核直接使用同一模型，在发起请求的位置预留预算并准备临时记忆，不通过模型装饰器。统一AGENT任务不额外复核。
 `ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；不会单独提交、异步发送或取代归属及租约检查。
 
 存储实现以 `Mybatis<Store端口名>` 命名。MybatisTaskStore保留原公开构造与事务边界，包级TaskLifecycle接收状态、完成判定与fencing职责，BudgetReservations接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
@@ -183,7 +184,7 @@ MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V
 独立commit，不等于业务事务；关闭自动建表。Redis仍使用既有Redisson/Sa-Token，不保存权威任务。
 
 后台最多2个任务、每会话1个活动任务。虚拟worker和专用有界Reactor
-scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护所有提交。任务冻结owner与发起设备会话的不可逆引用，不保存Bearer；运行前、模型/工具边界及运行中检查会话撤销。Jackson2/3分别配置，不替换公共mapper。模型与连接重定向及自动重试关闭。
+scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护所有提交。任务冻结owner与发起设备会话的不可逆引用，不保存Bearer；运行前、模型/工具边界及运行中检查会话撤销。Jackson2/3分别配置，不替换公共mapper。MCP连接保留独立网络策略；模型HTTP采用官方SDK行为。
 
 公开API统一为 `/api/v1/agent`，JSON使用 `{code,desc,data}`；静态Java OpenAPI生成客户端：
 
@@ -224,8 +225,7 @@ Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui`
 | `BACKEND_AGENT_SANDBOX_E2B_API_KEY` | E2B控制面私有Key，支持E2B_SANDBOX_API_KEY别名；仅用于 Java 远端图形程序及按需代码执行，不进入模型或沙箱环境 |
 | `BACKEND_AGENT_SANDBOX_TEMPLATE_ID` | 唯一私有执行环境，图表预置程序与普通代码共用；缺失明确unavailable；见[作品专题](features/agent-rich-content.md#通用沙箱执行模板) |
 
-不从默认凭据链或旧仓库 `.env` 读取密钥。模型和连接重定向均关闭，不把授权头转发到另一来源；禁用 AgentScope
-原始日志，应用只记录安全状态与异常类别。配置可受理不代表真实模型能力已验证。统一「设置 → 模型服务」可保存本人地址、模型名与Key，新任务直接使用最新个人版本；旧任务及审批恢复保持原Responses版本。个人配置停用不会偷偷回退部署默认；详情见[模型服务设置](features/model-settings.md)。
+不从默认凭据链或旧仓库 `.env` 读取密钥。MCP连接继续关闭重定向；模型采用官方SDK传输默认值。禁用AgentScope原始日志，应用只记录安全状态与异常类别；模型SDK日志不再另行覆盖。配置可受理不代表真实模型能力已验证。统一「设置 → 模型服务」可保存本人地址、模型名与Key，新任务直接使用最新个人版本；旧任务及审批恢复保持原Responses版本。个人配置停用不会偷偷回退部署默认；详情见[模型服务设置](features/model-settings.md)。
 
 公开 HTTP 见[静态 OpenAPI](../backend-app/src/main/resources/static/openapi.yaml)。SSE 为显式流式例外，以 authenticated
 fetch 消费；快照和 sequence 恢复、重复事件去重、7天增量过期边界和未来游标强制重同步。单连接25秒，最多64观察者；最终任务/回答不依赖增量保留。
@@ -301,13 +301,13 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 可选联网能力见 [Tavily工具](features/tavily.md)：受控Search/Extract/Crawl和持久化异步Research，配置后才装配，沿用任务预算、材料与恢复边界。它们是应用函数工具，下文仍禁止模型供应商托管web_search。
 
 只保留官方Responses运行路径，已删除Chat Completions分支与直接模型扩展依赖。旧`api-style=chat`显式配置会启动失败；历史Chat任务保留审计并按模型不可用受阻，不重放或自动转换。
-Responses采用流式输出、完整本地上下文，主执行使用 low 推理强度、最多16384输出token，单次总请求/框架时限180秒（空闲读取90秒）。历史任务完成复核仍为8192；统一任务不额外复核。
+Responses采用流式输出、完整本地上下文，主执行使用 low 推理强度、最多16384输出token，单次请求/框架时限180秒，HTTP超时由官方Builder按执行配置设置。历史任务完成复核仍为8192；统一任务不额外复核。
 推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此历史复核保持8192上限。每轮12次与300秒任务预算保持；更大的单请求额度不增加任务预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
 
 完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响历史任务的完成复核；主执行使用独立的low策略。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
 此前真实模型验收的 `/models` 元数据报告hy4默认high、支持high/low/none。独立high复核在8192下仍可耗尽token或90秒超时；low探测65秒完成但另次仍截断，故当时真实验收显式选择复核none，同一旧证据1.6秒返回含false的完整JSON。这些结果仅证明当时的历史类型切片；统一任务已经去除复核和rubric要求，仍沿用ASK与正式回执边界，真实模型需重新验收。输出预算计入推理token及强度控制见[OpenRouter官方说明](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)。
 
-官方2.0.4适配器读取 Responses `usage.input_tokens_details.cache_write_tokens` 时假定字段存在，但OpenRouter实测仅返回 `cached_tokens`。受控客户端只在这项缺失时省略整段可选usage，避免SDK在终止事件处抛错；不伪造零计数，完整usage原样保留。任务展示仍使用服务端预留的请求数、工具数和实际用时，不依赖provider token细项。该兼容器按完整事件有界处理SSE（包含多行data、注释与id），工具、正文、状态继续由官方SDK解析，取消仍关闭真实连接。
+直接使用官方2.0.4 Responses公开Builder，不注入客户端、不改写SSE。原usage兼容器已删除；该版本对缺少`cache_write_tokens`的供应商usage曾有兼容问题，历史OpenRouter验收不代表当前链路已验证。任务展示继续使用自身请求数、工具数与用时；真实供应商兼容性需单独核验。
 
 Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
 统一入口提供固定目录的应用函数工具，历史任务仍按原类型装配；不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
@@ -324,9 +324,8 @@ BACKEND_AGENT_COMPLETION_REASONING_EFFORT=none
 ```
 
 默认只允许 HTTPS；测试才显式允许字面量 `127.0.0.1` / `[::1]` 的 HTTP。
-地址禁止 userinfo、query、fragment；Responses关闭重定向和隐式重试，不使用环境代理。
-Responses 客户端强制 SDK 日志 OFF，即便宿主设置 OPENAI_LOG=debug 也不输出协议正文。
-SDK 注入边界和升级检查见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
+地址禁止 userinfo、query、fragment；模型连接、重定向、代理、日志及网络取消沿官方模型/SDK默认行为，应用不再维护共享HTTP或Call登记。框架单请求仍配置maxAttempts=1和180秒时限；停止沿框架订阅取消，不提供额外响应头前Call取消保证。
+公开Builder替代同包桥接的决定见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
 合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；
 缺省为responses且不再接受chat。合成通过不代表真实OpenRouter模型、外部MCP或原生设备已验收。
@@ -390,7 +389,8 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 模型设置可显式启用 `reasoningSummary`（部署默认 `BACKEND_AGENT_REASONING_SUMMARY=false`），通过原生
 `reasoning.summary=auto` 请求摘要；不支持时失败，不自动降级重发。偏好随不可变模型版本冻结，见[模型设置](features/model-settings.md)。
 
-工具参数片段立即交原生累加器和事件流；终止前仍严格校验完整 JSON，缺终止、非对象或损坏参数不得派发。
+模型直接使用官方OpenAIResponsesChatModel；流式解析、工具参数累加、推理历史重放和错误保留原生行为。删除StatelessResponsesModel及其参数白名单、finishReason改写、推理过滤和通用异常重抛，不迁移到另一层模型包装。任务完成判定读取原生最终消息的openai.response.status，明确非completed不作为产品任务完成；不改写模型事件。
+固定2.0.4对带工具的非加密ThinkingBlock重放会报错；仅摘要输入与encrypted_content输入分别测试，不用夹具替换掩盖原生限制。具体测试模式、完整链路与未验证边界见[直接官方模型验收](verification/2026-11-15-direct-official-model.md)。
 `ModelCallStart` 更新模型阶段；`ToolCallStart` 写入 `currentAction=preparing:工具名`，表示仍在生成调用参数。
 前端显示准备进度，并不把它计入已执行尝试；真实 acting/审批仍复用现有预算与正式回执。Model 包装链保留能力与响应 metadata。
 

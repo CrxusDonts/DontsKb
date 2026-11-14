@@ -10,7 +10,6 @@ import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
 import io.agentscope.core.message.*;
-import io.agentscope.core.model.transport.OkHttpTransport;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -69,14 +68,9 @@ class PersonalModelFactoryTest {
     props.setApiKey("synthetic");
     props.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
     props.setModelName("reasoning");
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(props, transport, mock(ModelSettings.class))) {
-      var model =
-          new MeteredModel(
-              factory.create(),
-              () -> {},
-              () -> true,
-              reactor.core.scheduler.Schedulers.immediate());
+    try {
+      var factory = new AgentModelFactory(props, mock(ModelSettings.class));
+      var model = factory.create();
       assertThatCode(
               () ->
                   model.stream(
@@ -86,7 +80,7 @@ class PersonalModelFactoryTest {
                       .blockLast(Duration.ofSeconds(8)))
           .doesNotThrowAnyException();
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }
@@ -125,7 +119,7 @@ class PersonalModelFactoryTest {
                       "total_tokens",
                       2,
                       "input_tokens_details",
-                      Map.of("cached_tokens", 0),
+                      Map.of("cached_tokens", 0, "cache_write_tokens", 0),
                       "output_tokens_details",
                       Map.of("reasoning_tokens", 0)));
           byte[] bytes =
@@ -160,8 +154,8 @@ class PersonalModelFactoryTest {
     when(settings.pinned("other", old.id())).thenReturn(Optional.empty());
     when(settings.storageAvailable()).thenReturn(true);
     when(settings.key(old)).thenReturn("old-synthetic-key");
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties, transport, settings)) {
+    try {
+      var factory = new AgentModelFactory(properties, settings);
       assertThat(factory.binding("owner").name()).isEqualTo("new-model");
       var lease =
           ExecutionLease.builder()
@@ -181,7 +175,7 @@ class PersonalModelFactoryTest {
           .isInstanceOf(RuntimeException.class);
       assertThat(count).hasValue(1);
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }
@@ -224,8 +218,8 @@ class PersonalModelFactoryTest {
     properties.setEnabled(true);
     properties.setAllowLoopbackHttp(true);
     var settings = mock(ModelSettings.class);
-    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
-    try (var factory = new AgentModelFactory(properties, transport, settings)) {
+    try {
+      var factory = new AgentModelFactory(properties, settings);
       for (String suffix : List.of("", "/")) {
         var config =
             ModelConfiguration.builder()
@@ -254,7 +248,7 @@ class PersonalModelFactoryTest {
       }
       assertThat(calls).hasValue(2);
     } finally {
-      transport.close();
+
       server.stop(0);
     }
   }

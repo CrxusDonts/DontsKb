@@ -98,10 +98,10 @@ ASK/ConfirmResult/外部结果恢复，不新增依赖或采用上游main接口�
 官方模型为 `io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel`，自定义地址使用 `baseUrl(String)`；
 内部工厂默认 `maxRetries(0)`，超时取 `GenerateOptions.executionConfig.timeout`。
 SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（授权头脱敏，但正文可能含秘密）。
-本项目通过固定版本薄桥接注入官方客户端，强制关闭重定向、SDK 日志、隐式重试与代理；维护边界见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
+本项目直接使用官方公开Builder，不注入HTTP客户端；传输、日志、重定向、代理和取消采用官方行为。原同包桥接与usage兼容器已删除，决定见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
 选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；当前只保留Responses，已删除原Chat路径和`agentscope-extensions-model-openai`直接依赖。
-入口为 `AgentModelFactory`、`StatelessResponsesModel`、`ControlledResponsesModel`；升级必须重新运行协议及真实 JAR 验收。
+唯一模型装配入口为`AgentModelFactory`，直接返回官方`OpenAIResponsesChatModel`。不再实现Model装饰器或转换finishReason；store=false由公开生成选项配置，预算/记忆使用原生钩子，协议解析和重放沿官方实现。升级仍需运行协议及真实JAR验收。
 
 来源：[扩展 POM](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-model-openai-official/2.0.4/agentscope-extensions-model-openai-official-2.0.4.pom)、
 [模型源码](https://github.com/agentscope-ai/agentscope-java/blob/v2.0.4/agentscope-extensions/agentscope-extensions-model/agentscope-extensions-model-openai-official/src/main/java/io/agentscope/extensions/model/openaiofficial/OpenAIResponsesChatModel.java)、

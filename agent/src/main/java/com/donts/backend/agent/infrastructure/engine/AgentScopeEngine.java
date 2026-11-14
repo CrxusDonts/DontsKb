@@ -23,10 +23,8 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
-import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryModel;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
-import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
@@ -140,7 +138,7 @@ public class AgentScopeEngine implements AgentEngine {
   private final Scheduler agentBlockingScheduler;
 
   /**
-   * 禁用隐式重试、代理与重定向的模型HTTP传输。
+   * 通过官方公开Builder装配模型。
    */
   private final AgentModelFactory modelFactory;
 
@@ -194,7 +192,7 @@ public class AgentScopeEngine implements AgentEngine {
       BooleanSupplier keepRunning,
       DemandSandbox session) {
     TaskKind kind = lease.requireKind();
-    Model metered = executionModel(lease, keepRunning);
+    Model model = modelFactory.create(lease);
     // 1. 固定本次模型并装饰预算与实时记忆；断点恢复时避免重复注入历史。
     ArrayList<Msg> input = initialInput(lease, session);
     AtomicReference<String> result = new AtomicReference<String>();
@@ -202,7 +200,7 @@ public class AgentScopeEngine implements AgentEngine {
     AtomicBoolean external = new AtomicBoolean();
     FencedAgentStateStore guarded = executionState(lease, session);
     // 2. 只装配任务类型对应的工具与权限，所有框架状态写入受当前租约隔离。
-    try (HarnessAgent harness = harness(metered, lease, keepRunning, guarded, session)) {
+    try (HarnessAgent harness = harness(model, lease, keepRunning, guarded, session)) {
       RuntimeContext ctx =
           RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
       if (session != null) {
@@ -265,8 +263,7 @@ public class AgentScopeEngine implements AgentEngine {
         if (kind != TaskKind.ANSWER && kind != TaskKind.AGENT && result.get() != null) {
           List<Msg> executionContext = harness.getDelegate().getAgentState(ctx).getContext();
           RubricCheck check =
-              completionReviewer.review(
-                  metered, lease, result.get(), keepRunning, executionContext);
+              completionReviewer.review(model, lease, result.get(), keepRunning, executionContext);
           tasks.rubric(lease, check);
           if (!check.passed()) {
             if (attempt == 1) {
@@ -315,14 +312,6 @@ public class AgentScopeEngine implements AgentEngine {
       tasks.retryAnswer(lease);
       return false;
     }
-  }
-
-  private Model executionModel(ExecutionLease lease, BooleanSupplier keepRunning) {
-    Model provider = modelFactory.create(lease);
-    PersonalMemoryModel memoryModel =
-        new PersonalMemoryModel(provider, personalMemory, lease.ownerId());
-    return new MeteredModel(
-        memoryModel, () -> tasks.reserveModel(lease), keepRunning, agentBlockingScheduler);
   }
 
   private FencedAgentStateStore executionState(ExecutionLease lease, DemandSandbox session) {
@@ -385,7 +374,8 @@ public class AgentScopeEngine implements AgentEngine {
       FencedAgentStateStore guarded,
       DemandSandbox session) {
     TaskExecutionMiddleware execution =
-        new TaskExecutionMiddleware(tasks, lease, keepRunning, agentBlockingScheduler);
+        new TaskExecutionMiddleware(
+            tasks, lease, keepRunning, agentBlockingScheduler, personalMemory);
     if (session != null) {
       return sandboxExecution.harness(
           model,
@@ -459,6 +449,10 @@ public class AgentScopeEngine implements AgentEngine {
     } else if (event instanceof TextBlockDeltaEvent text) {
       delta.accept(text.getDelta());
     } else if (event instanceof AgentResultEvent answer) {
+      Object status = answer.getResult().getMetadata().get("openai.response.status");
+      if (status != null && !"completed".equals(status)) {
+        throw new IllegalStateException("Provider result is not completed");
+      }
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending && writes(lease)) {
       prepareApproval(pending, lease, approval, external);

@@ -91,7 +91,12 @@ class EditHarnessTest {
         };
     var middleware =
         new TaskExecutionMiddleware(
-            mock(TaskStore.class), lease, () -> true, Schedulers.immediate());
+            mock(TaskStore.class),
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         HarnessFactory.edit(model, new InMemoryAgentStateStore(), toolkit, middleware)) {
       var events =

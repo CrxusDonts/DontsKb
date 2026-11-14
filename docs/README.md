@@ -98,3 +98,9 @@ Agent 提示词 Markdown 与启动校验：[本轮验证](verification/2026-11-1
 AgentScope 2.0.4 全接入审查：[发布 API、流式与恢复问题及证据](verification/2026-11-14-agentscope-usage-audit.md)。
 
 对应修复：[原生流式、断点恢复、记忆、MCP 与沙箱验证](verification/2026-11-14-agentscope-audit-fixes.md)。
+
+模型传输简化：[删除自定义注入、使用官方Responses Builder](verification/2026-11-15-official-responses-builder.md)。
+
+原生模型钩子：[删除计量/记忆Model包装及接入层检查](verification/2026-11-15-native-model-hooks.md)。
+
+直接官方模型：[删除最后的协议包装与原生完整流程](verification/2026-11-15-direct-official-model.md)。

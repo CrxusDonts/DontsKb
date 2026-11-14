@@ -1,17 +1,22 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskExecutionContext;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.MiddlewareBase;
+import io.agentscope.core.middleware.ModelCallInput;
 import io.agentscope.core.middleware.ReasoningInput;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -41,9 +46,35 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
    */
   private final Scheduler blocking;
 
+  /** 每次模型请求读取当前用户已确认的记忆。 */
+  private final PersonalMemoryStore memories;
+
   @Override
   public int order() {
     return 10000;
+  }
+
+  @Override
+  public Flux<AgentEvent> onModelCall(
+      Agent agent,
+      RuntimeContext ctx,
+      ModelCallInput input,
+      Function<ModelCallInput, Flux<AgentEvent>> next) {
+    return Flux.defer(
+            () -> {
+              if (!active.getAsBoolean()) {
+                return Flux.error(new CancellationException());
+              }
+              tasks.reserveModel(lease);
+              PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease.ownerId());
+              List<Msg> messages = memory.messages(input.messages());
+              ModelCallInput request =
+                  messages == input.messages()
+                      ? input
+                      : new ModelCallInput(messages, input.tools(), input.options(), input.model());
+              return next.apply(request).publishOn(blocking, 1);
+            })
+        .subscribeOn(blocking);
   }
 
   @Override

@@ -73,7 +73,7 @@ revision_conflict，不自动合并或重基。
 
 ## SDK与CLI
 
-Java SDK入口`@dontskb/sdk/java`提供`content.read/block`与`edits.preview/commit`，类型来自生成OpenAPI。CLI当前用法见客户端仓库
+客户端SDK入口`@dontskb/sdk`提供`content.read/block`与`edits.preview/commit`，类型来自生成OpenAPI。CLI当前用法见客户端仓库
 `docs/cli.md`：
 
 ```bash

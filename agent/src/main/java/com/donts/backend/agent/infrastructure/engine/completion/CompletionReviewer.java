@@ -4,12 +4,14 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.ConversationStore;
+import com.donts.backend.agent.application.task.port.TaskRunContext;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.completion.model.DocumentReadEvidence;
+import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.common.json.JsonUtils;
@@ -41,7 +43,7 @@ public class CompletionReviewer {
   /**
    * 保存任务进度，并管理执行租约和预算。
    */
-  private final ConversationStore tasks;
+  private final TaskRunContext tasks;
 
   /**
    * 创建不可变提案并读取审批结果。
@@ -67,6 +69,9 @@ public class CompletionReviewer {
    * 从同一租约Harness检查点读取原生工具证据，不访问其他会话。
    */
   private final DocumentReadEvidenceReader documentReads;
+
+  /** 复核请求读取当前已确认记忆，不写入框架历史。 */
+  private final PersonalMemoryStore memories;
 
   public RubricCheck review(
       Model model,
@@ -115,7 +120,7 @@ public class CompletionReviewer {
             "answer",
             answer);
     String data = JsonUtils.toJson(reviewData);
-    // 2. 复用执行入口传入的计费模型，不开放工具；停止检查和90秒预算同样约束复核。
+    // 2. 历史复核直接调用同一模型，调用前预留业务预算，不开放工具。
     Msg systemMessage = Msg.builder().role(MsgRole.SYSTEM).textContent(prompt).build();
     Msg userMessage = Msg.builder().role(MsgRole.USER).textContent(data).build();
     List<Msg> messages = List.of(systemMessage, userMessage);
@@ -125,7 +130,16 @@ public class CompletionReviewer {
             .reasoningEffort(properties.getCompletionReasoningEffort())
             .build();
     List<ChatResponse> response =
-        model.stream(messages, List.of(), options)
+        Flux.defer(
+                () -> {
+                  if (!keepRunning.getAsBoolean()) {
+                    return Flux.error(new CancellationException());
+                  }
+                  tasks.reserveModel(lease);
+                  PersonalMemoryContext memory =
+                      new PersonalMemoryContext(memories, lease.ownerId());
+                  return model.stream(memory.messages(messages), List.of(), options);
+                })
             .subscribeOn(agentBlockingScheduler)
             .takeUntilOther(
                 Flux.interval(Duration.ofSeconds(1))

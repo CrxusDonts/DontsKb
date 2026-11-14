@@ -83,7 +83,14 @@ class ApprovalResumptionAuditTest {
             return Mono.just(ToolResultBlock.text("authoritative read result"));
           }
         });
-    var middleware = new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate());
+    var middleware =
+        new TaskExecutionMiddleware(
+            tasks,
+            lease,
+            () -> true,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var agent =
         ReActAgent.builder()
             .name("DontsKb")

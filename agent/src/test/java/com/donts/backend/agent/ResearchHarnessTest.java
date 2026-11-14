@@ -88,7 +88,13 @@ class ResearchHarnessTest {
             new InMemoryAgentStateStore(),
             new Toolkit(),
             new PlanFilesystem(tasks, lease),
-            new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate()))) {
+            new TaskExecutionMiddleware(
+                tasks,
+                lease,
+                () -> true,
+                Schedulers.immediate(),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class)))) {
       var ctx = RuntimeContext.builder().userId("owner").sessionId("run").build();
       var events =
           harness.streamEvents("研究", ctx).collectList().block(java.time.Duration.ofSeconds(10));

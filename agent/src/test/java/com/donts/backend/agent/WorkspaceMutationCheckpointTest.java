@@ -86,7 +86,9 @@ class WorkspaceMutationCheckpointTest {
             fixture.tasks,
             fixture.lease,
             () -> true,
-            reactor.core.scheduler.Schedulers.immediate());
+            reactor.core.scheduler.Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
         execution.harness(
             org.mockito.Mockito.mock(io.agentscope.core.model.Model.class),

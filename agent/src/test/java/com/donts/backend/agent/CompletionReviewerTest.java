@@ -11,7 +11,6 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
-import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
@@ -100,9 +99,7 @@ class CompletionReviewerTest {
                       .build());
             }
           };
-      Model metered =
-          new MeteredModel(
-              provider, reservations::incrementAndGet, () -> true, Schedulers.immediate());
+      doAnswer(ignored -> reservations.incrementAndGet()).when(tasks).reserveModel(lease);
       var reviewer =
           new CompletionReviewer(
               tasks,
@@ -111,11 +108,12 @@ class CompletionReviewerTest {
               Schedulers.immediate(),
               properties,
               new com.donts.backend.agent.infrastructure.engine.completion
-                  .DocumentReadEvidenceReader());
+                  .DocumentReadEvidenceReader(),
+              mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
       assertThat(
               reviewer
                   .review(
-                      metered,
+                      provider,
                       lease,
                       "有依据的回答",
                       () -> true,

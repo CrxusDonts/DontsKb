@@ -1,0 +1,63 @@
+package com.donts.backend.agent;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
+import io.agentscope.core.event.AgentResultEvent;
+import io.agentscope.core.message.Msg;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class NativeTaskResultTest {
+  @Test
+  void explicitIncompleteProviderResultCannotCompleteProductTask() {
+    var engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
+    var output = new AtomicReference<String>();
+    var event =
+        new AgentResultEvent(
+            Msg.builder()
+                .textContent("partial")
+                .metadata(Map.of("openai.response.status", "incomplete"))
+                .build());
+    assertThatThrownBy(
+            () ->
+                ReflectionTestUtils.invokeMethod(
+                    engine,
+                    "consume",
+                    event,
+                    ExecutionLease.builder().build(),
+                    null,
+                    output,
+                    new AtomicBoolean(),
+                    new AtomicBoolean()))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(output.get()).isNull();
+  }
+
+  @Test
+  void officialCompletedResultIsAcceptedWithoutFinishReasonTranslation() {
+    var engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
+    var output = new AtomicReference<String>();
+    var event =
+        new AgentResultEvent(
+            Msg.builder()
+                .textContent("complete")
+                .metadata(Map.of("openai.response.status", "completed"))
+                .build());
+    ReflectionTestUtils.invokeMethod(
+        engine,
+        "consume",
+        event,
+        ExecutionLease.builder().build(),
+        null,
+        output,
+        new AtomicBoolean(),
+        new AtomicBoolean());
+    assertThat(output).hasValue("complete");
+  }
+}

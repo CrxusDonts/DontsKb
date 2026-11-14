@@ -24,7 +24,7 @@
 ### A1 · P2 · 推理摘要缺少原生配置，最终元数据转换不是真正的推理增量
 
 - [AgentModelFactory](../../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/model/AgentModelFactory.java) 只固定 `store=false`，没有配置官方说明中的 `reasoning.summary`。
-- [StatelessResponsesModel](../../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/model/StatelessResponsesModel.java) 的逐调用参数检查进一步拒绝除 `store=false` 外的一切 additionalBodyParams，包括官方支持的 `reasoning.summary=auto`。允许无状态请求并不意味着必须禁止摘要参数。
+- [StatelessResponsesModel](2026-11-14-agentscope-usage-audit/StatelessResponsesModel.before.java.txt) 的逐调用参数检查进一步拒绝除 `store=false` 外的一切 additionalBodyParams，包括官方支持的 `reasoning.summary=auto`。允许无状态请求并不意味着必须禁止摘要参数。
 - 发布版 `ResponsesStreamingAssembler` 对 `response.reasoning_summary_text.delta` 立即产生 ThinkingBlock；对 `response.reasoning_text.delta` 只累计，直到终止事件才放入 `openai.reasoning.text` 元数据。
 - [ReasoningTextTranslator](2026-11-14-agentscope-usage-audit/ReasoningTextTranslator.before.java.txt) 在收到最终元数据后才转换，无法把已经累计完毕的文本恢复成先前时刻的流。其注释中“增量还原”的表述会让人高估及时性。
 
@@ -55,7 +55,7 @@
 
 ### A4 · P2 · 合法多行记忆超过 2000 行后静默遗漏
 
-- [PersonalMemoryModel](../../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/memory/PersonalMemoryModel.java) 每次固定读取 `memoryGet(...,1,2000)`。
+- [PersonalMemoryModel](2026-11-14-agentscope-usage-audit/PersonalMemoryModel.before.java.txt) 每次固定读取 `memoryGet(...,1,2000)`。
 - [记忆规则](../../agent/src/main/java/com/donts/backend/agent/domain/memory/service/PersonalMemoryPolicy.java) 允许多行，每条最多 1024 码点，总量最多 50 条。实际允许规模可以超过 2000 行。
 - 正式 MemoryGetTool 不会为此次行数裁剪附加截断标记；模型又没有补读记忆工具。
 
