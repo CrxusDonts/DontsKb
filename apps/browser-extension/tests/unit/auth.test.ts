@@ -1,4 +1,4 @@
-import { SdkError } from '@dontskb/sdk/java';
+import { SdkError } from '@dontskb/sdk';
 import { expect, it, vi } from 'vitest';
 import { ExtensionAuth } from '../../src/auth';
 import { normalizeServer, serverPermission, verificationUrl } from '../../src/server';
@@ -216,8 +216,8 @@ it('rejects an old popup binding after server/account changes and serializes int
   expect(await x.store.read()).toBeNull();
 });
 it('keeps a real shared-limit response pending and honors its Retry-After after worker restart', async () => {
-  const { createJavaClient } = await import('@dontskb/sdk/java');
-  const client = createJavaClient({
+  const { createClient } = await import('@dontskb/sdk');
+  const client = createClient({
     baseUrl: 'https://kb.example',
     fetch: async () =>
       Response.json(

@@ -102,9 +102,9 @@ fi
 
 installed_help=$("$extract_dir/dontskb" --help)
 case "$installed_help" in
-  'DontsKb Java CLI ('*) ;;
+  'DontsKb CLI ('*'java-v1'*|'DontsKb Java CLI ('*'java-v1'*) ;;
   *)
-    printf 'Release %s is not a Java backend CLI; existing installation is unchanged.\n' "$tag" >&2
+    printf 'Release %s does not advertise the supported java-v1 protocol; existing installation is unchanged.\n' "$tag" >&2
     exit 1
     ;;
 esac

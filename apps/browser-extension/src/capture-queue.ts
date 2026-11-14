@@ -1,14 +1,14 @@
-import { type JavaCapture, type JavaCaptureInput, type JavaIdentity, SdkError } from '@dontskb/sdk/java';
+import { type Capture, type CaptureInput, type Identity, SdkError } from '@dontskb/sdk';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 export interface CaptureJob {
   id: string;
   clientOperationId: string;
-  input: JavaCaptureInput;
+  input: CaptureInput;
   /** 已保存的请求不能改发到另一台服务器。 */
   server: string;
-  owner: JavaIdentity | null;
+  owner: Identity | null;
   state: 'queued' | 'sending' | 'succeeded' | 'failed' | 'unknown';
-  receipt?: Pick<JavaCapture, 'id' | 'revision'>;
+  receipt?: Pick<Capture, 'id' | 'revision'>;
   errorCode?: string;
   updatedAt: string;
   attempts: number;
@@ -21,9 +21,9 @@ interface QueueState {
 }
 export type QueueSender = {
   server: string;
-  identity: JavaIdentity;
+  identity: Identity;
   isCurrent?(): boolean;
-  send(input: JavaCaptureInput): Promise<Pick<JavaCapture, 'id' | 'revision'>>;
+  send(input: CaptureInput): Promise<Pick<Capture, 'id' | 'revision'>>;
 };
 export class CaptureQueue {
   private storage: TrustedStorage;
@@ -47,7 +47,7 @@ export class CaptureQueue {
       return structuredClone(result);
     });
   }
-  async enqueue(input: JavaCaptureInput, server: string, owner: JavaIdentity | null = null): Promise<CaptureJob> {
+  async enqueue(input: CaptureInput, server: string, owner: Identity | null = null): Promise<CaptureJob> {
     return this.mutate(state => {
       const existing = state.jobs.find(
         job => job.clientOperationId === input.clientOperationId && job.server === server,
@@ -79,7 +79,7 @@ export class CaptureQueue {
   async get(id: string) {
     return (await this.read()).jobs.find(job => job.id === id) ?? null;
   }
-  async recent(server: string, owner: JavaIdentity | null) {
+  async recent(server: string, owner: Identity | null) {
     return (await this.read()).jobs
       .filter(job => job.server === server && (!job.owner || (owner && job.owner.id === owner.id)))
       .slice(-200)
@@ -151,7 +151,7 @@ export class CaptureQueue {
           return job;
         });
         if (!claimed || sender.isCurrent?.() === false) break;
-        let receipt: Pick<JavaCapture, 'id' | 'revision'> | undefined;
+        let receipt: Pick<Capture, 'id' | 'revision'> | undefined;
         let state: CaptureJob['state'] = 'succeeded';
         let errorCode: string | undefined;
         try {

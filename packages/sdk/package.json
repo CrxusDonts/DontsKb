@@ -10,18 +10,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./java": {
-      "types": "./dist/java.d.ts",
-      "import": "./dist/java.js"
     }
   },
   "files": [
-    "dist",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/client.d.ts",
+    "dist/base-url.d.ts",
+    "dist/errors.d.ts",
     "README.md"
   ],
   "scripts": {
-    "build": "tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:./java.js --outfile=dist/index.js && esbuild src/java.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/java.js",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/index.js",
     "check": "tsc --noEmit && tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run tests/unit",
     "test:artifact": "tsc --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext tests/artifact/consumer.mts && node --test tests/artifact/*.test.mjs"

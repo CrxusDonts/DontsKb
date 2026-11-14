@@ -1,6 +1,6 @@
 # 测试与环境
 
-[文档导航](README.md) · [开发指南](development.md) · [清理边界](java-only.md)
+[文档导航](README.md) · [开发指南](development.md) · [清理边界](client-backend-boundary.md)
 
 ## 默认确定性检查
 

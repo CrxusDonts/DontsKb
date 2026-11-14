@@ -1,6 +1,6 @@
 # 架构
 
-[文档导航](README.md) · [Java-only 边界](java-only.md)
+[文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 唯一业务后端
 
@@ -22,7 +22,7 @@ flowchart LR
 - apps/web 保留编辑器、页面树、收集、发布、偏好、设备授权及个人 Agent。`features/shell/app-shell.tsx` 提供侧栏、顶栏、右侧面板与移动抽屉的布局插槽。`shared-shell.tsx` 复用账户菜单、快捷键和 Agent 面板，`shell-commands.ts` 生成公共导航与主题命令。`WorkspaceShell` 装配文档相关功能，`WorkspaceAppFrame` 为独立页面提供外壳；两者不再分别维护公共命令表。`DocumentWorkspaceHost` 保持外壳挂载，文档模块继续负责草稿、保存与离开保护。
 - packages/editor 是本地 Tiptap 模型、Markdown 与编辑操作；本地编辑版本与 Java schemaVersion=4 传输封装分离。document-contract 只做明确适配，不建立第二套服务端兼容协议。
 - packages/api-client 保存唯一 Java OpenAPI 镜像与生成类型；backend-client 统一业务 envelope，附件原始下载保留二进制。
-- packages/sdk 的根入口与 /java 导出同一个 Java 客户端；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。
+- packages/sdk 通过根入口 `@dontskb/sdk` 导出 `createClient` 及客户端类型；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。
 - apps/blog 展示 Java 返回的公开 HTML、目录和下载信息，并提供独立预览；不接收应用 Bearer。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
 
 ## Feature 内部组织与公开入口

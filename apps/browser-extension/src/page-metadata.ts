@@ -1,4 +1,4 @@
-import type { JavaCaptureInput } from '@dontskb/sdk/java';
+import type { CaptureInput } from '@dontskb/sdk';
 export interface PageMetadata {
   url: string;
   title: string | null;
@@ -21,7 +21,7 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
       : bounded(doc.getSelection()?.toString(), 20001),
   };
 }
-export function toCaptureInput(page: PageMetadata, note: string, clientOperationId: string): JavaCaptureInput {
+export function toCaptureInput(page: PageMetadata, note: string, clientOperationId: string): CaptureInput {
   let url: URL;
   try {
     url = new URL(page.url);

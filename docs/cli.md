@@ -159,10 +159,10 @@ dontskb exchange export --document-id <id> [--include-descendants] --out workspa
 
 ```bash
 corepack pnpm --filter @dontskb/api-client backend:generate --source /path/to/authoritative-java-openapi.yaml
-node apps/cli/scripts/generate-java-content-schema.mjs
+node apps/cli/scripts/generate-content-schema.mjs
 ```
 
-第二个命令将快照提取为 CLI 的 `java-content-schema.generated.ts`，同时供输入校验与 schema 输出使用。服务端仍负责节点结构、预算、归属、资源和事务完整校验。
+第二个命令将快照提取为 CLI 的 `content-schema.generated.ts`，同时供输入校验与 schema 输出使用。服务端仍负责节点结构、预算、归属、资源和事务完整校验。
 
 | 退出码 | 含义 |
 | --- | --- |

@@ -1,4 +1,4 @@
-import type { JavaCaptureInput } from '@dontskb/sdk/java';
+import type { CaptureInput } from '@dontskb/sdk';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Textarea } from '@dontskb/ui/kit/textarea';
@@ -39,7 +39,7 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [job, setJob] = useState<CaptureJob | null>(null);
   const [jobs, setJobs] = useState<CaptureJob[]>([]);
-  const frozen = useRef<JavaCaptureInput | null>(null);
+  const frozen = useRef<CaptureInput | null>(null);
   const frozenOwner = useRef<CaptureBinding | null>(null);
   const jobId = useRef<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);

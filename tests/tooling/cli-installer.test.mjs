@@ -18,7 +18,8 @@ async function makeRelease(
     skillText = 'test capture skill\n',
     includeSkill = true,
     version = '0.4.0-java',
-    java = true,
+    protocol = true,
+    legacyHelp = false,
   } = {},
 ) {
   const release = join(root, 'release');
@@ -28,7 +29,7 @@ async function makeRelease(
   const binary = join(staging, 'dontskb');
   await writeFile(
     binary,
-    `#!/bin/sh\ncase "$1" in\n--version) printf '${version}\\n' ;;\n--help) printf '${java ? 'DontsKb Java CLI (java-v1)' : 'DontsKb CLI'}\\n' ;;\nesac\n`,
+    `#!/bin/sh\ncase "$1" in\n--version) printf '${version}\\n' ;;\n--help) printf '${protocol ? (legacyHelp ? 'DontsKb Java CLI (java-v1)' : 'DontsKb CLI (独立 java-v1 配置与凭据)') : 'DontsKb CLI (legacy)'}\\n' ;;\nesac\n`,
     { mode: 0o755 },
   );
   const skillDir = join(staging, 'skills/dontskb-capture');
@@ -168,10 +169,10 @@ test('installer keeps the existing CLI when checksum verification fails', async 
   }
 });
 
-test('installer can install Java binary-only releases and reports no bundled Skill', async () => {
+test('installer can install older binary-only releases and reports no bundled Skill', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-old-'));
   try {
-    const release = await makeRelease(root, { includeSkill: false });
+    const release = await makeRelease(root, { includeSkill: false, legacyHelp: true });
     const fakeBin = await makeFakeTools(root, release);
     const installDir = join(root, 'installed');
     const result = await runInstaller({
@@ -235,7 +236,7 @@ for (const failure of ['staging', 'publication']) {
 test('installer rejects a legacy protocol artifact before replacing the existing CLI', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-legacy-'));
   try {
-    const release = await makeRelease(root, { version: '0.1.0', java: false });
+    const release = await makeRelease(root, { version: '0.1.0', protocol: false });
     const fakeBin = await makeFakeTools(root, release, '0.1.0');
     const installDir = join(root, 'installed');
     await mkdir(installDir, { recursive: true });
@@ -250,7 +251,7 @@ test('installer rejects a legacy protocol artifact before replacing the existing
       FAKE_GH_LOG: join(root, 'gh.log'),
     });
     assert.notEqual(result.code, 0);
-    assert.match(result.stderr, /not a Java backend CLI/);
+    assert.match(result.stderr, /does not advertise the supported java-v1 protocol/);
     assert.equal(await readFile(installed, 'utf8'), original);
     assert.deepEqual(await readdir(installDir), ['dontskb']);
   } finally {

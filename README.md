@@ -60,7 +60,7 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 | CLI | 在终端搜索、阅读、收集、预览确认材料及 CAS 保存原生正文 | [当前命令与边界](apps/cli/README.md) |
 | Node.js SDK | 在脚本中复用设备授权、原生正文与附件流程 | [@dontskb/sdk](packages/sdk/README.md) |
 
-桌面端连接已有的 DontsKb 服务。扩展与 CLI 在浏览器中完成设备授权后接入：扩展通过 ZIP 安装，使用浏览器开发者模式；当前 Java CLI 与扩展以本地构建产物完成验收，既有 Release 不会自动包含本轮改动。SDK 是仓库内私有工作区包。
+桌面端连接已有的 DontsKb 服务。扩展与 CLI 在浏览器中完成设备授权后接入：扩展通过 ZIP 安装，使用浏览器开发者模式；当前 CLI 与扩展以本地构建产物完成验收，既有 Release 不会自动包含本轮改动。SDK 是仓库内私有工作区包。
 
 ## 快速开始
 
@@ -114,7 +114,7 @@ apps/cli/                dontskb CLI 与收集 Skill
 apps/blog/               Astro 个人博客
 packages/editor/         正文契约、编辑扩展与 Markdown 转换
 packages/api-client/     Java OpenAPI 快照、生成类型及统一响应解包
-packages/sdk/            Java API 的多端 SDK
+packages/sdk/            公开 API 的多端 SDK
 packages/ui/             Web、桌面与扩展的公共组件与主题
 packages/shared/         共享类型与文档排序
 ops/ · scripts/ · tests/ 部署、开发与验证工具
@@ -150,4 +150,4 @@ docs/                    当前专题文档与历史设计记录
 
 本轮完成本地集成及隔离验收，没有发布新客户端产物、推送或部署生产；Android debug 构建不代表真机体验验收。
 
-旧后端、旧 SDK/协议与运维链的清理范围、保留数据和验证见 [Java-only 边界](docs/java-only.md)。
+旧后端、旧 SDK/协议与运维链的清理范围、保留数据和验证见 [客户端与后端边界](docs/client-backend-boundary.md)。

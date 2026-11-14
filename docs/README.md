@@ -1,6 +1,6 @@
 # 文档导航
 
-[返回项目首页](../README.md) · [Java-only 边界与退役记录](java-only.md)
+[返回项目首页](../README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 这里是仓库知识的入口。按任务进入对应专题；需要判断产品范围或体验取舍时阅读[产品与工程共识](product.md)，无需为每次修改通读文档。
 
@@ -42,6 +42,8 @@
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
 
 ## 设计背景与历史验收
+
+待复核设计：[Agent 工具、执行策略与交互统一改造（2026-11-15）](superpowers/specs/2026-11-15-agent-tools-execution-interaction-design.md)及[实施计划](superpowers/plans/2026-11-15-agent-tools-execution-interaction.md)。已补充能力目录、宽松执行策略、工作集、性能、多模型与设置交互，以及博客一级入口；模型选择已改为请求边界生效，不锁定整项任务。18个切片均待实施，不代表当前能力。
 
 本轮依据：[前端重写规格](superpowers/specs/2026-11-08-frontend-redesign-design.md)、[任务执行规则](redesign/tasks/README.md)、[视觉稿](redesign/mockups/)。操作说明以使用指南为准，组件与样式以鼠尾草设计系统为准。
 

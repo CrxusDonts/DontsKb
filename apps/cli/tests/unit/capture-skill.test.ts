@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { main } from '../../src/java-cli.js';
+import { main } from '../../src/cli.js';
 
 const execFileAsync = promisify(execFile);
 const skillUrl = new URL('../../skills/dontskb-capture/SKILL.md', import.meta.url);
@@ -52,7 +52,7 @@ describe('portable capture Skill contract', () => {
     expect(source).toContain(example);
   });
 
-  it('documents supported Java CLI flags without retired schema commands', async () => {
+  it('documents supported CLI flags without retired schema commands', async () => {
     const source = await skill();
     let help = '';
     expect(

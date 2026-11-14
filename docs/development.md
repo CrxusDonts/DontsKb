@@ -1,6 +1,6 @@
 # 开发指南
 
-[文档导航](README.md) · [Java-only 边界](java-only.md)
+[文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 当前Java开发入口
 
@@ -60,10 +60,10 @@ Java OpenAPI 是唯一协议来源。修改后生成客户端镜像和类型，�
 
 ```sh
 corepack pnpm --filter @dontskb/api-client backend:generate --source "$DONTS_BACKEND_ROOT/backend-app/src/main/resources/static/openapi.yaml"
-node apps/cli/scripts/generate-java-content-schema.mjs
+node apps/cli/scripts/generate-content-schema.mjs
 ```
 
-API 客户端只提供 createBackendClient / backendData / BackendComponents；SDK 根入口与 /java 是同一实现。认证是 opaque Bearer，没有 JWT refresh；旧存储命名空间不被认领。Java 内容为 schemaVersion=4 的原生 editor 树，本地编辑器版本与传输版本分开解释。
+API 客户端只提供 createBackendClient / backendData / BackendComponents；SDK 使用 `@dontskb/sdk` 根入口的 `createClient`。认证是 opaque Bearer，没有 JWT refresh；旧存储命名空间不被认领。Java 内容为 schemaVersion=4 的原生 editor 树，本地编辑器版本与传输版本分开解释。
 
 ## 验证
 

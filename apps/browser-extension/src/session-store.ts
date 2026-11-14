@@ -1,7 +1,7 @@
-import type { JavaSessionRecord, JavaSessionStore } from '@dontskb/sdk/java';
+import type { SessionRecord, SessionStore } from '@dontskb/sdk';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 /** 扩展只在可信上下文持久化12小时Java opaque会话；不认领旧JWT/refresh记录。 */
-export class ExtensionSessionStore implements JavaSessionStore {
+export class ExtensionSessionStore implements SessionStore {
   private readonly local: TrustedStorage;
   constructor(
     local: StorageArea,
@@ -11,9 +11,9 @@ export class ExtensionSessionStore implements JavaSessionStore {
     this.local = new TrustedStorage(local);
   }
   read() {
-    return this.local.get<JavaSessionRecord>('session');
+    return this.local.get<SessionRecord>('session');
   }
-  write(record: JavaSessionRecord) {
+  write(record: SessionRecord) {
     return this.local.set('session', record);
   }
   clear() {

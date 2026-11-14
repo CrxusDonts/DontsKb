@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { type JavaClient, type JavaFile, SdkError } from '@dontskb/sdk/java';
+import { type Client, type UploadFile, SdkError } from '@dontskb/sdk';
 import { readJsonFile, writeJsonAtomic } from './files.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
@@ -17,10 +17,10 @@ interface UploadCheckpoint {
   assetId: string;
 }
 
-/** 只保存 Java 上传回执；记录中不放临时授权链接或登录凭据。 */
-export async function uploadJavaAsset(
-  client: JavaClient,
-  input: JavaFile,
+/** 只保存上传回执；记录中不放临时授权链接或登录凭据。 */
+export async function uploadAsset(
+  client: Client,
+  input: UploadFile,
   settings: {
     origin: string;
     path: string;
@@ -30,7 +30,7 @@ export async function uploadJavaAsset(
   },
 ) {
   const identity = await client.auth.storedIdentity();
-  if (!identity) throw new SdkError('session_required', '请重新登录Java后端。');
+  if (!identity) throw new SdkError('session_required', '请重新登录。');
   const bytes = input.bytes instanceof Blob ? new Uint8Array(await input.bytes.arrayBuffer()) : input.bytes;
   const fingerprint = {
     origin: settings.origin,

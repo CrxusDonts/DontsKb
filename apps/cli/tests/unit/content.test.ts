@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { writeJsonAtomic } from '../../src/files.js';
-import { javaPaths, main } from '../../src/java-cli.js';
+import { profilePaths, main } from '../../src/cli.js';
 
 let dir: string;
 const operationId = '00000000-0000-4000-8000-000000000001';
@@ -26,8 +26,8 @@ const preview = {
 };
 const ok = (data: unknown) => Response.json({ code: 'success', desc: 'ok', data });
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'java-content-cli-'));
-  const paths = javaPaths(dir, 'default');
+  dir = await mkdtemp(join(tmpdir(), 'content-cli-'));
+  const paths = profilePaths(dir, 'default');
   await writeJsonAtomic(paths.config, {
     protocol: 'java-opaque-v1',
     currentProfile: 'default',

@@ -11,11 +11,11 @@ import { normalizeBaseUrl } from './base-url.js';
 import { SdkError } from './errors.js';
 
 export { SdkError } from './errors.js';
-export type JavaFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
-export type JavaIdentity = BackendComponents['schemas']['User'];
-export type JavaLogin = BackendComponents['schemas']['LoginResult'];
-export type JavaDeviceGrant = BackendComponents['schemas']['DeviceGrant'];
-export class JavaDevicePollError extends SdkError {
+export type UploadFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
+export type Identity = BackendComponents['schemas']['User'];
+export type LoginResult = BackendComponents['schemas']['LoginResult'];
+export type DeviceGrant = BackendComponents['schemas']['DeviceGrant'];
+export class DevicePollError extends SdkError {
   constructor(
     error: BackendApiError,
     readonly retryAfterMs: number,
@@ -23,33 +23,33 @@ export class JavaDevicePollError extends SdkError {
     super('http', error.desc, { status: error.status, code: error.code });
   }
 }
-export type JavaCapture = BackendComponents['schemas']['Capture'];
-export type JavaCaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'> &
+export type Capture = BackendComponents['schemas']['Capture'];
+export type CaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'> &
   Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'>>;
-export type JavaSessionRecord = JavaLogin & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
+export type SessionRecord = LoginResult & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
 /** Java Bearer 会话有有效期；持久化时要与其他会话分开，并用原子写入和排他锁保护。 */
-export interface JavaSessionStore {
-  read(): Promise<JavaSessionRecord | null>;
-  write(record: JavaSessionRecord): Promise<void>;
+export interface SessionStore {
+  read(): Promise<SessionRecord | null>;
+  write(record: SessionRecord): Promise<void>;
   clear(): Promise<void>;
   withExclusiveLock<T>(action: () => Promise<T>): Promise<T>;
 }
-export interface JavaClientOptions {
+export interface ClientOptions {
   baseUrl: string;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
-  sessionStore?: JavaSessionStore;
+  sessionStore?: SessionStore;
 }
 type Api = ReturnType<typeof createBackendClient>;
 type Result<T> = { data?: T; error?: unknown; response: Response };
 type Data<T> = T extends { data: infer D } ? D : never;
-export interface JavaTransport {
+export interface ClientTransport {
   api: Api;
   anonymous: Api;
   call<T>(operation: (client: Api) => Promise<Result<T>>): Promise<Data<T>>;
 }
-function memoryStore(): JavaSessionStore {
-  let record: JavaSessionRecord | null = null;
+function memoryStore(): SessionStore {
+  let record: SessionRecord | null = null;
   let tail = Promise.resolve();
   return {
     read: async () => record,
@@ -69,9 +69,9 @@ function memoryStore(): JavaSessionStore {
     },
   };
 }
-function validLogin(value: unknown): value is JavaLogin {
+function validLogin(value: unknown): value is LoginResult {
   if (!value || typeof value !== 'object') return false;
-  const input = value as Partial<JavaLogin>;
+  const input = value as Partial<LoginResult>;
   return (
     typeof input.token === 'string' &&
     input.token.length > 0 &&
@@ -100,7 +100,7 @@ function sdkError(error: unknown): never {
 }
 
 /** 只使用 Java 会话和接口；不读取旧 JWT、refresh、workspace 会话，也不回退到 Nest 接口。 */
-export function createJavaClient(options: JavaClientOptions) {
+export function createClient(options: ClientOptions) {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? 30_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)
@@ -109,7 +109,7 @@ export function createJavaClient(options: JavaClientOptions) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
   let generation = 0;
   let controller = new AbortController();
-  async function readSession(): Promise<JavaSessionRecord> {
+  async function readSession(): Promise<SessionRecord> {
     const record = await persistence.read();
     if (
       !record ||
@@ -203,7 +203,7 @@ export function createJavaClient(options: JavaClientOptions) {
       return sdkError(error);
     }
   }
-  async function adopt(result: JavaLogin): Promise<JavaIdentity> {
+  async function adopt(result: LoginResult): Promise<Identity> {
     if (!validLogin(result) || Date.parse(result.expiresAt) <= Date.now())
       throw new SdkError('session_required', '授权结果无效或已过期。');
     const epoch = generation;
@@ -221,7 +221,7 @@ export function createJavaClient(options: JavaClientOptions) {
     });
   }
   const device = {
-    async start(displayName: string, settings: { signal?: AbortSignal } = {}): Promise<JavaDeviceGrant> {
+    async start(displayName: string, settings: { signal?: AbortSignal } = {}): Promise<DeviceGrant> {
       if (!displayName.trim() || [...displayName].length > 100)
         throw new SdkError('invalid_input', '设备名称应为1至100个字符。');
       try {
@@ -252,21 +252,21 @@ export function createJavaClient(options: JavaClientOptions) {
         return sdkError(error);
       }
     },
-    async pollOnce(grant: JavaDeviceGrant, settings: { signal?: AbortSignal } = {}): Promise<JavaIdentity> {
+    async pollOnce(grant: DeviceGrant, settings: { signal?: AbortSignal } = {}): Promise<Identity> {
       const epoch = generation;
       try {
         const response = await anonymous.POST('/api/v1/auth/device/token', {
           body: { deviceCode: grant.deviceCode },
           ...settings,
         });
-        let login: JavaLogin;
+        let login: LoginResult;
         try {
           login = backendData(response);
         } catch (error) {
           if (error instanceof BackendApiError) {
             const retry = response.response.headers.get('Retry-After');
             const duration = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : grant.interval * 1000;
-            throw new JavaDevicePollError(error, Math.max(grant.interval * 1000, Math.min(duration, 600_000)));
+            throw new DevicePollError(error, Math.max(grant.interval * 1000, Math.min(duration, 600_000)));
           }
           throw error;
         }
@@ -277,9 +277,9 @@ export function createJavaClient(options: JavaClientOptions) {
       }
     },
     async awaitApproval(
-      grant: JavaDeviceGrant,
+      grant: DeviceGrant,
       settings: { signal?: AbortSignal; intervalMs?: number } = {},
-    ): Promise<JavaIdentity> {
+    ): Promise<Identity> {
       const deadline = Date.now() + grant.expiresIn * 1000;
       let interval = Math.max(grant.interval * 1000, settings.intervalMs ?? 0);
       while (Date.now() < deadline) {
@@ -304,7 +304,7 @@ export function createJavaClient(options: JavaClientOptions) {
           return await device.pollOnce(grant, settings);
         } catch (error) {
           if (
-            !(error instanceof JavaDevicePollError) ||
+            !(error instanceof DevicePollError) ||
             !['authorization_pending', 'slow_down', 'rate_limited'].includes(error.code ?? '')
           )
             throw error;
@@ -314,7 +314,7 @@ export function createJavaClient(options: JavaClientOptions) {
       throw new SdkError('http', '设备授权已过期，请重新登录。', { status: 400, code: 'device_authorization_expired' });
     },
   };
-  const transport: JavaTransport = { api, anonymous, call };
+  const transport: ClientTransport = { api, anonymous, call };
   return Object.assign(
     {
       auth: {
@@ -471,7 +471,7 @@ export function createJavaClient(options: JavaClientOptions) {
           ),
         batch: (body: BackendComponents['schemas']['CaptureBatchRequest']) =>
           call(client => client.POST('/api/v1/captures/batch', { body })),
-        create: (body: JavaCaptureInput) =>
+        create: (body: CaptureInput) =>
           call(client =>
             client.POST('/api/v1/captures', {
               body: { ...body, source: body.source ?? 'web', assetIds: body.assetIds ?? [] },
@@ -494,7 +494,7 @@ export function createJavaClient(options: JavaClientOptions) {
           call(client => client.PUT('/api/v1/captures/{id}/document-links', { params: { path: { id } }, body })),
       },
       exchange: {
-        preview(files: JavaFile[]) {
+        preview(files: UploadFile[]) {
           const form = new FormData();
           for (const file of files) {
             const bytes = file.bytes instanceof Blob ? file.bytes : new Blob([new Uint8Array(file.bytes)]);
@@ -504,7 +504,7 @@ export function createJavaClient(options: JavaClientOptions) {
             client.POST('/api/v1/exchange/imports/preview', { body: { files: [] }, bodySerializer: () => form }),
           );
         },
-        confirm(files: JavaFile[], digest: string, operationId: string) {
+        confirm(files: UploadFile[], digest: string, operationId: string) {
           const form = new FormData();
           form.append('digest', digest);
           form.append('operationId', operationId);
@@ -534,7 +534,7 @@ export function createJavaClient(options: JavaClientOptions) {
       },
       assets: {
         metadata: (id: string) => call(client => client.GET('/api/v1/assets/{id}', { params: { path: { id } } })),
-        async upload(input: JavaFile, settings: Omit<BackendAssetUploadOptions, 'fetch'> = {}) {
+        async upload(input: UploadFile, settings: Omit<BackendAssetUploadOptions, 'fetch'> = {}) {
           const bytes = input.bytes instanceof Blob ? input.bytes : new Blob([new Uint8Array(input.bytes)]);
           if (!settings.resumeAssetId && bytes.size > 6 * 1024 * 1024)
             throw new SdkError('invalid_input', '附件超过 6 MiB 上传上限。');
@@ -574,6 +574,6 @@ export function createJavaClient(options: JavaClientOptions) {
     transport,
   );
 }
-export type JavaClient = ReturnType<typeof createJavaClient>;
-export type JavaSchemas = BackendComponents['schemas'];
-export type JavaOperations = BackendOperations;
+export type Client = ReturnType<typeof createClient>;
+export type ApiSchemas = BackendComponents['schemas'];
+export type ApiOperations = BackendOperations;

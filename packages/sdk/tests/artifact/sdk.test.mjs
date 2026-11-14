@@ -3,22 +3,23 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-test('Java entry is standalone, has no legacy auth routes, and uses native envelope contracts', async () => {
+test('root entry is standalone, has no legacy auth routes, and uses native envelope contracts', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../../dist/java.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../dist/index.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /from ["']node:|\/auth\/refresh|refreshToken|workspaceId/);
-  const directory = await mkdtemp(join(tmpdir(), 'dontskb-java-sdk-artifact-'));
+  const directory = await mkdtemp(join(tmpdir(), 'dontskb-sdk-artifact-'));
   try {
-    await cp(new URL('../../dist/java.js', import.meta.url), join(directory, 'sdk.mjs'));
+    await cp(new URL('../../dist/index.js', import.meta.url), join(directory, 'sdk.mjs'));
     await writeFile(
       join(directory, 'consumer.mjs'),
       `
-      import { createJavaClient } from './sdk.mjs';
+      import { createClient } from './sdk.mjs';
       import assert from 'node:assert/strict';
       const calls=[];
-      const client=createJavaClient({baseUrl:'https://java.example',fetch:async request=>{
+      const client=createClient({baseUrl:'https://java.example',fetch:async request=>{
         calls.push(new URL(request.url).pathname);
         return Response.json({code:'success',desc:'成功',data:request.url.endsWith('/login')?{token:'opaque',tokenType:'Bearer',expiresAt:'2099-01-01T00:00:00Z',user:{id:'owner',username:'alice'}}:[]});
       }});
@@ -33,16 +34,32 @@ test('Java entry is standalone, has no legacy auth routes, and uses native envel
   }
 });
 
-test('root SDK exposes the same Java protocol', async () => {
-  const { createJavaClient, SdkError } = await import('../../dist/index.js');
-  const client = createJavaClient({ baseUrl: 'https://example.test' });
+test('root SDK exposes the client', async () => {
+  const { createClient, SdkError } = await import('../../dist/index.js');
+  const client = createClient({ baseUrl: 'https://example.test' });
   assert.equal(typeof client.documents.get, 'function');
   assert.equal(typeof SdkError, 'function');
 });
 
-test('root and Java subpath share the public constructors and client factory', async () => {
-  const root = await import('../../dist/index.js');
-  const java = await import('../../dist/java.js');
-  assert.equal(root.SdkError, java.SdkError);
-  assert.equal(root.createJavaClient, java.createJavaClient);
+test('package exposes only the root entry and excludes stale build files', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(manifest.exports), ['.']);
+  const stale = await mkdtemp(fileURLToPath(new URL('../../dist/pack-fixture-', import.meta.url)));
+  try {
+    await writeFile(join(stale, 'retired-client.js'), 'export const retired = true;');
+    const packed = JSON.parse(
+      execFileSync('corepack', ['pnpm', 'pack', '--dry-run', '--json'], {
+        cwd: new URL('../../', import.meta.url),
+        encoding: 'utf8',
+      }),
+    );
+    const files = packed.files.map(file => file.path);
+    assert.ok(files.includes('dist/index.js'));
+    assert.ok(files.includes('dist/index.d.ts'));
+    assert.ok(files.includes('dist/client.d.ts'));
+    assert.ok(files.every(file => !file.startsWith('dist/pack-fixture-')));
+  } finally {
+    await rm(stale, { recursive: true, force: true });
+  }
 });

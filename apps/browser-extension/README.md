@@ -60,8 +60,8 @@ E2E 使用临时 Chromium profile 与内存 HTTP 协议 fixture，禁用 trace/H
 
 本机 Chromium 1234 的原生 action 路径有环境限制：`Extensions.triggerAction` 在 headed/headless 最小复现中 SIGSEGV；`action.openPopup` 报浏览器窗口未激活。因此这组 E2E 不声称验证原生工具栏/操作系统右键菜单点击、activeTab 自动授予或原生权限气泡点击；该受控 fixture 本身也不等同真实 Java 数据库验收；独立的隔离全栈验收已另行通过。上述未覆盖的真实手势仍需在正常桌面浏览器补充人工验收。
 
-## Java 后端
+## 后端连接
 
-当前实际worker使用 `@dontskb/sdk/java` 与opaque设备授权，最长12小时、没有刷新凭据。`dontskb.java.v1.*` 前缀隔离连接、令牌与收集队列，既有Nest凭据/待发送队列原样保留，不会自动认领或发送到Java服务。令牌仅在已限制TRUSTED_CONTEXTS的扩展local中保存，不同步、不返回给popup或网页；退出移除该新会话。新连接需要重新授权。
+当前 worker 使用 `@dontskb/sdk` 与opaque设备授权，最长12小时、没有刷新凭据。`dontskb.java.v1.*` 前缀隔离连接、令牌与收集队列，既有Nest凭据/待发送队列原样保留，不会自动认领或发送到Java服务。令牌仅在已限制TRUSTED_CONTEXTS的扩展local中保存，不同步、不返回给popup或网页；退出移除该新会话。新连接需要重新授权。
 
 页面标题映射到支持的 userTitle，选区原文与来源URL分别保存；不发送旧browserPreview字段，也不声称已抓取文章全文。返回的真实Capture.id用于打开收集卡片。共享限流与pending/slow_down遵循Retry-After，MV3 worker恢复时保留轮询截止时间。配置访问的是与确认页面同源的DontsKb入口（开发时为带Java API代理的Web端口）。

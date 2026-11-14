@@ -1,19 +1,19 @@
-import { type JavaClient, type JavaDeviceGrant, JavaDevicePollError, SdkError } from '@dontskb/sdk/java';
+import { type Client, type DeviceGrant, DevicePollError, SdkError } from '@dontskb/sdk';
 import type { CaptureBinding } from './messages';
 import { normalizeServer, serverPermission, verificationUrl } from './server';
 import type { ExtensionSessionStore } from './session-store';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 export type AuthClient = {
-  auth: { device: Pick<JavaClient['auth']['device'], 'start' | 'pollOnce'>; logout(): Promise<void> };
+  auth: { device: Pick<Client['auth']['device'], 'start' | 'pollOnce'>; logout(): Promise<void> };
   captures: {
     create(
-      input: Parameters<JavaClient['captures']['create']>[0],
-    ): Promise<Pick<Awaited<ReturnType<JavaClient['captures']['create']>>, 'id' | 'revision'>>;
+      input: Parameters<Client['captures']['create']>[0],
+    ): Promise<Pick<Awaited<ReturnType<Client['captures']['create']>>, 'id' | 'revision'>>;
   };
 };
 interface Login {
   id: string;
-  grant: JavaDeviceGrant;
+  grant: DeviceGrant;
   expiresAt: number;
   nextPollAt: number;
   intervalMs: number;
@@ -157,7 +157,7 @@ export class ExtensionAuth {
           login.failures = 0;
           login.intervalMs = Math.max(
             login.intervalMs,
-            error instanceof JavaDevicePollError
+            error instanceof DevicePollError
               ? error.retryAfterMs
               : error.code === 'slow_down'
                 ? login.intervalMs + 5000

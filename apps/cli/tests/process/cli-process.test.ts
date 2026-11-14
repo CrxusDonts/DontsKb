@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { writeJsonAtomic } from '../../src/files.js';
-import { javaPaths } from '../../src/java-cli.js';
+import { profilePaths } from '../../src/cli.js';
 
 const CLI = new URL('../../dist/cli.js', import.meta.url).pathname;
 let dir: string;
 let server: Server | undefined;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'dontskb-java-process-'));
+  dir = await mkdtemp(join(tmpdir(), 'dontskb-cli-process-'));
 });
 afterEach(async () => {
   server?.closeAllConnections();
@@ -39,7 +39,7 @@ function reply(res: ServerResponse, data: unknown, status = 200) {
   );
 }
 async function session(origin: string) {
-  const paths = javaPaths(dir, 'default');
+  const paths = profilePaths(dir, 'default');
   await writeJsonAtomic(paths.config, {
     protocol: 'java-opaque-v1',
     currentProfile: 'default',
@@ -85,13 +85,14 @@ function run(
     });
   });
 }
-it('ships Java help/version and leaves old config unclaimed', async () => {
+it('ships CLI help/version and leaves old config unclaimed', async () => {
   await writeJsonAtomic(join(dir, 'config.json'), {
     version: 1,
     profiles: { default: { baseUrl: 'https://legacy.example' } },
   });
-  expect((await run(['--version'])).stdout).toContain('java');
+  expect((await run(['--version'])).stdout.trim()).toBe('0.4.0-java');
   const help = await run(['--help']);
+  expect(help.stdout).toContain('DontsKb CLI (独立 java-v1 配置与凭据)');
   expect(help.stdout).toContain('原生v4');
   expect(help.stdout).toContain('changes preview|commit');
   expect(help.stdout).toContain('schema edits');
@@ -144,7 +145,7 @@ it('real process consumes stdin for idempotent captures, preserves literal text 
     { clientOperationId: operation, source: 'cli', rawText: '原始 **Markdown** % _', assetIds: [] },
   ]);
 });
-it('real device login persists only Java opaque credentials and prints no token/deviceCode', async () => {
+it('real device login persists only opaque credentials and prints no token/deviceCode', async () => {
   const deviceCode = 'd'.repeat(43);
   const paths: string[] = [];
   const origin = await start((req, res) => {
@@ -171,7 +172,7 @@ it('real device login persists only Java opaque credentials and prints no token/
   expect(paths).toEqual(['/api/v1/auth/device/authorize', '/api/v1/auth/device/token']);
   expect(result.stdout + result.stderr).not.toMatch(/new-private-opaque|dddddddddddd/);
   expect(result.stderr).toContain('ABCD-EFGH');
-  const path = javaPaths(dir, 'default').session;
+  const path = profilePaths(dir, 'default').session;
   const stored = await readFile(path, 'utf8');
   expect(stored).toContain('new-private-opaque');
   expect(stored).not.toMatch(/refreshToken|workspaceId|password/);

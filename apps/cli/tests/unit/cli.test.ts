@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { writeJsonAtomic } from '../../src/files.js';
-import { javaPaths, main } from '../../src/java-cli.js';
+import { profilePaths, main } from '../../src/cli.js';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'java-cli-'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -26,7 +26,7 @@ const options = () => {
     },
   };
 };
-it('uses a separate Java config/session namespace and never claims legacy credentials', async () => {
+it('uses a separate config/session namespace and never claims legacy credentials', async () => {
   await writeJsonAtomic(join(dir, 'config.json'), {
     version: 1,
     currentProfile: 'default',
@@ -39,8 +39,8 @@ it('uses a separate Java config/session namespace and never claims legacy creden
   expect(fetcher).not.toHaveBeenCalled();
   expect(await readFile(join(dir, 'config.json'), 'utf8')).toContain('old.example');
 });
-it('reads native document and submits a real CAS save to Java with no refresh', async () => {
-  const paths = javaPaths(dir, 'default');
+it('reads native document and submits a real CAS save with no refresh', async () => {
+  const paths = profilePaths(dir, 'default');
   await writeJsonAtomic(paths.config, {
     protocol: 'java-opaque-v1',
     currentProfile: 'default',
@@ -84,7 +84,7 @@ it('refuses deferred commands explicitly without any old API request', async () 
   const out = options();
   const fetcher = vi.fn();
   expect(await main(['--config-dir', dir, 'agent', 'run', 'doc'], { ...out, fetch: fetcher })).toBe(2);
-  expect(out.errors.join('')).toContain('暂未迁移');
+  expect(out.errors.join('')).toContain('不支持该命令');
   expect(fetcher).not.toHaveBeenCalled();
 });
 it('rejects unexpected arguments before invoking a write', async () => {

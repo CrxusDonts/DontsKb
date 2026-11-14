@@ -15,7 +15,7 @@
       "!.stitch/settings-comparison.html",
       "!**/__snapshots__",
       "!docs/superpowers/specs/agent-redesign-prototype",
-      "!apps/cli/src/java-content-schema.generated.ts",
+      "!apps/cli/src/content-schema.generated.ts",
       "!docs/superpowers/reports/*-evidence"
     ]
   },

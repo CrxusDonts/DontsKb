@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createJavaClient } from '../../src/java.js';
+import { createClient } from '../../src/client.js';
 
 const plan = {
   operationId: '00000000-0000-4000-8000-000000000001',
@@ -9,7 +9,7 @@ const plan = {
   ],
 };
 async function client(fetcher: typeof fetch) {
-  const sdk = createJavaClient({ baseUrl: 'https://java.example', fetch: fetcher });
+  const sdk = createClient({ baseUrl: 'https://java.example', fetch: fetcher });
   await sdk.auth.adopt({
     token: 'opaque',
     tokenType: 'Bearer',
@@ -49,7 +49,7 @@ it.each(['network', 'server'] as const)(
 );
 it('does not label pre-send missing authentication as an unknown write', async () => {
   const fetcher = vi.fn();
-  const sdk = createJavaClient({ baseUrl: 'https://java.example', fetch: fetcher });
+  const sdk = createClient({ baseUrl: 'https://java.example', fetch: fetcher });
   await expect(sdk.edits.commit('doc', { plan, digest: 'a'.repeat(64) })).rejects.toMatchObject({
     kind: 'session_required',
   });
@@ -77,7 +77,7 @@ it('distinguishes pre-aborted requests from cancellation after sending commit', 
   ).rejects.toMatchObject({ kind: 'unknown_outcome' });
 });
 it('treats timeout or an invalid successful response as unknown after sending', async () => {
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://java.example',
     timeoutMs: 5,
     fetch: async (input, init) => {

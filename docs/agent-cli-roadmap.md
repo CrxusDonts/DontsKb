@@ -1,6 +1,6 @@
 # Agent 与 CLI 下一阶段
 
-> 历史记录：本文对应已退役的 Node/Pi 阶段，不是当前实现或可执行入口。当前边界见 [Java-only](java-only.md) 与 [Agent 运行](agent-runtime.md)。
+> 历史记录：本文对应已退役的 Node/Pi 阶段，不是当前实现或可执行入口。当前边界见 [客户端与后端边界](client-backend-boundary.md) 与 [Agent 运行](agent-runtime.md)。
 
 
 当前已具备稳定块 ID、五类内容操作、单文档原子提交、预览、修订冲突、成功回执和外部修订协调。下一阶段建议先交付可以在终端完整执行一次可靠修改的客户端，再封装 Agent 工具。本文件为方案，不代表以下能力已经实现。

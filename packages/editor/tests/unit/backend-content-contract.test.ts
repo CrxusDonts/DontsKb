@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { writeFileSync } from 'node:fs';
-import fixture from '../fixtures/native-java/complete.json';
+import fixture from '../fixtures/backend-content/complete.json';
 import { createContentExtensions } from '../../src/tiptap/create-content-extensions';
 import { parseEditorDocument } from '../../src/content-schema';
 
-describe('native Java editor content contract', () => {
+describe('backend editor content contract', () => {
   it('preserves every persisted schema10 node, mark and default through the real ProseMirror JSON boundary', () => {
     const parsed = parseEditorDocument(fixture);
     const schema = getSchema(createContentExtensions());

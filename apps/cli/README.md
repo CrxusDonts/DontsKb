@@ -1,6 +1,6 @@
-# DontsKb Java CLI
+# DontsKb CLI
 
-`dontskb` 运行入口已切到 Java API，使用 `@dontskb/sdk/java`。Node >=22.22。配置与 0600 opaque 会话位于 `~/.config/dontskb/java-v1/`，指定 `--config-dir` 时则位于该目录下的 `java-v1/`。旧 config.json、JWT/刷新凭据与变更日志不会被自动读取、发送或迁移。
+`dontskb` 使用 `@dontskb/sdk` 访问后端 API。Node >=22.22。配置与 0600 opaque 会话位于 `~/.config/dontskb/java-v1/`，指定 `--config-dir` 时则位于该目录下的 `java-v1/`。旧 config.json、JWT/刷新凭据与变更日志不会被自动读取、发送或迁移。
 
 ```sh
 corepack pnpm --filter @dontskb/sdk build
@@ -10,8 +10,6 @@ node apps/cli/dist/cli.js auth status
 node apps/cli/dist/cli.js docs tree
 node apps/cli/dist/cli.js --help
 ```
-
-本轮实际构建 CLI 已在隔离真实 Java 环境完成浏览器设备授权、原生正文读取、stdin 收集及私有字节下载；未发布新 CLI Release，既有发布版本不因本地源码改变而自动升级。
 
 登录只显示人类确认码和浏览器地址，不输出 deviceCode 或 Bearer。浏览器批准后会话最长12小时；到期/撤销后重新授权，没有 refresh。`auth logout` 清本地并撤销当前设备，其他设备与浏览器不受影响。SIGINT 结束等待时退出130且不会安装迟到凭据。
 
@@ -31,4 +29,4 @@ corepack pnpm --filter @dontskb/cli test
 corepack pnpm --filter @dontskb/cli test:process
 ```
 
-进程测试以专用临时目录和受控HTTP服务验证实际产物、设备授权、字节和协议，不能替代Java后端真实验收。旧 cli.ts 与其单测是迁移前源代码；实际 bin.ts 只导入 java-cli.ts。
+进程测试以专用临时目录和受控 HTTP 服务验证实际产物、设备授权、字节和协议，不能替代后端真实验收。

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createJavaClient } from '../../src/java.js';
+import { createClient } from '../../src/client.js';
 
 const asset = {
   id: 'upload-a',
@@ -28,7 +28,7 @@ const file = { filename: 'hello.txt', mimeType: 'text/plain', bytes: new TextEnc
 
 it('uses shared JSON prepare / raw S3 PUT / JSON complete protocol without bearer on S3', async () => {
   const requests: Request[] = [];
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://kb.test',
     fetch: async (input, init) => {
       const request = new Request(input, init);
@@ -61,7 +61,7 @@ it('cancels raw S3 upload on logout and does not publish a late completion', asy
     began = resolve;
   });
   const paths: string[] = [];
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://kb.test',
     fetch: async (input, init) => {
       const request = new Request(input, init);
@@ -88,7 +88,7 @@ it('cancels raw S3 upload on logout and does not publish a late completion', asy
 
 it('wraps oversized upload input as invalid_input without any network call', async () => {
   const fetcher = vi.fn();
-  const sdk = createJavaClient({ baseUrl: 'https://kb.test', fetch: fetcher });
+  const sdk = createClient({ baseUrl: 'https://kb.test', fetch: fetcher });
   await expect(sdk.assets.upload({ ...file, bytes: new Uint8Array(6 * 1024 * 1024 + 1) })).rejects.toMatchObject({
     kind: 'invalid_input',
   });
@@ -100,7 +100,7 @@ it.each(['network', 'server', 'malformed'])(
   async failure => {
     let saved = '';
     let completed = false;
-    const sdk = createJavaClient({
+    const sdk = createClient({
       baseUrl: 'https://kb.test',
       fetch: async (input, init) => {
         const request = new Request(input, init);

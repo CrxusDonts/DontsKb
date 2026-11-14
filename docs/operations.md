@@ -1,6 +1,6 @@
 # Java 后端运行与客户端交付边界
 
-[文档导航](README.md) · [Java-only 清理](java-only.md)
+[文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 唯一后端与数据服务
 

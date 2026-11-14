@@ -12,7 +12,7 @@ const summary = {
   updatedAt: '2026-11-07T00:00:00Z',
   readingMinutes: 1,
 };
-it('reads an explicit site through the Java envelope and flattens the real article payload for existing reading components', async () => {
+it('reads an explicit site through the backend envelope and flattens the real article payload for existing reading components', async () => {
   const requests: { url: string; options?: RequestInit }[] = [];
   const reader = createBlogReader('http://api:8080', 'alice', async (input, options) => {
     requests.push({ url: String(input), ...(options ? { options } : {}) });

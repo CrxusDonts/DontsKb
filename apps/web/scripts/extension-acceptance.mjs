@@ -75,11 +75,11 @@ export async function runExtensionAcceptance({
     );
     popup = await opened;
     await popup.waitForLoadState();
-    await popup.getByLabel('备注（可选）').fill('JavaExtensionRealNeedle');
+    await popup.getByLabel('备注（可选）').fill('ExtensionCaptureNeedle');
     await popup.getByRole('button', { name: '收藏', exact: true }).click();
     await expect(popup.getByRole('button', { name: '打开卡片', exact: true })).toBeVisible();
     const captures = await call('GET', '/api/v1/captures?source=extension&page=1&pageSize=50', undefined, token);
-    const saved = captures.items.find(item => item.note === 'JavaExtensionRealNeedle');
+    const saved = captures.items.find(item => item.note === 'ExtensionCaptureNeedle');
     assert.ok(saved, 'Java must persist the real extension submission');
     assert.equal(saved.sourceUrl, publicPostUrl);
     assert.equal(saved.source, 'extension');

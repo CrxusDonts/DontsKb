@@ -1,6 +1,6 @@
 # 内置助手架构审查
 
-> 历史记录：本文对应已退役的 Node/Pi 阶段，不是当前实现或可执行入口。当前边界见 [Java-only](java-only.md) 与 [Agent 运行](agent-runtime.md)。
+> 历史记录：本文对应已退役的 Node/Pi 阶段，不是当前实现或可执行入口。当前边界见 [客户端与后端边界](client-backend-boundary.md) 与 [Agent 运行](agent-runtime.md)。
 
 
 日期：2026-09-09。范围为 `codex/internal-agent` 未提交实现，包括前后端、编辑会话、设置与持久化。经独立前后端审查后，由主线程核实并修复下列问题。

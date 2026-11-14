@@ -115,7 +115,7 @@ function startCli(args, stdin) {
     }, 45_000);
     child.once('error', () => {
       clearTimeout(timer);
-      reject(new Error('Unable to launch built Java CLI'));
+      reject(new Error('Unable to launch built CLI'));
     });
     child.once('exit', code => {
       clearTimeout(timer);
@@ -204,28 +204,28 @@ try {
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(title).toBeEnabled();
   await expect(title).toBeFocused();
-  await title.fill('Java真实写作验收');
+  await title.fill('真实写作验收');
   await title.press('Enter');
   await expect(editor).toBeFocused();
-  await editor.fill('NativeJavaBrowserNeedle 中文正文与原生编辑器保存。');
+  await editor.fill('ClientBrowserNeedle 中文正文与原生编辑器保存。');
   await expect
     .poll(
       async () => {
         const snapshot = await call('GET', `/api/v1/documents/${documentId}`, undefined, token);
         return (
-          snapshot.title === 'Java真实写作验收' &&
+          snapshot.title === '真实写作验收' &&
           snapshot.content.schemaVersion === 4 &&
-          JSON.stringify(snapshot.content.editor).includes('NativeJavaBrowserNeedle')
+          JSON.stringify(snapshot.content.editor).includes('ClientBrowserNeedle')
         );
       },
       { timeout: 20_000 },
     )
     .toBe(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Java真实写作验收', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '真实写作验收', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '编辑', exact: true }).click();
-  await expect(title).toHaveValue('Java真实写作验收');
-  await expect(editor).toContainText('NativeJavaBrowserNeedle');
+  await expect(title).toHaveValue('真实写作验收');
+  await expect(editor).toContainText('ClientBrowserNeedle');
   const documentUrl = page.url();
   checks.push('UI create, title Enter focus, native v4 autosave and reload');
 
@@ -240,7 +240,7 @@ try {
   await call('PUT', `/api/v1/documents/${documentId}/favorite`, { favorite: true }, token);
   const navigation = await call('GET', '/api/v1/navigation', undefined, token);
   assert.ok(JSON.stringify(navigation).includes(documentId));
-  const search = await call('GET', '/api/v1/search?q=NativeJavaBrowserNeedle&scope=documents', undefined, token);
+  const search = await call('GET', '/api/v1/search?q=ClientBrowserNeedle&scope=documents', undefined, token);
   assert.ok(JSON.stringify(search).includes(documentId));
   await call(
     'POST',
@@ -257,7 +257,7 @@ try {
   await expect(page.getByText('收集箱', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: '新建收集', exact: true }).click();
   const composer = page.getByRole('dialog', { name: '收集', exact: true });
-  await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill('NativeJavaCaptureNeedle 真实收集');
+  await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill('ClientCaptureNeedle 真实收集');
   const captureCreation = page.waitForResponse(
     response => new URL(response.url()).pathname === '/api/v1/captures' && response.request().method() === 'POST',
   );
@@ -265,10 +265,10 @@ try {
   assert.equal((await captureCreation).status(), 201, 'Real UI capture must persist');
   if (await composer.isVisible()) await composer.getByRole('button', { name: '关闭收集', exact: true }).click();
   await page.reload();
-  await expect(page.getByText('NativeJavaCaptureNeedle 真实收集', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('ClientCaptureNeedle 真实收集', { exact: false }).first()).toBeVisible();
   checks.push('existing capture composer persists and workbench reloads a real Java capture');
 
-  await page.getByRole('checkbox', { name: '选择卡片：NativeJavaCaptureNeedle 真实收集', exact: true }).check();
+  await page.getByRole('checkbox', { name: '选择卡片：ClientCaptureNeedle 真实收集', exact: true }).check();
   await page.getByRole('button', { name: '合并为一个页面', exact: true }).click();
   await page.getByRole('textbox', { name: '整理页面标题', exact: true }).fill('真实材料整理页面');
   const beforeConversion = (await call('GET', '/api/v1/documents', undefined, token)).length;
@@ -279,7 +279,7 @@ try {
   await expect(page.getByRole('heading', { name: '整理完成', exact: true })).toBeVisible();
   await page.getByRole('link', { name: '打开整理页面 →', exact: true }).click();
   await expect(page.getByRole('heading', { name: '真实材料整理页面', exact: true })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('NativeJavaCaptureNeedle');
+  await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('ClientCaptureNeedle');
   checks.push('existing capture workflow previews without writes then confirms a native knowledge page');
 
   const metadataSource = origin + '/metadata-private-test';
@@ -309,7 +309,7 @@ try {
       baseRevision: 0,
       draft: {
         siteKey,
-        name: 'Java真实博客',
+        name: '验收博客',
         tagline: '验收',
         role: '作者',
         introduction: '公开快照',
@@ -334,7 +334,7 @@ try {
       sourceDocumentId: documentId,
       baseRevision: 0,
       metadata: {
-        title: '公开Java写作',
+        title: '公开写作验收',
         slug: 'real-article',
         summary: '明确确认的摘要',
         tags: [],
@@ -359,8 +359,8 @@ try {
   );
   const reader = await context.newPage();
   await reader.goto(origin + `/blog/${siteKey}/real-article`);
-  await expect(reader.getByRole('heading', { name: '公开Java写作', exact: true })).toBeVisible();
-  await expect(reader.getByText('NativeJavaBrowserNeedle 中文正文与原生编辑器保存。', { exact: true })).toBeVisible();
+  await expect(reader.getByRole('heading', { name: '公开写作验收', exact: true })).toBeVisible();
+  await expect(reader.getByText('ClientBrowserNeedle 中文正文与原生编辑器保存。', { exact: true })).toBeVisible();
   assert.equal(await reader.locator('input[type=password]').count(), 0);
   checks.push('real frozen publication and existing Astro reader through the unified origin');
   await reader.close();
@@ -375,7 +375,7 @@ try {
   await expect(
     page
       .frameLocator('iframe[title="博客发布预览"]')
-      .getByText('NativeJavaBrowserNeedle 中文正文与原生编辑器保存。', { exact: true }),
+      .getByText('ClientBrowserNeedle 中文正文与原生编辑器保存。', { exact: true }),
   ).toBeVisible();
   await expect(wizard.getByRole('button', { name: '确认发布这个版本', exact: true })).toBeEnabled();
   await wizard.getByRole('button', { name: '确认发布这个版本', exact: true }).click();
@@ -973,7 +973,7 @@ try {
 
   await page.getByRole('button', { name: '选择要导出的页面', exact: true }).click();
   const exporter = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
-  await exporter.getByRole('checkbox', { name: 'Java真实写作验收', exact: true }).check();
+  await exporter.getByRole('checkbox', { name: '真实写作验收', exact: true }).check();
   const downloading = page.waitForEvent('download');
   await exporter.getByRole('button', { name: '下载 ZIP', exact: true }).click();
   const download = await downloading;
@@ -983,7 +983,7 @@ try {
   assert.ok(archive.includes(Buffer.from('manifest.json')), 'Native archive must include a lossless manifest');
   checks.push('existing export dialog downloads a real ZIP with native manifest and private attachment');
 
-  const { runKnowledgeAcceptance } = await import('./java-knowledge-acceptance.mjs');
+  const { runKnowledgeAcceptance } = await import('./knowledge-acceptance.mjs');
   await runKnowledgeAcceptance({ page, context, call, token, origin, documentId, documentUrl, checks });
   // Concrete-node semantics must survive the real editor and public reader too.
   const semanticEditor = {
@@ -1072,7 +1072,7 @@ try {
     'typed heading defaults and fully merged table rows survive real workspace rendering and frozen public reader',
   );
 
-  const { runExtensionAcceptance } = await import('./java-extension-acceptance.mjs');
+  const { runExtensionAcceptance } = await import('./extension-acceptance.mjs');
   await runExtensionAcceptance({
     page,
     call,

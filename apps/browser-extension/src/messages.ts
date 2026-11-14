@@ -1,8 +1,8 @@
-import type { JavaCaptureInput, JavaIdentity } from '@dontskb/sdk/java';
+import type { CaptureInput, Identity } from '@dontskb/sdk';
 import { normalizeServer } from './server';
 export interface CaptureBinding {
   server: string;
-  identity: JavaIdentity | null;
+  identity: Identity | null;
 }
 export type ExtensionMessage =
   | { type: 'GET_STATUS' }
@@ -10,7 +10,7 @@ export type ExtensionMessage =
   | { type: 'RETRY_JOB'; id: string; expected: CaptureBinding }
   | { type: 'START_LOGIN'; server: string }
   | { type: 'LOGOUT' }
-  | { type: 'CAPTURE_CURRENT_PAGE'; input: JavaCaptureInput; expected: CaptureBinding }
+  | { type: 'CAPTURE_CURRENT_PAGE'; input: CaptureInput; expected: CaptureBinding }
   | { type: 'GET_JOB'; id: string };
 export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; errorCode: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,7 +32,7 @@ function url(value: unknown) {
     return false;
   }
 }
-export function validCapture(value: unknown): value is JavaCaptureInput {
+export function validCapture(value: unknown): value is CaptureInput {
   if (
     !object(value) ||
     !keys(value, ['clientOperationId', 'rawText', 'source', 'sourceUrl', 'userTitle', 'note', 'assetIds']) ||

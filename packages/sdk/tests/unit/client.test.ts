@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createJavaClient, type JavaSessionRecord, type JavaSessionStore } from '../../src/java.js';
+import { createClient, type SessionRecord, type SessionStore } from '../../src/client.js';
 
-function store(initial: JavaSessionRecord | null = null): JavaSessionStore {
+function store(initial: SessionRecord | null = null): SessionStore {
   let record = initial;
   return {
     read: async () => record,
@@ -31,7 +31,7 @@ describe('Java SDK protocol', () => {
       calls.push(request);
       return request.url.endsWith('/auth/login') ? ok(login) : ok([]);
     });
-    const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+    const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     expect(await sdk.auth.login({ username: 'alice', password: 'not-logged' })).toEqual(login.user);
     await sdk.documents.tree();
     expect(calls.map(item => new URL(item.url).pathname)).toEqual(['/api/v1/auth/login', '/api/v1/document-tree']);
@@ -54,8 +54,8 @@ describe('Java SDK protocol', () => {
       state: 'active',
       origin: 'https://java.example',
       refreshToken: 'legacy-secret',
-    } as unknown as JavaSessionRecord);
-    const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+    } as unknown as SessionRecord);
+    const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     await expect(sdk.documents.tree()).rejects.toMatchObject({ kind: 'session_required' });
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -70,7 +70,7 @@ describe('Java SDK protocol', () => {
     const fetcher = vi.fn(async () =>
       Response.json({ code: 'unauthorized', desc: '需要登录', data: null }, { status: 401 }),
     );
-    const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+    const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     await expect(
       sdk.captures.create({ clientOperationId: crypto.randomUUID(), rawText: 'save', source: 'cli', assetIds: [] }),
     ).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
@@ -88,7 +88,7 @@ describe('Java SDK protocol', () => {
     const fetcher = vi.fn(async () =>
       Response.json({ code: 'revision_conflict', desc: '修订冲突', data: null }, { status: 409 }),
     );
-    const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+    const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     await expect(sdk.documents.trash('doc-a', { baseRevision: 2 })).rejects.toMatchObject({
       kind: 'revision_conflict',
       code: 'revision_conflict',
@@ -109,7 +109,7 @@ describe('Java SDK protocol', () => {
       expect(request.headers.get('Authorization')).toBe('Bearer opaque-java-token');
       return new Response(new Uint8Array([0, 255, 17]));
     });
-    const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+    const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     expect(await sdk.assets.download('private-id')).toEqual(new Uint8Array([0, 255, 17]));
   });
 });
@@ -134,7 +134,7 @@ it('polls generated device API anonymously, honors pending/slow Retry-After, and
     ok(login),
   ];
   const requests: Request[] = [];
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://java.example',
     sessionStore: persistence,
     fetch: async (input, init) => {
@@ -158,7 +158,7 @@ it('polls generated device API anonymously, honors pending/slow Retry-After, and
 it('does not adopt a late device response after local logout', async () => {
   const persistence = store();
   let finish!: (response: Response) => void;
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://java.example',
     sessionStore: persistence,
     fetch: () =>
@@ -190,7 +190,7 @@ it('uses frozen workflow digests and real multipart exchange without legacy endp
     ...login,
   });
   const requests: Request[] = [];
-  const sdk = createJavaClient({
+  const sdk = createClient({
     baseUrl: 'https://java.example',
     sessionStore: persistence,
     fetch: async (input, init) => {
@@ -219,7 +219,7 @@ it('uses frozen workflow digests and real multipart exchange without legacy endp
   expect((await requests[2]?.formData())?.get('files')).toBeInstanceOf(File);
 });
 it('does not clear or replace a valid Java session belonging to another configured server', async () => {
-  const previous: JavaSessionRecord = {
+  const previous: SessionRecord = {
     version: 1,
     protocol: 'java-opaque-v1',
     origin: 'https://other.example',
@@ -228,7 +228,7 @@ it('does not clear or replace a valid Java session belonging to another configur
   };
   const persistence = store(previous);
   const fetcher = vi.fn(async () => ok(login));
-  const sdk = createJavaClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+  const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
   await expect(sdk.auth.logout()).rejects.toMatchObject({ kind: 'session_required' });
   expect(await persistence.read()).toEqual(previous);
   expect(fetcher).not.toHaveBeenCalled();

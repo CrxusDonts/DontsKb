@@ -2,19 +2,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  createJavaClient,
-  type JavaSchemas,
-  type JavaSessionRecord,
-  type JavaSessionStore,
-  SdkError,
-} from '@dontskb/sdk/java';
+import { createClient, type ApiSchemas, type SessionRecord, type SessionStore, SdkError } from '@dontskb/sdk';
 import { openBrowser } from './browser.js';
 import { normalizeBaseUrl } from './config.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
-import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './java-content.js';
-import { uploadJavaAsset } from './java-upload.js';
+import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
+import { uploadAsset } from './asset-upload.js';
 import { isValidProfileName } from './paths.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
@@ -30,7 +24,7 @@ interface Dependencies {
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
 }
-export function javaPaths(configDir: string | undefined, profile: string) {
+export function profilePaths(configDir: string | undefined, profile: string) {
   if (!isValidProfileName(profile)) throw new Error('无效profile名称。');
   const root = join(
     configDir ?? join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config'), 'dontskb'),
@@ -42,15 +36,15 @@ export function javaPaths(configDir: string | undefined, profile: string) {
     uploads: join(root, 'profiles', profile, 'pending-uploads'),
   };
 }
-function fileStore(file: string): JavaSessionStore {
+function fileStore(file: string): SessionStore {
   return {
-    read: () => readJsonFile<JavaSessionRecord>(file),
+    read: () => readJsonFile<SessionRecord>(file),
     write: value => writeJsonAtomic(file, value),
     clear: () => writeAtomic(file, ''),
     withExclusiveLock: action => withFileLock(file, SESSION_LOCK_OPTIONS, action),
   };
 }
-const HELP = `DontsKb Java CLI (独立 java-v1 配置与凭据)
+const HELP = `DontsKb CLI (独立 java-v1 配置与凭据)
 全局: --config-dir <dir> --profile <name> --server <HTTP(S) origin> --format json|text
 命令:
  auth login [--name <name>] [--no-browser] | status | logout
@@ -206,7 +200,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     const [group, action, ...rest] = parsed.positionals;
     const key = group === 'search' ? 'search' : `${group}.${action}`;
     const allowed = commandOptions[key];
-    if (!allowed) throw new Error('该命令暂未迁移到Java接口，请运行 --help 查看已实现命令。');
+    if (!allowed) throw new Error('不支持该命令，请运行 --help 查看可用命令。');
     for (const option of Object.keys(values))
       if (!globalOptions.includes(option) && !allowed.includes(option)) throw new Error(`该命令不接受 --${option}。`);
     const args = group === 'search' ? [action, ...rest].filter((value): value is string => !!value) : rest;
@@ -257,14 +251,14 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             : 0;
     if (args.length !== expected) throw new Error(`该命令需要${expected}个位置参数。`);
     const id = args[0]!;
-    const defaultPaths = javaPaths(text('config-dir'), 'default');
+    const defaultPaths = profilePaths(text('config-dir'), 'default');
     const saved = await readJsonFile<Config>(defaultPaths.config);
     const config: Config =
       saved?.protocol === 'java-opaque-v1'
         ? saved
         : { protocol: 'java-opaque-v1', currentProfile: 'default', profiles: {} };
     const profile = text('profile') ?? config.currentProfile;
-    const paths = javaPaths(text('config-dir'), profile);
+    const paths = profilePaths(text('config-dir'), profile);
     const result = (data: unknown) => {
       stdout(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: true, data }, null, 2)}\n`);
       return 0;
@@ -286,8 +280,8 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     const origin = configuredOrigin ? normalizeBaseUrl(configuredOrigin) : undefined;
     const persistence = fileStore(paths.session);
     if (key === 'auth.status' && !origin) return result({ state: 'logged_out', protocol: 'java-opaque-v1' });
-    if (!origin) throw new Error('请先使用 config use <profile> --server <origin> 配置Java服务。');
-    const client = createJavaClient({
+    if (!origin) throw new Error('请先使用 config use <profile> --server <origin> 配置服务地址。');
+    const client = createClient({
       baseUrl: origin,
       sessionStore: persistence,
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
@@ -306,7 +300,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         await client.auth.logout();
         return result(null);
       case 'auth.login': {
-        const grant = await client.auth.device.start(text('name') ?? 'DontsKb Java CLI');
+        const grant = await client.auth.device.start(text('name') ?? 'DontsKb CLI');
         stderr(`请在浏览器确认设备请求：${grant.verificationUriComplete}\n确认码：${grant.userCode}（10分钟内有效）\n`);
         if (!values['no-browser']) await openBrowser(grant.verificationUriComplete);
         const signal = new AbortController();
@@ -424,7 +418,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'docs.create': {
         if (text('file') && text('markdown-file')) throw new Error('--file与--markdown-file不能同时提供。');
         const content = text('file')
-          ? await input<JavaSchemas['DocumentContent']>(required('file'))
+          ? await input<ApiSchemas['DocumentContent']>(required('file'))
           : (
               await client.documents.previewMarkdown(
                 text('markdown-file') ? await readTextInput(required('markdown-file'), 'markdown-file') : '',
@@ -445,7 +439,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           await client.documents.save(id, {
             ...revision(),
             ...(text('title') === undefined ? {} : { title: text('title')! }),
-            content: await input<JavaSchemas['DocumentContent']>(required('file')),
+            content: await input<ApiSchemas['DocumentContent']>(required('file')),
           }),
         );
       case 'docs.move':
@@ -554,16 +548,16 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             pageSize: integer('page-size', 20),
             trashed: values.trashed === true,
             ...(text('query') ? { q: required('query') } : {}),
-            ...(text('kind') ? { kind: required('kind') as JavaSchemas['Capture']['kind'] } : {}),
-            ...(text('source') ? { source: required('source') as JavaSchemas['Capture']['source'] } : {}),
+            ...(text('kind') ? { kind: required('kind') as ApiSchemas['Capture']['kind'] } : {}),
+            ...(text('source') ? { source: required('source') as ApiSchemas['Capture']['source'] } : {}),
             ...(text('organization-state')
-              ? { organizationState: required('organization-state') as JavaSchemas['Capture']['organizationState'] }
+              ? { organizationState: required('organization-state') as ApiSchemas['Capture']['organizationState'] }
               : {}),
           }),
         );
       case 'captures.document-preview': {
         const preview = await client.captures.previewDocument(
-          await input<JavaSchemas['CapturePreviewRequest']>(required('file')),
+          await input<ApiSchemas['CapturePreviewRequest']>(required('file')),
         );
         if (text('out'))
           await writeFile(required('out'), JSON.stringify(preview, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
@@ -572,7 +566,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'captures.create-document':
         return result(await client.captures.confirmDocument(id, required('digest')));
       case 'captures.batch':
-        return result(await client.captures.batch(await input<JavaSchemas['CaptureBatchRequest']>(required('file'))));
+        return result(await client.captures.batch(await input<ApiSchemas['CaptureBatchRequest']>(required('file'))));
       case 'exchange.preview':
       case 'exchange.confirm': {
         const file = required('file');
@@ -648,7 +642,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           bytes: new Uint8Array(await readFile(id)),
         };
         return result(
-          await uploadJavaAsset(client, inspected, {
+          await uploadAsset(client, inspected, {
             origin,
             path: id,
             directory: paths.uploads,
@@ -707,12 +701,12 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           await client.call(api =>
             api.PATCH('/api/v1/settings/preferences', {
               body: {
-                ...(text('theme') ? { theme: required('theme') as JavaSchemas['Preferences']['theme'] } : {}),
+                ...(text('theme') ? { theme: required('theme') as ApiSchemas['Preferences']['theme'] } : {}),
                 ...(text('document-font')
-                  ? { documentFont: required('document-font') as JavaSchemas['Preferences']['documentFont'] }
+                  ? { documentFont: required('document-font') as ApiSchemas['Preferences']['documentFont'] }
                   : {}),
                 ...(text('document-width')
-                  ? { documentWidth: required('document-width') as JavaSchemas['Preferences']['documentWidth'] }
+                  ? { documentWidth: required('document-width') as ApiSchemas['Preferences']['documentWidth'] }
                   : {}),
               },
             }),

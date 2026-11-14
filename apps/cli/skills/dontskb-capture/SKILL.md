@@ -16,7 +16,7 @@ description: Use when the user explicitly asks to save content as a DontsKb capt
 ## 执行
 
 1. 使用已配置的 DontsKb CLI；需要确认状态时运行 `dontskb auth status`。未登录时通过 `dontskb auth login` 的浏览器设备授权继续，不向用户索取密码或 token。若 AI 环境不能运行 CLI 或安全传入输入，说明当前不能直接保存，不能假装已连接。
-2. 以 `dontskb --help` 核对当前 Java CLI 的收集和附件参数。正文使用 UTF-8 stdin，CLI 负责构造结构化请求；不要把 JSON 当作正文协议。
+2. 以 `dontskb --help` 核对当前 CLI 的收集和附件参数。正文使用 UTF-8 stdin，CLI 负责构造结构化请求；不要把 JSON 当作正文协议。
 3. 附件可读取时，先用参数数组或安全变量执行 `dontskb assets upload "$CAPTURE_ASSET_PATH"`。仅将成功回执 `data.id` 通过重复 `--asset-id` 加入创建命令（最多 20 个）。附件失败或不可读取时，如实报告哪些未保存；可保存已有文字与成功附件，不能声称全部成功。没有文字且附件全部失败时，不创建空卡片。
 4. 调用方通过执行工具的独立环境参数安全设置 `CAPTURE_TEXT`、`CAPTURE_NOTE` 和新 UUID `CAPTURE_OPERATION_ID`，保留这些值及成功资产 ID 供重试。无备注用空字符串。**不在 shell 中拼接转发正文**，不使用 `eval`、`sh -c "$CAPTURE_TEXT"`、可展开 heredoc 或内联变量赋值装入内容；不打印凭据，也不运行 `env`、`set -x` 或输出认证配置。工具没有安全环境通道时，改用其文件写入接口保留原文，再交给 `--text-file`，不要自行构造 shell 转义。
 
@@ -26,7 +26,7 @@ printf '%s' "$CAPTURE_TEXT" | dontskb captures create --text-file - --note "$CAP
 
 环境变量值里的 `$()`、反引号、引号和换行都是数据，不能展开执行。不要先用 shell 赋值拼入这些值。单一链接也可沿用上述输入；CLI 根据内容分类。
 
-5. 退出码 0 且 stdout 的 JSON envelope 为 `ok: true` 才报告保存成功。读取 `data.id`、`revision` 与实际 `previewStatus` 等字段；Java 回执没有旧 `captureId/webUrl` 字段。可用已配置服务地址与 `/captures/{id}` 构造入口，不能编造服务端回执字段。stderr 的错误 JSON 不是保存成功回执。
+5. 退出码 0 且 stdout 的 JSON envelope 为 `ok: true` 才报告保存成功。读取 `data.id`、`revision` 与实际 `previewStatus` 等字段；服务端回执没有旧 `captureId/webUrl` 字段。可用已配置服务地址与 `/captures/{id}` 构造入口，不能编造服务端回执字段。stderr 的错误 JSON 不是保存成功回执。
 6. `unknown_outcome` / 退出码 7 表示结果未知：保持相同 operation ID、原始输入字节、标题、备注和资产列表重试，不换 ID、不重新改写正文或重复上传。相同请求返回首次创建回执，预览状态可能仍是当时的值。其他错误按 CLI 的 `nextAction` 处理，冲突不得强行覆盖。缺少可信回执时报告未确认，不能声称保存失败或成功。
 
 ## 回执说明

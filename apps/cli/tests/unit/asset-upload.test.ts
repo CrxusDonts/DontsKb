@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { writeJsonAtomic } from '../../src/files.js';
-import { javaPaths, main } from '../../src/java-cli.js';
+import { profilePaths, main } from '../../src/cli.js';
 
 let dir: string;
 const origin = 'https://java.example';
@@ -27,7 +27,7 @@ const ticket = {
 };
 const ok = (data: unknown) => Response.json({ code: 'success', desc: '成功', data });
 async function session(owner = 'owner') {
-  await writeJsonAtomic(javaPaths(dir, 'default').session, {
+  await writeJsonAtomic(profilePaths(dir, 'default').session, {
     version: 1,
     protocol: 'java-opaque-v1',
     state: 'active',
@@ -39,7 +39,7 @@ async function session(owner = 'owner') {
   });
 }
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'java-upload-cli-'));
+  dir = await mkdtemp(join(tmpdir(), 'asset-upload-cli-'));
   await session();
   await writeFile(join(dir, 'hello.txt'), 'hello');
 });
@@ -73,7 +73,7 @@ it('real upload command persists a private scoped id before S3, reports it, and 
     paths.push(new URL(request.url).pathname);
     if (request.url.startsWith('https://s3.test')) {
       expect(request.headers.get('Authorization')).toBeNull();
-      const directory = javaPaths(dir, 'default').uploads;
+      const directory = profilePaths(dir, 'default').uploads;
       const checkpoint = (await readdir(directory)).find(name => name.endsWith('.json'))!;
       stored = JSON.parse(await readFile(join(directory, checkpoint), 'utf8'));
       expect((await stat(join(directory, checkpoint))).mode & 0o777).toBe(0o600);
@@ -105,7 +105,7 @@ it('real upload command persists a private scoped id before S3, reports it, and 
   expect(await resumed.finished).toBe(0);
   expect(JSON.parse(resumed.stdout.join('')).data).toEqual(asset);
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(await readdir(javaPaths(dir, 'default').uploads)).toEqual([]);
+  expect(await readdir(profilePaths(dir, 'default').uploads)).toEqual([]);
 });
 
 it('accepts an explicit recoverable asset id and verifies the same local file through metadata', async () => {
@@ -155,8 +155,8 @@ it.each(['owner', 'bytes', 'origin'])('never reuses a pending id after the %s sc
   if (change === 'owner') await session('other-owner');
   if (change === 'bytes') await writeFile(join(dir, 'hello.txt'), 'world');
   if (change === 'origin') {
-    const record = JSON.parse(await readFile(javaPaths(dir, 'default').session, 'utf8'));
-    await writeJsonAtomic(javaPaths(dir, 'default').session, { ...record, origin: 'https://another.example' });
+    const record = JSON.parse(await readFile(profilePaths(dir, 'default').session, 'utf8'));
+    await writeJsonAtomic(profilePaths(dir, 'default').session, { ...record, origin: 'https://another.example' });
   }
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     expect(new URL(new Request(input, init).url).pathname).toBe('/api/v1/assets/uploads');
@@ -177,7 +177,7 @@ it.each(['owner', 'bytes', 'origin'])('never reuses a pending id after the %s sc
     ).toBe(8);
   } else expect(await run(fetcher).finished).toBe(8);
   expect(fetcher).toHaveBeenCalledTimes(1);
-  const files = await readdir(javaPaths(dir, 'default').uploads);
+  const files = await readdir(profilePaths(dir, 'default').uploads);
   expect(files.filter(name => name.endsWith('.json'))).toHaveLength(1);
 });
 
@@ -191,5 +191,5 @@ it('stops before storing another owner checkpoint or sending bytes when the loca
   });
   expect(await upload.finished).toBe(3);
   expect(calls).toEqual([origin]);
-  expect((await readdir(javaPaths(dir, 'default').uploads)).filter(name => name.endsWith('.json'))).toEqual([]);
+  expect((await readdir(profilePaths(dir, 'default').uploads)).filter(name => name.endsWith('.json'))).toEqual([]);
 });

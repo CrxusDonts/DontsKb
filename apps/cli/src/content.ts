@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import type { JavaClient, JavaSchemas } from '@dontskb/sdk/java';
+import type { Client, ApiSchemas } from '@dontskb/sdk';
 import { normalizeBaseUrl } from './config.js';
-import { contentEditComponents } from './java-content-schema.generated.js';
+import { contentEditComponents } from './content-schema.generated.js';
 
-export type ContentPlan = JavaSchemas['ContentEditPlan'];
-type Preview = JavaSchemas['ContentEditPreview'];
-export interface JavaPreparedEdit {
+export type ContentPlan = ApiSchemas['ContentEditPlan'];
+type Preview = ApiSchemas['ContentEditPreview'];
+export interface PreparedEdit {
   protocol: 'java-content-edits-v1';
   version: 1;
   origin: string;
@@ -119,7 +119,7 @@ export function makePrepared(
   documentId: string,
   rawPlan: unknown,
   rawPreview: unknown,
-): JavaPreparedEdit {
+): PreparedEdit {
   const plan = validatePlan(rawPlan),
     preview = previewFor(rawPreview, documentId, plan);
   const value = {
@@ -134,7 +134,7 @@ export function makePrepared(
   };
   return { ...value, checksum: sha(value) };
 }
-export function loadPrepared(value: unknown): JavaPreparedEdit {
+export function loadPrepared(value: unknown): PreparedEdit {
   const keys = ['protocol', 'version', 'origin', 'userId', 'documentId', 'plan', 'digest', 'preview', 'checksum'];
   if (
     !object(value) ||
@@ -160,7 +160,7 @@ export function loadPrepared(value: unknown): JavaPreparedEdit {
   if (prepared.digest !== value.digest || prepared.checksum !== checksum) throw new Error('prepared 摘要不匹配。');
   return structuredClone(prepared);
 }
-export async function verifyBinding(client: JavaClient, origin: string, prepared: JavaPreparedEdit): Promise<void> {
+export async function verifyBinding(client: Client, origin: string, prepared: PreparedEdit): Promise<void> {
   if (normalizeBaseUrl(origin) !== prepared.origin) throw new Error('prepared 文件属于其他服务器。');
   if ((await client.auth.me()).id !== prepared.userId) throw new Error('prepared 文件属于其他账号。');
 }
@@ -173,7 +173,7 @@ export function editSchema() {
   };
 }
 export async function prepareMedia(
-  client: JavaClient,
+  client: Client,
   documentId: string,
   blockId: string,
   ids: { assetId?: string; sourceAssetId?: string; previewAssetId?: string },

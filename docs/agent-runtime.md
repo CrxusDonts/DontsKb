@@ -154,7 +154,7 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 入口自建本次 PostgreSQL/Redis/S3，以显式TEST_DATABASE_URL验证真实迁移、JDBC、JAR、HTTP/SSE和浏览器；模型端是明确合成服务，不能替代真实模型、MCP、物理输入法、手机软键盘或屏幕阅读器验收。当前受控写入见[外部服务操作报告](superpowers/reports/2026-11-07-agent-mcp-writes.md)；[阶段1记录](superpowers/reports/2026-11-07-agent-stage-one.md)为历史切片。
 
 
-旧 Nest/Pi 执行与迁移已从当前源码退役；历史记录仅通过 Git 查看，不是启动或恢复入口。见 [Java-only 清理](java-only.md)。
+旧 Nest/Pi 执行与迁移已从当前源码退役；历史记录仅通过 Git 查看，不是启动或恢复入口。见 [客户端与后端边界](client-backend-boundary.md)。
 
 ## 模型服务设置
 

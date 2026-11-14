@@ -1,4 +1,4 @@
-import { SdkError } from '@dontskb/sdk/java';
+import { SdkError } from '@dontskb/sdk';
 import { expect, it, vi } from 'vitest';
 import { CaptureQueue } from '../../src/capture-queue';
 import { area, locks } from '../support/storage';
