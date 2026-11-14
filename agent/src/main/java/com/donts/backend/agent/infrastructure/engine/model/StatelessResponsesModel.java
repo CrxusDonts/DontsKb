@@ -7,15 +7,38 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 
-/** 把官方 Responses 的工具参数片段与终止状态转换为应用共用模型契约，不改变预算与业务事件。 */
+/**
+ * 把官方 Responses 的工具参数片段与终止状态转换为应用共用模型契约，不改变预算与业务事件。
+ */
 @RequiredArgsConstructor
 public class StatelessResponsesModel implements Model {
-  /** 实际使用受控客户端的官方 OpenAIResponsesChatModel。 */
+  /**
+   * 实际使用受控客户端的官方 OpenAIResponsesChatModel。
+   */
   private final Model delegate;
+
+  private static boolean blank(String text) {
+    return text == null || text.isBlank();
+  }
 
   @Override
   public String getModelName() {
     return delegate.getModelName();
+  }
+
+  @Override
+  public int getContextWindowSize() {
+    return delegate.getContextWindowSize();
+  }
+
+  @Override
+  public boolean supportsNativeStructuredOutput() {
+    return delegate.supportsNativeStructuredOutput();
+  }
+
+  @Override
+  public boolean supportsNativeStructuredOutputWithTools() {
+    return delegate.supportsNativeStructuredOutputWithTools();
   }
 
   @Override
@@ -29,7 +52,10 @@ public class StatelessResponsesModel implements Model {
                   && options.getAdditionalBodyParams().entrySet().stream()
                       .anyMatch(
                           e ->
-                              !e.getKey().equals("store") || !Boolean.FALSE.equals(e.getValue()))) {
+                              !(e.getKey().equals("store") && Boolean.FALSE.equals(e.getValue()))
+                                  && !(e.getKey().equals("reasoning.summary")
+                                      && Set.of("auto", "concise", "detailed")
+                                          .contains(e.getValue())))) {
                 return Flux.error(
                     new IllegalArgumentException(
                         "Responses requires stateless function-only requests"));
@@ -42,9 +68,7 @@ public class StatelessResponsesModel implements Model {
               Map<String, List<ToolUseBlock>> fragments = new LinkedHashMap<>();
               // 官方映射器拒绝没有加密内容的思考块，重放前必须去掉不可重放的思考。
               return delegate.stream(replayable(messages), tools, effective)
-                  .map(
-                      response ->
-                          normalize(ReasoningTextTranslator.translate(response), fragments));
+                  .map(response -> normalize(response, fragments));
             })
         .onErrorMap(error -> new IllegalStateException("Agent model request failed"));
   }
@@ -59,6 +83,8 @@ public class StatelessResponsesModel implements Model {
           throw new IllegalArgumentException("Invalid Responses tool fragment");
         }
         fragments.computeIfAbsent(call.getId(), ignored -> new ArrayList<>()).add(call);
+        // 原生片段立即交给框架累加并产生 ToolCall 事件；参数尚未完整时不会进入 acting。
+        content.add(call);
       } else if (block instanceof ThinkingBlock thinking) {
         // 带文本的思考要流式展示；可重放的加密思考原样保留。空白思考块丢弃。
         if (!blank(thinking.getThinking()) || replayable(thinking)) {
@@ -76,15 +102,10 @@ public class StatelessResponsesModel implements Model {
           throw new IllegalArgumentException("Conflicting Responses tool fragments");
         }
         String json = parts.stream().map(ToolUseBlock::getContent).reduce("", String::concat);
-        Map<String, Object> input = JsonUtils.fromJson(json, Map.class);
-        ToolUseBlock call =
-            ToolUseBlock.builder()
-                .id(first.getId())
-                .name(first.getName())
-                .input(input)
-                .content(json)
-                .build();
-        content.add(call);
+        // 框架累加器会为损坏参数回退到空对象；这里仍严格校验原始 JSON，禁止误派发。
+        if (JsonUtils.fromJson(json, Map.class) == null) {
+          throw new IllegalArgumentException("Responses tool arguments must be an object");
+        }
       }
       finish = fragments.isEmpty() ? "stop" : "tool_calls";
     }
@@ -92,11 +113,14 @@ public class StatelessResponsesModel implements Model {
         .id(response.getId())
         .content(content)
         .usage(response.getUsage())
+        .metadata(response.getMetadata())
         .finishReason(finish)
         .build();
   }
 
-  /** 官方映射器遇到没有加密内容的思考块会抛错，重放前去掉这类块，其余内容原样保留。 */
+  /**
+   * 官方映射器遇到没有加密内容的思考块会抛错，重放前去掉这类块，其余内容原样保留。
+   */
   private List<Msg> replayable(List<Msg> messages) {
     return messages.stream().map(this::replayable).toList();
   }
@@ -118,9 +142,5 @@ public class StatelessResponsesModel implements Model {
         && thinking.getMetadata().get("openai.reasoning.encrypted_content")
             instanceof String encrypted
         && !encrypted.isBlank();
-  }
-
-  private static boolean blank(String text) {
-    return text == null || text.isBlank();
   }
 }

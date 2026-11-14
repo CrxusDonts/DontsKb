@@ -4,7 +4,7 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.List;
 
 /**
- * DontsKb离线v2清单；原生正文是无损权威数据，Markdown供独立阅读。
+ * DontsKb 离线 v2 清单；原生正文保留完整内容，Markdown 供独立阅读。
  *
  * @param formatVersion 固定2
  * @param documents     所选页面与相对层级
@@ -18,7 +18,7 @@ public record ArchiveManifest(int formatVersion, List<Page> documents, List<Reso
    * @param position      同级顺序
    * @param tags          标签名称
    * @param path          可读Markdown路径
-   * @param content       完整版本化权威正文
+   * @param content       完整的版本化正文
    * @param attachmentIds 手工附件关联的来源标识，未提供视为空集合
    */
   public record Page(

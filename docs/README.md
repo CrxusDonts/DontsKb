@@ -41,7 +41,10 @@
 | 多文件与ZIP预览、原子导入、原生往返导出         | [工作区交换](features/exchange.md)                                                                                   |
 | 通用个人 Agent 阶段1与后续边界                  | [Agent 运行边界](agent-runtime.md)                                                                                   |
 | Tavily Search、Extract、Crawl、异步Research | [联网工具](features/tavily.md) |
+| Agent系统提示词、模板参数与启动加载 | [提示词维护](features/agent-prompts.md) |
 | Agent原生语义与受控作品准备 | [实现与验收入口](features/agent-rich-content.md) |
+| 通用 E2B 代码、源码/结果版本、跨会话复用与个人技能 | [代码沙箱专题](features/agent-sandbox.md)、[验证记录](verification/2026-11-14-agent-sandbox.md) |
+| 固定图表渲染迁移E2B、业务服务器无浏览器 | [实际验证与限制](verification/2026-11-14-e2b-rendering.md) |
 | Agent原生富文本与特殊块目标设计（分片实施） | [特殊块读写设计](superpowers/specs/2026-11-11-agent-rich-blocks-design.md) |
 | Agent 分包、职责与字段/流程注释                 | [工程规范整理](verification/2026-11-08-agent-code-organization.md)                                                   |
 | JAR、镜像、资源与生产边界                       | [操作说明](operations.md)                                                                                            |
@@ -80,4 +83,18 @@ Agent原生语义与三类作品的当前实现、红绿、真实验收及限制
 
 [模型服务设置](features/model-settings.md)说明个人Responses配置、加密主密钥、任务版本与恢复边界。
 
-[E2B沙箱与脚本复用设计](superpowers/specs/2026-11-14-agent-sandbox-design.md)及[实施计划](superpowers/plans/2026-11-14-agent-sandbox.md)记录已确认的执行与真实S3目录方向，尚未实施，不代表当前已开放代码能力。
+[E2B沙箱与脚本复用设计](superpowers/specs/2026-11-14-agent-sandbox-design.md)及[实施计划](superpowers/plans/2026-11-14-agent-sandbox.md)记录已确认的执行与真实 S3 目录方向；已实现行为、配置和验证边界见[代码沙箱专题](features/agent-sandbox.md)，生产开关仍关闭。
+
+- [2026-11-14 E2B 评审修复与验证](verification/2026-11-14-agent-sandbox-review.md)
+
+- [2026-11-14 通用沙箱执行模板合并与验证](verification/2026-11-14-unified-sandbox-runtime.md)
+
+- [Agent按需执行环境与前后端验证](verification/2026-11-14-agent-demand-execution.md)：自动调用、材料协议、V48与实际运行证据。
+
+会话历史与具体事项定位：[实现与验证](verification/2026-11-14-agent-history-attention.md)。
+
+Agent 提示词 Markdown 与启动校验：[本轮验证](verification/2026-11-14-agent-prompt-resources.md)。
+
+AgentScope 2.0.4 全接入审查：[发布 API、流式与恢复问题及证据](verification/2026-11-14-agentscope-usage-audit.md)。
+
+对应修复：[原生流式、断点恢复、记忆、MCP 与沙箱验证](verification/2026-11-14-agentscope-audit-fixes.md)。

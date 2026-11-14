@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TrashHttpTest {
   /**
-   * 已单独验证的回收站业务边界，此处只检查路由与真实JSON绑定。
+   * 模拟回收站服务，测试路由和 JSON 绑定。
    */
   private final TrashService trash = mock(TrashService.class);
 
@@ -38,7 +38,7 @@ class TrashHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 共用严格JSON配置的真实MVC控制器。
+   * 使用统一 JSON 配置的 MVC 控制器。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new TrashController(trash, actor))

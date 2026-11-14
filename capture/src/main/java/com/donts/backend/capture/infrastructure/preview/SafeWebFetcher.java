@@ -80,15 +80,17 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
     if (status < 200 || status >= 300) {
       throw new PreviewFailure(PreviewError.HTTP_4XX);
     }
-    String contentType = headers.getOrDefault("content-type", "").toLowerCase(Locale.ROOT);
-    String encoding = headers.getOrDefault("content-encoding", "identity");
+    String contentType =
+        headers.getOrDefault(WebTransport.HEADER_CONTENT_TYPE, "").toLowerCase(Locale.ROOT);
+    String encoding =
+        headers.getOrDefault(WebTransport.HEADER_CONTENT_ENCODING, WebTransport.IDENTITY_ENCODING);
     if (!(contentType.matches("(?:text/html|application/xhtml\\+xml)(?:\\s*;.*)?"))
-        || !encoding.equalsIgnoreCase("identity")) {
+        || !encoding.equalsIgnoreCase(WebTransport.IDENTITY_ENCODING)) {
       throw new PreviewFailure(PreviewError.NON_HTML);
     }
-    if (headers.containsKey("content-length")) {
+    if (headers.containsKey(WebTransport.HEADER_CONTENT_LENGTH)) {
       try {
-        long length = Long.parseLong(headers.get("content-length"));
+        long length = Long.parseLong(headers.get(WebTransport.HEADER_CONTENT_LENGTH));
         if (length < 0) {
           throw new PreviewFailure(PreviewError.NON_HTML);
         }
@@ -147,7 +149,8 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
       if (response.bytes().length > MAX_BYTES) {
         throw new PreviewFailure(PreviewError.TOO_LARGE);
       }
-      return new FetchedPage(target, response.headers().get("content-type"), response.bytes());
+      return new FetchedPage(
+          target, response.headers().get(WebTransport.HEADER_CONTENT_TYPE), response.bytes());
     }
     throw new PreviewFailure(PreviewError.TOO_MANY_REDIRECTS);
   }
@@ -156,7 +159,7 @@ public class SafeWebFetcher implements AutoCloseable, WebPageFetcher {
     if (hop == 5) {
       throw new PreviewFailure(PreviewError.TOO_MANY_REDIRECTS);
     }
-    String location = response.headers().get("location");
+    String location = response.headers().get(WebTransport.HEADER_LOCATION);
     if (location == null) {
       throw new PreviewFailure(PreviewError.HTTP_4XX);
     }

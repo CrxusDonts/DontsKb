@@ -3,6 +3,9 @@ package com.donts.backend.knowledge.application.contentdraft.semantic;
 import static com.donts.backend.knowledge.application.contentdraft.semantic.SemanticInput.*;
 
 import com.donts.backend.common.error.*;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
+import com.donts.backend.knowledge.api.draft.DraftIssueCode;
 import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
@@ -13,55 +16,89 @@ import java.util.*;
  */
 public final class SemanticText {
   /**
-   * 稳定语义协议字段或诊断。
+   * 格式化目标纯文本字段名。
    */
-  private static final String KEY_ADD_MARKS = "addMarks";
+  private static final String TEXT_FIELD = "text";
 
   /**
-   * 稳定语义协议字段或诊断。
+   * 预期文本匹配次数字段名。
    */
-  private static final String KEY_REMOVE_MARKS = "removeMarks";
+  private static final String EXPECTED_OCCURRENCES_FIELD = "expectedOccurrences";
 
   /**
-   * 稳定语义协议字段或诊断。
+   * 新增行内样式列表字段名。
    */
-  private static final String KEY_ATTRS = "attrs";
+  private static final String ADD_MARKS_FIELD = "addMarks";
 
   /**
-   * 稳定语义协议字段或诊断。
+   * 移除行内样式列表字段名。
    */
-  private static final String KEY_PATH_ADD_MARKS = "/addMarks";
+  private static final String REMOVE_MARKS_FIELD = "removeMarks";
+
+  /**
+   * 目标块身份字段的诊断路径。
+   */
+  private static final String BLOCK_ID_PATH = "/blockId";
+
+  /**
+   * 新增样式列表字段的诊断路径。
+   */
+  private static final String ADD_MARKS_PATH = "/addMarks";
+
+  /**
+   * 移除样式列表字段的诊断路径。
+   */
+  private static final String REMOVE_MARKS_PATH = "/removeMarks";
+
+  /**
+   * 预期匹配次数字段的诊断路径。
+   */
+  private static final String EXPECTED_OCCURRENCES_PATH = "/expectedOccurrences";
 
   private SemanticText() {}
 
   public static ContentEditOperation format(EditorNode target, Map<String, Object> input) {
-    fields(input, "blockId", "text", "expectedOccurrences", KEY_ADD_MARKS, KEY_REMOVE_MARKS);
+    fields(
+        input,
+        TiptapAttributes.BLOCK_ID,
+        TEXT_FIELD,
+        EXPECTED_OCCURRENCES_FIELD,
+        ADD_MARKS_FIELD,
+        REMOVE_MARKS_FIELD);
     if (!Set.of(EditorNodeType.PARAGRAPH, EditorNodeType.HEADING, EditorNodeType.DETAILS_SUMMARY)
-        .contains(target.type()))
-      throw error("FORMAT_CONTAINER_INVALID", "/blockId", "仅可格式化段落、标题或折叠标题中的文字。");
-    String needle = text(input, "text");
-    int expected = integer(input, "expectedOccurrences", 1, 1, 10000);
+        .contains(target.type())) {
+      throw error(DraftIssueCode.FORMAT_CONTAINER_INVALID, BLOCK_ID_PATH, "仅可格式化段落、标题或折叠标题中的文字。");
+    }
+    String needle = text(input, TEXT_FIELD);
+    int expected = integer(input, EXPECTED_OCCURRENCES_FIELD, 1, 1, 10000);
     List<EditorMark> add = new ArrayList<>();
-    for (Object raw : input.containsKey(KEY_ADD_MARKS) ? list(input, KEY_ADD_MARKS) : List.of()) {
+    for (Object raw :
+        input.containsKey(ADD_MARKS_FIELD) ? list(input, ADD_MARKS_FIELD) : List.of()) {
       Map<String, Object> mark = object(raw);
-      fields(mark, KEY_ATTRS);
+      fields(mark, TiptapWireKeys.ATTRS);
       try {
         add.add(
             new EditorMark(
-                text(mark, "type"),
-                mark.get(KEY_ATTRS) == null ? null : object(mark.get(KEY_ATTRS))));
+                text(mark, TiptapWireKeys.TYPE),
+                mark.get(TiptapWireKeys.ATTRS) == null
+                    ? null
+                    : object(mark.get(TiptapWireKeys.ATTRS))));
       } catch (BusinessException invalid) {
-        throw error("MARK_INVALID", KEY_PATH_ADD_MARKS, "样式或其属性不符合原生规则。");
+        throw error(DraftIssueCode.MARK_INVALID, ADD_MARKS_PATH, "样式或其属性不符合原生规则。");
       }
     }
     List<?> remove =
-        input.containsKey(KEY_REMOVE_MARKS) ? list(input, KEY_REMOVE_MARKS) : List.of();
-    Set<String> known =
-        Set.of("bold", "italic", "underline", "strike", "code", "link", "highlight", "textColor");
-    if (remove.stream().anyMatch(value -> !known.contains(value)))
-      throw error("MARK_INVALID", "/removeMarks", "移除列表只接受已知mark编码。");
-    if (add.isEmpty() && remove.isEmpty())
-      throw error("INVALID_ARGUMENT", KEY_PATH_ADD_MARKS, "必须明确增加或移除样式。");
+        input.containsKey(REMOVE_MARKS_FIELD) ? list(input, REMOVE_MARKS_FIELD) : List.of();
+    if (remove.stream()
+        .anyMatch(
+            value ->
+                !(value instanceof String markCode)
+                    || EditorMarkType.findByCode(markCode).isEmpty())) {
+      throw error(DraftIssueCode.MARK_INVALID, REMOVE_MARKS_PATH, "移除列表只接受已知mark编码。");
+    }
+    if (add.isEmpty() && remove.isEmpty()) {
+      throw error(DraftIssueCode.INVALID_ARGUMENT, ADD_MARKS_PATH, "必须明确增加或移除样式。");
+    }
     List<EditorNode> result = new ArrayList<>();
     int count = 0;
     for (int i = 0; i < target.children().size(); ) {
@@ -74,22 +111,29 @@ public final class SemanticText {
       List<EditorNode> run = new ArrayList<>();
       StringBuilder joined = new StringBuilder();
       while (i < target.children().size() && target.children().get(i) instanceof TextNode) {
-        var part = target.children().get(i++);
+        EditorNode part = target.children().get(i++);
         run.add(part);
         joined.append(part.text());
       }
       List<Integer> matches = new ArrayList<>();
-      int from = 0, position;
+      int from = 0;
+      int position;
       while ((position = joined.indexOf(needle, from)) >= 0) {
         matches.add(position);
-        if (++count > expected)
-          throw error("TEXT_MATCH_MISMATCH", "/expectedOccurrences", "原文匹配次数超过预期，请重读消歧。");
+        if (++count > expected) {
+          throw error(
+              DraftIssueCode.TEXT_MATCH_MISMATCH, EXPECTED_OCCURRENCES_PATH, "原文匹配次数超过预期，请重读消歧。");
+        }
         from = position + needle.length();
       }
       result.addAll(rewriteRun(run, matches, needle, add, remove));
     }
-    if (count != expected)
-      throw error("TEXT_MATCH_MISMATCH", "/expectedOccurrences", "原文匹配数量与预期不符；格式不能跨原子行内边界，请重读定位。");
+    if (count != expected) {
+      throw error(
+          DraftIssueCode.TEXT_MATCH_MISMATCH,
+          EXPECTED_OCCURRENCES_PATH,
+          "原文匹配数量与预期不符；格式不能跨原子行内边界，请重读定位。");
+    }
     return new ContentEditOperation.Content(target.blockId(), result);
   }
 
@@ -109,16 +153,23 @@ public final class SemanticText {
       }
       List<Integer> points = new ArrayList<>(boundaries);
       for (int n = 0; n + 1 < points.size(); n++) {
-        int left = points.get(n), right = points.get(n + 1), absolute = offset + left;
+        int left = points.get(n);
+        int right = points.get(n + 1);
+        int absolute = offset + left;
         boolean selected =
             matches.stream()
                 .anyMatch(match -> absolute >= match && absolute < match + needle.length());
         List<EditorMark> marks = part.marks();
         if (selected) {
-          var byType = new LinkedHashMap<String, EditorMark>();
-          for (var mark : part.styles())
-            if (!remove.contains(mark.type())) byType.put(mark.type(), mark);
-          for (var mark : add) byType.put(mark.type(), mark);
+          Map<String, EditorMark> byType = new LinkedHashMap<>();
+          for (EditorMark mark : part.styles()) {
+            if (!remove.contains(mark.type())) {
+              byType.put(mark.type(), mark);
+            }
+          }
+          for (EditorMark mark : add) {
+            byType.put(mark.type(), mark);
+          }
           marks = List.copyOf(byType.values());
         }
         try {
@@ -131,7 +182,8 @@ public final class SemanticText {
                       null,
                       marks));
         } catch (BusinessException invalid) {
-          throw error("FORMAT_CONFLICT", KEY_PATH_ADD_MARKS, "命中范围现有格式与新格式不兼容；必须显式移除冲突样式。");
+          throw error(
+              DraftIssueCode.FORMAT_CONFLICT, ADD_MARKS_PATH, "命中范围现有格式与新格式不兼容；必须显式移除冲突样式。");
         }
       }
       offset += part.text().length();

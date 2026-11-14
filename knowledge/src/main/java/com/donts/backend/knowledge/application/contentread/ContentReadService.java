@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 先验证活动文档归属，再将同一可信修订交给游标校验与内容投影。
+ * 先校验活动文档的归属，再用同一修订校验游标并读取内容。
  */
 @Service
 @RequiredArgsConstructor

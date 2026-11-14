@@ -8,12 +8,12 @@ import java.util.Map;
 import lombok.Builder;
 
 /**
- * 仅限本人使用的短时上传能力，不得记录签名地址或请求头。
+ * 供当前账号使用的临时上传凭据，不得记录签名地址或请求头。
  *
  * @param asset 固定附件的公开元数据，完成前不可据此读取附件
  * @param status 稳定状态编码 pending 或 completed
  * @param method 待上传为 PUT，完成后为空
- * @param url 短时能力地址，完成后为空
+ * @param url 临时上传地址，完成后为空
  * @param headers 对象存储签名所需的请求头，完成后为空映射
  * @param expiresAt 最初确定的失效时刻
  */

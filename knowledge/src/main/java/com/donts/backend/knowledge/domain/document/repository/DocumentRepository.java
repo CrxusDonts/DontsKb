@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 文档与其修订快照的持久化边界，写操作参与调用方事务。
+ * 保存文档及修订快照；写操作参与调用方事务。
  */
 public interface DocumentRepository {
   Optional<Document> findOwned(String ownerId, String documentId);

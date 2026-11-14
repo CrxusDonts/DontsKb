@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class CaptureGrantController {
   /**
-   * 会话与设备范围的收集授权及撤销边界。
+   * 管理会话和设备的收集授权及撤销。
    */
   private final CaptureGrantStore grants;
 

@@ -1,0 +1,54 @@
+package com.donts.backend.agent.infrastructure.sandbox;
+
+import java.time.*;
+import java.util.Objects;
+import lombok.Builder;
+
+/**
+ * @param operationId     原创建操作身份
+ * @param templateId      已冻结环境；null时取统一配置
+ * @param deadline        绝对执行期限
+ * @param mayCreate       是否首次派发；恢复禁止创建
+ * @param serializedState 仅内存中的SDK连接状态，诊断不输出
+ * @param readTimeout     单次读取上限
+ * @param callTimeout     单次调用上限
+ */
+@Builder(toBuilder = true)
+public record SandboxSessionSpec(
+    String operationId,
+    String templateId,
+    Instant deadline,
+    boolean mayCreate,
+    String serializedState,
+    Duration readTimeout,
+    Duration callTimeout) {
+  public SandboxSessionSpec {
+    Objects.requireNonNull(deadline);
+    if (operationId == null || !operationId.matches("[a-zA-Z0-9_-]{1,100}")) {
+      throw new IllegalArgumentException("Invalid sandbox operation");
+    }
+    readTimeout = readTimeout == null ? Duration.ofSeconds(65) : readTimeout;
+    callTimeout = callTimeout == null ? Duration.ofSeconds(70) : callTimeout;
+    if (readTimeout.isNegative()
+        || readTimeout.isZero()
+        || callTimeout.compareTo(readTimeout) < 0
+        || callTimeout.compareTo(Duration.ofSeconds(90)) > 0) {
+      throw new IllegalArgumentException("Invalid sandbox transport limits");
+    }
+  }
+
+  @Override
+  public String toString() {
+    return "SandboxSessionSpec[operationId=" + operationId + ", deadline=" + deadline + "]";
+  }
+
+  /**
+   * Builder同样只输出安全标记，不能打印SDK连接令牌。
+   */
+  public static class SandboxSessionSpecBuilder {
+    @Override
+    public String toString() {
+      return "SandboxSessionSpecBuilder[redacted]";
+    }
+  }
+}

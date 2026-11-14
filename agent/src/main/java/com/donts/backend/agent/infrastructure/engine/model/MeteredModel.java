@@ -35,13 +35,28 @@ public class MeteredModel implements Model {
   private final BooleanSupplier active;
 
   /**
-   * 承载阻塞调用与事件回调的有界调度器。
+   * 运行阻塞调用和事件回调的有界调度器。
    */
   private final Scheduler blocking;
 
   @Override
   public String getModelName() {
     return delegate.getModelName();
+  }
+
+  @Override
+  public int getContextWindowSize() {
+    return delegate.getContextWindowSize();
+  }
+
+  @Override
+  public boolean supportsNativeStructuredOutput() {
+    return delegate.supportsNativeStructuredOutput();
+  }
+
+  @Override
+  public boolean supportsNativeStructuredOutputWithTools() {
+    return delegate.supportsNativeStructuredOutputWithTools();
   }
 
   @Override

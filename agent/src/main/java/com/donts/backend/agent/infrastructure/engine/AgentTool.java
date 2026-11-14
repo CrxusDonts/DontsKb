@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -18,23 +19,66 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AgentTool {
   /**
+   * 远端工作区读取。
+   */
+  READ_FILE("read_file", "读取沙箱文件"),
+  /**
+   * 远端工作区写入。
+   */
+  WRITE_FILE("write_file", "写入沙箱文件"),
+  /**
+   * 远端工作区局部编辑。
+   */
+  EDIT_FILE("edit_file", "修正沙箱文件"),
+  /**
+   * 远端工作区检索。
+   */
+  GREP_FILES("grep_files", "检索沙箱文件"),
+  /**
+   * 远端工作区路径匹配。
+   */
+  GLOB_FILES("glob_files", "查找沙箱路径"),
+  /**
+   * 远端工作区目录。
+   */
+  LIST_FILES("list_files", "列出沙箱文件"),
+  /**
+   * 明确授权的远端代码执行。
+   */
+  EXECUTE("execute", "执行沙箱代码"),
+  /**
+   * 框架文件交付。
+   */
+  DELIVER_ARTIFACT("deliver_artifact", "交付声明文件"),
+  /**
+   * 预留产品作品清单。
+   */
+  PREPARE_CODE_ARTIFACT("prepare_code_artifact", "准备代码作品"),
+  /**
+   * 原子发布完整作品。
+   */
+  COMMIT_CODE_ARTIFACT("commit_code_artifact", "保存代码作品版本"),
+  /**
+   * 检索本人已发布版本。
+   */
+  FIND_CODE_ARTIFACTS("find_code_artifacts", "查找代码作品"),
+  /**
+   * 装载固定不可变版本。
+   */
+  LOAD_CODE_ARTIFACT("load_code_artifact", "复用代码作品版本"),
+
+  /**
    * 受控源码读取。
    */
-  READ_BLOCK_SOURCE(
-      com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool.SOURCE.getCode(),
-      "读取实际块源码"),
+  READ_BLOCK_SOURCE(ArtifactTool.SOURCE.getCode(), "读取实际块源码"),
   /**
    * 作品准备。
    */
-  PREPARE_DOCUMENT_ARTIFACT(
-      com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool.PREPARE.getCode(),
-      "准备受控作品"),
+  PREPARE_DOCUMENT_ARTIFACT(ArtifactTool.PREPARE.getCode(), "准备受控作品"),
   /**
    * 作品核对。
    */
-  INSPECT_DOCUMENT_ARTIFACT(
-      com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool.INSPECT.getCode(),
-      "检查作品"),
+  INSPECT_DOCUMENT_ARTIFACT(ArtifactTool.INSPECT.getCode(), "检查作品"),
   /**
    * 搜索本人知识库。
    */
@@ -94,23 +138,23 @@ public enum AgentTool {
   /**
    * Tavily有界搜索。
    */
-  TAVILY_SEARCH(TavilyOperation.SEARCH.getToolName(), "搜索互联网"),
+  TAVILY_SEARCH(TavilyOperation.SEARCH.getCode(), "搜索互联网"),
   /**
    * Tavily网页提取。
    */
-  TAVILY_EXTRACT(TavilyOperation.EXTRACT.getToolName(), "提取公开网页"),
+  TAVILY_EXTRACT(TavilyOperation.EXTRACT.getCode(), "提取公开网页"),
   /**
    * Tavily同站爬取。
    */
-  TAVILY_CRAWL(TavilyOperation.CRAWL.getToolName(), "爬取公开站点"),
+  TAVILY_CRAWL(TavilyOperation.CRAWL.getCode(), "爬取公开站点"),
   /**
    * Tavily异步研究。
    */
-  TAVILY_RESEARCH(TavilyOperation.RESEARCH.getToolName(), "发起网络研究"),
+  TAVILY_RESEARCH(TavilyOperation.RESEARCH.getCode(), "发起网络研究"),
   /**
    * Tavily研究结果读取。
    */
-  TAVILY_RESEARCH_RESULT(TavilyOperation.RESULT.getToolName(), "读取网络研究结果"),
+  TAVILY_RESEARCH_RESULT(TavilyOperation.RESULT.getCode(), "读取网络研究结果"),
   /**
    * 历史研究任务进入框架计划。
    */

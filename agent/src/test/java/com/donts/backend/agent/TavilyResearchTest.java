@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.*;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.*;
@@ -66,7 +67,7 @@ class TavilyResearchTest {
           .taskId("task")
           .runId("run")
           .goalRevision(1)
-          .kind("agent")
+          .kind(TaskKind.AGENT)
           .build();
   final TavilyRequest request =
       TavilyRequest.parse(TavilyOperation.RESEARCH, Map.of("input", "Scoped research"));

@@ -254,19 +254,39 @@ HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远
 
 ## Agent 语义操作与实际作品
 
-`SemanticOperationsTest`、`TableSemanticTest`覆盖原生无损语义编译；`ArtifactSourceTest`检查XML/压缩/资源/完整HTML，`ArtifactPreparationTest`与`ArtifactRecoveryTest`检查持久预算、稳定上传键、版本/停止恢复及私有资源关闭启动。`ArtifactToolRecoveryTest`覆盖可纠正参数与鉴权异常分离，`ArtifactRuntimeTest`在显式镜像身份下执行实际浏览器渲染、多页、错误与取消回收。
+`SemanticOperationsTest`、`TableSemanticTest`覆盖原生无损语义编译；`ArtifactSourceTest`检查XML/压缩/资源/完整HTML，`ArtifactPreparationTest`与`ArtifactRecoveryTest`检查持久预算、稳定上传键、版本/停止恢复及私有资源关闭启动。`ArtifactToolRecoveryTest`覆盖可纠正参数与鉴权异常分离，`E2bArtifactRendererTest`、`E2bCreatePolicyTest`、`SandboxTemplateTransportTest`、`E2bControlClientTest`在无Key下检查有界数据、单次禁网创建、原ID回收与清理错误。显式 `E2B_RENDERER_TEST=true` 的 `ArtifactRuntimeTest` 和 `E2bRemoteLifecycleTest` 才调用真实E2B，检查中文PNG、多页、错误、正在执行命令的取消与控制面404；跳过不等于真实验证通过。业务JAR不含浏览器驱动，架构测试禁止Agent启动宿主进程。
 
 ```sh
 ./mvnw -q -pl backend-app -am -DskipTests -Dspotless.check.skip=true package
-python3 scripts/build_agent_renderer.py
+# 按作品专题构建并选定远端私有模板
 python3 scripts/test_rich_content.py
-ARTIFACT_RENDERER_IMAGE=sha256:固定构建镜像身份 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
+# 仅通过私有测试子环境提供E2B Key和BACKEND_AGENT_SANDBOX_TEMPLATE_ID
+python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
 ```
 
-隔离入口创建自己拥有的PG/Redis/S3，真实JDBC/HTTP/SSE与Web，无日常库回退。作品场景验证三种坏源→同身份修正→全部页与私有源→单次确认/幂等回执/BOUND，再读取实际旧源并整体替换三类作品。浏览器检查默认HTML暂停与显式隔离执行、完整长源、桌面/窄屏浅深、刷新和确认。模型提供方明确为合成协议，不能由这些测试推断真实模型质量或真实外部MCP、物理输入法、真机原生壳及屏幕阅读器已验收。
+隔离入口创建自己拥有的PG/Redis/S3，真实E2B/JDBC/HTTP/SSE与Web，无日常库回退。作品场景缺远端Key/模板必须失败，不接受旧Docker镜像作为回退；Key只进入Java/JDBC测试环境，不进入Web或博客。作品场景验证三种坏源→同身份修正→全部页与私有源→单次确认/幂等回执/BOUND，再读取实际旧源并整体替换三类作品。浏览器检查默认HTML暂停与显式隔离执行、完整长源、桌面/窄屏浅深、刷新和确认。模型提供方明确为合成协议，不能由这些测试推断真实模型质量或真实外部MCP、物理输入法、真机原生壳及屏幕阅读器已验收。
 
 ## 模型服务设置与Responses单协议
 
 `ModelSettingsTest`和`ModelCredentialsTest`先红后绿验证CAS、精确操作回放、旧版本/owner隔离及独立GCM。`PersonalModelFactoryTest`实际HTTP检查旧任务原model/Key及根地址；`ModelNetworkBoundaryTest`在派发前拒绝字面私网。`OpenApiContractTest`限定公开元数据与writeOnly Key，拒绝chat协议。
 
 `python3 scripts/test_rich_content.py --test-class ModelSettingsPersistenceTest`只在新建专用显式TEST_DATABASE_URL中检查V39、并发幂等及密文。`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario model-settings`运行真实JAR/HTTP/PG/Redis、配置轮换后JVM重启及旧审批恢复，再经统一设置浏览器保存/冲突重载和新Responses任务；提供方明确合成。主密钥仅对测试专用进程注入，不改用户环境文件。
+
+## 通用代码沙箱
+
+[代码沙箱专题](features/agent-sandbox.md#验证入口)列出无 Key、真实 E2B、真实模型和专用数据库入口。`test_agent_sandbox.py` 只创建本次 PG / Redis / S3 与本次标识的远端实例；数据库分片仅用显式 TEST_DATABASE_URL。无 Key 模式验证正式业务归档/回执和代码受理拒绝，不声称远端隔离已验。真实模式必须有 Key、模板和独立状态密钥；真实模型另行启用，不能由脚本参数直接标成已验证。新测试覆盖 owner、精确幂等、版本冲突、跨 run 预算、取消、创建/命令未知、租约清理、临时字节过期及源码预览隔离。完整命令、当前失败与证据见[本轮报告](verification/2026-11-14-agent-sandbox.md)。
+
+本次 E2B 用户评审修复还增加 `AssetSafetyPersistenceTest`（真实 PG/S3 冲突/恢复及 1 万条历史的 EXPLAIN）与 `SandboxSafetyPersistenceTest`（领取竞态、预算指标、200 字符 ID）。沿 `test_agent_sandbox.py --database-only --test-class <类名>` 启动本次专用资源，不能手填日常连接。真实 E2B 浏览器增加同名技能升级/重新启用与超长 starter 消费，HTTP 增加 JVM 中断后检查点恢复。运行结果见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
+
+统一运行栈由 `SandboxRuntimeArchitectureTest`、`SharedSandboxExecutionTest`、`SandboxRuntimeLifecycleTest` 验证唯一SDK/传输入口、预置模板、大字节、敏感Builder及失败收尾。`test_e2b_unified_build.py` 在无Key下核对构建上下文与公开依赖；真实同环境图表/代码、HTTP回执与浏览器见[统一执行报告](verification/2026-11-14-unified-sandbox-runtime.md)。
+
+## 按需执行环境回归
+
+DemandSandboxTest覆盖普通构建/状态/关闭零实例、单次初始化与重用、启动失败锁存、取消后不创建、慢初始化期间心跳立即可读。SandboxEngineAdmissionTest运行真实2.0.4 Harness，验证普通回答不触碰远程会话、执行请求才失败，并检查模型获得用户选中的固定执行材料。CodeSkillHarnessTest覆盖延迟启动前变更修订不能换成新版；SandboxHttpContractTest严格拒绝旧sandbox开关。SandboxPersistenceTest验证初始12/32预算用尽后，在同任务激活仅增加至总30/80，跨owner不能激活。
+
+沿代码沙箱专题的真实隔离入口运行无Key及real-e2b两套流程；无Key只验普通问答和按需拒绝，不计作真实远端执行。真实E2B流程不再发送授权布尔值，保留代码/版本/S3回执/恢复/停止/设备撤销和认证SSE的断言，浏览器验证没有模式开关、材料菜单选择代码和v2草稿。新迁移V48不改旧基线，数据库仅使用脚本显式创建的TEST_DATABASE_URL。
+
+
+### 会话历史事项定位
+
+`python3 scripts/test_agent.py --client-root ../DontsKb --scenario history` 使用本轮专用 PostgreSQL/Redis/S3、确定性 Responses 模型传输和真实 Java/API/SSE/浏览器。它生成真实的两项收集提案，覆盖跨会话/多项选择、焦点交接、旧链接、实际确认回执、桌面及窄屏浅深色。JDBC 测试仅使用入口显式提供的 `TEST_DATABASE_URL`，不回退日常库。证据位于本轮 `.local/agent-tests/<runId>/`；不启用 trace/HAR，不把确定性模型当成真实推理验收。

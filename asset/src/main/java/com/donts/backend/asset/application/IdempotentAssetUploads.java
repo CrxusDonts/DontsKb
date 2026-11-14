@@ -2,13 +2,16 @@ package com.donts.backend.asset.application;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
+import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.asset.domain.model.Asset;
+import com.donts.backend.asset.domain.model.AssetObjectKeys;
 import com.donts.backend.asset.domain.repository.AssetRepository;
 import com.donts.backend.asset.domain.repository.AssetUploadRequests;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,6 +32,32 @@ public class IdempotentAssetUploads implements AssetUploadApi {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public AssetApi.AssetView uploadOnce(
       String owner, String operation, String fileName, String mediaType, byte[] input) {
+    return upload(owner, operation, null, fileName, mediaType, input);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public AssetApi.AssetView uploadOnce(
+      String owner,
+      String operation,
+      AssetPlacement placement,
+      String fileName,
+      String mediaType,
+      byte[] input) {
+    if (placement == null
+        || placement instanceof TaskFilePlacement task && task.area() != TaskFileArea.INPUTS) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return upload(owner, operation, placement, fileName, mediaType, input);
+  }
+
+  private AssetApi.AssetView upload(
+      String owner,
+      String operation,
+      AssetPlacement placement,
+      String fileName,
+      String mediaType,
+      byte[] input) {
     try {
       UUID.fromString(operation);
     } catch (RuntimeException _) {
@@ -36,30 +65,32 @@ public class IdempotentAssetUploads implements AssetUploadApi {
     }
     if (input == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
     byte[] bytes = input.clone();
-    var candidate = Asset.create(owner, fileName, mediaType, bytes, clock.instant());
+    Asset candidate =
+        placement == null
+            ? Asset.create(owner, fileName, mediaType, bytes, clock.instant())
+            : Asset.preparePlaced(owner, fileName, mediaType, bytes, clock.instant(), placement);
     // 短事务先固定随机对象键，远程PUT没有持有数据库事务。
-    var prepared = requests.reserve(owner, operation, candidate);
-    if (!prepared.sha256().equals(candidate.sha256())
+    Asset prepared =
+        placement == null
+            ? requests.reserve(owner, operation, candidate)
+            : requests.reservePlaced(owner, operation, candidate, placement);
+    if ((placement == null
+            ? !prepared.objectKey().startsWith(AssetObjectKeys.RANDOM_OBJECT_KEY_PREFIX)
+            : !prepared.objectKey().equals(candidate.objectKey()))
+        || !prepared.sha256().equals(candidate.sha256())
         || prepared.size() != candidate.size()
         || !prepared.fileName().equals(candidate.fileName())
         || !prepared.contentType().equals(candidate.contentType()))
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    var existing = assets.findOwned(owner, prepared.id());
+    Optional<Asset> existing = assets.findOwned(owner, prepared.id());
     if (existing.isPresent()) return view(existing.get());
+    VerifiedAssetWrites.put(storage, requests, prepared, operation, bytes);
     try {
-      storage.putNew(prepared.objectKey(), prepared.contentType(), bytes);
-    } catch (RuntimeException putFailure) {
-      try {
-        byte[] found = storage.read(prepared.objectKey(), prepared.size());
-        if (!Asset.sha256(found).equals(prepared.sha256()))
-          throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-      } catch (RuntimeException verifyFailure) {
-        putFailure.addSuppressed(verifyFailure);
-        throw putFailure;
+      if (placement == null) {
+        assets.insert(prepared);
+      } else {
+        assets.insertPlaced(prepared, placement);
       }
-    }
-    try {
-      assets.insert(prepared);
     } catch (RuntimeException insertFailure) {
       // 并发确认或提交响应未知时只核实原ID，永不删除或覆盖未知对象。
       if (assets.findOwned(owner, prepared.id()).isEmpty()) throw insertFailure;

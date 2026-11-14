@@ -33,7 +33,7 @@ class ModelNetworkBoundaryTest {
     when(settings.pinned("owner", config.id())).thenReturn(Optional.of(config));
     when(settings.key(config)).thenReturn("synthetic-key");
     var dispatched = new AtomicInteger();
-    // Fail closed in test as well: a regression must never contact real metadata infrastructure.
+    // 测试中也拒绝访问元数据地址，防止回归时连接真实基础设施。
     var client =
         new okhttp3.OkHttpClient.Builder()
             .addInterceptor(

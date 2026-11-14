@@ -1,7 +1,10 @@
 package com.donts.backend.agent.infrastructure.mcp;
 
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
+import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
+import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.WriteTool;
 import com.donts.backend.common.error.BusinessException;
@@ -16,25 +19,14 @@ import java.time.Duration;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 
-/** 服务端部署ACL与远程工具目录探测的内部协作者。 */
+/**
+ * 服务端部署ACL与远程工具目录探测的内部协作者。
+ */
 @RequiredArgsConstructor
 final class CatalogProbes {
   /**
-   * 部署ACL批准的只读风险编码。
+   * 保留公开门面的端点选择、授权回调与动态调用顺序。
    */
-  private static final String READ = "read";
-
-  /**
-   * 当前协议中表示拒绝访问或未获授权的稳定编码。
-   */
-  private static final String DENIED = "denied";
-
-  /**
-   * 远程幂等操作标识的协议字段名，由服务端生成。
-   */
-  private static final String OPERATION_ID = "operationId";
-
-  /** 保留公开门面的端点选择、授权回调与动态调用顺序。 */
   private final McpGateway gateway;
 
   private static Map<String, Object> schema(JsonSchema raw) {
@@ -42,12 +34,12 @@ final class CatalogProbes {
     if (raw == null) {
       return schema;
     }
-    schema.put("type", raw.type());
+    schema.put(ToolSchemas.PROP_TYPE, raw.type());
     if (raw.properties() != null) {
-      schema.put("properties", raw.properties());
+      schema.put(ToolSchemas.PROP_PROPERTIES, raw.properties());
     }
     if (raw.required() != null) {
-      schema.put("required", raw.required());
+      schema.put(ToolSchemas.PROP_REQUIRED, raw.required());
     }
     if (raw.additionalProperties() != null) {
       schema.put("additionalProperties", raw.additionalProperties());
@@ -78,19 +70,20 @@ final class CatalogProbes {
           throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
         }
         Map<String, Object> schema = schema(tool.inputSchema());
-        String risk =
+        String rawRisk =
             profile.getReadTools().contains(tool.name())
-                ? READ
+                ? McpToolRisk.READ.getCode()
                 : profile.getWriteTools().containsKey(tool.name())
                     ? profile.getWriteTools().get(tool.name()).getRisk()
-                    : profile.getToolRisks().getOrDefault(tool.name(), DENIED);
-        if (!Set.of(READ, "low", "content", "high", DENIED).contains(risk)) {
-          risk = DENIED;
-        }
+                    : profile
+                        .getToolRisks()
+                        .getOrDefault(tool.name(), McpToolRisk.DENIED.getCode());
+        McpToolRisk resolvedRisk = McpToolRisk.findByCode(rawRisk).orElse(McpToolRisk.DENIED);
         // 只读权限仅来自专用部署白名单，远端元数据和风险标注不能扩大权限。
-        if (risk.equals(READ) && !profile.getReadTools().contains(tool.name())) {
-          risk = DENIED;
+        if (resolvedRisk == McpToolRisk.READ && !profile.getReadTools().contains(tool.name())) {
+          resolvedRisk = McpToolRisk.DENIED;
         }
+        String risk = resolvedRisk.getCode();
         result.add(
             new McpToolView(
                 tool.name(),
@@ -123,7 +116,7 @@ final class CatalogProbes {
         LinkedHashMap<String, Object> fields = new LinkedHashMap<>(t.inputSchema());
         try {
           gateway.writeDefinition(catalogConnection, t.name());
-          fields.put("x-dontskb-action", true);
+          fields.put(McpActionPolicy.ACTION_EXTENSION_KEY, true);
         } catch (BusinessException ignored) {
         }
         decorated.add(
@@ -141,8 +134,12 @@ final class CatalogProbes {
     // 必须同时满足部署写入配置、原生参数schema和独立只读回执工具契约。
     Profile p = gateway.profile(c.profile());
     WriteTool definition = p.getWriteTools().get(tool);
-    if (definition == null
-        || !Set.of("low", "content", "high").contains(definition.getRisk())
+    if (definition == null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    Optional<McpToolRisk> risk = McpToolRisk.findByCode(definition.getRisk());
+    if (risk.isEmpty()
+        || !EnumSet.of(McpToolRisk.LOW, McpToolRisk.CONTENT, McpToolRisk.HIGH).contains(risk.get())
         || p.getReadTools().contains(tool)
         || !p.getReadTools().contains(definition.getReceiptTool())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -153,13 +150,20 @@ final class CatalogProbes {
             .filter(t -> t.name().equals(tool))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
-    if (!(entry.inputSchema().get("properties") instanceof Map<?, ?> fields)
+    if (!(entry.inputSchema().get(ToolSchemas.PROP_PROPERTIES) instanceof Map<?, ?> fields)
         || !fields
             .keySet()
-            .containsAll(Set.of(OPERATION_ID, "inputHash", "resourceId", "baseRevision"))
+            .containsAll(
+                Set.of(
+                    McpActionPolicy.FIELD_OPERATION_ID,
+                    McpActionPolicy.FIELD_INPUT_HASH,
+                    McpActionPolicy.FIELD_RESOURCE_ID,
+                    McpActionPolicy.FIELD_BASE_REVISION))
         || catalog.stream()
             .noneMatch(
-                t -> t.name().equals(definition.getReceiptTool()) && t.risk().equals(READ))) {
+                t ->
+                    t.name().equals(definition.getReceiptTool())
+                        && McpToolRisk.READ.getCode().equals(t.risk()))) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     return definition;

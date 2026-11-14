@@ -111,7 +111,8 @@ public final class NodeRules {
         fail();
       }
     }
-    if ((!inline && !marks.isEmpty()) || (names.contains("code") && names.size() != 1)) {
+    if ((!inline && !marks.isEmpty())
+        || (names.contains(EditorMarkType.CODE.getCode()) && names.size() != 1)) {
       fail();
     }
   }

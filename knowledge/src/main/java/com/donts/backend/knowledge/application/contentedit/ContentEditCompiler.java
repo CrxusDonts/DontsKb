@@ -3,6 +3,7 @@ package com.donts.backend.knowledge.application.contentedit;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.api.edit.ContentEditPlan;
@@ -157,7 +158,7 @@ public class ContentEditCompiler {
         case ContentEditOperation.Attributes attributes -> {
           if (attributes.attributes() == null
               || attributes.attributes().isEmpty()
-              || attributes.attributes().containsKey("blockId")) {
+              || attributes.attributes().containsKey(TiptapAttributes.BLOCK_ID)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
           }
           tree.setAttributes(
@@ -235,7 +236,8 @@ public class ContentEditCompiler {
     if (node.blockId() != null) {
       String seed = "content-edit-v1:" + operationId + ":" + index + ":" + sequence[0]++;
       attributes.put(
-          "blockId", UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString());
+          TiptapAttributes.BLOCK_ID,
+          UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString());
     }
     List<EditorNode> children = null;
     if (node.content() != null) {

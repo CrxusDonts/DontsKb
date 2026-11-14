@@ -13,6 +13,47 @@ import java.util.stream.Collectors;
  */
 public final class AgentToolCatalog {
   /**
+   * 框架在明确的远端文件系统上注册的八个工具。
+   */
+  public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
+      codes(
+          EnumSet.of(
+              READ_FILE,
+              WRITE_FILE,
+              EDIT_FILE,
+              GREP_FILES,
+              GLOB_FILES,
+              LIST_FILES,
+              EXECUTE,
+              DELIVER_ARTIFACT));
+
+  /**
+   * 通用任务按需使用的受限远端目录。
+   */
+  public static final Set<String> SANDBOX_NAMES =
+      codes(
+          EnumSet.of(
+              READ_FILE,
+              WRITE_FILE,
+              EDIT_FILE,
+              GREP_FILES,
+              GLOB_FILES,
+              LIST_FILES,
+              EXECUTE,
+              DELIVER_ARTIFACT,
+              PREPARE_CODE_ARTIFACT,
+              COMMIT_CODE_ARTIFACT,
+              FIND_CODE_ARTIFACTS,
+              LOAD_CODE_ARTIFACT,
+              LOAD_SKILL));
+
+  /**
+   * 正式写入仍停在原有产品审批或收集授权边界。
+   */
+  public static final Set<String> WRITES =
+      codes(EnumSet.of(REQUEST_DOCUMENT_APPROVAL, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
+
+  /**
    * 通用任务必需能力，使用工具身份而非重复的字符串白名单。
    */
   private static final Set<AgentTool> CORE =
@@ -35,6 +76,11 @@ public final class AgentToolCatalog {
               PREPARE_DOCUMENT_EDIT,
               INSPECT_DOCUMENT_CANDIDATE,
               REQUEST_DOCUMENT_APPROVAL));
+
+  /**
+   * 每个通用任务都必须装配的正式业务工具。
+   */
+  public static final Set<String> CORE_NAMES = codes(CORE);
 
   /**
    * 由服务端配置整体启用或缺省的Tavily能力。
@@ -64,9 +110,19 @@ public final class AgentToolCatalog {
           TAVILY);
 
   /**
+   * SDK研究装配/权限规则所需的名称适配，和中间件共用同一枚举集合。
+   */
+  public static final Set<String> RESEARCH_NAMES = codes(RESEARCH);
+
+  /**
    * 通用任务的最大已实现目录，不包含历史框架计划工具。
    */
   private static final Set<AgentTool> UNIFIED = union(CORE, TAVILY);
+
+  /**
+   * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。
+   */
+  public static final Set<String> NAMES = codes(UNIFIED);
 
   /**
    * 历史编辑任务的附加工具范围。
@@ -86,27 +142,6 @@ public final class AgentToolCatalog {
   private static final Set<AgentTool> ACTION =
       Collections.unmodifiableSet(EnumSet.of(LIST_CONNECTION_ACTIONS, PREPARE_CONNECTION_ACTION));
 
-  /**
-   * 正式写入仍停在原有产品审批或收集授权边界。
-   */
-  public static final Set<String> WRITES =
-      codes(EnumSet.of(REQUEST_DOCUMENT_APPROVAL, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
-
-  /**
-   * 每个通用任务都必须装配的正式业务工具。
-   */
-  public static final Set<String> CORE_NAMES = codes(CORE);
-
-  /**
-   * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。
-   */
-  public static final Set<String> NAMES = codes(UNIFIED);
-
-  /**
-   * SDK研究装配/权限规则所需的名称适配，和中间件共用同一枚举集合。
-   */
-  public static final Set<String> RESEARCH_NAMES = codes(RESEARCH);
-
   private AgentToolCatalog() {}
 
   static boolean allows(TaskKind kind, String code) {
@@ -114,7 +149,7 @@ public final class AgentToolCatalog {
         .map(
             tool ->
                 kind == TaskKind.AGENT
-                    ? UNIFIED.contains(tool)
+                    ? (UNIFIED.contains(tool) || SANDBOX_NAMES.contains(code))
                     : RESEARCH.contains(tool)
                         || switch (kind) {
                           case EDIT -> EDIT.contains(tool);

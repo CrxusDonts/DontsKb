@@ -15,16 +15,16 @@ public interface McpMapper {
   /**
    * MCP 连接读取投影，凭据仅供受控基础设施解析。
    */
-  String C =
+  String SELECT_CONNECTION =
       "SELECT id,owner_id,name,profile,credential,catalog::text,revision,tested_at,error_code,revoked_at,fingerprint FROM agent_mcp_connections ";
 
-  @Select(C + "WHERE owner_id=#{owner} ORDER BY created_at,id LIMIT 21")
+  @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} ORDER BY created_at,id LIMIT 21")
   List<McpConnectionData> list(String owner);
 
-  @Select(C + "WHERE owner_id=#{owner} AND id=#{id}")
+  @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} AND id=#{id}")
   McpConnectionData get(String owner, String id);
 
-  @Select(C + "WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
+  @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
   McpConnectionData lock(String owner, String id);
 
   @Select("SELECT id FROM identity_accounts WHERE id=#{owner} FOR UPDATE")

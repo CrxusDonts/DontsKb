@@ -46,33 +46,33 @@ class ContentAssetFlowTest {
   private static final String SECOND = "22222222-2222-2222-2222-222222222222";
 
   /**
-   * 可选附件公开边界的容器入口，不替换真实业务校验。
+   * 模拟可选附件 API 的容器入口。
    */
   @SuppressWarnings("unchecked")
   private final ObjectProvider<AssetApi> provider = mock(ObjectProvider.class);
 
   /**
-   * 批量归属查询的外部边界；不读取对象存储字节。
+   * 模拟附件归属查询，不读取对象字节。
    */
   private final AssetApi assets = mock(AssetApi.class);
 
   /**
-   * 文档存储边界，应用与资源校验使用真实实现。
+   * 模拟文档读写。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
 
   /**
-   * 确定性的业务时钟，避免修订断言依赖系统时间。
+   * 固定测试时间，避免修订断言依赖系统时钟。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 跨模块元数据归属和图片类型的真实校验入口。
+   * 校验附件归属和图片类型。
    */
   private final DocumentAssetValidator validator = new DocumentAssetValidator(provider);
 
   /**
-   * 实际创建和保存流程，包含正文校验、资源验证及历史调用。
+   * 测试文档创建与保存，包括正文、资源和历史。
    */
   private final DocumentService service = new DocumentService(documents, clock, validator);
 

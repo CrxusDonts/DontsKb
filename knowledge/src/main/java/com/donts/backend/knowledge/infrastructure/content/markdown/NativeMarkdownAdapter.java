@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.infrastructure.content.markdown;
 
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
+import com.donts.backend.knowledge.api.edit.MarkdownWarningCode;
 import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
@@ -52,8 +53,7 @@ final class NativeMarkdownAdapter {
   /**
    * Markdown 无法表示的原生格式使用固定告警，不输出来源片段。
    */
-  private static final MarkdownWarning LOSS =
-      new MarkdownWarning("lossy_format", "部分结构或文字样式无法由 Markdown 无损表示，已尽量保留文字");
+  private static final MarkdownWarning LOSS = MarkdownWarningCode.LOSSY_FORMAT.toWarning();
 
   static void loss(Map<String, MarkdownWarning> warnings) {
     warnings.putIfAbsent(LOSS.code(), LOSS);

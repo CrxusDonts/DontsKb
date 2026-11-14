@@ -34,7 +34,7 @@ public class IdentityService implements IdentityApi {
   private final LoginThrottle throttle;
 
   /**
-   * 成熟密码摘要实现，不自行实现密码算法。
+   * 用于验证密码的摘要算法。
    */
   private final PasswordEncoder encoder;
 
@@ -44,7 +44,7 @@ public class IdentityService implements IdentityApi {
   private final Clock clock;
 
   /**
-   * 设备登出同时撤销真实会话并持久记录，不把已退出设备继续显示为活跃。
+   * 设备登出时撤销会话并记录撤销状态。
    */
   private final DeviceAuthorizationService devices;
 
@@ -95,7 +95,7 @@ public class IdentityService implements IdentityApi {
     long remainingSeconds = sessions.remainingSeconds();
     Instant expiresAt = issuedAt.plusSeconds(remainingSeconds);
     UserView user = new UserView(account.id(), account.username());
-    return new LoginResult(token, "Bearer", expiresAt, user);
+    return LoginResult.bearer(token, expiresAt, user);
   }
 
   @Override

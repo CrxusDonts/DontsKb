@@ -44,6 +44,11 @@ public record Capture(
     Instant updatedAt,
     List<String> assetIds,
     List<String> documentIds) {
+  /**
+   * 卡片无标题且无正文首行时的默认展示标题。
+   */
+  public static final String UNTITLED_DISPLAY_TITLE = "无标题卡片";
+
   public Capture {
     assetIds = List.copyOf(assetIds);
     documentIds = List.copyOf(documentIds);

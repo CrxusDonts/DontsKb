@@ -32,9 +32,58 @@ import org.springframework.core.env.StandardEnvironment;
 import reactor.core.scheduler.Schedulers;
 
 class AgentModelFactoryTest {
-  @Configuration(proxyBeanMethods = false)
-  @EnableConfigurationProperties(AgentModelProperties.class)
-  static class BindingConfiguration {}
+  static AgentModelProperties properties(String style, String url) {
+    var p = new AgentModelProperties();
+    p.setEnabled(true);
+    p.setApiStyle(style);
+    p.setAllowLoopbackHttp(true);
+    p.setBaseUrl(url);
+    p.setApiKey("synthetic-secret");
+    p.setModelName("synthetic-model");
+    return p;
+  }
+
+  static HttpServer server() throws Exception {
+    return HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+  }
+
+  static String base(HttpServer s) {
+    return "http://127.0.0.1:" + s.getAddress().getPort() + "/v1";
+  }
+
+  static List<Msg> messages() {
+    return List.of(
+        Msg.builder().role(MsgRole.USER).textContent("earlier question").build(),
+        Msg.builder().role(MsgRole.ASSISTANT).textContent("earlier answer").build(),
+        Msg.builder().role(MsgRole.USER).textContent("current question").build());
+  }
+
+  static String event(String type, Map<String, Object> data) {
+    var e = new LinkedHashMap<>(data);
+    e.put("type", type);
+    e.put("sequence_number", 1);
+    return "event: " + type + "\ndata: " + JsonUtils.toJson(e) + "\n\n";
+  }
+
+  static String terminal(String status, List<?> output) {
+    return event(
+        "response." + status,
+        Map.of(
+            "response",
+            Map.of(
+                "id",
+                "resp_1",
+                "object",
+                "response",
+                "created_at",
+                1,
+                "status",
+                status,
+                "model",
+                "synthetic-model",
+                "output",
+                output)));
+  }
 
   @Test
   void defaultsToResponsesAndRejectsChatCompletionsConfiguration() {
@@ -352,7 +401,7 @@ class AgentModelFactoryTest {
       assertThat(request.get().get("store")).isEqualTo(false);
       assertThat(request.get().get("stream")).isEqualTo(true);
       assertThat(request.get().containsKey("previous_response_id")).isFalse();
-      assertThat(((Number) request.get().get("max_output_tokens")).intValue()).isEqualTo(8192);
+      assertThat(((Number) request.get().get("max_output_tokens")).intValue()).isEqualTo(16384);
       assertThat(request.get().get("input").toString())
           .contains("earlier question", "earlier answer", "current question");
       assertThat(request.get().get("tools")).isNull();
@@ -363,7 +412,7 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void assemblesSplitToolCallsOnceAndCountsOneModelReservation() throws Exception {
+  void streamsSplitToolCallsForNativeAccumulationAndCountsOneModelReservation() throws Exception {
     AtomicReference<Map<?, ?>> request = new AtomicReference<>();
     HttpServer server = server();
     server.createContext(
@@ -431,14 +480,14 @@ class AgentModelFactoryTest {
               .filter(ToolUseBlock.class::isInstance)
               .map(ToolUseBlock.class::cast)
               .toList();
-      assertThat(calls).hasSize(1);
+      assertThat(calls).hasSize(2);
       ToolCallsAccumulator accumulated = new ToolCallsAccumulator();
       calls.forEach(accumulated::add);
       assertThat(
               JsonUtils.fromJson(
                   accumulated.buildAllToolCalls().getFirst().getContent(), Map.class))
-          .isEqualTo(calls.getFirst().getInput());
-      assertThat(calls.getFirst().getInput())
+          .isEqualTo(accumulated.buildAllToolCalls().getFirst().getInput());
+      assertThat(accumulated.buildAllToolCalls().getFirst().getInput())
           .containsEntry("kind", "edit")
           .containsEntry("reason", "修改文章");
       assertThat(responses.getLast().getFinishReason()).isEqualTo("tool_calls");
@@ -860,7 +909,7 @@ class AgentModelFactoryTest {
         try {
           assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
           first.dispose();
-          // 同一个Model的另一次订阅拥有独立Call集合，前一个取消不影响它。
+          // 同一模型的另一次订阅使用独立的 Call 集合，不受前一次取消影响。
           assertThat(
                   model.stream(messages(), List.of(), null)
                       .collectList()
@@ -880,56 +929,7 @@ class AgentModelFactoryTest {
     }
   }
 
-  static AgentModelProperties properties(String style, String url) {
-    var p = new AgentModelProperties();
-    p.setEnabled(true);
-    p.setApiStyle(style);
-    p.setAllowLoopbackHttp(true);
-    p.setBaseUrl(url);
-    p.setApiKey("synthetic-secret");
-    p.setModelName("synthetic-model");
-    return p;
-  }
-
-  static HttpServer server() throws Exception {
-    return HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-  }
-
-  static String base(HttpServer s) {
-    return "http://127.0.0.1:" + s.getAddress().getPort() + "/v1";
-  }
-
-  static List<Msg> messages() {
-    return List.of(
-        Msg.builder().role(MsgRole.USER).textContent("earlier question").build(),
-        Msg.builder().role(MsgRole.ASSISTANT).textContent("earlier answer").build(),
-        Msg.builder().role(MsgRole.USER).textContent("current question").build());
-  }
-
-  static String event(String type, Map<String, Object> data) {
-    var e = new LinkedHashMap<>(data);
-    e.put("type", type);
-    e.put("sequence_number", 1);
-    return "event: " + type + "\ndata: " + JsonUtils.toJson(e) + "\n\n";
-  }
-
-  static String terminal(String status, List<?> output) {
-    return event(
-        "response." + status,
-        Map.of(
-            "response",
-            Map.of(
-                "id",
-                "resp_1",
-                "object",
-                "response",
-                "created_at",
-                1,
-                "status",
-                status,
-                "model",
-                "synthetic-model",
-                "output",
-                output)));
-  }
+  @Configuration(proxyBeanMethods = false)
+  @EnableConfigurationProperties(AgentModelProperties.class)
+  static class BindingConfiguration {}
 }

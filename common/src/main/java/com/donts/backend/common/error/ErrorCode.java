@@ -6,9 +6,25 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {
+  /**
+   * 显式代码任务缺少执行服务配置，不误导为模型故障。
+   */
+  AGENT_SANDBOX_UNAVAILABLE("agent_sandbox_unavailable", "代码沙箱暂不可用，请检查执行服务配置", 503),
+  /**
+   * 个人与部署默认模型服务均未完成可用配置。
+   */
   AGENT_MODEL_UNAVAILABLE("agent_model_unavailable", "请先配置并验证 Agent 模型", 503),
+  /**
+   * 当前任务或回合执行预算已用尽。
+   */
   AGENT_BUDGET_EXHAUSTED("agent_budget_exhausted", "本次执行预算已用尽", 409),
+  /**
+   * 后台任务运行租约已被新接管者抢占或过期。
+   */
   AGENT_LEASE_LOST("agent_lease_lost", "执行租约已失效", 409),
+  /**
+   * 客户端游标对应的增量事件已过保留期，需重新拉取会话快照。
+   */
   AGENT_RESYNC_REQUIRED("agent_resync_required", "事件已过期，请重新读取快照", 409),
   /**
    * 设备等待浏览器中的可信账号确认。

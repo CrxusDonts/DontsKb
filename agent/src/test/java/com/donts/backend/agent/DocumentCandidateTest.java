@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.error.*;
 import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.application.contentdraft.ContentDrafts;
@@ -46,8 +47,48 @@ class DocumentCandidateTest {
           .ownerId("owner")
           .taskId("task")
           .goalRevision(1)
-          .kind("agent")
+          .kind(TaskKind.AGENT)
           .build();
+
+  static CandidateCommand command(int left, int right, String id, Integer version) {
+    Map<String, Object> a =
+        Map.of(
+            "type",
+            "column",
+            "content",
+            List.of(
+                Map.of(
+                    "type", "paragraph", "content", List.of(Map.of("type", "text", "text", "左")))));
+    Map<String, Object> b =
+        Map.of(
+            "type",
+            "column",
+            "content",
+            List.of(
+                Map.of(
+                    "type", "paragraph", "content", List.of(Map.of("type", "text", "text", "右")))));
+    Object body =
+        Map.of(
+            "type",
+            "doc",
+            "content",
+            List.of(
+                Map.of(
+                    "type",
+                    "columns",
+                    "attrs",
+                    Map.of("ratios", List.of(left, right)),
+                    "content",
+                    List.of(a, b))));
+    return CandidateCommand.builder()
+        .mode(CandidateMode.CREATE)
+        .title("标题")
+        .format("native")
+        .body(body)
+        .candidateId(id)
+        .expectedVersion(version)
+        .build();
+  }
 
   @BeforeEach
   void setup() {
@@ -173,7 +214,7 @@ class DocumentCandidateTest {
   void unvalidatedMermaidCannotBeApprovedBySmugglingItThroughNativeOrMarkdown() {
     var command =
         CandidateCommand.builder()
-            .mode("create")
+            .mode(CandidateMode.CREATE)
             .title("图表")
             .format("markdown")
             .body("```mermaid\nflowchart TD; A-->B\n```")
@@ -193,46 +234,6 @@ class DocumentCandidateTest {
     assertThatThrownBy(() -> candidates.requireSettled(lease))
         .isInstanceOf(CandidatePendingException.class);
     assertThat(store.repairs).isEqualTo(1);
-  }
-
-  static CandidateCommand command(int left, int right, String id, Integer version) {
-    Map<String, Object> a =
-        Map.of(
-            "type",
-            "column",
-            "content",
-            List.of(
-                Map.of(
-                    "type", "paragraph", "content", List.of(Map.of("type", "text", "text", "左")))));
-    Map<String, Object> b =
-        Map.of(
-            "type",
-            "column",
-            "content",
-            List.of(
-                Map.of(
-                    "type", "paragraph", "content", List.of(Map.of("type", "text", "text", "右")))));
-    Object body =
-        Map.of(
-            "type",
-            "doc",
-            "content",
-            List.of(
-                Map.of(
-                    "type",
-                    "columns",
-                    "attrs",
-                    Map.of("ratios", List.of(left, right)),
-                    "content",
-                    List.of(a, b))));
-    return CandidateCommand.builder()
-        .mode("create")
-        .title("标题")
-        .format("native")
-        .body(body)
-        .candidateId(id)
-        .expectedVersion(version)
-        .build();
   }
 
   static class MemoryStore implements DocumentCandidateStore {

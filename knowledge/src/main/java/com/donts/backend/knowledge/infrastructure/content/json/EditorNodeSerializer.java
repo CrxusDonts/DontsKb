@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.infrastructure.content.json;
 
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import java.util.Map;
 import tools.jackson.core.JsonGenerator;
@@ -18,21 +19,21 @@ final class EditorNodeSerializer extends StdSerializer<EditorNode> {
   @Override
   public void serialize(EditorNode node, JsonGenerator output, SerializationContext context) {
     output.writeStartObject();
-    output.writeStringProperty("type", node.type().getCode());
+    output.writeStringProperty(TiptapWireKeys.TYPE, node.type().getCode());
     Map<String, Object> attributes = TiptapNodes.attributes(node);
     if (attributes != null) {
-      output.writeName("attrs");
+      output.writeName(TiptapWireKeys.ATTRS);
       context.writeValue(output, attributes);
     }
     if (node.text() != null) {
-      output.writeStringProperty("text", node.text());
+      output.writeStringProperty(TiptapWireKeys.TEXT, node.text());
     }
     if (node.content() != null) {
-      output.writeName("content");
+      output.writeName(TiptapWireKeys.CONTENT);
       context.writeValue(output, node.content());
     }
     if (node.marks() != null) {
-      output.writeName("marks");
+      output.writeName(TiptapWireKeys.MARKS);
       context.writeValue(output, node.marks());
     }
     output.writeEndObject();

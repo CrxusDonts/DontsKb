@@ -26,16 +26,12 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class KnowledgeMaterials {
-  /**
-   * 冻结材料内容所采用的固定摘要算法。
-   */
-  private static final String SHA256 = "SHA-256";
-
   /**
    * 知识模块公开的快照读取与正文呈现入口。
    */
@@ -63,14 +59,16 @@ public class KnowledgeMaterials {
 
   public MaterialContent freeze(String owner, String documentId) {
     // 1. 按来源通过公开 API 校验归属并读取快照；收集条目保留用户备注。
-    if (documentId.startsWith("capture:")) {
-      Snapshot c = captures.read(owner, documentId.substring(8));
+    if (documentId.startsWith(MaterialView.CAPTURE_PREFIX)) {
+      Snapshot c = captures.read(owner, documentId.substring(MaterialView.CAPTURE_PREFIX.length()));
       String text = c.text() + (c.note() == null ? "" : "\n\n用户备注：" + c.note());
       ResearchPolicy.materialBytes(text);
       try {
         byte[] b = text.getBytes(StandardCharsets.UTF_8);
         String materialId = UUID.randomUUID().toString();
-        String digest = HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(b));
+        String digest =
+            HexFormat.of()
+                .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(b));
         MaterialView metadata =
             MaterialView.builder()
                 .id(materialId)
@@ -95,7 +93,9 @@ public class KnowledgeMaterials {
     ResearchPolicy.materialBytes(body);
     String digest;
     try {
-      digest = HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(bytes));
+      digest =
+          HexFormat.of()
+              .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(bytes));
     } catch (NoSuchAlgorithmException error) {
       throw new IllegalStateException(error);
     }
@@ -147,7 +147,9 @@ public class KnowledgeMaterials {
     ResearchPolicy.materialBytes(body);
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-      String digest = HexFormat.of().formatHex(MessageDigest.getInstance(SHA256).digest(bytes));
+      String digest =
+          HexFormat.of()
+              .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(bytes));
       MaterialView metadata =
           MaterialView.builder()
               .id(id)
@@ -174,7 +176,7 @@ public class KnowledgeMaterials {
                 lease.ownerId(),
                 saved.metadata().id(),
                 "agent-mcp-material.txt",
-                "text/plain",
+                MediaType.TEXT_PLAIN_VALUE,
                 bytes);
         saved = tasks.materialBlob(lease, saved.metadata().sourceId(), asset.id());
       }

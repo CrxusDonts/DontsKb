@@ -20,6 +20,12 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 
 @RequiredArgsConstructor
 public class S3DirectUploadStorage implements DirectUploadStorage {
+  /** 预签名头中应由客户端主机自动推导的 Host 头名。 */
+  private static final String SIGNED_HOST_HEADER = "host";
+
+  /** 预签名头中应由请求体长度自动发送的 Content-Length 头名。 */
+  private static final String SIGNED_CONTENT_LENGTH_HEADER = "content-length";
+
   /**
    * 使用内部服务端点的有界 S3 客户端，仅负责检查对象。
    */
@@ -57,8 +63,8 @@ public class S3DirectUploadStorage implements DirectUploadStorage {
       // Host 与 Content-Length 已参与签名，由浏览器按 URL 和 Blob 自动发送。
       Map<String, String> headers = new HashMap<>();
       for (Map.Entry<String, List<String>> header : signed.signedHeaders().entrySet()) {
-        if (!header.getKey().equalsIgnoreCase("host")
-            && !header.getKey().equalsIgnoreCase("content-length")) {
+        if (!header.getKey().equalsIgnoreCase(SIGNED_HOST_HEADER)
+            && !header.getKey().equalsIgnoreCase(SIGNED_CONTENT_LENGTH_HEADER)) {
           headers.put(header.getKey(), String.join(",", header.getValue()));
         }
       }

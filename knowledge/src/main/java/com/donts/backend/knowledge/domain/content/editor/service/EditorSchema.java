@@ -2,6 +2,8 @@ package com.donts.backend.knowledge.domain.content.editor.service;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.model.ContentLinkRules;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -14,19 +16,15 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EditorSchema {
   /**
-   * 原生文字颜色mark。
+   * 超链接样式允许的打开目标枚举值。
    */
-  private static final String TEXT_COLOR = "textColor";
+  private static final Set<String> LINK_TARGETS = Set.of("_blank", "_self", "_parent", "_top");
 
   /**
-   * 原生高亮mark。
+   * 超链接样式可选文本属性键列表。
    */
-  private static final String HIGHLIGHT = "highlight";
-
-  /**
-   * 文字颜色和高亮共用的原生样式属性键。
-   */
-  private static final String COLOR = "color";
+  private static final List<String> LINK_OPTIONAL_FIELDS =
+      List.of(EditorMark.REL, EditorMark.CSS_CLASS, EditorMark.TITLE);
 
   /**
    * 固定文字颜色调色板，与现编辑器值保持一致。
@@ -44,6 +42,13 @@ public final class EditorSchema {
    * 返回当前原生规则实际使用的不可变调色板，不允许能力说明另建宽松颜色集合。
    */
   public static Set<String> allowedColors(String mark) {
+    return allowedColors(EditorMarkType.fromCode(mark));
+  }
+
+  public static Set<String> allowedColors(EditorMarkType mark) {
+    if (mark == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return switch (mark) {
       case TEXT_COLOR -> TEXT_COLORS;
       case HIGHLIGHT -> BACKGROUND_COLORS;
@@ -68,29 +73,35 @@ public final class EditorSchema {
   }
 
   public static void validateMark(String type, Map<String, Object> attrs) {
+    EditorMarkType markType = EditorMarkType.fromCode(type);
     Map<String, Object> values = attrs == null ? Map.of() : attrs;
     Set<String> allowed =
-        switch (type == null ? "" : type) {
-          case "bold", "italic", "strike", "underline", "code" -> Set.of();
-          case HIGHLIGHT, TEXT_COLOR -> Set.of(COLOR);
-          case "link" -> Set.of("href", "target", "rel", "class", "title");
-          default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+        switch (markType) {
+          case BOLD, ITALIC, STRIKE, UNDERLINE, CODE -> Set.of();
+          case HIGHLIGHT, TEXT_COLOR -> Set.of(EditorMark.COLOR);
+          case LINK ->
+              Set.of(
+                  EditorMark.HREF,
+                  EditorMark.TARGET,
+                  EditorMark.REL,
+                  EditorMark.CSS_CLASS,
+                  EditorMark.TITLE);
         };
     if (!allowed.containsAll(values.keySet())) {
       fail();
     }
-    if (type.equals(TEXT_COLOR)) {
-      choice(values.get(COLOR), false, TEXT_COLORS);
+    if (markType == EditorMarkType.TEXT_COLOR) {
+      choice(values.get(EditorMark.COLOR), false, TEXT_COLORS);
     }
-    if (type.equals(HIGHLIGHT)) {
-      choice(values.get(COLOR), true, BACKGROUND_COLORS);
+    if (markType == EditorMarkType.HIGHLIGHT) {
+      choice(values.get(EditorMark.COLOR), true, BACKGROUND_COLORS);
     }
-    if (type.equals("link")) {
-      if (!(values.get("href") instanceof String href) || !safeHref(href)) {
+    if (markType == EditorMarkType.LINK) {
+      if (!(values.get(EditorMark.HREF) instanceof String href) || !safeHref(href)) {
         fail();
       }
-      choice(values.get("target"), true, Set.of("_blank", "_self", "_parent", "_top"));
-      for (String field : List.of("rel", "class", "title")) {
+      choice(values.get(EditorMark.TARGET), true, LINK_TARGETS);
+      for (String field : LINK_OPTIONAL_FIELDS) {
         if (values.get(field) != null) {
           string(values.get(field), true, 2048);
         }
@@ -102,8 +113,7 @@ public final class EditorSchema {
     if (ContentLinkRules.isSafeHref(href)) {
       return true;
     }
-    // Internal block links preserve the existing query contract without broadening arbitrary
-    // relative URLs.
+    // 允许内部块链接使用约定的查询参数，不放宽对其他相对 URL 的限制。
     int query = href.indexOf("?block=");
     return query > 0
         && ContentLinkRules.isSafeHref(href.substring(0, query))

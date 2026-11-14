@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage this checkout's local dependencies and run its built backend without exposing credentials."""
+"""管理本地依赖并运行已构建的后端，避免输出凭据。"""
 
 import argparse
 import getpass
@@ -8,13 +8,14 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+from agent_config import load_agent_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def create_private_config(path: Path, values: dict[str, str]) -> None:
-    """Create once with private permissions; preserve any existing path unchanged."""
+    """以私有权限创建文件；路径已存在时保留原文件。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -94,6 +95,8 @@ def main() -> int:
             subprocess.run(command, cwd=ROOT, env=environment, check=True)
             return 0
         jar = ROOT / 'backend-app/target/donts-backend.jar'
+        if arguments.action == 'run':
+            environment.update(load_agent_config(ROOT, os.environ))
         if not jar.is_file():
             raise RuntimeError('Built JAR missing; run ./mvnw verify first.')
         # Java 子进程只使用本仓库配置，防止宿主 Spring/JVM 参数覆盖专用连接。

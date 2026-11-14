@@ -10,6 +10,32 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class ModelSettingsTest {
+  @Test
+  void summaryPreferenceIsVersionedAndPartOfIdempotency() {
+    var request =
+        new LinkedHashMap<String, Object>(
+            com.donts.backend.common.json.JsonUtils.fromJson(
+                com.donts.backend.common.json.JsonUtils.toJson(command(0, "synthetic")),
+                Map.class));
+    request.put("reasoningSummary", true);
+    var input =
+        com.donts.backend.common.json.JsonUtils.fromJson(
+            com.donts.backend.common.json.JsonUtils.toJson(request), ModelSettingsCommand.class);
+    var saved = settings.save("owner", input);
+    assertThat(com.donts.backend.common.json.JsonUtils.toJson(saved))
+        .contains("\"reasoningSummary\":true");
+    var pinned = store.current("owner").orElseThrow();
+    assertThat(com.donts.backend.common.json.JsonUtils.toJson(pinned))
+        .contains("\"reasoningSummary\":true");
+    request.put("reasoningSummary", false);
+    var changed =
+        com.donts.backend.common.json.JsonUtils.fromJson(
+            com.donts.backend.common.json.JsonUtils.toJson(request), ModelSettingsCommand.class);
+    assertThatThrownBy(() -> settings.save("owner", changed)).isInstanceOf(BusinessException.class);
+    settings.save("owner", command(1, null));
+    assertThat(store.find("owner", pinned.id())).contains(pinned);
+  }
+
   final MemoryStore store = new MemoryStore();
   final ModelCredentials credentials =
       new ModelCredentials() {
@@ -43,6 +69,17 @@ class ModelSettingsTest {
               .apiStyle("responses")
               .build();
   final ModelSettings settings = new ModelSettings(store, credentials, defaults);
+
+  static ModelSettingsCommand command(long revision, String key) {
+    return ModelSettingsCommand.builder()
+        .operationId(UUID.randomUUID().toString())
+        .baseRevision(revision)
+        .baseUrl("https://provider.example/v1")
+        .modelName("custom-model")
+        .apiKey(key)
+        .enabled(true)
+        .build();
+  }
 
   @Test
   void savesImmutableOwnerVersionAndNeverReturnsCredentials() {
@@ -120,17 +157,6 @@ class ModelSettingsTest {
     assertThatThrownBy(() -> without.save("owner", command(0, "secret")))
         .isInstanceOf(BusinessException.class);
     assertThat(store.items).isEmpty();
-  }
-
-  static ModelSettingsCommand command(long revision, String key) {
-    return ModelSettingsCommand.builder()
-        .operationId(UUID.randomUUID().toString())
-        .baseRevision(revision)
-        .baseUrl("https://provider.example/v1")
-        .modelName("custom-model")
-        .apiKey(key)
-        .enabled(true)
-        .build();
   }
 
   static class MemoryStore implements ModelConfigurationStore {

@@ -45,12 +45,12 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class CaptureWorkflowFlowTest {
   /**
-   * 卡片和冻结工作流的外部数据库边界。
+   * 模拟卡片读写和锁。
    */
   private final CaptureRepository cards = mock(CaptureRepository.class);
 
   /**
-   * 预览与成功回执外部存储。
+   * 模拟预览和成功回执存储。
    */
   private final CaptureWorkflowStore workflows = mock(CaptureWorkflowStore.class);
 
@@ -61,17 +61,17 @@ class CaptureWorkflowFlowTest {
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 真实知识用例的公共边界。
+   * 模拟知识模块 API。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
   /**
-   * 固定业务时刻。
+   * 固定测试时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 真实冻结、确认及批处理业务。
+   * 被测预览、确认和批处理流程。
    */
   private final CaptureWorkflowService service =
       new CaptureWorkflowService(

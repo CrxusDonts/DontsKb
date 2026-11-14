@@ -23,6 +23,9 @@ public enum CaptureSource {
    * 浏览器扩展。
    */
   EXTENSION("extension", "浏览器扩展"),
+  /**
+   * 个人助手受控写入。
+   */
   AGENT("agent", "个人助手");
 
   /**

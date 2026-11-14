@@ -45,17 +45,17 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class PublishingFlowTest {
   /**
-   * 只替换当前模块持久化边界，业务流程和渲染保持真实。
+   * 模拟发布数据存储，保留发布流程和渲染。
    */
   private final PublishingRepository store = mock(PublishingRepository.class);
 
   /**
-   * 其他模块仅通过公开快照接口交互。
+   * 模拟知识模块快照 API。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
   /**
-   * 元数据与不可变字节的公开边界。
+   * 模拟附件元数据和字节读取。
    */
   private final AssetApi assets = mock(AssetApi.class);
 
@@ -71,7 +71,7 @@ class PublishingFlowTest {
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 真实发布业务入口。
+   * 被测发布服务。
    */
   private final PublishingService service =
       new PublishingService(store, knowledge, provider, new BlogRenderer(), clock);

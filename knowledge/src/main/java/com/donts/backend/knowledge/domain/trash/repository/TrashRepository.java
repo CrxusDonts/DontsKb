@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 回收站状态与导航调整的存储边界，写入参与调用方事务。
+ * 保存回收站状态和导航调整；写操作参与调用方事务。
  */
 public interface TrashRepository {
   /**

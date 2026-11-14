@@ -192,6 +192,7 @@ class DtoBuilderContractTest {
       else if (valueType == List.class) result[i] = new ArrayList<>(List.of());
       else if (valueType == Map.class) result[i] = Map.of("input", "approved");
       else if (valueType == HistoryWindow.class) result[i] = HistoryWindow.freeze(List.of());
+      else if (valueType.isEnum()) result[i] = valueType.getEnumConstants()[0];
       else result[i] = null;
     }
     for (int i = 0; i < fields.length; i++) {

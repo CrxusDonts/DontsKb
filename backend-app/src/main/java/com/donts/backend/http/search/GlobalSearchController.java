@@ -3,6 +3,7 @@ package com.donts.backend.http.search;
 import com.donts.backend.application.search.GlobalSearchService;
 import com.donts.backend.application.search.dto.SearchPage;
 import com.donts.backend.application.search.dto.SearchQuery;
+import com.donts.backend.application.search.dto.SearchScope;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.CurrentActor;
 import java.time.Instant;
@@ -29,7 +30,7 @@ public class GlobalSearchController {
   @GetMapping
   public ApiResponse<SearchPage> search(
       @RequestParam String q,
-      @RequestParam(defaultValue = "all") String scope,
+      @RequestParam(defaultValue = SearchScope.DEFAULT_CODE) String scope,
       @RequestParam(required = false) String tag,
       @RequestParam(required = false) String rootDocumentId,
       @RequestParam(required = false) Instant updatedAfter,

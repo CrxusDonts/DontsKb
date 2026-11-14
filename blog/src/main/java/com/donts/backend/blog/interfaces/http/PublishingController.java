@@ -6,10 +6,12 @@ import com.donts.backend.blog.application.dto.SourceView;
 import com.donts.backend.blog.domain.model.PostRecord;
 import com.donts.backend.blog.domain.model.PublicationReceipt;
 import com.donts.backend.blog.domain.model.PublicationSnapshot;
+import com.donts.backend.blog.domain.model.PublishingRules;
 import com.donts.backend.blog.domain.model.SiteRecord;
 import com.donts.backend.blog.interfaces.http.dto.*;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -33,8 +35,8 @@ public class PublishingController {
 
   @ModelAttribute
   public void headers(HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
   }
 
   @GetMapping("/site")
@@ -135,7 +137,11 @@ public class PublishingController {
   private PreviewView view(String owner, PublicationSnapshot preview) {
     SiteRecord site = service.site(owner);
     String prefix =
-        "/api/v1/public/blog/" + site.draft().siteKey() + "/media/" + preview.id() + "/";
+        PublishingRules.PUBLIC_BLOG_API_PREFIX
+            + site.draft().siteKey()
+            + "/media/"
+            + preview.id()
+            + "/";
     String html =
         preview
             .projection()

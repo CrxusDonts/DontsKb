@@ -230,17 +230,26 @@ class ArchitectureTest {
           .dependOnClassesThat()
           .haveFullyQualifiedName("tools.jackson.databind.json.JsonMapper");
 
-  /**
-   * 运行日志通过SLF4J。唯一例外为不启动Spring的离线一次性RenderWorker，其stdout是有界IPC协议，不能写日志。
-   */
+  /** 业务进程不能启动本机浏览器或子进程；固定渲染只在E2B模板内执行。 */
   @ArchTest
-  static final ArchRule productionMustNotWriteSystemOut =
+  static final ArchRule agentMustNotLaunchHostProcessesOrBrowsers =
       noClasses()
           .that()
-          .doNotHaveFullyQualifiedName(
-              "com.donts.backend.agent.infrastructure.content.render.RenderWorker")
+          .resideInAPackage("com.donts.backend.agent..")
           .should()
-          .accessField(System.class, "out");
+          .dependOnClassesThat()
+          .resideInAPackage("com.microsoft.playwright..")
+          .orShould()
+          .dependOnClassesThat()
+          .haveFullyQualifiedName("java.lang.ProcessBuilder")
+          .orShould()
+          .dependOnClassesThat()
+          .haveFullyQualifiedName("java.lang.Runtime");
+
+  /** 运行日志只通过SLF4J，业务进程无stdout IPC例外。 */
+  @ArchTest
+  static final ArchRule productionMustNotWriteSystemOut =
+      noClasses().should().accessField(System.class, "out");
 
   /**
    * 标准错误也不能替代日志级别、格式和输出策略。

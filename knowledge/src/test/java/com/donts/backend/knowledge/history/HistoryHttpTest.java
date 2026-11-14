@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class HistoryHttpTest {
   /**
-   * 已完成业务回归的历史用例边界，此处验证真实路由与JSON契约。
+   * 模拟历史服务，测试路由与 JSON 响应。
    */
   private final HistoryService history = mock(HistoryService.class);
 
@@ -37,7 +37,7 @@ class HistoryHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 实际历史控制器，不启动数据库或缓存。
+   * 历史控制器测试无需数据库或缓存。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new HistoryController(history, actor)).build();

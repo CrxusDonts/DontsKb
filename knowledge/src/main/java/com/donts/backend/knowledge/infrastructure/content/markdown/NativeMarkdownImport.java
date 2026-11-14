@@ -8,9 +8,12 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
+import com.donts.backend.knowledge.api.edit.MarkdownWarningCode;
 import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
@@ -29,11 +32,6 @@ import org.commonmark.node.*;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class NativeMarkdownImport {
-  /**
-   * 图片用途仍只识别安全元数据类型，不声称解码文件内容。
-   */
-  private static final Set<String> IMAGES =
-      Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
 
   static MarkdownImportPlan prepare(String source) {
     if (source == null
@@ -118,7 +116,7 @@ final class NativeMarkdownImport {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     boolean image = resource instanceof Image;
-    if (image && !IMAGES.contains(metadata.contentType())) {
+    if (image && !EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(metadata.contentType())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Map<String, Object> attributes = attrs();
@@ -220,7 +218,7 @@ final class NativeMarkdownImport {
 
   private static EditorNode codeBlock(Node code, String literal, String info, Context context) {
     if (info != null && !info.isBlank() && !info.matches("[A-Za-z0-9_+#.-]{1,50}")) {
-      warning(context, "fence_info_as_text", "无法表示的代码围栏信息已保留为文字");
+      warning(context, MarkdownWarningCode.FENCE_INFO_AS_TEXT);
       String originalSource = source(code, context.source());
       EditorNode sourceText = text(originalSource, List.of());
       return block(EditorNodeType.PARAGRAPH, List.of(sourceText));
@@ -241,7 +239,7 @@ final class NativeMarkdownImport {
             ? html.getLiteral().stripTrailing()
             : source(node, context.source());
     if (node instanceof HtmlBlock) {
-      warning(context, "html_as_text", "HTML 已保留为普通文字，不执行其中内容");
+      warning(context, MarkdownWarningCode.HTML_AS_TEXT);
     }
     return literal.isEmpty()
         ? null
@@ -272,15 +270,18 @@ final class NativeMarkdownImport {
             loss(context.warnings());
           }
           if (!code.getLiteral().isEmpty()) {
-            result.add(text(code.getLiteral(), List.of(new EditorMark("code", null))));
+            result.add(
+                text(
+                    code.getLiteral(),
+                    List.of(new EditorMark(EditorMarkType.CODE.getCode(), null))));
           }
         }
         case StrongEmphasis strong ->
-            result.addAll(styledInlines(strong, inherited, "bold", context));
+            result.addAll(styledInlines(strong, inherited, EditorMarkType.BOLD, context));
         case Emphasis emphasis ->
-            result.addAll(styledInlines(emphasis, inherited, "italic", context));
+            result.addAll(styledInlines(emphasis, inherited, EditorMarkType.ITALIC, context));
         case Strikethrough strike ->
-            result.addAll(styledInlines(strike, inherited, "strike", context));
+            result.addAll(styledInlines(strike, inherited, EditorMarkType.STRIKE, context));
         case Link link -> {
           if (link.getDestination().startsWith(ASSET_PREFIX)) {
             result.add(text(inlineLiteral(link, context), inherited));
@@ -300,10 +301,10 @@ final class NativeMarkdownImport {
   }
 
   private static List<EditorNode> styledInlines(
-      Node node, List<EditorMark> inherited, String name, Context context) {
+      Node node, List<EditorMark> inherited, EditorMarkType type, Context context) {
     List<EditorMark> marks = new ArrayList<>(inherited);
-    if (marks.stream().noneMatch(mark -> mark.type().equals(name))) {
-      marks.add(new EditorMark(name, null));
+    if (marks.stream().noneMatch(mark -> type.getCode().equals(mark.type()))) {
+      marks.add(new EditorMark(type.getCode(), null));
     }
     return inlines(node, marks, context);
   }
@@ -315,9 +316,9 @@ final class NativeMarkdownImport {
       Map<String, Object> attributes = new LinkedHashMap<>();
       attributes.put(TiptapAttributes.HREF, link.getDestination());
       attributes.put(TiptapAttributes.TITLE, link.getTitle());
-      marks.add(new EditorMark("link", attributes));
+      marks.add(new EditorMark(EditorMarkType.LINK.getCode(), attributes));
     } catch (BusinessException invalid) {
-      warning(context, "unsafe_link", "无法安全表示的链接已移除目标并保留文字");
+      warning(context, MarkdownWarningCode.UNSAFE_LINK);
     }
     return inlines(link, marks, context);
   }
@@ -325,11 +326,11 @@ final class NativeMarkdownImport {
   private static String inlineLiteral(Node node, Context context) {
     if ((node instanceof Image || node instanceof Link)
         && destination(node).startsWith(ASSET_PREFIX)) {
-      warning(context, "asset_position_as_text", "资源链接无法表示为独立附件块，已保留原 Markdown 文字");
+      warning(context, MarkdownWarningCode.ASSET_POSITION_AS_TEXT);
     } else if (node instanceof Image) {
-      warning(context, "image_as_text", "图片已保留为原 Markdown 文字，不读取远程资源");
+      warning(context, MarkdownWarningCode.IMAGE_AS_TEXT);
     } else if (node instanceof HtmlInline html) {
-      warning(context, "html_as_text", "HTML 已保留为普通文字，不执行其中内容");
+      warning(context, MarkdownWarningCode.HTML_AS_TEXT);
       return html.getLiteral();
     }
     return source(node, context.source());
@@ -394,8 +395,8 @@ final class NativeMarkdownImport {
             spans.getLast().getInputIndex() + spans.getLast().getLength());
   }
 
-  private static void warning(Context context, String code, String desc) {
-    context.warnings().putIfAbsent(code, new MarkdownWarning(code, desc));
+  private static void warning(Context context, MarkdownWarningCode code) {
+    context.warnings().putIfAbsent(code.getCode(), code.toWarning());
   }
 
   /**

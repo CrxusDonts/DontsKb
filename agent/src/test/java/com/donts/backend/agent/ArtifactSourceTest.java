@@ -15,6 +15,25 @@ import org.junit.jupiter.api.Test;
 class ArtifactSourceTest {
   final NativeArtifactSources sources = new NativeArtifactSources();
 
+  static String model(String label) {
+    return "<mxGraphModel><root><mxCell id='0'/><mxCell id='1' parent='0'/><mxCell id='a' value='"
+        + label
+        + "' style='rounded=1;' vertex='1' parent='1'><mxGeometry x='10' y='10' width='120' height='60' as='geometry'/></mxCell></root></mxGraphModel>";
+  }
+
+  static String compressed(String xml) throws Exception {
+    byte[] encoded =
+        URLEncoder.encode(xml, StandardCharsets.UTF_8)
+            .replace("+", "%20")
+            .getBytes(StandardCharsets.UTF_8);
+    var out = new ByteArrayOutputStream();
+    try (var deflate =
+        new DeflaterOutputStream(out, new Deflater(Deflater.DEFAULT_COMPRESSION, true))) {
+      deflate.write(encoded);
+    }
+    return Base64.getEncoder().encodeToString(out.toByteArray());
+  }
+
   @Test
   void completeCompressedAndUncompressedPagesRetainEveryPageAndOriginalSource() throws Exception {
     String xml =
@@ -129,24 +148,5 @@ class ArtifactSourceTest {
     assertThatThrownBy(() -> sources.validate(ArtifactKind.DRAWIO, xml, false))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class, e -> assertThat(e.getIssue().code()).isEqualTo(code));
-  }
-
-  static String model(String label) {
-    return "<mxGraphModel><root><mxCell id='0'/><mxCell id='1' parent='0'/><mxCell id='a' value='"
-        + label
-        + "' style='rounded=1;' vertex='1' parent='1'><mxGeometry x='10' y='10' width='120' height='60' as='geometry'/></mxCell></root></mxGraphModel>";
-  }
-
-  static String compressed(String xml) throws Exception {
-    byte[] encoded =
-        URLEncoder.encode(xml, StandardCharsets.UTF_8)
-            .replace("+", "%20")
-            .getBytes(StandardCharsets.UTF_8);
-    var out = new ByteArrayOutputStream();
-    try (var deflate =
-        new DeflaterOutputStream(out, new Deflater(Deflater.DEFAULT_COMPRESSION, true))) {
-      deflate.write(encoded);
-    }
-    return Base64.getEncoder().encodeToString(out.toByteArray());
   }
 }

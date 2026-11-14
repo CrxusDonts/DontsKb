@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
 
 
 def load_script(name):
@@ -35,6 +36,7 @@ class WorkspaceLauncherTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             config = DEV.load_config(root, create=True)
+            (root / 'agent-model.env').write_text('E2B_SANDBOX_API_KEY=unit-e2b-only\n')
             source = root / 'backend-app/target/donts-backend.jar'
             source.parent.mkdir(parents=True)
             source.write_bytes(b'owned-jar')
@@ -62,8 +64,11 @@ class WorkspaceLauncherTest(unittest.TestCase):
                 for key in ('NODE_OPTIONS', 'SPRING_APPLICATION_JSON', 'JAVA_TOOL_OPTIONS'):
                     self.assertNotIn(key, environment)
                 if name != 'java':
+                    self.assertNotIn('BACKEND_AGENT_SANDBOX_E2B_API_KEY', environment)
                     self.assertNotIn('BACKEND_DATABASE_PASSWORD', environment)
                     self.assertNotIn('BACKEND_DATABASE_URL', environment)
+                else:
+                    self.assertEqual(environment['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'unit-e2b-only')
 
     def test_readiness_distinguishes_finished_build_from_running_service_and_retries(self):
         build = Mock()

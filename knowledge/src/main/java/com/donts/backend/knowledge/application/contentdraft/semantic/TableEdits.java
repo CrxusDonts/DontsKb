@@ -2,7 +2,10 @@ package com.donts.backend.knowledge.application.contentdraft.semantic;
 
 import static com.donts.backend.knowledge.application.contentdraft.semantic.SemanticInput.*;
 
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
+import com.donts.backend.knowledge.api.draft.DraftIssueCode;
 import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.table.CellNode;
@@ -15,54 +18,89 @@ import java.util.function.Supplier;
  */
 public final class TableEdits {
   /**
-   * 稳定表格协议字段或诊断。
+   * 表格语义动作判别字段名。
    */
-  private static final String KEY_ACTION = "action";
+  private static final String ACTION_FIELD = "action";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 目标行或列索引字段名。
    */
-  private static final String KEY_BLOCK_ID = "blockId";
+  private static final String INDEX_FIELD = "index";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 是否设为表头单元格的布尔字段名。
    */
-  private static final String KEY_INDEX = "index";
+  private static final String HEADER_FIELD = "header";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 目标列索引字段名。
    */
-  private static final String KEY_HEADER = "header";
+  private static final String COLUMN_FIELD = "column";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 目标单元格标识字段名。
    */
-  private static final String KEY_COLUMN = "column";
+  private static final String CELL_ID_FIELD = "cellId";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 批量目标单元格标识列表字段名。
    */
-  private static final String KEY_CELL_ID = "cellId";
+  private static final String CELL_IDS_FIELD = "cellIds";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 合并起点的行索引字段名。
    */
-  private static final String KEY_TABLE_RANGE_INVALID = "TABLE_RANGE_INVALID";
+  private static final String ROW_FIELD = "row";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 合并区域的跨行数字段名。
    */
-  private static final String KEY_ALIGN = "align";
+  private static final String ROW_COUNT_FIELD = "rowCount";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 合并区域的跨列数字段名。
    */
-  private static final String KEY_TABLE_DIMENSIONS_INVALID = "TABLE_DIMENSIONS_INVALID";
+  private static final String COLUMN_COUNT_FIELD = "columnCount";
 
   /**
-   * 稳定表格协议字段或诊断。
+   * 列宽数值字段名。
    */
-  private static final String KEY_PATH_INDEX = "/index";
+  private static final String WIDTH_FIELD = "width";
+
+  /**
+   * 块标识输入路径。
+   */
+  private static final String BLOCK_ID_PATH = "/blockId";
+
+  /**
+   * 索引字段输入路径。
+   */
+  private static final String INDEX_PATH = "/index";
+
+  /**
+   * 起始行输入路径。
+   */
+  private static final String ROW_PATH = "/row";
+
+  /**
+   * 起始列输入路径。
+   */
+  private static final String COLUMN_PATH = "/column";
+
+  /**
+   * 单元格标识输入路径。
+   */
+  private static final String CELL_ID_PATH = "/cellId";
+
+  /**
+   * 单元格子内容输入路径。
+   */
+  private static final String CONTENT_PATH = "/content";
+
+  /**
+   * 语义动作输入路径。
+   */
+  private static final String ACTION_PATH = "/action";
 
   /**
    * 已校验的原表，提供表级属性。
@@ -95,92 +133,116 @@ public final class TableEdits {
   private final List<Integer> widths = new ArrayList<>();
 
   public TableEdits(EditorNode table, Supplier<String> ids) {
-    if (table.type() != EditorNodeType.TABLE)
-      throw error("TABLE_TARGET_INVALID", "/blockId", "目标必须是已读表格。");
+    if (table.type() != EditorNodeType.TABLE) {
+      throw error(DraftIssueCode.TABLE_TARGET_INVALID, BLOCK_ID_PATH, "目标必须是已读表格。");
+    }
     this.table = table;
     this.ids = ids;
     for (int r = 0; r < table.children().size(); r++) {
-      var row = table.children().get(r);
+      EditorNode row = table.children().get(r);
       rows.add(row.blockId());
       originalRows.put(row.blockId(), row);
       int c = 0;
-      for (var child : row.children()) {
-        while (covering(r, c) != null) c++;
+      for (EditorNode child : row.children()) {
+        while (covering(r, c) != null) {
+          c++;
+        }
         CellNode node = (CellNode) child;
-        var placed = new Cell(child, r, c, node.rowspan(), node.colspan());
+        Cell placed = new Cell(child, r, c, node.rowspan(), node.colspan());
         cells.add(placed);
         c += node.colspan();
-        while (widths.size() < c) widths.add(0);
-        var columnWidths = node.attributes().colwidth().value();
-        if (columnWidths != null)
-          for (int j = 0; j < node.colspan(); j++)
+        while (widths.size() < c) {
+          widths.add(0);
+        }
+        List<Integer> columnWidths = node.attributes().colwidth().value();
+        if (columnWidths != null) {
+          for (int j = 0; j < node.colspan(); j++) {
             widths.set(placed.column + j, columnWidths.get(j));
+          }
+        }
       }
     }
   }
 
   public ContentEditOperation compile(Map<String, Object> input, List<EditorNode> replacement) {
-    String action = text(input, KEY_ACTION);
+    TableEditAction action =
+        TableEditAction.findByCode(text(input, ACTION_FIELD))
+            .orElseThrow(() -> error(DraftIssueCode.UNSUPPORTED_ACTION, ACTION_PATH, "未知表格语义动作。"));
     switch (action) {
-      case "insert_row" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_INDEX, KEY_HEADER);
+      case INSERT_ROW -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, INDEX_FIELD, HEADER_FIELD);
         insertRow(
-            integer(input, KEY_INDEX, rows.size(), 0, rows.size()), flag(input, KEY_HEADER, false));
+            integer(input, INDEX_FIELD, rows.size(), 0, rows.size()),
+            flag(input, HEADER_FIELD, false));
       }
-      case "insert_column" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_INDEX, KEY_HEADER);
+      case INSERT_COLUMN -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, INDEX_FIELD, HEADER_FIELD);
         insertColumn(
-            integer(input, KEY_INDEX, widths.size(), 0, widths.size()),
-            flag(input, KEY_HEADER, false));
+            integer(input, INDEX_FIELD, widths.size(), 0, widths.size()),
+            flag(input, HEADER_FIELD, false));
       }
-      case "delete_row" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_INDEX);
-        deleteRow(integer(input, KEY_INDEX, -1, 0, rows.size() - 1));
+      case DELETE_ROW -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, INDEX_FIELD);
+        deleteRow(integer(input, INDEX_FIELD, -1, 0, rows.size() - 1));
       }
-      case "delete_column" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_INDEX);
-        deleteColumn(integer(input, KEY_INDEX, -1, 0, widths.size() - 1));
+      case DELETE_COLUMN -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, INDEX_FIELD);
+        deleteColumn(integer(input, INDEX_FIELD, -1, 0, widths.size() - 1));
       }
-      case "merge_cells" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, "row", KEY_COLUMN, "rowCount", "columnCount");
+      case MERGE_CELLS -> {
+        fields(
+            input,
+            TiptapAttributes.BLOCK_ID,
+            ACTION_FIELD,
+            ROW_FIELD,
+            COLUMN_FIELD,
+            ROW_COUNT_FIELD,
+            COLUMN_COUNT_FIELD);
         merge(input);
       }
-      case "split_cell" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_CELL_ID);
-        split(required(text(input, KEY_CELL_ID)));
+      case SPLIT_CELL -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, CELL_ID_FIELD);
+        split(required(text(input, CELL_ID_FIELD)));
       }
-      case "set_header" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, "cellIds", KEY_HEADER);
-        boolean header = flag(input, KEY_HEADER, true);
-        for (String id : ids(input, "cellIds")) {
+      case SET_HEADER -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, CELL_IDS_FIELD, HEADER_FIELD);
+        boolean header = flag(input, HEADER_FIELD, true);
+        EditorNodeType cellType = header ? EditorNodeType.TABLE_HEADER : EditorNodeType.TABLE_CELL;
+        for (String id : ids(input, CELL_IDS_FIELD)) {
           Cell cell = required(id);
           cell.node =
               TiptapNodes.node(
-                  header ? "tableHeader" : "tableCell",
+                  cellType,
                   TiptapNodes.attributes(cell.node),
                   null,
                   cell.node.content(),
                   cell.node.marks());
         }
       }
-      case "set_column_width" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_COLUMN, "width");
-        int column = integer(input, KEY_COLUMN, -1, 0, widths.size() - 1);
-        if (column < 0) throw error(KEY_TABLE_RANGE_INVALID, "/column", "必须指定当前列索引。");
-        widths.set(column, integer(input, "width", 0, 0, 10000));
+      case SET_COLUMN_WIDTH -> {
+        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, COLUMN_FIELD, WIDTH_FIELD);
+        int column = integer(input, COLUMN_FIELD, -1, 0, widths.size() - 1);
+        if (column < 0) {
+          throw error(DraftIssueCode.TABLE_RANGE_INVALID, COLUMN_PATH, "必须指定当前列索引。");
+        }
+        widths.set(column, integer(input, WIDTH_FIELD, 0, 0, 10000));
       }
-      case "set_cell_alignment" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_CELL_ID, KEY_ALIGN);
-        Cell cell = required(text(input, KEY_CELL_ID));
-        var attrs = StructureEdits.attrs(cell.node);
-        attrs.put(KEY_ALIGN, text(input, KEY_ALIGN));
+      case SET_CELL_ALIGNMENT -> {
+        fields(
+            input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, CELL_ID_FIELD, TiptapAttributes.ALIGN);
+        Cell cell = required(text(input, CELL_ID_FIELD));
+        Map<String, Object> attrs = StructureEdits.attrs(cell.node);
+        attrs.put(TiptapAttributes.ALIGN, text(input, TiptapAttributes.ALIGN));
         cell.node =
             TiptapNodes.node(cell.node.type(), attrs, null, cell.node.content(), cell.node.marks());
       }
-      case "set_cell_content" -> {
-        fields(input, KEY_BLOCK_ID, KEY_ACTION, KEY_CELL_ID, "content");
-        if (replacement == null) throw error("INVALID_ARGUMENT", "/content", "必须提供原生子内容。");
-        Cell cell = required(text(input, KEY_CELL_ID));
+      case SET_CELL_CONTENT -> {
+        fields(
+            input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, CELL_ID_FIELD, TiptapWireKeys.CONTENT);
+        if (replacement == null) {
+          throw error(DraftIssueCode.INVALID_ARGUMENT, CONTENT_PATH, "必须提供原生子内容。");
+        }
+        Cell cell = required(text(input, CELL_ID_FIELD));
         cell.node =
             TiptapNodes.node(
                 cell.node.type(),
@@ -189,63 +251,86 @@ public final class TableEdits {
                 replacement,
                 cell.node.marks());
       }
-      default -> throw error("UNSUPPORTED_ACTION", "/action", "未知表格语义动作。");
     }
     return new ContentEditOperation.Replace(table.blockId(), build());
   }
 
   private void insertRow(int index, boolean header) {
-    if (rows.size() >= 100) throw error(KEY_TABLE_DIMENSIONS_INVALID, KEY_PATH_INDEX, "表格最多100行。");
+    if (rows.size() >= 100) {
+      throw error(DraftIssueCode.TABLE_DIMENSIONS_INVALID, INDEX_PATH, "表格最多100行。");
+    }
     for (Cell cell : cells) {
-      if (cell.row < index && cell.row + cell.height > index) cell.height++;
-      else if (cell.row >= index) cell.row++;
+      if (cell.row < index && cell.row + cell.height > index) {
+        cell.height++;
+      } else if (cell.row >= index) {
+        cell.row++;
+      }
     }
     rows.add(index, ids.get());
-    for (int c = 0; c < widths.size(); c++)
-      if (covering(index, c) == null) cells.add(blank(index, c, header));
+    for (int c = 0; c < widths.size(); c++) {
+      if (covering(index, c) == null) {
+        cells.add(blank(index, c, header));
+      }
+    }
   }
 
   private void insertColumn(int index, boolean header) {
-    if (widths.size() >= 100)
-      throw error(KEY_TABLE_DIMENSIONS_INVALID, KEY_PATH_INDEX, "表格最多100列。");
+    if (widths.size() >= 100) {
+      throw error(DraftIssueCode.TABLE_DIMENSIONS_INVALID, INDEX_PATH, "表格最多100列。");
+    }
     for (Cell cell : cells) {
-      if (cell.column < index && cell.column + cell.width > index) cell.width++;
-      else if (cell.column >= index) cell.column++;
+      if (cell.column < index && cell.column + cell.width > index) {
+        cell.width++;
+      } else if (cell.column >= index) {
+        cell.column++;
+      }
     }
     widths.add(index, 0);
-    for (int r = 0; r < rows.size(); r++)
-      if (covering(r, index) == null) cells.add(blank(r, index, header));
+    for (int r = 0; r < rows.size(); r++) {
+      if (covering(r, index) == null) {
+        cells.add(blank(r, index, header));
+      }
+    }
   }
 
   private void deleteRow(int index) {
-    if (rows.size() == 1 || index < 0)
-      throw error(KEY_TABLE_DIMENSIONS_INVALID, KEY_PATH_INDEX, "不能隐式删除整表或省略要删除的行。");
+    if (rows.size() == 1 || index < 0) {
+      throw error(DraftIssueCode.TABLE_DIMENSIONS_INVALID, INDEX_PATH, "不能隐式删除整表或省略要删除的行。");
+    }
     cells.removeIf(cell -> cell.row == index && cell.height == 1);
     for (Cell cell : cells) {
-      if (cell.row <= index && cell.row + cell.height > index) cell.height--;
-      else if (cell.row > index) cell.row--;
+      if (cell.row <= index && cell.row + cell.height > index) {
+        cell.height--;
+      } else if (cell.row > index) {
+        cell.row--;
+      }
     }
     rows.remove(index);
   }
 
   private void deleteColumn(int index) {
-    if (widths.size() == 1 || index < 0)
-      throw error(KEY_TABLE_DIMENSIONS_INVALID, KEY_PATH_INDEX, "不能隐式删除整表或省略要删除的列。");
+    if (widths.size() == 1 || index < 0) {
+      throw error(DraftIssueCode.TABLE_DIMENSIONS_INVALID, INDEX_PATH, "不能隐式删除整表或省略要删除的列。");
+    }
     cells.removeIf(cell -> cell.column == index && cell.width == 1);
     for (Cell cell : cells) {
-      if (cell.column <= index && cell.column + cell.width > index) cell.width--;
-      else if (cell.column > index) cell.column--;
+      if (cell.column <= index && cell.column + cell.width > index) {
+        cell.width--;
+      } else if (cell.column > index) {
+        cell.column--;
+      }
     }
     widths.remove(index);
   }
 
   private void merge(Map<String, Object> input) {
-    int row = integer(input, "row", -1, 0, rows.size() - 1),
-        column = integer(input, KEY_COLUMN, -1, 0, widths.size() - 1);
-    int height = integer(input, "rowCount", 1, 1, 100),
-        width = integer(input, "columnCount", 1, 1, 100);
-    if (row < 0 || column < 0 || row + height > rows.size() || column + width > widths.size())
-      throw error(KEY_TABLE_RANGE_INVALID, "/row", "合并范围必须是当前网格内的完整矩形。");
+    int row = integer(input, ROW_FIELD, -1, 0, rows.size() - 1);
+    int column = integer(input, COLUMN_FIELD, -1, 0, widths.size() - 1);
+    int height = integer(input, ROW_COUNT_FIELD, 1, 1, 100);
+    int width = integer(input, COLUMN_COUNT_FIELD, 1, 1, 100);
+    if (row < 0 || column < 0 || row + height > rows.size() || column + width > widths.size()) {
+      throw error(DraftIssueCode.TABLE_RANGE_INVALID, ROW_PATH, "合并范围必须是当前网格内的完整矩形。");
+    }
     List<Cell> selected = new ArrayList<>();
     for (Cell cell : cells) {
       boolean overlap =
@@ -253,12 +338,15 @@ public final class TableEdits {
               && cell.row + cell.height > row
               && cell.column < column + width
               && cell.column + cell.width > column;
-      if (!overlap) continue;
+      if (!overlap) {
+        continue;
+      }
       if (cell.row < row
           || cell.column < column
           || cell.row + cell.height > row + height
-          || cell.column + cell.width > column + width)
-        throw error(KEY_TABLE_RANGE_INVALID, "/row", "矩形边界不能截断已有合并格。");
+          || cell.column + cell.width > column + width) {
+        throw error(DraftIssueCode.TABLE_RANGE_INVALID, ROW_PATH, "矩形边界不能截断已有合并格。");
+      }
       selected.add(cell);
     }
     selected.sort(Comparator.comparingInt((Cell c) -> c.row).thenComparingInt(c -> c.column));
@@ -278,12 +366,16 @@ public final class TableEdits {
   }
 
   private void split(Cell cell) {
-    if (cell.height == 1 && cell.width == 1)
-      throw error("TABLE_SPLIT_INVALID", "/cellId", "目标不是合并格。");
-    for (int r = cell.row; r < cell.row + cell.height; r++)
-      for (int c = cell.column; c < cell.column + cell.width; c++)
-        if (r != cell.row || c != cell.column)
+    if (cell.height == 1 && cell.width == 1) {
+      throw error(DraftIssueCode.TABLE_SPLIT_INVALID, CELL_ID_PATH, "目标不是合并格。");
+    }
+    for (int r = cell.row; r < cell.row + cell.height; r++) {
+      for (int c = cell.column; c < cell.column + cell.width; c++) {
+        if (r != cell.row || c != cell.column) {
           cells.add(blank(r, c, cell.node.type() == EditorNodeType.TABLE_HEADER));
+        }
+      }
+    }
     cell.height = 1;
     cell.width = 1;
   }
@@ -298,11 +390,11 @@ public final class TableEdits {
               .sorted(Comparator.comparingInt(cell -> cell.column))
               .map(this::materialize)
               .toList();
-      var original = originalRows.get(rows.get(r));
+      EditorNode original = originalRows.get(rows.get(r));
       result.add(
           TiptapNodes.node(
-              "tableRow",
-              Map.of(KEY_BLOCK_ID, rows.get(r)),
+              EditorNodeType.TABLE_ROW,
+              Map.of(TiptapAttributes.BLOCK_ID, rows.get(r)),
               null,
               content,
               original == null ? null : original.marks()));
@@ -313,20 +405,26 @@ public final class TableEdits {
 
   private EditorNode materialize(Cell cell) {
     Map<String, Object> attrs = StructureEdits.attrs(cell.node);
-    if (cell.height != 1 || attrs.containsKey("rowspan")) attrs.put("rowspan", cell.height);
-    if (cell.width != 1 || attrs.containsKey("colspan")) attrs.put("colspan", cell.width);
+    if (cell.height != 1 || attrs.containsKey(TiptapAttributes.ROWSPAN)) {
+      attrs.put(TiptapAttributes.ROWSPAN, cell.height);
+    }
+    if (cell.width != 1 || attrs.containsKey(TiptapAttributes.COLSPAN)) {
+      attrs.put(TiptapAttributes.COLSPAN, cell.width);
+    }
     List<Integer> declared = new ArrayList<>(widths.subList(cell.column, cell.column + cell.width));
-    if (attrs.get("colwidth") != null || declared.stream().anyMatch(value -> value > 0))
-      attrs.put("colwidth", declared);
+    if (attrs.get(TiptapAttributes.COLWIDTH) != null
+        || declared.stream().anyMatch(value -> value > 0)) {
+      attrs.put(TiptapAttributes.COLWIDTH, declared);
+    }
     return TiptapNodes.node(cell.node.type(), attrs, null, cell.node.content(), cell.node.marks());
   }
 
   private Cell blank(int row, int column, boolean header) {
-    var paragraph = new ParagraphNode(ids.get(), List.of());
-    var node =
+    ParagraphNode paragraph = new ParagraphNode(ids.get(), List.of());
+    EditorNode node =
         TiptapNodes.node(
-            header ? "tableHeader" : "tableCell",
-            Map.of(KEY_BLOCK_ID, ids.get()),
+            header ? EditorNodeType.TABLE_HEADER : EditorNodeType.TABLE_CELL,
+            Map.of(TiptapAttributes.BLOCK_ID, ids.get()),
             null,
             List.of(paragraph),
             null);
@@ -334,11 +432,14 @@ public final class TableEdits {
   }
 
   private Cell covering(int row, int column) {
-    for (Cell cell : cells)
+    for (Cell cell : cells) {
       if (row >= cell.row
           && row < cell.row + cell.height
           && column >= cell.column
-          && column < cell.column + cell.width) return cell;
+          && column < cell.column + cell.width) {
+        return cell;
+      }
+    }
     return null;
   }
 
@@ -346,7 +447,7 @@ public final class TableEdits {
     return cells.stream()
         .filter(cell -> cell.node.blockId().equals(id))
         .findFirst()
-        .orElseThrow(() -> error("BLOCK_NOT_FOUND", "/cellId", "当前表格没有该单元格。"));
+        .orElseThrow(() -> error(DraftIssueCode.BLOCK_NOT_FOUND, CELL_ID_PATH, "当前表格没有该单元格。"));
   }
 
   /**

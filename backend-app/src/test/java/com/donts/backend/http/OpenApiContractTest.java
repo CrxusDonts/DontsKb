@@ -50,6 +50,10 @@ class OpenApiContractTest {
       Map<?, ?> write =
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelSettingsMutation")).get("properties");
       assertThat(((Map<?, ?>) write.get("apiKey")).get("writeOnly")).isEqualTo(true);
+      Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentModelSettingsMutation");
+      assertThat((List<?>) mutation.get("required"))
+          .extracting(Object::toString)
+          .contains("reasoningSummary");
     }
   }
 

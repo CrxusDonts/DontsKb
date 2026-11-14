@@ -7,6 +7,7 @@ import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.State;
 import io.agentscope.core.state.VersionedState;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,21 +24,30 @@ public class FencedAgentStateStore implements AgentStateStore {
   private final AgentStateStore delegate;
 
   /**
-   * 权威任务存储，负责租约隔离、执行预算及任务进度。
+   * 保存任务进度，并管理执行租约和预算。
    */
   private final TaskStore tasks;
 
   /**
-   * 当前执行的可信身份、目标修订与租约边界。
+   * 当前执行的可信身份、目标修订和租约。
    */
   private final ExecutionLease lease;
+
+  /**
+   * 框架保存前重验本次执行致命故障，避免普通工具错误覆盖未知命令事实。
+   */
+  private final Runnable executionGuard;
+
+  public FencedAgentStateStore(AgentStateStore delegate, TaskStore tasks, ExecutionLease lease) {
+    this(delegate, tasks, lease, () -> {});
+  }
 
   /**
    * 编辑目标修订后的旧ASK只能审计，不能在新意图中复活；同修订继续仍复用原断点。
    */
   public static String checkpointId(ExecutionLease lease) {
-    TaskKind.fromCode(lease.kind());
-    return Set.of("agent", "edit", "collect", "action").contains(lease.kind())
+    return EnumSet.of(TaskKind.AGENT, TaskKind.EDIT, TaskKind.COLLECT, TaskKind.ACTION)
+                .contains(lease.requireKind())
             && lease.goalRevision() > 1
         ? lease.taskId() + ":goal:" + lease.goalRevision()
         : lease.taskId();
@@ -56,6 +66,7 @@ public class FencedAgentStateStore implements AgentStateStore {
     tasks.fenced(
         lease,
         () -> {
+          executionGuard.run();
           delegate.save(u, checkpointId(lease), k, v);
           return null;
         });
@@ -67,6 +78,7 @@ public class FencedAgentStateStore implements AgentStateStore {
     tasks.fenced(
         lease,
         () -> {
+          executionGuard.run();
           delegate.save(u, checkpointId(lease), k, v);
           return null;
         });
@@ -80,7 +92,12 @@ public class FencedAgentStateStore implements AgentStateStore {
   @Override
   public long saveIfVersion(String u, String s, String k, State v, long version) {
     scope(u, s);
-    return tasks.fenced(lease, () -> delegate.saveIfVersion(u, checkpointId(lease), k, v, version));
+    return tasks.fenced(
+        lease,
+        () -> {
+          executionGuard.run();
+          return delegate.saveIfVersion(u, checkpointId(lease), k, v, version);
+        });
   }
 
   @Override

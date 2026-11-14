@@ -6,12 +6,12 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
 import com.donts.backend.agent.infrastructure.mcp.transport.BoundedMcpHttpClient;
+import com.donts.backend.agent.infrastructure.mcp.transport.ExplicitCatalogMcpTransport;
 import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.ToolCallParam;
-import io.agentscope.core.tool.mcp.McpAsyncClientWrapper;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
@@ -37,13 +37,19 @@ public class McpGateway {
    */
   private final McpProperties properties;
 
-  /** 目录探测、部署ACL和写入契约检查。 */
+  /**
+   * 目录探测、部署ACL和写入契约检查。
+   */
   private final CatalogProbes probes;
 
-  /** 正式操作、核实及只读工具调用。 */
+  /**
+   * 正式操作、核实及只读工具调用。
+   */
   private final ActionExecutor actions;
 
-  /** 原请求头回调中的延迟解密。 */
+  /**
+   * SDK传输构建阶段的请求头凭据解密。
+   */
   private final CredentialCodec credentials;
 
   public McpGateway(McpProperties properties) {
@@ -73,51 +79,46 @@ public class McpGateway {
     URI uri = URI.create(p.getUrl());
     HttpClient.Builder httpBuilder =
         BoundedMcpHttpClient.builder(uri, p.isAllowLoopbackHttp(), authorize, dispatch);
-    McpClientTransport transport;
-    // 2. 仅在本次真实请求构造时解密并附加Bearer凭据，不传播到工具参数或上下文。
+    // 2. SDK customizeRequest在传输构建时执行并保存Bearer头；每次实际发送仍由HTTP边界重新授权。
     Consumer<HttpRequest.Builder> headers = credentials.headers(connection);
     String origin = uri.getScheme() + "://" + uri.getRawAuthority();
-    if (p.getTransport().equals("streamable-http")) {
-      transport =
-          HttpClientStreamableHttpTransport.builder(origin)
-              .endpoint(uri.getRawPath())
-              .clientBuilder(httpBuilder)
-              .customizeRequest(headers)
-              .openConnectionOnStartup(false)
-              .resumableStreams(false)
-              .build();
-    } else if (p.getTransport().equals("sse")) {
-      transport =
-          HttpClientSseClientTransport.builder(origin)
-              .sseEndpoint(uri.getRawPath())
-              .clientBuilder(httpBuilder)
-              .customizeRequest(headers)
-              .build();
-    } else {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    McpClientTransport transport =
+        switch (McpTransport.fromCode(p.getTransport())) {
+          case STREAMABLE_HTTP ->
+              HttpClientStreamableHttpTransport.builder(origin)
+                  .endpoint(uri.getRawPath())
+                  .clientBuilder(httpBuilder)
+                  .customizeRequest(headers)
+                  .openConnectionOnStartup(false)
+                  .resumableStreams(false)
+                  .build();
+          case SSE ->
+              HttpClientSseClientTransport.builder(origin)
+                  .sseEndpoint(uri.getRawPath())
+                  .clientBuilder(httpBuilder)
+                  .customizeRequest(headers)
+                  .build();
+        };
     // 3. 显式限定初始化与请求时限，包装关闭时同时释放底层HTTP资源。
     AsyncSpec clientBuilder =
-        McpClient.async(transport)
+        McpClient.async(new ExplicitCatalogMcpTransport(transport))
             .requestTimeout(Duration.ofSeconds(15))
             .initializationTimeout(Duration.ofSeconds(10))
+            .enableCallToolSchemaCaching(false)
             .clientInfo(new Implementation("dontskb-agent", "DontsKb Agent", "1"));
     ClientCapabilities capabilities = ClientCapabilities.builder().build();
     McpAsyncClient nativeClient = clientBuilder.capabilities(capabilities).build();
-    McpAsyncClientWrapper wrapper =
-        new McpAsyncClientWrapper("dontskb-" + connection.id(), nativeClient) {
-          @Override
-          public void close() {
-            nativeClient.close();
-            BoundedMcpHttpClient.release(httpBuilder);
-          }
-        };
-    wrapper.setPropagateMeta(false);
+    McpClientWrapper wrapper =
+        new BoundedMcpClientWrapper("dontskb-" + connection.id(), nativeClient, httpBuilder);
     try {
       wrapper.initialize().block(Duration.ofSeconds(15));
       return wrapper;
     } catch (RuntimeException e) {
-      wrapper.close();
+      try {
+        wrapper.close();
+      } catch (RuntimeException ignored) {
+        // 包装器的finally仍释放HTTP资源；关闭失败不能覆盖握手失败的公开错误。
+      }
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
   }

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class PersonalMemoryController {
   /**
-   * 本人记忆、修订与启用设置的持久化用例边界。
+   * 管理个人记忆、修订及启用设置。
    */
   private final PersonalMemoryStore memories;
 

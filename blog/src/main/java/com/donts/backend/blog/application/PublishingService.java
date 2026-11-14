@@ -17,6 +17,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,17 +40,17 @@ public class PublishingService {
   private final PublishingRepository store;
 
   /**
-   * 原文一致快照的公开边界，不接触知识模块持久化。
+   * 读取与原文一致的快照，不直接访问知识模块的存储。
    */
   private final KnowledgeApi knowledge;
 
   /**
-   * 可选附件公开边界，普通无资源发布不要求启用对象存储。
+   * 可选附件公开边界，没有资源的文章发布时不要求启用对象存储。
    */
   private final ObjectProvider<AssetApi> assets;
 
   /**
-   * 安全DOM投影，权威内容保持独立JSON快照。
+   * 将正文转换为安全的 DOM；原始内容保存在独立的 JSON 快照中。
    */
   private final BlogRenderer renderer;
 
@@ -59,7 +60,7 @@ public class PublishingService {
   private final Clock clock;
 
   private static String mediaPrefix(String key, String version) {
-    return "/api/v1/public/blog/" + key + "/media/" + version + "/";
+    return PublishingRules.PUBLIC_BLOG_API_PREFIX + key + "/media/" + version + "/";
   }
 
   private static String hash(String... values) {
@@ -150,13 +151,8 @@ public class PublishingService {
       String owner, String q, String status, String tag, int page, int size) {
     PublishingRules.page(page, size);
     PublishingRules.text(q, 100, true);
-    if (!Set.of(
-            "",
-            "unpublished",
-            PublicationReceipt.STATUS_PUBLISHED,
-            PublicationReceipt.STATUS_WITHDRAWN)
-        .contains(status)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    if (!status.isEmpty()) {
+      PublicationStatus.fromCode(status);
     }
     if (!tag.isEmpty()) {
       PublishingRules.slug(tag);
@@ -198,7 +194,7 @@ public class PublishingService {
             .ownerId(owner)
             .siteId(site.id())
             .postId(post.id())
-            .kind(PublicationSnapshot.KIND_POST)
+            .kind(PublicationKind.POST.getCode())
             .baseRevision(baseRevision)
             .siteRevision(site.revision())
             .source(source)
@@ -235,7 +231,7 @@ public class PublishingService {
             .ownerId(owner)
             .siteId(site.id())
             .postId(null)
-            .kind(PublicationSnapshot.KIND_SITE)
+            .kind(PublicationKind.SITE.getCode())
             .baseRevision(baseRevision)
             .siteRevision(site.revision())
             .source(null)
@@ -285,7 +281,7 @@ public class PublishingService {
     if (site.revision() != preview.siteRevision()) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
-    if (preview.kind().equals(PublicationSnapshot.KIND_POST)) {
+    if (preview.kindEnum() == PublicationKind.POST) {
       post = requiredPost(owner, preview.postId());
       if (post.revision() != preview.baseRevision()) {
         throw new BusinessException(ErrorCode.REVISION_CONFLICT);
@@ -318,26 +314,27 @@ public class PublishingService {
               post.publishedAt() == null ? now : post.publishedAt());
       store.savePost(changed);
       receipt =
-          new PublicationReceipt(
+          PublicationReceipt.published(
               post.id(),
               changed.revision(),
               preview.id(),
               preview.version(),
-              PublicationReceipt.STATUS_PUBLISHED,
-              "/blog/" + site.draft().siteKey() + "/" + changed.fixedSlug(),
+              PublishingRules.PUBLIC_BLOG_PATH_PREFIX
+                  + site.draft().siteKey()
+                  + "/"
+                  + changed.fixedSlug(),
               now);
     } else {
       SiteRecord changed =
           new SiteRecord(site.id(), owner, site.revision() + 1, site.draft(), preview.id());
       store.saveSite(changed);
       receipt =
-          new PublicationReceipt(
+          PublicationReceipt.published(
               site.id(),
               changed.revision(),
               preview.id(),
               preview.version(),
-              PublicationReceipt.STATUS_PUBLISHED,
-              "/blog/" + site.draft().siteKey(),
+              PublishingRules.PUBLIC_BLOG_PATH_PREFIX + site.draft().siteKey(),
               now);
     }
     store.saveOperation(owner, operationId, hash, receipt);
@@ -378,14 +375,11 @@ public class PublishingService {
             post.publishedAt());
     store.savePost(changed);
     PublicationReceipt receipt =
-        new PublicationReceipt(
+        PublicationReceipt.withdrawn(
             post.id(),
             changed.revision(),
             version == null ? null : version.id(),
-            version == null ? 0 : version.version(),
-            PublicationReceipt.STATUS_WITHDRAWN,
-            null,
-            null);
+            version == null ? 0 : version.version());
     store.saveOperation(owner, operationId, hash, receipt);
     return receipt;
   }
@@ -413,14 +407,11 @@ public class PublishingService {
     SiteRecord changed = new SiteRecord(site.id(), owner, site.revision() + 1, site.draft(), null);
     store.saveSite(changed);
     PublicationReceipt receipt =
-        new PublicationReceipt(
+        PublicationReceipt.withdrawn(
             site.id(),
             changed.revision(),
             version == null ? null : version.id(),
-            version == null ? 0 : version.version(),
-            PublicationReceipt.STATUS_WITHDRAWN,
-            null,
-            null);
+            version == null ? 0 : version.version());
     store.saveOperation(owner, operationId, hash, receipt);
     return receipt;
   }
@@ -559,20 +550,20 @@ public class PublishingService {
    */
   private MediaBinding mediaBinding(
       AssetView asset, boolean image, String cover, List<String> downloads, boolean avatar) {
-    if (image && !PublishingRules.IMAGE_TYPES.contains(asset.contentType())) {
+    if (image && !EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     boolean downloadable = downloads.contains(asset.id());
-    String role;
+    MediaRole role;
     if (asset.id().equals(cover)) {
-      role = avatar ? MediaBinding.ROLE_AVATAR : MediaBinding.ROLE_COVER;
+      role = avatar ? MediaRole.AVATAR : MediaRole.COVER;
     } else if (image) {
-      role = MediaBinding.ROLE_IMAGE;
+      role = MediaRole.IMAGE;
     } else {
-      role = downloadable ? MediaBinding.ROLE_DOWNLOAD : MediaBinding.ROLE_RETAINED;
+      role = downloadable ? MediaRole.DOWNLOAD : MediaRole.RETAINED;
     }
     String publicKey = image || downloadable ? UUID.randomUUID().toString() : null;
-    return new MediaBinding(
+    return MediaBinding.of(
         publicKey,
         asset.id(),
         asset.fileName(),

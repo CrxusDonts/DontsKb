@@ -8,13 +8,19 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** 从当前隔离Harness上下文提取真实工具结果，不信任用户/模型自报的读取声明。 */
+/**
+ * 从当前隔离的 Harness 上下文提取工具结果，不采信用户或模型自报的读取声明。
+ */
 @Component
 public class DocumentReadEvidenceReader {
-  /** 避免重复读取或长任务向自检注入无界历史。 */
+  /**
+   * 避免重复读取或长任务向自检注入无界历史。
+   */
   private static final int MAX_READS = 10;
 
-  /** 为原生结构及其JSON转义预留的单条摘录上限。 */
+  /**
+   * 为原生结构及其JSON转义预留的单条摘录上限。
+   */
   private static final int MAX_EXCERPT = 4000;
 
   public List<DocumentReadEvidence> read(List<Msg> context, int characterBudget) {

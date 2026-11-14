@@ -1,5 +1,6 @@
 package com.donts.backend.capture.interfaces.http.dto;
 
+import com.donts.backend.capture.domain.model.CaptureSource;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import java.util.List;
@@ -26,7 +27,7 @@ public class CreateRequest {
    * web、cli 或 extension，省略为 web，显式 null 拒绝。
    */
   @JsonSetter(nulls = Nulls.FAIL)
-  private String source = "web";
+  private String source = CaptureSource.WEB.getCode();
 
   /**
    * 可选 HTTP(S) 来源，禁止嵌入账号凭据，不自动抓取。

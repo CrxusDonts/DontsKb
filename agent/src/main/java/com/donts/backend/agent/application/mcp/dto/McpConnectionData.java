@@ -36,7 +36,9 @@ public record McpConnectionData(
     return "McpConnectionData[id=" + id + ", credential=<redacted>]";
   }
 
-  /** 构建中的敏感资料同样不得通过日志暴露。 */
+  /**
+   * 构建中的敏感资料同样不得通过日志暴露。
+   */
   public static class McpConnectionDataBuilder {
     @Override
     public String toString() {

@@ -4,9 +4,10 @@
 
 设计依据为同级DontsKb中已确认的2026-11-07方案A。
 
-当前实现位于 `agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；OpenRouter tencent/hy4的Chat与Responses基础任务已完成本轮真实验收，其他模型与外部服务仍须独立验收，生产
-`backendCapabilities.agent=false` 保持关闭。旧 Pi Provider 通过独立且永久关闭的 legacy 开关隔离，不随新 Agent
-开关恢复；不双写、不自动回退。阶段3已接入文章与收集业务结果；阶段4接入只读MCP、逐项审批的受控服务写入与个人记忆，真实外部服务/原生设备验收边界见下文。
+当前实现位于 `agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC，模型只使用无状态 Responses。
+已有问答、知识研究、文章/收集审批、受控 MCP、个人记忆和按需 E2B 工具链路；历史 Chat 实测记录不表示当前仍保留该协议。
+旧 Nest/Pi 请求链路已退役，不双写、不自动回退。真实模型、外部服务与原生设备的验收范围按对应报告区分；生产
+`backendCapabilities.agent=false`、`legacyAgentEnabled=false` 继续保持关闭。
 
 ## 代码组织与责任归属
 
@@ -22,7 +23,7 @@ UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料�
 
 存储实现以 `Mybatis<Store端口名>` 命名。MybatisTaskStore保留原公开构造与事务边界，包级TaskLifecycle接收状态、完成判定与fencing职责，BudgetReservations接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
 
-McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec仍在实际请求头回调内解密。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进；当前零行为整理的限制和实际验证见[结构清理报告](verification/2026-11-08-agent-structure-cleanup.md)。
+McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进；当前零行为整理的限制和实际验证见[结构清理报告](verification/2026-11-08-agent-structure-cleanup.md)。
 
 整理与本次验证见[工程规范记录](verification/2026-11-08-agent-code-organization.md)。
 
@@ -31,11 +32,14 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 新任务只接受 `kind=agent`，省略类型也采用 `agent`；`auto`、五种旧类型及未知值返回400。
 显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 harness，不再调用分类模型或产生新的 `kind_resolved` 事件。
 
-固定目录包含 `search_knowledge`、`read_document`、`read_document_structure`、`prepare_document_edit`、`prepare_document_create`、
-`read_capture`、`create_capture_note`、`list_connection_tools`、`query_connection`、`list_connection_actions`、
-`prepare_connection_action`。读取直接执行；四个写入准备工具采用 ASK，沿用产品提案、逐次确认和正式回执。
-已有收集授权的自动生效范围保持不变。MCP工具始终出现在统一目录，实际调用仍核对任务冻结授权与当前连接状态。
-不装配计划、技能、宿主文件、代码或任意联网工具。
+固定业务目录为 `search_knowledge`、`read_document`、`read_document_blocks`、`read_block_source`、
+`prepare_document_artifact`、`inspect_document_artifact`、`get_document_capabilities`、`prepare_document_create`、
+`prepare_document_edit`、`inspect_document_candidate`、`request_document_approval`、`read_capture`、`create_capture_note`、
+`list_connection_tools`、`query_connection`、`list_connection_actions`、`prepare_connection_action`。
+候选准备/检查可以执行，但不产生正式文章写入；`request_document_approval`、`create_capture_note`、`prepare_connection_action`
+进入显式 ASK，已有收集授权的低风险自动生效边界保持不变。MCP 调用仍核对冻结授权、部署 ACL 与当前连接状态，远端 readOnlyHint 不授予权限。
+Tavily 配置就绪时加入对应联网工具；远端执行配置就绪时加入按需沙箱与个人技能工具，不要求用户预先开启沙箱。
+统一任务不强制研究计划，不开放宿主文件、宿主代码执行或未经目录装配的能力。
 
 `agent` 正常输出回答即可通过通用完成条件，不调用 `CompletionReviewer`，不要求研究计划、自检或业务回执；
 回答本身不代表正式写入。取消、无回答、目标修订变化、阻塞、等待确认和失租仍按原有规则处理。
@@ -217,6 +221,8 @@ Web `features/personal-agent`只消费Java生成协议，复用 `@dontskb/ui`
 | `BACKEND_AGENT_MODEL_NAME`          | 部署默认模型名，最长200字符                                                       |
 | `BACKEND_AGENT_API_KEY`             | 部署默认凭据；个人Key由独立主密钥保护的版本表保存，任何Key均不回显                                         |
 | `BACKEND_AGENT_ALLOW_LOOPBACK_HTTP` | 默认 false；仅显式开启时允许字面量回环 HTTP，供本地受控 provider 验证                 |
+| `BACKEND_AGENT_SANDBOX_E2B_API_KEY` | E2B控制面私有Key，支持E2B_SANDBOX_API_KEY别名；仅用于 Java 远端图形程序及按需代码执行，不进入模型或沙箱环境 |
+| `BACKEND_AGENT_SANDBOX_TEMPLATE_ID` | 唯一私有执行环境，图表预置程序与普通代码共用；缺失明确unavailable；见[作品专题](features/agent-rich-content.md#通用沙箱执行模板) |
 
 不从默认凭据链或旧仓库 `.env` 读取密钥。模型和连接重定向均关闭，不把授权头转发到另一来源；禁用 AgentScope
 原始日志，应用只记录安全状态与异常类别。配置可受理不代表真实模型能力已验证。统一「设置 → 模型服务」可保存本人地址、模型名与Key，新任务直接使用最新个人版本；旧任务及审批恢复保持原Responses版本。个人配置停用不会偷偷回退部署默认；详情见[模型服务设置](features/model-settings.md)。
@@ -280,12 +286,11 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 ，之前的[阶段3收集与阶段4报告](verification/2026-11-07-agent-stage-four.md)
 保留当时结果。本地合成MCP协议服务不是实际外部MCP验收，真实模型、外部服务及原生设备须单独配置验证，生产Web开关继续关闭。
 
-## 会话目录状态投影
+## 会话目录事项投影
 
-`AgentConversation` 公开追加 `activeTasks/pendingApprovals/completedTasks`
-非负int64。活动任务为queued/running/stopping；未结审批为pending/executing/unknown，包含结果未知需核实的操作；已完成为completed任务数。三项在查询时从owner范围的权威表计算，不新增派生存储或迁移；已完成任务数不能代表整段会话结束。返回仍为最近50个会话。客户端当前会话使用实时快照计算，目录前台15秒刷新。
+`AgentConversation` 通过 `attention` 返回具体任务和审批入口，不再公开聚合状态计数或赋予会话完成状态。owner 范围的权威表单查询投影 queued/running/stopping 任务，以及等待确认任务中当前目标修订下未过期的 pending 提案；executing/unknown 需要执行或核实，不属于待用户确认。无新增派生存储或迁移。返回仍为最近50个会话，客户端当前会话随实时快照更新，其他会话目录前台15秒刷新。
 
-本次契约/浏览器实测见[会话状态与设计稿落实验证](verification/2026-11-07-agent-design-completion.md)。
+当前契约及精确定位实测见[会话历史与事项定位](verification/2026-11-14-agent-history-attention.md)。此前界面的历史验收见[设计稿落实验证](verification/2026-11-07-agent-design-completion.md)，不代表当前字段或交互。
 
 收集提案确认的expired/rejected/cancelled终态在等待状态校验前返回；operationId、动作及digest指纹仍先核对。首次过期确认记录的原操作可精确重放，不能因任务已受阻改报409；更改digest或将原标识用于不同请求仍拒绝。
 
@@ -296,17 +301,17 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 可选联网能力见 [Tavily工具](features/tavily.md)：受控Search/Extract/Crawl和持久化异步Research，配置后才装配，沿用任务预算、材料与恢复边界。它们是应用函数工具，下文仍禁止模型供应商托管web_search。
 
 只保留官方Responses运行路径，已删除Chat Completions分支与直接模型扩展依赖。旧`api-style=chat`显式配置会启动失败；历史Chat任务保留审计并按模型不可用受阻，不重放或自动转换。
-Responses采用流式输出、完整本地上下文、单次模型调用 90 秒和默认最多 8192 输出 token；历史任务完成复核为 8192（包含推理 token），统一任务不额外复核。
-推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此复核沿用主执行8192上限。仍保留每请求90秒、每轮12次与300秒预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
+Responses采用流式输出、完整本地上下文，主执行使用 low 推理强度、最多16384输出token，单次总请求/框架时限180秒（空闲读取90秒）。历史任务完成复核仍为8192；统一任务不额外复核。
+推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此历史复核保持8192上限。每轮12次与300秒任务预算保持；更大的单请求额度不增加任务预算，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
 
-完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响历史任务的完成复核，主执行不变。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
+完成复核可单独配置 `BACKEND_AGENT_COMPLETION_REASONING_EFFORT`，缺省为空、不向provider发送；只影响历史任务的完成复核；主执行使用独立的low策略。值须属于none/minimal/low/medium/high/xhigh/max，实际支持范围由部署模型决定；配置参与模型绑定version，不能在旧租约下悄悄更换。
 此前真实模型验收的 `/models` 元数据报告hy4默认high、支持high/low/none。独立high复核在8192下仍可耗尽token或90秒超时；low探测65秒完成但另次仍截断，故当时真实验收显式选择复核none，同一旧证据1.6秒返回含false的完整JSON。这些结果仅证明当时的历史类型切片；统一任务已经去除复核和rubric要求，仍沿用ASK与正式回执边界，真实模型需重新验收。输出预算计入推理token及强度控制见[OpenRouter官方说明](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)。
 
 官方2.0.4适配器读取 Responses `usage.input_tokens_details.cache_write_tokens` 时假定字段存在，但OpenRouter实测仅返回 `cached_tokens`。受控客户端只在这项缺失时省略整段可选usage，避免SDK在终止事件处抛错；不伪造零计数，完整usage原样保留。任务展示仍使用服务端预留的请求数、工具数和实际用时，不依赖provider token细项。该兼容器按完整事件有界处理SSE（包含多行data、注释与id），工具、正文、状态继续由官方SDK解析，取消仍关闭真实连接。
 
 Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
 统一入口提供固定目录的应用函数工具，历史任务仍按原类型装配；不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
-每次实际请求预留一次模型预算，每个实际业务工具调用计一次；历史任务的完成审查仍走原有计量链路。
+每次实际请求预留一次模型预算，每次 acting 尝试预留一次；ASK 暂停前与确认恢复后各计一次，原生生成参数的展示进度不计费；历史任务的完成审查仍走原有计量链路。
 
 OpenRouter 公开地址配置示例（密钥通过进程环境安全注入）：
 
@@ -356,3 +361,56 @@ request只冻结当前READY版本和digest；旧版本、错抄或不属于当�
 原生语义处理器与`read_block_source`、`prepare_document_artifact`、`inspect_document_artifact`已接入通用任务。Mermaid/draw.io使用固定实际离线渲染器，HTML只结构校验；READY作品通过临时引用编译进原生候选，正式确认同事务绑定。draw.io只新建/整图替换。公开提案详情新增作品报告，Web可核对全部页与完整源码；生产开关保持关闭。配置、错误恢复、材料预算与实际边界见[原生语义与作品](features/agent-rich-content.md)。
 
 隔离验收：`python3 scripts/test_rich_content.py`建立本次专用PG并显式传入TEST_DATABASE_URL；`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario rich-content --skip-jdbc`使用已构建JAR，在本次PG/Redis/S3上运行真实HTTP/SSE和浏览器，模型传输为明确合成服务，不代表真实模型或外网渲染。
+
+## E2B 代码任务与源码复用
+
+通用Agent按需使用同模块的 DemandSandbox / SandboxExecution / E2bSessionBridge / CodeArtifacts / CodeSkills。首次实际执行工具才创建实例，普通回答零实例；任务只提交executionInputs材料，没有逐任务enabled授权开关。正式源码、依赖和结果以固定版本归档，沙箱按原 ID 实际销毁；TaskView / SSE 返回产品回执而非框架内部状态。配置、目录、预算、撤销与恢复边界见[代码沙箱专题](features/agent-sandbox.md)，实际证据见[验证报告](verification/2026-11-14-agent-sandbox.md)。生产入口保持关闭。
+
+评审修复后的执行边界：致命工具故障在本次 Sandbox 中锁存，FencedAgentStateStore 提交与下一模型请求均重验；write/edit/load 成功后保存检查点，execute 前保存；已有检查点（含合法空目录）时不重装载 reuse。WorkspaceFiles 与模型初始输入只读取当前任务的有界材料元数据，任务投影通过一次 LATERAL 取得最新沙箱。个人代码技能的同名查询包含撤销修订，发布、冲突重载和未知精确重试见[沙箱专题](features/agent-sandbox.md)。V46/V47 与本次验证见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
+
+图表执行已收敛为通用沙箱预置程序：E2bArtifactRenderer只选择 SandboxExecutionTemplate 与核验结果，代码桥接与其复用 E2bRuntime / E2bExecutionSession / E2bFiles。控制面和创建策略唯一，部署只配置一份模板。产品权限、任务预算、批准、正式回执继续独立。见[本轮统一执行报告](verification/2026-11-14-unified-sandbox-runtime.md)。
+
+
+## 会话历史与事项定位
+
+会话是可持续交流的容器，任务状态不提升为会话状态。`GET /api/v1/agent/conversations` 与快照内的会话对象以 `attention` 替换 `activeTasks` / `pendingApprovals` / `completedTasks`。每个入口包含 `kind`（`task` 或 `approval`）、`taskId`、`proposalId`（任务入口为 null）、`title`、`status`。服务端同一 owner 隔离查询投影排队/运行/停止任务，以及当前目标修订下未过期、仍待用户决定的 pending 提案；executing/unknown 不属于待用户确认事项。无新迁移。
+
+Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早分组。点击标题打开会话；点击单项提示直接定位，多项提示通过菜单选择具体任务或提案。`/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 保存定位，URL 不含凭据。客户端等待匹配的会话快照及侧栏/菜单关闭，再在对应任务内滚动并聚焦内容容器，不聚焦或自动触发写入按钮。重复点击可重新定位；流式更新不抢焦点或将目标拉到末尾。“回到最新”清除定位。失效目标提供返回会话的提示；已处理提案仍可定位原记录。
+
+选中会话的提示来自当前任务快照，随认证 SSE 更新；其他会话沿用 15 秒列表刷新。提案确认/拒绝继续使用既有审批和回执流程；历史提示不增加授权，也不绕过 owner、设备会话、digest、过期或修订校验。
+
+
+## 提示词资源
+
+固定角色、沙箱附加规则、完成检查和上下文说明在 `agent/src/main/resources/agent-prompts/` 的 Markdown 中维护。`AgentPromptConfiguration` 在启动时校验并缓存完整类型化目录，缺失/空白/非法模板不回退。动态目标、材料、记忆和回执由 Java 按原权限边界组装，不进入共享文本缓存；修改资源后需要重新构建并重启，不热加载。路径、具名参数和验证命令见[提示词维护](features/agent-prompts.md)。
+
+## 2.0.4 接入修复：流式、恢复与资源边界
+
+原生 `reasoning_summary_text.delta` 与回答文本按增量持久化并经认证 SSE 推送；最终 raw reasoning 元数据不再转换成假增量。
+模型设置可显式启用 `reasoningSummary`（部署默认 `BACKEND_AGENT_REASONING_SUMMARY=false`），通过原生
+`reasoning.summary=auto` 请求摘要；不支持时失败，不自动降级重发。偏好随不可变模型版本冻结，见[模型设置](features/model-settings.md)。
+
+工具参数片段立即交原生累加器和事件流；终止前仍严格校验完整 JSON，缺终止、非对象或损坏参数不得派发。
+`ModelCallStart` 更新模型阶段；`ToolCallStart` 写入 `currentAction=preparing:工具名`，表示仍在生成调用参数。
+前端显示准备进度，并不把它计入已执行尝试；真实 acting/审批仍复用现有预算与正式回执。Model 包装链保留能力与响应 metadata。
+
+预算耗尽留下的全 PENDING 断点以空输入交给框架继续权限流程；ASK 与外部执行分别核对。
+正式 2.0.4 的真实外部暂停为 ALLOWED 调用加 assistant 外部请求标记，必须匹配产品正式回执后续接；不能仅凭
+SUBMITTED 枚举名判断。孤立 ALLOWED、矛盾混合阶段或未知结果拒绝自动重放。用户确认的合法个人记忆按完整产品规模读取，撤销在下次模型请求生效。
+
+MCP 初始化只握手。显式目录发现最多20页（空页同样计数）、20工具、所有页累计64KiB，整体15秒，另保留单响应512KiB限制；
+循环cursor、超量和超时失败。目录变更通知不触发 SDK 隐式目录预取，query/perform 不额外全量 listTools。
+
+只读研究复用原生 PlanModeManager、PlanWriteTool 与状态断点，提示中不再要求不存在的 plan_exit。
+沙箱命令前后均保存检查点；只有后快照持久成功后才发布成功命令结果。恢复核对全部命令与后快照，不只回放stdout；
+未知命令或缺少对应后快照明确阻塞，不重派。完整修复及本轮实际验证见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
+
+## 执行项与对话时间线
+
+V50 增加产品侧 agent_execution_items 与当前模型响应起始位置。TaskExecutionMiddleware 使用2.0.4正式 onReasoning/onActing 观察模型说明和实际工具返回，保留框架工具循环。说明与工具项按时间排列，AgentTask.currentText 单独投影当前回复，不把早前说明拼进正文。执行项不是业务回执；正式审批/外部写继续使用原用例及回执判定。
+
+GET /api/v1/agent/tasks/{id}/execution-items 提供每页20条 owner/task 隔离摘要，cursor为前页末项ID；/{itemId}按需读取有界脱敏详情。记录和 activity.payload.executionItem 摘要在会话锁、当前 goalRevision 与 lease fencing 下共同提交。相同id/revision不重复推进sequence，旧版本不能覆盖结束记录；原租约失效且没有结束事件的记录在读取时显示unknown。原会话SSE认证、序号续传和超期重同步不变。
+
+工具输入最多4096 UTF-16单元，文本输出最多16384；脱敏覆盖敏感字段、Bearer、签名查询参数、常见Key与带userinfo的URL，截断明确标记。非文本SDK块不序列化到产品历史。仅相同框架callId再次派发关联retryOf，同名调用不推断为重试。旧activity没有的详情不回填或补造。公开契约见OpenAPI；客户端本轮说明见同级DontsKb的docs/superpowers/reports/2026-11-14-agent-conversation-interaction.md。
+
+验证目录：.local/agent-tests/19a1b6dc10f0（真实JDBC，包括执行历史分页、归属、失租与当前正文）；.local/agent-tests/fd032331e71f（真实Java/PG/Redis/S3/认证SSE与文章审批浏览器）。后者复用前者验证的JAR，模型传输是显式合成，不能视为真实模型/MCP/E2B或物理设备验收。test_agent.py新增显式--skip-format-check，仅在存在无关工作树Spotless差异时跳过格式检查，不跳过单测/JDBC；无参数默认仍检查格式。本轮没有重启日常服务、提交或部署，生产开关关闭。

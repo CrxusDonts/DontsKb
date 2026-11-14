@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.InMemoryAgentStateStore;
@@ -32,7 +33,7 @@ class FrameworkResumeTest {
             .modelId("model")
             .modelVersion("v1")
             .history(HistoryWindow.freeze(java.util.List.of()))
-            .kind("research")
+            .kind(TaskKind.RESEARCH)
             .previousOutput("")
             .build();
     var guarded = new FencedAgentStateStore(store, mock(TaskStore.class), lease);

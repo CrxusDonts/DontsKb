@@ -15,4 +15,9 @@ public interface ObjectStorage {
    * 仅供元数据写入失败时补偿本次已确认新建的对象，不对外提供删除接口。
    */
   void discardNew(String objectKey);
+
+  /** 仅用于已拥有临时对象的删除结果核实；不能把存储故障当不存在。 */
+  default boolean exists(String objectKey) {
+    throw new UnsupportedOperationException("Object existence unavailable");
+  }
 }

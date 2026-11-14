@@ -42,12 +42,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CaptureWorkflowHttpTest {
   /**
-   * 外部卡片存储边界，领域与工作流用例真实执行。
+   * 模拟卡片存储，保留工作流规则。
    */
   private final CaptureRepository cards = mock(CaptureRepository.class);
 
   /**
-   * 冻结预览与幂等回执的外部边界。
+   * 模拟预览和幂等回执存储。
    */
   private final CaptureWorkflowStore store = mock(CaptureWorkflowStore.class);
 
@@ -58,7 +58,7 @@ class CaptureWorkflowHttpTest {
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 公开知识事务能力。
+   * 模拟知识模块 API。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
@@ -68,12 +68,12 @@ class CaptureWorkflowHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 固定业务时刻。
+   * 固定测试时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 统一严格 JSON 和实际 HTTP 控制器，不替换工作流业务。
+   * 使用统一 JSON 配置，测试 HTTP 控制器和工作流。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(

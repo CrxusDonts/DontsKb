@@ -1,7 +1,12 @@
 package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
+import com.donts.backend.knowledge.api.edit.ContentEditOperationType;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
+import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.*;
 
 /**
@@ -9,29 +14,42 @@ import java.util.*;
  */
 public final class ArtifactReferences {
   /**
-   * 固定引用字段。
+   * 正文中引用已准备作品的占位节点类型。
    */
-  private static final String BLOCK_ID = "blockId";
+  private static final String NODE_ARTIFACT = "artifact";
 
   /**
-   * 固定引用字段。
+   * 模型在编辑操作中整图替换已有作品的操作类型。
    */
-  private static final String ARTIFACT = "artifact";
+  private static final String OP_REPLACE_ARTIFACT = "replace_artifact";
 
   /**
-   * 节点判别字段。
+   * 节点或操作判别字段名。
    */
-  private static final String TYPE = "type";
+  private static final String FIELD_TYPE = "type";
 
   /**
-   * 作品身份字段。
+   * 作品身份引用字段名。
    */
-  private static final String ARTIFACT_ID = "artifactId";
+  private static final String FIELD_ARTIFACT_ID = "artifactId";
 
   /**
-   * 固定协议字面量。
+   * 节点属性映射字段名。
    */
   private static final String FIELD_ATTRS = "attrs";
+
+  /**
+   * 模型引用 READY 作品时允许覆盖且不篡改源文件声明的排版属性白名单。
+   */
+  private static final Set<String> OVERRIDABLE_ATTRS =
+      Set.of(
+          TiptapAttributes.BLOCK_ID,
+          TiptapAttributes.TITLE,
+          TiptapAttributes.CAPTION,
+          TiptapAttributes.HEIGHT,
+          TiptapAttributes.WIDTH_PERCENT,
+          TiptapAttributes.ALIGNMENT,
+          TiptapAttributes.BLOCK_HEIGHT);
 
   private ArtifactReferences() {}
 
@@ -42,11 +60,11 @@ public final class ArtifactReferences {
     if (!(input instanceof Map<?, ?> map)) {
       return input;
     }
-    if (ARTIFACT.equals(map.get(TYPE))) {
-      if (!Set.of(TYPE, ARTIFACT_ID, FIELD_ATTRS).containsAll(map.keySet())) {
+    if (NODE_ARTIFACT.equals(map.get(FIELD_TYPE))) {
+      if (!Set.of(FIELD_TYPE, FIELD_ARTIFACT_ID, FIELD_ATTRS).containsAll(map.keySet())) {
         throw failure();
       }
-      String id = text(map, ARTIFACT_ID);
+      String id = text(map, FIELD_ARTIFACT_ID);
       if (map.containsKey(FIELD_ATTRS) && !(map.get(FIELD_ATTRS) instanceof Map<?, ?>)) {
         throw failure();
       }
@@ -60,15 +78,7 @@ public final class ArtifactReferences {
           new LinkedHashMap<>((Map<String, Object>) node.getOrDefault(FIELD_ATTRS, Map.of()));
       if (map.get(FIELD_ATTRS) instanceof Map<?, ?> overrides) {
         for (Map.Entry<?, ?> entry : overrides.entrySet()) {
-          if (!Set.of(
-                  BLOCK_ID,
-                  "title",
-                  "caption",
-                  "height",
-                  "widthPercent",
-                  "alignment",
-                  "blockHeight")
-              .contains(entry.getKey())) {
+          if (!OVERRIDABLE_ATTRS.contains(entry.getKey())) {
             throw failure();
           }
           attrs.put((String) entry.getKey(), entry.getValue());
@@ -84,51 +94,51 @@ public final class ArtifactReferences {
     return result;
   }
 
-  public static Object edits(
-      Object input,
-      List<DocumentArtifact> ready,
-      com.donts.backend.knowledge.domain.content.model.DocumentContent before) {
+  public static Object edits(Object input, List<DocumentArtifact> ready, DocumentContent before) {
     if (!(input instanceof List<?> operations)) {
       return input;
     }
     List<Object> result = new ArrayList<>();
     for (Object raw : operations) {
-      if (raw instanceof Map<?, ?> op && "replace_artifact".equals(op.get(TYPE))) {
-        if (!Set.of(TYPE, BLOCK_ID, ARTIFACT_ID).containsAll(op.keySet())) {
+      if (raw instanceof Map<?, ?> op && OP_REPLACE_ARTIFACT.equals(op.get(FIELD_TYPE))) {
+        if (!Set.of(FIELD_TYPE, TiptapAttributes.BLOCK_ID, FIELD_ARTIFACT_ID)
+            .containsAll(op.keySet())) {
           throw failure();
         }
-        String block = text(op, BLOCK_ID);
-        String id = text(op, ARTIFACT_ID);
-        com.donts.backend.knowledge.domain.content.editor.model.EditorNode old =
-            find(before.editor(), block);
+        String block = text(op, TiptapAttributes.BLOCK_ID);
+        String id = text(op, FIELD_ARTIFACT_ID);
+        EditorNode old = find(before.editor(), block);
         if (old == null) {
           throw failure();
         }
         Map<String, Object> resolved =
-            (Map<String, Object>) resolve(Map.of(TYPE, ARTIFACT, ARTIFACT_ID, id), ready);
-        if (!old.type().getCode().equals(resolved.get(TYPE))) {
+            (Map<String, Object>)
+                resolve(Map.of(FIELD_TYPE, NODE_ARTIFACT, FIELD_ARTIFACT_ID, id), ready);
+        if (!old.type().getCode().equals(resolved.get(FIELD_TYPE))) {
           throw failure();
         }
         Map<String, Object> attrs =
             new LinkedHashMap<>((Map<String, Object>) resolved.get(FIELD_ATTRS));
-        for (String key :
-            List.of(
-                BLOCK_ID,
-                "title",
-                "caption",
-                "height",
-                "widthPercent",
-                "alignment",
-                "blockHeight")) {
-          attrs.remove(key);
-        }
-        // Patch only verified source fields; formal operations apply against the current sequential
-        // tree.
-        if ("codeBlock".equals(resolved.get(TYPE))) {
+        OVERRIDABLE_ATTRS.forEach(attrs::remove);
+        // 只替换已核实的源字段；正式操作按顺序作用于当前文档树。
+        if (EditorNodeType.CODE_BLOCK.getCode().equals(resolved.get(FIELD_TYPE))) {
           result.add(
-              Map.of(TYPE, "set_content", BLOCK_ID, block, "content", resolved.get("content")));
+              Map.of(
+                  FIELD_TYPE,
+                  ContentEditOperationType.SET_CONTENT.getCode(),
+                  TiptapAttributes.BLOCK_ID,
+                  block,
+                  "content",
+                  resolved.get("content")));
         }
-        result.add(Map.of(TYPE, "set_attributes", BLOCK_ID, block, "attributes", attrs));
+        result.add(
+            Map.of(
+                FIELD_TYPE,
+                ContentEditOperationType.SET_ATTRIBUTES.getCode(),
+                TiptapAttributes.BLOCK_ID,
+                block,
+                "attributes",
+                attrs));
       } else {
         result.add(resolve(raw, ready));
       }
@@ -136,14 +146,12 @@ public final class ArtifactReferences {
     return result;
   }
 
-  private static com.donts.backend.knowledge.domain.content.editor.model.EditorNode find(
-      com.donts.backend.knowledge.domain.content.editor.model.EditorNode node, String id) {
+  private static EditorNode find(EditorNode node, String id) {
     if (Objects.equals(node.blockId(), id)) {
       return node;
     }
-    for (com.donts.backend.knowledge.domain.content.editor.model.EditorNode child :
-        node.children()) {
-      com.donts.backend.knowledge.domain.content.editor.model.EditorNode found = find(child, id);
+    for (EditorNode child : node.children()) {
+      EditorNode found = find(child, id);
       if (found != null) {
         return found;
       }
@@ -161,8 +169,9 @@ public final class ArtifactReferences {
     if (input instanceof List<?> items) {
       items.forEach(item -> collectIds(item, ids));
     } else if (input instanceof Map<?, ?> map) {
-      if ((ARTIFACT.equals(map.get(TYPE)) || "replace_artifact".equals(map.get(TYPE)))
-          && map.get(ARTIFACT_ID) instanceof String id) {
+      if ((NODE_ARTIFACT.equals(map.get(FIELD_TYPE))
+              || OP_REPLACE_ARTIFACT.equals(map.get(FIELD_TYPE)))
+          && map.get(FIELD_ARTIFACT_ID) instanceof String id) {
         ids.add(id);
       }
       map.values().forEach(item -> collectIds(item, ids));
@@ -179,7 +188,7 @@ public final class ArtifactReferences {
   private static ArtifactSourceException failure() {
     return new ArtifactSourceException(
         new DraftIssue(
-            "ARTIFACT_REFERENCE_INVALID",
+            ArtifactIssueCode.ARTIFACT_REFERENCE_INVALID.getCode(),
             "/artifactId",
             "只可引用当前目标READY作品；仅覆盖标题/说明/排版属性，不能覆盖源和校验声明。",
             null,

@@ -31,12 +31,12 @@ import org.junit.jupiter.api.Test;
 
 class ExchangeFlowTest {
   /**
-   * 转换公开边界；外部资源端口不参与预览。
+   * 模拟 Markdown 转换，预览不访问资源服务。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
   /**
-   * 真实归档读取和规划被测对象。
+   * 被测归档读取与导入规划。
    */
   private ImportPlanner planner;
 

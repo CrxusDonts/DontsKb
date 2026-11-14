@@ -13,17 +13,53 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MaintenanceDatabase {
+  /**
+   * 维护工具允许的 PostgreSQL JDBC URL 协议前缀。
+   */
+  private static final String JDBC_POSTGRESQL_PREFIX = "jdbc:postgresql://";
+
+  /**
+   * 显式数据库连接串环境变量名。
+   */
+  private static final String DATABASE_URL_ENV = "BACKEND_DATABASE_URL";
+
+  /**
+   * 显式数据库用户名环境变量名。
+   */
+  private static final String DATABASE_USER_ENV = "BACKEND_DATABASE_USER";
+
+  /**
+   * 显式数据库密码环境变量名。
+   */
+  private static final String DATABASE_PASSWORD_ENV = "BACKEND_DATABASE_PASSWORD";
+
+  /**
+   * JDBC 连接属性中的 PostgreSQL 客户端应用名，便于在数据库活动视图识别维护会话。
+   */
+  private static final String MAINTENANCE_APPLICATION_NAME = "donts-maintenance";
+
+  /**
+   * 只读连接超时秒数。
+   */
+  private static final String CONNECT_TIMEOUT_SECONDS = "10";
+
+  /**
+   * 只读查询读取超时秒数。
+   */
+  private static final String SOCKET_TIMEOUT_SECONDS = "30";
+
   static Map<String, ExpectedBackupObject> inspect(Map<String, String> environment, boolean empty)
       throws SQLException {
-    String url = required(environment, "BACKEND_DATABASE_URL");
-    if (!url.startsWith("jdbc:postgresql://") || url.contains("@") || url.contains("password="))
-      throw new IllegalStateException("invalid_database_configuration");
+    String url = required(environment, DATABASE_URL_ENV);
+    if (!url.startsWith(JDBC_POSTGRESQL_PREFIX) || url.contains("@") || url.contains("password=")) {
+      throw MaintenanceFailureCode.INVALID_DATABASE_CONFIGURATION.exception();
+    }
     Properties credentials = new Properties();
-    credentials.setProperty("user", required(environment, "BACKEND_DATABASE_USER"));
-    credentials.setProperty("password", required(environment, "BACKEND_DATABASE_PASSWORD"));
-    credentials.setProperty("ApplicationName", "donts-maintenance");
-    credentials.setProperty("connectTimeout", "10");
-    credentials.setProperty("socketTimeout", "30");
+    credentials.setProperty("user", required(environment, DATABASE_USER_ENV));
+    credentials.setProperty("password", required(environment, DATABASE_PASSWORD_ENV));
+    credentials.setProperty("ApplicationName", MAINTENANCE_APPLICATION_NAME);
+    credentials.setProperty("connectTimeout", CONNECT_TIMEOUT_SECONDS);
+    credentials.setProperty("socketTimeout", SOCKET_TIMEOUT_SECONDS);
     try (Connection connection = DriverManager.getConnection(url, credentials)) {
       connection.setReadOnly(true);
       // 这是停写声明之外的额外护栏，不将一次连接快照声称为在线一致性锁。
@@ -33,7 +69,9 @@ final class MaintenanceDatabase {
                       + " <> pg_backend_pid() AND backend_type = 'client backend'");
           ResultSet result = query.executeQuery()) {
         result.next();
-        if (result.getLong(1) != 0) throw new IllegalStateException("database_has_other_clients");
+        if (result.getLong(1) != 0) {
+          throw MaintenanceFailureCode.DATABASE_HAS_OTHER_CLIENTS.exception();
+        }
       }
       if (empty) {
         String sql =
@@ -49,7 +87,9 @@ final class MaintenanceDatabase {
         try (PreparedStatement query = connection.prepareStatement(sql);
             ResultSet result = query.executeQuery()) {
           result.next();
-          if (result.getBoolean(1)) throw new IllegalStateException("target_database_not_empty");
+          if (result.getBoolean(1)) {
+            throw MaintenanceFailureCode.TARGET_DATABASE_NOT_EMPTY.exception();
+          }
         }
         return Map.of();
       }
@@ -61,18 +101,20 @@ final class MaintenanceDatabase {
                       + " to_regclass('public.flyway_schema_history') IS NOT NULL");
           ResultSet result = query.executeQuery()) {
         result.next();
-        if (!result.getBoolean(1))
-          throw new IllegalStateException("source_not_initialized_backend");
+        if (!result.getBoolean(1)) {
+          throw MaintenanceFailureCode.SOURCE_NOT_INITIALIZED_BACKEND.exception();
+        }
       }
       Map<String, ExpectedBackupObject> metadata = new LinkedHashMap<>();
       try (PreparedStatement query =
               connection.prepareStatement(
                   "SELECT object_key, size_bytes, sha256 FROM assets ORDER BY object_key");
           ResultSet result = query.executeQuery()) {
-        while (result.next())
+        while (result.next()) {
           metadata.put(
               result.getString(1),
               new ExpectedBackupObject(result.getLong(2), result.getString(3)));
+        }
       }
       return Map.copyOf(metadata);
     }
@@ -80,8 +122,9 @@ final class MaintenanceDatabase {
 
   static String required(Map<String, String> environment, String key) {
     String value = environment.get(key);
-    if (value == null || value.isEmpty())
-      throw new IllegalStateException("missing_explicit_configuration");
+    if (value == null || value.isEmpty()) {
+      throw MaintenanceFailureCode.MISSING_EXPLICIT_CONFIGURATION.exception();
+    }
     return value;
   }
 }

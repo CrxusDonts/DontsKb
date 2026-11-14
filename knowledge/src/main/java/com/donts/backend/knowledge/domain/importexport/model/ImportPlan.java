@@ -9,7 +9,7 @@ import java.util.List;
  * @param digest    确认必须回传的原始输入SHA256
  * @param documents 新页面内容，标识已预分配
  * @param assets    仅实际引用的本地文件
- * @param warnings  可检查的固定语义告警
+ * @param warnings  导入规划产生的警告
  */
 public record ImportPlan(
     String digest,

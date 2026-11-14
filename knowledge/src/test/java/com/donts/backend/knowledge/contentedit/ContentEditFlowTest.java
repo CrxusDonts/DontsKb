@@ -48,38 +48,38 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class ContentEditFlowTest {
   /**
-   * 测试仅替换外部持久化；文档、编译器、原生树、摘要与Markdown均执行真实规则。
+   * 模拟文档读写，保留编辑编译和正文校验。
    */
   private final DocumentRepository repository = mock(DocumentRepository.class);
 
   /**
-   * 本用例无资源引用，真实validator不会访问缺省外部模块。
+   * 本用例没有资源引用，无需访问附件模块。
    */
   private final DocumentAssetValidator validator =
       new DocumentAssetValidator(mock(ObjectProvider.class));
 
   /**
-   * 固定时间使测试不依赖墙上时钟。
+   * 固定测试时间。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 真实保存用例负责CAS及历史。
+   * 文档服务负责修订检查和历史保存。
    */
   private final DocumentService documents = new DocumentService(repository, clock, validator);
 
   /**
-   * 导航锁仅隔离数据库。
+   * 模拟导航锁。
    */
   private final NavigationRepository navigation = mock(NavigationRepository.class);
 
   /**
-   * 持久回执边界替身。
+   * 模拟编辑回执读写。
    */
   private final ContentEditRepository receipts = mock(ContentEditRepository.class);
 
   /**
-   * 正式Markdown和统一协议适配。
+   * 使用项目的 Markdown 转换器。
    */
   private final ContentEditCompiler compiler =
       new ContentEditCompiler(
@@ -87,7 +87,7 @@ class ContentEditFlowTest {
               new CommonMarkMarkdownCodec(), documents, mock(ObjectProvider.class)));
 
   /**
-   * 被测完整内容编辑流程。
+   * 被测内容编辑服务。
    */
   private final ContentEditService service =
       new ContentEditService(documents, compiler, validator, navigation, receipts);

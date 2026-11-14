@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.domain.reference.service;
 
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
@@ -16,7 +17,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 搜索定位与引用关系共享同一权威树投影，不解析序列化JSON或访问目标页面。
+ * 从正文树提取搜索位置和引用关系，不解析 JSON 字符串，也不访问链接目标。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ContentProjection {
@@ -74,8 +75,8 @@ public final class ContentProjection {
         found.add(reference);
       }
       for (EditorMark mark : node.styles()) {
-        if (mark.type().equals("link")) {
-          addHref(found, block, (String) mark.attrs().get("href"), excerpts);
+        if (EditorMarkType.LINK.getCode().equals(mark.type())) {
+          addHref(found, block, (String) mark.attrs().get(EditorMark.HREF), excerpts);
         }
       }
       for (int index = node.children().size() - 1; index >= 0; index--) {

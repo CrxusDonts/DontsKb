@@ -1,6 +1,7 @@
 """Real artifact source/render/S3/approval acceptance; only the model transport is synthetic."""
 import hashlib
 import json
+import os
 import re
 import urllib.request
 import uuid
@@ -62,7 +63,40 @@ def model(handler, payload):
     return handler.emit('三种作品已按正式回执保存；HTML只校验结构，未声称脚本效果已验证。')
 
 
+def template_instances(values, template_id):
+    return {value['sandboxID'] for value in values
+            if value.get('sandboxID') and value.get('templateID') == template_id
+            and value.get('metadata', {}).get('dontskb_role') == 'agent-code-v1'}
+
+
+def cancelled_render(runtime, token, checks, provider):
+    # Read-only control-plane observation; only the product's own task-cancel endpoint terminates work.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_args, **_kwargs):
+            return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+    key = os.environ.get('BACKEND_AGENT_SANDBOX_E2B_API_KEY') or os.environ['E2B_SANDBOX_API_KEY']
+    def inventory():
+        request = urllib.request.Request('https://api.e2b.app/v2/sandboxes?metadata=dontskb_role%3Dagent-code-v1&limit=100',
+                                         headers={'X-API-Key': key})
+        with opener.open(request, timeout=10) as response:
+            values = json.load(response)
+        return template_instances(values, os.environ['BACKEND_AGENT_SANDBOX_TEMPLATE_ID'])
+    from test_agent import until
+    before = inventory()
+    provider.artifact_guard = lambda phase: None
+    conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
+    task = runtime.submit(token, conversation, 'ARTIFACT_CONTENT: 取消正在准备的远端图形，不保存文章。')
+    seen = until(lambda: inventory() - before, timeout=45)
+    runtime.call('POST', '/api/v1/agent/tasks/' + task['id'] + '/cancel', token)
+    stopped = runtime.task(token, conversation, task['id'], 'cancelled')
+    assert not stopped['proposals']
+    until(lambda: not (inventory() & seen), timeout=25)
+    checks.append('real HTTP cancel while E2B instance exists -> cancelled task without proposal -> original remote instances absent; no direct test kill')
+
+
 def exercise(runtime, token, other, checks, provider, pg):
+    cancelled_render(runtime, token, checks, provider)
     conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
     before = {doc['id'] for doc in runtime.call('GET', '/api/v1/documents', token)}
     phases = []
@@ -72,7 +106,7 @@ def exercise(runtime, token, other, checks, provider, pg):
         phases.append(phase)
     provider.artifact_guard = guard
     task = runtime.submit(token, conversation, '生成Mermaid、完整多页draw.io及HTML，错误自动修正，批准后才保存。ARTIFACT_CONTENT:')
-    waiting = runtime.task(token, conversation, task['id'], 'waiting_confirmation')
+    waiting = runtime.task(token, conversation, task['id'], 'waiting_confirmation', timeout=180)
     proposal, = waiting['proposals']
     path = '/api/v1/agent/proposals/' + proposal['id']
     detail = runtime.call('GET', path, token)
@@ -106,7 +140,7 @@ def exercise(runtime, token, other, checks, provider, pg):
     provider.artifact_guard = lambda phase: None
     replacement_conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
     task = runtime.submit(token, replacement_conversation, '整体替换三类作品，保持块身份和标题。ARTIFACT_CONTENT: ARTIFACT_REPLACE:' + document['id'])
-    waiting = runtime.task(token, replacement_conversation, task['id'], 'waiting_confirmation')
+    waiting = runtime.task(token, replacement_conversation, task['id'], 'waiting_confirmation', timeout=180)
     proposal, = waiting['proposals']
     path = '/api/v1/agent/proposals/' + proposal['id']
     changed = runtime.call('GET', path, token)

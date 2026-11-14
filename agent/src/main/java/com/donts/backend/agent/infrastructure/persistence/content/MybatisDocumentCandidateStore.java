@@ -20,6 +20,12 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
    */
   private final DocumentCandidateMapper mapper;
 
+  private static Optional<DocumentCandidate> decode(String json) {
+    return json == null
+        ? Optional.empty()
+        : Optional.of(JsonUtils.fromJson(json, DocumentCandidate.class));
+  }
+
   @Override
   public Optional<DocumentCandidate> find(ExecutionLease lease, String id) {
     return decode(mapper.find(lease, id));
@@ -89,11 +95,5 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
   @Override
   public void systemDecision(ExecutionLease lease, String call, String reason) {
     mapper.decision(lease, call, reason);
-  }
-
-  private static Optional<DocumentCandidate> decode(String json) {
-    return json == null
-        ? Optional.empty()
-        : Optional.of(JsonUtils.fromJson(json, DocumentCandidate.class));
   }
 }

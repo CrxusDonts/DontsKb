@@ -9,7 +9,7 @@ import lombok.*;
 @RequiredArgsConstructor
 public enum ArtifactTool {
   /**
-   * 文章特殊块的真实完整源。
+   * 读取文章特殊块的完整源码。
    */
   SOURCE(
       "read_block_source",
@@ -25,7 +25,7 @@ public enum ArtifactTool {
    */
   INSPECT(
       "inspect_document_artifact",
-      "检查同一任务作品artifactId的当前版本、全部页数和限制。view=source读取完整源的有界分页，按cursor续读；view=summary读校验报告。unknown上传必须核实原调用，不能换ID重建。");
+      "检查同一任务作品artifactId的当前版本、全部页数和限制。view=preview返回真实渲染图片，page为起始页码（从1开始），每次最多4页/8MiB；据图检查文字可读性、背景、留白、布局和连线，发现问题先修正，不能把ready当视觉验收通过。prepare也附实际图片。view=source读取完整源的有界分页，按cursor续读；view=summary只读报告，不代表已看图。unknown上传必须核实原调用，不能换ID重建。");
 
   /**
    * 协议名。

@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import tools.jackson.databind.JsonNode;
 
-/** 单独显式启用的真实供应商验收；不读取日常数据库，不输出密钥或正文。 */
+/**
+ * 单独显式启用的真实供应商验收；不读取日常数据库，不输出密钥或正文。
+ */
 @EnabledIfEnvironmentVariable(named = "TAVILY_LIVE", matches = "true")
 class TavilyLiveTest {
   @Test

@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -120,7 +121,7 @@ class LargeEditCompletionTest {
             .modelId("model")
             .modelVersion("v1")
             .history(HistoryWindow.freeze(List.of()))
-            .kind("edit")
+            .kind(TaskKind.EDIT)
             .previousOutput("")
             .build();
     assertThat(JsonUtils.toJson(prepared).length()).isGreaterThan(48000);

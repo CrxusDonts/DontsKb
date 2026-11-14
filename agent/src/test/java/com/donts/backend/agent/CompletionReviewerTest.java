@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.model.MeteredModel;
@@ -33,7 +34,7 @@ class CompletionReviewerTest {
               .taskId("task")
               .ownerId("owner")
               .conversationId("conversation")
-              .kind(kind)
+              .kind(TaskKind.fromCode(kind))
               .goal("目标")
               .build();
       var task = TaskView.builder().id("task").plan("核对材料").proposals(List.of()).build();

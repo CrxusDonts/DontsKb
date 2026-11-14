@@ -4,36 +4,55 @@ import com.donts.backend.agent.application.model.ModelSettings;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.model.*;
 import io.agentscope.core.model.transport.HttpTransport;
 import io.agentscope.core.model.transport.OkHttpTransport;
 import jakarta.annotation.PreDestroy;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
+import okhttp3.OkHttpClient;
 import org.springframework.stereotype.Component;
 
-/** 只使用Responses的部署绑定工厂；模型始终由 Engine 装饰预算、记忆后传给判断器和 harness。 */
+/**
+ * 只使用Responses的部署绑定工厂；模型始终由 Engine 装饰预算、记忆后传给判断器和 harness。
+ */
 @Component
 @RequiredArgsConstructor
 public class AgentModelFactory implements AutoCloseable {
-  /** 经地址及凭据校验的服务端绑定。 */
+  /**
+   * 经地址及凭据校验的服务端绑定。
+   */
   private final AgentModelProperties properties;
 
-  /** 禁用代理/重定向的共享传输。 */
+  /**
+   * 禁用代理/重定向的共享传输。
+   */
   private final HttpTransport agentModelTransport;
 
-  /** 账号当前配置与任务冻结版本的权威入口。 */
+  /**
+   * 账号当前配置与任务冻结版本的权威入口。
+   */
   private final ModelSettings modelSettings;
 
-  /** 仅登记本工厂已启动的请求范围，应用关闭时取消，不共享任务间的取消状态。 */
+  /**
+   * 仅登记本工厂已启动的请求范围，应用关闭时取消，不共享任务间的取消状态。
+   */
   private final Set<CancellableModelHttpClient> active = ConcurrentHashMap.newKeySet();
 
-  /** 应用关闭后拒绝迟到的订阅。 */
+  /**
+   * 应用关闭后拒绝迟到的订阅。
+   */
   private boolean closed;
 
   public ModelView binding(String owner) {
@@ -46,8 +65,7 @@ public class AgentModelFactory implements AutoCloseable {
 
   public synchronized Model create(ExecutionLease lease) {
     ModelSettings settings = modelSettings;
-    java.util.Optional<ModelConfiguration> pinned =
-        settings.pinned(lease.ownerId(), lease.modelVersion());
+    Optional<ModelConfiguration> pinned = settings.pinned(lease.ownerId(), lease.modelVersion());
     if (pinned.isPresent()) {
       ModelConfiguration config = pinned.get();
       if (closed
@@ -56,7 +74,12 @@ public class AgentModelFactory implements AutoCloseable {
           || !config.id().equals(lease.modelId())) {
         throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
       }
-      return configured(config.baseUrl(), config.modelName(), settings.key(config), true);
+      return configured(
+          config.baseUrl(),
+          config.modelName(),
+          settings.key(config),
+          true,
+          config.reasoningSummary());
     }
     if (!properties.binding().version().equals(lease.modelVersion())) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
@@ -69,17 +92,30 @@ public class AgentModelFactory implements AutoCloseable {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
     return configured(
-        properties.getBaseUrl(), properties.getModelName(), properties.getApiKey(), false);
+        properties.getBaseUrl(),
+        properties.getModelName(),
+        properties.getApiKey(),
+        false,
+        properties.isReasoningSummary());
   }
 
-  private Model configured(String endpoint, String name, String key, boolean personal) {
+  private Model configured(
+      String endpoint, String name, String key, boolean personal, boolean reasoningSummary) {
     ExecutionConfig execution =
-        ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofSeconds(90)).build();
+        ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofSeconds(180)).build();
     GenerateOptions options =
-        GenerateOptions.builder().maxTokens(8192).executionConfig(execution).build();
+        GenerateOptions.builder()
+            .maxTokens(16384)
+            .reasoningEffort("low")
+            .executionConfig(execution)
+            .build();
+    Map<String, Object> parameters =
+        reasoningSummary
+            ? Map.of("store", false, "reasoning.summary", "auto")
+            : Map.of("store", false);
     GenerateOptions connection =
         GenerateOptions.builder().apiKey(key).baseUrl(endpoint).modelName(name).stream(true)
-            .additionalBodyParams(Map.of("store", false))
+            .additionalBodyParams(parameters)
             .build();
     GenerateOptions configured = GenerateOptions.mergeOptions(connection, options);
     Model provider =
@@ -92,29 +128,28 @@ public class AgentModelFactory implements AutoCloseable {
       throw new IllegalStateException("Agent model factory is closed");
     }
     OkHttpTransport transport = (OkHttpTransport) agentModelTransport;
-    okhttp3.OkHttpClient client = transport.getClient();
+    OkHttpClient client = transport.getClient();
     if (personal) {
       // DNS结果直接交给OkHttp连接，禁止验证后再解析造成rebinding；重定向/代理仍关闭。
-      String expectedHost = java.net.URI.create(endpoint).getHost();
-      // OkHttp may bypass Dns for literals: validate those before constructing any authorized
-      // request.
+      String expectedHost = URI.create(endpoint).getHost();
+      // OkHttp 对 IP 地址可能绕过 DNS 回调，构建携带凭据的请求前单独校验。
       if (expectedHost.contains(":") || expectedHost.matches("[0-9.]+")) {
         try {
           modelAddresses(endpoint);
-        } catch (java.net.UnknownHostException invalid) {
+        } catch (UnknownHostException invalid) {
           throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
         }
       }
-      // Domain lookup remains inside the cancellable HTTP call and its total deadline.
+      // 域名解析属于可取消的 HTTP 调用，并受总时限约束。
       client =
           client
               .newBuilder()
               .dns(
                   host -> {
                     if (!host.equalsIgnoreCase(expectedHost)) {
-                      throw new java.net.UnknownHostException("Unexpected model host");
+                      throw new UnknownHostException("Unexpected model host");
                     }
-                    return java.util.List.of(modelAddresses(endpoint));
+                    return List.of(modelAddresses(endpoint));
                   })
               .build();
     }
@@ -123,13 +158,11 @@ public class AgentModelFactory implements AutoCloseable {
     return scope;
   }
 
-  private java.net.InetAddress[] modelAddresses(String endpoint)
-      throws java.net.UnknownHostException {
-    java.net.URI uri = java.net.URI.create(endpoint);
+  private InetAddress[] modelAddresses(String endpoint) throws UnknownHostException {
+    URI uri = URI.create(endpoint);
     String path = uri.getRawPath();
     String policyEndpoint = path == null || path.isEmpty() ? endpoint + "/" : endpoint;
-    return com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy.addresses(
-        policyEndpoint, properties.isAllowLoopbackHttp());
+    return McpEndpointPolicy.addresses(policyEndpoint, properties.isAllowLoopbackHttp());
   }
 
   @Override

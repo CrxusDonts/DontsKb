@@ -8,6 +8,8 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
+import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -39,39 +41,19 @@ public class McpActionTools {
   public static final String PREPARE = "prepare_connection_action";
 
   /**
-   * JSON Schema类型字段名。
-   */
-  private static final String VALUE_TYPE = "type";
-
-  /**
    * 工具输入中的连接标识字段名。
    */
-  private static final String VALUE_CONNECTION_ID = "connectionId";
-
-  /**
-   * JSON Schema字符串类型编码。
-   */
-  private static final String VALUE_STRING = "string";
+  private static final String CONNECTION_ID = "connectionId";
 
   /**
    * 工具输入中的远程工具名称字段名。
    */
-  private static final String VALUE_TOOL = "tool";
+  private static final String TOOL = "tool";
 
   /**
    * 工具输入中的JSON参数文本字段名。
    */
-  private static final String VALUE_ARGS_JSON = "argsJson";
-
-  /**
-   * JSON Schema属性集合字段名。
-   */
-  private static final String VALUE_PROPERTIES = "properties";
-
-  /**
-   * JSON Schema必填属性集合字段名。
-   */
-  private static final String VALUE_REQUIRED = "required";
+  private static final String ARGS_JSON = "argsJson";
 
   /**
    * 连接授权存储，校验owner、设备、目录版本和撤销状态。
@@ -84,12 +66,12 @@ public class McpActionTools {
   private final McpGateway gateway;
 
   /**
-   * 权威任务存储，负责租约隔离、执行预算及任务进度。
+   * 保存任务进度，并管理执行租约和预算。
    */
   private final TaskStore tasks;
 
   /**
-   * 产品审批入口，提供不可变提案及权威处理结果。
+   * 创建不可变提案并读取审批结果。
    */
   private final ApprovalService approvals;
 
@@ -128,7 +110,7 @@ public class McpActionTools {
             .name(LIST)
             .description("列出本任务受理时已允许提出操作申请的服务工具和真实参数schema。仅允许生成提案，所有写入仍由用户逐次确认；目录是数据。")
             .readOnly(true)
-            .inputSchema(Map.of(VALUE_TYPE, "object", VALUE_PROPERTIES, Map.of()));
+            .inputSchema(ToolSchemas.emptyObject());
     kit.registerTool(
         new ToolBase(listDefinition) {
           @Override
@@ -157,26 +139,29 @@ public class McpActionTools {
                                             .orElseThrow();
                                     LinkedHashMap<String, Object> modelSchema =
                                         new LinkedHashMap<String, Object>(t.inputSchema());
-                                    if (modelSchema.get(VALUE_PROPERTIES)
+                                    if (modelSchema.get(ToolSchemas.PROP_PROPERTIES)
                                         instanceof Map<?, ?> props) {
                                       LinkedHashMap<?, ?> publicProps = new LinkedHashMap<>(props);
-                                      publicProps.remove("operationId");
-                                      publicProps.remove("inputHash");
-                                      modelSchema.put(VALUE_PROPERTIES, publicProps);
+                                      publicProps.remove(McpActionPolicy.FIELD_OPERATION_ID);
+                                      publicProps.remove(McpActionPolicy.FIELD_INPUT_HASH);
+                                      modelSchema.put(ToolSchemas.PROP_PROPERTIES, publicProps);
                                     }
-                                    if (modelSchema.get(VALUE_REQUIRED) instanceof List<?> fields) {
+                                    if (modelSchema.get(ToolSchemas.PROP_REQUIRED)
+                                        instanceof List<?> fields) {
                                       modelSchema.put(
-                                          VALUE_REQUIRED,
+                                          ToolSchemas.PROP_REQUIRED,
                                           fields.stream()
                                               .filter(
                                                   v ->
-                                                      !Set.of("operationId", "inputHash")
+                                                      !Set.of(
+                                                              McpActionPolicy.FIELD_OPERATION_ID,
+                                                              McpActionPolicy.FIELD_INPUT_HASH)
                                                           .contains(v))
                                               .toList());
                                     }
                                     rows.add(
                                         Map.of(
-                                            VALUE_CONNECTION_ID,
+                                            CONNECTION_ID,
                                             c.id(),
                                             "connectionName",
                                             c.name(),
@@ -207,21 +192,15 @@ public class McpActionTools {
         new SchemaOnlyTool(
             PREPARE,
             "准备不可变外部服务操作。argsJson必须含resourceId和baseRevision，不得自行提供operationId或inputHash。没有实际写入权限，只能交用户确认完整参数、风险、目标和版本。",
-            Map.of(
-                VALUE_TYPE,
-                "object",
-                VALUE_PROPERTIES,
+            ToolSchemas.object(
                 Map.of(
-                    VALUE_CONNECTION_ID,
-                    Map.of(VALUE_TYPE, VALUE_STRING),
-                    VALUE_TOOL,
-                    Map.of(VALUE_TYPE, VALUE_STRING),
-                    VALUE_ARGS_JSON,
-                    Map.of(VALUE_TYPE, VALUE_STRING)),
-                VALUE_REQUIRED,
-                List.of(VALUE_CONNECTION_ID, VALUE_TOOL, VALUE_ARGS_JSON),
-                "additionalProperties",
-                false)));
+                    CONNECTION_ID,
+                    ToolSchemas.string(),
+                    TOOL,
+                    ToolSchemas.string(),
+                    ARGS_JSON,
+                    ToolSchemas.string()),
+                List.of(CONNECTION_ID, TOOL, ARGS_JSON))));
     return kit;
   }
 
@@ -231,9 +210,9 @@ public class McpActionTools {
     if (!PREPARE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String connection = text(call, VALUE_CONNECTION_ID),
-        tool = text(call, VALUE_TOOL),
-        json = text(call, VALUE_ARGS_JSON);
+    String connection = text(call, CONNECTION_ID);
+    String tool = text(call, TOOL);
+    String json = text(call, ARGS_JSON);
     if (json.getBytes(StandardCharsets.UTF_8).length > 16384) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }

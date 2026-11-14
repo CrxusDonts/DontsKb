@@ -1,6 +1,9 @@
 package com.donts.backend.agent.application.task.dto;
 
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import lombok.Builder;
 
 /**
@@ -17,7 +20,7 @@ import lombok.Builder;
  * @param modelId        固定到本次任务的模型标识
  * @param modelVersion   固定到本次任务的模型部署版本
  * @param history        执行开始时冻结的完整历史问答窗口
- * @param kind           业务类型的稳定字符串编码
+ * @param kind           任务类型枚举
  * @param previousOutput 恢复前的模型输出，可为空
  */
 @Builder(toBuilder = true)
@@ -33,5 +36,17 @@ public record ExecutionLease(
     String modelId,
     String modelVersion,
     HistoryWindow history,
-    String kind,
-    String previousOutput) {}
+    TaskKind kind,
+    String previousOutput) {
+  /**
+   * 获取必填的任务类型；若租约缺失任务类型则按非法输入拒绝。
+   *
+   * @return 当前租约关联的任务类型
+   */
+  public TaskKind requireKind() {
+    if (kind == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return kind;
+  }
+}

@@ -20,6 +20,78 @@ import org.junit.jupiter.api.Test;
 
 class PersonalModelFactoryTest {
   @Test
+  void reasoningHasRoomForVisibleOutputAndStillRequiresARealCompletedTerminal() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/responses",
+        exchange -> {
+          Map<?, ?> request =
+              JsonUtils.fromJson(
+                  new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                  Map.class);
+          // 真实失败消耗8192推理token而无正文；真实低推理探针用了11953输出token。
+          boolean enough =
+              ((Number) request.get("max_output_tokens")).intValue() >= 12000
+                  && request.get("reasoning") instanceof Map<?, ?> reasoning
+                  && "low".equals(reasoning.get("effort"));
+          String status = enough ? "completed" : "incomplete";
+          String data =
+              "data: "
+                  + JsonUtils.toJson(
+                      Map.of(
+                          "type",
+                          "response." + status,
+                          "response",
+                          Map.of(
+                              "id",
+                              "r",
+                              "created_at",
+                              1,
+                              "model",
+                              "reasoning",
+                              "output",
+                              List.of(),
+                              "status",
+                              status,
+                              "incomplete_details",
+                              enough ? Map.of() : Map.of("reason", "max_output_tokens"))))
+                  + "\n\n";
+          byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    var props = new AgentModelProperties();
+    props.setEnabled(true);
+    props.setAllowLoopbackHttp(true);
+    props.setApiKey("synthetic");
+    props.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+    props.setModelName("reasoning");
+    var transport = (OkHttpTransport) new AgentEngineConfiguration().agentModelTransport();
+    try (var factory = new AgentModelFactory(props, transport, mock(ModelSettings.class))) {
+      var model =
+          new MeteredModel(
+              factory.create(),
+              () -> {},
+              () -> true,
+              reactor.core.scheduler.Schedulers.immediate());
+      assertThatCode(
+              () ->
+                  model.stream(
+                          List.of(Msg.builder().role(MsgRole.USER).textContent("diagram").build()),
+                          List.of(),
+                          null)
+                      .blockLast(Duration.ofSeconds(8)))
+          .doesNotThrowAnyException();
+    } finally {
+      transport.close();
+      server.stop(0);
+    }
+  }
+
+  @Test
   void taskUsesPinnedOwnerVersionWhileNewTasksSeeReplacementAndKeyNeverReachesBody()
       throws Exception {
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

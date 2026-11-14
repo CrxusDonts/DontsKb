@@ -29,6 +29,14 @@ import uuid
 from test_client import ClientRuntime, ROOT, free_port, stop
 
 
+def artifact_renderer_environment(source):
+    key = source.get('BACKEND_AGENT_SANDBOX_E2B_API_KEY') or source.get('E2B_SANDBOX_API_KEY')
+    template = source.get('BACKEND_AGENT_SANDBOX_TEMPLATE_ID')
+    if not key or not template or not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', template):
+        raise RuntimeError('Explicit E2B Key and unified execution template required; real E2B acceptance cannot be mocked.')
+    return {'BACKEND_AGENT_SANDBOX_E2B_API_KEY': key, 'BACKEND_AGENT_SANDBOX_TEMPLATE_ID': template}
+
+
 class SyntheticMcp(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -334,6 +342,16 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
         payload = self.task_payload(payload)
+        from agent_streaming_acceptance import model as streaming_model
+        if streaming_model(self, payload):
+            return
+        if 'SANDBOX_' in str(payload['messages']):
+            from agent_sandbox_acceptance import model
+            try:
+                return model(self,payload)
+            except Exception as failure:
+                self.server.sandbox_fixture_errors=getattr(self.server,'sandbox_fixture_errors',[])+[type(failure).__name__]
+                raise
         if any('判断任务类型。answer：' in str(message.get('content')) for message in payload['messages'] if message.get('role') == 'system'):
             assert [tool['function']['name'] for tool in payload.get('tools', [])] == ['choose_task_kind']
             assert payload['tool_choice']['function']['name'] == 'choose_task_kind'
@@ -365,6 +383,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
         if 'prepare_document_create' in catalog:
             # Unified tasks expose all tools. Route from the current user goal, never catalog order.
             goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
+            if 'HISTORY_APPROVALS' in goal:
+                from agent_history_acceptance import model
+                return model(self,payload)
             if 'SEMANTIC_CONTENT:' in goal:
                 from agent_semantic_acceptance import model
                 return model(self,payload)
@@ -465,14 +486,14 @@ class AgentRuntime(ClientRuntime):
         return self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
                          {'goal': goal, 'operationId': operation or str(uuid.uuid4())}, 202)
 
-    def task(self, token, conversation, task, state):
+    def task(self, token, conversation, task, state, timeout=30):
         def read():
             value = next((value for value in self.snapshot(token, conversation)['tasks'] if value['id'] == task), None)
             if value and state in {'waiting_confirmation','completed'} and value['status'] in {'blocked','failed','cancelled'}:
                 (self.directory / 'task-failure.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
                 raise RuntimeError('Expected task state '+state+' but got '+value['status']+': ' + str(value.get('blocker')))
             return value if value and value['status'] == state else None
-        return until(read)
+        return until(read, timeout=timeout)
 
     def sql(self, pg, query):
         # psql gets credentials from this owned container; no secret in args or output.
@@ -557,6 +578,7 @@ class AgentRuntime(ClientRuntime):
         self.database = 'agent_test_' + self.run_id
         pg, pg_port = self.start_container('agent-postgres', 'postgres:17.6-alpine', 5432,
                     {'POSTGRES_DB': self.database, 'POSTGRES_USER': 'agent_test', 'POSTGRES_PASSWORD': self.password}, [])
+        if self.scenario=='sandbox':self.sandbox_pg=pg
         _, redis_port = self.start_container('agent-redis', 'redis:7.4.2-alpine', 6379, {}, [])
         until(lambda: subprocess.run(['docker', 'exec', pg, 'pg_isready', '-U', 'agent_test'],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
@@ -568,6 +590,7 @@ class AgentRuntime(ClientRuntime):
             ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
         self.wait_http(f'http://127.0.0.1:{s3_port}/healthz')
         model = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticModel)
+        if self.scenario=='sandbox': self.sandbox_model=model
         threading.Thread(target=model.serve_forever, daemon=True).start()
         mcp = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticMcp)
         mcp.armed, mcp.query_count, mcp.delayed_calls = False, 0, 0
@@ -586,10 +609,13 @@ class AgentRuntime(ClientRuntime):
                'BACKEND_DATABASE_PASSWORD': self.password, 'BACKEND_REDIS_HOST': '127.0.0.1',
                'BACKEND_REDIS_PORT': str(redis_port), 'BACKEND_REDIS_PASSWORD': '',
                'BACKEND_ASSET_ENABLED': 'true', 'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}', 'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'agent-test', 'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret, 'BACKEND_APP_ORIGIN': web_origin,
-               'BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE': os.environ.get('ARTIFACT_RENDERER_IMAGE',''),
                'BACKEND_AGENT_ENABLED': 'true', 'BACKEND_AGENT_ALLOW_LOOPBACK_HTTP': 'true',
                'BACKEND_AGENT_BASE_URL': f'http://127.0.0.1:{model.server_port}/v1',
                'BACKEND_AGENT_MODEL_MASTER_KEY': base64.b64encode(secrets.token_bytes(32)).decode(), 'BACKEND_AGENT_API_KEY': 'synthetic-contract-only', 'BACKEND_AGENT_MODEL_NAME': 'contract-only'}
+        if self.scenario == 'sandbox':
+            env.update(self.sandbox_environment)
+        if self.scenario == 'artifacts':
+            env.update(artifact_renderer_environment(os.environ))
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
         config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'read-tools':['operation_receipt'],'write-tools':{'update_note':{'risk':'content','receipt-tool':'operation_receipt'},'publish_note':{'risk':'high','receipt-tool':'operation_receipt'}}}
@@ -597,7 +623,7 @@ class AgentRuntime(ClientRuntime):
         checks = []
         try:
             if jdbc:
-                self.run(['./mvnw', '-Pagent-integration', 'verify'], env, ROOT, 'jdbc-acceptance', 360)
+                self.run(['./mvnw', '-Pagent-integration', *(['-Dspotless.check.skip=true'] if getattr(self, 'skip_format_check', False) else []), 'verify'], env, ROOT, 'jdbc-acceptance', 360)
                 checks.append('real Flyway/JDBC transaction, fencing, budget, cancellation and replay acceptance')
             frozen = self.directory / 'donts-backend.jar'
             shutil.copyfile(ROOT / 'backend-app/target/donts-backend.jar', frozen)
@@ -629,6 +655,36 @@ class AgentRuntime(ClientRuntime):
             model_view = self.call('GET', '/api/v1/agent/models', token)
             assert model_view[0]['apiStyle'] == self.api_style
             assert model_view[0]['available'] and 'key' not in json.dumps(model_view).lower()
+            if self.scenario == 'history':
+                from agent_history_acceptance import exercise as exercise_history
+                self.history_fixture = exercise_history(self, token, other, checks)
+                if browser:
+                    self.rich_browser(web_origin, web_port)
+                    browser_report = json.loads((self.directory / 'history-browser-report.json').read_text())
+                    checks.extend(browser_report['checks'])
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False, 'jarSha256': hashlib.sha256(frozen.read_bytes()).hexdigest()}, ensure_ascii=False, indent=2))
+                return
+            if self.scenario == 'sandbox':
+                from agent_sandbox_acceptance import exercise as exercise_sandbox
+                from test_agent_sandbox import verification_report,browser_checks
+                def restart_sandbox_app(hard=False):
+                    nonlocal app
+                    if hard:app.kill()
+                    else:app.terminate()
+                    app.wait(timeout=15)
+                    app=self.launch_backend(env,command)
+                result=exercise_sandbox(self,token,other,checks,pg,restart_sandbox_app,self.real_e2b,self.sandbox_environment.get('BACKEND_AGENT_SANDBOX_E2B_API_KEY'))
+                assert not getattr(model,'sandbox_fixture_errors',[]), 'Synthetic model fixture failed; blocked task cannot count as the intended negative assertion'
+                if browser:
+                    client_env={**self.environment,'DONTS_BACKEND_ORIGIN':self.origin,'DONTS_BLOG_ORIGIN':'http://127.0.0.1:1','VITE_AGENT_PREVIEW':'true'}
+                    web=self.launch(['corepack','pnpm','--filter','@dontskb/web','exec','vite','--host','127.0.0.1','--port',str(web_port),'--strictPort'],client_env,self.client,'sandbox-web')
+                    self.wait_http(web_origin,web)
+                    self.run(['corepack','pnpm','--filter','@dontskb/web','exec','node','scripts/agent-sandbox-acceptance.mjs'],{**client_env,'DONTS_TEST_ORIGIN':web_origin,'DONTS_TEST_USERNAME':'agent-test','DONTS_TEST_PASSWORD':self.password,'DONTS_TEST_EVIDENCE':str(self.directory),'DONTS_TEST_CODE_CONVERSATION':result['conversation'],'DONTS_TEST_CODE_INITIAL_CONVERSATION':result.get('initialConversation',''),'DONTS_TEST_CODE_CONFLICT':result.get('conflictConversation',''),'DONTS_TEST_REAL_SANDBOX':str(result['realSandboxVerified']).lower(),'DONTS_TEST_REAL_MODEL':str(self.real_model).lower()},self.client,'sandbox-browser',240)
+                    checks.extend(browser_checks(self.directory))
+                report=verification_report(result['realSandboxVerified'],self.real_model,checks)
+                report['jarSha256']=hashlib.sha256(frozen.read_bytes()).hexdigest()
+                (self.directory/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+                return
             operation = str(uuid.uuid4())
             conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': operation}, 201)['id']
             assert self.call('POST', '/api/v1/agent/conversations', token, {'operationId': operation}, 201)['id'] == conversation
@@ -636,18 +692,20 @@ class AgentRuntime(ClientRuntime):
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
             self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': ' ', 'ownerId': 'forged'}, 400)
             self.exercise_unified_agent(token, checks)
+            from agent_streaming_acceptance import exercise as exercise_streaming
+            exercise_streaming(self, token, checks, model)
             from agent_rich_acceptance import exercise as exercise_rich
             exercise_rich(self, token, other, checks, model, pg)
             from agent_semantic_acceptance import exercise as exercise_semantic
             exercise_semantic(self,token,checks,model)
+            from agent_execution_acceptance import exercise as exercise_execution
+            exercise_execution(self, token, other, checks, pg)
             if self.scenario == 'artifacts':
-                if not os.environ.get('ARTIFACT_RENDERER_IMAGE','').startswith('sha256:'):
-                    raise RuntimeError('Explicit fixed ARTIFACT_RENDERER_IMAGE required; real renderer acceptance cannot be mocked.')
                 from agent_artifact_acceptance import exercise as exercise_artifacts
                 exercise_artifacts(self,token,other,checks,model,pg)
                 if browser:
                     self.rich_browser(web_origin,web_port)
-                (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realRenderer':True},ensure_ascii=False,indent=2))
+                (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'realMcpVerified':False,'realRenderer':True,'renderer':'E2B'},ensure_ascii=False,indent=2))
                 return
             if self.scenario == 'rich-content':
                 if browser:
@@ -1007,6 +1065,11 @@ class AgentRuntime(ClientRuntime):
                 web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host', '127.0.0.1',
                                    '--port', str(web_port), '--strictPort', '--config', str(vite_config), '--configLoader', 'runner'], client_env, self.client, 'web')
                 self.wait_http(web_origin, web)
+                exercise_streaming(self, token, checks, model, lambda conversation: self.run(
+                    ['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-native-streaming-acceptance.mjs'],
+                    {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',
+                     'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory),
+                     'DONTS_TEST_STREAM_CONVERSATION': conversation}, self.client, 'native-stream-browser', 55))
                 self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-acceptance.mjs'],
                          {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',
                           'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory),
@@ -1038,16 +1101,17 @@ class AgentRuntime(ClientRuntime):
         web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host', '127.0.0.1',
                            '--port', str(web_port), '--strictPort', '--config', str(vite_config), '--configLoader', 'runner'], client_env, self.client, 'web')
         self.wait_http(web_origin, web)
-        self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-model-settings-acceptance.mjs' if self.scenario == 'model-settings' else 'scripts/agent-artifact-acceptance.mjs' if self.scenario == 'artifacts' else 'scripts/agent-rich-content-acceptance.mjs'],
+        self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-history-acceptance.mjs' if self.scenario == 'history' else 'scripts/agent-model-settings-acceptance.mjs' if self.scenario == 'model-settings' else 'scripts/agent-artifact-acceptance.mjs' if self.scenario == 'artifacts' else 'scripts/agent-rich-content-acceptance.mjs'],
             {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',
-             'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory)}, self.client, 'rich-browser', 180)
+             'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory), 'DONTS_TEST_HISTORY': json.dumps(getattr(self, 'history_fixture', {}))}, self.client, 'rich-browser', 180)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, required=True)
-    parser.add_argument('--scenario', choices=['all', 'agent', 'rich-content', 'artifacts', 'model-settings'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
+    parser.add_argument('--scenario', choices=['all', 'history', 'agent', 'rich-content', 'artifacts', 'model-settings'], default='all', help='Run all HTTP scenarios or only unified Agent creation')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
+    parser.add_argument('--skip-format-check', action='store_true', help='Skip only Spotless for known unrelated worktree formatting; still run all unit and JDBC tests')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
     args = parser.parse_args()
@@ -1056,6 +1120,7 @@ def main():
     directory = ROOT / '.local/agent-tests' / run_id
     directory.mkdir(parents=True, mode=0o700)
     runtime = AgentRuntime(directory, args.client_root.resolve(), run_id)
+    runtime.skip_format_check = args.skip_format_check
     runtime.api_style = args.api_style
     runtime.scenario = args.scenario
     try:

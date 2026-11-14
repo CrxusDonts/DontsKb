@@ -7,6 +7,7 @@ import com.donts.backend.blog.domain.tag.model.TagChange;
 import com.donts.backend.blog.interfaces.http.tag.dto.ChangeInput;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -30,8 +31,8 @@ public class PublishingTagController {
 
   @ModelAttribute
   public void headers(HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
   }
 
   @GetMapping

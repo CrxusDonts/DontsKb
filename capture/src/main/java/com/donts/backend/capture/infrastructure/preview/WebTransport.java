@@ -12,6 +12,31 @@ import java.util.Objects;
  * 已由业务策略验证的单跳传输，传入地址不能被再次DNS查询替换。
  */
 public interface WebTransport {
+  /**
+   * 归一化小写响应头：Content-Type。
+   */
+  String HEADER_CONTENT_TYPE = "content-type";
+
+  /**
+   * 归一化小写响应头：Content-Length。
+   */
+  String HEADER_CONTENT_LENGTH = "content-length";
+
+  /**
+   * 归一化小写响应头：Content-Encoding。
+   */
+  String HEADER_CONTENT_ENCODING = "content-encoding";
+
+  /**
+   * 归一化小写响应头：Location。
+   */
+  String HEADER_LOCATION = "location";
+
+  /**
+   * 禁止解压旁路的直传编码标识。
+   */
+  String IDENTITY_ENCODING = "identity";
+
   Response get(URI uri, InetAddress address, Duration remaining)
       throws IOException, InterruptedException;
 

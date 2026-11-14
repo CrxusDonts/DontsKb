@@ -1,7 +1,14 @@
 package com.donts.backend.knowledge.application.contentdraft;
 
 import com.donts.backend.common.error.*;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
+import com.donts.backend.knowledge.api.draft.CapabilityFamily;
+import com.donts.backend.knowledge.application.contentdraft.semantic.ColumnsEditAction;
+import com.donts.backend.knowledge.application.contentdraft.semantic.ListEditAction;
+import com.donts.backend.knowledge.application.contentdraft.semantic.SemanticOperationType;
+import com.donts.backend.knowledge.application.contentdraft.semantic.TableEditAction;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorSchema;
@@ -13,83 +20,72 @@ import java.util.*;
  */
 public final class ContentCapabilities {
   /**
-   * 能力协议字段。
+   * 能力说明中的属性列表键名（同时对应节点记录的属性访问方法名）。
    */
-  private static final String META_ATTRIBUTES = "attributes";
+  private static final String SCHEMA_ATTRIBUTES = "attributes";
 
   /**
-   * 能力协议字段。
+   * 能力说明中操作允许字段列表的键名。
    */
-  private static final String META_TITLE = "title";
+  private static final String SCHEMA_FIELDS = "fields";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 能力说明中约束规则描述的键名。
    */
-  private static final String KEY_TEXT = "text";
+  private static final String SCHEMA_RULE = "rule";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 能力说明中支持动作列表的键名。
    */
-  private static final String KEY_FIELDS = "fields";
+  private static final String SCHEMA_ACTIONS = "actions";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 语义动作字段名。
    */
-  private static final String KEY_BLOCK_ID = "blockId";
+  private static final String ACTION_FIELD = "action";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 列表或表格位置索引字段名。
    */
-  private static final String KEY_RULE = "rule";
+  private static final String INDEX_FIELD = "index";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 分栏映射输入字段名。
    */
-  private static final String KEY_KIND = "kind";
+  private static final String COLUMNS_FIELD = "columns";
 
   /**
-   * 能力目录的稳定字段或示例身份。
+   * 能力示例使用的内部链接目标文档示例标识。
    */
-  private static final String KEY_COLUMNS = "columns";
+  private static final String EXAMPLE_TARGET_DOCUMENT_ID = "11111111-1111-4111-8111-111111111111";
 
   /**
-   * 能力目录的稳定字段或示例身份。
-   */
-  private static final String KEY_RATIOS = "ratios";
-
-  /**
-   * 能力目录的稳定字段或示例身份。
-   */
-  private static final String KEY_START = "start";
-
-  /**
-   * 能力目录的稳定字段或示例身份。
-   */
-  private static final String KEY_ACTIONS = "actions";
-
-  /**
-   * 能力目录的稳定字段或示例身份。
-   */
-  private static final String KEY_ACTION = "action";
-
-  /**
-   * 能力目录的稳定字段或示例身份。
+   * 能力示例使用的私有资源示例标识。
    */
   private static final String EXAMPLE_ASSET_ID = "22222222-2222-4222-8222-222222222222";
+
+  /**
+   * 能力示例使用的图表预览资源示例标识。
+   */
+  private static final String EXAMPLE_PREVIEW_ASSET_ID = "33333333-3333-4333-8333-333333333333";
 
   private ContentCapabilities() {}
 
   public static List<Map<String, Object>> details(String family) {
-    if (!Set.of("all", KEY_TEXT, "list", "table", "layout", "media").contains(family))
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    CapabilityFamily requested =
+        CapabilityFamily.findByCode(family)
+            .filter(candidate -> candidate == CapabilityFamily.ALL || candidate.isNodeFamily())
+            .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
     List<Map<String, Object>> result = new ArrayList<>();
     for (EditorNodeType type : EditorNodeType.values()) {
-      String group = family(type);
-      if (!family.equals("all") && !family.equals(group)) continue;
+      CapabilityFamily group = familyOf(type);
+      if (requested != CapabilityFamily.ALL && requested != group) {
+        continue;
+      }
       EditorNode example = example(type);
       List<String> attributes;
       try {
-        Class<?> attributeType = example.getClass().getMethod(META_ATTRIBUTES).getReturnType();
+        Class<?> attributeType = example.getClass().getMethod(SCHEMA_ATTRIBUTES).getReturnType();
         attributes =
             Arrays.stream(attributeType.getRecordComponents())
                 .map(RecordComponent::getName)
@@ -99,13 +95,13 @@ public final class ContentCapabilities {
       }
       result.add(
           Map.of(
-              "type",
+              TiptapWireKeys.TYPE,
               type.getCode(),
               "description",
               type.getDesc(),
               "family",
-              group,
-              META_ATTRIBUTES,
+              group.getCode(),
+              SCHEMA_ATTRIBUTES,
               attributes,
               "example",
               example,
@@ -117,123 +113,132 @@ public final class ContentCapabilities {
 
   public static Map<String, Object> operations() {
     return Map.of(
-        "format_text",
+        SemanticOperationType.FORMAT_TEXT.getCode(),
         Map.of(
-            KEY_FIELDS,
-            List.of(KEY_BLOCK_ID, KEY_TEXT, "expectedOccurrences", "addMarks", "removeMarks"),
-            KEY_RULE,
+            SCHEMA_FIELDS,
+            List.of(
+                TiptapAttributes.BLOCK_ID,
+                TiptapWireKeys.TEXT,
+                "expectedOccurrences",
+                "addMarks",
+                "removeMarks"),
+            SCHEMA_RULE,
             "在连续文字组内精准命中；expectedOccurrences缺省1；保留外围marks，不跨原子节点。"),
-        "convert_block",
+        SemanticOperationType.CONVERT_BLOCK.getCode(),
         Map.of(
-            KEY_FIELDS,
-            List.of(KEY_BLOCK_ID, KEY_KIND, "level"),
+            SCHEMA_FIELDS,
+            List.of(TiptapAttributes.BLOCK_ID, TiptapAttributes.KIND, TiptapAttributes.LEVEL),
             "kinds",
-            List.of("paragraph", "heading")),
-        "wrap_blocks",
+            List.of(EditorNodeType.PARAGRAPH.getCode(), EditorNodeType.HEADING.getCode())),
+        SemanticOperationType.WRAP_BLOCKS.getCode(),
         Map.of(
-            KEY_FIELDS,
-            List.of("blockIds", KEY_KIND, "summary", "variant", KEY_COLUMNS, KEY_RATIOS, KEY_START),
+            SCHEMA_FIELDS,
+            List.of(
+                "blockIds",
+                TiptapAttributes.KIND,
+                "summary",
+                "variant",
+                COLUMNS_FIELD,
+                TiptapAttributes.RATIOS,
+                TiptapAttributes.START),
             "kinds",
             List.of(
-                "blockquote",
-                "callout",
-                "details",
-                KEY_COLUMNS,
-                "bulletList",
-                "orderedList",
-                "taskList")),
-        "unwrap_block",
-        Map.of(KEY_FIELDS, List.of(KEY_BLOCK_ID), KEY_RULE, "保留全部原子树；折叠标题转为段落保留，分栏按列顺序展开。"),
-        "edit_list",
+                EditorNodeType.BLOCKQUOTE.getCode(),
+                EditorNodeType.CALLOUT.getCode(),
+                EditorNodeType.DETAILS.getCode(),
+                EditorNodeType.COLUMNS.getCode(),
+                EditorNodeType.BULLET_LIST.getCode(),
+                EditorNodeType.ORDERED_LIST.getCode(),
+                EditorNodeType.TASK_LIST.getCode())),
+        SemanticOperationType.UNWRAP_BLOCK.getCode(),
         Map.of(
-            KEY_ACTIONS,
+            SCHEMA_FIELDS,
+            List.of(TiptapAttributes.BLOCK_ID),
+            SCHEMA_RULE,
+            "保留全部原子树；折叠标题转为段落保留，分栏按列顺序展开。"),
+        SemanticOperationType.EDIT_LIST.getCode(),
+        Map.of(
+            SCHEMA_ACTIONS,
+            ListEditAction.codes(),
+            SCHEMA_FIELDS,
             List.of(
-                "convert",
-                "insert_item",
-                "delete_item",
-                "indent_item",
-                "outdent_item",
-                "set_checked",
-                "set_start"),
-            KEY_FIELDS,
-            List.of(
-                KEY_BLOCK_ID,
-                KEY_ACTION,
-                KEY_KIND,
-                KEY_START,
-                "index",
+                TiptapAttributes.BLOCK_ID,
+                ACTION_FIELD,
+                TiptapAttributes.KIND,
+                TiptapAttributes.START,
+                INDEX_FIELD,
                 "itemId",
-                KEY_TEXT,
-                "checked")),
-        "edit_columns",
+                TiptapWireKeys.TEXT,
+                TiptapAttributes.CHECKED)),
+        SemanticOperationType.EDIT_COLUMNS.getCode(),
         Map.of(
-            KEY_ACTIONS,
-            List.of("set_ratios", "repartition"),
-            KEY_FIELDS,
-            List.of(KEY_BLOCK_ID, KEY_ACTION, KEY_COLUMNS, KEY_RATIOS),
-            KEY_RULE,
+            SCHEMA_ACTIONS,
+            ColumnsEditAction.codes(),
+            SCHEMA_FIELDS,
+            List.of(
+                TiptapAttributes.BLOCK_ID, ACTION_FIELD, COLUMNS_FIELD, TiptapAttributes.RATIOS),
+            SCHEMA_RULE,
             "columns是块ID数组的数组，必须完整且恰好覆盖原直接子块；不允许隐式删除正文。"),
-        "edit_table",
+        SemanticOperationType.EDIT_TABLE.getCode(),
         Map.of(
-            KEY_ACTIONS,
+            SCHEMA_ACTIONS,
+            TableEditAction.codes(),
+            SCHEMA_FIELDS,
             List.of(
-                "set_cell_content",
-                "insert_row",
-                "insert_column",
-                "delete_row",
-                "delete_column",
-                "merge_cells",
-                "split_cell",
-                "set_header",
-                "set_column_width",
-                "set_cell_alignment"),
-            KEY_FIELDS,
-            List.of(
-                KEY_BLOCK_ID,
-                KEY_ACTION,
+                TiptapAttributes.BLOCK_ID,
+                ACTION_FIELD,
                 "cellId",
                 "cellIds",
-                "content",
-                "index",
+                TiptapWireKeys.CONTENT,
+                INDEX_FIELD,
                 "row",
                 "column",
                 "rowCount",
                 "columnCount",
                 "header",
                 "width",
-                "align"),
-            KEY_RULE,
+                TiptapAttributes.ALIGN),
+            SCHEMA_RULE,
             "索引从0开始；矩形不可截断已有跨度；每步根据当时网格；合并保留原生子块和身份。"));
   }
 
   public static List<Map<String, Object>> markDetails() {
     List<Map<String, Object>> result = new ArrayList<>();
-    for (String type :
-        List.of(
-            "bold", "italic", "strike", "underline", "code", "link", "highlight", "textColor")) {
+    for (EditorMarkType markType : EditorMarkType.values()) {
       Map<String, Object> detail = new LinkedHashMap<>();
-      detail.put("type", type);
+      detail.put(TiptapWireKeys.TYPE, markType.getCode());
       Map<String, Object> attrs = Map.of();
-      if (type.equals("highlight") || type.equals("textColor")) {
-        var colors = EditorSchema.allowedColors(type).stream().sorted().toList();
-        detail.put("colors", colors);
-        attrs = Map.of("color", colors.getFirst());
-        detail.put(META_ATTRIBUTES, List.of("color"));
-      } else if (type.equals("link")) {
-        attrs = Map.of("href", "https://example.org/");
-        detail.put(META_ATTRIBUTES, List.of("href", "target", "rel", "class", META_TITLE));
-        detail.put("rule", "沿原生安全href；标题/rel/class最多2048字，target仅原生四种值。");
-      } else detail.put(META_ATTRIBUTES, List.of());
-      detail.put("example", new EditorMark(type, attrs));
+      switch (markType) {
+        case HIGHLIGHT, TEXT_COLOR -> {
+          List<String> colors = EditorSchema.allowedColors(markType).stream().sorted().toList();
+          detail.put("colors", colors);
+          attrs = Map.of(EditorMark.COLOR, colors.getFirst());
+          detail.put(SCHEMA_ATTRIBUTES, List.of(EditorMark.COLOR));
+        }
+        case LINK -> {
+          attrs = Map.of(EditorMark.HREF, "https://example.org/");
+          detail.put(
+              SCHEMA_ATTRIBUTES,
+              List.of(
+                  EditorMark.HREF,
+                  EditorMark.TARGET,
+                  EditorMark.REL,
+                  EditorMark.CSS_CLASS,
+                  EditorMark.TITLE));
+          detail.put(SCHEMA_RULE, "沿原生安全href；标题/rel/class最多2048字，target仅原生四种值。");
+        }
+        default -> detail.put(SCHEMA_ATTRIBUTES, List.of());
+      }
+      detail.put("example", new EditorMark(markType.getCode(), attrs));
       result.add(Collections.unmodifiableMap(detail));
     }
     return List.copyOf(result);
   }
 
-  private static String family(EditorNodeType type) {
+  private static CapabilityFamily familyOf(EditorNodeType type) {
     return switch (type) {
-      case BULLET_LIST, ORDERED_LIST, TASK_LIST, LIST_ITEM, TASK_ITEM -> "list";
-      case TABLE, TABLE_ROW, TABLE_CELL, TABLE_HEADER -> "table";
+      case BULLET_LIST, ORDERED_LIST, TASK_LIST, LIST_ITEM, TASK_ITEM -> CapabilityFamily.LIST;
+      case TABLE, TABLE_ROW, TABLE_CELL, TABLE_HEADER -> CapabilityFamily.TABLE;
       case CALLOUT,
           DETAILS,
           DETAILS_SUMMARY,
@@ -242,9 +247,9 @@ public final class ContentCapabilities {
           COLUMNS,
           BLOCKQUOTE,
           HORIZONTAL_RULE ->
-          "layout";
-      case ASSET_IMAGE, ATTACHMENT, HTML_EMBED, DIAGRAM -> "media";
-      default -> KEY_TEXT;
+          CapabilityFamily.LAYOUT;
+      case ASSET_IMAGE, ATTACHMENT, HTML_EMBED, DIAGRAM -> CapabilityFamily.MEDIA;
+      default -> CapabilityFamily.TEXT;
     };
   }
 
@@ -278,7 +283,9 @@ public final class ContentCapabilities {
             EditorNodeType.TEXT,
             EditorNodeType.HARD_BREAK,
             EditorNodeType.INTERNAL_LINK)
-        .contains(type)) copy.put(KEY_BLOCK_ID, "example-" + type.getCode());
+        .contains(type)) {
+      copy.put(TiptapAttributes.BLOCK_ID, "example-" + type.getCode());
+    }
     return TiptapNodes.node(type, copy.isEmpty() ? null : copy, null, content, null);
   }
 
@@ -290,19 +297,26 @@ public final class ContentCapabilities {
       case INTERNAL_LINK ->
           n(
               type,
-              Map.of("targetDocumentId", "11111111-1111-4111-8111-111111111111", "label", "本人文章"),
+              Map.of(
+                  TiptapAttributes.TARGET_DOCUMENT_ID,
+                  EXAMPLE_TARGET_DOCUMENT_ID,
+                  TiptapAttributes.LABEL,
+                  "本人文章"),
               null);
       case PARAGRAPH -> p();
-      case HEADING -> n(type, Map.of("level", 2), List.of(new TextNode("标题", null)));
+      case HEADING -> n(type, Map.of(TiptapAttributes.LEVEL, 2), List.of(new TextNode("标题", null)));
       case CODE_BLOCK ->
-          n(type, Map.of("language", "java"), List.of(new TextNode("int x = 1;", null)));
+          n(
+              type,
+              Map.of(TiptapAttributes.LANGUAGE, "java"),
+              List.of(new TextNode("int x = 1;", null)));
       case HORIZONTAL_RULE -> n(type, Map.of(), null);
       case BULLET_LIST -> n(type, Map.of(), List.of(example(EditorNodeType.LIST_ITEM)));
       case ORDERED_LIST ->
-          n(type, Map.of(KEY_START, 1), List.of(example(EditorNodeType.LIST_ITEM)));
+          n(type, Map.of(TiptapAttributes.START, 1), List.of(example(EditorNodeType.LIST_ITEM)));
       case TASK_LIST -> n(type, Map.of(), List.of(example(EditorNodeType.TASK_ITEM)));
-      case TASK_ITEM -> n(type, Map.of("checked", false), List.of(p()));
-      case CALLOUT -> n(type, Map.of(KEY_KIND, "note"), List.of(p()));
+      case TASK_ITEM -> n(type, Map.of(TiptapAttributes.CHECKED, false), List.of(p()));
+      case CALLOUT -> n(type, Map.of(TiptapAttributes.KIND, "note"), List.of(p()));
       case DETAILS_SUMMARY -> n(type, Map.of(), List.of(new TextNode("折叠标题", null)));
       case DETAILS ->
           n(
@@ -314,12 +328,12 @@ public final class ContentCapabilities {
       case COLUMNS ->
           n(
               type,
-              Map.of(KEY_RATIOS, List.of(50, 50)),
+              Map.of(TiptapAttributes.RATIOS, List.of(50, 50)),
               List.of(
                   n(EditorNodeType.COLUMN, Map.of(), List.of(p())),
                   TiptapNodes.node(
-                      "column",
-                      Map.of(KEY_BLOCK_ID, "example-column-2"),
+                      EditorNodeType.COLUMN,
+                      Map.of(TiptapAttributes.BLOCK_ID, "example-column-2"),
                       null,
                       List.of(new ParagraphNode("example-paragraph-2", List.of())),
                       null)));
@@ -329,43 +343,45 @@ public final class ContentCapabilities {
           n(
               type,
               Map.of(
-                  "assetId",
+                  TiptapAttributes.ASSET_ID,
                   EXAMPLE_ASSET_ID,
-                  "filename",
+                  TiptapAttributes.FILENAME,
                   type == EditorNodeType.ASSET_IMAGE ? "image.png" : "note.txt",
-                  "mimeType",
-                  type == EditorNodeType.ASSET_IMAGE ? "image/png" : "text/plain",
-                  "size",
+                  TiptapAttributes.MIME_TYPE,
+                  type == EditorNodeType.ASSET_IMAGE
+                      ? EditorMediaTypes.PNG_MIME_TYPE
+                      : EditorMediaTypes.PLAIN_TEXT_MIME_TYPE,
+                  TiptapAttributes.SIZE,
                   1),
               null);
       case HTML_EMBED ->
           n(
               type,
               Map.of(
-                  "assetId",
+                  TiptapAttributes.ASSET_ID,
                   EXAMPLE_ASSET_ID,
-                  "filename",
+                  TiptapAttributes.FILENAME,
                   "demo.html",
-                  "mimeType",
-                  "text/html",
-                  "size",
+                  TiptapAttributes.MIME_TYPE,
+                  EditorMediaTypes.HTML_MIME_TYPE,
+                  TiptapAttributes.SIZE,
                   1,
-                  META_TITLE,
+                  TiptapAttributes.TITLE,
                   "HTML作品",
-                  "height",
+                  TiptapAttributes.HEIGHT,
                   420,
-                  "externalResources",
+                  TiptapAttributes.EXTERNAL_RESOURCES,
                   false),
               null);
       case DIAGRAM ->
           n(
               type,
               Map.of(
-                  "sourceAssetId",
+                  TiptapAttributes.SOURCE_ASSET_ID,
                   EXAMPLE_ASSET_ID,
-                  "previewAssetId",
-                  "33333333-3333-4333-8333-333333333333",
-                  META_TITLE,
+                  TiptapAttributes.PREVIEW_ASSET_ID,
+                  EXAMPLE_PREVIEW_ASSET_ID,
+                  TiptapAttributes.TITLE,
                   "整图"),
               null);
       default -> n(type, Map.of(), List.of(p()));

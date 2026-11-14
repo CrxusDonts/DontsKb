@@ -153,3 +153,9 @@ python3 -m unittest discover -s scripts/tests
 ## 个人模型凭据主密钥
 
 模型设置中的个人Key使用`BACKEND_AGENT_MODEL_MASTER_KEY`（默认v1，Base64编码32随机字节）独立加密，密文及版本在PostgreSQL，主密钥由部署安全配置提供。备份除数据库和附件外，必须独立安全保存所有主密钥版本和对应关系；不要把密钥提交Git、写入镜像或日志。恢复空目标时先恢复对应主密钥，再迁移/启动。缺失密钥不能恢复旧Key或在途模型任务，重新填写Key只产生新版本。轮换通过`backend.agent.model-settings.master-keys`保留旧版本并调整`key-version`；详见[模型设置](features/model-settings.md)。
+
+## Agent 临时沙箱与作品备份
+
+通用 E2B 的状态密钥与固定渲染模板分别配置，见[代码沙箱](features/agent-sandbox.md#本地配置与模板)。备份停写时同时停止 Java 应用与 SandboxRecoveryWorker；先确认本次运行和回收状态，再按现有联合备份操作。正式作品的 source/environment/resources/outputs 与输入存证进入不可变 assets，正常备份覆盖其 PG 记录与 S3 字节。runs/snapshots 是独立七天临时账本，过期只删除该功能明确拥有的临时字节并保留审计，不能给整个 agent 前缀设置生命周期。主密钥属于部署秘密，独立安全备份，不进入作品或普通数据库报告。恢复后若临时工作区不可用，明确失败并从已发布固定版本开始新任务，不能把临时恢复失败当作正式源码丢失。
+
+临时对象不会阻挡不可变 assets 的备份完整性门禁。恢复后检查点引用仍可能存在，但已过期或丢失的临时字节必须明确阻塞恢复；不能因此伪造 stored、重新装载旧 reuse 或把临时对象提升为长期资产。检查点清理使用持久 expiring 领取（30 秒后可重领），在任务行锁下重验运行态和活跃引用，S3 删除在事务外；一般 asset sweep 只清理 RUNS。每行失败延后重试，正常历史不进入 pending 扫描。见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。

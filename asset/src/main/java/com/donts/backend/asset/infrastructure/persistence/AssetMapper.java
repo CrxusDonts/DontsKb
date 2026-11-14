@@ -18,6 +18,24 @@ public interface AssetMapper {
       """)
   int insert(AssetRow row);
 
+  @Insert(
+      "INSERT INTO asset_placements(asset_id,owner_id,placement) VALUES(#{id},#{owner},CAST(#{placement} AS jsonb))")
+  void placement(String id, String owner, String placement);
+
+  @Insert(
+      """
+      WITH stored AS (
+        INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at)
+        VALUES(#{asset.id},#{asset.ownerId},#{asset.objectKey},#{asset.fileName},#{asset.contentType},#{asset.size},#{asset.sha256},#{asset.state},#{asset.createdAt})
+        RETURNING id,owner_id
+      ), placed AS (
+        INSERT INTO asset_placements(asset_id,owner_id,placement)
+        SELECT id,owner_id,#{placement}::jsonb FROM stored RETURNING asset_id
+      )
+      UPDATE asset_upload_requests SET managed_state='stored' WHERE asset_id IN (SELECT asset_id FROM placed)
+      """)
+  void insertPlaced(AssetRow asset, String placement);
+
   @Select(
       """
       SELECT id, owner_id, object_key, file_name, content_type, size_bytes AS size,

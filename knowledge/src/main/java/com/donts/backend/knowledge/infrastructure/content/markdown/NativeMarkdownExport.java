@@ -9,6 +9,7 @@ import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
@@ -257,7 +258,8 @@ final class NativeMarkdownExport {
 
   private static Node exportText(EditorNode node, Map<String, MarkdownWarning> warnings) {
     Node result = new Text(node.text());
-    if (node.styles().stream().anyMatch(mark -> mark.type().equals("code"))) {
+    if (node.styles().stream()
+        .anyMatch(mark -> EditorMarkType.CODE.getCode().equals(mark.type()))) {
       Code code = new Code();
       code.setLiteral(node.text());
       if (node.text().contains("\n") || node.text().contains("\r")) {
@@ -265,30 +267,43 @@ final class NativeMarkdownExport {
       }
       return code;
     }
-    for (String name :
-        List.of("strike", "italic", "bold", "link", "underline", "highlight", "textColor")) {
+    for (EditorMarkType markType :
+        List.of(
+            EditorMarkType.STRIKE,
+            EditorMarkType.ITALIC,
+            EditorMarkType.BOLD,
+            EditorMarkType.LINK,
+            EditorMarkType.UNDERLINE,
+            EditorMarkType.HIGHLIGHT,
+            EditorMarkType.TEXT_COLOR)) {
       EditorMark mark =
           node.styles().stream()
-              .filter(style -> style.type().equals(name))
+              .filter(style -> markType.getCode().equals(style.type()))
               .findFirst()
               .orElse(null);
       if (mark == null) {
         continue;
       }
-      boolean unsupported = Set.of("underline", "highlight", "textColor").contains(name);
-      boolean unsafeWhitespace = !name.equals("link") && !node.text().strip().equals(node.text());
+      boolean unsupported =
+          markType == EditorMarkType.UNDERLINE
+              || markType == EditorMarkType.HIGHLIGHT
+              || markType == EditorMarkType.TEXT_COLOR;
+      boolean unsafeWhitespace =
+          markType != EditorMarkType.LINK && !node.text().strip().equals(node.text());
       if (unsupported || unsafeWhitespace) {
         loss(warnings);
       } else {
         Node wrapper =
-            switch (name) {
-              case "strike" -> new Strikethrough("~~");
-              case "italic" -> new Emphasis();
-              case "bold" -> new StrongEmphasis();
-              default ->
+            switch (markType) {
+              case STRIKE -> new Strikethrough("~~");
+              case ITALIC -> new Emphasis();
+              case BOLD -> new StrongEmphasis();
+              case LINK ->
                   new Link(
                       (String) mark.attrs().get(TiptapAttributes.HREF),
                       (String) mark.attrs().get(TiptapAttributes.TITLE));
+              case CODE, UNDERLINE, HIGHLIGHT, TEXT_COLOR ->
+                  throw new IllegalStateException(markType.name());
             };
         wrapper.appendChild(result);
         result = wrapper;

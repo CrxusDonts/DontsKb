@@ -9,6 +9,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,17 +17,25 @@ import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 研究提交意图先落库；网络调用不跨JDBC事务，不根据失联重发付费研究。 */
+/**
+ * 研究提交意图先落库；网络调用不跨JDBC事务，不根据失联重发付费研究。
+ */
 @Component
 @RequiredArgsConstructor
 public class TavilyResearch {
-  /** 研究状态的权威持久化端口。 */
+  /**
+   * 保存和读取研究状态。
+   */
   private final TavilyResearchStore store;
 
-  /** 固定供应商端点及受控HTTP传输。 */
+  /**
+   * 固定供应商端点及受控HTTP传输。
+   */
   private final TavilyGateway gateway;
 
-  /** 当前会话、租约fencing和任务状态的权威校验。 */
+  /**
+   * 校验当前会话、任务状态和租约令牌。
+   */
   private final TaskStore tasks;
 
   public static String fingerprint(TavilyRequest request) {
@@ -37,7 +46,7 @@ public class TavilyResearch {
                   .digest(
                       JsonUtils.toCanonicalJson(request.parameters())
                           .getBytes(StandardCharsets.UTF_8)));
-    } catch (java.security.NoSuchAlgorithmException error) {
+    } catch (NoSuchAlgorithmException error) {
       throw new IllegalStateException(error);
     }
   }
@@ -102,16 +111,17 @@ public class TavilyResearch {
   public TavilyResponse result(ExecutionLease lease, String id, BooleanSupplier active) {
     TavilyResearchJob job = bound(lease, id);
     if (job.requestId() == null || job.state() == TavilyResearchState.FAILED) {
-      return new TavilyResponse(null, job.state().code(), null);
+      return new TavilyResponse(null, job.state().getCode(), null);
     }
     TavilyRequest request =
-        TavilyRequest.parse(TavilyOperation.RESULT, Map.of("researchId", job.requestId()));
+        TavilyRequest.parse(
+            TavilyOperation.RESULT, Map.of(TavilyRequest.PARAM_RESEARCH_ID, job.requestId()));
     TavilyResponse response = gateway.execute(request, () -> authorize(lease, active), active);
     if (!job.requestId().equals(response.requestId())) {
       throw new TavilyCallException("request_mismatch", false);
     }
     authorize(lease, active);
-    if (response.status().equals("failed")) {
+    if (TavilyResearchState.FAILED.getCode().equals(response.status())) {
       store.failed(job.id(), "provider_research_failed", false);
     }
     return response;

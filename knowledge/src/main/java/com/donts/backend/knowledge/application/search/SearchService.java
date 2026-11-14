@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SearchService {
   /**
-   * 搜索存储边界；当前为简单只读查询，不增加无业务规则的仓储转发层。
+   * 执行只读搜索查询。
    */
   private final SearchMapper mapper;
 

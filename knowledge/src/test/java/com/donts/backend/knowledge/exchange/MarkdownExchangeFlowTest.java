@@ -41,34 +41,34 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class MarkdownExchangeFlowTest {
   /**
-   * Markdown 转换边界，语法规则由真实 codec 的独立功能测试验证。
+   * 模拟 Markdown 转换；语法规则另有测试。
    */
   private final MarkdownCodec codec = mock(MarkdownCodec.class);
 
   /**
-   * 可选只读附件元数据边界，普通预览无需解析。
+   * 模拟可选附件元数据服务。
    */
   @SuppressWarnings("unchecked")
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 已有活动文档读取边界；预览不得调用任何文档用例。
+   * 模拟文档读取；预览不应调用文档服务。
    */
   private final DocumentService documents = mock(DocumentService.class);
 
   /**
-   * 可信会话身份边界，不能由请求中的 owner 参数替代。
+   * 模拟会话身份，不从请求参数读取账号。
    */
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 真实应用与控制器组合，不替换被测的预览和导出编排。
+   * 组合测试预览、导出与 HTTP 控制器。
    */
   private final MarkdownExchangeController controller =
       new MarkdownExchangeController(new MarkdownExchangeService(codec, documents, assets), actor);
 
   /**
-   * 使用全应用相同 JSON 配置的实际 MVC 路由和绑定入口。
+   * 使用项目 JSON 配置测试 MVC 路由和绑定。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(controller)

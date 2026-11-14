@@ -13,6 +13,7 @@ import com.donts.backend.knowledge.interfaces.http.history.dto.CheckpointRequest
 import com.donts.backend.knowledge.interfaces.http.history.dto.RestoreVersionRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -50,7 +51,7 @@ public class HistoryController {
         history.checkpoint(ownerId, documentId, request.baseRevision(), request.summary());
     response.setStatus(HttpServletResponse.SC_CREATED);
     response.setHeader(
-        "Location", "/api/v1/documents/" + documentId + "/versions/" + marked.revision());
+        HttpHeaders.LOCATION, "/api/v1/documents/" + documentId + "/versions/" + marked.revision());
     return ApiResponse.success(marked);
   }
 

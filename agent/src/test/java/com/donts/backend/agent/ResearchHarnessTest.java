@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
@@ -45,7 +46,7 @@ class ResearchHarnessTest {
             .modelId("model")
             .modelVersion("v1")
             .history(HistoryWindow.freeze(List.of()))
-            .kind("research")
+            .kind(TaskKind.RESEARCH)
             .previousOutput("")
             .build();
     var count = new AtomicInteger();

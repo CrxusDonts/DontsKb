@@ -1,0 +1,17 @@
+{
+  "apiStyle": "responses",
+  "taskId": "60b2e432-1f21-4535-9338-2ce4b058e438",
+  "documentId": "30ac3a2f-4054-4b3b-a4a8-c894be993cdd",
+  "title": "统一 Agent 新建验收 71dcdcf20920",
+  "paragraphs": [
+    "第一段：先检索知识库，再准备新建笔记。",
+    "第二段保留 **纯文本**、中文与标点。\n段内换行也要保留。"
+  ],
+  "beforeConfirmationDocuments": 0,
+  "afterConfirmationDocuments": 1,
+  "modelRequests": 5,
+  "toolCalls": 5,
+  "thinkingEvents": 4,
+  "answer": "已根据正式回执创建新页面。",
+  "syntheticModel": true
+}

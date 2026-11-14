@@ -10,6 +10,14 @@ import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.Test;
 
 class EventSignalTest {
+  private static void awaitWaiting(Thread thread) {
+    long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+    while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+      LockSupport.parkNanos(100_000);
+    }
+    assertThat(thread.getState()).isEqualTo(Thread.State.TIMED_WAITING);
+  }
+
   @Test
   void signalWakesEveryWaitingObserverWithinOneSecond() throws Exception {
     var signal = new EventSignal();
@@ -84,13 +92,5 @@ class EventSignalTest {
     } finally {
       subscription.close();
     }
-  }
-
-  private static void awaitWaiting(Thread thread) {
-    long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-    while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
-      LockSupport.parkNanos(100_000);
-    }
-    assertThat(thread.getState()).isEqualTo(Thread.State.TIMED_WAITING);
   }
 }

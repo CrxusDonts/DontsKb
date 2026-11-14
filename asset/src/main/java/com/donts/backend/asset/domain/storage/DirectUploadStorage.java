@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.util.Optional;
 
 /**
- * 未发布附件的短时直传能力与对象元数据检查，不承担业务归属及发布判断。
+ * 生成临时直传签名并检查对象元数据；归属校验和发布判断由调用方负责。
  */
 public interface DirectUploadStorage {
   SignedUpload sign(Asset asset, Duration validity);

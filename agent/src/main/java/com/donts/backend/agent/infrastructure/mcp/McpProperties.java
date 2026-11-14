@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.mcp;
 
+import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class McpProperties {
     /**
      * 远程写入的部署风险分类，缺省为content，不能自动授予执行权限。
      */
-    private String risk = "content";
+    private String risk = McpToolRisk.CONTENT.getCode();
 
     /**
      * 使用原operationId查询正式回执的只读工具名称。
@@ -54,7 +55,7 @@ public class McpProperties {
     /**
      * MCP传输协议，缺省为streamable-http，也支持显式配置的sse。
      */
-    private String transport = "streamable-http";
+    private String transport = McpTransport.STREAMABLE_HTTP.getCode();
 
     /**
      * 是否显式允许回环地址使用HTTP，缺省关闭。

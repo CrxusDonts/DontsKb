@@ -1,0 +1,79 @@
+{
+  "checks": [
+    "unified agent submission, empty suggestion, composition guard, long-answer layouts, durable draft, stop and model-error recovery",
+    "unified research, real paginated frozen materials and task-details focus restoration",
+    "queued revisioned edit/cancel and explicit steering",
+    "history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt",
+    "concurrent editor save keeps immutable proposal conflicted; shared contextual panel preserves saved editor state",
+    "saved capture attachment, formal create receipt, grant/revoke and separate login cannot inherit device permission",
+    "real confirmed memory creation, CAS correction and revocation",
+    "encrypted MCP connection, probed catalog, explicit device read grant, real protocol material and revoke",
+    "real remote ASK approval, full parameters, asynchronous receipt, unknown result reload and read-only reconciliation",
+    "adjustment only fills draft; explicit steering advances revision, retains old proposal and awaits separate approval",
+    "layout-only native inset/keyboard simulation; no physical IME or native-shell claim"
+  ],
+  "layoutMeasurements": [
+    {
+      "scene": "desktop-light",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "desktop-dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "mobile-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "mobile-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "mobile-compact-light",
+      "viewport": {
+        "width": 320,
+        "height": 740
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "research-mobile-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "composerHeight": 126
+    },
+    {
+      "scene": "research-desktop-dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "composerHeight": 126
+    }
+  ],
+  "syntheticModel": true,
+  "syntheticKindLimit": "collect/action/research MCP seeded by explicit public API",
+  "physicalIme": false,
+  "nativeMobileKeyboard": false,
+  "nativeShell": false,
+  "errors": []
+}

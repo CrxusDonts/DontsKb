@@ -7,6 +7,8 @@ import com.donts.backend.identity.api.IdentityApi.LoginResult;
 import com.donts.backend.identity.api.IdentityApi.UserView;
 import com.donts.backend.identity.application.device.dto.*;
 import com.donts.backend.identity.domain.device.model.DeviceAuthorization;
+import com.donts.backend.identity.domain.device.model.DeviceDecisionAction;
+import com.donts.backend.identity.domain.device.model.DeviceInspectionStatus;
 import com.donts.backend.identity.domain.device.model.DeviceSession;
 import com.donts.backend.identity.domain.device.model.DeviceState;
 import com.donts.backend.identity.domain.device.repository.DeviceAuthorizationRepository;
@@ -46,7 +48,7 @@ public class DeviceAuthorizationService {
   /**
    * 每个挑战最小轮询间隔，单位秒。
    */
-  private static final int POLL_SECONDS = 5;
+  public static final int POLL_SECONDS = 5;
 
   /**
    * 与普通不透明Bearer相同的12小时有效期，单位秒，不伪造刷新凭据。
@@ -54,7 +56,7 @@ public class DeviceAuthorizationService {
   private static final long SESSION_SECONDS = 43_200;
 
   /**
-   * 挑战状态与可管理设备元数据的原子持久化边界。
+   * 在事务内保存授权挑战和设备信息。
    */
   private final DeviceAuthorizationRepository store;
 
@@ -84,13 +86,13 @@ public class DeviceAuthorizationService {
   private final Clock clock;
 
   /**
-   * JDK成熟安全随机源，代码生成不使用时间或UUID充当秘密。
+   * 使用安全随机源生成代码，不用时间或 UUID 充当秘密。
    */
   private final SecureRandom random = new SecureRandom();
 
   @Transactional
   public DeviceGrant authorize(String displayName, String remoteAddress) {
-    throttle.checkPerMinute("device-authorize", remoteAddress, 10);
+    throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_AUTHORIZE, remoteAddress, 10);
     String name = displayName == null ? "" : displayName.strip();
     if (name.isEmpty()
         || name.codePointCount(0, name.length()) > 100
@@ -137,7 +139,7 @@ public class DeviceAuthorizationService {
 
   @Transactional(readOnly = true)
   public DeviceInspection inspect(String ownerId, String userCode) {
-    throttle.checkPerMinute("device-inspect", ownerId, 30);
+    throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_INSPECT, ownerId, 30);
     String normalizedCode = normalizeUserCode(userCode);
     String userHash = digest(normalizedCode);
     DeviceAuthorization request =
@@ -147,26 +149,23 @@ public class DeviceAuthorizationService {
     if (request.ownerId() != null && !request.ownerId().equals(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    String status =
-        request.expiresAt().isAfter(clock.instant()) ? request.state().getCode() : "expired";
+    DeviceInspectionStatus status =
+        DeviceInspectionStatus.from(request.state(), !request.expiresAt().isAfter(clock.instant()));
     return new DeviceInspection(
-        request.displayName(), status, request.createdAt(), request.expiresAt());
+        request.displayName(), status.getCode(), request.createdAt(), request.expiresAt());
   }
 
   @Transactional
   public DeviceDecision decide(String ownerId, String userCode, String decision) {
-    if (!"allow".equals(decision) && !"deny".equals(decision)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    throttle.checkPerMinute("device-decision", ownerId, 20);
+    DeviceDecisionAction action = DeviceDecisionAction.fromCode(decision);
+    throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_DECISION, ownerId, 20);
     String normalizedCode = normalizeUserCode(userCode);
     String userHash = digest(normalizedCode);
     DeviceAuthorization current =
         store
             .lockByUserHash(userHash)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    DeviceAuthorization changed =
-        current.decide(ownerId, "allow".equals(decision), clock.instant());
+    DeviceAuthorization changed = current.decide(ownerId, action, clock.instant());
     store.saveRequest(changed);
     return new DeviceDecision(changed.state().getCode());
   }
@@ -176,7 +175,7 @@ public class DeviceAuthorizationService {
     if (deviceCode == null || !deviceCode.matches("[A-Za-z0-9_-]{43}")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    throttle.checkPerMinute("device-token", remoteAddress, 60);
+    throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_TOKEN, remoteAddress, 60);
     String deviceHash = digest(deviceCode);
     DeviceAuthorization current =
         store
@@ -235,7 +234,7 @@ public class DeviceAuthorizationService {
       DeviceAuthorization consumed = current.consume(now);
       store.saveRequest(consumed);
       UserView user = new UserView(account.id(), account.username());
-      LoginResult credentials = new LoginResult(token, "Bearer", expiresAt, user);
+      LoginResult credentials = LoginResult.bearer(token, expiresAt, user);
       return new DevicePollResult(credentials, null);
     } catch (RuntimeException failure) {
       revokeUnconfirmed(owner, id);

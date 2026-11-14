@@ -1,5 +1,7 @@
 package com.donts.backend.knowledge.application.contentread.cursor;
 
+import com.donts.backend.knowledge.application.contentread.model.ContentReadView;
+
 /**
  * 不承载凭据的版本化定位信息；仅在本应用内编码，不作为外部可编辑协议。
  *
@@ -15,7 +17,7 @@ public record ContentReadCursor(
     int version,
     String documentId,
     long revision,
-    String view,
+    ContentReadView view,
     String blockId,
     int limit,
     int offset) {}

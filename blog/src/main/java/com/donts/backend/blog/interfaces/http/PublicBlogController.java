@@ -10,6 +10,8 @@ import com.donts.backend.blog.domain.model.PublishingRules;
 import com.donts.backend.blog.domain.repository.PublishingRepository.TagCount;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.http.SecurityHttpHeaders;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -22,9 +24,14 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/public/blog/{siteKey}")
+@RequestMapping(PublishingRules.PUBLIC_BLOG_API_PREFIX + "{siteKey}")
 @RequiredArgsConstructor
 public class PublicBlogController {
+  /**
+   * RSS 订阅响应媒体类型。
+   */
+  private static final String RSS_MEDIA_TYPE = "application/rss+xml";
+
   /**
    * 只读公开用例，所有内容以当前发布指针授权。
    */
@@ -39,17 +46,17 @@ public class PublicBlogController {
     byte[] bytes = media.bytes();
     boolean inline =
         !media.binding().download()
-            && PublishingRules.IMAGE_TYPES.contains(media.binding().mimeType());
+            && EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(media.binding().mimeType());
     String type = inline ? media.binding().mimeType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
     response.setContentType(type);
     response.setContentLengthLong(bytes.length);
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
     ContentDisposition.Builder disposition =
         inline ? ContentDisposition.inline() : ContentDisposition.attachment();
     ContentDisposition contentDisposition =
         disposition.filename(media.binding().filename(), StandardCharsets.UTF_8).build();
-    response.setHeader("Content-Disposition", contentDisposition.toString());
+    response.setHeader(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString());
     response.getOutputStream().write(bytes);
   }
 
@@ -70,8 +77,8 @@ public class PublicBlogController {
 
   @ModelAttribute
   public void headers(HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
   }
 
   @GetMapping("/site")
@@ -144,7 +151,7 @@ public class PublicBlogController {
       @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response)
       throws IOException {
     String feed = syndication.feed(siteKey, origin(request));
-    xml(feed, "application/rss+xml", response);
+    xml(feed, RSS_MEDIA_TYPE, response);
   }
 
   @GetMapping("/sitemap.xml")
@@ -152,7 +159,7 @@ public class PublicBlogController {
       @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response)
       throws IOException {
     String sitemap = syndication.sitemapIndex(siteKey, origin(request));
-    xml(sitemap, "application/xml", response);
+    xml(sitemap, MediaType.APPLICATION_XML_VALUE, response);
   }
 
   @GetMapping("/sitemap/{page}.xml")
@@ -163,7 +170,7 @@ public class PublicBlogController {
       HttpServletResponse response)
       throws IOException {
     String sitemap = syndication.sitemapPage(siteKey, origin(request), page);
-    xml(sitemap, "application/xml", response);
+    xml(sitemap, MediaType.APPLICATION_XML_VALUE, response);
   }
 
   @GetMapping("/media/{versionId}/{key}")

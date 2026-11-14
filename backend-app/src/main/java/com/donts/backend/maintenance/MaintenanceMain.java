@@ -27,44 +27,56 @@ import software.amazon.awssdk.services.s3.S3Client;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MaintenanceMain {
   /**
-   * 参数形状或动作不属于本工具公开命令时使用的固定失败码。
+   * 维护流程全部完成时输出给外部运维脚本的固定成功事件名。
    */
-  private static final String INVALID_COMMAND = "invalid_maintenance_command";
+  private static final String COMPLETED_EVENT = "maintenance_completed";
 
   /**
-   * 只检查空恢复目标，不写入数据库或对象的维护命令。
+   * 外部运维脚本注入的停写窗口确认环境变量名。
    */
-  private static final String CHECK_TARGET = "check-target";
+  private static final String WRITERS_STOPPED_ENV = "BACKEND_MAINTENANCE_WRITERS_STOPPED";
 
   /**
-   * 只允许输出这些固定业务失败码，底层异常消息可能含端点或凭据而不能回显。
+   * 停写窗口已确认的环境变量期望值。
    */
-  private static final Set<String> SAFE_FAILURES =
-      Set.of(
-          "archive_integrity",
-          "object_integrity",
-          "metadata_integrity",
-          "object_listing_incomplete",
-          "object_listing_duplicate",
-          "target_bucket_not_empty",
-          "restored_object_integrity",
-          "invalid_database_configuration",
-          "missing_explicit_configuration",
-          "database_has_other_clients",
-          "target_database_not_empty",
-          "source_not_initialized_backend",
-          "writers_must_be_stopped",
-          INVALID_COMMAND);
+  private static final String WRITERS_STOPPED_FLAG = "1";
+
+  /**
+   * 对象存储服务端点配置键名。
+   */
+  private static final String ASSET_ENDPOINT_ENV = "BACKEND_ASSET_ENDPOINT";
+
+  /**
+   * 对象存储区域配置键名。
+   */
+  private static final String ASSET_REGION_ENV = "BACKEND_ASSET_REGION";
+
+  /**
+   * 对象存储访问密钥标识配置键名。
+   */
+  private static final String ASSET_ACCESS_KEY_ENV = "BACKEND_ASSET_ACCESS_KEY";
+
+  /**
+   * 对象存储私密密钥配置键名。
+   */
+  private static final String ASSET_SECRET_KEY_ENV = "BACKEND_ASSET_SECRET_KEY";
+
+  /**
+   * 对象存储桶名称配置键名。
+   */
+  private static final String ASSET_BUCKET_ENV = "BACKEND_ASSET_BUCKET";
+
+  /**
+   * 允许使用的对象存储访问协议集合。
+   */
+  private static final Set<String> ALLOWED_ENDPOINT_SCHEMES = Set.of("http", "https");
 
   public static void main(String[] arguments) {
     try {
       execute(arguments, System.getenv());
-      log.info("maintenance_completed");
+      log.info(COMPLETED_EVENT);
     } catch (Exception failure) {
-      String code =
-          failure.getMessage() != null && SAFE_FAILURES.contains(failure.getMessage())
-              ? failure.getMessage()
-              : "maintenance_failed";
+      String code = MaintenanceFailureCode.sanitize(failure.getMessage());
       log.error("{}", code);
       System.exit(1);
     }
@@ -72,33 +84,64 @@ public final class MaintenanceMain {
 
   static void execute(String[] arguments, Map<String, String> environment)
       throws IOException, SQLException {
-    if (arguments.length != 2) throw new IllegalStateException(INVALID_COMMAND);
-    String action = arguments[0];
+    if (arguments.length != 2) {
+      throw MaintenanceFailureCode.INVALID_MAINTENANCE_COMMAND.exception();
+    }
+    MaintenanceCommand command = MaintenanceCommand.fromCode(arguments[0]);
     Path directory = Path.of(arguments[1]);
-    if ("verify".equals(action)) {
+    if (command == MaintenanceCommand.VERIFY) {
       BackupArchive.verify(directory);
       return;
     }
-    if (!"1".equals(environment.get("BACKEND_MAINTENANCE_WRITERS_STOPPED")))
-      throw new IllegalStateException("writers_must_be_stopped");
-    if (!Set.of("check-source", CHECK_TARGET, "backup-objects", "restore-objects").contains(action))
-      throw new IllegalStateException(INVALID_COMMAND);
-    if ("check-source".equals(action)) {
+    if (!WRITERS_STOPPED_FLAG.equals(environment.get(WRITERS_STOPPED_ENV))) {
+      throw MaintenanceFailureCode.WRITERS_MUST_BE_STOPPED.exception();
+    }
+    if (command == MaintenanceCommand.CHECK_SOURCE) {
       MaintenanceDatabase.inspect(environment, false);
       return;
     }
     Map<String, ExpectedBackupObject> expected =
-        MaintenanceDatabase.inspect(environment, CHECK_TARGET.equals(action));
-    URI endpoint = URI.create(MaintenanceDatabase.required(environment, "BACKEND_ASSET_ENDPOINT"));
-    if (!Set.of("http", "https").contains(endpoint.getScheme())
+        MaintenanceDatabase.inspect(environment, command == MaintenanceCommand.CHECK_TARGET);
+    URI endpoint = requireEndpoint(environment);
+    try (S3Client client = createS3Client(endpoint, environment)) {
+      BackupArchive archive =
+          new BackupArchive(client, MaintenanceDatabase.required(environment, ASSET_BUCKET_ENV));
+      switch (command) {
+        case CHECK_TARGET -> archive.requireEmptyBucket();
+        case BACKUP_OBJECTS -> {
+          archive.backup(directory, expected);
+          try {
+            MaintenanceDatabase.inspect(environment, false);
+          } catch (Exception failure) {
+            Files.deleteIfExists(directory.resolve(BackupArchive.MANIFEST_CHECKSUM_FILE));
+            throw failure;
+          }
+        }
+        case RESTORE_OBJECTS -> {
+          archive.restore(directory, expected);
+          MaintenanceDatabase.inspect(environment, false);
+        }
+        default -> throw MaintenanceFailureCode.INVALID_MAINTENANCE_COMMAND.exception();
+      }
+    }
+  }
+
+  private static URI requireEndpoint(Map<String, String> environment) {
+    URI endpoint = URI.create(MaintenanceDatabase.required(environment, ASSET_ENDPOINT_ENV));
+    if (!ALLOWED_ENDPOINT_SCHEMES.contains(endpoint.getScheme())
         || endpoint.getHost() == null
         || endpoint.getUserInfo() != null
         || endpoint.getQuery() != null
-        || endpoint.getFragment() != null)
-      throw new IllegalStateException("missing_explicit_configuration");
-    Region region = Region.of(MaintenanceDatabase.required(environment, "BACKEND_ASSET_REGION"));
-    String accessKey = MaintenanceDatabase.required(environment, "BACKEND_ASSET_ACCESS_KEY");
-    String secretKey = MaintenanceDatabase.required(environment, "BACKEND_ASSET_SECRET_KEY");
+        || endpoint.getFragment() != null) {
+      throw MaintenanceFailureCode.MISSING_EXPLICIT_CONFIGURATION.exception();
+    }
+    return endpoint;
+  }
+
+  private static S3Client createS3Client(URI endpoint, Map<String, String> environment) {
+    Region region = Region.of(MaintenanceDatabase.required(environment, ASSET_REGION_ENV));
+    String accessKey = MaintenanceDatabase.required(environment, ASSET_ACCESS_KEY_ENV);
+    String secretKey = MaintenanceDatabase.required(environment, ASSET_SECRET_KEY_ENV);
     AwsBasicCredentials credentials = AwsBasicCredentials.create(accessKey, secretKey);
     StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(credentials);
     UrlConnectionHttpClient.Builder httpClientBuilder =
@@ -112,35 +155,13 @@ public final class MaintenanceMain {
             .apiCallAttemptTimeout(Duration.ofMinutes(5))
             .retryStrategy(retryStrategy)
             .build();
-    try (S3Client client =
-        S3Client.builder()
-            .endpointOverride(endpoint)
-            .region(region)
-            .forcePathStyle(true)
-            .credentialsProvider(credentialsProvider)
-            .httpClientBuilder(httpClientBuilder)
-            .overrideConfiguration(overrideConfiguration)
-            .build()) {
-      BackupArchive archive =
-          new BackupArchive(
-              client, MaintenanceDatabase.required(environment, "BACKEND_ASSET_BUCKET"));
-      switch (action) {
-        case CHECK_TARGET -> archive.requireEmptyBucket();
-        case "backup-objects" -> {
-          archive.backup(directory, expected);
-          try {
-            MaintenanceDatabase.inspect(environment, false);
-          } catch (Exception failure) {
-            Files.deleteIfExists(directory.resolve("manifest.sha256"));
-            throw failure;
-          }
-        }
-        case "restore-objects" -> {
-          archive.restore(directory, expected);
-          MaintenanceDatabase.inspect(environment, false);
-        }
-        default -> throw new IllegalStateException(INVALID_COMMAND);
-      }
-    }
+    return S3Client.builder()
+        .endpointOverride(endpoint)
+        .region(region)
+        .forcePathStyle(true)
+        .credentialsProvider(credentialsProvider)
+        .httpClientBuilder(httpClientBuilder)
+        .overrideConfiguration(overrideConfiguration)
+        .build();
   }
 }

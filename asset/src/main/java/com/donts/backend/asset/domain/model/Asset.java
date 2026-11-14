@@ -1,5 +1,6 @@
 package com.donts.backend.asset.domain.model;
 
+import com.donts.backend.asset.api.placement.AssetPlacement;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.security.MessageDigest;
@@ -41,7 +42,15 @@ public record Asset(
   /**
    * 已持久化对象的有界读取预算；上传策略收紧不能令合法历史对象不可读。
    */
+  /**
+   * 已持久化对象的有界读取预算；上传策略收紧不能令合法历史对象不可读。
+   */
   public static final int MAX_STORED_BYTES = 20 * 1024 * 1024;
+
+  /**
+   * 未提供或空白媒体类型时的默认二进制流类型。
+   */
+  private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
   public static Asset create(
       String ownerId, String fileName, String mediaType, byte[] bytes, Instant createdAt) {
@@ -52,6 +61,27 @@ public record Asset(
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     return prepare(ownerId, fileName, mediaType, bytes.length, sha256(bytes), createdAt);
+  }
+
+  /** 固定位置与随机资产身份分开；位置只来自内部类型化调用。 */
+  public static Asset preparePlaced(
+      String owner,
+      String fileName,
+      String mediaType,
+      byte[] bytes,
+      Instant now,
+      AssetPlacement placement) {
+    Asset checked = create(owner, fileName, mediaType, bytes, now);
+    return new Asset(
+        checked.id(),
+        owner,
+        AssetObjectKeys.key(owner, placement),
+        checked.fileName(),
+        checked.contentType(),
+        checked.size(),
+        checked.sha256(),
+        checked.state(),
+        checked.createdAt());
   }
 
   /**
@@ -77,7 +107,7 @@ public record Asset(
     return new Asset(
         UUID.randomUUID().toString(),
         ownerId,
-        "objects/" + UUID.randomUUID(),
+        AssetObjectKeys.RANDOM_OBJECT_KEY_PREFIX + UUID.randomUUID(),
         fileName,
         contentType,
         size,
@@ -102,7 +132,7 @@ public record Asset(
     }
     String contentType =
         mediaType == null || mediaType.isBlank()
-            ? "application/octet-stream"
+            ? DEFAULT_CONTENT_TYPE
             : mediaType.strip().toLowerCase(Locale.ROOT);
     if (contentType.length() > 127
         || !contentType.matches("[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*")) {

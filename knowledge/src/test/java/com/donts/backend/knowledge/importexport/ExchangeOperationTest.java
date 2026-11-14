@@ -35,17 +35,17 @@ import org.junit.jupiter.api.Test;
 
 class ExchangeOperationTest {
   /**
-   * 知识模块只模拟外部公开调用，事务编排保持真实。
+   * 模拟知识模块 API，用于检查导入时的调用顺序。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
   /**
-   * 私有附件外部端口。
+   * 模拟私有附件 API。
    */
   private final AssetApi assets = mock(AssetApi.class);
 
   /**
-   * 唯一模拟的操作持久化边界。
+   * 模拟导入操作读写。
    */
   private final ImportRepository repository = mock(ImportRepository.class);
 
@@ -55,18 +55,18 @@ class ExchangeOperationTest {
   private final Map<String, ImportOperation> stored = new HashMap<>();
 
   /**
-   * 真实预检规划。
+   * 导入预检与规划。
    */
   private final ImportPlanner planner = new ImportPlanner(knowledge);
 
   /**
-   * 显式数据库短事务实现。
+   * 直接调用导入事务类的方法，不经过 Spring 事务代理。
    */
   private final ImportTransactions transactions =
       new ImportTransactions(repository, knowledge, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
   /**
-   * 真实上传与确认用例。
+   * 被测上传与确认流程。
    */
   private final WorkspaceImporter importer = new WorkspaceImporter(planner, transactions, assets);
 

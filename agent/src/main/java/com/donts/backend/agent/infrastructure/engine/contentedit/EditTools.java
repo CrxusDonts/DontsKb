@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -33,10 +34,12 @@ public class EditTools {
   /**
    * 准备不可变文章修改提案的工具名称，不执行正式保存。
    */
-  public static final String PREPARE = "prepare_document_edit";
+  public static final String PREPARE = DocumentTool.EDIT.getCode();
 
-  /** 新建页面只准备提案，不执行正式保存。 */
-  public static final String CREATE = "prepare_document_create";
+  /**
+   * 新建页面只准备提案，不执行正式保存。
+   */
+  public static final String CREATE = DocumentTool.CREATE.getCode();
 
   /**
    * 读取当前原生文章结构和修订号的工具名称。
@@ -44,19 +47,9 @@ public class EditTools {
   public static final String READ = "read_document_structure";
 
   /**
-   * JSON Schema类型字段名。
-   */
-  private static final String TYPE = "type";
-
-  /**
    * 知识文章标识字段名。
    */
   private static final String DOCUMENT = "documentId";
-
-  /**
-   * JSON Schema字符串类型编码。
-   */
-  private static final String STRING = "string";
 
   /**
    * 文章修改基准修订号字段名。
@@ -68,10 +61,14 @@ public class EditTools {
    */
   private static final String OPERATIONS = "operationsJson";
 
-  /** 标题字段名。 */
+  /**
+   * 标题字段名。
+   */
   private static final String TITLE = "title";
 
-  /** 新建页面纯文本正文字段名。 */
+  /**
+   * 新建页面纯文本正文字段名。
+   */
   private static final String MARKDOWN = "markdown";
 
   /**
@@ -80,7 +77,7 @@ public class EditTools {
   private final KnowledgeApi knowledge;
 
   /**
-   * 产品审批入口，提供不可变提案及权威处理结果。
+   * 创建不可变提案并读取审批结果。
    */
   private final ApprovalService approvals;
 
@@ -88,11 +85,6 @@ public class EditTools {
    * 隔离阻塞模型与工具调用的有界调度器。
    */
   private final Scheduler agentBlockingScheduler;
-
-  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
-    return Map.of(
-        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
-  }
 
   private static String text(Map<String, Object> input, String key) {
     if (!(input.get(key) instanceof String s) || s.isBlank()) {
@@ -109,7 +101,8 @@ public class EditTools {
             .description("读取本人文章当前原生正文和修订，保留blockId。已冻结研究材料不能替代当前编辑基准。超过64KiB的原生文档明确拒绝，本阶段不截断。")
             .readOnly(true)
             .concurrencySafe(false)
-            .inputSchema(schema(Map.of(DOCUMENT, Map.of(TYPE, STRING)), List.of(DOCUMENT)));
+            .inputSchema(
+                ToolSchemas.object(Map.of(DOCUMENT, ToolSchemas.string()), List.of(DOCUMENT)));
     toolkit.registerTool(
         new ToolBase(readDefinition) {
           @Override
@@ -133,28 +126,28 @@ public class EditTools {
         new SchemaOnlyTool(
             PREPARE,
             "准备不可变文章修改提案，等待用户确认。不能正式写入。先读当前原生正文取得baseRevision与blockId。operationsJson是语义操作JSON数组；支持replace_text(blockId,text,replacement,expectedOccurrences)、insert_blocks(parentBlockId,beforeBlockId,markdown)、delete_blocks(blockIds)等公开内容计划操作；只改标题时用[]。禁止改变blockId。操作判别字段为type。operationsJson 示例：[{\"type\":\"replace_text\",\"blockId\":\"已读blockId\",\"text\":\"原文\",\"replacement\":\"新文\",\"expectedOccurrences\":1}]",
-            schema(
+            ToolSchemas.object(
                 Map.of(
                     DOCUMENT,
-                    Map.of(TYPE, STRING),
+                    ToolSchemas.string(),
                     REVISION,
-                    Map.of(TYPE, "integer", "minimum", 1),
+                    ToolSchemas.integerMin(1),
                     TITLE,
-                    Map.of(TYPE, STRING),
+                    ToolSchemas.string(),
                     OPERATIONS,
-                    Map.of(TYPE, STRING)),
+                    ToolSchemas.string()),
                 List.of(DOCUMENT, REVISION, OPERATIONS))));
-    if (TaskKind.AGENT.getCode().equals(lease.kind())) {
+    if (lease.kind() == TaskKind.AGENT) {
       toolkit.registerTool(
           new SchemaOnlyTool(
               CREATE,
               "准备新建页面提案，用户确认后才创建。title为1到200个字符；markdown为1到20000个字符纯文本，按空行分段，段内不解析格式。父级和位置由服务端决定。",
-              schema(
+              ToolSchemas.object(
                   Map.of(
                       TITLE,
-                      Map.of(TYPE, STRING, "minLength", 1, "maxLength", 200),
+                      ToolSchemas.stringRange(1, 200),
                       MARKDOWN,
-                      Map.of(TYPE, STRING, "minLength", 1, "maxLength", 20000)),
+                      ToolSchemas.stringRange(1, 20000)),
                   List.of(TITLE, MARKDOWN))));
     }
     return toolkit;
@@ -197,8 +190,7 @@ public class EditTools {
 
   private void prepareCreate(ExecutionLease lease, ToolUseBlock call) {
     Map<String, Object> input = call.getInput();
-    if (!TaskKind.AGENT.getCode().equals(lease.kind())
-        || !input.keySet().equals(Set.of(TITLE, MARKDOWN))) {
+    if (lease.kind() != TaskKind.AGENT || !input.keySet().equals(Set.of(TITLE, MARKDOWN))) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String operation =

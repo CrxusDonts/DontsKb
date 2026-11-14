@@ -1,6 +1,8 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
@@ -26,13 +28,37 @@ public class ConversationEvents {
    */
   private final AgentMapper mapper;
 
-  /** 事务提交后唤醒本进程的会话观察者。 */
+  /**
+   * 事务提交后唤醒本进程的会话观察者。
+   */
   private final EventSignal signal;
 
   /**
-   * 追加调用者已经准备好的载荷，保留消息增量和失败原因等事件语义。
+   * 追加核心会话生命周期事件。
+   *
+   * @param task 所属任务记录
+   * @param kind 会话事件类别
+   * @param payload 事件载荷
    */
-  public void append(TaskRow task, String kind, EventPayload payload) {
+  public void append(TaskRow task, ConversationEventKind kind, EventPayload payload) {
+    append(task, kind.getCode(), payload);
+  }
+
+  /**
+   * 追加受控沙箱事件。
+   *
+   * @param task 所属任务记录
+   * @param kind 沙箱事件类别
+   * @param payload 事件载荷
+   */
+  public void append(TaskRow task, SandboxEventKind kind, EventPayload payload) {
+    append(task, kind.getCode(), payload);
+  }
+
+  /**
+   * 按内部事件编码追加载荷，供强类型枚举重载统一委派。
+   */
+  private void append(TaskRow task, String kind, EventPayload payload) {
     // 序号推进与事件插入共同提交；插入失败时连同调用方业务修改一起回滚。
     long sequence = mapper.sequence(task.getConversationId());
     mapper.event(
@@ -59,8 +85,11 @@ public class ConversationEvents {
 
   /**
    * 在审批或外部操作改变任务后重新读取投影，再追加包含最新任务状态的事件。
+   *
+   * @param task 所属任务记录
+   * @param kind 会话事件类别
    */
-  public void appendTask(TaskRow task, String kind) {
+  public void appendTask(TaskRow task, ConversationEventKind kind) {
     TaskRow saved = mapper.task(task.getOwnerId(), task.getId());
     append(task, kind, new EventPayload(saved.view(), null, null));
   }

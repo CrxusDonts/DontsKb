@@ -3,12 +3,15 @@ package com.donts.backend.agent.infrastructure.engine;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
+import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.MiddlewareBase;
+import io.agentscope.core.middleware.ReasoningInput;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -19,12 +22,12 @@ import reactor.core.scheduler.Scheduler;
 @RequiredArgsConstructor
 public class TaskExecutionMiddleware implements MiddlewareBase {
   /**
-   * 权威任务存储，负责租约隔离、执行预算及任务进度。
+   * 保存任务进度，并管理执行租约和预算。
    */
   private final TaskStore tasks;
 
   /**
-   * 当前执行的可信身份、目标修订与租约边界。
+   * 当前执行的可信身份、目标修订和租约。
    */
   private final ExecutionLease lease;
 
@@ -34,13 +37,30 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   private final BooleanSupplier active;
 
   /**
-   * 承载阻塞调用与事件回调的有界调度器。
+   * 运行阻塞调用和事件回调的有界调度器。
    */
   private final Scheduler blocking;
 
   @Override
   public int order() {
     return 10000;
+  }
+
+  @Override
+  public Flux<AgentEvent> onReasoning(
+      Agent agent,
+      RuntimeContext ctx,
+      ReasoningInput input,
+      Function<ReasoningInput, Flux<AgentEvent>> next) {
+    return Flux.defer(
+            () -> {
+              ExecutionMessages messages = new ExecutionMessages(tasks, lease);
+              return next.apply(input)
+                  .publishOn(blocking, 1)
+                  .doOnNext(messages::accept)
+                  .doOnComplete(messages::complete);
+            })
+        .subscribeOn(blocking);
   }
 
   @Override
@@ -51,7 +71,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ActingInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
-              TaskKind kind = TaskKind.fromCode(lease.kind());
+              TaskKind kind = lease.requireKind();
               // 先检查活动身份与工具ACL并逐项预留预算，再让框架实际执行工具。
               for (ToolUseBlock call : input.toolCalls()) {
                 if (!active.getAsBoolean()) {
@@ -62,7 +82,11 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                 }
                 tasks.reserveTool(lease, call.getName());
               }
-              return next.apply(input);
+              ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, input.toolCalls());
+              return next.apply(input)
+                  .publishOn(blocking, 1)
+                  .doOnNext(trace::accept)
+                  .doOnError(trace::failed);
             })
         .subscribeOn(blocking);
   }

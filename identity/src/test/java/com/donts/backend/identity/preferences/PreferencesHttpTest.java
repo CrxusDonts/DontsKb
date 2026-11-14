@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class PreferencesHttpTest {
   /**
-   * 只替换偏好持久化边界，实际绑定与领域输入校验执行真实实现。
+   * 模拟偏好存储，测试请求绑定和输入校验。
    */
   private final PreferencesRepository repository = mock(PreferencesRepository.class);
 
@@ -32,7 +32,7 @@ class PreferencesHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 采用统一严格 JSON 的真实偏好 HTTP 入口。
+   * 使用统一 JSON 配置的偏好控制器。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(

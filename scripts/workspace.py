@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the migrated Web, public reader and Java backend together using this checkout's development data."""
+"""使用本地开发数据同时启动 Web、博客阅读端和 Java 后端。"""
 
 import argparse
 import os
@@ -14,6 +14,7 @@ import time
 import urllib.request
 
 from dev import ROOT, load_config
+from agent_config import load_agent_config
 
 
 def stop(_signal, _frame):
@@ -28,6 +29,7 @@ def prepare_commands(arguments, jar: Path):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', port))
     config = load_config(ROOT)
+    config.update(load_agent_config(ROOT, os.environ))
     client = arguments.client_root.resolve()
     if not (client / 'apps/web/vite.config.ts').is_file():
         raise RuntimeError('The migrated client checkout is missing.')
@@ -73,7 +75,7 @@ def service_ready(url: str) -> bool:
 
 
 def wait_ready(process, name: str, ready: str | None, directory: Path) -> bool:
-    """Wait for a build to finish or a service to answer before starting its dependants."""
+    """等待构建完成或服务就绪，再启动依赖它的进程。"""
     deadline = time.monotonic() + 120
     while True:
         result = process.poll()

@@ -6,11 +6,15 @@ import java.util.Base64;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 复用已验证GCM原语，使用独立主密钥和model命名空间AAD。 */
+/**
+ * 复用已验证GCM原语，使用独立主密钥和model命名空间AAD。
+ */
 @Component
 @RequiredArgsConstructor
 public class ModelCredentialCipher implements ModelCredentials {
-  /** 不含默认密钥的部署配置。 */
+  /**
+   * 不含默认密钥的部署配置。
+   */
   private final ModelSettingsProperties properties;
 
   @Override

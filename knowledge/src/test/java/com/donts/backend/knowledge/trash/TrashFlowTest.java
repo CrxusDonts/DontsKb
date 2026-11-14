@@ -29,7 +29,7 @@ import org.mockito.Mockito;
 
 class TrashFlowTest {
   /**
-   * 回收站存储与账号锁边界。
+   * 模拟回收站存储和账号锁。
    */
   private final TrashRepository trash = mock(TrashRepository.class);
 
@@ -44,7 +44,7 @@ class TrashFlowTest {
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 真实回收站业务入口。
+   * 被测回收站服务。
    */
   private final TrashService service =
       new TrashService(trash, documents, Clock.fixed(now, ZoneOffset.UTC));

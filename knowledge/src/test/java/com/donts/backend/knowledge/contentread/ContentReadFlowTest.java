@@ -44,23 +44,23 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class ContentReadFlowTest {
   /**
-   * 唯一模拟的文档持久化边界，读取规则仍使用真实 DocumentService。
+   * 模拟文档读写，使用实际文档读取规则。
    */
   private final DocumentRepository repository = mock(DocumentRepository.class);
 
   /**
-   * 正文读取不会访问附件存储，保留真实文档用例依赖。
+   * 模拟可选附件 API 的容器入口；读取测试不访问附件存储。
    */
   @SuppressWarnings("unchecked")
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 正式游标编码与绑定协作，分页用例复用同一无状态实现。
+   * 使用分页游标的编码与绑定实现。
    */
   private final ContentReadCursorCodec cursors = new ContentReadCursorCodec();
 
   /**
-   * 不访问时钟的只读应用服务，复用正式 Markdown codec。
+   * 被测正文读取服务，使用项目的 Markdown 转换器。
    */
   private final ContentReadService reads =
       new ContentReadService(

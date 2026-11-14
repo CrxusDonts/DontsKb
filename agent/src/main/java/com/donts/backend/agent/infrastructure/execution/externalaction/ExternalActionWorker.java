@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.execution.externalaction;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
+import com.donts.backend.agent.application.mcp.dto.ExternalActionMode;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
@@ -9,7 +10,6 @@ import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -95,7 +95,7 @@ public class ExternalActionWorker implements SmartLifecycle {
     AtomicBoolean dispatched = new AtomicBoolean();
     try {
       // 1. 派发前再次核对持久授权，原提案正文提供稳定操作键与完整输入。
-      boolean write = lease.mode().equals("write");
+      boolean write = lease.actionMode() == ExternalActionMode.WRITE;
       McpConnectionData c = operations.authorize(lease, write);
       McpActionContent action =
           JsonUtils.fromJson(
@@ -118,13 +118,13 @@ public class ExternalActionWorker implements SmartLifecycle {
     } catch (Exception e) {
       try {
         // 3. 已派发写入或失败核实继续保留未知状态；明确未派发才可拒绝。
-        if (dispatched.get() || lease.mode().equals("lookup")) {
+        if (dispatched.get() || lease.actionMode() == ExternalActionMode.LOOKUP) {
           operations.unknown(lease);
         } else {
           operations.rejectBeforeDispatch(
               lease,
               e instanceof BusinessException failure
-                  ? failure.getCode().name().toLowerCase(Locale.ROOT) + "_before_dispatch"
+                  ? failure.getCode().getCode() + "_before_dispatch"
                   : "execution_failed_before_dispatch");
         }
       } catch (Exception ignored) {

@@ -53,3 +53,11 @@ S3 PUT重放412只能进入后端确认，不能直接视为上传成功。后�
 Mockito功能回归覆盖准备、恢复、发布、过期、配额、并发名额释放、未知提交和清理；真实SDK测试核实四个签名头及端点组装。真实PG/Redis/SeaweedFS+JAR验证并发准备/配额、不可见准备态、条件重放、SHA与归属、零字节/6MiB、确认回滚与定时清理；真实浏览器/CLI验证跨域原始PUT、无应用凭据与恢复。实际结果见本轮验收记录，不以Mock替代真实协议。
 
 官方资料：[SDK预签名](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/examples-s3-presign.html)、[S3条件写入](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)。SDK版本由根BOM固定为2.57.4。
+
+## Agent 管理的文件位置与临时字节
+
+`AssetUploadApi.uploadOnce` 新增受控 placement 重载。`asset.api.placement` 为纯 JDK 值类型，由可信 owner 和规范化的任务/作品标识生成 key，不接收任意存储路径；原五参上传仍使用旧 objects 前缀。operation 指纹包括已冻结目的地，异路径/异内容冲突，未知 PUT 核实原 key，不创建替代文件。正式 asset 与 placement 在同一短事务写入。
+
+`AssetMaintenanceApi` 的 runs/snapshots 临时对象使用独立 ledger，七天过期、按原对象删除并核实、审计保留；不进入不可变 assets，不清理已发布作品。运行归档或 checkpoint 上传后、临时元数据提交前崩溃，定期扫描仅沿本功能原上传操作找回到期孤立对象，再经原过期流程回收；不会扫描普通附件或正式作品，也不伪造可恢复状态。详细目录、限额、备份边界见[代码沙箱](agent-sandbox.md#权威状态与实际目录)。
+
+受控目的地通过 V46 `asset_upload_requests.managed_key` 唯一声明与 pending/stored/expired/conflict 结算。不同操作不能占用同一对象键，明确 409；同操作沿原记录核实未知 PUT，字节不符为完整性错误，不能伪装成临时不可用。缺失且已到期的请求终结，不发布 stored。通用清理仅处理 RUNS；SNAPSHOTS 由 agent 检查点领取协议保护。每行失败延后，批量行直接映射，仓储不另开 REQUIRES_NEW 事务，远端 I/O 不持有事务。正常历史退出扫描，详见[评审修复](../verification/2026-11-14-agent-sandbox-review.md)。

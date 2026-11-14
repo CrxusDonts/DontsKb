@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.infrastructure.content.render.*;
+import com.donts.backend.agent.infrastructure.sandbox.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,9 @@ class ArtifactRendererTest {
 
   @Test
   void unconfiguredRendererIsExplicitlyUnavailableAndNeverInventsAnImage() {
-    var renderer = new ContainerArtifactRenderer("");
+    var renderer =
+        new E2bArtifactRenderer(
+            new E2bRuntime(new SandboxProperties(), new E2bControlClient(new SandboxProperties())));
     assertThatThrownBy(
             () ->
                 renderer.render(

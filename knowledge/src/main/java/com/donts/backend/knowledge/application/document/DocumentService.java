@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DocumentService {
   /**
-   * 文档读取、条件写入与历史持久化边界。
+   * 读取文档，按修订条件写入，并保存历史。
    */
   private final DocumentRepository documents;
 

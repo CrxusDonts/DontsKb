@@ -4,11 +4,13 @@ import io
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SPEC = importlib.util.spec_from_file_location('dev', Path(__file__).resolve().parents[1] / 'dev.py')
 DEV = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DEV)
@@ -86,6 +88,16 @@ class DevelopmentCommandTest(unittest.TestCase):
         self.assertEqual(environment['BACKEND_INITIAL_PASSWORD'], password)
         self.assertEqual(environment['BACKEND_DATABASE_PASSWORD'], self.config['BACKEND_DATABASE_PASSWORD'])
         self.assertEqual(environment['BACKEND_REDIS_PASSWORD'], self.config['BACKEND_REDIS_PASSWORD'])
+
+    def test_initialize_user_does_not_load_optional_agent_runtime_credentials(self):
+        (self.root / 'agent-model.env').write_text('BACKEND_AGENT_ENABLED=true\nE2B_SANDBOX_API_KEY=test-only\n')
+        with patch.dict(DEV.os.environ, {'PATH': '/bin'}, clear=True), \
+                patch.object(DEV.sys, 'argv', ['dev.py', 'init-user', 'test-owner']), \
+                patch.object(DEV.getpass, 'getpass', return_value='unit-test-only-password'), \
+                patch.object(DEV.subprocess, 'run') as run:
+            self.assertEqual(DEV.main(), 0)
+        self.assertNotIn('BACKEND_AGENT_SANDBOX_E2B_API_KEY', run.call_args.kwargs['env'])
+        self.assertNotIn('BACKEND_AGENT_ENABLED', run.call_args.kwargs['env'])
 
     def test_password_mismatch_prevents_starting_the_application(self):
         output = io.StringIO()

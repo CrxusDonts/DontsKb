@@ -1,8 +1,15 @@
 package com.donts.backend.agent.infrastructure.persistence.mcp;
 
-import com.donts.backend.agent.application.mcp.dto.*;
+import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
+import com.donts.backend.agent.application.mcp.dto.McpGrantScope;
+import com.donts.backend.agent.application.mcp.dto.McpGrantView;
+import com.donts.backend.agent.application.mcp.dto.McpScope;
+import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
+import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
@@ -26,11 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisMcpConnectionStore implements McpConnectionStore {
-  /**
-   * MCP 工具只读风险等级的编码。
-   */
-  private static final String VALUE_READ = "read";
-
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
@@ -188,15 +190,16 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
             .filter(t -> t.name().equals(tool))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+    boolean readTool = McpToolRisk.READ.getCode().equals(entry.risk());
     if (c.revokedAt() != null
         || seconds < 60
         || seconds > 3600
-        || !(entry.risk().equals(VALUE_READ)
-                && gateway.profile(c.profile()).getReadTools().contains(tool)
-            || Boolean.TRUE.equals(entry.inputSchema().get("x-dontskb-action")))) {
+        || !(readTool && gateway.profile(c.profile()).getReadTools().contains(tool)
+            || Boolean.TRUE.equals(
+                entry.inputSchema().get(McpActionPolicy.ACTION_EXTENSION_KEY)))) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (!entry.risk().equals(VALUE_READ)) {
+    if (!readTool) {
       gateway.writeDefinition(c, tool);
     }
     // 2. 原操作键重复时核对工具与有效期，不能把不同授权静默当作同一次操作。
@@ -207,7 +210,7 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
         tool,
         s.digest(),
         seconds,
-        entry.risk().equals(VALUE_READ) ? "read-only-connection" : "proposal-only-connection");
+        (readTool ? McpGrantScope.READ_ONLY : McpGrantScope.PROPOSAL_ONLY).getCode());
     McpGrantView saved = mapper.grantByOperation(s.ownerId(), id, op, s.digest());
     if (saved == null) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -240,8 +243,9 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
           .anyMatch(
               t ->
                   t.name().equals(grant.toolName())
-                      && (t.risk().equals(VALUE_READ)
-                          || Boolean.TRUE.equals(t.inputSchema().get("x-dontskb-action"))))) {
+                      && (McpToolRisk.READ.getCode().equals(t.risk())
+                          || Boolean.TRUE.equals(
+                              t.inputSchema().get(McpActionPolicy.ACTION_EXTENSION_KEY))))) {
         mapper.freeze(task, c.id(), grant.toolName(), hash(c.catalog()), grant.id());
       }
     }

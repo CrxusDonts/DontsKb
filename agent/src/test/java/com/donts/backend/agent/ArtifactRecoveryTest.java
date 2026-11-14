@@ -64,6 +64,11 @@ class ArtifactRecoveryTest {
         .thenThrow(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE));
   }
 
+  static ArtifactSourceException problem(String code) {
+    return new ArtifactSourceException(
+        new DraftIssue(code, "/source", "diagnostic", null, Map.of()));
+  }
+
   @Test
   void unknownUploadReservationSurvivesAnEnvironmentFailureDuringRecovery() {
     assertThat(artifacts.prepare(lease, "initial", command).state())
@@ -77,6 +82,16 @@ class ArtifactRecoveryTest {
     artifacts.prepare(lease, "recover-again", retry);
     verify(store, times(1)).reserve(any(), anyLong(), anyBoolean());
     verify(store, never()).release(any(), longThat(bytes -> bytes > 0));
+  }
+
+  @Test
+  void remoteCleanupFailureIsUnavailableAndDoesNotSpendContentCorrection() {
+    when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDER_CLEANUP_PENDING"));
+    var unavailable = artifacts.prepare(lease, "initial", command);
+    assertThat(unavailable.state()).isEqualTo(ArtifactState.UNAVAILABLE);
+    var retry = command.toBuilder().artifactId(unavailable.id()).expectedVersion(1).build();
+    assertThat(artifacts.prepare(lease, "retry", retry).state())
+        .isEqualTo(ArtifactState.UNAVAILABLE);
   }
 
   @Test
@@ -119,10 +134,5 @@ class ArtifactRecoveryTest {
                         .build()))
         .isInstanceOf(BusinessException.class);
     assertThat(records.get(unavailable.id()).version()).isEqualTo(1);
-  }
-
-  static ArtifactSourceException problem(String code) {
-    return new ArtifactSourceException(
-        new DraftIssue(code, "/source", "diagnostic", null, Map.of()));
   }
 }

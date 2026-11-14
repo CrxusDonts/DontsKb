@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "owner settings: encrypted immutable versions + exact replay/CAS + auth/owner isolation; real JVM restart then old approval uses original Responses model/key and new task uses replacement"
+  ],
+  "responsesModelsObserved": [
+    "personal-a",
+    "personal-a",
+    "personal-a",
+    "personal-a",
+    "personal-a",
+    "personal-a",
+    "personal-b"
+  ],
+  "syntheticProvider": true,
+  "realModelVerified": false
+}

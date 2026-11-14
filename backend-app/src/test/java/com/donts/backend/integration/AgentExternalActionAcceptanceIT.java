@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -91,7 +92,9 @@ class AgentExternalActionAcceptanceIT {
         op(),
         "外部正式操作",
         AgentPersistenceAcceptanceIT.MODEL,
-        test.getTestMethod().orElseThrow().getName().startsWith("unified") ? "agent" : "action",
+        test.getTestMethod().orElseThrow().getName().startsWith("unified")
+            ? TaskKind.AGENT
+            : TaskKind.ACTION,
         List.of());
     task = tasks.claim().orElseThrow();
     var content =
@@ -105,7 +108,7 @@ class AgentExternalActionAcceptanceIT {
 
   @Test
   void unifiedTaskPreparesExternalActionWithoutDispatchBeforeApproval() {
-    assertThat(task.kind()).isEqualTo("agent");
+    assertThat(task.kind().getCode()).isEqualTo("agent");
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("pending");
     assertThat(external.claim()).isEmpty();
     external.approve(session, proposal.id(), op(), proposal.digest());

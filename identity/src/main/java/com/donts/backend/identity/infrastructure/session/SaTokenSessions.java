@@ -31,10 +31,7 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
   @Override
   public String currentDeviceId() {
     StpUtil.checkLogin();
-    String deviceType = StpUtil.getLoginDeviceType();
-    return deviceType != null && deviceType.startsWith("device:")
-        ? deviceType.substring("device:".length())
-        : null;
+    return SaTokenDeviceTypes.extractDeviceId(StpUtil.getLoginDeviceType());
   }
 
   @Override

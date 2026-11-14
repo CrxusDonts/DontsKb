@@ -4,6 +4,7 @@ import com.donts.backend.capture.application.workflow.CaptureWorkflowStore;
 import com.donts.backend.capture.application.workflow.dto.BatchReceipt;
 import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
 import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
+import com.donts.backend.capture.domain.workflow.model.WorkflowReceiptKind;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,8 @@ public class MybatisCaptureWorkflows implements CaptureWorkflowStore {
 
   @Override
   public Optional<ConfirmationReplay> findConfirmation(String ownerId, String operationId) {
-    CaptureWorkflowRow row = mapper.findReceipt(ownerId, operationId, "document");
+    CaptureWorkflowRow row =
+        mapper.findReceipt(ownerId, operationId, WorkflowReceiptKind.DOCUMENT.getCode());
     if (row == null) {
       return Optional.empty();
     }
@@ -48,12 +50,19 @@ public class MybatisCaptureWorkflows implements CaptureWorkflowStore {
   public void recordConfirmation(
       String ownerId, String operationId, String digest, ConfirmationReceipt receipt) {
     String payload = JsonUtils.toJson(receipt);
-    mapper.insertReceipt(ownerId, operationId, "document", digest, receipt.documentId(), payload);
+    mapper.insertReceipt(
+        ownerId,
+        operationId,
+        WorkflowReceiptKind.DOCUMENT.getCode(),
+        digest,
+        receipt.documentId(),
+        payload);
   }
 
   @Override
   public Optional<BatchReplay> findBatch(String ownerId, String operationId) {
-    CaptureWorkflowRow row = mapper.findReceipt(ownerId, operationId, "batch");
+    CaptureWorkflowRow row =
+        mapper.findReceipt(ownerId, operationId, WorkflowReceiptKind.BATCH.getCode());
     if (row == null) {
       return Optional.empty();
     }
@@ -65,6 +74,7 @@ public class MybatisCaptureWorkflows implements CaptureWorkflowStore {
   public void recordBatch(
       String ownerId, String operationId, String requestHash, BatchReceipt receipt) {
     String payload = JsonUtils.toJson(receipt);
-    mapper.insertReceipt(ownerId, operationId, "batch", requestHash, null, payload);
+    mapper.insertReceipt(
+        ownerId, operationId, WorkflowReceiptKind.BATCH.getCode(), requestHash, null, payload);
   }
 }

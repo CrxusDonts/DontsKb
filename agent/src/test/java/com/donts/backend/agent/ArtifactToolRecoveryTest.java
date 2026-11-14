@@ -25,7 +25,8 @@ class ArtifactToolRecoveryTest {
           mock(BlockSources.class),
           mock(MaterialContentReader.class),
           tasks,
-          Schedulers.immediate());
+          Schedulers.immediate(),
+          mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
   final ExecutionLease lease =
       ExecutionLease.builder()
           .ownerId("owner")

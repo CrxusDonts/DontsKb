@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.mcp;
 
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
@@ -21,20 +22,19 @@ import java.time.Duration;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 
-/** 受控写入、回执核实与只读查询的内部协议执行器。 */
+/**
+ * 执行受控写入、回执核实和只读查询。
+ */
 @RequiredArgsConstructor
 final class ActionExecutor {
   /**
-   * 部署ACL批准的只读风险编码。
+   * 外部写入动作代理工具名称。
    */
-  private static final String READ = "read";
+  private static final String ACTION_TOOL_NAME = "connection_action";
 
   /**
-   * 远程幂等操作标识的协议字段名，由服务端生成。
+   * 保留公开门面的端点选择、授权回调与动态调用顺序。
    */
-  private static final String OPERATION_ID = "operationId";
-
-  /** 保留公开门面的端点选择、授权回调与动态调用顺序。 */
   private final McpGateway gateway;
 
   public McpActionContent actionContent(
@@ -62,8 +62,8 @@ final class ActionExecutor {
         .receiptTool(d.getReceiptTool())
         .catalogHash(MybatisMcpConnectionStore.hash(c.catalog()))
         .contractHash(contract)
-        .resourceId((String) args.get("resourceId"))
-        .baseRevision(((Number) args.get("baseRevision")).longValue())
+        .resourceId((String) args.get(McpActionPolicy.FIELD_RESOURCE_ID))
+        .baseRevision(((Number) args.get(McpActionPolicy.FIELD_BASE_REVISION)).longValue())
         .arguments(args)
         .inputHash(hash)
         .build();
@@ -85,8 +85,8 @@ final class ActionExecutor {
     if (!lookup) {
       args.putAll(action.arguments());
     }
-    args.put(OPERATION_ID, operation);
-    args.put("inputHash", action.inputHash());
+    args.put(McpActionPolicy.FIELD_OPERATION_ID, operation);
+    args.put(McpActionPolicy.FIELD_INPUT_HASH, action.inputHash());
     String name = lookup ? action.receiptTool() : action.tool();
     List<McpToolView> catalog = List.of(JsonUtils.fromJson(c.catalog(), McpToolView[].class));
     McpToolView tool =
@@ -105,14 +105,14 @@ final class ActionExecutor {
                   && message.get("params") instanceof Map<?, ?> params
                   && name.equals(params.get("name"))
                   && params.get("arguments") instanceof Map<?, ?> arguments
-                  && operation.equals(arguments.get(OPERATION_ID))) {
+                  && operation.equals(arguments.get(McpActionPolicy.FIELD_OPERATION_ID))) {
                 dispatched.run();
               }
             })) {
       authorize.run();
       McpTool nativeTool =
           new McpTool(
-              "connection_action",
+              ACTION_TOOL_NAME,
               name,
               "Approved immutable external operation",
               tool.inputSchema(),
@@ -124,7 +124,7 @@ final class ActionExecutor {
       ToolUseBlock block =
           ToolUseBlock.builder()
               .id(operation)
-              .name("connection_action")
+              .name(ACTION_TOOL_NAME)
               .input(args)
               .content(JsonUtils.toJson(args))
               .build();
@@ -159,7 +159,7 @@ final class ActionExecutor {
       McpConnectionData connection, McpToolView tool, ToolCallParam param, Runnable authorize) {
     // 1. 本地部署ACL与冻结目录必须同时判为只读。
     if (!gateway.profile(connection.profile()).getReadTools().contains(tool.name())
-        || !tool.risk().equals(READ)) {
+        || !McpToolRisk.READ.getCode().equals(tool.risk())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     try (McpClientWrapper client = gateway.open(connection, authorize)) {

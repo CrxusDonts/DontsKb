@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.api.content;
 
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -161,25 +162,25 @@ public final class TiptapAttributes {
   /**
    * 链接目标的协议字段名。
    */
-  public static final String HREF = "href";
+  public static final String HREF = EditorMark.HREF;
 
   /**
    * 链接打开方式的协议字段名。
    */
-  public static final String TARGET = "target";
+  public static final String TARGET = EditorMark.TARGET;
 
   /**
    * 链接关系的协议字段名。
    */
-  public static final String REL = "rel";
+  public static final String REL = EditorMark.REL;
 
   /**
    * 链接样式类的协议字段名。
    */
-  public static final String CSS_CLASS = "class";
+  public static final String CSS_CLASS = EditorMark.CSS_CLASS;
 
   /**
    * 文字或背景颜色的协议字段名。
    */
-  public static final String COLOR = "color";
+  public static final String COLOR = EditorMark.COLOR;
 }

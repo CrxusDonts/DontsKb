@@ -4,7 +4,6 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.model.ContentLinkRules;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -14,10 +13,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PublishingRules {
   /**
-   * 可作为公开图片的安全媒体元数据类型。
+   * 公开博客文章页面路由前缀。
    */
-  public static final Set<String> IMAGE_TYPES =
-      Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
+  public static final String PUBLIC_BLOG_PATH_PREFIX = "/blog/";
+
+  /**
+   * 公开博客只读接口与媒体访问前缀。
+   */
+  public static final String PUBLIC_BLOG_API_PREFIX = "/api/v1/public/blog/";
 
   public static String text(String value, int max, boolean empty) {
     if (value == null

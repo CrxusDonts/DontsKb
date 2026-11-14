@@ -191,6 +191,16 @@ Agent的语义适配只生成知识模块公开`ContentEditOperation`，正式�
 
 ## 个人模型设置与任务版本
 
+Responses 使用固定 AgentScope 2.0.4 原生摘要与工具增量；应用只在最终完整性校验后允许框架派发工具。`preparing:<tool>` 是持久化的展示进度，不预留执行预算、不代表调用已经执行。推理摘要由个人模型版本的 `reasoningSummary` 明确选择，V49保存不可变版本；不支持时直接暴露供应商错误，不隐式降级重发。
+
+恢复按真实框架断点区分未派发 PENDING、权限确认和带 external request 标记的外部执行；后者只有匹配的正式业务回执才能续接。受控 MCP 使用原生客户端握手和显式有界分页；沙箱在命令前后保存工作区，成功结果必须匹配执行后快照，未知命令不得自动重派。验证范围见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
+
 `application/model/ModelSettings`负责owner隔离、CAS及操作回执；V39维护配置头、不可变版本和原操作结果。个人版本先注册现有模型外键，任务受理按owner选当前版本，后台工厂仅按可信lease的owner/modelId/modelVersion读取原版本。地址、模型或Key更新不改变已受理的Responses任务，个人停用不自动回退部署默认。
 
 Key只经统一Bearer写入，使用独立部署主密钥和owner/model版本AAD的AES-256-GCM保存。网页只读`hasApiKey`和非秘密元数据，空Key保持个人旧凭据，不能复用部署Key。连接验证字面IP和全部DNS结果，禁止私网/元数据、重定向与代理；模型根基础地址适配不放宽MCP路径策略。详见[模型服务设置](features/model-settings.md)。
+
+Agent 的所有 E2B 执行经 `infrastructure.sandbox.E2bRuntime` 与 `E2bExecutionSession` 创建/连接/收尾，`E2bFiles` 统一文件协议；`SandboxExecutionTemplate` 是服务端预置程序及输入/输出文件约定。图表组件只做业务编码/校验，不依赖 E2B SDK 或 OkHttp，通用任务桥接也不自行构建 SDK/HTTP；`SandboxRuntimeArchitectureTest` 固定此边界。单一环境包含图表和 Python/Node，详见[代码沙箱](features/agent-sandbox.md)。
+
+### Agent 按需执行环境
+
+通用Agent固定工具目录包含受限远端文件/执行工具，是否实际启动由工具使用决定，不由客户端模式位决定。DemandSandbox在逻辑会话构建时只冻结材料/技能元数据，首次I/O才经SandboxExecution创建、恢复和投影；心跳读取不等待初始化锁。任务受理的executionInputs仅为材料，V48按真实使用激活预算且累计旧用量。正式文章/MCP审批和源码产品回执继续独立提交。框架内部收件箱/async登记使用每Harness独立内存Filesystem，不访问E2B，不承接产品权威状态；本轮不启用后台异步工具或子Agent。

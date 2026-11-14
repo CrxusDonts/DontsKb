@@ -18,7 +18,7 @@ import lombok.Builder;
  * @param source       私人来源的独立快照
  * @param metadata     文章资料快照
  * @param site         站点资料快照
- * @param projection   可检查公开投影
+ * @param projection   公开内容及转换警告
  * @param resources    资源保留及匿名授权清单
  * @param version      当前主体递增公开版本
  * @param expiresAt    预览到期时间
@@ -40,14 +40,13 @@ public record PublicationSnapshot(
     long version,
     Instant expiresAt) {
   /**
-   * 文章快照类型的稳定协议编码。
+   * 将快照种类编码解析为强类型发布种类枚举。
+   *
+   * @return 发布种类枚举
    */
-  public static final String KIND_POST = "post";
-
-  /**
-   * 站点快照类型的稳定协议编码。
-   */
-  public static final String KIND_SITE = "site";
+  public PublicationKind kindEnum() {
+    return PublicationKind.fromCode(kind);
+  }
 
   public PublicationSnapshot {
     resources = List.copyOf(resources);

@@ -24,17 +24,17 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 class IdentityFlowTest {
   /**
-   * 账号持久化边界替身。
+   * 模拟账号读写。
    */
   private final AccountRepository accounts = mock(AccountRepository.class);
 
   /**
-   * 会话边界替身，避免快速测试连接 Redis。
+   * 模拟会话，快速测试无需连接 Redis。
    */
   private final SessionGateway sessions = mock(SessionGateway.class);
 
   /**
-   * 登录限流边界替身。
+   * 模拟登录限流。
    */
   private final LoginThrottle throttle = mock(LoginThrottle.class);
 
@@ -44,12 +44,12 @@ class IdentityFlowTest {
   private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
   /**
-   * 独立设备撤销用例；实际数据库和Redis协作由真实集成测试覆盖。
+   * 模拟设备撤销；数据库和 Redis 的协作另有集成测试。
    */
   private final DeviceAuthorizationService devices = mock(DeviceAuthorizationService.class);
 
   /**
-   * 被测认证业务流程。
+   * 被测认证服务。
    */
   private final IdentityService service =
       new IdentityService(accounts, sessions, throttle, encoder, Clock.systemUTC(), devices);

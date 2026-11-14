@@ -1,15 +1,21 @@
 package com.donts.backend.agent.infrastructure.persistence.approval;
 
+import com.donts.backend.agent.application.approval.dto.ApprovalAction;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
+import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
@@ -41,54 +47,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MybatisApprovalStore implements ApprovalStore {
   /**
-   * 收集条目提案与回执的类型编码。
+   * 收集条目提案无固定已有目标时的占位目标标识。
    */
-  private static final String CAPTURE = "capture_note";
+  private static final String TARGET_NEW_INBOX = "new-inbox";
 
   /**
-   * 新建知识页面提案与回执的稳定类型编码。
+   * 提案确认因过期而失败时的原因编码。
    */
-  private static final String CREATE = "document_create";
-
-  /**
-   * 已有页面编辑提案与回执的类型编码。
-   */
-  private static final String EDIT = "document_edit";
-
-  /**
-   * 业务操作完成后的结果事件编码。
-   */
-  private static final String RESULT = "result";
-
-  /**
-   * 提案已过期的状态编码。
-   */
-  private static final String EXPIRED = "expired";
-
-  /**
-   * 用户确认操作的幂等指纹前缀。
-   */
-  private static final String CONFIRM = "confirm";
-
-  /**
-   * 提案待确认的状态编码。
-   */
-  private static final String PENDING = "pending";
-
-  /**
-   * 提案已成功执行的状态编码。
-   */
-  private static final String APPLIED = "applied";
-
-  /**
-   * 提案或外部操作被拒绝的状态编码。
-   */
-  private static final String REJECTED = "rejected";
-
-  /**
-   * 任务或提案已取消的状态编码。
-   */
-  private static final String CANCELLED = "cancelled";
+  private static final String REASON_PROPOSAL_EXPIRED = "proposal_expired";
 
   /**
    * 收集模块公开业务入口，用于校验和创建收集条目。
@@ -106,7 +72,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   private final ApprovalMapper mapper;
 
   /**
-   * 权威任务与会话持久化入口，用于归属、状态与锁校验。
+   * 读取任务和会话，用于校验归属、状态和锁。
    */
   private final AgentMapper agents;
 
@@ -116,7 +82,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   private final ConversationEvents events;
 
   /**
-   * 权威任务存储与执行租约校验入口。
+   * 读取任务并校验执行租约。
    */
   private final TaskStore tasks;
 
@@ -143,8 +109,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   /**
    * 正文与作品在同一业务事务绑定。
    */
-  private final com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore
-      documentArtifacts;
+  private final DocumentArtifactStore documentArtifacts;
 
   private static String sha(String data) {
     try {
@@ -167,7 +132,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Transactional
   public ProposalSummary prepareCreate(
       ExecutionLease lease, String call, CreateProposalContent content) {
-    if (!TaskKind.AGENT.getCode().equals(lease.kind())) {
+    if (lease.requireKind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return freeze(lease, call, content.operationId(), content);
@@ -208,12 +173,12 @@ public class MybatisApprovalStore implements ApprovalStore {
           row.setCallId(call);
           row.setTargetId(document);
           if (content instanceof CreateProposalContent create) {
-            row.setKind(CREATE);
+            row.setKind(ProposalKind.DOCUMENT_CREATE.getCode());
             row.setBaseRevision(0);
             row.setSummary("新建页面：" + create.title());
           } else {
             EditProposalContent edit = (EditProposalContent) content;
-            row.setKind(EDIT);
+            row.setKind(ProposalKind.DOCUMENT_EDIT.getCode());
             row.setBaseRevision(edit.plan().baseRevision());
             row.setSummary("修改文章：" + edit.prepared().before().title());
           }
@@ -228,8 +193,8 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Override
   @Transactional
   public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
-    TaskKind.fromCode(lease.kind());
-    if (!lease.kind().equals("collect") && !lease.kind().equals(TaskKind.AGENT.getCode())) {
+    TaskKind taskKind = lease.requireKind();
+    if (taskKind != TaskKind.COLLECT && taskKind != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Note checked = captures.validateNote(note.title(), note.text());
@@ -239,10 +204,12 @@ public class MybatisApprovalStore implements ApprovalStore {
           if (call == null || call.isBlank() || call.length() > 200) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
           }
-          String body = JsonUtils.toJson(checked), digest = sha(body);
+          String body = JsonUtils.toJson(checked);
+          String digest = sha(body);
           ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
           if (previous != null) {
-            if (!previous.getKind().equals(CAPTURE) || !previous.getDigest().equals(digest)) {
+            if (ProposalKind.fromCode(previous.getKind()) != ProposalKind.CAPTURE_NOTE
+                || !previous.getDigest().equals(digest)) {
               throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
             }
             return previous.view();
@@ -257,8 +224,8 @@ public class MybatisApprovalStore implements ApprovalStore {
           row.setRunId(lease.runId());
           row.setGoalRevision(lease.goalRevision());
           row.setCallId(call);
-          row.setKind(CAPTURE);
-          row.setTargetId("new-inbox");
+          row.setKind(ProposalKind.CAPTURE_NOTE.getCode());
+          row.setTargetId(TARGET_NEW_INBOX);
           row.setBaseRevision(0);
           row.setSummary("新建收集条目：" + (checked.title() == null ? "文字条目" : checked.title()));
           row.setDigest(digest);
@@ -278,13 +245,14 @@ public class MybatisApprovalStore implements ApprovalStore {
           ProposalRow row = require(lease.ownerId(), id);
           if (!row.getTaskId().equals(lease.taskId())
               || row.getGoalRevision() != lease.goalRevision()
-              || !row.getKind().equals(CAPTURE)) {
+              || ProposalKind.fromCode(row.getKind()) != ProposalKind.CAPTURE_NOTE) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
-          if (row.getStatus().equals(APPLIED)) {
+          ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
+          if (status == ProposalStatus.APPLIED) {
             return true;
           }
-          if (!row.getStatus().equals(PENDING)) {
+          if (status != ProposalStatus.PENDING) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
           // 自动执行只消费准入时冻结且当前设备仍有效的授权；没有授权则等待确认。
@@ -298,7 +266,8 @@ public class MybatisApprovalStore implements ApprovalStore {
           // 3. 创建收集、保存回执和确认操作后再重新排队，事件与业务写入共同提交。
           applyCapture(row);
           mapper.usedGrant(id, grant.get());
-          events.appendTask(agents.task(lease.ownerId(), lease.taskId()), RESULT);
+          events.appendTask(
+              agents.task(lease.ownerId(), lease.taskId()), ConversationEventKind.RESULT);
           return true;
         });
   }
@@ -308,26 +277,33 @@ public class MybatisApprovalStore implements ApprovalStore {
   public ProposalSummary confirmCapture(
       SessionReference session, String id, String operation, String digest) {
     // 1. 锁定所属会话并核对确认幂等键，终态提案直接返回既有结果。
-    ProposalRow row = locked(session.ownerId(), id, operation, CONFIRM, digest);
-    if (Set.of(APPLIED, EXPIRED, REJECTED, CANCELLED).contains(row.getStatus())) {
+    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.CONFIRM, digest);
+    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
+    if (EnumSet.of(
+            ProposalStatus.APPLIED,
+            ProposalStatus.EXPIRED,
+            ProposalStatus.REJECTED,
+            ProposalStatus.CANCELLED)
+        .contains(status)) {
       return row.view();
     }
     // 2. 重新核对设备授权、目标修订与提案摘要，避免确认过时内容。
     TaskRow task = agents.task(session.ownerId(), row.getTaskId());
     validate(session, task, row, digest);
-    if (!row.getStatus().equals(PENDING) || !row.getKind().equals(CAPTURE)) {
+    if (status != ProposalStatus.PENDING
+        || ProposalKind.fromCode(row.getKind()) != ProposalKind.CAPTURE_NOTE) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     if (!row.getExpiresAt().isAfter(Instant.now())) {
-      mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
-      return fail(row, EXPIRED, "proposal_expired");
+      mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
+      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
     }
     applyCapture(row);
-    mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
+    mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
     if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
     }
-    events.appendTask(task, RESULT);
+    events.appendTask(task, ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);
     return resolved.view();
   }
@@ -338,7 +314,7 @@ public class MybatisApprovalStore implements ApprovalStore {
     Snapshot saved = captures.createNote(row.getOwnerId(), row.getId(), note);
     OperationReceipt receipt =
         OperationReceipt.builder()
-            .action(CAPTURE)
+            .action(ProposalKind.CAPTURE_NOTE.getCode())
             .targetId(saved.id())
             .operationId(row.getId())
             .revision(saved.revision())
@@ -346,7 +322,7 @@ public class MybatisApprovalStore implements ApprovalStore {
             .changedBlockIds(List.of())
             .build();
     String receiptJson = JsonUtils.toJson(receipt);
-    mapper.resolve(row.getId(), APPLIED, receiptJson);
+    mapper.resolve(row.getId(), ProposalStatus.APPLIED.getCode(), receiptJson);
   }
 
   @Override
@@ -422,9 +398,11 @@ public class MybatisApprovalStore implements ApprovalStore {
   private ProposalSummary confirmDocument(
       SessionReference session, String id, String operation, String digest, Object content) {
     // 1. 在会话锁内核对确认操作与提案摘要，已完成请求返回原有回执。
-    ProposalRow row = locked(session.ownerId(), id, operation, CONFIRM, digest);
-    if (!row.getStatus().equals(PENDING)) {
-      if (Set.of(APPLIED, "conflicted", EXPIRED).contains(row.getStatus())) {
+    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.CONFIRM, digest);
+    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
+    if (status != ProposalStatus.PENDING) {
+      if (EnumSet.of(ProposalStatus.APPLIED, ProposalStatus.CONFLICTED, ProposalStatus.EXPIRED)
+          .contains(status)) {
         return row.view();
       }
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -435,11 +413,12 @@ public class MybatisApprovalStore implements ApprovalStore {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     if (!row.getExpiresAt().isAfter(Instant.now())) {
-      mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
-      return fail(row, EXPIRED, "proposal_expired");
+      mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
+      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
     }
     OperationReceipt receipt;
-    if (row.getKind().equals(CREATE) && content instanceof CreateProposalContent create) {
+    ProposalKind kind = ProposalKind.fromCode(row.getKind());
+    if (kind == ProposalKind.DOCUMENT_CREATE && content instanceof CreateProposalContent create) {
       DocumentSnapshot saved =
           knowledge.createDocument(
               session.ownerId(),
@@ -454,7 +433,7 @@ public class MybatisApprovalStore implements ApprovalStore {
                   Map.of("title", saved.title(), "content", saved.content())));
       receipt =
           OperationReceipt.builder()
-              .action(CREATE)
+              .action(ProposalKind.DOCUMENT_CREATE.getCode())
               .targetId(saved.id())
               .operationId(create.operationId())
               .revision(saved.revision())
@@ -462,18 +441,18 @@ public class MybatisApprovalStore implements ApprovalStore {
               .changedBlockIds(
                   saved.content().editor().children().stream().map(n -> n.blockId()).toList())
               .build();
-    } else if (row.getKind().equals(EDIT) && content instanceof EditProposalContent edit) {
+    } else if (kind == ProposalKind.DOCUMENT_EDIT && content instanceof EditProposalContent edit) {
       // 2. 旧编辑提案仍要求原修订有效；新建页面没有已有修订可比较。
       if (!edits.currentRevision(session.ownerId(), row.getTargetId(), row.getBaseRevision())) {
-        mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
-        return fail(row, "conflicted", "revision_conflict");
+        mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
+        return fail(row, ProposalStatus.CONFLICTED, "revision_conflict");
       }
       CommitContentEdit command =
           new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
       EditReceipt saved = edits.commit(session.ownerId(), row.getTargetId(), command);
       receipt =
           OperationReceipt.builder()
-              .action(EDIT)
+              .action(ProposalKind.DOCUMENT_EDIT.getCode())
               .targetId(saved.documentId())
               .operationId(saved.operationId())
               .revision(saved.revision())
@@ -486,12 +465,12 @@ public class MybatisApprovalStore implements ApprovalStore {
     documentArtifacts.bind(session.ownerId(), id);
     // 4. 编辑回执、确认幂等记录、重新排队和事件与正文修改共同提交。
     String receiptJson = JsonUtils.toJson(receipt);
-    mapper.resolve(id, APPLIED, receiptJson);
-    mapper.record(session.ownerId(), operation, id, CONFIRM, digest);
+    mapper.resolve(id, ProposalStatus.APPLIED.getCode(), receiptJson);
+    mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
     if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
     }
-    events.appendTask(task, RESULT);
+    events.appendTask(task, ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);
     return resolved.view();
   }
@@ -501,20 +480,21 @@ public class MybatisApprovalStore implements ApprovalStore {
   public ProposalSummary reject(
       SessionReference session, String id, String operation, String digest) {
     // 在同一会话锁下记录拒绝并使其他提案失效，任务受阻而不执行任何提案内容。
-    ProposalRow row = locked(session.ownerId(), id, operation, "reject", digest);
-    if (row.getStatus().equals(REJECTED)) {
+    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.REJECT, digest);
+    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
+    if (status == ProposalStatus.REJECTED) {
       return row.view();
     }
     TaskRow task = agents.task(session.ownerId(), row.getTaskId());
     validate(session, task, row, digest);
-    if (!row.getStatus().equals(PENDING)) {
+    if (status != ProposalStatus.PENDING) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    mapper.record(session.ownerId(), operation, id, "reject", digest);
-    mapper.resolve(id, REJECTED, null);
-    mapper.invalidate(task.getId(), CANCELLED);
-    agents.finishTask(task.getId(), "blocked", null, "proposal_rejected");
-    events.appendTask(task, "approval");
+    mapper.record(session.ownerId(), operation, id, ApprovalAction.REJECT.getCode(), digest);
+    mapper.resolve(id, ProposalStatus.REJECTED.getCode(), null);
+    mapper.invalidate(task.getId(), ProposalStatus.CANCELLED.getCode());
+    agents.finishTask(task.getId(), TaskStatus.BLOCKED.getCode(), null, "proposal_rejected");
+    events.appendTask(task, ConversationEventKind.APPROVAL);
     ProposalRow resolved = require(session.ownerId(), id);
     return resolved.view();
   }
@@ -544,7 +524,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   private ProposalRow locked(
-      String owner, String id, String operation, String action, String digest) {
+      String owner, String id, String operation, ApprovalAction action, String digest) {
     // 先以可信账号定位提案与会话，再在会话锁内检查操作键和摘要。
     ProposalRow original = require(owner, id);
     TaskRow task = agents.task(owner, original.getTaskId());
@@ -554,7 +534,7 @@ public class MybatisApprovalStore implements ApprovalStore {
     ProposalRow previous = mapper.operation(owner, operation);
     if (previous != null
         && (!previous.getId().equals(id)
-            || !mapper.fingerprint(owner, operation).equals(action + ":" + digest))) {
+            || !mapper.fingerprint(owner, operation).equals(action.getCode() + ":" + digest))) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     ProposalRow row = require(owner, id);
@@ -569,18 +549,19 @@ public class MybatisApprovalStore implements ApprovalStore {
         || !identity.isActive(new SessionReference(task.getOwnerId(), task.getSessionDigest()))) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
-    if (!task.getStatus().equals("waiting_confirmation")
+    if (TaskStatus.fromCode(task.getStatus()) != TaskStatus.WAITING_CONFIRMATION
         || task.getGoalRevision() != row.getGoalRevision()
         || !digest.equals(row.getDigest())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
   }
 
-  private ProposalSummary fail(ProposalRow row, String status, String reason) {
-    mapper.resolve(row.getId(), status, null);
-    mapper.invalidate(row.getTaskId(), CANCELLED);
-    agents.finishTask(row.getTaskId(), "blocked", null, reason);
-    events.appendTask(agents.task(row.getOwnerId(), row.getTaskId()), "approval");
+  private ProposalSummary fail(ProposalRow row, ProposalStatus status, String reason) {
+    mapper.resolve(row.getId(), status.getCode(), null);
+    mapper.invalidate(row.getTaskId(), ProposalStatus.CANCELLED.getCode());
+    agents.finishTask(row.getTaskId(), TaskStatus.BLOCKED.getCode(), null, reason);
+    events.appendTask(
+        agents.task(row.getOwnerId(), row.getTaskId()), ConversationEventKind.APPROVAL);
     ProposalRow saved = require(row.getOwnerId(), row.getId());
     return saved.view();
   }

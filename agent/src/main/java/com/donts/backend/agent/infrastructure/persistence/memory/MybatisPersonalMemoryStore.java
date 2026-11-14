@@ -29,7 +29,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   private final PersonalMemoryMapper mapper;
 
   /**
-   * 权威任务与会话持久化入口，用于归属、状态与锁校验。
+   * 读取任务和会话，用于校验归属、状态和锁。
    */
   private final AgentMapper agents;
 

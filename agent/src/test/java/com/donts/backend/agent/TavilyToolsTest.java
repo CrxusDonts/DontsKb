@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -35,7 +36,7 @@ class TavilyToolsTest {
           .taskId("task")
           .runId("run")
           .goalRevision(1)
-          .kind("agent")
+          .kind(TaskKind.AGENT)
           .build();
 
   @BeforeEach

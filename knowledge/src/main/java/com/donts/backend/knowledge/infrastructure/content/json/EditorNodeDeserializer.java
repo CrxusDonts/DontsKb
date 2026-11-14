@@ -3,6 +3,7 @@ package com.donts.backend.knowledge.infrastructure.content.json;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
@@ -19,12 +20,16 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
   /**
    * 节点仅接受公开协议字段，不能因自定义解码绕过统一严格JSON输入。
    */
-  private static final String CONTENT = "content";
-
   /**
    * 节点协议允许的全部字段。
    */
-  private static final Set<String> FIELDS = Set.of("type", "attrs", "text", CONTENT, "marks");
+  private static final Set<String> FIELDS =
+      Set.of(
+          TiptapWireKeys.TYPE,
+          TiptapWireKeys.ATTRS,
+          TiptapWireKeys.TEXT,
+          TiptapWireKeys.CONTENT,
+          TiptapWireKeys.MARKS);
 
   EditorNodeDeserializer() {
     super(EditorNode.class);
@@ -47,7 +52,7 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
         if (!json.isObject() || !FIELDS.containsAll(json.propertyNames())) {
           throw invalid();
         }
-        JsonNode children = json.get(CONTENT);
+        JsonNode children = json.get(TiptapWireKeys.CONTENT);
         if (children != null && !children.isNull() && !children.isArray()) {
           throw invalid();
         }
@@ -73,7 +78,7 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
    */
   private EditorNode decodeNode(
       JsonNode json, Map<JsonNode, EditorNode> decoded, DeserializationContext context) {
-    JsonNode childrenJson = json.get(CONTENT);
+    JsonNode childrenJson = json.get(TiptapWireKeys.CONTENT);
     List<EditorNode> children = null;
     if (childrenJson != null && !childrenJson.isNull()) {
       children = new ArrayList<>(childrenJson.size());
@@ -81,7 +86,7 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
         children.add(decoded.remove(child));
       }
     }
-    JsonNode attributesJson = json.get("attrs");
+    JsonNode attributesJson = json.get(TiptapWireKeys.ATTRS);
     Map<String, Object> attributes = null;
     if (attributesJson != null && !attributesJson.isNull()) {
       if (!attributesJson.isObject()) {
@@ -94,7 +99,7 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
                   .getTypeFactory()
                   .constructMapType(LinkedHashMap.class, String.class, Object.class));
     }
-    JsonNode marksJson = json.get("marks");
+    JsonNode marksJson = json.get(TiptapWireKeys.MARKS);
     List<EditorMark> marks = null;
     if (marksJson != null && !marksJson.isNull()) {
       if (!marksJson.isArray()) {
@@ -106,7 +111,11 @@ final class EditorNodeDeserializer extends StdDeserializer<EditorNode> {
               context.getTypeFactory().constructCollectionType(List.class, EditorMark.class));
     }
     return TiptapNodes.node(
-        text(json.get("type")), attributes, text(json.get("text")), children, marks);
+        text(json.get(TiptapWireKeys.TYPE)),
+        attributes,
+        text(json.get(TiptapWireKeys.TEXT)),
+        children,
+        marks);
   }
 
   private String text(JsonNode value) {

@@ -58,7 +58,7 @@ class ContainerStartupIT {
               "backend-app/target/donts-backend.jar", Path.of("target", "donts-backend.jar"));
 
   /**
-   * 真正以非 root 用户运行的应用容器，数据源仅指向本次隔离中间件。
+   * 以非 root 用户运行的应用容器，仅连接测试专用中间件。
    */
   @Container
   private static final GenericContainer<?> BACKEND =

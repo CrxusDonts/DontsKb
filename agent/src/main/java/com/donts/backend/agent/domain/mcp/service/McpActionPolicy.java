@@ -1,6 +1,7 @@
 package com.donts.backend.agent.domain.mcp.service;
 
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
+import com.donts.backend.agent.domain.mcp.model.ExternalReceiptStatus;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.List;
@@ -10,9 +11,48 @@ import java.util.Map.Entry;
 import java.util.Set;
 
 /**
- * 外部动作参数与独立权威回执的绑定规则。
+ * 外部动作参数与独立回执的匹配规则。
  */
 public final class McpActionPolicy {
+  /**
+   * 外部工具目录声明外部动作协议的扩展字段键。
+   */
+  public static final String ACTION_EXTENSION_KEY = "x-dontskb-action";
+
+  /**
+   * 外部动作参数与回执协议中的操作身份字段。
+   */
+  public static final String FIELD_OPERATION_ID = "operationId";
+
+  /**
+   * 外部动作参数与回执协议中的输入摘要字段。
+   */
+  public static final String FIELD_INPUT_HASH = "inputHash";
+
+  /**
+   * 外部动作写入目标的资源标识字段。
+   */
+  public static final String FIELD_RESOURCE_ID = "resourceId";
+
+  /**
+   * 外部动作写入目标的基准版本字段。
+   */
+  public static final String FIELD_BASE_REVISION = "baseRevision";
+
+  /**
+   * 禁止由模型在普通参数中自行传入的标准化敏感字段名集合。
+   */
+  private static final Set<String> FORBIDDEN_NORMALIZED_KEYS =
+      Set.of(
+          "operationid",
+          "inputhash",
+          "password",
+          "secret",
+          "authorization",
+          "apikey",
+          "accesstoken",
+          "refreshtoken");
+
   private McpActionPolicy() {}
 
   public static void arguments(Map<String, Object> args) {
@@ -23,8 +63,8 @@ public final class McpActionPolicy {
     inspect(args, 0);
 
     // 2. 写操作必须明确资源和非负整数基准版本，后续审批绑定完整输入。
-    Object resource = args.get("resourceId");
-    Object revision = args.get("baseRevision");
+    Object resource = args.get(FIELD_RESOURCE_ID);
+    Object revision = args.get(FIELD_BASE_REVISION);
     if (!(resource instanceof String s)
         || s.isBlank()
         || s.length() > 200
@@ -43,16 +83,7 @@ public final class McpActionPolicy {
       for (Entry<?, ?> entry : map.entrySet()) {
         String key =
             entry.getKey().toString().replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
-        if (Set.of(
-                "operationid",
-                "inputhash",
-                "password",
-                "secret",
-                "authorization",
-                "apikey",
-                "accesstoken",
-                "refreshtoken")
-            .contains(key)) {
+        if (FORBIDDEN_NORMALIZED_KEYS.contains(key)) {
           invalid();
         }
         inspect(entry.getValue(), depth + 1);
@@ -75,13 +106,13 @@ public final class McpActionPolicy {
     if (r == null
         || !operation.equals(r.operationId())
         || !hash.equals(r.inputHash())
-        || r.status() == null
-        || !Set.of("applied", "rejected", "pending", "not_found").contains(r.status())) {
+        || r.status() == null) {
       invalid();
     }
+    ExternalReceiptStatus status = r.statusEnum();
 
     // 2. applied 还需证明目标、结果版本与摘要；其他状态保持未应用语义。
-    if ("applied".equals(r.status())
+    if (status == ExternalReceiptStatus.APPLIED
         && (!resource.equals(r.targetId())
             || r.revision() == null
             || r.revision() < base

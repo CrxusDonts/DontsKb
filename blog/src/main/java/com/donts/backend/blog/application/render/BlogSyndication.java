@@ -24,11 +24,6 @@ import org.w3c.dom.Element;
 @RequiredArgsConstructor
 public class BlogSyndication {
   /**
-   * RSS和sitemap共用的公开博客路径前缀。
-   */
-  private static final String BLOG_PATH_PREFIX = "/blog/";
-
-  /**
    * sitemap的标准地址元素。
    */
   private static final String SITEMAP_LOCATION = "loc";
@@ -56,12 +51,12 @@ public class BlogSyndication {
       Element channel = document.createElement("channel");
       rss.appendChild(channel);
       text(document, channel, "title", site.name());
-      text(document, channel, "link", origin + BLOG_PATH_PREFIX + key);
+      text(document, channel, "link", origin + PublishingRules.PUBLIC_BLOG_PATH_PREFIX + key);
       text(document, channel, "description", site.tagline());
       for (PublicBlogPostSummary post : page.items()) {
         Element item = document.createElement("item");
         channel.appendChild(item);
-        String url = origin + BLOG_PATH_PREFIX + key + "/" + post.slug();
+        String url = origin + PublishingRules.PUBLIC_BLOG_PATH_PREFIX + key + "/" + post.slug();
         text(document, item, "title", post.title());
         text(document, item, "link", url);
         text(document, item, "guid", url);
@@ -100,7 +95,7 @@ public class BlogSyndication {
             document,
             sitemap,
             SITEMAP_LOCATION,
-            origin + "/api/v1/public/blog/" + key + "/sitemap/" + page + ".xml");
+            origin + PublishingRules.PUBLIC_BLOG_API_PREFIX + key + "/sitemap/" + page + ".xml");
       }
       return BlogRenderer.serialize(document, false);
     } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
@@ -122,12 +117,20 @@ public class BlogSyndication {
       if (page == 1) {
         Element url = document.createElement("url");
         root.appendChild(url);
-        text(document, url, SITEMAP_LOCATION, origin + BLOG_PATH_PREFIX + key);
+        text(
+            document,
+            url,
+            SITEMAP_LOCATION,
+            origin + PublishingRules.PUBLIC_BLOG_PATH_PREFIX + key);
       }
       for (PublicBlogPostSummary post : result.items()) {
         Element url = document.createElement("url");
         root.appendChild(url);
-        text(document, url, SITEMAP_LOCATION, origin + BLOG_PATH_PREFIX + key + "/" + post.slug());
+        text(
+            document,
+            url,
+            SITEMAP_LOCATION,
+            origin + PublishingRules.PUBLIC_BLOG_PATH_PREFIX + key + "/" + post.slug());
         text(document, url, "lastmod", post.updatedAt().toString());
       }
       return BlogRenderer.serialize(document, false);

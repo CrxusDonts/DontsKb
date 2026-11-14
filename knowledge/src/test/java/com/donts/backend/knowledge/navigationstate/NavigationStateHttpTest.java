@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class NavigationStateHttpTest {
   /**
-   * 仅替换外部存储，HTTP 绑定、状态业务和树位置规范化均真实执行。
+   * 模拟存储，测试 HTTP 绑定和导航状态处理。
    */
   private final NavigationStateRepository repository = mock(NavigationStateRepository.class);
 
@@ -33,12 +33,12 @@ class NavigationStateHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 确定性的服务端访问时刻。
+   * 固定访问时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 采用统一严格 JSON 的真实 HTTP 控制器。
+   * 使用统一 JSON 配置的 HTTP 控制器。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(

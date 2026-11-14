@@ -61,7 +61,8 @@ public class AgentController {
             request.goal(),
             request.kind(),
             request.contextDocumentIds(),
-            request.contextCaptureIds());
+            request.contextCaptureIds(),
+            request.executionInputs());
     return ApiResponse.success(task);
   }
 

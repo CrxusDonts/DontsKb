@@ -61,6 +61,8 @@ python3 scripts/dev.py run
 600 的 `.local/assets.env`，不向已有 development.env 混写或覆盖凭据。对已有开发栈再次执行 up 会补齐对象存储服务与私有桶，保留数据库、Redis
 及数据卷。
 
+`run` / `workspace.py` 只读加载可选私有 `agent-model.env` 的 `BACKEND_AGENT_*` 配置，支持 `E2B_SANDBOX_API_KEY` / `TAVILY_API_KEY` 别名；显式部署变量优先，不接受该文件覆盖数据库配置，也不执行shell插值。唯一E2B环境从 `BACKEND_AGENT_SANDBOX_TEMPLATE_ID` 或 `.local/e2b-sandbox.json` 读取，图表与一般代码共用；旧renderer元数据保留但不再加载。Agent配置只进入Java，不传Web或博客，不改写原环境文件，不自动开启生产开关。模板构建见[作品准备](features/agent-rich-content.md#通用沙箱执行模板)。
+
 `init-user` 需要已构建的 JAR，交互读取并确认密码；用户名为 3–64 个小写字母、数字、下划线、点或短横线，首位为字母，输入大小写会归一化。密码至少
 12 个字符且 UTF-8 不超过 72 字节。账号初始化运行真实迁移和账号业务，不启动 Web 服务；已有账号拒绝创建，不重置摘要。
 

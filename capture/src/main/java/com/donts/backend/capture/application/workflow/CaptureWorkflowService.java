@@ -7,7 +7,6 @@ import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.Confi
 import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.StoredPreview;
 import com.donts.backend.capture.application.workflow.dto.*;
 import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureAction;
 import com.donts.backend.capture.domain.model.CaptureInput;
 import com.donts.backend.capture.domain.model.OrganizationState;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
@@ -19,7 +18,10 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.FieldValue;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageAttributes;
@@ -49,7 +51,7 @@ public class CaptureWorkflowService {
   private final CaptureRepository cards;
 
   /**
-   * 私有冻结预览和独立成功回执的持久化边界。
+   * 保存私有预览和成功回执。
    */
   private final CaptureWorkflowStore workflows;
 
@@ -334,8 +336,7 @@ public class CaptureWorkflowService {
         changed = current.withDocuments(selection.baseRevision(), List.copyOf(targets), now);
       } else {
         changed =
-            current.transition(
-                selection.baseRevision(), CaptureAction.fromCode(input.action().getCode()), now);
+            current.transition(selection.baseRevision(), input.action().toCaptureAction(), now);
       }
       changedCards.add(changed);
     }
@@ -393,7 +394,10 @@ public class CaptureWorkflowService {
         result.add(literalParagraph("来源"));
         List<EditorMark> marks =
             card.sourceUrl().length() <= 2048
-                ? List.of(new EditorMark("link", Map.of("href", card.sourceUrl())))
+                ? List.of(
+                    new EditorMark(
+                        EditorMarkType.LINK.getCode(),
+                        Map.of(TiptapAttributes.HREF, card.sourceUrl())))
                 : null;
         TextBlockAttributes sourceAttributes =
             new TextBlockAttributes(
@@ -433,10 +437,8 @@ public class CaptureWorkflowService {
   }
 
   private EditorNode materialAssetBlock(AssetView asset) {
-    Set<String> imageTypes =
-        Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
     String blockId = UUID.randomUUID().toString();
-    if (imageTypes.contains(asset.contentType())) {
+    if (EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType())) {
       AssetImageAttributes attributes =
           new AssetImageAttributes(
               FieldValue.of(blockId),

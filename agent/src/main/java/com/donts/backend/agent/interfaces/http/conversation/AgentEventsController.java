@@ -1,6 +1,7 @@
 package com.donts.backend.agent.interfaces.http.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.events.EventSignal.Subscription;
@@ -28,16 +29,23 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEvent
 @RequiredArgsConstructor
 public class AgentEventsController {
   /**
+   * SSE 保活心跳事件名。
+   */
+  private static final String SSE_HEARTBEAT = "heartbeat";
+
+  /**
    * 捕获及重新验证当前设备会话的可信身份。
    */
   private final ExecutionIdentity identity;
 
   /**
-   * 读取权威事件与快照续传边界，观察连接不拥有执行生命周期。
+   * 读取事件和快照以支持续传；观察连接不控制任务执行。
    */
   private final TaskStore tasks;
 
-  /** 每会话共享的进程内唤醒通道。 */
+  /**
+   * 每会话共享的进程内唤醒通道。
+   */
   private final EventSignal signal;
 
   /**
@@ -78,7 +86,7 @@ public class AgentEventsController {
       String id,
       long after,
       Subscription subscription) {
-    // 1. 每轮以权威序号续读并重新验证会话，连接窗口保持 24 秒，不延长任务租约。
+    // 1. 每轮按事件序号续读并重新验证会话，连接窗口保持 24 秒，不延长任务租约。
     long cursor = after;
     long deadline = System.nanoTime() + 24_000_000_000L;
     try (subscription) {
@@ -104,7 +112,7 @@ public class AgentEventsController {
           Duration wait = Duration.ofNanos(Math.min(15_000_000_000L, remaining));
           boolean notified = subscription.await(wait);
           if (!notified && open.get() && System.nanoTime() < deadline) {
-            SseEventBuilder heartbeat = SseEmitter.event().name("heartbeat");
+            SseEventBuilder heartbeat = SseEmitter.event().name(SSE_HEARTBEAT);
             String payload = JsonUtils.toJson(Map.of("sequence", cursor));
             heartbeat.data(payload);
             emitter.send(heartbeat);
@@ -119,8 +127,9 @@ public class AgentEventsController {
       emitter.complete();
     } catch (Exception error) {
       try {
-        SseEventBuilder message = SseEmitter.event().name("error");
-        String payload = JsonUtils.toJson(Map.of("code", "agent_resync_required"));
+        SseEventBuilder message = SseEmitter.event().name(ConversationEventKind.ERROR.getCode());
+        String payload =
+            JsonUtils.toJson(Map.of("code", ErrorCode.AGENT_RESYNC_REQUIRED.getCode()));
         message.data(payload);
         emitter.send(message);
       } catch (Exception _) {

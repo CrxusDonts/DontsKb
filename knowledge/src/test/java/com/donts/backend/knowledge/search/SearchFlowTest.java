@@ -18,12 +18,12 @@ import org.junit.jupiter.api.Test;
 
 class SearchFlowTest {
   /**
-   * 唯一替换的外部边界；搜索应用流程和 HTTP 载荷映射均使用真实实现。
+   * 模拟搜索查询，保留搜索流程和 HTTP 响应映射。
    */
   private final SearchMapper mapper = mock(SearchMapper.class);
 
   /**
-   * 从固定可信账号上下文执行的真实搜索入口。
+   * 从固定账号执行搜索。
    */
   private final SearchController controller =
       new SearchController(new SearchService(mapper), () -> "alice");

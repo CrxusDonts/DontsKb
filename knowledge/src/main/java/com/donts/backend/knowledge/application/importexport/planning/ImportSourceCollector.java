@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.application.importexport.planning;
 
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
+import com.donts.backend.knowledge.domain.importexport.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.Warning;
 import com.donts.backend.knowledge.domain.importexport.model.SourceFile;
 import com.donts.backend.knowledge.infrastructure.importexport.archive.ZipArchives;
@@ -55,7 +56,7 @@ final class ImportSourceCollector {
     for (String path : new ArrayList<>(entries.keySet())) {
       if (path.equals(".DS_Store") || path.endsWith("/.DS_Store") || path.startsWith("__MACOSX/")) {
         entries.remove(path);
-        warnings.add(new Warning(path, "system_file_skipped", "已忽略系统辅助文件"));
+        warnings.add(ExchangeWarningCode.SYSTEM_FILE_SKIPPED.at(path));
       }
     }
     return new Input(hash, entries, warnings);

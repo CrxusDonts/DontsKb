@@ -31,7 +31,7 @@ public class S3StorageProperties {
   private String bucket;
 
   /**
-   * 显式配置的存储访问标识；SigV4能力URL按协议携带标识，能力URL不得记录。
+   * 存储访问标识；SigV4 签名 URL 会携带该标识，不得记录签名 URL。
    */
   private String accessKey;
 

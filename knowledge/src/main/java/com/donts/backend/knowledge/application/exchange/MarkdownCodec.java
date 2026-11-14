@@ -6,7 +6,7 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.List;
 
 /**
- * Markdown交换边界，权威正文仍为领域结构，不在此接口触发网络或持久化。
+ * 转换 Markdown 与正文结构；调用此接口不会访问网络或写入存储。
  */
 public interface MarkdownCodec {
   MarkdownImportPlan prepare(String markdown);

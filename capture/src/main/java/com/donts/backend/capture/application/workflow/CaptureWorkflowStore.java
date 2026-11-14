@@ -6,7 +6,7 @@ import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
 import java.util.Optional;
 
 /**
- * 冻结预览与不可变成功回执的外部存储边界；成功回执独立于预览有效期保存。
+ * 保存冻结的预览和不可变成功回执；回执的保存期不受预览有效期限制。
  */
 public interface CaptureWorkflowStore {
   Optional<StoredPreview> findPreview(String ownerId, String operationId);

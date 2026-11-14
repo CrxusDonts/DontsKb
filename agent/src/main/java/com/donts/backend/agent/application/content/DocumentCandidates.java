@@ -2,6 +2,10 @@ package com.donts.backend.agent.application.content;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.*;
+import com.donts.backend.agent.application.content.artifact.ArtifactReferences;
+import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
+import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -24,19 +28,49 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DocumentCandidates {
   /**
-   * 新建模式。
+   * 新建文档候选的固定目标槽位标识。
    */
-  private static final String CREATE_MODE = "create";
+  private static final String TARGET_NEW = "new";
 
   /**
-   * 已读修订诊断路径。
+   * 已读修订诊断路径指针。
    */
-  private static final String BASE_REVISION_PATH = "/baseRevision";
+  private static final String POINTER_BASE_REVISION = "/baseRevision";
 
   /**
-   * 修订冲突的稳定诊断。
+   * 候选标识诊断路径指针。
    */
-  private static final String REVISION_CONFLICT = "REVISION_CONFLICT";
+  private static final String POINTER_CANDIDATE_ID = "/candidateId";
+
+  /**
+   * 标题字段诊断路径指针。
+   */
+  private static final String POINTER_TITLE = "/title";
+
+  /**
+   * 编辑操作字段诊断路径指针。
+   */
+  private static final String POINTER_OPERATIONS = "/operations";
+
+  /**
+   * 候选身份字段名。
+   */
+  private static final String FIELD_CANDIDATE_ID = "candidateId";
+
+  /**
+   * 候选期望版本字段名。
+   */
+  private static final String FIELD_EXPECTED_VERSION = "expectedVersion";
+
+  /**
+   * 候选当前版本字段名。
+   */
+  private static final String FIELD_CANDIDATE_VERSION = "candidateVersion";
+
+  /**
+   * 候选内容摘要字段名。
+   */
+  private static final String FIELD_DIGEST = "digest";
 
   /**
    * 修订变化的固定修复指引。
@@ -44,7 +78,7 @@ public class DocumentCandidates {
   private static final String REVISION_CHANGED = "文章已变化，请重读后重新准备。";
 
   /**
-   * 候选/调用/修复权威存储。
+   * 保存候选、工具调用和修复记录。
    */
   private final DocumentCandidateStore store;
 
@@ -71,12 +105,84 @@ public class DocumentCandidates {
   /**
    * 当前目标已核实作品。
    */
-  private final com.donts.backend.agent.application.content.artifact.DocumentArtifacts artifacts;
+  private final DocumentArtifacts artifacts;
 
   /**
    * 会话/租约/目标修订fencing。
    */
   private final TaskStore tasks;
+
+  private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
+    return command.candidateId() != null
+        && command.expectedVersion() != null
+        && command.expectedVersion() == old.version()
+        && old.state() != CandidateState.STOPPED
+        && old.state() != CandidateState.SUBMITTED;
+  }
+
+  private static String target(CandidateCommand command) {
+    if (command.mode() == CandidateMode.CREATE) {
+      return TARGET_NEW;
+    }
+    if (command.mode() != CandidateMode.EDIT || command.documentId() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    try {
+      return UUID.fromString(command.documentId()).toString();
+    } catch (IllegalArgumentException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static CandidateView diagnostic(
+      DocumentCandidate candidate, CandidateIssueCode code, String message) {
+    DraftIssue issue =
+        new DraftIssue(
+            code.getCode(),
+            POINTER_CANDIDATE_ID,
+            message,
+            null,
+            Map.of(FIELD_CANDIDATE_VERSION, candidate.version()));
+    CandidateState status =
+        candidate.state() == CandidateState.STOPPED
+            ? CandidateState.STOPPED
+            : CandidateState.INVALID;
+    return CandidateView.builder()
+        .status(status.getCode())
+        .candidateId(candidate.id())
+        .candidateVersion(candidate.version())
+        .baseRevision(candidate.view().baseRevision())
+        .issues(List.of(issue))
+        .warnings(List.of())
+        .repairAttemptsRemaining(Math.max(0, 3 - candidate.attempts()))
+        .build();
+  }
+
+  private static Object logicalInput(CandidateCommand command) {
+    Map<?, ?> encoded = JsonUtils.fromJson(JsonUtils.toJson(command), Map.class);
+    Map<String, Object> content = new LinkedHashMap<>();
+    for (Map.Entry<?, ?> entry : encoded.entrySet()) {
+      if (!Set.of(FIELD_CANDIDATE_ID, FIELD_EXPECTED_VERSION).contains(entry.getKey())) {
+        content.put((String) entry.getKey(), entry.getValue());
+      }
+    }
+    return content;
+  }
+
+  private static String hash(String body) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private static Prepared issue(CandidateIssueCode code, String path, String message) {
+    DraftIssue issue = new DraftIssue(code.getCode(), path, message, null, Map.of());
+    return new Prepared(null, List.of(issue), List.of());
+  }
 
   public CandidateView prepare(ExecutionLease lease, String call, CandidateCommand command) {
     return tasks.fenced(lease, () -> prepareLocked(lease, call, command));
@@ -98,7 +204,8 @@ public class DocumentCandidates {
     }
     DocumentCandidate old = previous.orElse(null);
     if (old != null && !canRevise(old, command)) {
-      CandidateView stopped = diagnostic(old, "CANDIDATE_CONFLICT", "使用已有候选的当前版本；已提交或停止的候选不可原地更改。");
+      CandidateView stopped =
+          diagnostic(old, CandidateIssueCode.CANDIDATE_CONFLICT, "使用已有候选的当前版本；已提交或停止的候选不可原地更改。");
       record(lease, call, hash, stopped);
       return stopped;
     }
@@ -106,7 +213,8 @@ public class DocumentCandidates {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (old != null && (old.attempts() >= 3 || store.repairs(lease) >= 6)) {
-      CandidateView stopped = diagnostic(old, "REPAIR_BUDGET_EXHAUSTED", "本目标自动修正预算已耗尽。");
+      CandidateView stopped =
+          diagnostic(old, CandidateIssueCode.REPAIR_BUDGET_EXHAUSTED, "本目标自动修正预算已耗尽。");
       record(lease, call, hash, stopped);
       return stopped;
     }
@@ -188,19 +296,10 @@ public class DocumentCandidates {
     return Optional.of(JsonUtils.fromJson(replay.get().result(), CandidateView.class));
   }
 
-  private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
-    return command.candidateId() != null
-        && command.expectedVersion() != null
-        && command.expectedVersion() == old.version()
-        && old.state() != CandidateState.STOPPED
-        && old.state() != CandidateState.SUBMITTED;
-  }
-
   private Prepared compile(ExecutionLease lease, String operation, CandidateCommand command) {
     try {
       return compileContent(lease, operation, command);
-    } catch (
-        com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException failure) {
+    } catch (ArtifactSourceException failure) {
       return new Prepared(null, List.of(failure.getIssue()), List.of());
     }
   }
@@ -208,30 +307,29 @@ public class DocumentCandidates {
   private Prepared compileContent(
       ExecutionLease lease, String operation, CandidateCommand command) {
     Set<String> references =
-        com.donts.backend.agent.application.content.artifact.ArtifactReferences.ids(
-            command.mode().equals(CREATE_MODE) ? command.body() : command.operations());
-    List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact> proofs =
+        ArtifactReferences.ids(
+            command.mode() == CandidateMode.CREATE ? command.body() : command.operations());
+    List<DocumentArtifact> proofs =
         artifacts.ready(lease).stream().filter(a -> references.contains(a.id())).toList();
 
     if (command.title() != null
         && (command.title().codePointCount(0, command.title().length()) > 200
             || command.title().codePoints().anyMatch(Character::isISOControl))) {
-      return issue("TITLE_INVALID", "/title", "标题最多200码点且不含控制符。");
+      return issue(CandidateIssueCode.TITLE_INVALID, POINTER_TITLE, "标题最多200码点且不含控制符。");
     }
-    if (command.mode().equals(CREATE_MODE)) {
+    if (command.mode() == CandidateMode.CREATE) {
       return compileCreate(lease, operation, command, proofs);
     }
     if (command.baseRevision() == null || command.baseRevision() < 1) {
-      return issue("INVALID_ARGUMENT", BASE_REVISION_PATH, "修改必须提供已读取的正修订号。");
+      return issue(CandidateIssueCode.INVALID_ARGUMENT, POINTER_BASE_REVISION, "修改必须提供已读取的正修订号。");
     }
     KnowledgeApi.DocumentSnapshot source =
         knowledge.readSnapshot(lease.ownerId(), command.documentId());
     if (source.revision() != command.baseRevision()) {
-      return issue(REVISION_CONFLICT, BASE_REVISION_PATH, REVISION_CHANGED);
+      return issue(CandidateIssueCode.REVISION_CONFLICT, POINTER_BASE_REVISION, REVISION_CHANGED);
     }
     Object resolvedOperations =
-        com.donts.backend.agent.application.content.artifact.ArtifactReferences.edits(
-            command.operations(), proofs, source.content());
+        ArtifactReferences.edits(command.operations(), proofs, source.content());
     DraftOperations operations =
         proofs.isEmpty()
             ? drafts.operations(lease.ownerId(), operation, resolvedOperations, source.content())
@@ -266,13 +364,16 @@ public class DocumentCandidates {
       return new Prepared(JsonUtils.toJson(payload), List.of(), prepared.preview().warnings());
     } catch (BusinessException failure) {
       if (failure.getCode() == ErrorCode.REVISION_CONFLICT) {
-        return issue(REVISION_CONFLICT, BASE_REVISION_PATH, REVISION_CHANGED);
+        return issue(CandidateIssueCode.REVISION_CONFLICT, POINTER_BASE_REVISION, REVISION_CHANGED);
       }
       if (failure.getCode() != ErrorCode.INVALID_INPUT
           && failure.getCode() != ErrorCode.PREVIEW_MISMATCH) {
         throw failure;
       }
-      return issue("CONTENT_INVALID", "/operations", "操作不符合已读块、匹配次数、原生结构或资源声明，请检查真实原文。");
+      return issue(
+          CandidateIssueCode.CONTENT_INVALID,
+          POINTER_OPERATIONS,
+          "操作不符合已读块、匹配次数、原生结构或资源声明，请检查真实原文。");
     }
   }
 
@@ -280,13 +381,11 @@ public class DocumentCandidates {
       ExecutionLease lease,
       String operation,
       CandidateCommand command,
-      List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact> proofs) {
+      List<DocumentArtifact> proofs) {
     if (command.title() == null || command.title().isBlank()) {
-      return issue("TITLE_INVALID", "/title", "新建标题不能为空。");
+      return issue(CandidateIssueCode.TITLE_INVALID, POINTER_TITLE, "新建标题不能为空。");
     }
-    Object resolvedBody =
-        com.donts.backend.agent.application.content.artifact.ArtifactReferences.resolve(
-            command.body(), proofs);
+    Object resolvedBody = ArtifactReferences.resolve(command.body(), proofs);
     DraftResult result =
         proofs.isEmpty()
             ? drafts.prepare(lease.ownerId(), operation, command.format(), resolvedBody)
@@ -336,8 +435,8 @@ public class DocumentCandidates {
               if (found.isEmpty()) {
                 DraftIssue issue =
                     new DraftIssue(
-                        "CANDIDATE_NOT_FOUND",
-                        "/candidateId",
+                        CandidateIssueCode.CANDIDATE_NOT_FOUND.getCode(),
+                        POINTER_CANDIDATE_ID,
                         "当前目标下没有该候选；请检查本任务prepare/inspect返回的候选身份。",
                         null,
                         Map.of());
@@ -346,11 +445,11 @@ public class DocumentCandidates {
                         lease,
                         call,
                         Map.of(
-                            "candidateId",
+                            FIELD_CANDIDATE_ID,
                             id,
-                            "candidateVersion",
+                            FIELD_CANDIDATE_VERSION,
                             version,
-                            "digest",
+                            FIELD_DIGEST,
                             Objects.toString(digest, "")),
                         issue);
                 store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
@@ -363,7 +462,9 @@ public class DocumentCandidates {
                   || !digest.equals(candidate.view().digest())) {
                 CandidateView diagnostic =
                     diagnostic(
-                        candidate, "CANDIDATE_NOT_READY", "仅可请求批准当前READY版本及相同digest；先检查现有候选。");
+                        candidate,
+                        CandidateIssueCode.CANDIDATE_NOT_READY,
+                        "仅可请求批准当前READY版本及相同digest；先检查现有候选。");
                 store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
                 return new CandidateDecision(null, diagnostic);
               }
@@ -375,12 +476,11 @@ public class DocumentCandidates {
                       payload.edit().prepared().before().id(),
                       payload.edit().plan().baseRevision())) {
                 CandidateView diagnostic =
-                    diagnostic(candidate, REVISION_CONFLICT, REVISION_CHANGED);
+                    diagnostic(candidate, CandidateIssueCode.REVISION_CONFLICT, REVISION_CHANGED);
                 store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
                 return new CandidateDecision(null, diagnostic);
               }
-              List<com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact>
-                  ready = artifacts.ready(lease);
+              List<DocumentArtifact> ready = artifacts.ready(lease);
               if (payload.artifacts().stream()
                   .anyMatch(
                       a ->
@@ -392,7 +492,10 @@ public class DocumentCandidates {
                                           && Objects.equals(
                                               current.sourceHash(), a.sourceHash())))) {
                 CandidateView diagnostic =
-                    diagnostic(candidate, "ARTIFACT_VERSION_CHANGED", "引用作品已变化，请重新准备并检查候选。");
+                    diagnostic(
+                        candidate,
+                        CandidateIssueCode.ARTIFACT_VERSION_CHANGED,
+                        "引用作品已变化，请重新准备并检查候选。");
                 store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
                 return new CandidateDecision(null, diagnostic);
               }
@@ -408,11 +511,7 @@ public class DocumentCandidates {
               artifacts.link(
                   lease,
                   proposal.id(),
-                  payload.artifacts().stream()
-                      .map(
-                          com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact
-                              ::id)
-                      .toList());
+                  payload.artifacts().stream().map(DocumentArtifact::id).toList());
               store.save(submitted);
               return new CandidateDecision(proposal, null);
             });
@@ -436,9 +535,10 @@ public class DocumentCandidates {
           if (!stopped) {
             store.reserveRepair(lease);
           }
+          CandidateState status = stopped ? CandidateState.STOPPED : CandidateState.INVALID;
           CandidateView result =
               CandidateView.builder()
-                  .status(stopped ? "repair_stopped" : "needs_correction")
+                  .status(status.getCode())
                   .issues(List.of(issue))
                   .warnings(List.of())
                   .repairAttemptsRemaining(stopped ? 0 : Math.min(2, 6 - store.repairs(lease)))
@@ -494,72 +594,20 @@ public class DocumentCandidates {
     store.record(lease, call, saved);
   }
 
-  private static String target(CandidateCommand command) {
-    if (command.mode().equals(CREATE_MODE)) {
-      return "new";
-    }
-    if (!command.mode().equals("edit") || command.documentId() == null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    try {
-      return UUID.fromString(command.documentId()).toString();
-    } catch (IllegalArgumentException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static CandidateView diagnostic(
-      DocumentCandidate candidate, String code, String message) {
-    DraftIssue issue =
-        new DraftIssue(
-            code, "/candidateId", message, null, Map.of("candidateVersion", candidate.version()));
-    return CandidateView.builder()
-        .status(candidate.state() == CandidateState.STOPPED ? "repair_stopped" : "needs_correction")
-        .candidateId(candidate.id())
-        .candidateVersion(candidate.version())
-        .baseRevision(candidate.view().baseRevision())
-        .issues(List.of(issue))
-        .warnings(List.of())
-        .repairAttemptsRemaining(Math.max(0, 3 - candidate.attempts()))
-        .build();
-  }
-
-  private static Object logicalInput(CandidateCommand command) {
-    Map<?, ?> encoded = JsonUtils.fromJson(JsonUtils.toJson(command), Map.class);
-    Map<String, Object> content = new LinkedHashMap<>();
-    for (Map.Entry<?, ?> entry : encoded.entrySet()) {
-      if (!Set.of("candidateId", "expectedVersion").contains(entry.getKey())) {
-        content.put((String) entry.getKey(), entry.getValue());
-      }
-    }
-    return content;
-  }
-
-  private static String hash(String body) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
-  }
-
-  private static Prepared issue(String code, String path, String message) {
-    DraftIssue issue = new DraftIssue(code, path, message, null, Map.of());
-    return new Prepared(null, List.of(issue), List.of());
-  }
-
-  /** 本次编译的稳定身份与调用指纹。
-   * @param id 稳定候选身份
+  /**
+   * 本次编译的稳定身份与调用指纹。
+   *
+   * @param id      稳定候选身份
    * @param version 候选当前版本
-   * @param hash 本调用输入指纹
+   * @param hash    本调用输入指纹
    */
   private record CandidateSeed(String id, int version, String hash) {}
 
-  /** 应用内部的一次无业务写编译结果。
-   * @param payload 冻结的完整原生批准输入
-   * @param issues 可定位且有界的诊断
+  /**
+   * 应用内部的一次无业务写编译结果。
+   *
+   * @param payload  冻结的完整原生批准输入
+   * @param issues   可定位且有界的诊断
    * @param warnings 格式转换限制与告警
    */
   private record Prepared(

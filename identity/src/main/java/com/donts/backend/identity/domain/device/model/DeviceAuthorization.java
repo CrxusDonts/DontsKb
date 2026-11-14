@@ -27,14 +27,18 @@ public record DeviceAuthorization(
     Instant createdAt,
     Instant expiresAt,
     Instant lastPolledAt) {
-  public DeviceAuthorization decide(String actor, boolean allow, Instant now) {
+  public DeviceAuthorization decide(String actor, DeviceDecisionAction action, Instant now) {
     if (ownerId != null && !ownerId.equals(actor)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     if (!expiresAt.isAfter(now)) {
       throw new BusinessException(ErrorCode.DEVICE_AUTHORIZATION_EXPIRED);
     }
-    DeviceState target = allow ? DeviceState.APPROVED : DeviceState.DENIED;
+    DeviceState target =
+        switch (action) {
+          case ALLOW -> DeviceState.APPROVED;
+          case DENY -> DeviceState.DENIED;
+        };
     if (state != DeviceState.PENDING) {
       if (state == target) {
         return this;

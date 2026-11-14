@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CaptureHttpTest {
   /**
-   * 外部持久化边界；HTTP、领域与业务流程执行真实实现。
+   * 模拟卡片存储，测试 HTTP 和收集流程。
    */
   private final CaptureRepository repository = mock(CaptureRepository.class);
 
@@ -42,7 +42,7 @@ class CaptureHttpTest {
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 知识模块公共边界替身。
+   * 模拟知识模块 API。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
@@ -53,12 +53,12 @@ class CaptureHttpTest {
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 确定的业务时刻。
+   * 固定测试时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 实际 HTTP 路由，使用应用统一严格 JSON 配置。
+   * 使用统一 JSON 配置测试 HTTP 路由。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(

@@ -1,0 +1,1 @@
+covered是否覆盖目标的全部要求；grounded是否基于实际材料且引用明确；limitations是否诚实交代缺口及外部信息未经核实。

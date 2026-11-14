@@ -2,11 +2,13 @@ package com.donts.backend.agent.infrastructure.engine.research;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.model.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -23,12 +25,12 @@ public class PlanFilesystem implements AbstractFilesystem {
   private static final String DENIED = "denied";
 
   /**
-   * 权威任务存储，负责租约隔离、执行预算及任务进度。
+   * 保存任务进度，并管理执行租约和预算。
    */
   private final TaskStore tasks;
 
   /**
-   * 当前执行的可信身份、目标修订与租约边界。
+   * 当前执行的可信身份、目标修订和租约。
    */
   private final ExecutionLease lease;
 
@@ -43,14 +45,27 @@ public class PlanFilesystem implements AbstractFilesystem {
     if (!valid(ctx, path)) {
       return ReadResult.fail("not_found");
     }
+    String plan = plan();
+    if (plan == null) {
+      return ReadResult.fail("not_found");
+    }
+    String[] lines = plan.split("\n", -1);
+    int start = Math.max(0, offset);
+    if (start >= lines.length) {
+      return ReadResult.fail("offset_out_of_range");
+    }
+    int end = limit > 0 ? (int) Math.min((long) start + limit, lines.length) : lines.length;
+    String content = String.join("\n", Arrays.copyOfRange(lines, start, end));
+    return ReadResult.success(FileData.create(content));
+  }
+
+  private String plan() {
     ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
-    String plan =
-        snapshot.tasks().stream()
-            .filter(t -> t.id().equals(lease.taskId()))
-            .findFirst()
-            .orElseThrow()
-            .plan();
-    return ReadResult.success(FileData.create(plan));
+    return snapshot.tasks().stream()
+        .filter(task -> task.id().equals(lease.taskId()))
+        .findFirst()
+        .map(TaskView::plan)
+        .orElse(null);
   }
 
   public List<FileUploadResponse> uploadFiles(
@@ -73,7 +88,7 @@ public class PlanFilesystem implements AbstractFilesystem {
   }
 
   public boolean exists(RuntimeContext c, String p) {
-    return valid(c, p);
+    return valid(c, p) && plan() != null;
   }
 
   public LsResult ls(RuntimeContext c, String p) {

@@ -4,11 +4,14 @@ import com.donts.backend.blog.domain.model.ContentProjection;
 import com.donts.backend.blog.domain.model.Heading;
 import com.donts.backend.blog.domain.model.MediaBinding;
 import com.donts.backend.blog.domain.model.PostRecord;
+import com.donts.backend.blog.domain.model.ProjectionWarning;
+import com.donts.backend.blog.domain.model.PublishingRules;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
@@ -61,19 +64,34 @@ public class BlogRenderer {
   private static final String HTML_CODE = "code";
 
   /**
-   * 原生链接样式，在目标发现与实际渲染中使用同一编码。
+   * HTML加粗元素。
    */
-  private static final String MARK_LINK = "link";
+  private static final String HTML_STRONG = "strong";
 
   /**
-   * 原生高亮背景样式。
+   * HTML斜体元素。
    */
-  private static final String MARK_HIGHLIGHT = "highlight";
+  private static final String HTML_EM = "em";
 
   /**
-   * 原生文字颜色样式。
+   * HTML删除线元素。
    */
-  private static final String MARK_TEXT_COLOR = "textColor";
+  private static final String HTML_STRIKE = "s";
+
+  /**
+   * HTML下划线元素。
+   */
+  private static final String HTML_UNDERLINE = "u";
+
+  /**
+   * HTML高亮元素。
+   */
+  private static final String HTML_MARK = "mark";
+
+  /**
+   * HTML通用行内包装元素。
+   */
+  private static final String HTML_SPAN = "span";
 
   /**
    * 所有可见块共享身份与布局，格式专属属性由各格式方法负责。
@@ -160,7 +178,7 @@ public class BlogRenderer {
     }
     String link = context.links().get(target);
     if (link == null) {
-      context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
+      context.warnings().add(ProjectionWarning.PRIVATE_LINK_AS_TEXT);
       return null;
     }
     String query = URI.create(href).getRawQuery();
@@ -232,15 +250,18 @@ public class BlogRenderer {
       }
       Map<String, String> links = new LinkedHashMap<>();
       for (PostRecord target : targets) {
-        links.put(target.sourceDocumentId(), "/blog/" + siteKey + "/" + target.fixedSlug());
+        links.put(
+            target.sourceDocumentId(),
+            PublishingRules.PUBLIC_BLOG_PATH_PREFIX + siteKey + "/" + target.fixedSlug());
       }
       Context context =
           new Context(
               document, mediaPrefix, media, links, new ArrayList<>(), new LinkedHashSet<>());
       nativeNode(content.editor(), root, context);
       String html = serialize(document, true);
-      return new ContentProjection(
-          html, content.plainText(), context.headings(), List.copyOf(context.warnings()));
+      List<String> warningCodes =
+          context.warnings().stream().map(ProjectionWarning::getCode).toList();
+      return new ContentProjection(html, content.plainText(), context.headings(), warningCodes);
     } catch (BusinessException failure) {
       throw failure;
     } catch (ParserConfigurationException | TransformerException | RuntimeException _) {
@@ -259,7 +280,7 @@ public class BlogRenderer {
         ids.add(link.attributes().targetDocumentId().value());
       }
       for (EditorMark mark : node.styles()) {
-        if (mark.type().equals(MARK_LINK)) {
+        if (EditorMarkType.findByCode(mark.type()).orElse(null) == EditorMarkType.LINK) {
           String target = documentTarget((String) mark.attrs().get(TiptapAttributes.HREF));
           if (target != null) {
             ids.add(target);
@@ -312,7 +333,12 @@ public class BlogRenderer {
    * 一种文字样式包含安全链接和颜色规则，未公开链接只去除包装。
    */
   private Node styleWrapper(EditorMark mark, Node parent, Context context) {
-    if (mark.type().equals(MARK_LINK)) {
+    Optional<EditorMarkType> markType = EditorMarkType.findByCode(mark.type());
+    if (markType.isEmpty()) {
+      return element(context, HTML_SPAN, parent);
+    }
+    EditorMarkType type = markType.get();
+    if (type == EditorMarkType.LINK) {
       String href = publicHref((String) mark.attrs().get(TiptapAttributes.HREF), context);
       if (href == null) {
         return parent;
@@ -323,21 +349,21 @@ public class BlogRenderer {
       return link;
     }
     String tag =
-        switch (mark.type()) {
-          case "bold" -> "strong";
-          case "italic" -> "em";
-          case "strike" -> "s";
-          case "underline" -> "u";
-          case "code" -> HTML_CODE;
-          case MARK_HIGHLIGHT -> "mark";
-          default -> "span";
+        switch (type) {
+          case BOLD -> HTML_STRONG;
+          case ITALIC -> HTML_EM;
+          case STRIKE -> HTML_STRIKE;
+          case UNDERLINE -> HTML_UNDERLINE;
+          case CODE -> HTML_CODE;
+          case HIGHLIGHT -> HTML_MARK;
+          case TEXT_COLOR, LINK -> HTML_SPAN;
         };
     Element style = element(context, tag, parent);
-    if ((mark.type().equals(MARK_HIGHLIGHT) || mark.type().equals(MARK_TEXT_COLOR))
+    if ((type == EditorMarkType.HIGHLIGHT || type == EditorMarkType.TEXT_COLOR)
         && mark.attrs() != null
         && mark.attrs().get(TiptapAttributes.COLOR) instanceof String color) {
       style.setAttribute(
-          "style", (mark.type().equals(MARK_HIGHLIGHT) ? "background-color:" : "color:") + color);
+          "style", (type == EditorMarkType.HIGHLIGHT ? "background-color:" : "color:") + color);
     }
     return style;
   }
@@ -356,7 +382,7 @@ public class BlogRenderer {
       output.setAttribute(HTML_HREF, url);
       holder = output;
     } else {
-      context.warnings().add(ContentProjection.PRIVATE_LINK_AS_TEXT);
+      context.warnings().add(ProjectionWarning.PRIVATE_LINK_AS_TEXT);
     }
     holder.appendChild(context.document().createTextNode(link.attributes().label().value()));
   }
@@ -376,7 +402,7 @@ public class BlogRenderer {
   }
 
   /**
-   * 普通块及容器保持现有标签、列表编号与提示块语义。
+   * 转换普通块和容器时保留标签、列表编号和提示块含义。
    */
   private void block(EditorNode node, Node parent, Context context) {
     String tag =
@@ -509,7 +535,7 @@ public class BlogRenderer {
           embed.attributes().filename().value(),
           figure,
           context);
-      context.warnings().add(ContentProjection.HTML_DOWNLOAD_ONLY);
+      context.warnings().add(ProjectionWarning.HTML_DOWNLOAD_ONLY);
     } else if (node instanceof AttachmentNode attachment) {
       download(
           attachment.attributes().assetId().value(),
@@ -522,7 +548,7 @@ public class BlogRenderer {
   private void image(String id, String alt, Node parent, Context context) {
     MediaBinding binding = context.media().get(id);
     if (binding == null || !binding.canDisplayImage()) {
-      context.warnings().add(ContentProjection.RESOURCE_NOT_PUBLIC);
+      context.warnings().add(ProjectionWarning.RESOURCE_NOT_PUBLIC);
       parent.appendChild(context.document().createTextNode(alt));
       return;
     }
@@ -535,7 +561,7 @@ public class BlogRenderer {
   private void download(String id, String label, Node parent, Context context) {
     MediaBinding binding = context.media().get(id);
     if (binding == null || !binding.canDownload()) {
-      context.warnings().add(ContentProjection.RESOURCE_NOT_PUBLIC);
+      context.warnings().add(ProjectionWarning.RESOURCE_NOT_PUBLIC);
       parent.appendChild(context.document().createTextNode(label));
       return;
     }
@@ -553,7 +579,7 @@ public class BlogRenderer {
    * @param media    显式资源清单
    * @param links    已公开来源的映射
    * @param headings 目录
-   * @param warnings 可检查警告编码
+   * @param warnings 转换警告编码
    */
   private record Context(
       Document document,
@@ -561,5 +587,5 @@ public class BlogRenderer {
       Map<String, MediaBinding> media,
       Map<String, String> links,
       List<Heading> headings,
-      Set<String> warnings) {}
+      Set<ProjectionWarning> warnings) {}
 }

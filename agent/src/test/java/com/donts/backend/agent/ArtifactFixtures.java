@@ -7,7 +7,7 @@ import io.agentscope.core.tool.*;
 import java.util.Map;
 
 /**
- * 既有不调用作品工具的引擎单测目录桩；真实作品执行在独立测试覆盖。
+ * 供不调用作品工具的引擎单测使用的目录桩；作品执行另有测试。
  */
 final class ArtifactFixtures {
   private ArtifactFixtures() {}

@@ -8,11 +8,15 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-/** 单事务配置存储与现有任务模型外键登记。 */
+/**
+ * 单事务配置存储与现有任务模型外键登记。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisModelConfigurationStore implements ModelConfigurationStore {
-  /** 只持久化密文/非秘密元数据的SQL。 */
+  /**
+   * 只持久化密文/非秘密元数据的SQL。
+   */
   private final ModelSettingsMapper mapper;
 
   @Override

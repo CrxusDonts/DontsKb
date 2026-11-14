@@ -58,27 +58,27 @@ class DirectUploadFlowTest {
   private static final String OPERATION = "6ae0383b-eab8-4aa9-95b7-33273d897729";
 
   /**
-   * 固定可信确认时刻。
+   * 固定上传确认时间。
    */
   private final Instant now = Instant.parse("2026-11-08T00:00:00Z");
 
   /**
-   * 数据库会话边界替身，不替换真实输入及完整性规则。
+   * 模拟上传会话读写，保留输入和完整性校验。
    */
   private final DirectUploads uploads = mock(DirectUploads.class);
 
   /**
-   * 远程签名与 HEAD 边界替身。
+   * 模拟远程签名和 HEAD 请求。
    */
   private final DirectUploadStorage direct = mock(DirectUploadStorage.class);
 
   /**
-   * 原始对象有界读取边界替身。
+   * 模拟对象读取。
    */
   private final ObjectStorage storage = mock(ObjectStorage.class);
 
   /**
-   * 被测真实上传用例。
+   * 被测直传服务。
    */
   private final DirectUploadService service =
       new DirectUploadService(uploads, direct, storage, Clock.fixed(now, ZoneOffset.UTC));

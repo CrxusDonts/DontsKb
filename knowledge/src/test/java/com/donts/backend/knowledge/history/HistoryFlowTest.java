@@ -34,17 +34,17 @@ import org.mockito.ArgumentCaptor;
 
 class HistoryFlowTest {
   /**
-   * 历史SQL访问边界，正文JSON转换保留真实实现。
+   * 模拟历史 SQL，保留正文 JSON 转换。
    */
   private final HistoryMapper mapper = mock(HistoryMapper.class);
 
   /**
-   * 当前文档持久化边界，文档读取、保存、冲突与历史编排保留真实实现。
+   * 模拟文档存储，测试读取、保存和历史流程。
    */
   private final DocumentRepository repository = mock(DocumentRepository.class);
 
   /**
-   * 历史基础正文回归隔离资源元数据能力，媒体恢复另由完整流程验证。
+   * 模拟资源校验；媒体恢复另有测试。
    */
   private final DocumentAssetValidator assetValidator = mock(DocumentAssetValidator.class);
 
@@ -66,7 +66,7 @@ class HistoryFlowTest {
           "document-1", "alice", "当前标题", content("当前正文"), 3, createdAt, now.minusSeconds(30));
 
   /**
-   * 对外用例入口，真实执行历史适配和文档保存逻辑。
+   * 组合测试历史读取和文档保存。
    */
   private final HistoryService service =
       new HistoryService(

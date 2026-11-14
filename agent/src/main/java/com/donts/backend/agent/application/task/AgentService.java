@@ -7,9 +7,12 @@ import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskSubmission;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
@@ -53,6 +56,11 @@ public class AgentService {
    */
   private final KnowledgeSearchApi search;
 
+  /**
+   * 沙箱受理前的显式授权与输入检查。
+   */
+  private final SandboxAdmissions sandboxes;
+
   private static String operation(String id) {
     try {
       return UUID.fromString(id).toString();
@@ -95,6 +103,25 @@ public class AgentService {
       String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds) {
+    return submit(
+        id,
+        operationId,
+        goal,
+        kind,
+        contextDocumentIds,
+        contextCaptureIds,
+        ExecutionInputs.empty());
+  }
+
+  public TaskView submit(
+      String id,
+      String operationId,
+      String goal,
+      String kind,
+      List<String> contextDocumentIds,
+      List<String> contextCaptureIds,
+      ExecutionInputs executionInputs) {
+    ExecutionInputs options = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
     // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
     SessionReference session = identity.capture();
     TaskSubmission submission =
@@ -107,12 +134,17 @@ public class AgentService {
             id,
             submission.operationId(),
             submission.goal(),
-            submission.kind().getCode(),
-            submission.contextIds());
+            submission.kind(),
+            submission.contextIds(),
+            options);
     if (existing.isPresent()) {
       return existing.get();
     }
 
+    if (!options.equals(ExecutionInputs.empty()) && submission.kind() != TaskKind.AGENT) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    sandboxes.validate(session.ownerId(), options);
     // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
     ModelView availableModel = engine.model(session.ownerId());
     if (!availableModel.available()) {
@@ -129,8 +161,9 @@ public class AgentService {
         submission.operationId(),
         submission.goal(),
         queuedModel,
-        submission.kind().getCode(),
-        context);
+        submission.kind(),
+        context,
+        options);
   }
 
   public List<DocumentCandidate> contextDocuments(String query) {

@@ -3,8 +3,10 @@ package com.donts.backend.application.search;
 import com.donts.backend.application.search.dto.SearchItem;
 import com.donts.backend.application.search.dto.SearchPage;
 import com.donts.backend.application.search.dto.SearchQuery;
+import com.donts.backend.application.search.dto.SearchScope;
 import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.dto.SearchAfter;
+import com.donts.backend.common.dto.SearchResourceType;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -14,13 +16,17 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class GlobalSearchService {
+  /**
+   * 用于绑定游标与查询条件的摘要算法名称。
+   */
+  private static final String SHA_256 = "SHA-256";
+
   /**
    * 模块内与跨模块合并必须保持相同顺序，最后以真实类型打破同UUID平局。
    */
@@ -49,7 +55,7 @@ public class GlobalSearchService {
     Instant updatedAfter = input.updatedAfter();
     int limit = input.limit();
     String cursor = input.cursor();
-    Scope selectedScope = Scope.fromCode(scope);
+    SearchScope selectedScope = SearchScope.fromCode(scope);
     Filter filter =
         validatedFilter(ownerId, q, selectedScope, tag, rootDocumentId, updatedAfter, limit);
     String query = filter.q();
@@ -59,7 +65,7 @@ public class GlobalSearchService {
 
     // 每个模块最多limit+1，合并后才截页；带文档专属筛选时收集项不属于该范围。
     List<SearchItem> merged = new ArrayList<>();
-    if (selectedScope != Scope.CAPTURES) {
+    if (selectedScope != SearchScope.CAPTURES) {
       KnowledgeSearchApi.Query documentQuery =
           KnowledgeSearchApi.Query.builder()
               .q(query)
@@ -73,7 +79,7 @@ public class GlobalSearchService {
       for (KnowledgeSearchApi.SearchHit hit : found) {
         SearchItem item =
             SearchItem.builder()
-                .type("document")
+                .type(SearchResourceType.DOCUMENT.getCode())
                 .documentId(hit.documentId())
                 .captureId(null)
                 .kind(null)
@@ -88,13 +94,13 @@ public class GlobalSearchService {
         merged.add(item);
       }
     }
-    if (selectedScope != Scope.DOCUMENTS && selectedTag == null && rootDocumentId == null) {
+    if (selectedScope != SearchScope.DOCUMENTS && selectedTag == null && rootDocumentId == null) {
       List<CaptureSearchApi.SearchHit> captureMatches =
           captures.search(ownerId, query, updatedAfter, after, limit + 1);
       for (CaptureSearchApi.SearchHit hit : captureMatches) {
         SearchItem item =
             SearchItem.builder()
-                .type("capture")
+                .type(SearchResourceType.CAPTURE.getCode())
                 .documentId(null)
                 .captureId(hit.captureId())
                 .kind(hit.kind())
@@ -132,7 +138,7 @@ public class GlobalSearchService {
   private Filter validatedFilter(
       String ownerId,
       String q,
-      Scope scope,
+      SearchScope scope,
       String tag,
       String rootDocumentId,
       Instant updatedAfter,
@@ -155,7 +161,7 @@ public class GlobalSearchService {
             || !StandardCharsets.UTF_8.newEncoder().canEncode(selectedTag))) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (scope == Scope.CAPTURES && (selectedTag != null || rootDocumentId != null)) {
+    if (scope == SearchScope.CAPTURES && (selectedTag != null || rootDocumentId != null)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return new Filter(ownerId, query, scope.getCode(), selectedTag, rootDocumentId, updatedAfter);
@@ -181,7 +187,7 @@ public class GlobalSearchService {
           || after.id() == null
           || after.id().length() != 36
           || !UUID.fromString(after.id()).toString().equalsIgnoreCase(after.id())
-          || !Set.of("document", "capture").contains(after.type())) {
+          || SearchResourceType.findByCode(after.type()).isEmpty()) {
         throw new IllegalArgumentException("Invalid search cursor");
       }
       return after;
@@ -193,52 +199,13 @@ public class GlobalSearchService {
   private String fingerprint(Filter filter) {
     try {
       HexFormat hex = HexFormat.of();
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      MessageDigest digest = MessageDigest.getInstance(SHA_256);
       String filterJson = JsonUtils.toCanonicalJson(filter);
       byte[] filterBytes = filterJson.getBytes(StandardCharsets.UTF_8);
       byte[] fingerprint = digest.digest(filterBytes);
       return hex.formatHex(fingerprint);
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
-  }
-
-  /**
-   * 搜索资源范围；仅在服务入口解析协议编码，内部使用明确类型。
-   */
-  @Getter
-  @RequiredArgsConstructor
-  private enum Scope {
-    /**
-     * 只检索知识文档。
-     */
-    DOCUMENTS("documents", "文档"),
-    /**
-     * 只检索收集材料。
-     */
-    CAPTURES("captures", "收集"),
-    /**
-     * 合并所有支持的资源。
-     */
-    ALL("all", "全部");
-
-    /**
-     * 请求与指纹中使用的稳定编码。
-     */
-    private final String code;
-
-    /**
-     * 资源范围的中文含义。
-     */
-    private final String desc;
-
-    static Scope fromCode(String code) {
-      for (Scope scope : values()) {
-        if (scope.code.equals(code)) {
-          return scope;
-        }
-      }
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }
 

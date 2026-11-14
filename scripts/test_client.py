@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the existing client against an isolated real Java/PostgreSQL/Redis/S3 stack."""
+"""使用隔离的 Java、PostgreSQL、Redis 和 S3 环境运行客户端测试。"""
 
 import argparse
 import json
@@ -22,7 +22,7 @@ OS_VARIABLES = {'PATH', 'HOME', 'JAVA_HOME', 'LANG', 'LC_ALL', 'LC_CTYPE',
 
 
 def child_environment(source: dict[str, str]) -> dict[str, str]:
-    """Do not inherit daily databases, application origins, credentials or loader options."""
+    """不继承日常数据库、应用地址、凭据或加载器选项。"""
     return {name: value for name, value in source.items() if name in OS_VARIABLES}
 
 
@@ -97,7 +97,7 @@ class ClientRuntime:
 
     def wait_http(self, url: str, process=None, timeout: int = 90):
         deadline = time.monotonic() + timeout
-        # Readiness is semantic HTTP success, rather than a fixed startup sleep.
+        # 以 HTTP 成功响应判断就绪，避免依赖固定等待时间。
         while time.monotonic() < deadline:
             if process is not None and process.poll() is not None:
                 raise RuntimeError('A runtime process exited before readiness; see private logs.')
@@ -130,7 +130,7 @@ class ClientRuntime:
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    timeout=30, check=False)
             except (OSError, subprocess.SubprocessError):
-                # Never broaden cleanup to a name prefix or an existing Compose project.
+                # 只清理本次创建的资源，不按名称前缀或已有 Compose 项目扩大范围。
                 pass
         for output in self.outputs:
             output.close()
@@ -140,7 +140,7 @@ class ClientRuntime:
         acceptance = self.client / 'apps/web/scripts/java-acceptance.mjs'
         if not jar.is_file() or not acceptance.is_file():
             raise RuntimeError('Build the backend JAR and provide the migrated client checkout first.')
-        # Freeze the exact artifact for this run, even when another feature is built later.
+        # 固定本次运行使用的构建产物，避免后续构建改变测试对象。
         frozen_jar = self.directory / 'donts-backend.jar'
         shutil.copyfile(jar, frozen_jar)
         frozen_jar.chmod(0o600)
@@ -220,7 +220,7 @@ def main() -> int:
         print(f'Real Java/client acceptance passed. Private evidence: {directory}')
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        # Commands never contain passwords; do not print response bodies or environments.
+        # 命令不包含密码，也不输出响应正文或环境变量。
         print(str(error), file=sys.stderr)
         return 1
     except KeyboardInterrupt:

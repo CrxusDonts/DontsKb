@@ -1,13 +1,19 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskActionKind;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
@@ -22,43 +28,15 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
-/** 任务状态、回执完成判定和租约锁顺序的持久化内部协作者；事务由公开存储门面维持。 */
+/**
+ * 任务状态、回执完成判定和租约锁顺序的持久化内部协作者；事务由公开存储门面维持。
+ */
 @RequiredArgsConstructor
 final class TaskLifecycle {
   /**
-   * 任务等待用户确认提案的状态编码。
+   * 写入类任务共用的完成度复核策略标识。
    */
-  private static final String WAITING = "waiting_confirmation";
-
-  /**
-   * 文章编辑任务或目标编辑动作的编码。
-   */
-  private static final String EDIT = "edit";
-
-  /**
-   * 显式恢复任务动作的编码。
-   */
-  private static final String RESUME = "resume";
-
-  /**
-   * 完整任务状态事件编码。
-   */
-  private static final String TASK = "task";
-
-  /**
-   * 任务或提案已取消的状态编码。
-   */
-  private static final String CANCELLED = "cancelled";
-
-  /**
-   * 任务执行中的状态编码。
-   */
-  private static final String RUNNING = "running";
-
-  /**
-   * 任务受阻的状态编码。
-   */
-  private static final String BLOCKED = "blocked";
+  private static final String WRITE_RUBRIC_POLICY = "business_receipt_rubric_v1";
 
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
@@ -76,11 +54,11 @@ final class TaskLifecycle {
   private final ApprovalMapper approvals;
 
   private static String completionPolicy(TaskRow task) {
-    TaskKind.fromCode(task.getKind());
-    return switch (task.getKind()) {
-      case "research" -> "research_rubric_v1";
-      case EDIT, "collect", "action" -> "business_receipt_rubric_v1";
-      default -> "answer_presence_v1";
+    TaskKind kind = TaskKind.fromCode(task.getKind());
+    return switch (kind) {
+      case RESEARCH -> "research_rubric_v1";
+      case EDIT, COLLECT, ACTION -> WRITE_RUBRIC_POLICY;
+      case AGENT, ANSWER -> "answer_presence_v1";
     };
   }
 
@@ -104,16 +82,19 @@ final class TaskLifecycle {
     TaskRow original = requireTask(owner, id);
     lockConversation(owner, original.getConversationId());
     TaskRow row = requireTask(owner, id);
-    if (Set.of("queued", WAITING, "blocked").contains(row.getStatus())) {
-      approvals.invalidate(id, CANCELLED);
-      mapper.finishTask(id, CANCELLED, null, null);
-    } else if (row.getStatus().equals(RUNNING)) {
+    TaskStatus currentStatus = TaskStatus.fromCode(row.getStatus());
+    if (EnumSet.of(TaskStatus.QUEUED, TaskStatus.WAITING_CONFIRMATION, TaskStatus.BLOCKED)
+        .contains(currentStatus)) {
+      approvals.invalidate(id, TaskStatus.CANCELLED.getCode());
+      mapper.invalidateCode(id, row.getGoalRevision());
+      mapper.finishTask(id, TaskStatus.CANCELLED.getCode(), null, null);
+    } else if (currentStatus == TaskStatus.RUNNING) {
       mapper.stopping(id);
     } else {
       return row.view();
     }
     TaskRow saved = requireTask(owner, id);
-    events.append(saved, TASK, new EventPayload(saved.view(), null, null));
+    events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
     return saved.view();
   }
 
@@ -133,7 +114,10 @@ final class TaskLifecycle {
     List<TaskRow> previousTasks = mapper.tasks(conversation);
     List<ConversationExchange> completedExchanges =
         previousTasks.stream()
-            .filter(t -> t.getStatus().equals("completed") && t.getAnswer() != null)
+            .filter(
+                t ->
+                    TaskStatus.fromCode(t.getStatus()) == TaskStatus.COMPLETED
+                        && t.getAnswer() != null)
             .map(t -> new ConversationExchange(t.getId(), t.getGoal(), t.getAnswer()))
             .toList();
     HistoryWindow history = HistoryWindow.freeze(completedExchanges);
@@ -149,7 +133,7 @@ final class TaskLifecycle {
         row.getGoalRevision(),
         row.getPartialText());
     TaskRow saved = requireTask(row.getOwnerId(), row.getId());
-    events.append(saved, TASK, new EventPayload(saved.view(), null, null));
+    events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
     ExecutionLease lease =
         ExecutionLease.builder()
             .runId(run)
@@ -163,7 +147,7 @@ final class TaskLifecycle {
             .modelId(row.getModelId())
             .modelVersion(row.getModelVersion())
             .history(history)
-            .kind(row.getKind())
+            .kind(TaskKind.fromCode(row.getKind()))
             .previousOutput(row.getPartialText())
             .build();
     return Optional.of(lease);
@@ -173,7 +157,7 @@ final class TaskLifecycle {
     lockConversation(lease.ownerId(), lease.conversationId());
     // 在会话锁下核对当前执行、租约截止和目标修订，再续租或进入收尾。
     String state = mapper.fence(lease.runId(), lease.fencing());
-    return RUNNING.equals(state)
+    return TaskStatus.RUNNING.getCode().equals(state)
         && requireTask(lease.ownerId(), lease.taskId()).getGoalRevision() == lease.goalRevision()
         && mapper.heartbeat(lease.runId()) == 1;
   }
@@ -185,13 +169,13 @@ final class TaskLifecycle {
       return;
     }
     TaskRow task = requireTask(lease.ownerId(), lease.taskId());
-    boolean stopping = state.equals("stopping");
+    boolean stopping = TaskStatus.fromCode(state) == TaskStatus.STOPPING;
     // 目标已被引导修改时只结束旧执行并重新排队，不提交旧目标结果。
     if (!stopping && task.getGoalRevision() != lease.goalRevision()) {
-      mapper.finishRun(lease.runId(), BLOCKED);
+      mapper.finishRun(lease.runId(), TaskStatus.BLOCKED.getCode());
       mapper.requeue(lease.taskId());
       TaskRow next = requireTask(lease.ownerId(), lease.taskId());
-      events.append(next, TASK, new EventPayload(next.view(), null, null));
+      events.append(next, ConversationEventKind.TASK, new EventPayload(next.view(), null, null));
       return;
     }
     if (waitingApproval(lease, task, stopping, blocker)) {
@@ -202,17 +186,18 @@ final class TaskLifecycle {
         TaskPolicy.answerComplete(
             task.getGoalRevision(), lease.goalRevision(), answer, stopping, blocker != null);
     if (valid) {
-      TaskKind.fromCode(task.getKind());
+      TaskKind kind = TaskKind.fromCode(task.getKind());
+      if (EnumSet.of(TaskKind.EDIT, TaskKind.COLLECT, TaskKind.ACTION).contains(kind)) {
+        valid = editComplete(task);
+      } else if (kind == TaskKind.RESEARCH) {
+        valid = researchComplete(task, answer);
+      }
     }
-    if (Set.of(EDIT, "collect", "action").contains(task.getKind()) && valid) {
-      valid = editComplete(task);
-    }
-    if ("research".equals(task.getKind()) && valid) {
-      valid = researchComplete(task, answer);
-    }
-    String status = stopping ? CANCELLED : valid ? "completed" : BLOCKED;
+    valid = codeComplete(task, valid);
+    TaskStatus status =
+        stopping ? TaskStatus.CANCELLED : valid ? TaskStatus.COMPLETED : TaskStatus.BLOCKED;
     String reason =
-        stopping ? null : valid ? null : blocker != null ? blocker : "completion_check_failed";
+        stopping ? null : valid ? null : blocker != null ? blocker : completionFailure(task);
     if (valid) {
       Map<String, Object> completionEvidence =
           Map.of(
@@ -228,12 +213,14 @@ final class TaskLifecycle {
       mapper.result(lease.taskId(), lease.goalRevision(), answer, evidenceJson);
     }
     // 结果、执行终态、任务终态与事件一起提交，任一步失败均回滚。
-    mapper.finishRun(lease.runId(), status);
-    mapper.finishTask(lease.taskId(), status, valid ? answer : null, reason);
+    mapper.finishRun(lease.runId(), status.getCode());
+    mapper.finishTask(lease.taskId(), status.getCode(), valid ? answer : null, reason);
     TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
     events.append(
         saved,
-        valid ? "result" : reason != null ? "error" : TASK,
+        valid
+            ? ConversationEventKind.RESULT
+            : reason != null ? ConversationEventKind.ERROR : ConversationEventKind.TASK,
         new EventPayload(saved.view(), null, reason));
   }
 
@@ -242,32 +229,45 @@ final class TaskLifecycle {
     for (String id : approvals.expiredTasks()) {
       TaskRow original = mapper.findTask(id);
       lockConversation(original.getOwnerId(), original.getConversationId());
-      if (!requireTask(original.getOwnerId(), id).getStatus().equals(WAITING)) {
+      if (TaskStatus.fromCode(requireTask(original.getOwnerId(), id).getStatus())
+          != TaskStatus.WAITING_CONFIRMATION) {
         continue;
       }
-      approvals.invalidate(id, "expired");
-      mapper.finishTask(id, BLOCKED, null, "proposal_expired");
+      approvals.invalidate(id, ProposalStatus.EXPIRED.getCode());
+      mapper.finishTask(id, TaskStatus.BLOCKED.getCode(), null, "proposal_expired");
       TaskRow saved = requireTask(original.getOwnerId(), id);
-      events.append(saved, "approval", new EventPayload(saved.view(), null, saved.getBlocker()));
+      events.append(
+          saved,
+          ConversationEventKind.APPROVAL,
+          new EventPayload(saved.view(), null, saved.getBlocker()));
     }
     // 2. 重新检查执行租约；只终止确认过期的执行，不重放结果未知的请求。
     for (String id : mapper.expired()) {
       TaskRow original = mapper.findTask(id);
       // 所有写路径按会话、任务、执行顺序取锁。
-      // 本轮只处理已过期执行，不重放结果未知的模型请求。
       if (original == null) {
         continue;
       }
       lockConversation(original.getOwnerId(), original.getConversationId());
       original = mapper.lockTask(id);
-      String status = original.getStatus().equals("stopping") ? CANCELLED : BLOCKED;
-      if (mapper.expire(id, status) == 0) {
+      TaskStatus status =
+          TaskStatus.fromCode(original.getStatus()) == TaskStatus.STOPPING
+              ? TaskStatus.CANCELLED
+              : TaskStatus.BLOCKED;
+      if (mapper.expire(id, status.getCode()) == 0) {
         continue;
       }
-      approvals.invalidate(id, CANCELLED);
-      mapper.finishTask(id, status, null, status.equals(BLOCKED) ? "execution_interrupted" : null);
+      approvals.invalidate(id, TaskStatus.CANCELLED.getCode());
+      mapper.finishTask(
+          id,
+          status.getCode(),
+          null,
+          status == TaskStatus.BLOCKED ? TaskBlockerCode.EXECUTION_INTERRUPTED.getCode() : null);
       TaskRow saved = requireTask(original.getOwnerId(), id);
-      events.append(saved, TASK, new EventPayload(saved.view(), null, saved.getBlocker()));
+      events.append(
+          saved,
+          ConversationEventKind.TASK,
+          new EventPayload(saved.view(), null, saved.getBlocker()));
     }
   }
 
@@ -279,16 +279,16 @@ final class TaskLifecycle {
 
   public TaskView steer(
       SessionReference session, String task, String operation, long revision, String instruction) {
-    return action(session, task, operation, revision, "steer", instruction);
+    return action(session, task, operation, revision, TaskActionKind.STEER, instruction);
   }
 
   public TaskView edit(
       SessionReference session, String task, String operation, long revision, String goal) {
-    return action(session, task, operation, revision, EDIT, goal);
+    return action(session, task, operation, revision, TaskActionKind.EDIT, goal);
   }
 
   public TaskView resume(SessionReference session, String task, String operation, long revision) {
-    return action(session, task, operation, revision, RESUME, null);
+    return action(session, task, operation, revision, TaskActionKind.RESUME, null);
   }
 
   private TaskView action(
@@ -296,7 +296,7 @@ final class TaskLifecycle {
       String task,
       String operation,
       long revision,
-      String kind,
+      TaskActionKind kind,
       String instruction) {
     // 1. 在会话锁内核对动作幂等记录、目标修订与当前状态。
     TaskRow original = requireTask(session.ownerId(), task);
@@ -304,7 +304,7 @@ final class TaskLifecycle {
     TaskRow row = requireTask(session.ownerId(), task);
     ActionRow duplicate = mapper.action(task, operation);
     if (duplicate != null) {
-      if (!duplicate.kind().equals(kind)
+      if (!duplicate.kind().equals(kind.getCode())
           || duplicate.baseRevision() != revision
           || !Objects.equals(duplicate.instruction(), instruction)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -312,37 +312,46 @@ final class TaskLifecycle {
       return row.view();
     }
     List<ProposalRow> proposals = approvals.list(task);
-    if (proposals.stream().anyMatch(p -> Set.of("executing", "unknown").contains(p.getStatus()))) {
+    if (proposals.stream()
+        .anyMatch(
+            p ->
+                EnumSet.of(ProposalStatus.EXECUTING, ProposalStatus.UNKNOWN)
+                    .contains(ProposalStatus.fromCode(p.getStatus())))) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
+    TaskStatus currentStatus = TaskStatus.fromCode(row.getStatus());
     boolean validState =
         switch (kind) {
-          case "steer" -> Set.of(RUNNING, WAITING).contains(row.getStatus());
-          case EDIT -> row.getStatus().equals("queued");
-          case RESUME -> row.getStatus().equals(BLOCKED);
-          default -> false;
+          case STEER ->
+              EnumSet.of(TaskStatus.RUNNING, TaskStatus.WAITING_CONFIRMATION)
+                  .contains(currentStatus);
+          case EDIT -> currentStatus == TaskStatus.QUEUED;
+          case RESUME -> currentStatus == TaskStatus.BLOCKED;
         };
     if (row.getGoalRevision() != revision || !validState) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     // 2. 恢复显式开启新预算周期；编辑或引导变更目标并使旧提案失效。
-    if (kind.equals(RESUME)) {
+    if (kind == TaskActionKind.RESUME) {
       mapper.authorize(task, session.digest());
       mapper.requeue(task);
     } else {
       String goal =
           TaskPolicy.goal(
-              kind.equals(EDIT) ? instruction : row.getGoal() + "\n\n用户引导：" + instruction);
-      approvals.invalidate(task, CANCELLED);
+              kind == TaskActionKind.EDIT
+                  ? instruction
+                  : row.getGoal() + "\n\n用户引导：" + instruction);
+      approvals.invalidate(task, TaskStatus.CANCELLED.getCode());
+      mapper.invalidateCode(task, row.getGoalRevision());
       mapper.steer(task, goal, session.digest());
-      if (row.getStatus().equals(WAITING)) {
+      if (currentStatus == TaskStatus.WAITING_CONFIRMATION) {
         mapper.requeue(task);
       }
     }
     // 3. 动作回执、任务状态与事件原子提交，重复操作不再次修改目标或预算。
-    mapper.actionInsert(task, operation, kind, revision, instruction);
+    mapper.actionInsert(task, operation, kind.getCode(), revision, instruction);
     TaskRow saved = requireTask(session.ownerId(), task);
-    events.append(saved, TASK, new EventPayload(saved.view(), null, null));
+    events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
     return saved.view();
   }
 
@@ -355,19 +364,30 @@ final class TaskLifecycle {
     mapper.completionCheck(completionId, lease.taskId(), lease.runId(), completionJson);
   }
 
+  private boolean codeComplete(TaskRow task, boolean valid) {
+    return valid && mapper.pendingCode(task.getId(), task.getGoalRevision()) == 0;
+  }
+
+  private String completionFailure(TaskRow task) {
+    return mapper.pendingCode(task.getId(), task.getGoalRevision()) > 0
+        ? SandboxFailureCode.CODE_ARTIFACT_INCOMPLETE.getCode()
+        : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode();
+  }
+
   private boolean waitingApproval(
       ExecutionLease lease, TaskRow task, boolean stopping, String blocker) {
     if (!stopping
-        && "approval_required".equals(blocker)
+        && TaskBlockerCode.APPROVAL_REQUIRED.getCode().equals(blocker)
         && approvals.pending(task.getId(), task.getGoalRevision())) {
-      mapper.finishRun(lease.runId(), BLOCKED);
-      mapper.finishTask(task.getId(), WAITING, null, null);
+      mapper.finishRun(lease.runId(), TaskStatus.BLOCKED.getCode());
+      mapper.finishTask(task.getId(), TaskStatus.WAITING_CONFIRMATION.getCode(), null, null);
       TaskRow waiting = requireTask(lease.ownerId(), lease.taskId());
-      events.append(waiting, "approval", new EventPayload(waiting.view(), null, null));
+      events.append(
+          waiting, ConversationEventKind.APPROVAL, new EventPayload(waiting.view(), null, null));
       return true;
     }
     if (stopping || blocker != null) {
-      approvals.invalidate(task.getId(), CANCELLED);
+      approvals.invalidate(task.getId(), TaskStatus.CANCELLED.getCode());
     }
     return false;
   }
@@ -388,7 +408,7 @@ final class TaskLifecycle {
   void assertFence(ExecutionLease lease) {
     // 固定先会话、再任务/执行的锁顺序，拒绝过期执行及旧目标修订写入。
     lockConversation(lease.ownerId(), lease.conversationId());
-    if (!RUNNING.equals(mapper.fence(lease.runId(), lease.fencing()))
+    if (!TaskStatus.RUNNING.getCode().equals(mapper.fence(lease.runId(), lease.fencing()))
         || requireTask(lease.ownerId(), lease.taskId()).getGoalRevision() != lease.goalRevision()) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
     }

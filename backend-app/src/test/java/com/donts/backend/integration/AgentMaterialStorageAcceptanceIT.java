@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -75,7 +76,7 @@ class AgentMaterialStorageAcceptanceIT {
             UUID.randomUUID().toString(),
             "恢复材料",
             AgentPersistenceAcceptanceIT.MODEL,
-            "research",
+            TaskKind.RESEARCH,
             List.of(frozen));
     var lease = tasks.claim().orElseThrow();
     var uploaded =

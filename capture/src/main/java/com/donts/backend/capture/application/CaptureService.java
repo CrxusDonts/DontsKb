@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CaptureService {
   /**
-   * 卡片、关联与创建回执的同事务持久化边界。
+   * 在同一事务中保存卡片、关联和创建回执。
    */
   private final CaptureRepository captures;
 
@@ -286,7 +286,7 @@ public class CaptureService {
                 .map(String::strip)
                 .filter(line -> !line.isEmpty())
                 .findFirst()
-                .orElse("无标题卡片");
+                .orElse(Capture.UNTITLED_DISPLAY_TITLE);
       }
       if (displayTitle.codePointCount(0, displayTitle.length()) > 300) {
         displayTitle = displayTitle.substring(0, displayTitle.offsetByCodePoints(0, 300));

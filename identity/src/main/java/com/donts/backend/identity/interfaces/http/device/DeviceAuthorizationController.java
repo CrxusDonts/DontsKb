@@ -55,7 +55,8 @@ public class DeviceAuthorizationController {
     if (result.failure() != null) {
       if (result.failure() == ErrorCode.AUTHORIZATION_PENDING
           || result.failure() == ErrorCode.SLOW_DOWN) {
-        response.setHeader(HttpHeaders.RETRY_AFTER, "5");
+        response.setHeader(
+            HttpHeaders.RETRY_AFTER, Integer.toString(DeviceAuthorizationService.POLL_SECONDS));
       }
       throw new BusinessException(result.failure());
     }

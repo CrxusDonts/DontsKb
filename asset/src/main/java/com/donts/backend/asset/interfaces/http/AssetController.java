@@ -4,6 +4,7 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -43,13 +44,13 @@ public class AssetController {
     byte[] bytes = download.bytes();
     response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
     response.setContentLengthLong(bytes.length);
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
     ContentDisposition disposition =
         ContentDisposition.attachment()
             .filename(download.metadata().fileName(), StandardCharsets.UTF_8)
             .build();
-    response.setHeader("Content-Disposition", disposition.toString());
+    response.setHeader(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
     response.getOutputStream().write(bytes);
   }
 }

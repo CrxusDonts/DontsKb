@@ -36,3 +36,14 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 第二项自建本次PG/Redis/S3和Responses合成提供方，真实Java进程、配置持久化/Key轮换、JVM重启后的旧HITL恢复与新任务、浏览器保存/密码清空/冲突/离线重载及浅深窄屏。不得把合成协议验收称为真实模型质量、真机、物理输入法或屏幕阅读器验收。实际结果见[本轮验证报告](../verification/2026-11-13-model-settings.md)。
 
 本工作区的本地预览使用`.local/agent-model-secrets/master-v1.key`作为独立持久主密钥文件（0600），由已有私有预览启动器仅传入Java，原`agent-model.env`不覆盖。该文件是恢复个人Key所需的数据，不是可清理的测试产物；须单独安全备份。生产部署仍由部署安全配置提供主密钥。
+
+## 原生推理摘要
+
+模型设置中的“显示推理摘要”显式控制 Responses `reasoning.summary=auto`，只在提供方和模型支持时开启，默认关闭。
+未开启时不发送摘要参数；开启后提供方拒绝请求会正常失败，不进行隐式重试或自动回退。界面展示实际收到的摘要增量，不把最终 raw reasoning 累计文本伪装成流。
+
+`reasoningSummary` 与地址、名称、凭据一起形成不可变个人配置版本，参与操作幂等指纹；新任务用新版本，已受理任务及审批恢复继续使用原版本。
+V49 增量迁移增加 `agent_model_configuration_versions.reasoning_summary`，不重写 V39。
+部署默认使用 `BACKEND_AGENT_REASONING_SUMMARY=false`，启用状态进入部署模型版本指纹；不需要编辑或暴露 API Key 来切换偏好。
+
+保存配置的 HTTP 请求显式传入 `reasoningSummary` 布尔值；初始开关关闭表示传 false。严格 JSON 不为缺失的原始布尔值补值，OpenAPI 将其列为必填，保持运行时与公开契约一致。

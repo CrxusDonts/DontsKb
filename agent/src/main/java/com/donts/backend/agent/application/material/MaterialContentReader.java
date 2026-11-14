@@ -22,7 +22,7 @@ public class MaterialContentReader {
   /**
    * 固定内容摘要算法，与材料冻结时记录的摘要一致。
    */
-  private static final String SHA256 = "SHA-256";
+  static final String SHA256 = "SHA-256";
 
   /**
    * 私有附件读取入口；未接入附件能力时只允许读取内联材料。

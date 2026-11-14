@@ -45,7 +45,7 @@ public class AgentEngineConfiguration {
             .proxy(Proxy.NO_PROXY)
             .connectTimeout(Duration.ofSeconds(5))
             .readTimeout(Duration.ofSeconds(90))
-            .callTimeout(Duration.ofSeconds(90))
+            .callTimeout(Duration.ofSeconds(180))
             .addInterceptor(
                 chain -> {
                   Response response = chain.proceed(chain.request());

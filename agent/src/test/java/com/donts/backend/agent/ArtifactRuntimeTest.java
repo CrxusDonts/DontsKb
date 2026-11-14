@@ -5,14 +5,28 @@ import static org.assertj.core.api.Assertions.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.infrastructure.content.render.*;
 import com.donts.backend.agent.infrastructure.content.source.*;
+import com.donts.backend.agent.infrastructure.sandbox.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
-@EnabledIfEnvironmentVariable(named = "ARTIFACT_RENDERER_IMAGE", matches = "sha256:[a-f0-9]{64}")
+@EnabledIfEnvironmentVariable(named = "E2B_RENDERER_TEST", matches = "true")
 class ArtifactRuntimeTest {
-  final ContainerArtifactRenderer renderer =
-      new ContainerArtifactRenderer(System.getenv("ARTIFACT_RENDERER_IMAGE"));
+  final SandboxProperties properties = properties();
+  final E2bControlClient control = new E2bControlClient(properties);
+  final E2bArtifactRenderer renderer = new E2bArtifactRenderer(new E2bRuntime(properties, control));
   final NativeArtifactSources sources = new NativeArtifactSources();
+
+  static SandboxProperties properties() {
+    SandboxProperties properties = new SandboxProperties();
+    properties.setE2bApiKey(System.getenv("E2B_SANDBOX_API_KEY"));
+    properties.setTemplateId(System.getenv("BACKEND_AGENT_SANDBOX_TEMPLATE_ID"));
+    return properties;
+  }
+
+  @AfterEach
+  void closeControl() {
+    control.close();
+  }
 
   @Test
   void actualMermaidParseRenderAndChinesePng() {
@@ -61,59 +75,5 @@ class ArtifactRuntimeTest {
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             e -> assertThat(e.getIssue().code()).isEqualTo("RENDER_CONTENT_FAILED"));
-  }
-
-  @Test
-  void cancellationTerminatesOnlyOwnedContainerWithOfflineSandboxSettings() throws Exception {
-    var previous = docker("ps", "-aq", "--filter", "name=dontskb-render-").lines().toList();
-    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-      var future =
-          executor.submit(
-              () ->
-                  renderer.render(
-                      ArtifactKind.MERMAID,
-                      sources.validate(ArtifactKind.MERMAID, "graph TD; A[开始]-->B[完成]", false)));
-      String owned = null;
-      long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
-      while (owned == null && System.nanoTime() < deadline && !future.isDone()) {
-        owned =
-            docker("ps", "-aq", "--filter", "name=dontskb-render-")
-                .lines()
-                .filter(id -> !previous.contains(id))
-                .findFirst()
-                .orElse(null);
-        if (owned == null) Thread.sleep(25);
-      }
-      assertThat(owned).as("own active renderer container").isNotNull();
-      String config =
-          docker(
-              "inspect",
-              "--format",
-              "{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.CapAdd}} {{.Config.User}}",
-              owned);
-      assertThat(config)
-          .contains("none true", "ALL", "SYS_CHROOT", "pwuser")
-          .doesNotContain("SYS_ADMIN");
-      assertThat(future.cancel(true)).isTrue();
-      String container = owned;
-      long stoppedBy = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
-      while (docker("ps", "-q", "--filter", "id=" + container).contains(container)
-          && System.nanoTime() < stoppedBy) Thread.sleep(50);
-      assertThat(docker("ps", "-q", "--filter", "id=" + container)).isBlank();
-    }
-  }
-
-  static String docker(String... arguments) throws Exception {
-    var command = new java.util.ArrayList<String>();
-    command.add("docker");
-    command.addAll(java.util.List.of(arguments));
-    var process =
-        new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-    String output =
-        new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
-            .strip();
-    assertThat(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-    assertThat(process.exitValue()).isZero();
-    return output;
   }
 }

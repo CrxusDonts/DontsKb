@@ -3,6 +3,7 @@ package com.donts.backend.capture.interfaces.http.preview;
 import com.donts.backend.capture.application.preview.CapturePreviewService;
 import com.donts.backend.capture.domain.preview.model.CapturePreview;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +26,8 @@ public class CapturePreviewController {
 
   @ModelAttribute
   public void headers(HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
   }
 
   @GetMapping

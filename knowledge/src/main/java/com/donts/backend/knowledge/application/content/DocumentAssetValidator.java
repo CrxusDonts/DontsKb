@@ -5,6 +5,7 @@ import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.*;
@@ -19,10 +20,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DocumentAssetValidator {
   /**
-   * 图片块允许的上传媒体类型；仅校验元数据，不将其视为图像解码证明。
+   * HTML 嵌入块允许的最大字节数（5 MiB）。
    */
-  private static final Set<String> IMAGE_TYPES =
-      Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif");
+  private static final long MAX_HTML_EMBED_BYTES = 5L * 1024 * 1024;
 
   /**
    * 可选附件模块的公开入口，基础正文不触发该依赖的解析。
@@ -57,7 +57,8 @@ public class DocumentAssetValidator {
     List<AssetView> ordered = new ArrayList<>(references.size());
     for (ContentAssetReference reference : references) {
       AssetView asset = byId.get(reference.assetId());
-      if (reference.image() && !IMAGE_TYPES.contains(asset.contentType())) {
+      if (reference.image()
+          && !EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType())) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       ordered.add(asset);
@@ -72,12 +73,14 @@ public class DocumentAssetValidator {
       }
       boolean valid =
           switch (reference.usage()) {
-            case IMAGE -> IMAGE_TYPES.contains(asset.contentType());
+            case IMAGE -> EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType());
             case ATTACHMENT -> true;
             case HTML_EMBED ->
-                "text/html".equals(asset.contentType()) && asset.size() <= 5 * 1024 * 1024;
-            case DIAGRAM_SOURCE -> "text/plain".equals(asset.contentType());
-            case DIAGRAM_PREVIEW -> "image/png".equals(asset.contentType());
+                EditorMediaTypes.HTML_MIME_TYPE.equals(asset.contentType())
+                    && asset.size() <= MAX_HTML_EMBED_BYTES;
+            case DIAGRAM_SOURCE ->
+                EditorMediaTypes.PLAIN_TEXT_MIME_TYPE.equals(asset.contentType());
+            case DIAGRAM_PREVIEW -> EditorMediaTypes.PNG_MIME_TYPE.equals(asset.contentType());
           };
       if (!valid) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);

@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.content.*;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.common.json.JsonUtils;
@@ -34,6 +35,31 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class CandidateHarnessTest {
+  static Flux<ChatResponse> response(String id, String name, Map<String, Object> input) {
+    var call =
+        ToolUseBlock.builder()
+            .id(id)
+            .name(name)
+            .input(input)
+            .content(JsonUtils.toJson(input))
+            .build();
+    return Flux.just(
+        ChatResponse.builder().content(List.of(call)).finishReason("tool_calls").build());
+  }
+
+  static Map<String, Object> input(int left, int right, String candidate, Integer version) {
+    var command = DocumentCandidateTest.command(left, right, candidate, version);
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("title", command.title());
+    result.put("format", command.format());
+    result.put("body", command.body());
+    if (candidate != null) {
+      result.put("candidateId", candidate);
+      result.put("expectedVersion", version);
+    }
+    return result;
+  }
+
   @Test
   void modelReceivesPreciseErrorCorrectsThenInspectsBeforeItsFirstApprovalRequest() {
     TaskStore tasks = mock(TaskStore.class);
@@ -68,7 +94,7 @@ class CandidateHarnessTest {
             .taskId("task")
             .runId("run")
             .goalRevision(1)
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .build();
     Toolkit toolkit = tools.toolkit(lease, () -> true);
     for (String name : AgentToolCatalog.CORE_NAMES)
@@ -183,30 +209,5 @@ class CandidateHarnessTest {
       assertThat(tools.request(lease, asking.getFirst()).proposal().id())
           .isEqualTo("pending-proposal");
     }
-  }
-
-  static Flux<ChatResponse> response(String id, String name, Map<String, Object> input) {
-    var call =
-        ToolUseBlock.builder()
-            .id(id)
-            .name(name)
-            .input(input)
-            .content(JsonUtils.toJson(input))
-            .build();
-    return Flux.just(
-        ChatResponse.builder().content(List.of(call)).finishReason("tool_calls").build());
-  }
-
-  static Map<String, Object> input(int left, int right, String candidate, Integer version) {
-    var command = DocumentCandidateTest.command(left, right, candidate, version);
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("title", command.title());
-    result.put("format", command.format());
-    result.put("body", command.body());
-    if (candidate != null) {
-      result.put("candidateId", candidate);
-      result.put("expectedVersion", version);
-    }
-    return result;
   }
 }

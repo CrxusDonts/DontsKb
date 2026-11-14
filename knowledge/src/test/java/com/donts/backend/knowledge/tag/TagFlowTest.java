@@ -30,27 +30,27 @@ import org.springframework.dao.DuplicateKeyException;
 
 class TagFlowTest {
   /**
-   * 本组功能回归的固定服务端时间。
+   * 固定测试时间。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 标签数据库边界，实际应用、领域及持久化适配逻辑均真实执行。
+   * 模拟标签 SQL，保留标签服务和持久化适配逻辑。
    */
   private final TagMapper mapper = mock(TagMapper.class);
 
   /**
-   * 既有文档用例的存储边界，用于验证真实归属/活动文档检查。
+   * 模拟文档读写，保留归属和活动状态检查。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
 
   /**
-   * 仅用于构造文档读取用例的跨模块边界，不替换标签业务规则。
+   * 模拟文档资源校验，不影响标签规则。
    */
   private final DocumentAssetValidator assetValidator = mock(DocumentAssetValidator.class);
 
   /**
-   * 组合真实文档读取与标签流程的被测入口。
+   * 组合测试文档读取和标签流程。
    */
   private final TagService service =
       new TagService(

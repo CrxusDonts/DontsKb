@@ -17,6 +17,7 @@ import com.donts.backend.identity.application.device.dto.DeviceGrant;
 import com.donts.backend.identity.application.device.dto.DevicePollResult;
 import com.donts.backend.identity.application.device.dto.DeviceSessionView;
 import com.donts.backend.identity.domain.device.model.DeviceAuthorization;
+import com.donts.backend.identity.domain.device.model.DeviceDecisionAction;
 import com.donts.backend.identity.domain.device.model.DeviceSession;
 import com.donts.backend.identity.domain.device.model.DeviceState;
 import com.donts.backend.identity.domain.device.repository.DeviceAuthorizationRepository;
@@ -38,42 +39,42 @@ import org.mockito.ArgumentCaptor;
 
 class DeviceAuthorizationFlowTest {
   /**
-   * 固定业务时间，轮询窗口和授权过期不依赖真实等待。
+   * 固定测试时间，避免轮询和过期测试实际等待。
    */
   private static final Instant NOW = Instant.parse("2026-11-07T00:00:00Z");
 
   /**
-   * 外部持久化边界，服务与领域规则执行真实实现。
+   * 模拟授权状态读写。
    */
   private final DeviceAuthorizationRepository store = mock(DeviceAuthorizationRepository.class);
 
   /**
-   * 已由浏览器批准的真实账号查询边界。
+   * 模拟已批准授权的账号查询。
    */
   private final AccountRepository accounts = mock(AccountRepository.class);
 
   /**
-   * 成熟Sa-Token会话创建/按设备撤销的边界。
+   * 模拟会话创建和按设备撤销。
    */
   private final DeviceSessionGateway sessions = mock(DeviceSessionGateway.class);
 
   /**
-   * 共享Redis限流仅在外部边界隔离。
+   * 模拟 Redis 限流。
    */
   private final IdentityRequestThrottle throttle = mock(IdentityRequestThrottle.class);
 
   /**
-   * 可推进的业务时钟。
+   * 可手动推进的测试时钟。
    */
   private final Clock clock = mock(Clock.class);
 
   /**
-   * 保存本次真实生成的授权状态，Mockito只模拟持久化读写。
+   * 保存测试生成的授权状态，供模拟读写使用。
    */
   private final AtomicReference<DeviceAuthorization> request = new AtomicReference<>();
 
   /**
-   * 完整设备授权用例入口。
+   * 被测设备授权服务。
    */
   private final DeviceAuthorizationService service =
       new DeviceAuthorizationService(
@@ -231,7 +232,7 @@ class DeviceAuthorizationFlowTest {
             null);
     assertError(ErrorCode.INVALID_INPUT, () -> ownerless.consume(NOW));
 
-    DeviceAuthorization approved = pending.decide("owner", true, NOW);
+    DeviceAuthorization approved = pending.decide("owner", DeviceDecisionAction.ALLOW, NOW);
     assertError(
         ErrorCode.DEVICE_AUTHORIZATION_EXPIRED, () -> approved.consume(approved.expiresAt()));
     DeviceAuthorization consumed = approved.consume(NOW.plusSeconds(1));

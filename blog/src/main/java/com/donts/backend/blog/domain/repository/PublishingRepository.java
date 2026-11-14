@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 发布域的事务存储边界；公开读取只能经过当前发布指针。
+ * 在事务中保存发布数据；公开读取只能通过当前发布指针。
  */
 public interface PublishingRepository {
   void lockOwner(String ownerId);

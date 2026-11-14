@@ -28,22 +28,22 @@ import tools.jackson.databind.JsonNode;
 
 class AssetProtocolTest {
   /**
-   * 附件元数据持久化外部边界替身。
+   * 模拟附件元数据读写。
    */
   private final AssetRepository repository = mock(AssetRepository.class);
 
   /**
-   * 原始对象存储外部边界替身。
+   * 模拟对象存储。
    */
   private final ObjectStorage storage = mock(ObjectStorage.class);
 
   /**
-   * 服务端身份来源替身，不从 HTTP 参数接受归属。
+   * 模拟服务端身份，不从 HTTP 参数读取归属。
    */
   private final CurrentActor actor = mock(CurrentActor.class);
 
   /**
-   * 组合真实业务规则与 HTTP 协议映射的控制器。
+   * 组合附件服务和 HTTP 控制器。
    */
   private final AssetController controller =
       new AssetController(new AssetService(repository, storage, Clock.systemUTC()), actor);

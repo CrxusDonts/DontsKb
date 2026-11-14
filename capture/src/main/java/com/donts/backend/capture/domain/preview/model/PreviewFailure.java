@@ -8,7 +8,7 @@ import lombok.Getter;
 @Getter
 public final class PreviewFailure extends RuntimeException {
   /**
-   * 可检查的稳定失败编码。
+   * 预览失败时返回的稳定错误码。
    */
   private final PreviewError reason;
 

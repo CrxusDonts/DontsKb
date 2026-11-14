@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
@@ -8,13 +9,15 @@ import com.donts.backend.common.error.ErrorCode;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 
-/** 模型与工具预算预留的SQL协调；加入公开存储门面的原事务。 */
+/**
+ * 模型与工具预算预留的SQL协调；加入公开存储门面的原事务。
+ */
 @RequiredArgsConstructor
 final class BudgetReservations {
   /**
-   * 任务活动事件编码。
+   * 模型调用活动标签。
    */
-  private static final String ACTIVITY = "activity";
+  private static final String MODEL_ACTIVITY = "model";
 
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
@@ -26,7 +29,9 @@ final class BudgetReservations {
    */
   private final ConversationEvents events;
 
-  /** 复用相同的会话锁、fencing和任务读取顺序。 */
+  /**
+   * 复用相同的会话锁、fencing和任务读取顺序。
+   */
   private final TaskLifecycle lifecycle;
 
   public void reserveModel(ExecutionLease lease) {
@@ -34,9 +39,10 @@ final class BudgetReservations {
     if (mapper.reserve(lease.runId()) != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
-    mapper.activity(lease.taskId(), "model");
+    mapper.beginMessage(lease.taskId());
+    mapper.activity(lease.taskId(), MODEL_ACTIVITY);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
   }
 
   public void reserveTool(ExecutionLease lease, String tool) {
@@ -46,6 +52,6 @@ final class BudgetReservations {
     }
     mapper.activity(lease.taskId(), tool);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
   }
 }

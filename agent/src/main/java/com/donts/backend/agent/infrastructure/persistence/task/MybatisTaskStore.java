@@ -1,23 +1,35 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.execution.dto.ExecutionItem;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
+import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.EventRow;
+import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
 import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
 import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
 import com.donts.backend.common.error.BusinessException;
@@ -33,17 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class MybatisTaskStore implements TaskStore {
-
-  /**
-   * 任务活动事件编码。
-   */
-  private static final String ACTIVITY = "activity";
-
-  /**
-   * 完整任务状态事件编码。
-   */
-  private static final String TASK = "task";
-
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
@@ -74,11 +75,25 @@ public class MybatisTaskStore implements TaskStore {
    */
   private final AgentModelProperties properties;
 
-  /** 原事务内的状态转移与隔离校验协作者。 */
+  /**
+   * 原事务内的状态转移与隔离校验协作者。
+   */
   private final TaskLifecycle lifecycle;
 
-  /** 原事务内的模型和工具预算预留协作者。 */
+  /**
+   * 原事务内的模型和工具预算预留协作者。
+   */
   private final BudgetReservations budgets;
+
+  /**
+   * 任务授权与固定模板持久化。
+   */
+  private final SandboxStore sandboxes;
+
+  /**
+   * 不进行远端I/O的模板绑定用例。
+   */
+  private final SandboxAdmissions sandboxAdmissions;
 
   public MybatisTaskStore(
       AgentMapper mapper,
@@ -86,7 +101,11 @@ public class MybatisTaskStore implements TaskStore {
       ApprovalMapper approvals,
       McpConnectionStore connections,
       ModelBindingMapper models,
-      AgentModelProperties properties) {
+      AgentModelProperties properties,
+      SandboxStore sandboxes,
+      SandboxAdmissions sandboxAdmissions) {
+    this.sandboxes = sandboxes;
+    this.sandboxAdmissions = sandboxAdmissions;
     this.mapper = mapper;
     this.events = events;
     this.approvals = approvals;
@@ -99,15 +118,80 @@ public class MybatisTaskStore implements TaskStore {
 
   @Override
   @Transactional
+  public void toolExecution(ExecutionLease lease, ExecutionItemDetail detail) {
+    lifecycle.assertFence(lease);
+    ExecutionItem item = detail.item();
+    if (!lease.taskId().equals(item.taskId())
+        || item.id() == null
+        || item.callId() == null
+        || item.callId().length() > 200) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (item.revision() == 1 && ExecutionItemKind.TOOL.getCode().equals(item.kind())) {
+      String previous = mapper.previousExecution(lease, item.callId());
+      item = item.toBuilder().retryOf(previous).build();
+    } else if (ExecutionItemKind.TOOL.getCode().equals(item.kind())) {
+      ExecutionItemRow previous = mapper.executionItem(lease.ownerId(), lease.taskId(), item.id());
+      if (previous != null) {
+        item = item.toBuilder().retryOf(previous.item().retryOf()).build();
+      }
+    }
+    ExecutionItemDetail saved =
+        new ExecutionItemDetail(
+            item,
+            detail.input(),
+            detail.output(),
+            detail.inputTruncated(),
+            detail.outputTruncated());
+    String summary = JsonUtils.toJson(item);
+    String payload = JsonUtils.toJson(saved);
+    if (mapper.execution(lease, saved, summary, payload) == 1) {
+      TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
+      ExecutionItem published = item;
+      if ("request_document_approval".equals(item.name())) {
+        ExecutionItemRow authoritative =
+            mapper.executionItem(lease.ownerId(), lease.taskId(), item.id());
+        if (authoritative != null) {
+          published = authoritative.item();
+        }
+      }
+      EventPayload event = EventPayload.builder().executionItem(published).build();
+      events.append(row, ConversationEventKind.ACTIVITY, event);
+    }
+  }
+
+  @Override
+  public ExecutionItemPage executionItems(String owner, String task, String cursor) {
+    lifecycle.requireTask(owner, task);
+    if (cursor != null) {
+      executionItem(owner, task, cursor);
+    }
+    List<ExecutionItemRow> rows = mapper.executionItems(owner, task, cursor);
+    List<ExecutionItem> items = rows.stream().limit(20).map(ExecutionItemRow::item).toList();
+    return new ExecutionItemPage(items, rows.size() > 20 ? items.getLast().id() : null);
+  }
+
+  @Override
+  public ExecutionItemDetail executionItem(String owner, String task, String item) {
+    lifecycle.requireTask(owner, task);
+    ExecutionItemRow row = mapper.executionItem(owner, task, item);
+    if (row == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return row.detail();
+  }
+
+  @Override
+  @Transactional
   public ConversationView createConversation(String owner, String operationId) {
     // 同一账号与操作键只创建一个会话，冲突时读取已存在结果。
     mapper.createConversation(UUID.randomUUID().toString(), owner, operationId);
-    return mapper.byOperation(owner, operationId);
+    return mapper.byOperation(owner, operationId).view();
   }
 
   @Override
   public List<ConversationView> conversations(String owner) {
-    return mapper.conversations(owner);
+    return mapper.conversations(owner).stream().map(ConversationRow::view).toList();
   }
 
   @Override
@@ -128,7 +212,7 @@ public class MybatisTaskStore implements TaskStore {
       String operation,
       String goal,
       ModelView model) {
-    return enqueue(session, conversation, operation, goal, model, "agent", List.of());
+    return enqueue(session, conversation, operation, goal, model, TaskKind.AGENT, List.of());
   }
 
   @Override
@@ -139,13 +223,31 @@ public class MybatisTaskStore implements TaskStore {
       String operation,
       String goal,
       ModelView model,
-      String kind,
+      TaskKind kind,
       List<MaterialContent> context) {
+    return enqueue(
+        session, conversation, operation, goal, model, kind, context, ExecutionInputs.empty());
+  }
+
+  @Override
+  @Transactional
+  public TaskView enqueue(
+      SessionReference session,
+      String conversation,
+      String operation,
+      String goal,
+      ModelView model,
+      TaskKind kind,
+      List<MaterialContent> context,
+      ExecutionInputs options) {
+    if (kind == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     // 1. 先锁定会话并核对幂等输入；已准入请求不受当前模型可用性变化影响。
     lifecycle.lockConversation(session.ownerId(), conversation);
     List<String> contextIds = context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
     Optional<TaskView> duplicate =
-        admitted(session.ownerId(), conversation, operation, goal, kind, contextIds);
+        admitted(session.ownerId(), conversation, operation, goal, kind, contextIds, options);
     if (duplicate.isPresent()) {
       return duplicate.get();
     }
@@ -165,7 +267,7 @@ public class MybatisTaskStore implements TaskStore {
     row.setOperationId(operation);
     row.setSessionDigest(session.digest());
     row.setGoal(goal);
-    row.setKind(kind);
+    row.setKind(kind.getCode());
     List<String> frozenContextIds =
         context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
     String contextIdsJson = JsonUtils.toJson(frozenContextIds);
@@ -173,6 +275,13 @@ public class MybatisTaskStore implements TaskStore {
     row.setModelId(model.id());
     row.setModelVersion(model.version());
     mapper.insertTask(row);
+    {
+      sandboxes.admit(
+          session.ownerId(),
+          row.getId(),
+          options,
+          sandboxAdmissions.template(session.ownerId(), options));
+    }
     connections.freeze(session.ownerId(), row.getId(), session.digest());
     ResearchPolicy.materialBudget(
         context.size(), context.stream().mapToLong(m -> m.metadata().byteSize()).sum());
@@ -182,7 +291,7 @@ public class MybatisTaskStore implements TaskStore {
     // 3. 更新会话展示并追加任务事件；事件失败时回滚本次准入。
     mapper.title(conversation, goal);
     TaskRow saved = mapper.task(session.ownerId(), row.getId());
-    events.append(saved, TASK, new EventPayload(saved.view(), null, null));
+    events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
     return saved.view();
   }
 
@@ -218,7 +327,7 @@ public class MybatisTaskStore implements TaskStore {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, "message_delta", new EventPayload(null, text, null));
+    events.append(row, ConversationEventKind.MESSAGE_DELTA, new EventPayload(null, text, null));
   }
 
   @Override
@@ -236,8 +345,20 @@ public class MybatisTaskStore implements TaskStore {
     long total = row.getThinkingBytes() + (long) text.getBytes(StandardCharsets.UTF_8).length;
     mapper.thinkingBytes(lease.taskId(), (int) Math.min(total, 65537));
     if (total <= 65536) {
-      events.append(row, "thinking_delta", new EventPayload(null, text, null));
+      events.append(row, ConversationEventKind.THINKING_DELTA, new EventPayload(null, text, null));
     }
+  }
+
+  @Override
+  @Transactional
+  public void progress(ExecutionLease lease, String action) {
+    lifecycle.assertFence(lease);
+    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
+    if (Objects.equals(row.getCurrentAction(), action)) {
+      return;
+    }
+    mapper.activity(lease.taskId(), action);
+    events.appendTask(row, ConversationEventKind.ACTIVITY);
   }
 
   @Override
@@ -295,15 +416,32 @@ public class MybatisTaskStore implements TaskStore {
       String conversation,
       String operation,
       String goal,
-      String kind,
+      TaskKind kind,
       List<String> contextIds) {
+    return admitted(
+        owner, conversation, operation, goal, kind, contextIds, ExecutionInputs.empty());
+  }
+
+  @Override
+  public Optional<TaskView> admitted(
+      String owner,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<String> contextIds,
+      ExecutionInputs options) {
+    if (kind == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     requireConversation(owner, conversation);
     TaskRow row = mapper.duplicate(conversation, operation);
     if (row == null) {
       return Optional.empty();
     }
-    if (!row.getOriginalGoal().equals(goal)
-        || !row.getKind().equals(kind)
+    if (!sandboxes.options(owner, row.getId()).equals(options)
+        || !row.getOriginalGoal().equals(goal)
+        || !row.getKind().equals(kind.getCode())
         || !Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class))
             .equals(contextIds)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -339,6 +477,16 @@ public class MybatisTaskStore implements TaskStore {
 
   @Override
   @Transactional
+  public void sandboxEvent(ExecutionLease lease, SandboxEventView event) {
+    lifecycle.assertFence(lease);
+    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
+    EventPayload payload =
+        EventPayload.builder().task(row.view()).sandbox(event).code(event.code()).build();
+    events.append(row, event.kind(), payload);
+  }
+
+  @Override
+  @Transactional
   public void plan(ExecutionLease lease, String text) {
     lifecycle.assertFence(lease);
     if (text == null || text.isBlank() || text.getBytes(StandardCharsets.UTF_8).length > 32768) {
@@ -346,7 +494,7 @@ public class MybatisTaskStore implements TaskStore {
     }
     mapper.plan(lease.taskId(), text);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
   }
 
   @Override
@@ -359,7 +507,7 @@ public class MybatisTaskStore implements TaskStore {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
   }
 
   @Override
@@ -368,13 +516,22 @@ public class MybatisTaskStore implements TaskStore {
     lifecycle.assertFence(lease);
     mapper.clearDraft(lease.taskId());
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
   }
 
   @Override
   @Transactional
   public void rubric(ExecutionLease lease, RubricCheck check) {
     lifecycle.rubric(lease, check);
+  }
+
+  @Override
+  @Transactional
+  public List<MaterialView> materialViews(ExecutionLease lease) {
+    lifecycle.assertFence(lease);
+    List<MaterialView> views = mapper.materialViews(lease.ownerId(), lease.taskId());
+    ResearchPolicy.materialBudget(views.size(), 0);
+    return views;
   }
 
   @Override
@@ -402,7 +559,7 @@ public class MybatisTaskStore implements TaskStore {
     // 材料与活动事件共同提交，正文转存继续使用该持久材料标识。
     mapper.materialInsert(lease.taskId(), lease.ownerId(), material);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
     MaterialRow saved = mapper.material(lease.taskId(), material.metadata().sourceId());
     return saved.content();
   }
@@ -432,10 +589,10 @@ public class MybatisTaskStore implements TaskStore {
   }
 
   private ConversationView requireConversation(String owner, String id) {
-    ConversationView c = mapper.conversation(owner, id);
+    ConversationRow c = mapper.conversation(owner, id);
     if (c == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return c;
+    return c.view();
   }
 }

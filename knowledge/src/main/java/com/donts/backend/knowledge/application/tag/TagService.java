@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TagService {
   /**
-   * 标签与文档关联的归属存储边界，参与调用方事务。
+   * 保存标签及其文档关联，按账号限定归属并参与调用方事务。
    */
   private final TagRepository tags;
 

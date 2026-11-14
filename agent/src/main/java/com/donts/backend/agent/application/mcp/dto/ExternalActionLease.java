@@ -21,4 +21,14 @@ public record ExternalActionLease(
     String connectionId,
     String sessionDigest,
     long fencing,
-    String mode) {}
+    String mode) {
+
+  /**
+   * 解析外部动作执行模式枚举。
+   *
+   * @return 外部动作执行模式枚举
+   */
+  public ExternalActionMode actionMode() {
+    return ExternalActionMode.fromCode(mode);
+  }
+}

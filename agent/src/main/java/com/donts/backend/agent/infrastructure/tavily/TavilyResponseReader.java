@@ -3,23 +3,49 @@ package com.donts.backend.agent.infrastructure.tavily;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
+import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** 供应商动态JSON只在此适配边界读取；经统一JsonUtils转为JDK值，不泄漏Jackson类型。 */
+/**
+ * 供应商动态JSON只在此适配边界读取；经统一JsonUtils转为JDK值，不泄漏Jackson类型。
+ */
 final class TavilyResponseReader {
-  /** 正文的固定协议字段。 */
+  /**
+   * 正文的固定协议字段。
+   */
   private static final String CONTENT = "content";
 
-  /** 限制与降级说明字段。 */
+  /**
+   * 限制与降级说明字段。
+   */
   private static final String LIMITATIONS = "limitations";
 
-  /** 完成状态的稳定编码。 */
-  private static final String COMPLETED = "completed";
+  /**
+   * 供应商响应中的待排队状态值。
+   */
+  private static final String REMOTE_PENDING = "pending";
 
-  /** 供应商实际信用点使用字段。 */
+  /**
+   * 供应商响应中的执行中状态值。
+   */
+  private static final String REMOTE_IN_PROGRESS = "in_progress";
+
+  /**
+   * 供应商响应中的完成状态值。
+   */
+  private static final String REMOTE_COMPLETED = "completed";
+
+  /**
+   * 供应商响应中的失败状态值。
+   */
+  private static final String REMOTE_FAILED = "failed";
+
+  /**
+   * 供应商实际信用点使用字段。
+   */
   private static final String CREDITS = "credits";
 
   private TavilyResponseReader() {}
@@ -29,10 +55,10 @@ final class TavilyResponseReader {
       Map<?, ?> json = object(JsonUtils.fromJson(body, Object.class));
       if (operation == TavilyOperation.RESEARCH) {
         String id = requestId(json);
-        if (!Set.of("pending", "in_progress").contains(text(json, "status", ""))) {
+        if (!Set.of(REMOTE_PENDING, REMOTE_IN_PROGRESS).contains(text(json, "status", ""))) {
           throw new IllegalArgumentException();
         }
-        return new TavilyResponse(id, "submitted", null);
+        return new TavilyResponse(id, TavilyResearchState.SUBMITTED.getCode(), null);
       }
       if (operation == TavilyOperation.RESULT) {
         return research(json);
@@ -45,7 +71,8 @@ final class TavilyResponseReader {
       if (!items(json, "failed_results").isEmpty()) {
         appendLimit(evidence, "部分网页提取失败；未将失败项当作已读取证据。");
       }
-      return new TavilyResponse(null, COMPLETED, JsonUtils.toJson(evidence));
+      return new TavilyResponse(
+          null, TavilyResearchState.COMPLETED.getCode(), JsonUtils.toJson(evidence));
     } catch (RuntimeException error) {
       throw new TavilyCallException("invalid_response", operation == TavilyOperation.RESEARCH);
     }
@@ -54,13 +81,13 @@ final class TavilyResponseReader {
   private static TavilyResponse research(Map<?, ?> json) {
     String id = requestId(json);
     String status = text(json, "status", "");
-    if (Set.of("pending", "in_progress").contains(status)) {
-      return new TavilyResponse(id, "submitted", null);
+    if (Set.of(REMOTE_PENDING, REMOTE_IN_PROGRESS).contains(status)) {
+      return new TavilyResponse(id, TavilyResearchState.SUBMITTED.getCode(), null);
     }
-    if (status.equals("failed")) {
-      return new TavilyResponse(id, "failed", null);
+    if (status.equals(REMOTE_FAILED)) {
+      return new TavilyResponse(id, TavilyResearchState.FAILED.getCode(), null);
     }
-    if (!status.equals(COMPLETED) || !(json.get(CONTENT) instanceof String content)) {
+    if (!status.equals(REMOTE_COMPLETED) || !(json.get(CONTENT) instanceof String content)) {
       throw new IllegalArgumentException();
     }
     String report = cut(content, 16000);
@@ -72,7 +99,7 @@ final class TavilyResponseReader {
     if (!report.equals(content)) {
       appendLimit(value, "研究报告经过16000字节和控制字符限制，仅返回明确标注的节选；不能声称已读取完整报告。");
     }
-    return new TavilyResponse(id, COMPLETED, JsonUtils.toJson(value));
+    return new TavilyResponse(id, TavilyResearchState.COMPLETED.getCode(), JsonUtils.toJson(value));
   }
 
   private static Map<String, Object> evidence(Map<?, ?> json, String contentKey, int limit) {

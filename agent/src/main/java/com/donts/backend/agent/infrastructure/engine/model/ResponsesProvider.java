@@ -15,21 +15,40 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 
-/** 为每次订阅独立装配官方模型与可取消 HTTP 范围，不共享任务取消状态。 */
+/**
+ * 为每次订阅独立装配官方模型与可取消 HTTP 范围，不共享任务取消状态。
+ */
 @RequiredArgsConstructor
 public class ResponsesProvider implements Model {
-  /** 固定的连接和生成选项，不接受用户覆盖。 */
+  /**
+   * 固定的连接和生成选项，不接受用户覆盖。
+   */
   private final GenerateOptions configured;
 
-  /** 受工厂生命周期管理的请求范围创建器。 */
+  /**
+   * 受工厂生命周期管理的请求范围创建器。
+   */
   private final Supplier<CancellableModelHttpClient> openScope;
 
-  /** 完成或取消后注销范围的动作。 */
+  /**
+   * 完成或取消后注销范围的动作。
+   */
   private final Consumer<CancellableModelHttpClient> releaseScope;
 
   @Override
   public String getModelName() {
     return configured.getModelName();
+  }
+
+  /** 固定 2.0.4 ControlledResponsesModel 保留官方原生 JSON Schema 能力，不为能力查询打开 HTTP。 */
+  @Override
+  public boolean supportsNativeStructuredOutput() {
+    return true;
+  }
+
+  @Override
+  public boolean supportsNativeStructuredOutputWithTools() {
+    return true;
   }
 
   @Override
@@ -43,7 +62,7 @@ public class ResponsesProvider implements Model {
                   .connect(Duration.ofSeconds(5))
                   .read(Duration.ofSeconds(90))
                   .write(Duration.ofSeconds(90))
-                  .request(Duration.ofSeconds(90))
+                  .request(Duration.ofSeconds(180))
                   .build();
           ClientOptions clientOptions =
               ClientOptions.builder()

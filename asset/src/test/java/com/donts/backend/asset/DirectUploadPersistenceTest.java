@@ -27,17 +27,17 @@ class DirectUploadPersistenceTest {
   private final Instant now = Instant.parse("2026-11-08T00:00:00Z");
 
   /**
-   * SQL 边界替身；事务、行锁与并发由真实 PG 集成另行验证。
+   * 模拟 SQL；事务、行锁和并发另由 PostgreSQL 集成测试验证。
    */
   private final DirectUploadMapper mapper = mock(DirectUploadMapper.class);
 
   /**
-   * 发布附件元数据的持久化边界替身。
+   * 模拟保存已发布的附件元数据。
    */
   private final AssetRepository assets = mock(AssetRepository.class);
 
   /**
-   * 被测真实仓储协调及会话业务规则。
+   * 被测上传会话仓储。
    */
   private final MybatisDirectUploads repository =
       new MybatisDirectUploads(mapper, assets, Clock.fixed(now, ZoneOffset.UTC));

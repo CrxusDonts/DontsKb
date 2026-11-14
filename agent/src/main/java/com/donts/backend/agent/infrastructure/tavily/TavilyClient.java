@@ -5,47 +5,71 @@ import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.common.json.JsonUtils;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.*;
 import java.net.http.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.Flow;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
-/** 固定供应商HTTP适配：无重试/跳转/代理，有界并发、原始字节、绝对deadline及真实取消。 */
+/**
+ * 固定供应商HTTP适配：无重试/跳转/代理，有界并发、原始字节、绝对deadline及真实取消。
+ */
 @Component
 public final class TavilyClient implements TavilyGateway, AutoCloseable {
-  /** 生产调用唯一允许的供应商origin。 */
+  /**
+   * 生产调用唯一允许的供应商origin。
+   */
   private static final URI ENDPOINT = URI.create("https://api.tavily.com");
 
-  /** 原始响应预算，避免大网页耗尽进程内存。 */
+  /**
+   * 原始响应预算，避免大网页耗尽进程内存。
+   */
   private static final int MAX_BYTES = 524288;
 
-  /** 服务端配置，只在请求内存里读取密钥。 */
+  /**
+   * 服务端配置，只在请求内存里读取密钥。
+   */
   private final TavilyProperties properties;
 
-  /** 固定端点；包内测试只可替换为字面量回环。 */
+  /**
+   * 固定端点；包内测试只可替换为字面量回环。
+   */
   private final URI endpoint;
 
-  /** 包含完整响应体的绝对请求期限。 */
+  /**
+   * 包含完整响应体的绝对请求期限。
+   */
   private final Duration timeout;
 
-  /** HTTP内部任务使用虚拟线程，调用总量另有信号量限制。 */
+  /**
+   * HTTP内部任务使用虚拟线程，调用总量另有信号量限制。
+   */
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-  /** 每个服务最多4个进行中的供应商请求，无隐式排队。 */
+  /**
+   * 每个服务最多4个进行中的供应商请求，无隐式排队。
+   */
   private final Semaphore slots = new Semaphore(4);
 
-  /** 关闭时取消所有仍在进行的实际连接。 */
+  /**
+   * 关闭时取消所有仍在进行的实际连接。
+   */
   private final Set<CompletableFuture<?>> pending = ConcurrentHashMap.newKeySet();
 
-  /** 不带Cookie、隐式授权、代理和重定向的连接池。 */
+  /**
+   * 不带Cookie、隐式授权、代理和重定向的连接池。
+   */
   private final HttpClient client;
 
   @Autowired
@@ -74,9 +98,18 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
           }
 
           @Override
-          public void connectFailed(URI uri, SocketAddress address, java.io.IOException error) {}
+          public void connectFailed(URI uri, SocketAddress address, IOException error) {}
         });
     client = builder.build();
+  }
+
+  private static String reason(int status) {
+    return switch (status) {
+      case 401, 403 -> "unauthorized";
+      case 429 -> "rate_limited";
+      case 432, 433 -> "quota_exhausted";
+      default -> "provider_http_" + status;
+    };
   }
 
   @Override
@@ -95,7 +128,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
           .formatHex(
               MessageDigest.getInstance("SHA-256")
                   .digest(properties.getApiKey().getBytes(StandardCharsets.UTF_8)));
-    } catch (java.security.NoSuchAlgorithmException error) {
+    } catch (NoSuchAlgorithmException error) {
       throw new IllegalStateException(error);
     }
   }
@@ -149,18 +182,18 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   private HttpRequest request(TavilyRequest request) {
     String path = request.operation().getPath();
     if (request.operation() == TavilyOperation.RESULT) {
-      path += UUID.fromString((String) request.parameters().get("researchId"));
+      path += UUID.fromString((String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID));
     }
     HttpRequest.Builder builder =
         HttpRequest.newBuilder(endpoint.resolve(path))
             .timeout(timeout)
-            .header("Authorization", "Bearer " + properties.getApiKey())
-            .header("Accept", "application/json");
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
+            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
     if (request.operation() == TavilyOperation.RESULT) {
       builder.GET();
     } else {
       builder
-          .header("Content-Type", "application/json")
+          .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
           .POST(
               HttpRequest.BodyPublishers.ofString(
                   JsonUtils.toJson(request.parameters()), StandardCharsets.UTF_8));
@@ -191,15 +224,6 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     }
   }
 
-  private static String reason(int status) {
-    return switch (status) {
-      case 401, 403 -> "unauthorized";
-      case 429 -> "rate_limited";
-      case 432, 433 -> "quota_exhausted";
-      default -> "provider_http_" + status;
-    };
-  }
-
   @Override
   @PreDestroy
   public void close() {
@@ -208,15 +232,23 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     executor.shutdownNow();
   }
 
-  /** 流式累计原始响应字节，在委托解析前执行硬上限。 */
+  /**
+   * 流式累计原始响应字节，在委托解析前执行硬上限。
+   */
   private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
-    /** 仅在不超过预算时保留的响应字节。 */
+    /**
+     * 仅在不超过预算时保留的响应字节。
+     */
     private final ByteArrayOutputStream body = new ByteArrayOutputStream();
 
-    /** 解析结果或硬上限错误。 */
+    /**
+     * 解析结果或硬上限错误。
+     */
     private final CompletableFuture<byte[]> result = new CompletableFuture<>();
 
-    /** 上游真实网络订阅。 */
+    /**
+     * 上游真实网络订阅。
+     */
     private Flow.Subscription subscription;
 
     @Override
@@ -235,7 +267,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
       for (ByteBuffer buffer : buffers) {
         if ((long) body.size() + buffer.remaining() > MAX_BYTES) {
           subscription.cancel();
-          result.completeExceptionally(new java.io.IOException("Tavily response limit"));
+          result.completeExceptionally(new IOException("Tavily response limit"));
           return;
         }
         byte[] bytes = new byte[buffer.remaining()];
@@ -247,7 +279,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
 
     @Override
     public void onError(Throwable error) {
-      result.completeExceptionally(new java.io.IOException("Tavily body failed"));
+      result.completeExceptionally(new IOException("Tavily body failed"));
     }
 
     @Override

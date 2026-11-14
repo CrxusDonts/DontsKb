@@ -1,9 +1,12 @@
 package com.donts.backend.asset.infrastructure.persistence;
 
+import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.model.AssetState;
 import com.donts.backend.asset.domain.repository.AssetRepository;
+import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -12,12 +15,29 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisAssets implements AssetRepository {
   /**
-   * 附件元数据插入与按可信归属读取的持久化边界。
+   * 放置位置 JSON 字段：目录角色。
+   */
+  private static final String AREA_KEY = "area";
+
+  /**
+   * 放置位置 JSON 字段：相对路径。
+   */
+  private static final String RELATIVE_PATH_KEY = "relativePath";
+
+  /**
+   * 写入附件元数据，并按可信账号限定读取范围。
    */
   private final AssetMapper mapper;
 
   @Override
   public void insert(Asset asset) {
+    AssetRow row = row(asset);
+    if (mapper.insert(row) != 1) {
+      throw new IllegalStateException("附件元数据未完整保存");
+    }
+  }
+
+  private AssetRow row(Asset asset) {
     AssetRow row = new AssetRow();
     row.setId(asset.id());
     row.setOwnerId(asset.ownerId());
@@ -28,9 +48,39 @@ public class MybatisAssets implements AssetRepository {
     row.setSha256(asset.sha256());
     row.setState(asset.state().getCode());
     row.setCreatedAt(asset.createdAt());
-    if (mapper.insert(row) != 1) {
-      throw new IllegalStateException("附件元数据未完整保存");
-    }
+    return row;
+  }
+
+  @Override
+  public void insertPlaced(Asset asset, AssetPlacement placement) {
+    Map<String, Object> stored =
+        switch (placement) {
+          case TaskFilePlacement task ->
+              Map.of(
+                  "conversationId",
+                  task.conversationId(),
+                  "taskId",
+                  task.taskId(),
+                  AREA_KEY,
+                  task.area().getCode(),
+                  "slotId",
+                  task.slotId(),
+                  RELATIVE_PATH_KEY,
+                  task.relativePath());
+          case ArtifactFilePlacement artifact ->
+              Map.of(
+                  "artifactId",
+                  artifact.artifactId(),
+                  "version",
+                  artifact.version(),
+                  AREA_KEY,
+                  artifact.area().getCode(),
+                  RELATIVE_PATH_KEY,
+                  artifact.relativePath());
+        };
+    String json = JsonUtils.toJson(stored);
+    AssetRow row = row(asset);
+    mapper.insertPlaced(row, json);
   }
 
   @Override

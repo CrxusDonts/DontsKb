@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
@@ -40,7 +41,7 @@ class McpActionHarnessTest {
             .modelId("m")
             .modelVersion("v")
             .history(HistoryWindow.freeze(List.of()))
-            .kind("action")
+            .kind(TaskKind.ACTION)
             .previousOutput("")
             .build();
     var toolkit = new Toolkit();

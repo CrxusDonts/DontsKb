@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.domain.content.editor.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -135,17 +136,27 @@ public enum EditorNodeType {
   private final String desc;
 
   /**
+   * 按精确节点编码查找类型，未知编码返回空。
+   *
+   * @param code 原生 Tiptap 节点编码
+   * @return 匹配的节点类型
+   */
+  public static Optional<EditorNodeType> findByCode(String code) {
+    for (EditorNodeType type : values()) {
+      if (type.code.equals(code)) {
+        return Optional.of(type);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
    * 解析协议中的精确节点编码，空值和未知编码均拒绝。
    *
    * @param code 原生 Tiptap 节点编码
    * @return 已声明的节点类型
    */
   public static EditorNodeType fromCode(String code) {
-    for (EditorNodeType type : values()) {
-      if (type.code.equals(code)) {
-        return type;
-      }
-    }
-    throw new BusinessException(ErrorCode.INVALID_INPUT);
+    return findByCode(code).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
   }
 }

@@ -4,11 +4,14 @@ import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.importexport.model.ArchiveManifest;
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
+import com.donts.backend.knowledge.domain.importexport.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedAsset;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.Warning;
 import java.net.URI;
@@ -70,15 +73,14 @@ final class NativeContentRemapper {
       }
       boolean valid =
           switch (reference.usage()) {
-            case IMAGE ->
-                Set.of("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif")
-                    .contains(resource.mimeType());
+            case IMAGE -> EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(resource.mimeType());
             case ATTACHMENT -> true;
             case HTML_EMBED ->
-                resource.mimeType().equals("text/html")
+                resource.mimeType().equals(EditorMediaTypes.HTML_MIME_TYPE)
                     && resource.bytes().length <= 5 * 1024 * 1024;
-            case DIAGRAM_SOURCE -> resource.mimeType().equals("text/plain");
-            case DIAGRAM_PREVIEW -> resource.mimeType().equals("image/png");
+            case DIAGRAM_SOURCE ->
+                resource.mimeType().equals(EditorMediaTypes.PLAIN_TEXT_MIME_TYPE);
+            case DIAGRAM_PREVIEW -> resource.mimeType().equals(EditorMediaTypes.PNG_MIME_TYPE);
           };
       if (!valid) {
         throw ExchangeLimits.invalid();
@@ -104,9 +106,13 @@ final class NativeContentRemapper {
       if (node.type().equals(EditorNodeType.INTERNAL_LINK)) {
         String target = (String) attrs.get(TiptapAttributes.TARGET_DOCUMENT_ID);
         if (!ids.containsKey(target)) {
-          warnings.add(new Warning(path, "unselected_link_as_text", "未包含在归档中的内部页面链接已保留显示文字"));
+          warnings.add(ExchangeWarningCode.UNSELECTED_LINK_AS_TEXT.at(path));
           return TiptapNodes.node(
-              "text", null, (String) attrs.get(TiptapAttributes.LABEL), null, marks);
+              EditorNodeType.TEXT.getCode(),
+              null,
+              (String) attrs.get(TiptapAttributes.LABEL),
+              null,
+              marks);
         }
         attrs.put(TiptapAttributes.TARGET_DOCUMENT_ID, ids.get(target));
         if (attrs.get(TiptapAttributes.TARGET_BLOCK_ID) instanceof String targetBlock) {
@@ -129,7 +135,7 @@ final class NativeContentRemapper {
     if (node.marks() != null) {
       marks = new ArrayList<>();
       for (EditorMark mark : node.styles()) {
-        if (!mark.type().equals("link")) {
+        if (!EditorMarkType.LINK.getCode().equals(mark.type())) {
           marks.add(mark);
           continue;
         }
@@ -141,7 +147,7 @@ final class NativeContentRemapper {
         if (target == null) {
           marks.add(mark);
         } else if (!ids.containsKey(target)) {
-          warnings.add(new Warning(path, "unselected_link_as_text", "未包含在归档中的内部页面链接已保留显示文字"));
+          warnings.add(ExchangeWarningCode.UNSELECTED_LINK_AS_TEXT.at(path));
         } else {
           String rewritten = "/documents/" + ids.get(target);
           if (href.getRawQuery() != null && href.getRawQuery().startsWith("block=")) {
@@ -149,14 +155,14 @@ final class NativeContentRemapper {
                 URLDecoder.decode(href.getRawQuery().substring(6), StandardCharsets.UTF_8);
             String newBlock = blocks.get(target).get(originalBlock);
             if (newBlock == null) {
-              warnings.add(new Warning(path, "fragment_not_preserved", "Markdown页内块定位不作为原生块地址保留"));
+              warnings.add(ExchangeWarningCode.FRAGMENT_NOT_PRESERVED.at(path));
             } else {
               rewritten += "?block=" + URLEncoder.encode(newBlock, StandardCharsets.UTF_8);
             }
           }
           Map<String, Object> attributes = new LinkedHashMap<>(mark.attrs());
           attributes.put(TiptapAttributes.HREF, rewritten);
-          marks.add(new EditorMark("link", attributes));
+          marks.add(new EditorMark(EditorMarkType.LINK.getCode(), attributes));
         }
       }
     }

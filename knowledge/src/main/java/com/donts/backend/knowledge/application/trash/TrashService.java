@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TrashService {
   /**
-   * 回收站状态、账号锁与导航调整的事务存储边界。
+   * 在事务内管理回收站状态、账号锁和导航调整。
    */
   private final TrashRepository trash;
 

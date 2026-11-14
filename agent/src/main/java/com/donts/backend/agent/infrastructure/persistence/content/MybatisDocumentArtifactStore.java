@@ -20,6 +20,14 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
    */
   private final DocumentArtifactMapper mapper;
 
+  private static Optional<DocumentArtifact> decode(String json) {
+    return Optional.ofNullable(json).map(MybatisDocumentArtifactStore::read);
+  }
+
+  private static DocumentArtifact read(String json) {
+    return JsonUtils.fromJson(json, DocumentArtifact.class);
+  }
+
   @Override
   public Optional<DocumentArtifact> find(ExecutionLease lease, String id) {
     return decode(mapper.find(lease, id));
@@ -86,13 +94,5 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
         || mapper.bind(owner, proposal) != list.size()) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-  }
-
-  private static Optional<DocumentArtifact> decode(String json) {
-    return Optional.ofNullable(json).map(MybatisDocumentArtifactStore::read);
-  }
-
-  private static DocumentArtifact read(String json) {
-    return JsonUtils.fromJson(json, DocumentArtifact.class);
   }
 }

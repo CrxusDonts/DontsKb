@@ -11,7 +11,7 @@ import java.util.List;
  */
 public final class PersonalMemoryWorkspace extends WorkspaceManager {
   /**
-   * 已确认个人记忆的权威存储。
+   * 读取已确认的个人记忆。
    */
   private final PersonalMemoryStore memories;
 

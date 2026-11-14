@@ -1,10 +1,14 @@
 package com.donts.backend.capture.domain.workflow.model;
 
+import com.donts.backend.capture.domain.model.CaptureAction;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * 收集批处理动作，涵盖状态流转与页面关联，不依赖枚举名称。
+ */
 @Getter
 @RequiredArgsConstructor
 public enum CaptureBatchAction {
@@ -38,6 +42,21 @@ public enum CaptureBatchAction {
    * 批处理动作的中文含义。
    */
   private final String desc;
+
+  /**
+   * 映射为卡片单卡生命周期动作；仅页面关联动作没有对应单卡流转。
+   *
+   * @return 对应的单卡状态动作
+   */
+  public CaptureAction toCaptureAction() {
+    return switch (this) {
+      case ARCHIVE -> CaptureAction.ARCHIVE;
+      case UNARCHIVE -> CaptureAction.UNARCHIVE;
+      case TRASH -> CaptureAction.TRASH;
+      case RESTORE -> CaptureAction.RESTORE;
+      case LINK -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+    };
+  }
 
   public static CaptureBatchAction fromCode(String code) {
     for (CaptureBatchAction action : values()) {

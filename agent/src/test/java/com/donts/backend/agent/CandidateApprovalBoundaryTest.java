@@ -12,6 +12,7 @@ import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.mcp.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -61,7 +62,7 @@ class CandidateApprovalBoundaryTest {
           .ownerId("owner")
           .taskId("task")
           .goalRevision(1)
-          .kind("agent")
+          .kind(TaskKind.AGENT)
           .build();
 
   @BeforeEach
@@ -108,7 +109,7 @@ class CandidateApprovalBoundaryTest {
             });
     CandidateCommand command =
         CandidateCommand.builder()
-            .mode("create")
+            .mode(CandidateMode.CREATE)
             .title("长文章")
             .format("markdown")
             .body("# 标题\n\n" + "x".repeat(20000))
@@ -174,7 +175,7 @@ class CandidateApprovalBoundaryTest {
     when(proposals.body("owner", "proposal")).thenAnswer(i -> JsonUtils.toJson(frozen.get()));
     CandidateCommand command =
         CandidateCommand.builder()
-            .mode("edit")
+            .mode(CandidateMode.EDIT)
             .documentId(doc)
             .baseRevision(12L)
             .operations(
@@ -246,7 +247,7 @@ class CandidateApprovalBoundaryTest {
         .thenAnswer(invocation -> JsonUtils.toJson(frozen.get()));
     var command =
         CandidateCommand.builder()
-            .mode("edit")
+            .mode(CandidateMode.EDIT)
             .documentId(doc)
             .baseRevision(1L)
             .operations(

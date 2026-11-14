@@ -17,12 +17,12 @@ import org.junit.jupiter.api.Test;
 
 class PreferencesFlowTest {
   /**
-   * 账号偏好外部存储边界，合并前的业务校验执行真实实现。
+   * 模拟账号偏好读写。
    */
   private final PreferencesRepository repository = mock(PreferencesRepository.class);
 
   /**
-   * 不通过读取旧快照拼凑写入的真实用例。
+   * 测试偏好更新，不先读取旧值再覆盖。
    */
   private final PreferencesService service = new PreferencesService(repository);
 

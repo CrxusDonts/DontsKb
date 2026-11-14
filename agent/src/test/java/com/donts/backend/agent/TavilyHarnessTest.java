@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -67,7 +68,7 @@ class TavilyHarnessTest {
             .modelId(properties.binding().id())
             .modelVersion(properties.binding().version())
             .history(HistoryWindow.freeze(List.of()))
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .previousOutput("")
             .build();
     when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
@@ -172,7 +173,8 @@ class TavilyHarnessTest {
         new InMemoryAgentStateStore(),
         tasks,
         Schedulers.immediate(),
-        factory);
+        factory,
+        mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class));
   }
 
   CandidateTools candidateTools() {

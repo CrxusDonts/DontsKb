@@ -26,22 +26,22 @@ import org.mockito.ArgumentCaptor;
 
 class DocumentFlowTest {
   /**
-   * 固定业务时间，避免历史时间断言依赖系统时钟。
+   * 固定测试时间，避免历史断言依赖系统时钟。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 存储边界替身；正文与文档规则执行真实实现。
+   * 模拟文档读写，保留正文和文档校验。
    */
   private final DocumentRepository repository = mock(DocumentRepository.class);
 
   /**
-   * 普通文档回归隔离跨模块资源边界，媒体流程另用真实校验器覆盖。
+   * 模拟资源校验；媒体流程另有测试。
    */
   private final DocumentAssetValidator assetValidator = mock(DocumentAssetValidator.class);
 
   /**
-   * 被测完整文档用例入口。
+   * 被测文档服务。
    */
   private final DocumentService service = new DocumentService(repository, clock, assetValidator);
 

@@ -14,6 +14,7 @@ import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.importexport.model.ArchiveManifest;
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
+import com.donts.backend.knowledge.domain.importexport.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.Warning;
 import com.donts.backend.knowledge.infrastructure.importexport.archive.ZipArchives;
 import java.net.URI;
@@ -103,7 +104,7 @@ public class WorkspaceExporter {
           new ArchiveManifest.Resource(
               id, value.fileName(), value.contentType(), path, value.size(), value.sha256()));
     }
-    // 2. 权威原生JSON保留全部图表/HTML/样式；Markdown投影附可检查损失告警。
+    // 2. 原生 JSON 保留图表、HTML 和样式；Markdown 导出附带转换损失警告。
     List<ArchiveManifest.Page> pages = new ArrayList<>();
     Map<String, Integer> positions = new HashMap<>();
     List<Warning> warnings = new ArrayList<>();
@@ -217,10 +218,10 @@ public class WorkspaceExporter {
         if (selected != null) {
           changed = "./" + selected.substring("documents/".length());
           if (target.getRawQuery() != null || target.getFragment() != null) {
-            warnings.add(new Warning(path, "fragment_not_preserved", "Markdown页内块定位不作为原生块地址保留"));
+            warnings.add(ExchangeWarningCode.FRAGMENT_NOT_PRESERVED.at(path));
           }
         } else {
-          warnings.add(new Warning(path, "unselected_document_link", "内部链接目标不在导出选择中，未自动扩大导出范围"));
+          warnings.add(ExchangeWarningCode.UNSELECTED_DOCUMENT_LINK.at(path));
         }
       }
       if (!changed.equals(destination)) {

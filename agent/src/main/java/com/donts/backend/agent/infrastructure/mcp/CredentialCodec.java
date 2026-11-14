@@ -9,10 +9,14 @@ import java.util.*;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 
-/** 请求头内的延迟凭据解密；不改变原请求时限、AAD或Bearer附加时机。 */
+/**
+ * SDK传输构建阶段的凭据解密和请求头配置；实际发送前授权由HTTP客户端逐次执行。
+ */
 @RequiredArgsConstructor
 final class CredentialCodec {
-  /** 部署侧主密钥与版本配置，按原请求时机读取。 */
+  /**
+   * 部署侧主密钥与版本配置，在SDK customizeRequest构建回调中读取。
+   */
   private final McpProperties properties;
 
   Consumer<HttpRequest.Builder> headers(McpConnectionData connection) {

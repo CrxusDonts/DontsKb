@@ -48,12 +48,12 @@ public interface KnowledgeApi {
   MarkdownConversion parseMarkdown(String markdown, List<AssetView> metadata);
 
   /**
-   * 从完整正文生成可读交换文本，不修改权威内容。
+   * 从完整正文生成交换文本，不修改原文。
    */
   MarkdownText renderMarkdown(DocumentContent content);
 
   /**
-   * 在一致快照中读取显式选择及可选后代，不静默截断超过100的集合。
+   * 从一致快照读取选中页面及可选的后代；总数超过 100 个时拒绝请求，不截断结果。
    */
   List<ExportDocument> readExportSnapshot(
       String ownerId, List<String> documentIds, boolean includeDescendants);
@@ -71,7 +71,7 @@ public interface KnowledgeApi {
 
   /**
    * @param content  已通过领域校验的原生正文
-   * @param warnings 可检查的转换告警
+   * @param warnings 转换警告
    */
   record MarkdownConversion(DocumentContent content, List<ConversionWarning> warnings) {
     public MarkdownConversion {
@@ -81,7 +81,7 @@ public interface KnowledgeApi {
 
   /**
    * @param markdown CommonMark标准文本
-   * @param warnings 可检查的转换告警
+   * @param warnings 转换警告
    */
   record MarkdownText(String markdown, List<ConversionWarning> warnings) {
     public MarkdownText {
@@ -109,7 +109,7 @@ public interface KnowledgeApi {
   /**
    * @param id            调用方预分配的新UUID，只能新建
    * @param title         新页面标题
-   * @param content       完整权威正文
+   * @param content       完整正文
    * @param parentId      本批内部父页面或null
    * @param position      同批同级0基位置
    * @param tags          标签名称，最多20个

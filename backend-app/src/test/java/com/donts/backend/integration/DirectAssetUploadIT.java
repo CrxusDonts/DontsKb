@@ -81,7 +81,7 @@ class DirectAssetUploadIT extends BackendTestSupport {
     byte[] original = "immutable-upload".getBytes(StandardCharsets.UTF_8);
     JsonNode ticket = prepare(token, "immutable.txt", original);
     String id = ticket.path("asset").path("id").asString();
-    // 使用纳秒精度时钟生成权威时间，验证会话JSON与真实PG发布后的元数据保持一致。
+    // 使用纳秒精度时间，验证会话 JSON 与 PostgreSQL 保存的元数据一致。
     Clock clock = Clock.fixed(Instant.parse("2026-11-08T00:00:00.123456789Z"), ZoneOffset.UTC);
     Asset prepared =
         Asset.prepare(

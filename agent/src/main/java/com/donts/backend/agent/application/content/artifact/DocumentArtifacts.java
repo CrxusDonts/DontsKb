@@ -2,45 +2,68 @@ package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
+import com.donts.backend.agent.application.content.dto.CandidatePendingException;
+import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
+import com.donts.backend.knowledge.api.draft.DraftIssue;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
+import java.util.concurrent.CancellationException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 /**
- * 先持久PREPARING，再事务外渲染/上传，最后fencing发布，恢复沿用原上传操作键。
+ * 先保存 PREPARING 状态，在事务外渲染和上传，再持租约令牌发布；恢复时沿用原上传操作键。
  */
 @Component
 @RequiredArgsConstructor
 public class DocumentArtifacts {
   /**
-   * 固定协议字面量。
+   * Tiptap 节点类型字段名。
    */
   private static final String FIELD_TYPE = "type";
 
   /**
-   * 固定协议字面量。
+   * Tiptap 节点属性字段名。
    */
   private static final String FIELD_ATTRS = "attrs";
 
   /**
-   * 权威作品及预算账本。
+   * 源码字段诊断路径指针。
+   */
+  private static final String SOURCE_POINTER = "/source";
+
+  /**
+   * 作品标识字段诊断路径指针。
+   */
+  private static final String ARTIFACT_ID_POINTER = "/artifactId";
+
+  /**
+   * 幂等键复合分隔符。
+   */
+  private static final String KEY_DELIMITER = ":";
+
+  /**
+   * 保存作品状态和预算。
    */
   private final DocumentArtifactStore store;
 
   /**
-   * 可信目标/会话/租约边界。
+   * 校验任务目标、会话和租约。
    */
   private final TaskStore tasks;
 
   /**
-   * 格式解析，HTML不执行。
+   * 解析作品格式，不执行 HTML。
    */
   private final ArtifactSources sources;
 
@@ -50,12 +73,117 @@ public class DocumentArtifacts {
   private final ArtifactRenderer renderer;
 
   /**
-   * 同操作幂等不可变资源。
+   * 按操作键幂等上传不可变附件。
    */
-  private final org.springframework.beans.factory.ObjectProvider<AssetUploadApi> upload;
+  private final ObjectProvider<AssetUploadApi> upload;
 
-  /** 与文章候选共用当前目标的六次修复预算。 */
-  private final com.donts.backend.agent.application.content.port.DocumentCandidateStore repairs;
+  /**
+   * 与文章候选共用当前目标的六次修复预算。
+   */
+  private final DocumentCandidateStore repairs;
+
+  private static AssetApi.AssetView upload(
+      AssetUploadApi uploader,
+      String owner,
+      String operation,
+      String filename,
+      String mime,
+      byte[] bytes) {
+    try {
+      return uploader.uploadOnce(owner, operation, filename, mime, bytes);
+    } catch (CancellationException cancelled) {
+      throw cancelled;
+    } catch (BusinessException failure) {
+      if (failure.getCode() == ErrorCode.UNAUTHENTICATED
+          || failure.getCode() == ErrorCode.AGENT_LEASE_LOST
+          || failure.getCode() == ErrorCode.AGENT_BUDGET_EXHAUSTED) {
+        throw failure;
+      }
+      throw new ArtifactUploadPending();
+    } catch (RuntimeException unknown) {
+      throw new ArtifactUploadPending();
+    }
+  }
+
+  private static void validatePrevious(DocumentArtifact old, ArtifactCommand command) {
+    if (old != null
+        && (command.expectedVersion() == null
+            || command.expectedVersion() != old.version()
+            || old.state() == ArtifactState.BOUND
+            || old.state() == ArtifactState.STOPPED
+            || old.state() == ArtifactState.UNAVAILABLE
+            || old.state() == ArtifactState.PREPARING
+            || old.version() >= 3
+            || old.kind() != command.kind())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (old == null && command.expectedVersion() != null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static String requestHash(ArtifactCommand command) {
+    ArtifactCommand logical = command.toBuilder().artifactId(null).expectedVersion(null).build();
+    return hash(JsonUtils.toCanonicalJson(logical));
+  }
+
+  private static long reservation(ArtifactCommand command) {
+    return (command.source() == null ? 0 : command.source().getBytes(StandardCharsets.UTF_8).length)
+        + (command.kind() == ArtifactKind.HTML ? 0 : 20 * 1024 * 1024);
+  }
+
+  private static String key(DocumentArtifact artifact, String part) {
+    return UUID.nameUUIDFromBytes(
+            (artifact.id() + KEY_DELIMITER + artifact.version() + KEY_DELIMITER + part)
+                .getBytes(StandardCharsets.UTF_8))
+        .toString();
+  }
+
+  public static String hash(String source) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private static ArtifactSourceException problem(ArtifactIssueCode code, String message) {
+    return new ArtifactSourceException(
+        new DraftIssue(code.getCode(), SOURCE_POINTER, message, null, Map.of()));
+  }
+
+  private static Map<String, Object> node(
+      ArtifactCommand command, AssetApi.AssetView source, List<ArtifactPage> pages) {
+    String title = command.title() == null ? "作品" : command.title();
+    Map<String, Object> attrs = new LinkedHashMap<>();
+    if (command.kind() == ArtifactKind.MERMAID) {
+      attrs.put(TiptapAttributes.LANGUAGE, ArtifactKind.MERMAID.getCode());
+      String textType = EditorNodeType.TEXT.getCode();
+      return Map.of(
+          FIELD_TYPE,
+          EditorNodeType.CODE_BLOCK.getCode(),
+          FIELD_ATTRS,
+          attrs,
+          "content",
+          List.of(Map.of(FIELD_TYPE, textType, textType, command.source())));
+    }
+    attrs.put(TiptapAttributes.TITLE, title);
+    if (command.kind() == ArtifactKind.DRAWIO) {
+      attrs.put(TiptapAttributes.SOURCE_ASSET_ID, source.id());
+      attrs.put(TiptapAttributes.PREVIEW_ASSET_ID, pages.getFirst().assetId());
+      return Map.of(FIELD_TYPE, EditorNodeType.DIAGRAM.getCode(), FIELD_ATTRS, attrs);
+    }
+    attrs.put(TiptapAttributes.ASSET_ID, source.id());
+    attrs.put(TiptapAttributes.FILENAME, source.fileName());
+    attrs.put(TiptapAttributes.MIME_TYPE, MediaType.TEXT_HTML_VALUE);
+    attrs.put(TiptapAttributes.SIZE, source.size());
+    attrs.put(TiptapAttributes.HEIGHT, 480);
+    attrs.put(TiptapAttributes.CAPTION, null);
+    attrs.put(TiptapAttributes.EXTERNAL_RESOURCES, command.externalResources());
+    return Map.of(FIELD_TYPE, EditorNodeType.HTML_EMBED.getCode(), FIELD_ATTRS, attrs);
+  }
 
   public DocumentArtifact prepare(ExecutionLease lease, String call, ArtifactCommand command) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
@@ -70,14 +198,14 @@ public class DocumentArtifacts {
           sources.validate(command.kind(), command.source(), command.externalResources());
       AssetUploadApi uploader = upload.getIfAvailable();
       if (uploader == null) {
-        throw problem("DEPENDENCY_UNAVAILABLE", "私有资产服务未启用，作品不能发布READY。");
+        throw problem(ArtifactIssueCode.DEPENDENCY_UNAVAILABLE, "私有资产服务未启用，作品不能发布READY。");
       }
       List<RenderedPage> rendered =
           command.kind() == ArtifactKind.HTML ? List.of() : renderer.render(command.kind(), source);
       if (command.kind() != ArtifactKind.HTML
           && rendered.size()
               != (command.kind() == ArtifactKind.MERMAID ? 1 : source.pages().size())) {
-        throw problem("RENDER_CONTENT_FAILED", "未取得全部页面，不能发布部分作品。");
+        throw problem(ArtifactIssueCode.RENDER_CONTENT_FAILED, "未取得全部页面，不能发布部分作品。");
       }
       byte[] bytes = source.source().getBytes(StandardCharsets.UTF_8);
       work = started.toBuilder().uploadStarted(true).build();
@@ -94,7 +222,10 @@ public class DocumentArtifacts {
             case DRAWIO -> "drawio";
             case MERMAID -> "mmd";
           };
-      String mime = command.kind() == ArtifactKind.HTML ? "text/html" : "text/plain";
+      String mime =
+          command.kind() == ArtifactKind.HTML
+              ? MediaType.TEXT_HTML_VALUE
+              : MediaType.TEXT_PLAIN_VALUE;
       AssetApi.AssetView asset =
           upload(uploader, lease.ownerId(), key(work, "source"), "作品." + suffix, mime, bytes);
       List<ArtifactPage> pages = new ArrayList<>();
@@ -108,13 +239,13 @@ public class DocumentArtifacts {
                 lease.ownerId(),
                 key(work, "page-" + index++),
                 "预览.png",
-                "image/png",
+                MediaType.IMAGE_PNG_VALUE,
                 page.png());
         pages.add(new ArtifactPage(page.name(), png.id(), page.width(), page.height()));
         total += page.png().length;
       }
       if (total > work.reservedBytes()) {
-        throw problem("ARTIFACT_BUDGET_EXHAUSTED", "作品实际字节超过已保留预算。");
+        throw problem(ArtifactIssueCode.ARTIFACT_BUDGET_EXHAUSTED, "作品实际字节超过已保留预算。");
       }
       Map<String, Object> node = node(command, asset, pages);
       finished =
@@ -133,9 +264,9 @@ public class DocumentArtifacts {
           work.toBuilder()
               .issues(
                   List.of(
-                      new com.donts.backend.knowledge.api.draft.DraftIssue(
-                          "UPLOAD_RESULT_UNVERIFIED",
-                          "/artifactId",
+                      new DraftIssue(
+                          ArtifactIssueCode.UPLOAD_RESULT_UNVERIFIED.getCode(),
+                          ARTIFACT_ID_POINTER,
                           "上传尚未核实；使用新调用、原artifactId/expectedVersion与相同源码重试，不得新建作品或声称已保存。",
                           null,
                           Map.of("expectedVersion", work.version()))))
@@ -143,9 +274,7 @@ public class DocumentArtifacts {
     } catch (ArtifactSourceException invalid) {
       String code = invalid.getIssue().code();
       boolean environment =
-          (code.equals("RENDERER_UNAVAILABLE") || code.equals("DEPENDENCY_UNAVAILABLE"))
-              || code.equals("TEMPORARY_BUSY")
-              || code.equals("RENDER_TIMEOUT");
+          ArtifactIssueCode.findByCode(code).map(ArtifactIssueCode::isEnvironment).orElse(false);
       finished =
           work.toBuilder()
               .state(
@@ -169,29 +298,6 @@ public class DocumentArtifacts {
           store.release(lease, held - result.reservedBytes());
           return result;
         });
-  }
-
-  private static AssetApi.AssetView upload(
-      AssetUploadApi uploader,
-      String owner,
-      String operation,
-      String filename,
-      String mime,
-      byte[] bytes) {
-    try {
-      return uploader.uploadOnce(owner, operation, filename, mime, bytes);
-    } catch (java.util.concurrent.CancellationException cancelled) {
-      throw cancelled;
-    } catch (BusinessException failure) {
-      if (failure.getCode() == ErrorCode.UNAUTHENTICATED
-          || failure.getCode() == ErrorCode.AGENT_LEASE_LOST
-          || failure.getCode() == ErrorCode.AGENT_BUDGET_EXHAUSTED) {
-        throw failure;
-      }
-      throw new ArtifactUploadPending();
-    } catch (RuntimeException unknown) {
-      throw new ArtifactUploadPending();
-    }
   }
 
   private DocumentArtifact begin(
@@ -252,23 +358,6 @@ public class DocumentArtifacts {
     return work;
   }
 
-  private static void validatePrevious(DocumentArtifact old, ArtifactCommand command) {
-    if (old != null
-        && (command.expectedVersion() == null
-            || command.expectedVersion() != old.version()
-            || old.state() == ArtifactState.BOUND
-            || old.state() == ArtifactState.STOPPED
-            || old.state() == ArtifactState.UNAVAILABLE
-            || old.state() == ArtifactState.PREPARING
-            || old.version() >= 3
-            || old.kind() != command.kind())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    if (old == null && command.expectedVersion() != null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
   private DocumentArtifact recover(
       ExecutionLease lease,
       String call,
@@ -313,16 +402,6 @@ public class DocumentArtifacts {
     return null;
   }
 
-  private static String requestHash(ArtifactCommand command) {
-    ArtifactCommand logical = command.toBuilder().artifactId(null).expectedVersion(null).build();
-    return hash(JsonUtils.toCanonicalJson(logical));
-  }
-
-  private static long reservation(ArtifactCommand command) {
-    return (command.source() == null ? 0 : command.source().getBytes(StandardCharsets.UTF_8).length)
-        + (command.kind() == ArtifactKind.HTML ? 0 : 20 * 1024 * 1024);
-  }
-
   public DocumentArtifact inspect(ExecutionLease lease, String id) {
     return tasks.fenced(
         lease,
@@ -336,7 +415,7 @@ public class DocumentArtifacts {
           if (store.list(lease).stream()
               .anyMatch(
                   a -> a.state() != ArtifactState.READY && a.state() != ArtifactState.BOUND)) {
-            throw new com.donts.backend.agent.application.content.dto.CandidatePendingException();
+            throw new CandidatePendingException();
           }
           return true;
         });
@@ -352,58 +431,5 @@ public class DocumentArtifacts {
 
   public List<DocumentArtifact> proposal(String owner, String proposal) {
     return store.proposal(owner, proposal);
-  }
-
-  private static String key(DocumentArtifact artifact, String part) {
-    return UUID.nameUUIDFromBytes(
-            (artifact.id() + ":" + artifact.version() + ":" + part)
-                .getBytes(StandardCharsets.UTF_8))
-        .toString();
-  }
-
-  public static String hash(String source) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
-  }
-
-  private static ArtifactSourceException problem(String code, String message) {
-    return new ArtifactSourceException(
-        new com.donts.backend.knowledge.api.draft.DraftIssue(
-            code, "/source", message, null, Map.of()));
-  }
-
-  private static Map<String, Object> node(
-      ArtifactCommand command, AssetApi.AssetView source, List<ArtifactPage> pages) {
-    String title = command.title() == null ? "作品" : command.title();
-    Map<String, Object> attrs = new LinkedHashMap<>();
-    if (command.kind() == ArtifactKind.MERMAID) {
-      attrs.put("language", "mermaid");
-      return Map.of(
-          FIELD_TYPE,
-          "codeBlock",
-          FIELD_ATTRS,
-          attrs,
-          "content",
-          List.of(Map.of(FIELD_TYPE, "text", "text", command.source())));
-    }
-    attrs.put("title", title);
-    if (command.kind() == ArtifactKind.DRAWIO) {
-      attrs.put("sourceAssetId", source.id());
-      attrs.put("previewAssetId", pages.getFirst().assetId());
-      return Map.of(FIELD_TYPE, "diagram", FIELD_ATTRS, attrs);
-    }
-    attrs.put("assetId", source.id());
-    attrs.put("filename", source.fileName());
-    attrs.put("mimeType", "text/html");
-    attrs.put("size", source.size());
-    attrs.put("height", 480);
-    attrs.put("caption", null);
-    attrs.put("externalResources", command.externalResources());
-    return Map.of(FIELD_TYPE, "htmlEmbed", FIELD_ATTRS, attrs);
   }
 }

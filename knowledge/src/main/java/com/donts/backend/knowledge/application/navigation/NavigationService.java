@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NavigationService {
   /**
-   * 有界树快照、账号行锁与导航元数据持久化边界。
+   * 读取页面树，并在账号锁内保存导航位置。
    */
   private final NavigationRepository navigation;
 

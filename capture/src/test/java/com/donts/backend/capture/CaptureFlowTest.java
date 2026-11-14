@@ -29,7 +29,7 @@ class CaptureFlowTest {
   private static final String CLIENT_OPERATION_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 
   /**
-   * 收集持久化外部边界，分类、状态机与用例均执行真实实现。
+   * 模拟收集卡片读写，保留分类和状态规则。
    */
   private final CaptureRepository repository = mock(CaptureRepository.class);
 
@@ -40,17 +40,17 @@ class CaptureFlowTest {
   private final ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
 
   /**
-   * 知识模块公共边界，禁止收集用例导入其内部实现。
+   * 模拟知识模块 API。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
 
   /**
-   * 服务端固定业务时刻。
+   * 固定测试时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 真实收集用例。
+   * 被测收集服务。
    */
   private final CaptureService service =
       new CaptureService(

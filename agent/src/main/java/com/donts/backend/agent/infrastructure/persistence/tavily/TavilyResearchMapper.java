@@ -3,7 +3,9 @@ package com.donts.backend.agent.infrastructure.persistence.tavily;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
 import org.apache.ibatis.annotations.*;
 
-/** 研究作业唯一键与不可逆状态转移的SQL入口。 */
+/**
+ * 研究作业唯一键与不可逆状态转移的SQL入口。
+ */
 @Mapper
 public interface TavilyResearchMapper {
   @Select(

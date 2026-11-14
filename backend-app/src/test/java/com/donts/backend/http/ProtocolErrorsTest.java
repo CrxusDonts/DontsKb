@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 class ProtocolErrorsTest {
   /**
-   * 只验证自定义异常边界，使用真实 MVC 协议处理，不连接外部服务。
+   * 测试异常的 MVC 响应，不连接外部服务。
    */
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new ProtocolProbe())

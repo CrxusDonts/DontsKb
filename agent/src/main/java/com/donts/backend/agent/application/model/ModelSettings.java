@@ -12,18 +12,36 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 个人模型设置用例；不可变旧版本供已受理任务和审批恢复继续使用。 */
+/**
+ * 个人模型设置用例；不可变旧版本供已受理任务和审批恢复继续使用。
+ */
 @Component
 @RequiredArgsConstructor
 public class ModelSettings {
-  /** 权威版本和操作回执。 */
+  /**
+   * 保存配置版本和操作回执。
+   */
   private final ModelConfigurationStore store;
 
-  /** 独立主密钥保护的凭据。 */
+  /**
+   * 独立主密钥保护的凭据。
+   */
   private final ModelCredentials credentials;
 
-  /** 部署默认与本地HTTP部署策略。 */
+  /**
+   * 部署默认与本地HTTP部署策略。
+   */
   private final ModelDefaults defaults;
+
+  private static String hash(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
 
   public ModelSettingsView get(String owner) {
     return store
@@ -75,6 +93,7 @@ public class ModelSettings {
             .baseUrl(command.baseUrl().strip().replaceAll("/+$", ""))
             .modelName(command.modelName().strip())
             .enabled(command.enabled())
+            .reasoningSummary(command.reasoningSummary())
             .credential(credentials.encrypt(owner, id, plain))
             .build();
     store.save(configured);
@@ -105,10 +124,11 @@ public class ModelSettings {
         .baseUrl(value.baseUrl())
         .modelName(value.modelName())
         .enabled(value.enabled())
+        .reasoningSummary(value.reasoningSummary())
         .hasApiKey(value.credential() != null)
-        .source("personal")
+        .source(ModelConfigurationSource.PERSONAL.getCode())
         .credentialStorageReady(credentials.available())
-        .apiStyle("responses")
+        .apiStyle(ModelConfiguration.API_STYLE_RESPONSES)
         .build();
   }
 
@@ -155,16 +175,6 @@ public class ModelSettings {
       }
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
     }
   }
 }

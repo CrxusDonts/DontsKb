@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
@@ -204,7 +205,13 @@ class AgentMcpAcceptanceIT {
   private com.donts.backend.agent.application.task.dto.ExecutionLease lease() {
     String c = tasks.createConversation(owner, op()).id();
     tasks.enqueue(
-        session, c, op(), "MCP test", AgentPersistenceAcceptanceIT.MODEL, "research", List.of());
+        session,
+        c,
+        op(),
+        "MCP test",
+        AgentPersistenceAcceptanceIT.MODEL,
+        TaskKind.RESEARCH,
+        List.of());
     return tasks.claim().orElseThrow();
   }
 }

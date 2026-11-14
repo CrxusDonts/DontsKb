@@ -1,11 +1,16 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
+import com.donts.backend.agent.application.model.dto.ModelConfiguration;
+import com.donts.backend.agent.application.model.dto.ModelConfigurationSource;
+import com.donts.backend.agent.application.model.dto.ModelSettingsView;
 import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.model.port.ModelDefaults;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -15,38 +20,19 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties("backend.agent")
 @Getter
 @Setter
-public class AgentModelProperties
-    implements com.donts.backend.agent.application.model.port.ModelDefaults {
+public class AgentModelProperties implements ModelDefaults {
   /**
    * 是否启用真实模型绑定，缺省关闭。
    */
   private boolean enabled;
 
-  /** 唯一受支持的服务协议。 */
-  private static final String RESPONSES = "responses";
-
-  public String getApiStyle() {
-    return RESPONSES;
-  }
-
-  public void setApiStyle(String apiStyle) {
-    if (!RESPONSES.equals(apiStyle)) {
-      throw new IllegalArgumentException("Only Responses API is supported");
-    }
-  }
-
-  /** 部署者按模型支持范围显式选择完成复核推理强度；缺省不发送，避免影响不支持此参数的模型。 */
+  /**
+   * 部署者按模型支持范围显式选择完成复核推理强度；缺省不发送，避免影响不支持此参数的模型。
+   */
   private String completionReasoningEffort;
 
-  public void setCompletionReasoningEffort(String effort) {
-    String normalized = effort == null || effort.isBlank() ? null : effort.strip();
-    if (normalized != null
-        && !java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max")
-            .contains(normalized)) {
-      throw new IllegalArgumentException("Invalid BACKEND_AGENT_COMPLETION_REASONING_EFFORT");
-    }
-    completionReasoningEffort = normalized;
-  }
+  /** 只对明确支持的模型启用 Responses 原生推理摘要；缺省不向提供方发送该参数。 */
+  private boolean reasoningSummary;
 
   /**
    * 是否显式允许回环地址使用HTTP，缺省关闭。
@@ -78,6 +64,26 @@ public class AgentModelProperties
     }
   }
 
+  public String getApiStyle() {
+    return ModelConfiguration.API_STYLE_RESPONSES;
+  }
+
+  public void setApiStyle(String apiStyle) {
+    if (!ModelConfiguration.API_STYLE_RESPONSES.equals(apiStyle)) {
+      throw new IllegalArgumentException("Only Responses API is supported");
+    }
+  }
+
+  public void setCompletionReasoningEffort(String effort) {
+    String normalized = effort == null || effort.isBlank() ? null : effort.strip();
+    if (normalized != null
+        && !Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max")
+            .contains(normalized)) {
+      throw new IllegalArgumentException("Invalid BACKEND_AGENT_COMPLETION_REASONING_EFFORT");
+    }
+    completionReasoningEffort = normalized;
+  }
+
   public ModelView binding() {
     // 先固定地址与模型名的版本指纹，再验证部署开关、端点和凭据；未配置不阻止应用启动。
     String version =
@@ -86,6 +92,7 @@ public class AgentModelProperties
                 + "\n"
                 + modelName
                 + "\nresponses"
+                + (reasoningSummary ? "\nreasoning-summary:auto" : "")
                 + (completionReasoningEffort == null
                     ? ""
                     : "\ncompletion-reasoning:" + completionReasoningEffort));
@@ -110,7 +117,7 @@ public class AgentModelProperties
         modelName,
         version,
         enabled && valid && !apiKey.isBlank() && !modelName.isBlank() && modelName.length() <= 200,
-        RESPONSES);
+        ModelConfiguration.API_STYLE_RESPONSES);
   }
 
   @Override
@@ -119,7 +126,7 @@ public class AgentModelProperties
   }
 
   @Override
-  public com.donts.backend.agent.application.model.dto.ModelSettingsView settings() {
+  public ModelSettingsView settings() {
     String endpoint = "";
     try {
       URI uri = URI.create(baseUrl);
@@ -133,15 +140,16 @@ public class AgentModelProperties
     } catch (IllegalArgumentException ignored) {
       /* invalid deployment metadata is not exposed */
     }
-    return com.donts.backend.agent.application.model.dto.ModelSettingsView.builder()
+    return ModelSettingsView.builder()
         .revision(0)
         .baseUrl(endpoint)
         .modelName(modelName)
         .enabled(enabled)
+        .reasoningSummary(reasoningSummary)
         .hasApiKey(!apiKey.isBlank())
-        .source("deployment")
+        .source(ModelConfigurationSource.DEPLOYMENT.getCode())
         .credentialStorageReady(false)
-        .apiStyle(RESPONSES)
+        .apiStyle(ModelConfiguration.API_STYLE_RESPONSES)
         .build();
   }
 }

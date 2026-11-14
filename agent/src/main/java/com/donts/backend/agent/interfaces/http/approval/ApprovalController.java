@@ -3,6 +3,8 @@ package com.donts.backend.agent.interfaces.http.approval;
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.interfaces.http.approval.dto.ProposalDecisionRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -27,7 +29,7 @@ public class ApprovalController {
   /**
    * 提案冻结的作品报告，按同一可信owner读取。
    */
-  private final com.donts.backend.agent.application.content.artifact.DocumentArtifacts artifacts;
+  private final DocumentArtifacts artifacts;
 
   @GetMapping("/proposals/{id}")
   public ApiResponse<ProposalDetail> detail(@PathVariable String id) {
@@ -36,10 +38,7 @@ public class ApprovalController {
     ProposalDetail result =
         detail.toBuilder()
             .artifacts(
-                artifacts.proposal(session.ownerId(), id).stream()
-                    .map(
-                        com.donts.backend.agent.application.content.artifact.dto.ArtifactReport::of)
-                    .toList())
+                artifacts.proposal(session.ownerId(), id).stream().map(ArtifactReport::of).toList())
             .build();
     return ApiResponse.success(result);
   }

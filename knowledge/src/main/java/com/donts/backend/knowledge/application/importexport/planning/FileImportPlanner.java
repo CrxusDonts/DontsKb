@@ -5,9 +5,12 @@ import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.MarkdownConversion;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
+import com.donts.backend.knowledge.domain.importexport.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedAsset;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedDocument;
@@ -107,18 +110,19 @@ final class FileImportPlanner {
     if (!parsed.title().isBlank()) {
       title = ImportPlanner.boundedTitle(parsed.title());
     }
-    PlannedAsset asset = select(path, entries, selected, "text/html");
+    PlannedAsset asset = select(path, entries, selected, EditorMediaTypes.HTML_MIME_TYPE);
     Map<String, Object> attrs = assetAttributes(asset);
     attrs.put(TiptapAttributes.TITLE, title.isBlank() ? "HTML" : title);
     attrs.put(TiptapAttributes.CAPTION, null);
     attrs.put(TiptapAttributes.HEIGHT, 560);
     attrs.put(TiptapAttributes.EXTERNAL_RESOURCES, false);
-    EditorNode htmlEmbed = TiptapNodes.node("htmlEmbed", attrs, null, null, null);
-    EditorNode editor = TiptapNodes.node("doc", null, null, List.of(htmlEmbed), null);
+    EditorNode htmlEmbed =
+        TiptapNodes.node(EditorNodeType.HTML_EMBED.getCode(), attrs, null, null, null);
+    EditorNode editor =
+        TiptapNodes.node(EditorNodeType.DOC.getCode(), null, null, List.of(htmlEmbed), null);
     DocumentContent content = new DocumentContent(4, editor);
     if (!parsed.select("[src],[href],style,script,iframe").isEmpty()) {
-      warnings.add(
-          new Warning(path, "html_external_resources_disabled", "HTML原始文件已保留，外部资源默认关闭且预览不执行源码"));
+      warnings.add(ExchangeWarningCode.HTML_EXTERNAL_RESOURCES_DISABLED.at(path));
     }
     return new PlannedContent(title, content);
   }
@@ -184,7 +188,7 @@ final class FileImportPlanner {
     String local = uri.getPath();
     if (local == null || local.isEmpty()) {
       if (uri.getFragment() != null) {
-        warnings.add(new Warning(path, "fragment_not_preserved", "Markdown页内块定位不作为原生块地址保留"));
+        warnings.add(ExchangeWarningCode.FRAGMENT_NOT_PRESERVED.at(path));
       }
       return null;
     }
@@ -195,7 +199,7 @@ final class FileImportPlanner {
     if (ids.containsKey(target)) {
       rewritten = "/documents/" + ids.get(target);
       if (uri.getFragment() != null) {
-        warnings.add(new Warning(path, "fragment_not_preserved", "Markdown页内块定位不作为原生块地址保留"));
+        warnings.add(ExchangeWarningCode.FRAGMENT_NOT_PRESERVED.at(path));
       }
     } else {
       PlannedAsset asset = select(target, entries, assets, null);
@@ -284,12 +288,13 @@ final class FileImportPlanner {
   private static DocumentContent empty() {
     EditorNode paragraph =
         TiptapNodes.node(
-            "paragraph",
+            EditorNodeType.PARAGRAPH.getCode(),
             Map.of(TiptapAttributes.BLOCK_ID, UUID.randomUUID().toString()),
             null,
             null,
             null);
-    EditorNode editor = TiptapNodes.node("doc", null, null, List.of(paragraph), null);
+    EditorNode editor =
+        TiptapNodes.node(EditorNodeType.DOC.getCode(), null, null, List.of(paragraph), null);
     return new DocumentContent(4, editor);
   }
 
@@ -320,7 +325,7 @@ final class FileImportPlanner {
     }
     for (String path : entries.keySet()) {
       if (!isPage(path) && !selected.containsKey(path)) {
-        warnings.add(new Warning(path, "unused_asset", "未被正文引用的文件不会上传"));
+        warnings.add(ExchangeWarningCode.UNUSED_ASSET.at(path));
       }
     }
     return new ImportPlan(hash, documents, new ArrayList<>(selected.values()), warnings);

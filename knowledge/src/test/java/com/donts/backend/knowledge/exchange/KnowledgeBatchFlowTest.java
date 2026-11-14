@@ -33,44 +33,44 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class KnowledgeBatchFlowTest {
   /**
-   * 被测用例之外的数据库文档端口。
+   * 模拟文档读写。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
 
   /**
-   * 整树存储和账号锁。
+   * 模拟页面树存储和账号锁。
    */
   private final NavigationRepository navigation = mock(NavigationRepository.class);
 
   /**
-   * 名称归一化后的真实标签存储边界。
+   * 模拟标签读写。
    */
   private final TagRepository tags = mock(TagRepository.class);
 
   /**
-   * 外部资源归属端口。
+   * 模拟资源归属校验。
    */
   private final DocumentAssetValidator assets = mock(DocumentAssetValidator.class);
 
   /**
-   * 整批一致时刻。
+   * 固定批量导入时间。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 使用真实领域与预检流程。
+   * 模拟可选附件服务的容器入口。
    */
   @SuppressWarnings("unchecked")
   private final ObjectProvider<DocumentAttachmentService> attachmentProvider =
       mock(ObjectProvider.class);
 
   /**
-   * 手工附件公开内部用例，导出只读取列表标识。
+   * 模拟手工附件服务，导出时只读取附件标识。
    */
   private final DocumentAttachmentService manualAttachments = mock(DocumentAttachmentService.class);
 
   /**
-   * 复用原子创建的真实业务入口。
+   * 被测批量导入服务。
    */
   private final KnowledgeImportService imports =
       new KnowledgeImportService(documents, navigation, tags, assets, clock, attachmentProvider);

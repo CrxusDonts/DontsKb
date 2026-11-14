@@ -50,17 +50,17 @@ class CreationFlowTest {
   private static final String PARENT = "33333333-3333-4333-8333-333333333333";
 
   /**
-   * 只替换存储边界，文档校验与创建规则执行真实实现。
+   * 模拟文档读写，保留文档校验和创建规则。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
 
   /**
-   * 同一账号导航锁及完整快照边界。
+   * 模拟账号导航锁和树快照。
    */
   private final NavigationRepository navigation = mock(NavigationRepository.class);
 
   /**
-   * 不可变幂等回执的持久化边界。
+   * 模拟创建回执读写。
    */
   private final CreationRepository receipts = mock(CreationRepository.class);
 
@@ -70,7 +70,7 @@ class CreationFlowTest {
   private final AtomicReference<Document> inserted = new AtomicReference<>();
 
   /**
-   * 真实领域、正文及树规则共同执行，外部存储使用 Mockito。
+   * 测试文档创建与页面树规则，存储使用模拟对象。
    */
   private final DocumentCreationService service =
       new DocumentCreationService(

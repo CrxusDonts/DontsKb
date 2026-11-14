@@ -1,8 +1,11 @@
 package com.donts.backend.capture.infrastructure.search;
 
 import com.donts.backend.capture.api.CaptureSearchApi;
+import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureInput;
+import com.donts.backend.capture.domain.model.CaptureKind;
 import com.donts.backend.common.dto.SearchAfter;
+import com.donts.backend.common.dto.SearchResourceType;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.net.URI;
@@ -14,6 +17,21 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class CaptureSearchAdapter implements CaptureSearchApi {
+  /**
+   * 卡片标题命中的匹配字段标识。
+   */
+  private static final String MATCHED_BY_TITLE = "title";
+
+  /**
+   * 卡片备注命中的匹配字段标识。
+   */
+  private static final String MATCHED_BY_NOTE = "note";
+
+  /**
+   * 卡片正文或来源命中的匹配字段标识。
+   */
+  private static final String MATCHED_BY_RAW = "raw";
+
   /**
    * 只读、按实际 owner 与回收状态限定的字面搜索 SQL 边界。
    */
@@ -33,7 +51,8 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
       if (after.score() < 1
           || after.score() > 3
           || after.updatedAt() == null
-          || !List.of("capture", "document").contains(after.type())) {
+          || !List.of(SearchResourceType.CAPTURE.getCode(), SearchResourceType.DOCUMENT.getCode())
+              .contains(after.type())) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
     }
@@ -53,14 +72,17 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     String matchedBy;
     String snippet;
     if (row.getScore() == 3) {
-      matchedBy = "title";
+      matchedBy = MATCHED_BY_TITLE;
       snippet = row.getUserTitle();
     } else if (row.getScore() == 2) {
-      matchedBy = "note";
+      matchedBy = MATCHED_BY_NOTE;
       snippet = row.getNote();
     } else {
-      matchedBy = "raw";
-      snippet = "link".equals(row.getKind()) && sourceUrl != null ? sourceUrl : row.getRawText();
+      matchedBy = MATCHED_BY_RAW;
+      snippet =
+          CaptureKind.LINK.getCode().equals(row.getKind()) && sourceUrl != null
+              ? sourceUrl
+              : row.getRawText();
     }
     if (snippet.codePointCount(0, snippet.length()) > 180) {
       snippet = snippet.substring(0, snippet.offsetByCodePoints(0, 180));
@@ -81,14 +103,14 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     String title = row.getUserTitle();
     if (title == null) {
       title =
-          "link".equals(row.getKind()) && sourceUrl != null
+          CaptureKind.LINK.getCode().equals(row.getKind()) && sourceUrl != null
               ? sourceUrl
               : row.getRawText()
                   .lines()
                   .map(String::strip)
                   .filter(line -> !line.isEmpty())
                   .findFirst()
-                  .orElse("无标题卡片");
+                  .orElse(Capture.UNTITLED_DISPLAY_TITLE);
     }
     if (title.codePointCount(0, title.length()) > 300) {
       title = title.substring(0, title.offsetByCodePoints(0, 300));

@@ -19,12 +19,12 @@ import org.mockito.InOrder;
 
 class NavigationFlowTest {
   /**
-   * 树存储边界替身，规范化、归属和移动规则执行真实实现。
+   * 模拟页面树存储，保留规范化、归属和移动规则。
    */
   private final NavigationRepository repository = mock(NavigationRepository.class);
 
   /**
-   * 被测页面树用例入口。
+   * 被测页面树服务。
    */
   private final NavigationService service = new NavigationService(repository);
 

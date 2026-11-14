@@ -5,4 +5,4 @@
 *.jar binary
 
 # Keep pinned upstream renderer bundles byte-identical to their vendor manifest.
-agent/src/main/resources/agent-renderer/vendor/*.js -whitespace
+scripts/e2b-renderer/vendor/*.js -whitespace

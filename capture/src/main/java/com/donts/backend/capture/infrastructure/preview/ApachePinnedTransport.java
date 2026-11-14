@@ -38,6 +38,7 @@ import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 
 /**
@@ -75,9 +76,9 @@ public class ApachePinnedTransport implements WebTransport, AutoCloseable {
     Timeout responseTimeout = Timeout.ofMilliseconds(Math.max(1, remaining.toMillis()));
     PoolingHttpClientConnectionManager manager = pinnedConnections(uri, address, connect);
     HttpGet request = new HttpGet(uri);
-    request.setHeader("Accept", "text/html, application/xhtml+xml");
-    request.setHeader("Accept-Encoding", "identity");
-    request.setHeader("User-Agent", "DontsKb-Preview/1.0");
+    request.setHeader(HttpHeaders.ACCEPT, "text/html, application/xhtml+xml");
+    request.setHeader(HttpHeaders.ACCEPT_ENCODING, WebTransport.IDENTITY_ENCODING);
+    request.setHeader(HttpHeaders.USER_AGENT, "DontsKb-Preview/1.0");
     CloseableHttpClient client = directClient(manager, connect, responseTimeout);
     ScheduledFuture<?> cancellation =
         deadlines.schedule(

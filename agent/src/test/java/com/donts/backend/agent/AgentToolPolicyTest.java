@@ -17,7 +17,7 @@ import reactor.core.scheduler.Schedulers;
 
 class AgentToolPolicyTest {
   /**
-   * 独立列出的既有通用协议名，防止重构改变模型目录。
+   * 单独列出通用工具名称，用于检查模型目录。
    */
   static final Set<String> CORE =
       Set.of(
@@ -40,7 +40,7 @@ class AgentToolPolicyTest {
           "request_document_approval");
 
   /**
-   * 可选Tavily协议名，不能因目录重构提前扩权。
+   * 可选的 Tavily 工具名称，用于检查未启用时的权限。
    */
   static final Set<String> TAVILY =
       Set.of(
@@ -51,7 +51,7 @@ class AgentToolPolicyTest {
           "tavily_research_result");
 
   /**
-   * 各历史类型原有的共用允许范围，独立于新目录推导。
+   * 各历史任务类型共用的允许范围，用于独立核对工具目录。
    */
   static final Set<String> LEGACY =
       Set.of(
@@ -69,6 +69,20 @@ class AgentToolPolicyTest {
     expected.addAll(TAVILY);
     expected.addAll(LEGACY);
     expected.add("read_document_structure");
+    expected.addAll(
+        List.of(
+            "read_file",
+            "write_file",
+            "edit_file",
+            "grep_files",
+            "glob_files",
+            "list_files",
+            "execute",
+            "deliver_artifact",
+            "prepare_code_artifact",
+            "commit_code_artifact",
+            "find_code_artifacts",
+            "load_code_artifact"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
         .doesNotHaveDuplicates()
@@ -87,6 +101,10 @@ class AgentToolPolicyTest {
     for (TaskKind kind : TaskKind.values()) {
       Set<String> allowed = new HashSet<>(kind == TaskKind.AGENT ? CORE : LEGACY);
       allowed.addAll(TAVILY);
+      if (kind == TaskKind.AGENT) {
+        allowed.addAll(
+            com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
+      }
       switch (kind) {
         case EDIT -> allowed.addAll(List.of("read_document_structure", "prepare_document_edit"));
         case COLLECT -> allowed.addAll(List.of("read_capture", "create_capture_note"));
@@ -96,7 +114,7 @@ class AgentToolPolicyTest {
       }
       for (String code : all) {
         TaskStore store = mock(TaskStore.class);
-        ExecutionLease lease = ExecutionLease.builder().kind(kind.getCode()).build();
+        ExecutionLease lease = ExecutionLease.builder().kind(kind).build();
         var middleware =
             new TaskExecutionMiddleware(store, lease, () -> true, Schedulers.immediate());
         ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();

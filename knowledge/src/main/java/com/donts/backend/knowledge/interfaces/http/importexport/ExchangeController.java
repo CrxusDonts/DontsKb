@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.interfaces.http.importexport;
 
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.application.importexport.ImportTransactions;
 import com.donts.backend.knowledge.application.importexport.WorkspaceExporter;
@@ -57,8 +58,8 @@ public class ExchangeController {
 
   @ModelAttribute
   public void headers(HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
   }
 
   @PostMapping(value = "/imports/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

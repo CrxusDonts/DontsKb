@@ -66,7 +66,7 @@ Sa-Token 会话、共享限流与 Redis readiness 共用 Redisson；RRateLimiter
 
 不在本表保存凭据、生产地址或完整厂商教程。新接入组件应补上本仓库可执行使用样例和错误/生命周期测试。版本升级不能只修改数字，应记录实际验证范围。
 
-AgentScope 2.0.4 的 `agentscope-harness`、`agentscope-extensions-jdbc` 与 `agentscope-extensions-model-openai` 仅在 agent
+AgentScope 2.0.4 的 `agentscope-harness`、`agentscope-extensions-jdbc` 与 `agentscope-extensions-model-openai-official` 仅在 agent
 接入。Boot收敛Reactor；框架Jackson2与产品Jackson3并存，未全局替换JsonCodec，不引入Jedis客户端。真实MVC/JDBC/SSE与默认工具关闭通过独立测试核验，详见[运行边界](agent-runtime.md)。
 
 ## Agent Memory与MCP实际适配
@@ -112,6 +112,13 @@ SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（�
 
 ## 受控作品渲染
 
-agent实际接入Playwright Java1.62.0（Maven无1.62.1），正式driver/driver-bundle及Gson2.13.2；Java-WebSocket、slf4j-simple和JUnit在该版本父POM为test范围，最终JAR没有引入这些运行依赖。OpenTest4J1.3.0为SDK正式传递依赖。jsoup沿已选1.24.1直接声明，用于HTML结构与图形标签检查。版本公开签名通过正式JAR的javap核对，driver预装变量PLAYWRIGHT_DRIVER_DIR亦核对该发布包。
+当前 Java 业务 JAR 不包含 Playwright、Chromium 或图表供应包，也不在业务服务器启动浏览器。
+Mermaid/draw.io/HTML 渲染与普通执行共用下面的 E2B 运行时和私有模板；历史本机渲染依赖仅见历史报告。
 
-固定Mermaid11.17.2（MIT）和draw.io26.2.2（Apache-2.0）运行包与许可证纳入JAR，来源/hash见vendor manifest；不是根据源码自行生成示意图。实际隔离运行、构建和验收见[作品准备](features/agent-rich-content.md)。官方资料：[Java浏览器版本](https://playwright.dev/java/docs/browsers)、[Docker sandbox](https://playwright.dev/docs/docker)、[固定seccomp](https://github.com/microsoft/playwright/blob/v1.62.0/utils/docker/seccomp_profile.json)、[draw.io固定源码](https://github.com/jgraph/drawio/tree/v26.2.2/src/main/webapp)。
+## 通用远端执行（2026-11-14）
+
+agent显式接入 `agentscope-extensions-sandbox-e2b:2.0.4`，已核对[Maven Central正式sources](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-sandbox-e2b/2.0.4/agentscope-extensions-sandbox-e2b-2.0.4-sources.jar)。使用其公开Sandbox创建/exec与state接口，底层OkHttp收敛到既有模型SDK使用的版本；产品JSON仍走JsonUtils，未创建Jackson2 mapper。正式2.0.4的delete是空实现，不能算终止；本实现按原sandboxID或metadata调用控制面kill并核实404，创建禁止隐式重派发。
+
+已移除Playwright Java运行依赖、本机Docker渲染入口和业务JAR中的vendor/浏览器资源。Node Playwright1.62.0、固定Chromium1234、图表供应包仅进入E2B私有模板；Python e2b2.63.0仅是远端模板构建工具依赖。SDK命令stdout会在512KiB截断，故固定结果改走有界文件通道，不把截断图片当成功；模板、配置和实际验证见[作品专题](features/agent-rich-content.md#通用沙箱执行模板)。
+
+图表与普通代码共用 E2bRuntime/E2bExecutionSession、E2bCreatePolicy/E2bControlClient 和 E2bFiles；单一模板构建入口同时安装固定浏览器程序和Python依赖。通用代码任务只用 AgentScope 正式 2.0.4：显式 PinnedSandboxFilesystem + RuntimeContext.externalSandbox，未关闭 Shell 时自动注册 execute；发布包不存在 enableExecuteTool()。文件通过 SandboxFileTransfer SPI 有界传输，工具交付接产品正式回执。个人代码技能使用 RuntimeContextSkillRepository / LazyResourceCapable，另由产品投影远端只读文件。agent 直接声明已有 Commons Compress 1.28.0 用于有界 tar 校验；Java 业务进程不加载 JS 或浏览器。通用模板固定 numpy 2.3.4、pandas 2.3.3、matplotlib 3.10.7、Pillow 12.0.0，依赖冻结清单随作品保存，详见[代码沙箱](features/agent-sandbox.md)。

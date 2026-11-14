@@ -3,9 +3,12 @@ package com.donts.backend.knowledge.application.contentdraft;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeDraftApi;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.api.content.TiptapWireKeys;
 import com.donts.backend.knowledge.api.draft.*;
 import com.donts.backend.knowledge.api.edit.ContentEditOperation;
+import com.donts.backend.knowledge.api.edit.ContentEditOperationType;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.contentdraft.semantic.SemanticOperations;
@@ -19,105 +22,51 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 不信任模型结构：定位协议错误后复用类型化节点与全文权威校验，不写文章。
+ * 检查模型草稿的协议错误，再校验节点和全文；不写入文章。
  */
 @Component
 @RequiredArgsConstructor
 public class ContentDrafts implements KnowledgeDraftApi {
-  /**
-   * 紧凑能力目录视图。
-   */
-  private static final String SUMMARY = "summary";
-
   /**
    * 正式Markdown转换，不复制交换规则。
    */
   private final MarkdownExchangeService markdown;
 
   /**
-   * 准备阶段也校验资源归属，不能借原生输入绕过资产边界。
+   * 准备草稿时也校验资源归属，防止通过原生输入绕过检查。
    */
   private final DocumentAssetValidator assets;
 
   /**
-   * 协议稳定字段或诊断类别：type。
-   */
-  private static final String TYPE = "type";
-
-  /**
-   * 协议稳定字段或诊断类别：attrs。
-   */
-  private static final String ATTRS = "attrs";
-
-  /**
-   * 协议稳定字段或诊断类别：text。
-   */
-  private static final String TEXT = "text";
-
-  /**
-   * 协议稳定字段或诊断类别：content。
-   */
-  private static final String CONTENT = "content";
-
-  /**
-   * 协议稳定字段或诊断类别：marks。
-   */
-  private static final String MARKS = "marks";
-
-  /**
-   * 协议稳定字段或诊断类别：/body。
+   * 正文准备校验的根定位路径。
    */
   private static final String BODY_PATH = "/body";
 
   /**
-   * 协议稳定字段或诊断类别：markdown。
+   * 样式校验路径前缀。
    */
-  private static final String MARKDOWN = "markdown";
+  private static final String MARKS_PATH_PREFIX = "/marks/";
 
   /**
-   * 协议稳定字段或诊断类别：native。
+   * 诊断预期约束中允许值集合的键名。
    */
-  private static final String NATIVE = "native";
+  private static final String EXPECTED_ALLOWED_KEY = "allowed";
 
   /**
-   * 协议稳定字段或诊断类别：INVALID_ARGUMENT。
+   * 诊断预期约束中数组类型的描述名。
    */
-  private static final String INVALID_ARGUMENT = "INVALID_ARGUMENT";
-
-  /**
-   * 协议稳定字段或诊断类别：CONTENT_INVALID。
-   */
-  private static final String CONTENT_INVALID = "CONTENT_INVALID";
-
-  /**
-   * 协议稳定字段或诊断类别：schemaVersion。
-   */
-  private static final String SCHEMA_VERSION = "schemaVersion";
-
-  /**
-   * 协议稳定字段或诊断类别：blockId。
-   */
-  private static final String BLOCK_ID = "blockId";
-
-  /**
-   * 协议稳定字段或诊断类别：/marks/。
-   */
-  private static final String MARK_PATH = "/marks/";
-
-  /**
-   * 协议描述字段。
-   */
-  private static final String ALLOWED = "allowed";
-
-  /**
-   * 协议描述字段。
-   */
-  private static final String ARRAY = "array";
+  private static final String EXPECTED_ARRAY_TYPE = "array";
 
   /**
    * 原生协议的明确字段；未知内容不能静默丢弃。
    */
-  private static final Set<String> FIELDS = Set.of(TYPE, ATTRS, TEXT, CONTENT, MARKS);
+  private static final Set<String> FIELDS =
+      Set.of(
+          TiptapWireKeys.TYPE,
+          TiptapWireKeys.ATTRS,
+          TiptapWireKeys.TEXT,
+          TiptapWireKeys.CONTENT,
+          TiptapWireKeys.MARKS);
 
   /**
    * 无块身份的根与行内节点。
@@ -146,7 +95,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
       String encoded = JsonUtils.toJson(body);
       if (encoded.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
         throw problem(
-            "PAYLOAD_TOO_LARGE",
+            DraftIssueCode.PAYLOAD_TOO_LARGE,
             BODY_PATH,
             "草稿超过当前准备预算；请缩小候选。",
             null,
@@ -154,23 +103,30 @@ public class ContentDrafts implements KnowledgeDraftApi {
       }
       List<MarkdownWarning> warnings = List.of();
       Object nativeBody = body;
-      if (MARKDOWN.equals(format)) {
+      DraftFormat parsedFormat = DraftFormat.findByCode(format).orElse(null);
+      if (parsedFormat == DraftFormat.MARKDOWN) {
         if (!(body instanceof String text) || text.isBlank()) {
           throw problem(
-              INVALID_ARGUMENT, BODY_PATH, "Markdown必须是非空字符串。", null, Map.of(TYPE, "string"));
+              DraftIssueCode.INVALID_ARGUMENT,
+              BODY_PATH,
+              "Markdown必须是非空字符串。",
+              null,
+              Map.of(TiptapWireKeys.TYPE, "string"));
         }
         MarkdownImportResult imported = markdown.preview(owner, (String) body);
         nativeBody =
             JsonUtils.fromJson(JsonUtils.toJson(imported.content().editor()), Object.class);
         warnings = imported.warnings();
         nativeBody = withoutIds(nativeBody);
-      } else if (!NATIVE.equals(format)) {
+      } else if (parsedFormat != DraftFormat.NATIVE) {
         throw problem(
-            "UNSUPPORTED_FORMAT",
+            DraftIssueCode.UNSUPPORTED_FORMAT,
             "/format",
             "只支持markdown或native。",
             format,
-            Map.of(ALLOWED, List.of(MARKDOWN, NATIVE)));
+            Map.of(
+                EXPECTED_ALLOWED_KEY,
+                List.of(DraftFormat.MARKDOWN.getCode(), DraftFormat.NATIVE.getCode())));
       }
       EditorNode editor = node(nativeBody, BODY_PATH, operation, 0);
       DocumentContent content = new DocumentContent(4, editor);
@@ -184,12 +140,12 @@ public class ContentDrafts implements KnowledgeDraftApi {
         throw failure;
       }
       DraftIssue issue =
-          new DraftIssue(
-              CONTENT_INVALID,
+          DraftIssue.of(
+              DraftIssueCode.CONTENT_INVALID,
               BODY_PATH,
               "草稿不满足当前原生结构、属性、marks或全文预算；请按内容能力说明修正。",
               null,
-              Map.of(SCHEMA_VERSION, 4));
+              Map.of(TiptapWireKeys.SCHEMA_VERSION, 4));
       return new DraftResult(null, List.of(issue), List.of());
     }
   }
@@ -205,7 +161,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
           || list.size() > 100
           || JsonUtils.toJson(input).getBytes(StandardCharsets.UTF_8).length > maxBytes) {
         throw problem(
-            INVALID_ARGUMENT,
+            DraftIssueCode.INVALID_ARGUMENT,
             "/operations",
             "operations必须是最多100项且在当前准备字节预算内的数组。",
             null,
@@ -215,7 +171,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
       for (int index = 0; index < list.size(); index++) {
         String path = "/operations/" + index;
         Map<String, Object> entry = attributes(list.get(index), path);
-        for (String field : List.of("nodes", "node", CONTENT)) {
+        for (String field : List.of("nodes", "node", TiptapWireKeys.CONTENT)) {
           if (!entry.containsKey(field) || entry.get(field) == null) {
             continue;
           }
@@ -225,7 +181,11 @@ public class ContentDrafts implements KnowledgeDraftApi {
           } else {
             if (!(raw instanceof List<?> nodes)) {
               throw problem(
-                  INVALID_ARGUMENT, path + "/" + field, "原生子内容必须为数组。", null, Map.of(TYPE, ARRAY));
+                  DraftIssueCode.INVALID_ARGUMENT,
+                  path + "/" + field,
+                  "原生子内容必须为数组。",
+                  null,
+                  Map.of(TiptapWireKeys.TYPE, EXPECTED_ARRAY_TYPE));
             }
             List<EditorNode> typed = new ArrayList<>();
             for (int i = 0; i < nodes.size(); i++) {
@@ -238,20 +198,11 @@ public class ContentDrafts implements KnowledgeDraftApi {
           result.add(JsonUtils.fromJson(JsonUtils.toJson(entry), ContentEditOperation.class));
         } catch (RuntimeException failure) {
           throw problem(
-              CONTENT_INVALID,
+              DraftIssueCode.CONTENT_INVALID,
               path,
               "操作类型、字段或标量不符合内容计划协议。",
               null,
-              Map.of(
-                  ALLOWED,
-                  List.of(
-                      "insert_blocks",
-                      "replace_block",
-                      "set_content",
-                      "set_attributes",
-                      "replace_text",
-                      "move_blocks",
-                      "delete_blocks")));
+              Map.of(EXPECTED_ALLOWED_KEY, ContentEditOperationType.codes()));
         }
       }
       return new DraftOperations(result, List.of());
@@ -279,7 +230,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
     }
     if (base == null) {
       DraftIssue issue =
-          new DraftIssue("READ_REQUIRED", "/operations", "语义修改需要已读的当前原生正文。", null, Map.of());
+          DraftIssue.of(DraftIssueCode.READ_REQUIRED, "/operations", "语义修改需要已读的当前原生正文。");
       return new DraftOperations(List.of(), List.of(issue));
     }
     return new SemanticOperations(
@@ -295,11 +246,15 @@ public class ContentDrafts implements KnowledgeDraftApi {
         UUID.nameUUIDFromBytes((operation + ":step:" + index).getBytes(StandardCharsets.UTF_8))
             .toString();
     DraftOperations adapted = operationsBounded(step, List.of(raw), maxBytes);
-    if (!adapted.issues().isEmpty()) return adapted;
+    if (!adapted.issues().isEmpty()) {
+      return adapted;
+    }
     ContentEditOperation value = adapted.operations().getFirst();
     if (value instanceof ContentEditOperation.Insert insert && insert.markdown() != null) {
-      DraftResult parsed = prepare(owner, step, "markdown", insert.markdown());
-      if (!parsed.issues().isEmpty()) return new DraftOperations(List.of(), parsed.issues());
+      DraftResult parsed = prepare(owner, step, DraftFormat.MARKDOWN.getCode(), insert.markdown());
+      if (!parsed.issues().isEmpty()) {
+        return new DraftOperations(List.of(), parsed.issues());
+      }
       return new DraftOperations(
           List.of(
               new ContentEditOperation.Insert(
@@ -317,17 +272,17 @@ public class ContentDrafts implements KnowledgeDraftApi {
   public Map<String, Object> capabilities() {
     List<Map<String, String>> nodes =
         Arrays.stream(EditorNodeType.values())
-            .map(type -> Map.of(TYPE, type.getCode(), "description", type.getDesc()))
+            .map(type -> Map.of(TiptapWireKeys.TYPE, type.getCode(), "description", type.getDesc()))
             .toList();
     return Map.of(
-        SCHEMA_VERSION,
+        TiptapWireKeys.SCHEMA_VERSION,
         4,
         "formats",
-        List.of(MARKDOWN, NATIVE),
+        List.of(DraftFormat.MARKDOWN.getCode(), DraftFormat.NATIVE.getCode()),
         "nodes",
         nodes,
-        MARKS,
-        List.of("bold", "italic", "strike", "underline", "code", "link", "highlight", "textColor"),
+        TiptapWireKeys.MARKS,
+        EditorMarkType.codes(),
         "limits",
         Map.of("maxInlineBytes", 65536, "maxDepth", 64),
         "rules",
@@ -341,50 +296,71 @@ public class ContentDrafts implements KnowledgeDraftApi {
   @Override
   public Map<String, Object> capabilities(String family) {
     Map<String, Object> result = new LinkedHashMap<>(capabilities());
-    if (family != null && !family.equals(SUMMARY))
+    if (family != null && !CapabilityFamily.SUMMARY.getCode().equals(family)) {
       result.put("details", ContentCapabilities.details(family));
-    if (Set.of("all", TEXT).contains(family == null ? SUMMARY : family))
+    }
+    CapabilityFamily effective =
+        CapabilityFamily.findByCode(family == null ? CapabilityFamily.SUMMARY.getCode() : family)
+            .orElse(null);
+    if (effective == CapabilityFamily.ALL || effective == CapabilityFamily.TEXT) {
       result.put("markDetails", ContentCapabilities.markDetails());
-    if (family == null
-        || Set.of(SUMMARY, "all", "text", "list", "table", "layout").contains(family))
+    }
+    if (effective == CapabilityFamily.SUMMARY
+        || effective == CapabilityFamily.ALL
+        || effective == CapabilityFamily.TEXT
+        || effective == CapabilityFamily.LIST
+        || effective == CapabilityFamily.TABLE
+        || effective == CapabilityFamily.LAYOUT) {
       result.put("semanticOperations", ContentCapabilities.operations());
+    }
     return Collections.unmodifiableMap(result);
   }
 
   private EditorNode node(Object raw, String path, String operation, int depth) {
     if (depth > 64 || !(raw instanceof Map<?, ?> values)) {
-      throw problem(CONTENT_INVALID, path, "节点必须是有界原生对象。", null, Map.of("maxDepth", 64));
+      throw problem(
+          DraftIssueCode.CONTENT_INVALID, path, "节点必须是有界原生对象。", null, Map.of("maxDepth", 64));
     }
     for (Object field : values.keySet()) {
       if (!(field instanceof String name) || !FIELDS.contains(name)) {
         throw problem(
-            "UNKNOWN_FIELD",
+            DraftIssueCode.UNKNOWN_FIELD,
             path + "/" + escape(String.valueOf(field)),
             "原生节点含未知字段。",
             null,
-            Map.of(ALLOWED, FIELDS));
+            Map.of(EXPECTED_ALLOWED_KEY, FIELDS));
       }
     }
     EditorNodeType type;
     try {
-      type = EditorNodeType.fromCode(values.get(TYPE) instanceof String name ? name : null);
+      type =
+          EditorNodeType.fromCode(
+              values.get(TiptapWireKeys.TYPE) instanceof String name ? name : null);
     } catch (BusinessException invalid) {
       throw problem(
-          "UNSUPPORTED_NODE", path + "/type", "使用能力目录中的节点类型。", null, Map.of(SCHEMA_VERSION, 4));
+          DraftIssueCode.UNSUPPORTED_NODE,
+          path + "/type",
+          "使用能力目录中的节点类型。",
+          null,
+          Map.of(TiptapWireKeys.SCHEMA_VERSION, 4));
     }
-    Map<String, Object> attrs = attributes(values.get(ATTRS), path);
-    if (!INLINE.contains(type) && !attrs.containsKey(BLOCK_ID)) {
+    Map<String, Object> attrs = attributes(values.get(TiptapWireKeys.ATTRS), path);
+    if (!INLINE.contains(type) && !attrs.containsKey(TiptapAttributes.BLOCK_ID)) {
       attrs.put(
-          BLOCK_ID,
+          TiptapAttributes.BLOCK_ID,
           UUID.nameUUIDFromBytes((operation + ":" + path).getBytes(StandardCharsets.UTF_8))
               .toString());
     }
     diagnose(type, attrs, path);
     List<EditorNode> children = null;
-    if (values.containsKey(CONTENT)) {
-      if (!(values.get(CONTENT) instanceof List<?> list)) {
+    if (values.containsKey(TiptapWireKeys.CONTENT)) {
+      if (!(values.get(TiptapWireKeys.CONTENT) instanceof List<?> list)) {
         throw problem(
-            INVALID_ARGUMENT, path + "/content", "content必须是数组。", null, Map.of(TYPE, ARRAY));
+            DraftIssueCode.INVALID_ARGUMENT,
+            path + "/content",
+            "content必须是数组。",
+            null,
+            Map.of(TiptapWireKeys.TYPE, EXPECTED_ARRAY_TYPE));
       }
       children = new ArrayList<>();
       for (int index = 0; index < list.size(); index++) {
@@ -392,19 +368,25 @@ public class ContentDrafts implements KnowledgeDraftApi {
       }
     }
     List<EditorMark> marks = marks(values, path);
-    if (values.get(TEXT) != null && !(values.get(TEXT) instanceof String)) {
-      throw problem(INVALID_ARGUMENT, path + "/text", "text必须是字符串。", null, Map.of(TYPE, "string"));
+    if (values.get(TiptapWireKeys.TEXT) != null
+        && !(values.get(TiptapWireKeys.TEXT) instanceof String)) {
+      throw problem(
+          DraftIssueCode.INVALID_ARGUMENT,
+          path + "/text",
+          "text必须是字符串。",
+          null,
+          Map.of(TiptapWireKeys.TYPE, "string"));
     }
     try {
       return TiptapNodes.node(
           type,
-          attrs.isEmpty() && !values.containsKey(ATTRS) ? null : attrs,
-          (String) values.get(TEXT),
+          attrs.isEmpty() && !values.containsKey(TiptapWireKeys.ATTRS) ? null : attrs,
+          (String) values.get(TiptapWireKeys.TEXT),
           children,
           marks);
     } catch (BusinessException invalid) {
       throw problem(
-          CONTENT_INVALID,
+          DraftIssueCode.CONTENT_INVALID,
           path,
           "该节点的属性或子结构不合法；保留用户内容并按当前类型规则修正。",
           null,
@@ -414,33 +396,39 @@ public class ContentDrafts implements KnowledgeDraftApi {
 
   private static List<EditorMark> marks(Map<?, ?> values, String path) {
     List<EditorMark> marks = null;
-    if (values.containsKey(MARKS)) {
-      if (!(values.get(MARKS) instanceof List<?> list)) {
-        throw problem(INVALID_ARGUMENT, path + "/marks", "marks必须是数组。", null, Map.of(TYPE, ARRAY));
+    if (values.containsKey(TiptapWireKeys.MARKS)) {
+      if (!(values.get(TiptapWireKeys.MARKS) instanceof List<?> list)) {
+        throw problem(
+            DraftIssueCode.INVALID_ARGUMENT,
+            path + "/marks",
+            "marks必须是数组。",
+            null,
+            Map.of(TiptapWireKeys.TYPE, EXPECTED_ARRAY_TYPE));
       }
       marks = new ArrayList<>();
       for (int index = 0; index < list.size(); index++) {
         Object mark = list.get(index);
         if (!(mark instanceof Map<?, ?> m)
-            || !(m.get(TYPE) instanceof String markType)
-            || !Set.of(TYPE, ATTRS).containsAll(m.keySet())) {
+            || !(m.get(TiptapWireKeys.TYPE) instanceof String markType)
+            || !Set.of(TiptapWireKeys.TYPE, TiptapWireKeys.ATTRS).containsAll(m.keySet())) {
           throw problem(
-              "MARK_INVALID",
-              path + MARK_PATH + index,
+              DraftIssueCode.MARK_INVALID,
+              path + MARKS_PATH_PREFIX + index,
               "样式对象不合法。",
               null,
-              Map.of(SCHEMA_VERSION, 4));
+              Map.of(TiptapWireKeys.SCHEMA_VERSION, 4));
         }
-        Map<String, Object> markAttrs = attributes(m.get(ATTRS), path + MARK_PATH + index);
+        Map<String, Object> markAttrs =
+            attributes(m.get(TiptapWireKeys.ATTRS), path + MARKS_PATH_PREFIX + index);
         try {
           marks.add(new EditorMark(markType, markAttrs));
         } catch (BusinessException invalid) {
           throw problem(
-              "MARK_INVALID",
-              path + MARK_PATH + index,
+              DraftIssueCode.MARK_INVALID,
+              path + MARKS_PATH_PREFIX + index,
               "样式类别、链接或颜色不合法。",
               null,
-              Map.of(SCHEMA_VERSION, 4));
+              Map.of(TiptapWireKeys.SCHEMA_VERSION, 4));
         }
       }
     }
@@ -453,11 +441,17 @@ public class ContentDrafts implements KnowledgeDraftApi {
       return result;
     }
     if (!(raw instanceof Map<?, ?> values)) {
-      throw problem(INVALID_ARGUMENT, path + "/attrs", "attrs必须是对象。", null, Map.of(TYPE, "object"));
+      throw problem(
+          DraftIssueCode.INVALID_ARGUMENT,
+          path + "/attrs",
+          "attrs必须是对象。",
+          null,
+          Map.of(TiptapWireKeys.TYPE, "object"));
     }
     for (Map.Entry<?, ?> entry : values.entrySet()) {
       if (!(entry.getKey() instanceof String name)) {
-        throw problem(INVALID_ARGUMENT, path + "/attrs", "属性名必须是字符串。", null, Map.of());
+        throw problem(
+            DraftIssueCode.INVALID_ARGUMENT, path + "/attrs", "属性名必须是字符串。", null, Map.of());
       }
       result.put(name, entry.getValue());
     }
@@ -465,31 +459,32 @@ public class ContentDrafts implements KnowledgeDraftApi {
   }
 
   private static void diagnose(EditorNodeType type, Map<String, Object> attrs, String path) {
-    if (type == EditorNodeType.COLUMNS && attrs.get("ratios") instanceof List<?> ratios) {
+    if (type == EditorNodeType.COLUMNS
+        && attrs.get(TiptapAttributes.RATIOS) instanceof List<?> ratios) {
       boolean integers =
           ratios.stream()
               .allMatch(value -> value instanceof Number n && n.doubleValue() == n.intValue());
       if (integers && ratios.stream().mapToInt(value -> ((Number) value).intValue()).sum() != 100) {
         throw problem(
-            "COLUMN_RATIOS_SUM_INVALID",
+            DraftIssueCode.COLUMN_RATIOS_SUM_INVALID,
             path + "/attrs/ratios",
             "分栏比例之和必须为100。",
             ratios.size() <= 3 ? ratios : null,
             Map.of("sum", 100));
       }
     }
-    if (type == EditorNodeType.HEADING && attrs.containsKey("level")) {
-      Object level = attrs.get("level");
+    if (type == EditorNodeType.HEADING && attrs.containsKey(TiptapAttributes.LEVEL)) {
+      Object level = attrs.get(TiptapAttributes.LEVEL);
       if (!(level instanceof Number n)
           || n.doubleValue() != n.intValue()
           || n.intValue() < 1
           || n.intValue() > 6) {
         throw problem(
-            "HEADING_LEVEL_INVALID",
+            DraftIssueCode.HEADING_LEVEL_INVALID,
             path + "/attrs/level",
             "标题等级必须为1到6的整数。",
             level instanceof Number ? level : null,
-            Map.of("minimum", 1, "maximum", 6, TYPE, "integer"));
+            Map.of("minimum", 1, "maximum", 6, TiptapWireKeys.TYPE, "integer"));
       }
     }
   }
@@ -498,7 +493,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
     if (raw instanceof Map<?, ?> values) {
       Map<String, Object> copy = new LinkedHashMap<>();
       for (Map.Entry<?, ?> entry : values.entrySet()) {
-        if (!entry.getKey().equals(BLOCK_ID)) {
+        if (!entry.getKey().equals(TiptapAttributes.BLOCK_ID)) {
           copy.put((String) entry.getKey(), withoutIds(entry.getValue()));
         }
       }
@@ -515,8 +510,12 @@ public class ContentDrafts implements KnowledgeDraftApi {
   }
 
   private static DraftProblem problem(
-      String code, String path, String message, Object actual, Map<String, Object> expected) {
-    DraftIssue issue = new DraftIssue(code, path, message, actual, expected);
+      DraftIssueCode code,
+      String path,
+      String message,
+      Object actual,
+      Map<String, Object> expected) {
+    DraftIssue issue = DraftIssue.of(code, path, message, actual, expected);
     return new DraftProblem(issue);
   }
 

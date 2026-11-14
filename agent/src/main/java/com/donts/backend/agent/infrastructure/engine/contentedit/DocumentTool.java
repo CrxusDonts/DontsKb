@@ -12,13 +12,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum DocumentTool {
   /**
-   * 按需发现真实内容规则。
+   * 查询正文支持的结构和规则。
    */
   CAPABILITIES(
       "get_document_capabilities",
       "取得原生内容版本、节点/marks、语义操作与输入限制。可选family=summary/all/text/list/table/layout/media；按族查询实际属性和有效示例。图源能力以当前装配状态为准。"),
   /**
-   * 从真实当前文档读取修订和块。
+   * 读取当前文档的修订和块。
    */
   READ(
       "read_document_blocks",
@@ -36,7 +36,7 @@ public enum DocumentTool {
       "prepare_document_edit",
       "准备修改候选，不保存文章、不请求批准。先读取真实baseRevision/blockId。operations为结构化原生操作数组：insert_blocks(nodes或markdown)、replace_text、set_content、set_attributes、replace_block、move_blocks、delete_blocks；还支持format_text、convert_block、wrap_blocks、unwrap_block、edit_list、edit_columns、edit_table。先按族get_document_capabilities获取字段/动作，表格索引从0开始，合并保留原生子树，减列需完整去向。整图替换使用replace_artifact(blockId,artifactId)，自动保留原排版。判别字段type。只改标题可用空数组。错误按诊断修正同一candidateId和expectedVersion。"),
   /**
-   * 检查实际候选，不相信模型自述。
+   * 读取已保存的候选，供模型检查。
    */
   INSPECT(
       "inspect_document_candidate",
@@ -49,6 +49,12 @@ public enum DocumentTool {
       "只请求批准当前READY候选的candidateId、candidateVersion与digest。不能携带新正文。调用会暂停给用户确认；只有恢复后收到正式回执才可声称已保存，不能反复请求用户拒绝的候选。");
 
   /**
+   * 文档工具目录；作品工具由 ArtifactTool 单独装配。
+   */
+  public static final Set<String> NAMES =
+      Arrays.stream(values()).map(DocumentTool::getCode).collect(Collectors.toUnmodifiableSet());
+
+  /**
    * 稳定工具名称。
    */
   private final String code;
@@ -57,10 +63,4 @@ public enum DocumentTool {
    * 向模型提供的具体职责与调用约束。
    */
   private final String desc;
-
-  /**
-   * 固定文档候选集；已实现作品工具由ArtifactTool单独装配。
-   */
-  public static final Set<String> NAMES =
-      Arrays.stream(values()).map(DocumentTool::getCode).collect(Collectors.toUnmodifiableSet());
 }

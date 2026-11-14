@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.material.dto;
 
+import com.donts.backend.agent.domain.task.model.TaskSubmission;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import lombok.Builder;
@@ -31,6 +32,21 @@ public record MaterialView(
     int byteSize,
     String captureId,
     String externalSource) {
+  /**
+   * 来自收集条目的冻结材料来源标识前缀。
+   */
+  public static final String CAPTURE_PREFIX = TaskSubmission.CAPTURE_PREFIX;
+
+  /**
+   * 来自外部工具或网络的冻结材料来源标识前缀。
+   */
+  public static final String EXTERNAL_PREFIX = "external:";
+
+  /**
+   * 来自文档单块读取的冻结材料来源标识前缀。
+   */
+  public static final String DOCUMENT_BLOCK_PREFIX = "document-block:";
+
   public MaterialView(
       String id,
       String documentId,
@@ -68,8 +84,8 @@ public record MaterialView(
 
   public String sourceId() {
     if (externalSource != null) {
-      return "external:" + id;
+      return EXTERNAL_PREFIX + id;
     }
-    return captureId == null ? documentId : "capture:" + captureId;
+    return captureId == null ? documentId : CAPTURE_PREFIX + captureId;
   }
 }

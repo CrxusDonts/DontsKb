@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.domain.content.editor.model.media;
 
+import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.FieldValue;
 import com.donts.backend.knowledge.domain.content.editor.model.NodeRules;
 import java.util.Set;
@@ -51,7 +52,7 @@ public record HtmlEmbedAttributes(
     NodeRules.string(NodeRules.required(filename), false, 1_048_576);
     NodeRules.string(NodeRules.required(mimeType), false, 255);
     NodeRules.integer(NodeRules.required(size), 0, 20 * 1024 * 1024);
-    if (!"text/html".equals(mimeType.value())) {
+    if (!EditorMediaTypes.HTML_MIME_TYPE.equals(mimeType.value())) {
       NodeRules.fail();
     }
     NodeRules.integer(size.value(), 0, 5 * 1024 * 1024);

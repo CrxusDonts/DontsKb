@@ -15,7 +15,7 @@ import software.amazon.awssdk.services.s3.model.*;
 @RequiredArgsConstructor
 public class S3ObjectStorage implements ObjectStorage {
   /**
-   * 带显式凭据、固定端点和有限超时的成熟 S3 SDK 客户端。
+   * 使用显式凭据、固定端点和有限超时的 S3 客户端。
    */
   private final S3Client client;
 
@@ -79,6 +79,24 @@ public class S3ObjectStorage implements ObjectStorage {
       client.deleteObject(request);
     } catch (SdkException error) {
       throw storageFailure(error);
+    }
+  }
+
+  @Override
+  public boolean exists(String objectKey) {
+    HeadObjectRequest request = HeadObjectRequest.builder().bucket(bucket).key(objectKey).build();
+    try {
+      client.headObject(request);
+      return true;
+    } catch (NoSuchKeyException missing) {
+      return false;
+    } catch (S3Exception failure) {
+      if (failure.statusCode() == 404) {
+        return false;
+      }
+      throw storageFailure(failure);
+    } catch (SdkException failure) {
+      throw storageFailure(failure);
     }
   }
 

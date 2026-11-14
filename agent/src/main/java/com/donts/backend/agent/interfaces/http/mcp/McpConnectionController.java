@@ -20,7 +20,7 @@ import reactor.core.scheduler.Scheduler;
 @RequiredArgsConstructor
 public class McpConnectionController {
   /**
-   * 个人连接、部署允许目录及工具授权的应用边界。
+   * 管理个人 MCP 连接、部署提供的服务配置和工具授权。
    */
   private final McpConnectionStore connections;
 
@@ -30,7 +30,7 @@ public class McpConnectionController {
   private final ExecutionIdentity identity;
 
   /**
-   * 承载有界连接探测的调度器，禁止占用 Servlet 线程等待 MCP。
+   * 调度有并发上限的连接探测，避免占用 Servlet 线程等待 MCP。
    */
   private final Scheduler agentBlockingScheduler;
 

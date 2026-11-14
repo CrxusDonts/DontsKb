@@ -16,6 +16,10 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     lock = threading.Lock()
     def observe(authorization, body):
         name = body['model']
+        if name == 'personal-a':
+            assert body.get('reasoning') == {'summary': 'auto'}, 'Pinned version must preserve native summary preference'
+        elif name == 'personal-b':
+            assert 'reasoning' not in body, 'Summary must remain opt-in per model version'
         key = 'synthetic-ui-key' if name.startswith('ui-') else expected.get(name)
         if key is not None:
             assert authorization == 'Bearer ' + key, 'Configured owner/version must use its own original credential'
@@ -23,9 +27,11 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
         with lock:
             requests.append(name)
     provider.model_settings_request = observe
-    change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'baseUrl': origin, 'modelName': 'personal-a', 'apiKey': expected['personal-a'], 'enabled': True}
+    change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'baseUrl': origin, 'modelName': 'personal-a', 'apiKey': expected['personal-a'], 'enabled': True, 'reasoningSummary': True}
     first = runtime.call('PUT', path, token, change)
     assert first['revision'] == 1 and first['hasApiKey'] and first['source'] == 'personal'
+    assert first['reasoningSummary'] is True
+    assert runtime.sql(pg, 'SELECT reasoning_summary FROM agent_model_configuration_versions WHERE revision=1') == 't'
     assert runtime.call('PUT', path, token, change) == first
     assert runtime.call('GET', path, other)['source'] == 'deployment'
     assert runtime.call('PUT', path, token, {**change, 'modelName': 'changed'}, status=409) == 'operation_conflict'
@@ -42,8 +48,9 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     waiting = runtime.task(token, old_conversation, task['id'], 'waiting_confirmation')
     assert waiting['modelId'] == old_model['id']
     proposal, = waiting['proposals']
-    second = runtime.call('PUT', path, token, {**change, 'operationId': str(uuid.uuid4()), 'baseRevision': 1, 'modelName': 'personal-b', 'apiKey': expected['personal-b']})
+    second = runtime.call('PUT', path, token, {**change, 'operationId': str(uuid.uuid4()), 'baseRevision': 1, 'modelName': 'personal-b', 'apiKey': expected['personal-b'], 'reasoningSummary': False})
     assert second['revision'] == 2
+    assert second['reasoningSummary'] is False
     assert runtime.call('PUT', path, token, change) == first
     assert runtime.call('GET', path, token) == second
     # Real process restart uses the same dedicated PG/Redis and encryption key; no in-memory pinning can pass this.

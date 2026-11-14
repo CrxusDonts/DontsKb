@@ -35,27 +35,27 @@ class CapturePreviewFlowTest {
   private final CaptureRepository captures = mock(CaptureRepository.class);
 
   /**
-   * 数据库任务租约外部边界。
+   * 模拟预览任务和租约存储。
    */
   private final PreviewRepository previews = mock(PreviewRepository.class);
 
   /**
-   * 单独覆盖真实HTTP的有界fetcher在此模拟确定性结果。
+   * 模拟网页抓取结果；HTTP 抓取另有测试。
    */
   private final WebPageFetcher fetcher = mock(WebPageFetcher.class);
 
   /**
-   * 纯解析器在独立真实HTML场景覆盖。
+   * 模拟元数据解析；HTML 解析另有测试。
    */
   private final WebMetadataParser parser = mock(WebMetadataParser.class);
 
   /**
-   * 统一业务时钟。
+   * 固定测试时间。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 实际认领/完成与归属流程。
+   * 被测预览认领、完成和归属检查。
    */
   private final CapturePreviewService service =
       new CapturePreviewService(captures, previews, fetcher, parser, clock);

@@ -39,14 +39,10 @@ public class CaptureWorkflowController {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     CapturePreviewMode mode = CapturePreviewMode.fromCode(request.getMode());
-    if (mode == CapturePreviewMode.APPEND
-        && (request.provided("title")
-            || request.provided("parentId")
-            || request.provided("position"))) {
+    if (mode == CapturePreviewMode.APPEND && request.hasCreateOnlyFields()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (mode == CapturePreviewMode.CREATE
-        && (request.provided("targetDocumentId") || request.provided("targetBaseRevision"))) {
+    if (mode == CapturePreviewMode.CREATE && request.hasAppendOnlyFields()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     PreviewInput input =

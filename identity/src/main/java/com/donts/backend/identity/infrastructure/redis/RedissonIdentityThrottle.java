@@ -3,6 +3,7 @@ package com.donts.backend.identity.infrastructure.redis;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.application.LoginThrottle;
+import com.donts.backend.identity.application.device.DeviceThrottleOperation;
 import com.donts.backend.identity.application.device.IdentityRequestThrottle;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -18,6 +19,21 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestThrottle {
+  /**
+   * 登录接口按来源地址限流的 Redis 键前缀。
+   */
+  private static final String LOGIN_ADDRESS_PREFIX = "donts:login:rate:address:";
+
+  /**
+   * 登录接口按账号名限流的 Redis 键前缀。
+   */
+  private static final String LOGIN_ACCOUNT_PREFIX = "donts:login:rate:account:";
+
+  /**
+   * 设备授权链路按操作维度限流的 Redis 键前缀。
+   */
+  private static final String IDENTITY_RATE_PREFIX = "donts:identity:rate:";
+
   /**
    * 所有身份限流使用同一分钟窗口，空闲五分钟后清理关联键。
    */
@@ -36,13 +52,13 @@ public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestT
   @Override
   public void check(String username, String remoteAddress) {
     // 先限制地址；已拒绝的来源不能继续消耗其他账号的额度。
-    acquire("donts:login:rate:address:", remoteAddress, 60);
-    acquire("donts:login:rate:account:", username, 10);
+    acquire(LOGIN_ADDRESS_PREFIX, remoteAddress, 60);
+    acquire(LOGIN_ACCOUNT_PREFIX, username, 10);
   }
 
   @Override
-  public void checkPerMinute(String operation, String subject, int limit) {
-    acquire("donts:identity:rate:" + operation + ":", subject, limit);
+  public void checkPerMinute(DeviceThrottleOperation operation, String subject, int limit) {
+    acquire(IDENTITY_RATE_PREFIX + operation.getCode() + ":", subject, limit);
   }
 
   private void acquire(String keyPrefix, String subject, int limit) {

@@ -83,11 +83,9 @@ public class CapturePreviewService {
     try {
       FetchedPage response = fetcher.fetch(job.sourceUrl());
       WebMetadata metadata = parser.parse(response.bytes(), response.contentType(), response.url());
-      result = new CapturePreview(job.captureId(), "ready", metadata, null, clock.instant());
+      result = CapturePreview.ready(job.captureId(), metadata, clock.instant());
     } catch (PreviewFailure failure) {
-      result =
-          new CapturePreview(
-              job.captureId(), "unavailable", null, failure.getCode(), clock.instant());
+      result = CapturePreview.unavailable(job.captureId(), failure.getReason(), clock.instant());
     }
     // 租约和活动状态再次判断；被回收或由另一任务认领后，不覆盖其结果。
     previews.complete(job, result);

@@ -4,7 +4,9 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
+import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -41,19 +43,14 @@ public class CaptureTools {
   private static final String CAPTURE_ID = "captureId";
 
   /**
-   * JSON Schema类型字段名。
-   */
-  private static final String TYPE = "type";
-
-  /**
-   * JSON Schema字符串类型编码。
-   */
-  private static final String STRING = "string";
-
-  /**
    * 材料分页起始偏移字段名，单位为字符。
    */
   private static final String OFFSET = "offset";
+
+  /**
+   * 新建收集条目的标题字段名。
+   */
+  private static final String TITLE = "title";
 
   /**
    * 新建收集条目的正文文本字段名。
@@ -71,7 +68,7 @@ public class CaptureTools {
   private final KnowledgeMaterials materials;
 
   /**
-   * 产品审批入口，提供不可变提案及权威处理结果。
+   * 创建不可变提案并读取审批结果。
    */
   private final ApprovalService approvals;
 
@@ -79,11 +76,6 @@ public class CaptureTools {
    * 隔离阻塞模型与工具调用的有界调度器。
    */
   private final Scheduler agentBlockingScheduler;
-
-  private static Map<String, Object> schema(Map<String, Object> fields, List<String> required) {
-    return Map.of(
-        TYPE, "object", "properties", fields, "required", required, "additionalProperties", false);
-  }
 
   private static String text(Map<String, Object> input, String key) {
     if (!(input.get(key) instanceof String s) || s.isBlank()) {
@@ -101,12 +93,8 @@ public class CaptureTools {
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(
-                schema(
-                    Map.of(
-                        CAPTURE_ID,
-                        Map.of(TYPE, STRING),
-                        OFFSET,
-                        Map.of(TYPE, "integer", "minimum", 0)),
+                ToolSchemas.object(
+                    Map.of(CAPTURE_ID, ToolSchemas.string(), OFFSET, ToolSchemas.integerMin(0)),
                     List.of(CAPTURE_ID, OFFSET)));
     toolkit.registerTool(
         new ToolBase(readDefinition) {
@@ -121,7 +109,9 @@ public class CaptureTools {
                       }
                       MaterialPage material =
                           materials.read(
-                              lease, "capture:" + text(p.getInput(), CAPTURE_ID), n.intValue());
+                              lease,
+                              MaterialView.CAPTURE_PREFIX + text(p.getInput(), CAPTURE_ID),
+                              n.intValue());
                       return ToolResultBlock.text(JsonUtils.toJson(material))
                           .withIdAndName(p.getToolUseBlock().getId(), READ);
                     })
@@ -132,8 +122,8 @@ public class CaptureTools {
         new SchemaOnlyTool(
             CREATE,
             "新建未发布纯文字收集条目。只能创建新条目，不能覆盖、归档、发布或添加附件。无当前设备会话授权时暂停等待用户检查完整文字。",
-            schema(
-                Map.of("title", Map.of(TYPE, STRING), TEXT, Map.of(TYPE, STRING)), List.of(TEXT))));
+            ToolSchemas.object(
+                Map.of(TITLE, ToolSchemas.string(), TEXT, ToolSchemas.string()), List.of(TEXT))));
     return toolkit;
   }
 
@@ -142,7 +132,7 @@ public class CaptureTools {
     if (!CREATE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Object title = call.getInput().get("title");
+    Object title = call.getInput().get(TITLE);
     if (title != null && !(title instanceof String)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

@@ -19,17 +19,17 @@ import org.junit.jupiter.api.Test;
 
 class GlobalSearchFlowTest {
   /**
-   * 跨模块的真实只读边界用Mockito隔离，合并、游标和输入规则执行实际代码。
+   * 模拟知识搜索，保留结果合并、游标和输入校验。
    */
   private final KnowledgeSearchApi documents = mock(KnowledgeSearchApi.class);
 
   /**
-   * 收集搜索模块边界，不访问外部依赖。
+   * 模拟收集箱搜索。
    */
   private final CaptureSearchApi captures = mock(CaptureSearchApi.class);
 
   /**
-   * 被测完整跨业务搜索流程。
+   * 被测全局搜索服务。
    */
   private final GlobalSearchService service = new GlobalSearchService(documents, captures);
 

@@ -1,7 +1,9 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.common.json.JsonUtils;
@@ -68,7 +70,9 @@ public class TaskRow {
    */
   private String partialText;
 
-  /** 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。 */
+  /**
+   * 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。
+   */
   private int thinkingBytes;
 
   /**
@@ -111,7 +115,9 @@ public class TaskRow {
    */
   private String kind;
 
-  /** 历史提交类型投影；新任务使用数据库默认值，不参与执行与幂等比较。 */
+  /**
+   * 历史提交类型投影；新任务使用数据库默认值，不参与执行与幂等比较。
+   */
   private String requestedKind;
 
   /**
@@ -169,6 +175,19 @@ public class TaskRow {
    */
   private Instant updatedAt;
 
+  /**
+   * 仅安全沙箱元数据，不查询完整SDK状态。
+   */
+  private String sandboxJson;
+
+  /**
+   * 只有已发布作品的正式回执和文件摘要。
+   */
+  private String codeArtifactsJson;
+
+  /** 当前模型响应，不拼接此前的执行说明。 */
+  private String currentText;
+
   public TaskView view() {
     return TaskView.builder()
         .id(id)
@@ -179,6 +198,7 @@ public class TaskRow {
         .modelId(modelId)
         .answer(answer)
         .partialText(partialText)
+        .currentText(currentText)
         .blocker(blocker)
         .modelRequests(modelRequests)
         .activeMillis(activeMillis)
@@ -199,6 +219,13 @@ public class TaskRow {
             List.of(
                 JsonUtils.fromJson(
                     proposalsJson == null ? "[]" : proposalsJson, ProposalSummary[].class)))
+        .sandbox(
+            sandboxJson == null ? null : JsonUtils.fromJson(sandboxJson, SandboxTaskView.class))
+        .codeArtifacts(
+            List.of(
+                JsonUtils.fromJson(
+                    codeArtifactsJson == null ? "[]" : codeArtifactsJson,
+                    CodeArtifactSummary[].class)))
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();

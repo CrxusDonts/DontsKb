@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.memory.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
@@ -101,7 +102,7 @@ class CandidateEngineTest {
             .modelId(properties.binding().id())
             .modelVersion(properties.binding().version())
             .history(HistoryWindow.freeze(List.of()))
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .previousOutput("")
             .build();
     AtomicInteger rounds = new AtomicInteger();
@@ -213,7 +214,8 @@ class CandidateEngineTest {
             new InMemoryAgentStateStore(),
             tasks,
             Schedulers.immediate(),
-            factory);
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class));
     assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> true))
         .isInstanceOf(ApprovalRequiredException.class);
     assertThat(rounds).hasValue(5);

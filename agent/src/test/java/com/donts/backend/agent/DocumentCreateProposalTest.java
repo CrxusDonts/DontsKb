@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -34,7 +35,8 @@ class DocumentCreateProposalTest {
   void validatesNonblankInputsAndCodePointLimitsBeforePreparingAnything() {
     var approvals = mock(ApprovalService.class);
     var tools = new EditTools(mock(KnowledgeApi.class), approvals, Schedulers.immediate());
-    var lease = ExecutionLease.builder().kind("agent").taskId("task").goalRevision(1).build();
+    var lease =
+        ExecutionLease.builder().kind(TaskKind.AGENT).taskId("task").goalRevision(1).build();
     for (var input :
         List.<Map<String, Object>>of(
             Map.of("title", "", "markdown", "正文"),
@@ -74,7 +76,7 @@ class DocumentCreateProposalTest {
     var tools = new EditTools(knowledge, approvals, Schedulers.immediate());
     var lease =
         ExecutionLease.builder()
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .ownerId("owner")
             .taskId("task")
             .goalRevision(1)
@@ -93,7 +95,7 @@ class DocumentCreateProposalTest {
             .name("prepare_document_create")
             .input(Map.of("title", "标题", "markdown", "文".repeat(10000)))
             .build();
-    // 捕获实际冻结输入，供超限转存端口读取。
+    // 捕获提案输入，让模拟存储在转存时返回同一份内容。
     when(store.prepareCreate(eq(lease), eq("call"), content.capture())).thenReturn(proposal);
     tools.prepare(lease, call);
     tools.prepare(lease, call);

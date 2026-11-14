@@ -1,0 +1,69 @@
+package com.donts.backend.agent.infrastructure.persistence.sandbox;
+
+import java.time.Instant;
+import java.util.List;
+import org.apache.ibatis.annotations.*;
+
+/**
+ * 沙箱授权及产品运行账本SQL；不执行远端I/O。
+ */
+@Mapper
+public interface SandboxMapper {
+  @Update(
+      "UPDATE agent_task_sandbox SET activated=true, template_id=COALESCE(template_id,#{template}) WHERE task_id=#{task} AND owner_id=#{owner}")
+  int activate(String owner, String task, String template);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "UPDATE agent_sandbox_runs SET cleanup_until=clock_timestamp()+interval '30 seconds',cleanup_token=cleanup_token+1 WHERE id=#{id} AND cleanup_until<=clock_timestamp() AND status IN ('creating','running','closing','unknown') RETURNING cleanup_token")
+  Long claimCleanup(String id);
+
+  @Select(
+      "SELECT GREATEST(0,agent_budget_limit(t.id,'millis')-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
+  Long remainingMillis(String owner, String task);
+
+  @Insert(
+      "INSERT INTO agent_task_sandbox(task_id,owner_id,options,template_id) VALUES(#{task},#{owner},CAST(#{options} AS jsonb),#{template})")
+  void admit(String owner, String task, String options, String template);
+
+  @Select(
+      "SELECT options::text FROM agent_task_sandbox WHERE task_id=#{task} AND owner_id=#{owner}")
+  String options(String owner, String task);
+
+  @Select("SELECT template_id FROM agent_task_sandbox WHERE task_id=#{task} AND owner_id=#{owner}")
+  String template(String owner, String task);
+
+  @Select("SELECT budget_epoch FROM agent_tasks WHERE id=#{task} AND owner_id=#{owner}")
+  Integer epoch(String owner, String task);
+
+  @Select(
+      "SELECT payload::text FROM agent_sandbox_runs WHERE owner_id=#{owner} AND status IN ('creating','running','closing','unknown') LIMIT 1")
+  String activeOwner(String owner);
+
+  @Select("SELECT payload::text FROM agent_sandbox_runs WHERE id=#{id} AND owner_id=#{owner}")
+  String find(String owner, String id);
+
+  @Select(
+      "SELECT payload::text FROM agent_sandbox_runs WHERE task_id=#{task} AND owner_id=#{owner} ORDER BY created_at DESC,id DESC LIMIT 1")
+  String latest(String owner, String task);
+
+  @Insert(
+      "INSERT INTO agent_sandbox_runs(id,owner_id,task_id,agent_run_id,operation_id,status,deadline,revision,payload) VALUES(#{id},#{owner},#{task},#{run},#{operation},#{status},#{deadline},1,CAST(#{payload} AS jsonb))")
+  void insert(
+      String id,
+      String owner,
+      String task,
+      String run,
+      String operation,
+      String status,
+      Instant deadline,
+      String payload);
+
+  @Update(
+      "UPDATE agent_sandbox_runs SET status=#{status},revision=#{revision}+1,payload=CAST(#{payload} AS jsonb),updated_at=now() WHERE id=#{id} AND owner_id=#{owner} AND revision=#{revision}")
+  int save(String owner, String id, String status, long revision, String payload);
+
+  @Select(
+      "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision) ORDER BY s.updated_at LIMIT 20")
+  List<String> cleanupCandidates();
+}

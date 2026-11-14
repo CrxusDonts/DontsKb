@@ -15,9 +15,9 @@ import java.util.UUID;
 /**
  * 冻结的新建页面输入；确认时从同一输入构造相同原生正文，不解释 Markdown 格式。
  *
- * @param operationId 服务端生成的稳定创建操作 UUID
- * @param title 用户批准的标题，1到200个码点
- * @param markdown 供预览的Markdown；无原生候选时沿原纯文本分段规则
+ * @param operationId   服务端生成的稳定创建操作 UUID
+ * @param title         用户批准的标题，1到200个码点
+ * @param markdown      供预览的Markdown；无原生候选时沿原纯文本分段规则
  * @param nativeContent 已校验并冻结的原生候选；有值时确认不得重新解释Markdown
  */
 public record CreateProposalContent(
@@ -45,7 +45,9 @@ public record CreateProposalContent(
     }
   }
 
-  /** 按空行拆段；段落身份随冻结操作保持稳定，单换行和格式符号原样保留。 */
+  /**
+   * 按空行拆段；段落身份随冻结操作保持稳定，单换行和格式符号原样保留。
+   */
   public DocumentContent content() {
     if (nativeContent != null) {
       return nativeContent;

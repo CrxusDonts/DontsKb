@@ -34,14 +34,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Testcontainers
 abstract class BackendTestSupport {
   /**
-   * 本类专用的真实 PostgreSQL，不读取任何日常数据库连接。
+   * 本类专用的 PostgreSQL，不读取日常数据库连接。
    */
   @Container
   protected static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer("postgres:17.6-alpine");
 
   /**
-   * 本类专用的真实 Redis，保存 Sa-Token 会话与登录限流状态。
+   * 本类专用的 Redis，保存会话与登录限流状态。
    */
   @Container
   protected static final GenericContainer<?> REDIS =
@@ -55,7 +55,7 @@ abstract class BackendTestSupport {
   protected static final String TEST_PASSWORD = "integration-only-password-2026";
 
   /**
-   * 有明确超时的真实 HTTP 客户端。
+   * 设置超时的 HTTP 客户端。
    */
   protected static final HttpClient HTTP =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -76,7 +76,7 @@ abstract class BackendTestSupport {
   protected static final String TEST_S3_SECRET = "integration-secret-only-2026";
 
   /**
-   * 真正的 S3 兼容服务，内置初始化专用桶，测试结束后回收容器数据。
+   * 测试专用的 S3 兼容服务和存储桶，结束后回收容器数据。
    */
   @Container
   protected static final GenericContainer<?> OBJECTSTORE =
@@ -96,7 +96,7 @@ abstract class BackendTestSupport {
           .waitingFor(Wait.forHttp("/healthz").forStatusCode(200));
 
   /**
-   * 本类创建并负责停止的真实应用进程。
+   * 由本类启动并停止的应用进程。
    */
   protected static Process application;
 

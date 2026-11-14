@@ -6,12 +6,12 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.Map;
 
 /**
- * 模型草稿的无业务写入准备；最终保存仍执行权威原生和资源校验。
+ * 准备模型草稿但不写入文档；最终保存时仍校验正文和资源。
  */
 public interface KnowledgeDraftApi {
   DraftResult prepare(String owner, String operation, String format, Object body);
 
-  /** 仅供已核实作品引用展开使用；仍执行8MiB权威正文与资源规则。 */
+  /** 仅用于展开已核实的作品引用；输入的 UTF-8 JSON 不得超过 8 MiB，仍须校验正文和资源归属。 */
   DraftResult prepareExpanded(String owner, String operation, String format, Object body);
 
   /** 已核实任务内作品展开后的操作；原始工具输入仍限64KiB。 */

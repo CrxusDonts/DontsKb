@@ -9,6 +9,7 @@ import static org.mockito.Mockito.*;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisson;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.identity.application.device.DeviceThrottleOperation;
 import java.time.Duration;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -24,17 +25,17 @@ import org.springframework.mock.env.MockEnvironment;
 
 class RedisInfrastructureTest {
   /**
-   * 唯一Redis客户端的外部边界，不建立网络连接。
+   * 模拟 Redis 客户端，不建立网络连接。
    */
   private final RedissonClient redis = mock(RedissonClient.class);
 
   /**
-   * 同一来源地址在所有应用实例共享的成熟限流器。
+   * 模拟按来源地址限流。
    */
   private final RRateLimiter address = mock(RRateLimiter.class);
 
   /**
-   * 同一账号在所有应用实例共享的成熟限流器。
+   * 模拟按账号限流。
    */
   private final RRateLimiter account = mock(RRateLimiter.class);
 
@@ -95,7 +96,7 @@ class RedisInfrastructureTest {
     when(device.tryAcquire()).thenReturn(true);
     RedissonIdentityThrottle throttle = new RedissonIdentityThrottle(redis);
 
-    throttle.checkPerMinute("device-authorize", "127.0.0.1", 10);
+    throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_AUTHORIZE, "127.0.0.1", 10);
     verify(device).trySetRate(RateType.OVERALL, 10, Duration.ofMinutes(1), Duration.ofMinutes(5));
     ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
     verify(redis).getRateLimiter(key.capture());
@@ -104,7 +105,8 @@ class RedisInfrastructureTest {
         .doesNotContain("127.0.0.1");
 
     when(device.tryAcquire()).thenReturn(false);
-    assertRateLimited(() -> throttle.checkPerMinute("device-authorize", "127.0.0.1", 10));
+    assertRateLimited(
+        () -> throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_AUTHORIZE, "127.0.0.1", 10));
   }
 
   @Test

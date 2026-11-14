@@ -32,17 +32,17 @@ class AssetFlowTest {
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 数据库归属读取与元数据写入的外部边界替身。
+   * 模拟按账号读取和保存附件元数据。
    */
   private final AssetRepository repository = mock(AssetRepository.class);
 
   /**
-   * 原始字节存储边界替身，附件规则执行真实实现。
+   * 模拟对象存储，附件规则由服务执行。
    */
   private final ObjectStorage storage = mock(ObjectStorage.class);
 
   /**
-   * 被测附件公开用例入口。
+   * 被测附件服务。
    */
   private final AssetService service = new AssetService(repository, storage, clock);
 

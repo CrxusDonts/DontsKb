@@ -30,22 +30,22 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class ResponseContractTest {
   /**
-   * 认证用例边界，测试只验证 HTTP 响应而不连接真实会话。
+   * 模拟认证服务，测试 HTTP 响应。
    */
   private final IdentityApi identity = mock(IdentityApi.class);
 
   /**
-   * 文档用例边界，领域正文与 HTTP 序列化仍执行真实实现。
+   * 模拟文档服务，测试正文序列化和 HTTP 响应。
    */
   private final DocumentService documents = mock(DocumentService.class);
 
   /**
-   * 原子创建文档与导航的用例边界。
+   * 模拟文档和导航的创建服务。
    */
   private final DocumentCreationService creations = mock(DocumentCreationService.class);
 
   /**
-   * 已通过认证的服务端身份边界。
+   * 模拟已认证的服务端身份。
    */
   private final CurrentActor actor = mock(CurrentActor.class);
 

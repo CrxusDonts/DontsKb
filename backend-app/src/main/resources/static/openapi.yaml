@@ -4806,6 +4806,134 @@ paths:
                 $ref: '#/components/schemas/AgentModelSettingsResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/sandbox/capabilities:
+    get:
+      tags:
+      - Agent
+      operationId: getAgentSandboxCapabilities
+      summary: 读取代码沙箱就绪与限额，不返回任何秘密
+      parameters: []
+      responses:
+        '200':
+          description: 读取代码沙箱就绪与限额，不返回任何秘密
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSandboxCapabilitiesResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/code-artifacts:
+    get:
+      tags:
+      - Agent
+      operationId: listAgentCodeArtifacts
+      summary: 检索本人已发布作品；固定版本，不依赖来源会话
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: 检索本人已发布作品；固定版本，不依赖来源会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeArtifactPageResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/code-artifacts/{id}/versions/{version}:
+    get:
+      tags:
+      - Agent
+      operationId: getAgentCodeArtifactVersion
+      summary: 读取本人固定作品版本；源码沿私有附件接口下载
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 读取本人固定作品版本；源码沿私有附件接口下载
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeArtifactResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/code-artifacts/{id}/versions:
+    get:
+      tags:
+      - Agent
+      operationId: listAgentCodeArtifactVersions
+      summary: 本人不可变作品版本历史；冲突候选不冒充正式版本
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]{1,9}$
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: 本人不可变作品版本历史；冲突候选不冒充正式版本
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeArtifactPageResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/models:
     get:
       tags:
@@ -4919,6 +5047,83 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentCreateTask'
+  /api/v1/agent/tasks/{id}/execution-items:
+    get:
+      tags: [Agent]
+      operationId: listAgentExecutionItems
+      summary: 按时间倒序分页读取本人任务执行项，不触发工具重放
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+          description: 前一页 nextCursor；同 owner 和 task 内有效
+      responses:
+        '200':
+          description: 按时间倒序分页读取本人任务执行项，不触发工具重放
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, desc, data]
+                properties:
+                  code:
+                    type: string
+                    const: success
+                  desc:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgentExecutionItemPage'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/execution-items/{itemId}:
+    get:
+      tags: [Agent]
+      operationId: getAgentExecutionItem
+      summary: 读取本人任务执行项的有界脱敏输入与返回
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 读取本人任务执行项的有界脱敏输入与返回
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, desc, data]
+                properties:
+                  code:
+                    type: string
+                    const: success
+                  desc:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgentExecutionItemDetail'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/cancel:
     post:
       tags:
@@ -5675,6 +5880,125 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentProposalDecision'
+  /api/v1/agent/code-skills:
+    get:
+      tags:
+      - Agent
+      operationId: listAgentCodeSkills
+      summary: 本人明确发布的代码技能
+      description: 无名称时返回最多20项可用技能；指定名称时只精确返回本人0或1项，包含已撤销修订。
+      parameters:
+      - in: query
+        name: name
+        required: false
+        schema:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{0,62}$'
+          maxLength: 63
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeSkillListResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '413':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/code-artifacts/{id}/versions/{version}/skill:
+    post:
+      tags:
+      - Agent
+      operationId: publishAgentCodeSkill
+      summary: 从固定代码版本显式发布个人技能
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: version
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCodeSkillCommand'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeSkillResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '413':
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/code-skills/{id}/revoke:
+    post:
+      tags:
+      - Agent
+      operationId: revokeAgentCodeSkill
+      summary: 显式撤销个人技能并终止绑定运行
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCodeSkillRevoke'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeSkillResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+        '413':
+          $ref: '#/components/responses/Failure'
 components:
   securitySchemes:
     bearerAuth:
@@ -6040,6 +6364,7 @@ components:
             - internal_error
             - preview_mismatch
             - agent_model_unavailable
+            - agent_sandbox_unavailable
             - agent_budget_exhausted
             - agent_lease_lost
             - agent_resync_required
@@ -10809,15 +11134,8 @@ components:
     AgentConversation:
       type: object
       additionalProperties: false
-      required:
-        - id
-        - title
-        - sequence
-        - createdAt
-        - updatedAt
-        - activeTasks
-        - pendingApprovals
-        - completedTasks
+      description: 会话元数据与具体事项入口；会话本身不具有任务完成状态。
+      required: [id, title, sequence, createdAt, updatedAt, attention]
       properties:
         id:
           type: string
@@ -10832,22 +11150,33 @@ components:
         updatedAt:
           type: string
           format: date-time
-        activeTasks:
-          type: integer
-          format: int64
-          minimum: 0
-        pendingApprovals:
-          type: integer
-          format: int64
-          minimum: 0
-        completedTasks:
-          type: integer
-          format: int64
-          minimum: 0
+        attention:
+          type: array
+          description: 归属当前用户的排队/运行/停止任务，以及当前目标修订下未过期待确认提案；executing/unknown 不代表等待用户确认。
+          items:
+            "$ref": "#/components/schemas/AgentConversationAttention"
+    AgentConversationAttention:
+      type: object
+      additionalProperties: false
+      required: [kind, taskId, proposalId, title, status]
+      properties:
+        kind:
+          type: string
+          enum: [task, approval]
+        taskId:
+          type: string
+        proposalId:
+          type: [string, 'null']
+          description: 任务入口为 null；审批入口为具体提案 ID。
+        title:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, stopping, pending]
     AgentModelSettings:
       type: object
       additionalProperties: false
-      required: [revision, baseUrl, modelName, enabled, hasApiKey, source, credentialStorageReady, apiStyle]
+      required: [revision, baseUrl, modelName, enabled, hasApiKey, source, credentialStorageReady, apiStyle, reasoningSummary]
       properties:
         revision:
           type: integer
@@ -10861,6 +11190,10 @@ components:
           maxLength: 200
         enabled:
           type: boolean
+        reasoningSummary:
+          type: boolean
+          default: false
+          description: 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
         hasApiKey:
           type: boolean
         source:
@@ -10874,7 +11207,7 @@ components:
     AgentModelSettingsMutation:
       type: object
       additionalProperties: false
-      required: [operationId, baseRevision, baseUrl, modelName, enabled]
+      required: [operationId, baseRevision, baseUrl, modelName, enabled, reasoningSummary]
       properties:
         operationId:
           type: string
@@ -10899,6 +11232,10 @@ components:
           description: 新Key；缺省或null保持已保存个人Key，初次不可省略；不读取部署Key
         enabled:
           type: boolean
+        reasoningSummary:
+          type: boolean
+          default: false
+          description: 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
     AgentModelSettingsResponse:
       type: object
       additionalProperties: false
@@ -10931,6 +11268,306 @@ components:
           enum: [responses]
         available:
           type: boolean
+    AgentCodeArtifactRef:
+      type: object
+      additionalProperties: false
+      required:
+      - artifactId
+      - version
+      properties:
+        artifactId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+    AgentExecutionInputs:
+      type: object
+      additionalProperties: false
+      properties:
+        inputAssetIds:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        reuse:
+          anyOf:
+          - $ref: '#/components/schemas/AgentCodeArtifactRef'
+          - type: 'null'
+    AgentSandboxCapabilities:
+      type: object
+      additionalProperties: false
+      required:
+      - available
+      - missing
+      - maxInputAssets
+      - maxFileBytes
+      - maxArtifactFiles
+      - maxArtifactBytes
+      - maxOwnerSandboxes
+      - modelRequests
+      - toolCalls
+      - activeMillis
+      properties:
+        available:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: string
+        maxInputAssets:
+          type: integer
+        maxFileBytes:
+          type: integer
+          format: int64
+        maxArtifactFiles:
+          type: integer
+        maxArtifactBytes:
+          type: integer
+          format: int64
+        maxOwnerSandboxes:
+          type: integer
+        modelRequests:
+          type: integer
+        toolCalls:
+          type: integer
+        activeMillis:
+          type: integer
+          format: int64
+    AgentSandboxTask:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - outcome
+      - resumable
+      - deadline
+      - executionStatus
+      properties:
+        status:
+          type: string
+          enum:
+          - not_started
+          - creating
+          - running
+          - closing
+          - unknown
+          - closed
+          - failed
+        outcome:
+          anyOf:
+          - type: string
+          - type: 'null'
+        resumable:
+          type: boolean
+        deadline:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        executionStatus:
+          type: string
+          enum:
+          - not_run
+          - dispatching
+          - succeeded
+          - failed
+          - unknown
+    AgentCodeArtifactFile:
+      type: object
+      additionalProperties: false
+      required:
+      - role
+      - relativePath
+      - workspacePath
+      - expectedSha256
+      - asset
+      properties:
+        role:
+          type: string
+          enum:
+          - source
+          - environment
+          - resources
+          - outputs
+        relativePath:
+          type: string
+          maxLength: 256
+        workspacePath:
+          type: string
+          maxLength: 256
+        expectedSha256:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{64}$
+          - type: 'null'
+        asset:
+          $ref: '#/components/schemas/Asset'
+    AgentCodeArtifactReceipt:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - artifactId
+      - version
+      - taskId
+      - committedAt
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        artifactId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        taskId:
+          type: string
+          format: uuid
+        committedAt:
+          type: string
+          format: date-time
+    AgentCodeArtifact:
+      type: object
+      additionalProperties: false
+      required:
+      - artifactId
+      - version
+      - title
+      - entrypoint
+      - runtime
+      - executionStatus
+      - files
+      - receipt
+      properties:
+        artifactId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        entrypoint:
+          type: string
+        runtime:
+          type: string
+          enum:
+          - python
+          - node
+        executionStatus:
+          type: string
+          enum:
+          - not_run
+          - succeeded
+          - failed
+        files:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/AgentCodeArtifactFile'
+        receipt:
+          $ref: '#/components/schemas/AgentCodeArtifactReceipt'
+    AgentCodeArtifactPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCodeArtifact'
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    AgentSandboxEvent:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - state
+      - artifact
+      - checkpointId
+      - code
+      properties:
+        kind:
+          type: string
+          enum:
+          - sandbox_state
+          - code_artifact_ready
+          - code_artifact_failed
+          - workspace_checkpointed
+        state:
+          anyOf:
+          - $ref: '#/components/schemas/AgentSandboxTask'
+          - type: 'null'
+        artifact:
+          anyOf:
+          - $ref: '#/components/schemas/AgentCodeArtifact'
+          - type: 'null'
+        checkpointId:
+          anyOf:
+          - type: string
+          - type: 'null'
+        code:
+          anyOf:
+          - type: string
+          - type: 'null'
+    AgentSandboxCapabilitiesResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentSandboxCapabilities'
+    AgentCodeArtifactResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentCodeArtifact'
+    AgentCodeArtifactPageResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentCodeArtifactPage'
     AgentTask:
       type: object
       additionalProperties: false
@@ -10955,6 +11592,7 @@ components:
         - authorization
         - materials
         - proposals
+        - codeArtifacts
       properties:
         id:
           type: string
@@ -10979,6 +11617,9 @@ components:
           type: string
         answer:
           type: string
+        currentText:
+          type: string
+          description: 当前模型响应的独立文本，不包含早前工具循环说明；旧快照可缺省
         partialText:
           type: string
         blocker:
@@ -11015,6 +11656,7 @@ components:
           type: string
         currentAction:
           type: string
+          description: 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功
         toolCalls:
           type: integer
         authorization:
@@ -11029,6 +11671,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentProposal'
+        sandbox:
+          $ref: '#/components/schemas/AgentSandboxTask'
+        codeArtifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCodeArtifact'
     AgentSnapshot:
       type: object
       additionalProperties: false
@@ -11046,11 +11694,86 @@ components:
         sequence:
           type: integer
           format: int64
+    AgentExecutionItem:
+      type: object
+      additionalProperties: false
+      required: [id, taskId, callId, kind, name, status, preview, outputPreview, durationMillis, startedAt, revision]
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        callId:
+          type: string
+        kind:
+          type: string
+          enum: [tool, message]
+        name:
+          type: string
+        status:
+          type: string
+          enum: [running, waiting_confirmation, completed, failed, needs_correction, rejected, interrupted, unknown, final_candidate]
+          description: 工具返回的 completed 不表示用户目标完成；审批请求按同owner/task/goalRevision/callId的产品提案及正式回执投影，待批为waiting_confirmation。其他失租且无结束事件的调用为unknown
+        preview:
+          type: string
+          maxLength: 500
+        outputPreview:
+          type: string
+          maxLength: 500
+        errorCode:
+          type: string
+        durationMillis:
+          type: integer
+          format: int64
+          minimum: 0
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+        retryOf:
+          type: string
+          description: 同一框架 callId 的前次派发 ID；不根据工具同名推断重试
+    AgentExecutionItemDetail:
+      type: object
+      additionalProperties: false
+      required: [item, input, output, inputTruncated, outputTruncated]
+      properties:
+        item:
+          $ref: '#/components/schemas/AgentExecutionItem'
+        input:
+          type: string
+          maxLength: 4096
+        output:
+          type: string
+          maxLength: 65536
+        inputTruncated:
+          type: boolean
+        outputTruncated:
+          type: boolean
+    AgentExecutionItemPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AgentExecutionItem'
+        nextCursor:
+          type: string
     AgentEventPayload:
       type: object
       additionalProperties: false
       required: [ ]
       properties:
+        executionItem:
+          $ref: '#/components/schemas/AgentExecutionItem'
         task:
           $ref: '#/components/schemas/AgentTask'
         text:
@@ -11070,6 +11793,8 @@ components:
         fallback:
           type: boolean
           description: 历史类型解析事件迁移为 activity 后保留的回退标记，新事件不写入
+        sandbox:
+          $ref: '#/components/schemas/AgentSandboxEvent'
     AgentEvent:
       type: object
       additionalProperties: false
@@ -11108,6 +11833,10 @@ components:
             - activity
             - approval
             - thinking_delta
+            - sandbox_state
+            - code_artifact_ready
+            - code_artifact_failed
+            - workspace_checkpointed
         payload:
           $ref: '#/components/schemas/AgentEventPayload'
     AgentCreateConversation:
@@ -11152,6 +11881,8 @@ components:
           items:
             type: string
             format: uuid
+        executionInputs:
+          $ref: '#/components/schemas/AgentExecutionInputs'
     AgentConversationResponse:
       type: object
       additionalProperties: false
@@ -12096,3 +12827,133 @@ components:
         data:
           type: integer
           minimum: 0
+
+    AgentCodeSkillCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - baseRevision
+      - artifact
+      - name
+      - description
+      - entrypoint
+      - parameters
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        artifact:
+          $ref: '#/components/schemas/AgentCodeArtifactRef'
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,62}$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        entrypoint:
+          type: string
+          maxLength: 256
+        parameters:
+          type: string
+          maxLength: 2000
+    AgentCodeSkill:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - artifact
+      - name
+      - description
+      - entrypoint
+      - parameters
+      - templateId
+      - status
+      - revision
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        artifact:
+          $ref: '#/components/schemas/AgentCodeArtifactRef'
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,62}$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        entrypoint:
+          type: string
+          maxLength: 256
+        parameters:
+          type: string
+          maxLength: 2000
+        templateId:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - revoked
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+    AgentCodeSkillRevoke:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - baseRevision
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+    AgentCodeSkillResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentCodeSkill'
+    AgentCodeSkillListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCodeSkill'

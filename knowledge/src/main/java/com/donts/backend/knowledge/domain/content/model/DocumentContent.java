@@ -18,7 +18,7 @@ import java.util.Map;
  */
 public record DocumentContent(int schemaVersion, EditorNode editor) {
   public DocumentContent {
-    // 明确拒绝原型及未知版本，所有业务流程只处理一种权威正文结构。
+    // 拒绝原型和未知版本；业务流程只处理当前正文格式。
     if (schemaVersion != 4 || editor == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

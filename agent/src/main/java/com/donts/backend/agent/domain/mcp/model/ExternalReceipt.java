@@ -1,7 +1,7 @@
 package com.donts.backend.agent.domain.mcp.model;
 
 /**
- * 外部系统提供的权威操作核实结果。
+ * 外部系统返回的操作核实结果。
  *
  * @param operationId 服务端提供给外部工具的操作标识，必须与原提案身份匹配
  * @param status      当前处理状态的稳定字符串编码
@@ -16,4 +16,14 @@ public record ExternalReceipt(
     String inputHash,
     String targetId,
     Long revision,
-    String resultHash) {}
+    String resultHash) {
+
+  /**
+   * 解析外部回执状态枚举。
+   *
+   * @return 外部回执状态枚举
+   */
+  public ExternalReceiptStatus statusEnum() {
+    return ExternalReceiptStatus.fromCode(status);
+  }
+}

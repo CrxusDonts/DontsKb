@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -19,7 +20,7 @@ class EditToolProtocolTest {
     var tools =
         new EditTools(
             mock(KnowledgeApi.class), mock(ApprovalService.class), Schedulers.immediate());
-    var lease = ExecutionLease.builder().kind("edit").build();
+    var lease = ExecutionLease.builder().kind(TaskKind.EDIT).build();
     ToolSchema prepare =
         tools.toolkit(lease).getToolSchemas().stream()
             .filter(t -> t.getName().equals(EditTools.PREPARE))

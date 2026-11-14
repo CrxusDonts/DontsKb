@@ -7,6 +7,7 @@ import com.donts.backend.knowledge.application.contentread.cursor.ContentReadCur
 import com.donts.backend.knowledge.application.contentread.cursor.ContentReadCursorCodec;
 import com.donts.backend.knowledge.application.contentread.dto.ContentBlockResult;
 import com.donts.backend.knowledge.application.contentread.dto.ContentReadResult;
+import com.donts.backend.knowledge.application.contentread.model.ContentReadView;
 import com.donts.backend.knowledge.application.exchange.MarkdownCodec;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
 import com.donts.backend.knowledge.domain.content.editor.model.BlockNode;
@@ -20,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 同一可信文档快照的子树选择、文字和Markdown投影、大纲及UTF-16安全分页。
+ * 从同一文档快照选择子树、提取文字和 Markdown、生成大纲并按 UTF-16 分页，避免拆开代理对。
  */
 @Component
 @RequiredArgsConstructor
@@ -29,11 +30,6 @@ public class ContentReadProjector {
    * 大纲每块摘要的UTF-16单元上限，不为每个祖先重复生成完整后代文本。
    */
   private static final int OUTLINE_SUMMARY_LIMIT = 96;
-
-  /**
-   * 纯文本投影的稳定视图编码。
-   */
-  private static final String TEXT_VIEW = "text";
 
   /**
    * 正式Markdown交换入口，保留其损失告警。
@@ -126,42 +122,41 @@ public class ContentReadProjector {
   }
 
   ContentReadResult read(String documentId, Document document, ContentReadCursor request) {
-    String effectiveView = request.view();
+    ContentReadView effectiveView = request.view();
     String effectiveBlockId = request.blockId();
     int effectiveLimit = request.limit();
     int offset = request.offset();
 
-    // 1. 原生文本沿用节点语义；Markdown仅包装合法普通块，绝不伪造结构节点的JSON。
+    // 1. 按节点类型提取文本；Markdown 只包装合法的普通块，不伪造结构节点。
     EditorNode selected = document.content().editor();
     if (effectiveBlockId != null) {
       selected = locate(selected, effectiveBlockId).node();
     }
-    String projection;
     List<MarkdownWarning> warnings = List.of();
-    switch (effectiveView) {
-      case TEXT_VIEW -> {
-        StringBuilder text = new StringBuilder();
-        selected.appendPlainText(text);
-        projection = text.toString();
-      }
-      case "markdown" -> {
-        DocumentContent content = document.content();
-        if (effectiveBlockId != null) {
-          if (!(selected instanceof BlockNode)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
+    String projection =
+        switch (effectiveView) {
+          case TEXT -> {
+            StringBuilder text = new StringBuilder();
+            selected.appendPlainText(text);
+            yield text.toString();
           }
-          DocNode selectedRoot = new DocNode(List.of(selected));
-          content = new DocumentContent(content.schemaVersion(), selectedRoot);
-        }
-        MarkdownExportResult rendered = markdown.render(content);
-        projection = rendered.markdown();
-        warnings = rendered.warnings();
-      }
-      case "outline" -> projection = outline(selected);
-      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+          case MARKDOWN -> {
+            DocumentContent content = document.content();
+            if (effectiveBlockId != null) {
+              if (!(selected instanceof BlockNode)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+              }
+              DocNode selectedRoot = new DocNode(List.of(selected));
+              content = new DocumentContent(content.schemaVersion(), selectedRoot);
+            }
+            MarkdownExportResult rendered = markdown.render(content);
+            warnings = rendered.warnings();
+            yield rendered.markdown();
+          }
+          case OUTLINE -> outline(selected);
+        };
 
-    // 2. 游标偏移必须落在有效字符边界；分页末端后退一单元以保留完整代理对。
+    // 2. 校验游标的字符边界；分页末端必要时后退一个单元，避免拆开代理对。
     if (offset > projection.length()
         || (offset > 0 && offset == projection.length())
         || splitsSurrogate(projection, offset)) {
@@ -188,7 +183,7 @@ public class ContentReadProjector {
         .documentId(documentId)
         .revision(document.revision())
         .schemaVersion(document.content().schemaVersion())
-        .view(effectiveView)
+        .view(effectiveView.getCode())
         .blockId(effectiveBlockId)
         .text(projection.substring(offset, end))
         .nextCursor(nextCursor)

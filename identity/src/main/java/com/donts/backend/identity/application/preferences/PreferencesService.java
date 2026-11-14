@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PreferencesService {
   /**
-   * 账号级偏好存储边界，部分更新由数据库原子合并。
+   * 保存账号偏好，部分更新由数据库原子合并。
    */
   private final PreferencesRepository preferences;
 

@@ -26,7 +26,7 @@ public class MybatisDirectUploads implements DirectUploads {
   private final DirectUploadMapper mapper;
 
   /**
-   * 最终公开附件的存储边界，必须与会话完成位于同一事务。
+   * 保存已完成的附件；须与上传会话完成操作处于同一事务。
    */
   private final AssetRepository assets;
 

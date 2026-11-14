@@ -1,7 +1,7 @@
 package com.donts.backend.knowledge.domain.reference.model;
 
 /**
- * 从权威正文提取的当前链接，不因为目标缺失而改变正文。
+ * 从正文提取的链接；目标不存在时仍保留原文。
  *
  * @param sourceBlockId    实际包含链接的源块
  * @param targetDocumentId 目标文档UUID

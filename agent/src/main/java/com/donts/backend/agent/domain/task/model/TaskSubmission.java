@@ -19,6 +19,11 @@ import lombok.experimental.Accessors;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskSubmission {
   /**
+   * 来自收集条目的冻结材料来源标识前缀。
+   */
+  public static final String CAPTURE_PREFIX = "capture:";
+
+  /**
    * 规范化的 UUID 操作标识，用于请求幂等。
    */
   private final String operationId;
@@ -59,7 +64,7 @@ public final class TaskSubmission {
     List<String> sources = new ArrayList<>(documents);
     if (captureIds != null) {
       for (String capture : captureIds) {
-        sources.add("capture:" + operation(capture));
+        sources.add(CAPTURE_PREFIX + operation(capture));
       }
     }
     List<String> contexts = sources.stream().distinct().sorted().toList();

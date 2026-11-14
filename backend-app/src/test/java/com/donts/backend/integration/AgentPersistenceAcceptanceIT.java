@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -92,16 +93,190 @@ class AgentPersistenceAcceptanceIT {
   }
 
   @Test
-  void conversationFiltersUseAuthoritativeOwnerScopedTaskAndProposalCounts() {
+  void approvalTraceUsesAuthoritativeDecisionAndReceiptAfterLeaseEnds() {
     String c = conversation();
-    assertThat(tasks.conversations(owner).getFirst().activeTasks()).isZero();
+    TaskView task = submit(c, UUID.randomUUID().toString(), "审批执行记录");
+    var lease = tasks.claim().orElseThrow();
+    String itemId = UUID.randomUUID().toString();
+    var item =
+        com.donts.backend.agent.application.execution.dto.ExecutionItem.builder()
+            .id(itemId)
+            .taskId(task.id())
+            .callId("approval-call")
+            .kind("tool")
+            .name("request_document_approval")
+            .status("running")
+            .preview("确认文章")
+            .outputPreview("")
+            .startedAt(java.time.Instant.now())
+            .revision(1)
+            .build();
+    tasks.toolExecution(
+        lease,
+        new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
+            item, "{}", "", false, false));
+    String proposal = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO agent_proposals(id,owner_id,task_id,run_id,call_id,kind,target_id,base_revision,goal_revision,summary,digest,status,expires_at,body) VALUES(?,?,?,?,?,'document_create',?,0,1,'test','digest','pending',now()+interval '1 hour','{}')",
+        proposal,
+        owner,
+        task.id(),
+        lease.runId(),
+        "approval-call",
+        UUID.randomUUID().toString());
+    var paused = item.toBuilder().status("unknown").revision(2).build();
+    tasks.toolExecution(
+        lease,
+        new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
+            paused, "{}", "[Awaiting external execution]", false, false));
+    assertThat(tasks.events(owner, c, 0))
+        .anySatisfy(
+            event -> {
+              assertThat(event.payload().executionItem()).isNotNull();
+              assertThat(event.payload().executionItem().status())
+                  .isEqualTo("waiting_confirmation");
+            });
+    tasks.finish(lease, null, "approval_required");
+    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status())
+        .isEqualTo("waiting_confirmation");
+    String receipt =
+        "{\"action\":\"document_create\",\"targetId\":\"saved-doc\",\"operationId\":\"op\",\"revision\":1,\"resultHash\":\"hash\",\"changedBlockIds\":[]}";
+    jdbc.update(
+        "UPDATE agent_proposals SET status='applied',receipt=?::jsonb WHERE id=?",
+        receipt,
+        proposal);
+    var detail = tasks.executionItem(owner, task.id(), itemId);
+    assertThat(detail.item().status()).isEqualTo("completed");
+    assertThat(detail.output()).contains("saved-doc", "document_create", "revision");
+    assertThat(detail.item().errorCode()).isNull();
+    assertThat(tasks.executionItems(owner, task.id(), null).items().getFirst())
+        .isEqualTo(detail.item());
+    for (String status : java.util.List.of("rejected", "expired", "cancelled", "conflicted")) {
+      jdbc.update("UPDATE agent_proposals SET status=?,receipt=NULL WHERE id=?", status, proposal);
+      assertThat(tasks.executionItem(owner, task.id(), itemId).item().status())
+          .isEqualTo("rejected");
+      assertThat(tasks.executionItem(owner, task.id(), itemId).output()).contains(status);
+    }
+    jdbc.update("UPDATE agent_proposals SET status='unknown' WHERE id=?", proposal);
+    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status()).isEqualTo("unknown");
+    jdbc.update("UPDATE agent_proposals SET goal_revision=2 WHERE id=?", proposal);
+    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status()).isEqualTo("unknown");
+    assertThat(tasks.executionItem(owner, task.id(), itemId).output())
+        .isEqualTo("[Awaiting external execution]");
+  }
+
+  @Test
+  void executionHistoryIsOwnerScopedPagedFencedAndSurvivesResync() {
+    String c = conversation();
+    TaskView admitted = submit(c, UUID.randomUUID().toString(), "执行时间线");
+    var lease = tasks.claim().orElseThrow();
+    tasks.reserveModel(lease);
+    tasks.delta(lease, "早前说明。");
+    tasks.reserveModel(lease);
+    tasks.delta(lease, "当前回答。");
+    assertThat(tasks.snapshot(owner, c).tasks().getFirst().currentText()).isEqualTo("当前回答。");
+    assertThat(tasks.snapshot(owner, c).tasks().getFirst().partialText()).isEqualTo("早前说明。当前回答。");
+    String last = null;
+    for (int n = 0; n < 23; n++) {
+      String id = UUID.randomUUID().toString();
+      var item =
+          com.donts.backend.agent.application.execution.dto.ExecutionItem.builder()
+              .id(id)
+              .taskId(admitted.id())
+              .callId("call-" + n)
+              .kind("tool")
+              .name("search_knowledge")
+              .status("running")
+              .preview("MySQL")
+              .outputPreview("")
+              .startedAt(java.time.Instant.now())
+              .revision(1)
+              .build();
+      tasks.toolExecution(
+          lease,
+          new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
+              item, "{\"query\":\"MySQL\"}", "", false, false));
+      if (n == 0) {
+        var ended =
+            item.toBuilder().status("needs_correction").outputPreview("更换关键词").revision(2).build();
+        var detail =
+            new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
+                ended, "{\"query\":\"MySQL\"}", "large-result-body", false, false);
+        tasks.toolExecution(lease, detail);
+        long sequence = tasks.snapshot(owner, c).sequence();
+        tasks.toolExecution(lease, detail);
+        tasks.toolExecution(
+            lease,
+            new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
+                item, "", "", false, false));
+        assertThat(tasks.snapshot(owner, c).sequence()).isEqualTo(sequence);
+        assertThat(tasks.executionItem(owner, admitted.id(), id).item().status())
+            .isEqualTo("needs_correction");
+      }
+      last = id;
+    }
+    var page = tasks.executionItems(owner, admitted.id(), null);
+    assertThat(page.items()).hasSize(20);
+    assertThat(tasks.executionItems(owner, admitted.id(), page.nextCursor()).items()).hasSize(3);
+    assertThat(com.donts.backend.common.json.JsonUtils.toJson(page))
+        .doesNotContain("large-result-body");
+    assertThat(tasks.events(owner, c, 0))
+        .anySatisfy(event -> assertThat(event.payload().executionItem()).isNotNull());
+    String itemId = last;
+    assertThatThrownBy(() -> tasks.executionItem("other-owner", admitted.id(), itemId))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> tasks.executionItems("other-owner", admitted.id(), null))
+        .isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
+    assertThat(tasks.executionItem(owner, admitted.id(), itemId).item().status())
+        .isEqualTo("unknown");
+    var pending = tasks.executionItem(owner, admitted.id(), itemId);
+    assertThatThrownBy(() -> tasks.toolExecution(lease, pending))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void conversationAttentionHasPreciseOwnerScopedTaskAndActionableProposalTargets() {
+    String c = conversation();
     var first = submit(c, UUID.randomUUID().toString(), "待执行");
-    assertThat(tasks.conversations(owner).getFirst().activeTasks()).isEqualTo(1);
+    String queued = com.donts.backend.common.json.JsonUtils.toJson(tasks.conversations(owner));
+    assertThat(queued).contains("\"attention\"").contains("\"taskId\":\"" + first.id() + "\"");
+    assertThat(queued).doesNotContain("completedTasks", "pendingApprovals", "activeTasks");
+    var lease = tasks.claim().orElseThrow();
+    jdbc.update("UPDATE agent_tasks SET status='waiting_confirmation' WHERE id=?", first.id());
+    String valid = UUID.randomUUID().toString();
+    for (String status : java.util.List.of("pending", "executing", "unknown")) {
+      String id = status.equals("pending") ? valid : UUID.randomUUID().toString();
+      jdbc.update(
+          "INSERT INTO agent_proposals(id,owner_id,task_id,run_id,call_id,kind,target_id,base_revision,goal_revision,summary,digest,status,expires_at,body) VALUES(?,?,?,?,?,'document_create',?,0,1,?,'digest',?,now()+interval '1 hour','{}')",
+          id,
+          owner,
+          first.id(),
+          lease.runId(),
+          id,
+          UUID.randomUUID().toString(),
+          status,
+          status);
+    }
+    String current =
+        com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation());
+    assertThat(current).contains(valid).contains("\"kind\":\"approval\"");
+    assertThat(current).doesNotContain("executing", "unknown");
+    jdbc.update(
+        "UPDATE agent_proposals SET expires_at=now()-interval '1 second' WHERE id=?", valid);
+    assertThat(
+            com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation()))
+        .doesNotContain(valid);
+    jdbc.update(
+        "UPDATE agent_proposals SET expires_at=now()+interval '1 hour',goal_revision=2 WHERE id=?",
+        valid);
+    assertThat(
+            com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation()))
+        .doesNotContain(valid);
     jdbc.update("UPDATE agent_tasks SET status='completed' WHERE id=?", first.id());
-    var complete = tasks.snapshot(owner, c).conversation();
-    assertThat(complete.activeTasks()).isZero();
-    assertThat(complete.completedTasks()).isEqualTo(1);
-    assertThat(complete.pendingApprovals()).isZero();
+    assertThat(com.donts.backend.common.json.JsonUtils.toJson(tasks.conversations(owner)))
+        .doesNotContain(first.id());
     assertThat(tasks.conversations(UUID.randomUUID().toString())).isEmpty();
   }
 
@@ -109,15 +284,18 @@ class AgentPersistenceAcceptanceIT {
   void unifiedTaskCompletesWithoutRubricOrReceiptsAndDoesNotResolveKind() {
     String c = conversation();
     String op = UUID.randomUUID().toString();
-    var task = tasks.enqueue(session, c, op, "统一任务", MODEL, "agent", java.util.List.of());
+    var task = tasks.enqueue(session, c, op, "统一任务", MODEL, TaskKind.AGENT, java.util.List.of());
     var lease = tasks.claim().orElseThrow();
-    assertThat(lease.kind()).isEqualTo("agent");
+    assertThat(lease.kind().getCode()).isEqualTo("agent");
     tasks.finish(lease, "直接回答即可完成", null);
     var saved = tasks.snapshot(owner, c).tasks().getFirst();
     assertThat(saved.status()).isEqualTo("completed");
     assertThat(saved.rubric()).isNull();
     assertThat(
-            tasks.admitted(owner, c, op, "统一任务", "agent", java.util.List.of()).orElseThrow().id())
+            tasks
+                .admitted(owner, c, op, "统一任务", TaskKind.AGENT, java.util.List.of())
+                .orElseThrow()
+                .id())
         .isEqualTo(task.id());
     assertThat(tasks.events(owner, c, 0)).noneMatch(e -> e.kind().equals("kind_resolved"));
   }
@@ -378,7 +556,7 @@ class AgentPersistenceAcceptanceIT {
             UUID.randomUUID().toString(),
             "研究问题",
             MODEL,
-            "research",
+            TaskKind.RESEARCH,
             java.util.List.of(materials.freeze(owner, doc.id())));
     var lease = tasks.claim().orElseThrow();
     var frozen = task.materials().getFirst();
@@ -410,7 +588,7 @@ class AgentPersistenceAcceptanceIT {
             UUID.randomUUID().toString(),
             "不得编造阅读",
             MODEL,
-            "research",
+            TaskKind.RESEARCH,
             java.util.List.of(materials.freeze(owner, doc.id())));
     var second = tasks.claim().orElseThrow();
     tasks.plan(second, "计划");
@@ -495,7 +673,13 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task =
         tasks.enqueue(
-            session, c, UUID.randomUUID().toString(), "改为新标题", MODEL, kind, java.util.List.of());
+            session,
+            c,
+            UUID.randomUUID().toString(),
+            "改为新标题",
+            MODEL,
+            TaskKind.fromCode(kind),
+            java.util.List.of());
     var lease = tasks.claim().orElseThrow();
     var plan =
         new com.donts.backend.knowledge.api.edit.ContentEditPlan(
@@ -508,11 +692,13 @@ class AgentPersistenceAcceptanceIT {
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())
         .isEqualTo("waiting_confirmation");
     assertThat(tasks.claim()).isEmpty();
-    assertThat(tasks.snapshot(owner, c).conversation().pendingApprovals()).isEqualTo(1);
+    assertThat(tasks.snapshot(owner, c).conversation().attention())
+        .anyMatch(a -> proposal.id().equals(a.proposalId()));
     var receipt =
         approvals.confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
     assertThat(receipt.status()).isEqualTo("applied");
-    assertThat(tasks.snapshot(owner, c).conversation().pendingApprovals()).isZero();
+    assertThat(tasks.snapshot(owner, c).conversation().attention())
+        .noneMatch(a -> proposal.id().equals(a.proposalId()));
     assertThat(approvals.inspect(owner, proposal.id()).receipt()).isNotNull();
     assertThat(knowledge.readSnapshot(owner, doc.id()).revision()).isEqualTo(doc.revision() + 1);
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("queued");
@@ -545,7 +731,7 @@ class AgentPersistenceAcceptanceIT {
             null);
     String c = conversation();
     tasks.enqueue(
-        session, c, UUID.randomUUID().toString(), "改标题", MODEL, "edit", java.util.List.of());
+        session, c, UUID.randomUUID().toString(), "改标题", MODEL, TaskKind.EDIT, java.util.List.of());
     var lease = tasks.claim().orElseThrow();
     var plan =
         new com.donts.backend.knowledge.api.edit.ContentEditPlan(
@@ -561,7 +747,13 @@ class AgentPersistenceAcceptanceIT {
     assertThat(approvals.inspect(owner, proposal.id()).digest()).isEqualTo(proposal.digest());
     String second = conversation();
     tasks.enqueue(
-        session, second, UUID.randomUUID().toString(), "另一个修改", MODEL, "edit", java.util.List.of());
+        session,
+        second,
+        UUID.randomUUID().toString(),
+        "另一个修改",
+        MODEL,
+        TaskKind.EDIT,
+        java.util.List.of());
     var another = tasks.claim().orElseThrow();
     var pending =
         approvals.prepareEdit(
@@ -589,7 +781,13 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task =
         tasks.enqueue(
-            session, c, UUID.randomUUID().toString(), "旧编辑目标", MODEL, "edit", java.util.List.of());
+            session,
+            c,
+            UUID.randomUUID().toString(),
+            "旧编辑目标",
+            MODEL,
+            TaskKind.EDIT,
+            java.util.List.of());
     var old = tasks.claim().orElseThrow();
     tasks.reserveModel(old);
     var oldStore = new FencedAgentStateStore(framework, tasks, old);
@@ -620,7 +818,13 @@ class AgentPersistenceAcceptanceIT {
     String grant = UUID.randomUUID().toString();
     captureGrants.grant(session, c, grant, 600);
     tasks.enqueue(
-        session, c, UUID.randomUUID().toString(), "收集想法", MODEL, kind, java.util.List.of());
+        session,
+        c,
+        UUID.randomUUID().toString(),
+        "收集想法",
+        MODEL,
+        TaskKind.fromCode(kind),
+        java.util.List.of());
     var lease = tasks.claim().orElseThrow();
     var note = captures.validateNote("想法", "未发布条目原文");
     var proposal = approvals.prepareCapture(lease, "capture-one", note);
@@ -654,7 +858,13 @@ class AgentPersistenceAcceptanceIT {
     liveSession();
     String c = conversation();
     tasks.enqueue(
-        session, c, UUID.randomUUID().toString(), "新建条目", MODEL, "collect", java.util.List.of());
+        session,
+        c,
+        UUID.randomUUID().toString(),
+        "新建条目",
+        MODEL,
+        TaskKind.COLLECT,
+        java.util.List.of());
     captureGrants.grant(session, c, UUID.randomUUID().toString(), 600);
     var lease = tasks.claim().orElseThrow();
     var proposal = approvals.prepareCapture(lease, "late-grant", captures.validateNote(null, "内容"));

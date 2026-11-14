@@ -11,7 +11,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum TaskKind {
-  /** 新任务使用全部受控工具，由模型决定执行步骤。 */
+  /**
+   * 新任务使用全部受控工具，由模型决定执行步骤。
+   */
   AGENT("agent", "个人助手"),
   /**
    * 无上下文材料的普通问答。

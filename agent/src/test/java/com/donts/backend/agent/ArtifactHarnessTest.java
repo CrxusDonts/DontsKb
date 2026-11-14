@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.material.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.content.source.*;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
@@ -68,7 +69,8 @@ class ArtifactHarnessTest {
             mock(BlockSources.class),
             mock(MaterialContentReader.class),
             tasks,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -76,7 +78,7 @@ class ArtifactHarnessTest {
             .runId("run")
             .fencing(1)
             .goalRevision(1)
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .build();
     var toolkit = tools.toolkit(lease, () -> true);
     for (String name : AgentToolCatalog.CORE_NAMES) {
@@ -207,7 +209,8 @@ class ArtifactHarnessTest {
             mock(BlockSources.class),
             mock(MaterialContentReader.class),
             tasks,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -215,7 +218,7 @@ class ArtifactHarnessTest {
             .runId("run")
             .fencing(1)
             .goalRevision(1)
-            .kind("agent")
+            .kind(TaskKind.AGENT)
             .build();
     var toolkit = tools.toolkit(lease, () -> true);
     for (String name : AgentToolCatalog.CORE_NAMES) {

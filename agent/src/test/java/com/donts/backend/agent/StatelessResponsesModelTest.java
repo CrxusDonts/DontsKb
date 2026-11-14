@@ -19,8 +19,29 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
 class StatelessResponsesModelTest {
+  private static List<String> thinking(List<ContentBlock> content) {
+    return content.stream()
+        .filter(ThinkingBlock.class::isInstance)
+        .map(block -> ((ThinkingBlock) block).getThinking())
+        .toList();
+  }
+
+  private static Model delegate(AtomicReference<List<Msg>> forwarded, ChatResponse response) {
+    return new Model() {
+      public String getModelName() {
+        return "deterministic";
+      }
+
+      public Flux<ChatResponse> stream(
+          List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+        forwarded.set(messages);
+        return Flux.just(response);
+      }
+    };
+  }
+
   @Test
-  void reasoningTextReachesTheCallerButIsNotReplayed() {
+  void terminalRawReasoningIsNotPromotedToLiveTextAndIsNotReplayed() {
     var forwarded = new AtomicReference<List<Msg>>();
     var model =
         new StatelessResponsesModel(
@@ -47,7 +68,7 @@ class StatelessResponsesModelTest {
     var responses = model.stream(List.of(previous), List.of(), null).collectList().block();
 
     assertThat(responses).hasSize(1);
-    assertThat(thinking(responses.getFirst().getContent())).containsExactly("先看材料");
+    assertThat(thinking(responses.getFirst().getContent())).isEmpty();
     assertThat(forwarded.get()).hasSize(1);
     assertThat(forwarded.get().getFirst().getContent())
         .noneMatch(ThinkingBlock.class::isInstance)
@@ -95,26 +116,5 @@ class StatelessResponsesModelTest {
     var responses = model.stream(List.of(), List.of(), null).collectList().block();
 
     assertThat(responses.getFirst().getContent()).noneMatch(ThinkingBlock.class::isInstance);
-  }
-
-  private static List<String> thinking(List<ContentBlock> content) {
-    return content.stream()
-        .filter(ThinkingBlock.class::isInstance)
-        .map(block -> ((ThinkingBlock) block).getThinking())
-        .toList();
-  }
-
-  private static Model delegate(AtomicReference<List<Msg>> forwarded, ChatResponse response) {
-    return new Model() {
-      public String getModelName() {
-        return "deterministic";
-      }
-
-      public Flux<ChatResponse> stream(
-          List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-        forwarded.set(messages);
-        return Flux.just(response);
-      }
-    };
   }
 }

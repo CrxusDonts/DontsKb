@@ -26,17 +26,17 @@ import org.mockito.InOrder;
 
 class NavigationStateFlowTest {
   /**
-   * 数据库边界替身；列表规范化和业务流程执行真实实现。
+   * 模拟导航状态读写，保留列表规范化和业务流程。
    */
   private final NavigationStateRepository repository = mock(NavigationStateRepository.class);
 
   /**
-   * 固定业务时刻，用于核对导航时间而不是修改正文修订。
+   * 固定测试时间，用于核对导航访问时间。
    */
   private final Instant now = Instant.parse("2026-11-07T08:00:00Z");
 
   /**
-   * 真实导航状态用例。
+   * 被测导航状态服务。
    */
   private final NavigationStateService service =
       new NavigationStateService(repository, Clock.fixed(now, ZoneOffset.UTC));

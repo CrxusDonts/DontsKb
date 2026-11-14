@@ -12,15 +12,23 @@ import okhttp3.Call;
 import okhttp3.EventListener;
 import okhttp3.OkHttpClient;
 
-/** 单次订阅的真实 Call 所有权；复用受控连接池，取消覆盖响应头前与读取流阶段。 */
+/**
+ * 单次订阅的真实 Call 所有权；复用受控连接池，取消覆盖响应头前与读取流阶段。
+ */
 public final class CancellableModelHttpClient implements HttpClient {
-  /** 继续复用官方 SDK 的 HTTP 编解码，不自行实现协议。 */
+  /**
+   * 继续复用官方 SDK 的 HTTP 编解码，不自行实现协议。
+   */
   private final HttpClient delegate;
 
-  /** 仅属于当前订阅的网络调用。 */
+  /**
+   * 仅属于当前订阅的网络调用。
+   */
   private final Set<Call> calls = new HashSet<>();
 
-  /** 与注册调用在同一锁内检查，防止取消后迟到启动。 */
+  /**
+   * 与注册调用在同一锁内检查，防止取消后迟到启动。
+   */
   private boolean closed;
 
   public CancellableModelHttpClient(OkHttpClient shared) {

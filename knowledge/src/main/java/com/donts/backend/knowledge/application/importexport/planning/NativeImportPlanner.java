@@ -4,6 +4,7 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.importexport.model.ArchiveManifest;
 import com.donts.backend.knowledge.domain.importexport.model.ExchangeLimits;
+import com.donts.backend.knowledge.domain.importexport.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedAsset;
 import com.donts.backend.knowledge.domain.importexport.model.ImportPlan.PlannedDocument;
@@ -187,7 +188,7 @@ final class NativeImportPlanner {
     }
     for (Map.Entry<String, PlannedAsset> item : resources.entrySet()) {
       if (!used.contains(item.getKey())) {
-        warnings.add(new Warning(item.getValue().path(), "unused_asset", "未被正文引用的文件不会上传"));
+        warnings.add(ExchangeWarningCode.UNUSED_ASSET.at(item.getValue().path()));
       }
     }
     return new ImportPlan(hash, documents, selected, warnings);

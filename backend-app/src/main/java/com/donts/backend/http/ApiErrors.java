@@ -4,6 +4,7 @@ import cn.dev33.satoken.exception.NotLoginException;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.client.RedisException;
@@ -25,6 +26,11 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 @Slf4j
 public class ApiErrors {
+  /**
+   * 触发限流时通过 Retry-After 返回给客户端的默认退避秒数。
+   */
+  private static final String RETRY_AFTER_SECONDS = "60";
+
   @ExceptionHandler(BusinessException.class)
   ApiResponse<Void> business(BusinessException error, HttpServletResponse response) {
     return response(error.getCode(), response);
@@ -92,9 +98,9 @@ public class ApiErrors {
 
   private ApiResponse<Void> response(ErrorCode code, HttpServletResponse response) {
     response.setStatus(code.getStatus());
-    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     if (code == ErrorCode.RATE_LIMITED) {
-      response.setHeader(HttpHeaders.RETRY_AFTER, "60");
+      response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
     }
     return ApiResponse.failure(code);
   }

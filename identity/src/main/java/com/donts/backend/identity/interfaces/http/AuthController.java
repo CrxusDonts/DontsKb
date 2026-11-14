@@ -3,6 +3,7 @@ package com.donts.backend.identity.interfaces.http;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.identity.interfaces.http.dto.LoginRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,7 +29,8 @@ public class AuthController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    servletResponse.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+    servletResponse.setHeader(
+        HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     IdentityApi.LoginResult credentials =
         identity.login(request.username(), request.password(), servletRequest.getRemoteAddr());
     return ApiResponse.success(credentials);

@@ -1,5 +1,6 @@
 package com.donts.backend.capture.interfaces.http.workflow.dto;
 
+import com.donts.backend.capture.domain.workflow.model.CapturePreviewMode;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import java.util.HashSet;
@@ -16,6 +17,31 @@ import lombok.Setter;
 @Setter
 public class PreviewRequest {
   /**
+   * 仅新建模式允许的标题字段名。
+   */
+  private static final String FIELD_TITLE = "title";
+
+  /**
+   * 仅新建模式允许的父页面字段名。
+   */
+  private static final String FIELD_PARENT_ID = "parentId";
+
+  /**
+   * 仅新建模式允许的同级排序字段名。
+   */
+  private static final String FIELD_POSITION = "position";
+
+  /**
+   * 仅追加模式允许的目标文档字段名。
+   */
+  private static final String FIELD_TARGET_DOCUMENT_ID = "targetDocumentId";
+
+  /**
+   * 仅追加模式允许的目标文档基准修订字段名。
+   */
+  private static final String FIELD_TARGET_BASE_REVISION = "targetBaseRevision";
+
+  /**
    * 追踪互斥模式字段的实际出现，不是公开输入属性。
    */
   @Getter(AccessLevel.NONE)
@@ -31,7 +57,7 @@ public class PreviewRequest {
    * create 或 append，省略为 create，显式 null 拒绝。
    */
   @JsonSetter(nulls = Nulls.FAIL)
-  private String mode = "create";
+  private String mode = CapturePreviewMode.CREATE.getCode();
 
   /**
    * 1..50 张有序且不重复的卡片。
@@ -71,27 +97,38 @@ public class PreviewRequest {
 
   public void setTitle(String title) {
     this.title = title;
-    providedFields.add("title");
+    providedFields.add(FIELD_TITLE);
   }
 
   public void setParentId(String parentId) {
     this.parentId = parentId;
-    providedFields.add("parentId");
+    providedFields.add(FIELD_PARENT_ID);
   }
 
   public void setPosition(Integer position) {
     this.position = position;
-    providedFields.add("position");
+    providedFields.add(FIELD_POSITION);
   }
 
   public void setTargetDocumentId(String targetDocumentId) {
     this.targetDocumentId = targetDocumentId;
-    providedFields.add("targetDocumentId");
+    providedFields.add(FIELD_TARGET_DOCUMENT_ID);
   }
 
   public void setTargetBaseRevision(Long targetBaseRevision) {
     this.targetBaseRevision = targetBaseRevision;
-    providedFields.add("targetBaseRevision");
+    providedFields.add(FIELD_TARGET_BASE_REVISION);
+  }
+
+  public boolean hasCreateOnlyFields() {
+    return providedFields.contains(FIELD_TITLE)
+        || providedFields.contains(FIELD_PARENT_ID)
+        || providedFields.contains(FIELD_POSITION);
+  }
+
+  public boolean hasAppendOnlyFields() {
+    return providedFields.contains(FIELD_TARGET_DOCUMENT_ID)
+        || providedFields.contains(FIELD_TARGET_BASE_REVISION);
   }
 
   public boolean provided(String name) {

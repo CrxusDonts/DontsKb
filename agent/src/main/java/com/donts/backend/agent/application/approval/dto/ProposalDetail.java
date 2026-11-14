@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.approval.dto;
 
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -33,4 +34,4 @@ public record ProposalDetail(
     DocumentContent afterContent,
     List<String> changedBlockIds,
     List<MarkdownWarning> warnings,
-    List<com.donts.backend.agent.application.content.artifact.dto.ArtifactReport> artifacts) {}
+    List<ArtifactReport> artifacts) {}

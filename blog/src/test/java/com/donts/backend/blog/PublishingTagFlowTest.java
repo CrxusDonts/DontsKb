@@ -24,17 +24,17 @@ import org.junit.jupiter.api.Test;
 
 class PublishingTagFlowTest {
   /**
-   * 既有发布归属/CAS存储端口。
+   * 模拟发布数据存储和修订检查。
    */
   private final PublishingRepository posts = mock(PublishingRepository.class);
 
   /**
-   * 完整目录SQL边界，不能从截断文章页面拼接目录。
+   * 模拟完整标签目录查询，避免从文章分页拼接目录。
    */
   private final TagCatalog catalog = mock(TagCatalog.class);
 
   /**
-   * 真实批量标签规则。
+   * 被测批量标签服务。
    */
   private final PublishingTagService service = new PublishingTagService(posts, catalog);
 

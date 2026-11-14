@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -58,7 +59,7 @@ class CandidateReadTest {
           .ownerId("owner")
           .taskId("task")
           .goalRevision(1)
-          .kind("agent")
+          .kind(TaskKind.AGENT)
           .build();
 
   @BeforeEach

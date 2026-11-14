@@ -39,18 +39,33 @@ V38保存作品版本、调用摘要、别名重放、累计材料预算和提�
 
 `AgentProposalDetail.artifacts`只包含作品身份/版本、私有源码assetId/hash、全部PNG及限制，不包含源字节或执行身份。私有字节仍走统一鉴权资产客户端，Bearer不进入URL。Web展示全部页、按需完整源码与校验记录；预览加载失败时禁止确认并允许重试。
 
-## 固定离线运行环境
+## 渲染后的模型视觉检查
 
-实际依赖为Playwright Java **1.62.0**，对应Chromium headless-shell **1234**、Mermaid **11.17.2**、draw.io **26.2.2**、jsoup **1.24.1**。固定JS及许可证在`agent/src/main/resources/agent-renderer/vendor/`，manifest记录摘要。Java版本与客户端Playwright补丁号分别固定，不照搬上游main示例。
+已核对AgentScope Java正式2.0.4发布包的ImageBlock/Base64Source、ToolResultBlock与ResponsesRequestMapper。prepare返回校验报告和实际渲染PNG；inspect的view=preview支持page起始页码（从1开始），每次最多4页、合计8MiB。summary只返回报告，source仍按有界源码分页。
+
+图片来自当前任务作品页，通过AssetApi按可信owner先查元数据再取字节，复核PNG类型、长度、签名及执行租约。模型收到原生图片块，不收到S3地址、签名URL或应用Bearer；执行时间线只保留非文本标记，不记录Base64。超过页数/字节预算须分批检查，读取失败不能被当成视觉检查通过。ready只表示机械渲染成功，模型应据图片检查文字、留白、背景及连线，发现问题使用原作品版本修正；不保证模型的视觉判断总是正确。
+
+Web的原生正文已有Mermaid图时，不再重复展示低清作品缩略图、像素尺寸和成功校验文案；内部附件可用性检查及失败重试仍保留。draw.io完整多页入口不删。放大查看器使用工作区surface token，透明图随浅/深色主题显示；不再强制黑底。
+
+## 通用沙箱执行模板
+
+图表渲染就是通用沙箱中的预置程序。`E2bArtifactRenderer` 将源码编码为数据，调用 `SandboxExecutionTemplate`，再校验诊断/页数/PNG；不再有独立渲染 SDK 工厂、会话、控制面或配置。`E2bRuntime` / `E2bExecutionSession` 统一正式 AgentScope **2.0.4** 的创建/连接/执行/取消与回收，`E2bFiles` 统一有界字节通道。普通代码的工作区围栏与正式回执由原产品适配负责。
+
+一份 E2B 私有环境同时提供 Python 科学计算、Node Playwright **1.62.0**、Chromium headless-shell **1234**、Mermaid **11.17.2**、draw.io **26.2.2** 和中文字体。Java业务服务器不运行浏览器、Node或用户代码；jsoup **1.24.1** 继续只做 HTML 结构检查。图表程序和 vendor 在远端只读 `/opt/dontskb-render/`，`scripts/e2b-renderer/` 只是程序资源目录，不是第二套运行环境。
 
 ```sh
-./mvnw -pl backend-app -am -DskipTests -Dspotless.check.skip=true package
-python3 scripts/build_agent_renderer.py
+python3 -m venv .local/e2b-build-tools
+.local/e2b-build-tools/bin/pip install -r scripts/e2b-renderer/requirements.txt
+.local/e2b-build-tools/bin/python scripts/build_e2b_sandbox.py --env-file agent-model.env --activate-local
 ```
 
-构建脚本输出sha256镜像身份和证据目录，操作员把该身份配置为`BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE`，沿既有开发启动入口加载；脚本不改环境文件、不启动服务、不推送镜像或部署。请求时禁止pull/install。未配置镜像时图形准备明确unavailable；普通文章和HTML结构准备不依赖图形运行环境。
+构建在 E2B 发生，Python SDK **2.63.0** 仅供本地构建工具。上下文只复制固定公开脚本/vendor，不包含环境文件、仓库内容、用户材料或 Key。报告在 `.local/e2b-sandbox-builds/{build}/report.json`，包含模板、程序/vendor 摘要和 Python 依赖。`--activate-local` 只首次新建 `.local/e2b-sandbox.json`，已有选择会拒绝覆盖；轮换环境须先保留旧元数据，再切换。旧 E2B 模板不删除。
 
-Java拥有一次性容器，不新增Node服务。容器非root、断网、只读、无宿主挂载和应用凭据；仅临时目录可写且noexec。SDK Node及package构建时放到只读/opt，使用该正式版本支持的PLAYWRIGHT_DRIVER_DIR。Chromium sandbox保持开启，固定官方seccomp支持其user namespace；cap-drop ALL后仅保留其chroot所需SYS_CHROOT，不使用SYS_ADMIN或no-sandbox。并发2、总在途10，单运行30秒，容器内部也有硬期限；外层取消终止本次容器。固定Worker的stdout只用于有界IPC，是架构守卫的精确例外，不用于应用日志。
+统一配置为 `BACKEND_AGENT_SANDBOX_E2B_API_KEY`（可用 `E2B_SANDBOX_API_KEY` 别名）和 `BACKEND_AGENT_SANDBOX_TEMPLATE_ID`，开发启动器可只读加载 `.local/e2b-sandbox.json`。原 `BACKEND_AGENT_ARTIFACT_E2B_TEMPLATE_ID` / `.local/e2b-renderer.json` 已退出当前运行路径，不再读作配置。Key只在后端或本地构建器的控制面使用，不进入Web、沙箱内脚本、模型或工作区。普通图表工具授权与校验照旧，不因此开放模型的 execute；任意代码工具仍需显式开启代码沙箱和状态主密钥。
+
+公共创建策略强制禁网、secure访问、随机 operation metadata，禁代理/跳转/隐式重试；恢复连接不允许重新创建或延长原期限。统一控制面按原ID或operation核实，DELETE后必须GET404。进程I/O先取消，释放时清除并恢复调用线程中断标记；清理不确定不能伪造 READY 或覆盖原异常。公共 HTTP 响应硬上限32MiB，文件另受调用方预算；SDK stdout 的512KiB截断不会影响文件结果。
+
+图表模板固定30秒命令/90秒实例、30MiB文件协议；每JVM最多2份图表准备。错误仍返回原业务诊断，外部资源/语法/页数/PNG预算不会由通用执行绕过。代码任务的600秒期限、只读 inputs/skills、检查点、不可变作品与个人技能见[代码沙箱](agent-sandbox.md)。新任务共用统一环境，历史已发布代码版本仍保留其冻结的 templateId，不改写历史环境绑定。
 
 渲染预算：Mermaid源50000字符/500边；draw.io源2MiB、展开XML8MiB、10页/5000cell。单PNG4096×4096且16M像素/10MiB内，全预览20MiB；单任务生成材料50MiB，最多10次作品准备。模型内联参数64KiB限制独立生效；核实后的多作品引用展开按8MiB正文准备预算再次校验，不错误套用模型内联上限。冻结输入仍取任务既有1MiB/20份材料预算的更小值。
 
@@ -58,7 +73,10 @@ Java拥有一次性容器，不新增Node服务。容器非root、断网、只�
 
 ```sh
 python3 scripts/test_rich_content.py
-ARTIFACT_RENDERER_IMAGE=sha256:固定镜像身份 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
+# 通过私有Java测试环境提供E2B Key与固定模板ID，不在命令行填Key
+python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
 ```
 
-第二项自建本次PG/Redis/S3，真实Java/JDBC/HTTP/SSE与浏览器，不拦截业务API；仅模型传输是明确合成。真实模型、外部MCP、真机/原生壳、物理输入法和屏幕阅读器须另验，截图不替代这些证据。
+第二项要求显式E2B Key与统一模板，自建本次PG/Redis/S3，真实E2B、Java/JDBC/HTTP/SSE与客户端浏览器，不拦截业务API；仅模型传输是明确合成。开发机上的Web浏览器验收与业务服务器渲染进程是独立边界。真实模型、外部MCP、真机/原生壳、物理输入法和屏幕阅读器须另验，截图不替代这些证据。
+
+公共运行栈合并的本次红绿、同模板实测与现有业务回归见[统一执行报告](../verification/2026-11-14-unified-sandbox-runtime.md)。

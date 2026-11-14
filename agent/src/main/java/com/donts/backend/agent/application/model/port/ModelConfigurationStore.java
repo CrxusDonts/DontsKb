@@ -3,7 +3,9 @@ package com.donts.backend.agent.application.model.port;
 import com.donts.backend.agent.application.model.dto.*;
 import java.util.Optional;
 
-/** 权威配置版本及精确操作回执；调用方保持事务与账号锁。 */
+/**
+ * 保存配置版本和操作回执；调用方负责事务与账号锁。
+ */
 public interface ModelConfigurationStore {
   Optional<ModelConfiguration> current(String owner);
 

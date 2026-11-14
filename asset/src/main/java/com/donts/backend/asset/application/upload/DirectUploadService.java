@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -166,7 +167,11 @@ public class DirectUploadService {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     SignedUpload signed = directStorage.sign(upload.prepared(), remaining);
-    return builder.method("PUT").url(signed.url()).headers(signed.headers()).build();
+    return builder
+        .method(HttpMethod.PUT.name())
+        .url(signed.url())
+        .headers(signed.headers())
+        .build();
   }
 
   private static AssetView view(Asset asset) {

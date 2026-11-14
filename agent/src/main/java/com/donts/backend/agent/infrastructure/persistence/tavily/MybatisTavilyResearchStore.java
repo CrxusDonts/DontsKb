@@ -8,11 +8,15 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-/** 研究作业CRUD适配，授权及派发决策由应用层负责。 */
+/**
+ * 研究作业CRUD适配，授权及派发决策由应用层负责。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisTavilyResearchStore implements TavilyResearchStore {
-  /** 受唯一键与状态条件保护的持久化入口。 */
+  /**
+   * 受唯一键与状态条件保护的持久化入口。
+   */
   private final TavilyResearchMapper mapper;
 
   @Override

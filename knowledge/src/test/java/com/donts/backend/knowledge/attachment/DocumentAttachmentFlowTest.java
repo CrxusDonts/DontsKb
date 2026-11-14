@@ -31,39 +31,39 @@ import org.mockito.InOrder;
 
 class DocumentAttachmentFlowTest {
   /**
-   * 绑定时刻的固定业务时钟。
+   * 固定测试时间，用于记录附件绑定时刻。
    */
   private final Clock clock = Clock.fixed(Instant.parse("2026-11-07T00:00:00Z"), ZoneOffset.UTC);
 
   /**
-   * 真实文档用例使用的外部持久化边界。
+   * 模拟文档读写。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
 
   /**
-   * 读取普通正文所需的资源边界替身，正文媒体校验由独立流程覆盖。
+   * 模拟正文资源校验；媒体校验另有测试。
    */
   private final DocumentAssetValidator assetValidator = mock(DocumentAssetValidator.class);
 
   /**
-   * 跨模块附件公开能力边界，测试不依赖对象存储。
+   * 模拟附件 API，测试无需对象存储。
    */
   private final AssetApi assets = mock(AssetApi.class);
 
   /**
-   * 文档关联持久化及账号行锁的外部边界。
+   * 模拟附件关联读写和账号锁。
    */
   private final DocumentAttachmentRepository attachments = mock(DocumentAttachmentRepository.class);
 
   /**
-   * 真实文档归属规则与真实附件关联用例的组合。
+   * 组合验证文档归属校验与附件关联流程。
    */
   private final DocumentAttachmentService service =
       new DocumentAttachmentService(
           new DocumentService(documents, clock, assetValidator), assets, attachments, clock);
 
   /**
-   * 当前账号可访问的真实文档状态。
+   * 当前账号可访问的文档。
    */
   private final Document document =
       Document.create(

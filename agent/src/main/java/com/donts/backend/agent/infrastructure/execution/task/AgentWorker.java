@@ -1,10 +1,12 @@
 package com.donts.backend.agent.infrastructure.execution.task;
 
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchIncompleteException;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
@@ -29,7 +31,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class AgentWorker implements SmartLifecycle {
   /**
-   * 权威任务存储与执行租约校验入口。
+   * 读取任务并校验执行租约。
    */
   private final TaskStore tasks;
 
@@ -101,25 +103,25 @@ public class AgentWorker implements SmartLifecycle {
               text -> tasks.delta(lease, text),
               () -> {
                 if (!running) {
-                  reason.set("execution_interrupted");
+                  reason.set(TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
                   return false;
                 }
                 if (!identity.isActive(
                     new ExecutionIdentity.SessionReference(
                         lease.ownerId(), lease.sessionDigest()))) {
-                  reason.set("session_revoked");
+                  reason.set(TaskBlockerCode.SESSION_REVOKED.getCode());
                   return false;
                 }
                 boolean active = tasks.heartbeat(lease);
                 if (!active) {
-                  reason.set("execution_stopped");
+                  reason.set(TaskBlockerCode.EXECUTION_STOPPED.getCode());
                 }
                 return active;
               });
       // 2. 完成前再次核对设备会话，撤销后的输出只能作为受阻执行收尾。
       if (!identity.isActive(
           new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-        tasks.finish(lease, null, "session_revoked");
+        tasks.finish(lease, null, TaskBlockerCode.SESSION_REVOKED.getCode());
       } else {
         tasks.finish(lease, answer, null);
       }
@@ -127,7 +129,7 @@ public class AgentWorker implements SmartLifecycle {
       // 3. 将执行失败映射为稳定阻塞原因；收尾写入失败由持久租约恢复处理。
       String code = reason.get();
       if (code == null && error instanceof ApprovalRequiredException) {
-        code = "approval_required";
+        code = TaskBlockerCode.APPROVAL_REQUIRED.getCode();
       }
       if (code == null && error instanceof ResearchCheckException) {
         String resolvedKind =
@@ -136,23 +138,27 @@ public class AgentWorker implements SmartLifecycle {
                 .findFirst()
                 .orElseThrow()
                 .kind();
-        TaskKind.fromCode(resolvedKind);
-        code = resolvedKind.equals("edit") ? "edit_check_failed" : "research_check_failed";
+        code =
+            TaskKind.fromCode(resolvedKind) == TaskKind.EDIT
+                ? TaskBlockerCode.EDIT_CHECK_FAILED.getCode()
+                : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
       }
       if (code == null && error instanceof TavilyResearchIncompleteException research) {
         code = research.code();
       }
       if (code == null && error instanceof CandidatePendingException) {
-        code = "document_candidate_pending";
+        code = TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
       }
       if (code == null && error instanceof IncompleteModelOutputException) {
-        code = "model_output_incomplete";
+        code = TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
       }
       if (code == null) {
         code =
-            error instanceof BusinessException business
-                ? business.getCode().getCode()
-                : "model_execution_failed";
+            switch (error) {
+              case SandboxFailure sandbox -> sandbox.getCode();
+              case BusinessException business -> business.getCode().getCode();
+              default -> TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
+            };
       }
       try {
         tasks.finish(lease, null, code);
