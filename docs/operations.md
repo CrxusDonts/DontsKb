@@ -10,7 +10,7 @@
 
 组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
 
-monorepo main 完整历史已推送至 `3f1eea`。旧 Actions Web 构建成功，后端首次 Maven 尚未完成且未部署；旧任务将取消并改用服务器构建。新链路尚未实际部署验收，不能预报成功。V1 初始化使用源码与 V1 字节核对一致的本地已验 JAR 一次性 CLI，不开放 HTTP；具体前提和首次遗留函数失败见生产指南。
+monorepo main 完整历史已保留，首次服务器构建发布源码为 `6f8a013c`。前后端 Actions 均成功，V1、owner、20 篇文章及 6 个原 S3 附件已核验，公网恢复；单仓 AUTO_DEPLOY 已启用。初始化使用同源已验 JAR 的一次性无 HTTP CLI；命令、首次遗留函数拒绝与恢复见[生产核验](../backend/docs/verification/2026-11-15-java-production-cutover.md)。
 
 [文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 

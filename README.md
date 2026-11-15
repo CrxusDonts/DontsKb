@@ -33,7 +33,7 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 
 现有 Web 工作区、Tauri 共用界面、Chromium 扩展和 `dontskb` CLI 的非 Agent 功能已接入同仓 backend/ Java 后端。正文、附件、历史和发布快照保存在自己的服务上，由部署者初始化个人账号，不开放注册。个人 Agent 已接入 Java；实际可用性由账号模型与服务配置决定。旧 Nest/Pi 后端与部署链已退役。
 
-2026-11-07 的隔离真实环境完成 23 组客户端验收，覆盖 Java、PostgreSQL、Redis、S3、现有 Web UI、Astro reader、实际构建 CLI 和 MV3 扩展。该结果不代表原生真机、生产切换或公开发行已验收；本轮未执行这些交付。
+2026-11-07 的隔离真实环境完成 23 组客户端验收，覆盖 Java、PostgreSQL、Redis、S3、现有 Web UI、Astro reader、实际构建 CLI 和 MV3 扩展。该日结果不代表原生真机、生产切换或公开发行已验收；2026-11-15 的生产切换另见[生产记录](backend/docs/verification/2026-11-15-java-production-cutover.md)。
 
 ## 你可以用它做什么
 
@@ -148,6 +148,6 @@ docs/                    当前专题文档与历史设计记录
 - 博客是可选的公开阅读站点，文章需要单独发布。删除知识库中的来源页面不会自动撤回已发布文章。
 - 单独 Markdown 交换可能损失复杂排版并返回告警；原生 ZIP manifest 保留完整正文、层级、标签和引用资源。页面导出不能代替数据库与附件的联合备份。Draw.io 使用官方在线嵌入画布编辑，需要联网，图表内容会加载到该页面。
 
-完整历史 monorepo main 已推送至 `3f1eea`；新的服务器检出与 Docker 构建部署链路尚待实际验收。客户端产物发行和 Android 真机体验须分别验证。
+完整历史 monorepo main 已保留；首次服务器检出、Docker 构建及生产切换已验收，见[生产记录](backend/docs/verification/2026-11-15-java-production-cutover.md)。客户端产物发行和 Android 真机体验须分别验证。
 
 旧后端、旧 SDK/协议与运维链的清理范围、保留数据和验证见 [客户端与后端边界](docs/client-backend-boundary.md)。

@@ -46,10 +46,10 @@
 
 ### 4. 生产初始化与恢复
 
-- [ ] 推送最终 main，跟踪实际 Actions 构建，核对制品 SHA。
+- [x] 推送最终 main，跟踪实际 Actions 构建，核对制品 SHA。
 - [x] 使用已测且与提交逐字节匹配 V1 的同源 JAR，CLI 无 HTTP 初始化 V1 和新 owner；导入 20 篇文章，10 张表所有转换字段及归属读回匹配；6 个原 S3 对象长度/SHA256 一致。
-- [ ] 启动后端/Web，恢复旧 Tunnel 本地入口，验证登录、文章、私有附件、博客和 Agent 未配置状态。
-- [ ] 核对部署 SHA、容器健康和公网 readiness，启用已授权 main 自动部署，交付实际证据与未验证边界。
+- [x] 启动后端/Web，恢复旧 Tunnel 本地入口，验证登录、文章、私有附件、博客和 Agent 未配置状态。
+- [x] 核对部署 SHA、容器健康和公网 readiness，启用已授权 main 自动部署，交付实际证据与未验证边界。
 
 ## 执行决策与生产准备记录
 
@@ -57,3 +57,7 @@
 - 两边 Git 历史与 main 已推送；后续交付修正在 main 上继续。
 - 原库虽无业务表，仍有旧 Node 0015 迁移的 `invalidate_document_asset_projection()` 触发器函数，导致 Flyway 拒绝非空 schema。核对源码、签名、归属及无依赖后，只 DROP 该函数（无 CASCADE，保留 pg_trgm），再正常执行 V1；没有 baseline/repair/清新数据。
 - 数据初始化和逐字段核对已完成，业务 HTTP 尚未开放；生产服务必须由最终服务器构建镜像启动并验证。
+
+## 首次生产切换证据
+
+首次上线 SHA `6f8a013c`：后端 Actions 43697069826 attempt2、Web Actions 43698508043 均 success；三个容器 healthy；公网 owner 登录、20 篇完整正文、6 个私有附件哈希、401、实际生产浏览器通过。单仓 AUTO_DEPLOY 已启用，本文验收文档推送后继续核对自动部署的最终 SHA。详见 [生产记录](../../../backend/docs/verification/2026-11-15-java-production-cutover.md)。

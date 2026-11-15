@@ -155,7 +155,7 @@ python3 -m unittest discover -s scripts/tests
 
 ## 生产构建与交付
 
-Actions 只通过 SSH/scp 触发服务器检出完整 SHA，在 Docker 内独立构建 Web 与 Java 镜像，见[生产部署](production-deployment.md)。服务器使用专用只读 deploy key、拒绝脏 checkout，共用发布锁，并在 Compose healthy 后写 marker。部署作业不运行测试；完整历史 main 已推送至 3f1eea，新服务器构建链路尚未实际部署验收。备份调度和数据清理不随应用部署自动执行；本机不保留历史版本，也不自动回退或回滚数据库。提交、推送与实际生产切换仍分别按当前授权执行。
+Actions 只通过 SSH/scp 触发服务器检出完整 SHA，在 Docker 内独立构建 Web 与 Java 镜像，见[生产部署](production-deployment.md)。服务器使用专用只读 deploy key、拒绝脏 checkout，共用发布锁，并在 Compose healthy 后写 marker。部署作业不运行测试；完整历史 main 已保留，首次服务器构建 `6f8a013c` 的双组件发布及公网/文章/附件验收通过，AUTO_DEPLOY 已开启，见[核验](verification/2026-11-15-java-production-cutover.md)。备份调度和数据清理不随应用部署自动执行；本机不保留历史版本，也不自动回退或回滚数据库。提交、推送与实际生产切换仍分别按当前授权执行。
 
 ## 个人模型凭据主密钥
 

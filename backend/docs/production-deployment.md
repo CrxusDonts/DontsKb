@@ -4,7 +4,7 @@
 
 完整产品位于 [CrxusDonts/DontsKb](https://github.com/CrxusDonts/DontsKb)，Java 工程在 backend/，博客模板与浏览器资源位于 backend/blog。Web 与后端从同一仓库、同一 SHA 独立构建镜像，部署目标为 `dontskb-prod` 上的 `/home/ubuntu/dontskb-java`，不认领旧 `/home/ubuntu/dontskb` 服务和数据。
 
-2026-11-15 经用户明确确认，旧库业务表已清空，旧四个生产容器已删除，旧站当前停站。S3、宿主目录和 Docker 卷仍保留，详见[退役核验](verification/2026-11-15-old-production-retirement.md)。Java 与公网入口尚未重新部署。
+2026-11-15 经用户明确确认，旧库业务表已清空，旧四个生产容器已删除，旧站当时停站，现由 Java/Web 新链路恢复。S3、宿主目录和 Docker 卷仍保留，详见[退役核验](verification/2026-11-15-old-production-retirement.md)。Java 与 Web 已在 2026-11-15 完成首次切换；V1、20 篇文章及原 S3 读回核验见[切换记录](verification/2026-11-15-java-production-cutover.md)。
 
 ## 业务后端环境变量
 
@@ -38,9 +38,9 @@ Web 与后端独立构建镜像，使用完整 SHA 标记 revision label，并�
 
 ## 当前执行状态
 
-完整历史的 monorepo main 已推送至 `3f1eea`。原 Actions 路径首轮 Web 构建成功，但后端 Maven 尚未完成，未实际部署；该旧任务将取消并改用服务器构建链路。新链路尚无成功部署与公网验收证据。
+首次服务器发布源码 `6f8a013c` 的后端和 Web Actions 均成功，三个容器 healthy，公网 readiness、登录、20 篇正文和 6 个私有附件读回通过；当前单仓 `AUTO_DEPLOY=true`。历史已合并，新的运行版本由宿主两份 deployed-sha 与镜像 revision 共同确认。
 
-首次 V1 初始化使用与 `3f1eea` 后端干净源码和 V1 字节一致的本地已验 JAR，一次性执行 CLI，不开放 HTTP。首次失败来自旧 schema 遗留的废弃 trigger function；已通过旧 Node 迁移 0015 核实 signature，仅按已授权范围定点清理后重试，不 baseline、不 repair、不删除新数据。执行结果另行记录。
+V1 和新 owner 已通过同源已验 JAR 的一次性无 HTTP CLI 初始化，20 篇文章已导入并逐字段核对。旧触发器函数造成的首次拒绝已定点处理，无 baseline/repair/新数据删除；过程与限制见[切换记录](verification/2026-11-15-java-production-cutover.md)。
 
 ## 首次切换
 
@@ -53,3 +53,7 @@ Web 与后端独立构建镜像，使用完整 SHA 标记 revision label，并�
 5. 两个组件首次切换验证通过后再启用 `AUTO_DEPLOY=true`。旧库、旧容器、卷和备份的退役需独立确认。
 
 本地脚本测试与实际服务器构建、Compose 健康和镜像工具链检查分别记录。没有 GitHub Actions 运行和公网实际切换证据时，不宣称线上部署完成。
+
+## 首次切换已验收
+
+2026-11-15 已正常应用 V1、创建新 owner、导入 20 篇文章并复用 6 个原 S3 对象。首次源码 `6f8a013c` 的两个服务器部署工作流通过，三个容器健康且公网 readiness 为 UP。单仓 AUTO_DEPLOY 已开启；以两份宿主 deployed-sha 和对应 Actions 为后续版本证据。模型与工具服务业务 Key 仍需本人在设置页配置，不从本地环境自动搬入。完整命令与边界见[切换记录](verification/2026-11-15-java-production-cutover.md)。
