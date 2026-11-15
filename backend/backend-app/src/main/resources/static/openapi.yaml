@@ -6248,7 +6248,7 @@ components:
       properties:
         username:
           type: string
-          description: 去除首尾空白并转小写后满足 [a-z][a-z0-9_.-]{2,63}
+          description: 去除首尾空白并转小写后满足 [a-z][a-z0-9_.@-]{2,63}
         password:
           type: string
           writeOnly: true
@@ -6285,7 +6285,7 @@ components:
           description: 不透明账号 ID
         username:
           type: string
-          pattern: "^[a-z][a-z0-9_.-]{2,63}$"
+          pattern: "^[a-z][a-z0-9_.@-]{2,63}$"
     Instant:
       type: string
       format: date-time

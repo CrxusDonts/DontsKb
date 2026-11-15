@@ -172,6 +172,7 @@
                 <exclude>**/Agent*AcceptanceIT.java</exclude>
                 <!-- 此项由 test_rich_content.py 单独创建专用空库，CI 显式执行。 -->
                 <exclude>**/SchemaBaselineAcceptanceIT.java</exclude>
+                <exclude>**/EmailUsernameMigrationIT.java</exclude>
               </excludes>
             </configuration>
           </plugin>

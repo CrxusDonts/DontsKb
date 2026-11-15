@@ -7,6 +7,7 @@ import java.sql.*;
 import java.util.Objects;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,17 +27,16 @@ class SchemaBaselineAcceptanceIT {
     return value;
   }
 
-  private Flyway flyway(String... locations) {
+  private FluentConfiguration flyway(String... locations) {
     return Flyway.configure()
         .dataSource(url(), required("TEST_DATABASE_USER"), required("TEST_DATABASE_PASSWORD"))
         .cleanDisabled(true)
-        .locations(locations)
-        .load();
+        .locations(locations);
   }
 
   @Test
   void freshBaselineIsIdempotentAndAcceptsTheNextIncrement() throws Exception {
-    var baseline = flyway("classpath:db/migration");
+    var baseline = flyway("classpath:db/migration").target("1").load();
     assertThat(baseline.migrate().migrationsExecuted).isEqualTo(1);
     assertThat(baseline.info().current().getVersion().getVersion()).isEqualTo("1");
     baseline.validate();
@@ -50,11 +50,11 @@ class SchemaBaselineAcceptanceIT {
       assertThat(rows.getLong(1)).isZero();
     }
     Files.writeString(
-        increments.resolve("V2__acceptance_increment.sql"),
+        increments.resolve("V3__acceptance_increment.sql"),
         "CREATE TABLE baseline_increment_probe(id integer PRIMARY KEY);\n");
-    var upgraded = flyway("classpath:db/migration", "filesystem:" + increments);
-    assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
-    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("2");
+    var upgraded = flyway("classpath:db/migration", "filesystem:" + increments).load();
+    assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(2);
+    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("3");
     upgraded.validate();
     assertThat(upgraded.migrate().migrationsExecuted).isZero();
   }

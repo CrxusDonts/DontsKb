@@ -46,6 +46,8 @@ jobs:
         run: ./mvnw -B -ntp verify -Pintegration
       - name: Fresh SQL baseline and next increment on an owned PostgreSQL
         run: python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT
+      - name: Username constraint increment on an owned PostgreSQL
+        run: python3 scripts/test_rich_content.py --test-class EmailUsernameMigrationIT
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v4

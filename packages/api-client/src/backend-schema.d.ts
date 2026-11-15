@@ -2487,7 +2487,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         LoginRequest: {
-            /** @description 去除首尾空白并转小写后满足 [a-z][a-z0-9_.-]{2,63} */
+            /** @description 去除首尾空白并转小写后满足 [a-z][a-z0-9_.@-]{2,63} */
             username: string;
             /** @description 原始密码；UTF-8 最多 72 字节；不会被日志或响应回显 */
             password: string;

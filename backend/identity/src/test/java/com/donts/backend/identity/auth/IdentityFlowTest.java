@@ -19,6 +19,7 @@ import com.donts.backend.identity.interfaces.http.dto.LoginRequest;
 import java.time.Clock;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -69,6 +70,40 @@ class IdentityFlowTest {
     when(sessions.login("alice-id")).thenReturn("opaque-token");
     assertThat(service.login(" ALICE ", "a-long-test-password", "127.0.0.1").token())
         .isEqualTo("opaque-token");
+  }
+
+  @Test
+  void initializesAndAuthenticatesNormalizedEmailStyleUsername() {
+    String password = "test-only-email-password";
+    var user = service.initialize(" Owner@Example.Test ", password);
+    assertThat(user.username()).isEqualTo("owner@example.test");
+    var inserted = ArgumentCaptor.forClass(Account.class);
+    verify(accounts).insert(inserted.capture());
+    Account account = inserted.getValue();
+    assertThat(encoder.matches(password, account.passwordHash())).isTrue();
+    when(accounts.findByUsername("owner@example.test")).thenReturn(Optional.of(account));
+    when(sessions.login(account.id())).thenReturn("test-only-email-token");
+    assertThat(service.login(" OWNER@EXAMPLE.TEST ", password, "127.0.0.1").token())
+        .isEqualTo("test-only-email-token");
+    assertThatThrownBy(() -> service.initialize("owner@example.test", password))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.ACCOUNT_EXISTS));
+  }
+
+  @Test
+  void emailStyleUsernameRetainsCharacterLengthAndInitializationPasswordRules() {
+    for (String username : new String[] {"@owner.test", "ab", "a".repeat(65), "a+b@example.test"}) {
+      assertThatThrownBy(() -> service.initialize(username, "test-only-email-password"))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    }
+    assertThatThrownBy(() -> service.initialize("owner@example.test", "short-test"))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    verify(accounts, never()).insert(any());
   }
 
   @Test

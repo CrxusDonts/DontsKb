@@ -144,7 +144,7 @@ public class IdentityService implements IdentityApi {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String normalized = username.strip().toLowerCase(Locale.ROOT);
-    if (!normalized.matches("[a-z][a-z0-9_.-]{2,63}")) {
+    if (!normalized.matches("[a-z][a-z0-9_.@-]{2,63}")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return normalized;
