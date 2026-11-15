@@ -1,5 +1,7 @@
 # Agent 原生语义与作品准备
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 [Agent 运行](../agent-runtime.md) · [内容变更](content-operations.md) · [确认设计](../superpowers/specs/2026-11-11-agent-rich-blocks-design.md)
 
 模型只能准备候选；正式文章修改继续经过不可变提案、用户确认、baseRevision、知识模块事务和正式回执。框架自然语言结束不等于保存成功。生产 Agent 开关仍关闭。
@@ -61,7 +63,7 @@ python3 -m venv .local/e2b-build-tools
 
 构建在 E2B 发生，Python SDK **2.63.0** 仅供本地构建工具。上下文只复制固定公开脚本/vendor，不包含环境文件、仓库内容、用户材料或 Key。报告在 `.local/e2b-sandbox-builds/{build}/report.json`，包含模板、程序/vendor 摘要和 Python 依赖。`--activate-local` 只首次新建 `.local/e2b-sandbox.json`，已有选择会拒绝覆盖；轮换环境须先保留旧元数据，再切换。旧 E2B 模板不删除。
 
-统一配置为 `BACKEND_AGENT_SANDBOX_E2B_API_KEY`（可用 `E2B_SANDBOX_API_KEY` 别名）和 `BACKEND_AGENT_SANDBOX_TEMPLATE_ID`，开发启动器可只读加载 `.local/e2b-sandbox.json`。原 `BACKEND_AGENT_ARTIFACT_E2B_TEMPLATE_ID` / `.local/e2b-renderer.json` 已退出当前运行路径，不再读作配置。Key只在后端或本地构建器的控制面使用，不进入Web、沙箱内脚本、模型或工作区。普通图表工具授权与校验照旧，不因此开放模型的 execute；任意代码工具仍需显式开启代码沙箱和状态主密钥。
+统一业务配置位于「设置 → 连接与授权 → E2B」：Key、固定模板ID与启用状态按账号保存，任务冻结版本；不读旧环境变量或本地模板文件。构建器单独使用显式私有 `TEST_E2B_API_KEY`，输出模板ID供填写页面，不作为业务运行默认。Key不进入模型、沙箱内脚本或工作区。任意代码仍需S3及独立状态主密钥，详见[工具服务设置](tool-service-settings.md)。
 
 公共创建策略强制禁网、secure访问、随机 operation metadata，禁代理/跳转/隐式重试；恢复连接不允许重新创建或延长原期限。统一控制面按原ID或operation核实，DELETE后必须GET404。进程I/O先取消，释放时清除并恢复调用线程中断标记；清理不确定不能伪造 READY 或覆盖原异常。公共 HTTP 响应硬上限32MiB，文件另受调用方预算；SDK stdout 的512KiB截断不会影响文件结果。
 

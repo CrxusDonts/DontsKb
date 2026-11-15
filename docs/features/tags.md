@@ -43,7 +43,7 @@ surrogate 同样拒绝。`[]` 清空关联。任一标签缺失或属于其他�
 `trashed_at IS NULL`，若未能插入完整集合则失败并回滚，不确认部分成功。名称唯一索引负责并发同名创建，数据库重复键在适配边界映射为
 `tag_exists`。
 
-[V4 标签迁移](../../backend-app/src/main/resources/db/migration/V4__document_tags.sql) 新增标签与关联表，通过文档/标签与
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含标签与关联表（原 V4 切片），通过文档/标签与
 owner 的复合外键保证归属一致。删除标签级联移除其关联，包括回收站文档的关联；不删除正文。文档软删除保留关联，恢复为活动状态后重新参与标签检索。标签修改不推进正文修订或新增正文历史。
 
 实现入口为 [TagService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/tag/TagService.java)

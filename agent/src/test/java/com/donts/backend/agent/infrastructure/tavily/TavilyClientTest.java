@@ -32,11 +32,11 @@ class TavilyClientTest {
 
   TavilyClient open(Duration timeout) {
     server.start();
-    TavilyProperties properties = new TavilyProperties();
-    properties.setApiKey("test-secret-never-in-body");
+    var connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections("test-secret-never-in-body", null);
     client =
         new TavilyClient(
-            properties, URI.create("http://127.0.0.1:" + server.getAddress().getPort()), timeout);
+            connections, URI.create("http://127.0.0.1:" + server.getAddress().getPort()), timeout);
     return client;
   }
 
@@ -45,6 +45,91 @@ class TavilyClientTest {
     if (client != null) client.close();
     server.stop(0);
     workers.shutdownNow();
+  }
+
+  @Test
+  void dispatchUsesTheRequestedOwnerAndImmutableVersionAfterRotation() {
+    var connections =
+        org.mockito.Mockito.mock(
+            com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
+    org.mockito.Mockito.when(
+            connections.pinned(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            i -> {
+              String owner = i.getArgument(0);
+              String version = i.getArgument(2);
+              if (!owner.equals("owner") || !version.equals("old-version")) {
+                throw new com.donts.backend.common.error.BusinessException(
+                    com.donts.backend.common.error.ErrorCode.NOT_FOUND);
+              }
+              return new com.donts.backend.agent.application.serviceconfig.port
+                  .ToolServiceConnection(owner, i.getArgument(1), version, "old-owner-key", null);
+            });
+    AtomicInteger count = new AtomicInteger();
+    server.createContext(
+        "/search",
+        e -> {
+          assertThat(e.getRequestHeaders().getFirst("Authorization"))
+              .isEqualTo("Bearer old-owner-key");
+          count.incrementAndGet();
+          byte[] body = "{\"request_id\":\"r\",\"results\":[]}".getBytes(StandardCharsets.UTF_8);
+          e.sendResponseHeaders(200, body.length);
+          e.getResponseBody().write(body);
+          e.close();
+        });
+    server.start();
+    client =
+        new TavilyClient(
+            connections,
+            URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+            Duration.ofSeconds(2));
+    TavilyRequest request = TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q"));
+    client.execute("owner", "old-version", request, () -> {}, () -> true);
+    assertThatThrownBy(() -> client.execute("other", "old-version", request, () -> {}, () -> true))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    assertThat(count).hasValue(1);
+  }
+
+  @Test
+  void disablingBetweenTaskAuthorizationAndSendPreventsTheActualRequest() {
+    var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
+    AtomicBoolean enabled = new AtomicBoolean(true);
+    org.mockito.Mockito.when(
+            connections.pinned(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            i -> {
+              if (!enabled.get())
+                throw new com.donts.backend.common.error.BusinessException(
+                    com.donts.backend.common.error.ErrorCode.DEPENDENCY_UNAVAILABLE);
+              return new com.donts.backend.agent.application.serviceconfig.port
+                  .ToolServiceConnection(
+                  i.getArgument(0), i.getArgument(1), i.getArgument(2), "key", null);
+            });
+    AtomicInteger count = new AtomicInteger();
+    server.createContext(
+        "/search",
+        e -> {
+          count.incrementAndGet();
+          e.sendResponseHeaders(200, -1);
+          e.close();
+        });
+    server.start();
+    client =
+        new TavilyClient(
+            connections,
+            URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+            Duration.ofSeconds(2));
+    TavilyRequest request = TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q"));
+    assertThatThrownBy(
+            () -> client.execute("owner", "version", request, () -> enabled.set(false), () -> true))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    assertThat(count).hasValue(0);
   }
 
   @Test
@@ -82,23 +167,35 @@ class TavilyClientTest {
         });
     TavilyClient api = open(Duration.ofSeconds(3));
     api.execute(
-        TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "test")), () -> {}, () -> true);
+        "owner",
+        "version",
+        TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "test")),
+        () -> {},
+        () -> true);
     api.execute(
+        "owner",
+        "version",
         TavilyRequest.parse(
             TavilyOperation.EXTRACT, Map.of("urls", List.of("https://example.org/"))),
         () -> {},
         () -> true);
     api.execute(
+        "owner",
+        "version",
         TavilyRequest.parse(TavilyOperation.CRAWL, Map.of("url", "https://example.org/")),
         () -> {},
         () -> true);
     TavilyResponse research =
         api.execute(
+            "owner",
+            "version",
             TavilyRequest.parse(TavilyOperation.RESEARCH, Map.of("input", "test")),
             () -> {},
             () -> true);
     assertThat(research.requestId()).isEqualTo("00000000-0000-4000-8000-000000000001");
     api.execute(
+        "owner",
+        "version",
         TavilyRequest.parse(TavilyOperation.RESULT, Map.of("researchId", research.requestId())),
         () -> {},
         () -> true);
@@ -126,6 +223,8 @@ class TavilyClientTest {
     assertThatThrownBy(
             () ->
                 api.execute(
+                    "owner",
+                    "version",
                     TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q")),
                     () -> {},
                     () -> true))
@@ -159,6 +258,8 @@ class TavilyClientTest {
     assertThatThrownBy(
             () ->
                 api.execute(
+                    "owner",
+                    "version",
                     TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q")),
                     () -> {},
                     () -> true))
@@ -167,6 +268,8 @@ class TavilyClientTest {
     assertThatThrownBy(
             () ->
                 api.execute(
+                    "owner",
+                    "version",
                     TavilyRequest.parse(
                         TavilyOperation.EXTRACT, Map.of("urls", List.of("https://example.org/"))),
                     () -> {},
@@ -197,6 +300,8 @@ class TavilyClientTest {
     assertThatThrownBy(
             () ->
                 api.execute(
+                    "owner",
+                    "version",
                     request,
                     () -> {
                       throw new IllegalStateException("revoked");
@@ -205,7 +310,8 @@ class TavilyClientTest {
         .hasMessage("revoked");
     assertThat(received.getCount()).isEqualTo(1);
     AtomicBoolean active = new AtomicBoolean(true);
-    Future<?> pending = workers.submit(() -> api.execute(request, () -> {}, active::get));
+    Future<?> pending =
+        workers.submit(() -> api.execute("owner", "version", request, () -> {}, active::get));
     assertThat(received.await(2, TimeUnit.SECONDS)).isTrue();
     active.set(false);
     assertThatThrownBy(() -> pending.get(1, TimeUnit.SECONDS))
@@ -233,6 +339,8 @@ class TavilyClientTest {
     assertThatThrownBy(
             () ->
                 api.execute(
+                    "owner",
+                    "version",
                     TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q")),
                     () -> {},
                     () -> true))

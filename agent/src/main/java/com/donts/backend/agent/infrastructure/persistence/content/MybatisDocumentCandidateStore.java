@@ -32,6 +32,11 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
   }
 
   @Override
+  public Optional<DocumentCandidate> findVersion(ExecutionLease lease, String id, int version) {
+    return decode(mapper.findVersion(lease, id, version));
+  }
+
+  @Override
   public Optional<DocumentCandidate> active(ExecutionLease lease, String target) {
     return decode(mapper.active(lease, target));
   }
@@ -77,8 +82,8 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
   }
 
   @Override
-  public void reserveRepair(ExecutionLease lease) {
-    if (mapper.reserveRepair(lease) != 1) {
+  public void reserveRepair(ExecutionLease lease, int maximum) {
+    if (mapper.reserveRepair(lease, maximum) != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
   }

@@ -14,7 +14,7 @@ import lombok.Builder;
  * @param maxOwnerSandboxes 本人活跃及未知运行槽上限
  * @param modelRequests     沙箱任务单预算轮次模型上限
  * @param toolCalls         沙箱任务单预算轮次工具上限
- * @param activeMillis      沙箱任务单预算轮次累计活跃毫秒
+ * @param activeMillis      当前账号新预算轮次生效的主动执行毫秒
  */
 @Builder
 @JsonInclude(JsonInclude.Include.ALWAYS)

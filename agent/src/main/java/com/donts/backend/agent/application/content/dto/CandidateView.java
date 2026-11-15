@@ -19,7 +19,7 @@ import lombok.Builder;
  * @param documentChanged         准备阶段固定为false
  * @param approvalCreated         准备阶段固定为false
  */
-@Builder
+@Builder(toBuilder = true)
 public record CandidateView(
     String status,
     String candidateId,

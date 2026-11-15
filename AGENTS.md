@@ -17,9 +17,10 @@
   app 应用编排。新 Maven
   工程需说明独立业务边界和编译期隔离收益，有表、有状态或一套分层目录本身不足以拆模块，见 [ADR 0013](docs/decisions/0013-consolidate-business-modules.md)
   。共享能力不承接知识库专属规则，不为假设中的应用创建空模块。
-- Agent 已按确认方案接入同一应用，生产开关仍关闭，当前能力与真实模型/外部服务验收边界见[运行说明](docs/agent-runtime.md)
+- Agent 已按确认方案接入同一应用，当前入口不保留阶段门禁，实际能力与真实模型/外部服务验收边界见[运行说明](docs/agent-runtime.md)
   。按新系统设计，不要求旧数据迁移、旧 schema 或旧 API
   兼容；旧仓库只提供业务参考，不能重新引入已取消的兼容负担。见 [ADR 0005](docs/decisions/0005-knowledge-first-fresh-start.md)。
+  AgentScope及模型SDK使用官方发布依赖，不重打包、覆盖第三方类或新增本地补丁/兼容产物；真实兼容问题如实报告，不以本地兜底改变上游行为。
 - 遵循[编码规范](docs/coding-conventions.md)。功能包内按真实职责划分 model/repository/service 或 dto，HTTP
   与持久化按功能分包，不全平铺、不建空目录。通用能力优先复用 JDK、Apache Commons、Guava 或已选组件；项目工具只承载实际业务语义。
 - Controller、Service、Compiler 不收纳公开 DTO 或跨类协作结果，放入所属功能的 dto/model 包；独立协议和算法职责有自己的对象。局部遍历帧等辅助类型可保持
@@ -52,7 +53,7 @@
 正文资源只持有私有assetId和说明；确认写入时按可信owner一次批量校验，当前及不可变历史资源引用与正文/搜索同事务提交，CAS失败不改引用。手工附件列表独立，移除正文引用不能删除历史或字节；详情见[正文资源](docs/features/content-assets.md)。
 - 不打印、提交或覆盖真实凭据与 `.env`；不复制旧仓库数据库、附件或生产配置。
 - 不删除或重建已有数据库、容器、卷，不重启 Docker Desktop。测试只能清理自己创建的临时资源。
-- 为新系统设计初始 schema，已应用后的数据库变更使用增量迁移；不对旧库运行本仓库测试或迁移。
+- 2026-11-15 经用户明确授权，将旧 V1–V67 中的 64 份迁移一次性归并为 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅支持全新空库；后续变更从 V2 起只加增量迁移，不再改写已应用基线。旧迁移链的数据库不能直接启动当前 V1，禁止自动 repair、baselineOnMigrate、改写 Flyway history 或清库适配；不对旧库运行本仓库测试或迁移。文章迁入仅使用已准备的 articles.sql，owner 与私有附件映射见[运维边界](docs/operations.md#新-v1-基线与文章迁入)。
 - 新认证契约可重新设计；凭据不进入 URL、对象存储或日志，服务端使用可信身份，私有资源检查实际业务归属。不得仅凭模型或客户端自报的身份授权。
 
 ## 验证与交付

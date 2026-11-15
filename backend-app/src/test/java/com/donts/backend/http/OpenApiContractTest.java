@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.InputStream;
@@ -15,6 +14,33 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class OpenApiContractTest {
+  @Test
+  void outcomeSchemaMatchesActualNonNullSerialization() throws Exception {
+    var success =
+        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome("完成", true, null);
+    var absent =
+        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(null, false, null);
+    Map<?, ?> successJson = JsonUtils.fromJson(JsonUtils.toJson(success), Map.class);
+    Map<?, ?> absentJson = JsonUtils.fromJson(JsonUtils.toJson(absent), Map.class);
+    assertThat(successJson.get("goalSatisfied")).isEqualTo(true);
+    assertThat(successJson.containsKey("blocker")).isFalse();
+    assertThat(absentJson.keySet()).extracting(Object::toString).containsExactly("goalSatisfied");
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> task = (Map<?, ?>) schemas.get("AgentTask");
+      assertThat((List<?>) task.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("outcome");
+      Map<?, ?> outcome = (Map<?, ?>) ((Map<?, ?>) task.get("properties")).get("outcome");
+      assertThat((List<?>) outcome.get("required"))
+          .extracting(Object::toString)
+          .containsExactly("goalSatisfied");
+      assertThat(successJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
+      assertThat(absentJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
+    }
+  }
+
   @Test
   void proposalArtifactReportsExposeCompletePagesWithoutExecutionIdentity() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
@@ -32,28 +58,27 @@ class OpenApiContractTest {
   }
 
   @Test
-  void modelSettingsContractIsVersionedAndNeverReturnsSecrets() throws Exception {
+  void modelProfilesContractIsVersionedAndNeverReturnsSecrets() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
       Map<?, ?> path =
-          (Map<?, ?>) ((Map<?, ?>) api.get("paths")).get("/api/v1/agent/model-settings");
+          (Map<?, ?>) ((Map<?, ?>) api.get("paths")).get("/api/v1/agent/model-profiles");
       assertThat(path).isNotNull();
-      assertThat(path.keySet()).extracting(Object::toString).contains("get", "put");
+      assertThat(path.keySet()).extracting(Object::toString).contains("get", "post");
       Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
-      Map<?, ?> read =
-          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelSettings")).get("properties");
+      Map<?, ?> read = (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfile")).get("properties");
       assertThat(read.keySet())
           .extracting(Object::toString)
           .contains(
-              "revision", "baseUrl", "modelName", "hasApiKey", "source", "credentialStorageReady")
+              "revision", "configurationVersionId", "baseUrl", "modelName", "hasApiKey", "options")
           .doesNotContain("apiKey", "credential", "ownerId");
       Map<?, ?> write =
-          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelSettingsMutation")).get("properties");
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfileMutation")).get("properties");
       assertThat(((Map<?, ?>) write.get("apiKey")).get("writeOnly")).isEqualTo(true);
-      Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentModelSettingsMutation");
+      Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentModelProfileMutation");
       assertThat((List<?>) mutation.get("required"))
           .extracting(Object::toString)
-          .contains("reasoningSummary");
+          .contains("operationId", "baseRevision", "name", "baseUrl", "modelName", "enabled");
     }
   }
 
@@ -69,10 +94,10 @@ class OpenApiContractTest {
           .extracting(Object::toString)
           .containsExactly("responses");
       for (String style : List.of("responses")) {
-        var binding = new AgentModelProperties();
-        binding.setApiStyle(style);
-        binding.setApiKey("synthetic-secret");
-        Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(binding.binding()), Map.class);
+        var binding =
+            new com.donts.backend.agent.application.model.dto.ModelView(
+                "profile", "name", "immutable-version", true, style);
+        Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(binding), Map.class);
         assertThat(json.keySet())
             .extracting(Object::toString)
             .containsExactlyInAnyOrder("id", "name", "version", "available", "apiStyle");

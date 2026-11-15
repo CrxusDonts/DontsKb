@@ -38,10 +38,20 @@ public class PersonalMemoryContext {
       ArrayList<Msg> ephemeral = new ArrayList<>(messages);
       Msg memoryMessage =
           Msg.builder()
-              .role(MsgRole.SYSTEM)
+              .role(MsgRole.USER)
               .textContent(AgentPrompt.PERSONAL_MEMORY.render(Map.of("memory", memory)))
               .build();
-      ephemeral.addFirst(memoryMessage);
+      int insertion = 0;
+      for (int i = ephemeral.size() - 1; i >= 0; i--) {
+        if (ephemeral.get(i).getRole() == MsgRole.USER) {
+          insertion = i;
+          break;
+        }
+        if (ephemeral.get(i).getRole() == MsgRole.SYSTEM) {
+          insertion = i + 1;
+        }
+      }
+      ephemeral.add(insertion, memoryMessage);
       return ephemeral;
     }
   }

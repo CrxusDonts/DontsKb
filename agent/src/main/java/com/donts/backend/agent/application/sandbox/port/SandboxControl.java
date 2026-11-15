@@ -7,7 +7,11 @@ import java.util.List;
  * 产品核实和终止接口，不以SDK.delete或本地close代替远端证明。
  */
 public interface SandboxControl {
-  List<RemoteSandboxRef> findCreation(String operation);
+  List<RemoteSandboxRef> findCreation(String owner, String credentialVersion, String operation);
 
-  void kill(String remoteId);
+  /** 续期并返回已核验的原实例到期时刻。 */
+  java.time.Instant renew(
+      String owner, String credentialVersion, String remoteId, int timeoutSeconds);
+
+  void kill(String owner, String credentialVersion, String remoteId);
 }

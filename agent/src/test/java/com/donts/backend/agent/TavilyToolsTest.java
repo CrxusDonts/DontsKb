@@ -66,15 +66,15 @@ class TavilyToolsTest {
   @Test
   void missingKeyDoesNotAdvertiseAnyTavilyCapability() {
     assertThat(tools.toolkit(lease, () -> true).getToolNames()).isEmpty();
-    when(gateway.available()).thenReturn(true);
+    when(gateway.available(any(), any())).thenReturn(true);
     assertThat(tools.toolkit(lease, () -> true).getToolNames())
         .containsExactlyInAnyOrderElementsOf(TavilyOperation.NAMES);
   }
 
   @Test
   void successfulReadIsFrozenAsOwnerTaskEvidenceAndReturnedWithItsCitationIdentity() {
-    when(gateway.available()).thenReturn(true);
-    when(gateway.execute(any(), any(), any()))
+    when(gateway.available(any(), any())).thenReturn(true);
+    when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(null, "completed", "source evidence"));
     ToolResultBlock result = call("tavily_search", Map.of("query", "Java 25"));
     assertThat(result.getOutput().toString()).contains("source evidence", "materialId");
@@ -85,26 +85,26 @@ class TavilyToolsTest {
 
   @Test
   void leaseFailurePreventsSendingAnyInformationToTheProvider() {
-    when(gateway.available()).thenReturn(true);
+    when(gateway.available(any(), any())).thenReturn(true);
     doThrow(new BusinessException(ErrorCode.AGENT_LEASE_LOST)).when(tasks).fenced(any(), any());
     assertThatThrownBy(() -> call("tavily_search", Map.of("query", "private question")))
         .isInstanceOf(BusinessException.class);
-    verify(gateway, never()).execute(any(), any(), any());
+    verify(gateway, never()).execute(any(), any(), any(), any(), any());
   }
 
   @Test
   void unknownArgumentsCannotInjectAProviderEndpointOrASecret() {
-    when(gateway.available()).thenReturn(true);
+    when(gateway.available(any(), any())).thenReturn(true);
     ToolResultBlock result =
         call("tavily_search", Map.of("query", "q", "endpoint", "http://localhost/"));
     assertThat(result.getOutput().toString()).contains("invalid_input");
-    verify(gateway, never()).execute(any(), any(), any());
+    verify(gateway, never()).execute(any(), any(), any(), any(), any());
   }
 
   @Test
   void lostLeaseAfterProviderResponseCannotPublishEvidence() {
-    when(gateway.available()).thenReturn(true);
-    when(gateway.execute(any(), any(), any()))
+    when(gateway.available(any(), any())).thenReturn(true);
+    when(gateway.execute(any(), any(), any(), any(), any()))
         .thenAnswer(
             i -> {
               doThrow(new BusinessException(ErrorCode.AGENT_LEASE_LOST))

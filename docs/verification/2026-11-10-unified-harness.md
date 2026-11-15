@@ -1,5 +1,7 @@
 # 统一执行入口验收（任务 09-01）
 
+历史编号说明：下文旧 Vxx 已并入当前 V1，SQL 链接指向当前基线；本记录仍保留当时的日期、SQL 背景与验收结果，不表示在新基线重跑。
+
 日期：2026-11-10。工作树：`DontsKb-server-unified`，分支：`agent-unified`。
 范围为[任务 09-01](../redesign/tasks/09-01-unified-harness.md)，仅执行统一 Agent 计划的任务 1。
 
@@ -15,7 +17,7 @@
 
 ## V33 最终 SQL
 
-文件：[V33__agent_unified_kind.sql](../../backend-app/src/main/resources/db/migration/V33__agent_unified_kind.sql)。
+文件：[V33__agent_unified_kind.sql](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。
 
 ```sql
 -- 先撤下旧约束，再把尚未解析的自动任务接入统一执行入口。

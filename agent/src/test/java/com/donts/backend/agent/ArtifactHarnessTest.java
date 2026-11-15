@@ -79,8 +79,28 @@ class ArtifactHarnessTest {
             .fencing(1)
             .goalRevision(1)
             .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
-    var toolkit = tools.toolkit(lease, () -> true);
+    var toolkit =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
+                tools,
+                references(tasks),
+                artifacts,
+                Schedulers.immediate(),
+                mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+                ModelToolCallFixtures.memory())
+            .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
@@ -120,23 +140,21 @@ class ArtifactHarnessTest {
               Map<?, ?> failure = JsonUtils.fromJson(results.getLast(), Map.class);
               return CandidateHarnessTest.response(
                   "correct",
-                  "prepare_document_artifact",
+                  "revise_document_artifact",
                   Map.of(
-                      "kind",
-                      "html",
                       "source",
                       "<!doctype html><html><body><h1>完整作品</h1></body></html>",
-                      "artifactId",
-                      failure.get("artifactId"),
-                      "expectedVersion",
-                      1));
+                      "artifactRef",
+                      failure.get("artifactRef")));
             }
             if (round == 3) {
               assertThat(results.getLast()).contains("\"status\":\"ready\"", "HTML_STRUCTURE_ONLY");
               return CandidateHarnessTest.response(
                   "inspect",
                   "inspect_document_artifact",
-                  Map.of("artifactId", records.values().iterator().next().id()));
+                  Map.of(
+                      "artifactRef",
+                      JsonUtils.fromJson(results.getLast(), Map.class).get("artifactRef")));
             }
             assertThat(round).isEqualTo(4);
             return Flux.just(
@@ -145,6 +163,7 @@ class ArtifactHarnessTest {
                     .build());
           }
         };
+    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var execution =
         new TaskExecutionMiddleware(
             tasks,
@@ -154,7 +173,13 @@ class ArtifactHarnessTest {
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
-        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            execution,
+            Set.copyOf(toolkit.getToolNames()),
+            AgentToolCatalog.WRITES)) {
       var events =
           harness
               .streamEvents(
@@ -226,8 +251,28 @@ class ArtifactHarnessTest {
             .fencing(1)
             .goalRevision(1)
             .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
-    var toolkit = tools.toolkit(lease, () -> true);
+    var toolkit =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
+                tools,
+                references(tasks),
+                artifacts,
+                Schedulers.immediate(),
+                mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+                ModelToolCallFixtures.memory())
+            .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
@@ -281,27 +326,23 @@ class ArtifactHarnessTest {
             if (round == 2) {
               assertThat(report).containsEntry("status", "preparing");
               assertThat(result).contains("UPLOAD_RESULT_UNVERIFIED");
-              assertThat(report.get("artifactId")).isNotNull();
+              assertThat(report.get("artifactRef")).isNotNull();
               return CandidateHarnessTest.response(
                   "recover",
-                  "prepare_document_artifact",
-                  Map.of(
-                      "kind",
-                      "html",
-                      "source",
-                      source,
-                      "artifactId",
-                      report.get("artifactId"),
-                      "expectedVersion",
-                      1));
+                  "revise_document_artifact",
+                  Map.of("source", source, "artifactRef", report.get("artifactRef")));
             }
-            assertThat(report).containsEntry("status", "ready").containsEntry("artifactVersion", 1);
+            assertThat(report)
+                .containsEntry("status", "ready")
+                .containsKey("artifactRef")
+                .doesNotContainKeys("artifactId", "artifactVersion");
             return Flux.just(
                 ChatResponse.builder()
                     .content(List.of(TextBlock.builder().text("仅准备，尚未正式保存").build()))
                     .build());
           }
         };
+    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var execution =
         new TaskExecutionMiddleware(
             tasks,
@@ -311,7 +352,13 @@ class ArtifactHarnessTest {
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
-        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            execution,
+            Set.copyOf(toolkit.getToolNames()),
+            AgentToolCatalog.WRITES)) {
       harness
           .streamEvents(
               List.of(Msg.builder().role(MsgRole.USER).textContent("准备作品").build()),
@@ -323,6 +370,30 @@ class ArtifactHarnessTest {
     assertThat(keys).hasSize(2);
     assertThat(keys.getFirst()).isEqualTo(keys.getLast());
     assertThat(records).hasSize(1);
-    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean());
+    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+    assertThat(records.values())
+        .singleElement()
+        .satisfies(value -> assertThat(value.version()).isEqualTo(1));
+  }
+
+  private static com.donts.backend.agent.application.content.ModelReferences references(
+      TaskStore tasks) {
+    var rows =
+        new java.util.HashMap<
+            String, com.donts.backend.agent.application.content.dto.ModelReference>();
+    var store =
+        new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+          public com.donts.backend.agent.application.content.dto.ModelReference insert(
+              com.donts.backend.agent.application.content.dto.ModelReference value) {
+            rows.put(value.ref(), value);
+            return value;
+          }
+
+          public java.util.Optional<com.donts.backend.agent.application.content.dto.ModelReference>
+              find(String ref) {
+            return java.util.Optional.ofNullable(rows.get(ref));
+          }
+        };
+    return new com.donts.backend.agent.application.content.ModelReferences(store, tasks);
   }
 }

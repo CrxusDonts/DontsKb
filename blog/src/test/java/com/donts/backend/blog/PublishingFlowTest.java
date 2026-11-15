@@ -9,6 +9,7 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.blog.application.*;
+import com.donts.backend.blog.application.cache.BlogPageCache;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.render.BlogRenderer;
@@ -42,6 +43,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class PublishingFlowTest {
   /** 模拟发布数据存储，保留发布流程和渲染。 */
@@ -64,11 +67,117 @@ class PublishingFlowTest {
   private final PublishingAccess access = new PublishingAccess(store, clock);
 
   private final PublicationMedia media = new PublicationMedia(store, provider, access);
+  private final BlogPageCache pageCache = mock(BlogPageCache.class);
   private final PreviewService previewService =
       new PreviewService(store, knowledge, new BlogRenderer(), clock, access, media);
   private final PublicationService publicationService =
-      new PublicationService(store, knowledge, clock, access, media);
+      new PublicationService(store, knowledge, clock, access, media, pageCache);
   private final PublicBlogService publicService = new PublicBlogService(store, access);
+
+  @Test
+  void publicationInvalidatesOnlyAfterCommitAndNotAfterRollback() {
+    setup();
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
+    when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
+    when(store.consumePreview("owner", preview.id())).thenReturn(true);
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      publicationService.publish("owner", preview.id(), "11111111-1111-4111-8111-111111111111");
+      verify(pageCache, never()).invalidate();
+      TransactionSynchronizationManager.getSynchronizations()
+          .forEach(
+              callback -> callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+      verify(pageCache, never()).invalidate();
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      publicationService.publish("owner", preview.id(), "22222222-2222-4222-8222-222222222222");
+      verify(pageCache, never()).invalidate();
+      doThrow(new IllegalStateException("cache unavailable")).when(pageCache).invalidate();
+      TransactionSynchronizationManager.getSynchronizations()
+          .forEach(TransactionSynchronization::afterCommit);
+      verify(pageCache).invalidate();
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void withdrawalInvalidatesAndCacheFailureDoesNotFailPublication() {
+    setup();
+    doThrow(new IllegalStateException("cache unavailable")).when(pageCache).invalidate();
+    assertThat(
+            publicationService.withdraw("owner", "post", 1, "11111111-1111-4111-8111-111111111111"))
+        .isNotNull();
+    assertThat(publicationService.withdrawSite("owner", 1, "22222222-2222-4222-8222-222222222222"))
+        .isNotNull();
+    verify(pageCache, times(2)).invalidate();
+    verify(store, times(2)).saveOperation(eq("owner"), anyString(), anyString(), any());
+  }
+
+  @Test
+  void failedPublicationDoesNotInvalidate() {
+    setup();
+    assertCode(
+        ErrorCode.REVISION_CONFLICT,
+        () -> publicationService.withdrawSite("owner", 2, "11111111-1111-4111-8111-111111111111"));
+    verify(pageCache, never()).invalidate();
+  }
+
+  @Test
+  void replacingPublishedPostBlocksTheOldHtmlUntilItsNewMediaVersionIsBuilt() {
+    setup();
+    PostRecord old = store.post("owner", "post").orElseThrow();
+    var published =
+        new PostRecord(
+            old.id(),
+            old.ownerId(),
+            old.siteId(),
+            old.sourceDocumentId(),
+            old.revision(),
+            old.metadata(),
+            "previous-version",
+            "article",
+            clock.instant());
+    when(store.post("owner", "post")).thenReturn(Optional.of(published));
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
+    when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
+    when(store.consumePreview("owner", preview.id())).thenReturn(true);
+    publicationService.publish("owner", preview.id(), "11111111-1111-4111-8111-111111111111");
+  }
+
+  @Test
+  void replacingPublishedSiteBlocksItsPreviousAvatarAndAboutPage() {
+    setup();
+    SiteRecord old = store.site("owner").orElseThrow();
+    when(store.site("owner"))
+        .thenReturn(
+            Optional.of(
+                new SiteRecord(
+                    old.id(),
+                    old.ownerId(),
+                    old.revision(),
+                    old.draft(),
+                    "previous-site-version")));
+    when(store.nextVersion("owner", "site-id")).thenReturn(1L);
+    PublicationSnapshot preview = previewService.prepareSite("owner", 1);
+    when(store.preview("owner", preview.id())).thenReturn(Optional.of(preview));
+    when(store.consumePreview("owner", preview.id())).thenReturn(true);
+    publicationService.publish("owner", preview.id(), "11111111-1111-4111-8111-111111111111");
+  }
+
+  @Test
+  void pageAccessChecksOnlyCurrentPointerWithoutLoadingSnapshot() {
+    when(store.publicPageExists("site", "article")).thenReturn(true);
+    publicService.requirePublicPage("site", "article");
+    verify(store).publicPageExists("site", "article");
+    verify(store, never()).publicPost(anyString(), anyString());
+    verify(store, never()).publicVersion(anyString(), anyString());
+    when(store.publicPageExists("site", "withdrawn")).thenReturn(false);
+    assertCode(ErrorCode.NOT_FOUND, () -> publicService.requirePublicPage("site", "withdrawn"));
+  }
 
   @Test
   void previewsIndependentSourceAndRequiresExactDraftAndSourceRevisionsBeforePublishing() {

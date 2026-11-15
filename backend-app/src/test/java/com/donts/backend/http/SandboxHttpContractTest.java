@@ -29,6 +29,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class SandboxHttpContractTest {
   final ExecutionIdentity identity = mock(ExecutionIdentity.class);
   final SandboxAvailability availability = mock(SandboxAvailability.class);
+  final com.donts.backend.agent.application.task.ExecutionPolicies executionPolicies =
+      mock(com.donts.backend.agent.application.task.ExecutionPolicies.class);
   final CodeArtifactStore store = mock(CodeArtifactStore.class);
   final CodeArtifacts code = mock(CodeArtifacts.class);
   final AgentService agent = mock(AgentService.class);
@@ -38,7 +40,12 @@ class SandboxHttpContractTest {
 
   SandboxHttpContractTest() {
     var factory = new StaticListableBeanFactory();
-    when(availability.missing()).thenReturn(List.of("e2bApiKey", "stateMasterKey", "templateId"));
+    var limits = com.donts.backend.agent.application.task.dto.ExecutionSettingsValues.defaults();
+    when(executionPolicies.get("owner"))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionSettingsView(
+                0, limits, limits, limits, List.of()));
+    when(availability.missing("owner")).thenReturn(List.of("e2bService", "stateMasterKey"));
     mvc =
         MockMvcBuilders.standaloneSetup(
                 new SandboxController(
@@ -46,7 +53,8 @@ class SandboxHttpContractTest {
                     identity,
                     factory.getBeanProvider(AssetApi.class),
                     factory.getBeanProvider(AssetUploadApi.class),
-                    factory.getBeanProvider(AssetMaintenanceApi.class)),
+                    factory.getBeanProvider(AssetMaintenanceApi.class),
+                    executionPolicies),
                 new CodeArtifactController(new CodeArtifactQuery(store, code), identity),
                 new AgentController(agent),
                 new com.donts.backend.agent.interfaces.http.codeskill.CodeSkillController(
@@ -105,10 +113,25 @@ class SandboxHttpContractTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.available").value(false))
             .andExpect(jsonPath("$.data.maxOwnerSandboxes").value(1))
+            .andExpect(jsonPath("$.data.modelRequests").value(128))
+            .andExpect(jsonPath("$.data.toolCalls").value(512))
+            .andExpect(jsonPath("$.data.activeMillis").value(3600000))
             .andReturn()
             .getResponse()
             .getContentAsString();
     assertThat(response).doesNotContain("sealedState", "envdAccessToken", "remoteId");
+    var lowered =
+        new com.donts.backend.agent.application.task.dto.ExecutionSettingsValues(
+            120000, 2, 3, 16384);
+    when(executionPolicies.get("owner"))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionSettingsView(
+                1, lowered, lowered, lowered, List.of()));
+    mvc.perform(get("/api/v1/agent/sandbox/capabilities"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.modelRequests").value(2))
+        .andExpect(jsonPath("$.data.toolCalls").value(3))
+        .andExpect(jsonPath("$.data.activeMillis").value(120000));
   }
 
   @Test
@@ -151,6 +174,7 @@ class SandboxHttpContractTest {
             isNull(),
             isNull(),
             isNull(),
-            argThat(options -> options.inputAssetIds().isEmpty()));
+            argThat(options -> options.inputAssetIds().isEmpty()),
+            isNull());
   }
 }

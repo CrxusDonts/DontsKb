@@ -57,6 +57,11 @@ public class E2bExecutionSession implements AutoCloseable {
     return sandbox.getState() instanceof E2bSandboxState state ? state.getSandboxId() : null;
   }
 
+  /** SDK 连接可能续期，必须核实原实例的实际到期。 */
+  public Instant verifiedEndAt() {
+    return control.inspect(spec.ownerId(), spec.credentialVersion(), remoteId());
+  }
+
   public String serializeState() {
     return client.serializeState(sandbox.getState());
   }
@@ -116,6 +121,9 @@ public class E2bExecutionSession implements AutoCloseable {
 
   @Override
   public void close() {
-    close(() -> control.cleanup(spec.operationId(), remoteId()));
+    close(
+        () ->
+            control.cleanup(
+                spec.ownerId(), spec.credentialVersion(), spec.operationId(), remoteId()));
   }
 }

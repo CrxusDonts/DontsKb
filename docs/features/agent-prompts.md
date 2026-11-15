@@ -12,7 +12,7 @@ Markdown 随模块打包到 JAR；修改后运行 `./mvnw verify` 并重启匹�
 
 ## 内容职责
 
-当前统一入口使用 `personal-agent.md`，需要执行环境时拼接 `sandbox.md`；后者只描述已提供工具的用法，不激活环境或授予权限。历史受限任务入口保留对应角色文件；`completion/` 包含完成检查、范围、判断标准与纠正反馈；`context/` 提供未完输出、冻结材料、执行输入和实时个人记忆的固定说明。目录内 README 给出完整分组。
+统一入口依据任务受理时冻结的工具契约选择主规则：在途 v1 使用 `personal-agent.md`，新任务 v2 使用 `personal-agent-v2.md`；v2 按版本引用与 verification 完整性指导候选准备、修正和批准。需要执行环境时以空行分隔并拼接 `sandbox.md`；角色只在主规则声明，后者只描述已提供工具的用法，不激活环境或授予权限。历史受限任务入口保留对应角色文件；`completion/` 包含完成检查、范围、判断标准与纠正反馈；`context/` 提供未完输出、冻结材料、执行输入和实时个人记忆的固定说明。无冻结材料时不注入空材料消息。目录内 README 给出完整分组。
 
 模板变量写作 `{{name}}`，必须与枚举声明和 Java 调用的参数集合一致。替换只进行一次，动态材料中的同形标记、反斜线和 `$` 都按数据保留。任务目标、上下文 JSON、回执、owner 和当前设备会话仍由 Java 按原边界传递，不缓存到共享提示词中。
 
@@ -21,5 +21,7 @@ Markdown 随模块打包到 JAR；修改后运行 `./mvnw verify` 并重启匹�
 ## 验证
 
 `./mvnw -pl agent,backend-app -am -Dtest='PromptResourceContractTest,AgentPromptsTest,CompletionReviewerTest,Harness204Test,UnifiedHarnessTest,PersonalMemoryTest,ArchitectureTest,OpenApiContractTest' -Dsurefire.failIfNoSpecifiedTests=false test` 检查资源打包、缓存、失败分支、一次性参数替换、Spring 启动和真实 Harness 装配；无需模型密钥。
+
+v2主规则的沟通说明也须遵守v2工具契约：内部元数据用语义名称说明，不把废弃字段名重新列入主规则。`CandidateEngineTest`保留旧字段排除断言，并实际运行准备、校验拒绝、审批恢复和回执链路。
 
 提示词内容有意修改时，应结合相应 Harness 用例检查影响。确定性传输验证只能证明协议、工具及业务链路，不能冒充真实模型输出质量验收。

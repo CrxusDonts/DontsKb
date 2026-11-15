@@ -31,6 +31,9 @@ public enum ConversationEventKind {
    */
   THINKING_DELTA("thinking_delta", "思考增量事件"),
 
+  /** 已提交的可见消息已闭合。 */
+  MESSAGE_CLOSED("message_closed", "消息闭合事件"),
+
   /**
    * 审批提案生成、变更或过期事件。
    */

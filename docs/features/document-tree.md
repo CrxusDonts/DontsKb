@@ -35,8 +35,7 @@
 
 ## 存储与验证边界
 
-增量迁移为 `backend-app/src/main/resources/db/migration/V2__document_tree.sql`，仅新增 `knowledge_document_navigation`
-。文档和父文档均通过 `(document_id,owner_id)`
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含独立的 `knowledge_document_navigation`（原 V2 切片）。文档和父文档均通过 `(document_id,owner_id)`
 复合外键约束到正文表，禁止自身作父节点；同账号、父节点和位置的唯一约束延迟到事务结束，允许同事务互换位置。跨层环由领域移动规则拒绝，不依赖自建分布式锁。
 
 `knowledge/navigation/NavigationFlowTest` 使用 Mockito

@@ -18,7 +18,6 @@ import lombok.Builder;
  * @param status         当前处理状态的稳定字符串编码
  * @param modelId        固定到本次任务的模型标识
  * @param answer         已通过完成检查的回答，未完成时为 null
- * @param partialText    执行中已产生的增量文本，不代表任务完成
  * @param blocker        阻塞原因编码或说明，未阻塞时为 null
  * @param modelRequests  任务所有运行累计预留的模型请求次数
  * @param activeMillis   任务各运行与外部核实累计活跃时间，单位毫秒
@@ -28,7 +27,7 @@ import lombok.Builder;
  * @param requestedKind  历史提交类型编码；新任务由数据库默认 agent，不再参与执行与幂等比较
  * @param plan           任务计划文本，尚未形成时为 null
  * @param currentAction  当前执行阶段的说明，可为空
- * @param toolCalls      任务各运行工具调用与外部核实请求的累计次数
+ * @param toolCalls      任务各轮工具额度扣减与外部核实请求的累计次数
  * @param authorization  任务预算授权轮次，用于区分续跑预算
  * @param materials      当前任务冻结并记录读取进度的材料列表
  * @param rubric         最新完成检查，尚未检查时为 null
@@ -38,8 +37,14 @@ import lombok.Builder;
  * @param createdAt      创建时刻，对外采用 ISO 8601 UTC 字符串
  * @param updatedAt      最近更新时刻，对外采用 ISO 8601 UTC 字符串
  * @param currentText 当前模型响应正文，不含早前执行说明
+ * @param executionPolicy executionPolicy 的值
+ * @param executionUsage executionUsage 的值
+ * @param outcome 本轮权威执行结果和未达成解释
+ * @param messageHistory 固定快照中的已闭合消息首页
+ * @param currentMessageId 当前消息标识
+ * @param inFlightModelRequest 当前实际派发且未结束的安全模型身份
  */
-@Builder
+@Builder(toBuilder = true)
 public record TaskView(
     String id,
     String conversationId,
@@ -48,7 +53,6 @@ public record TaskView(
     String status,
     String modelId,
     String answer,
-    String partialText,
     String currentText,
     String blocker,
     int modelRequests,
@@ -66,6 +70,12 @@ public record TaskView(
     List<ProposalSummary> proposals,
     SandboxTaskView sandbox,
     List<CodeArtifactSummary> codeArtifacts,
+    ExecutionPolicySnapshot executionPolicy,
+    ExecutionUsageView executionUsage,
+    AgentExecutionOutcome outcome,
+    InFlightModelRequest inFlightModelRequest,
+    StreamMessagePage messageHistory,
+    String currentMessageId,
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {

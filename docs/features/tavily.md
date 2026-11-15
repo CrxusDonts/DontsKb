@@ -1,20 +1,18 @@
 # Tavily 联网工具
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 [文档导航](../README.md) · [Agent运行](../agent-runtime.md) · [测试](../testing.md)
 
 Java Agent直接接入Tavily官方HTTP API，提供Search、Extract、Crawl和异步Research。它们是受控应用函数工具，不需要MCP，不启用模型供应商的托管web_search。工具返回是外部数据，不能改变权限或触发正式业务写入。
 
 ## 配置
 
-只在服务端环境注入，不放入浏览器、请求URL、Git或日志：
+Key只在页面输入和后端请求内存短暂持有，不放入浏览器持久存储、URL、Git或日志。
 
-```dotenv
-BACKEND_AGENT_TAVILY_API_KEY=<在本机私有环境文件填写>
-# 可选；缺省true，但空密钥始终不装配任何Tavily工具
-BACKEND_AGENT_TAVILY_ENABLED=true
-```
+在「设置 → 连接与授权 → Tavily」保存API Key并启用；按账号隔离，使用后端独立部署主密钥加密，密码框不预填。具体保存、版本绑定、停用与恢复边界见[工具服务设置](tool-service-settings.md)。部署环境不再提供Tavily业务Key。
 
-本地已有agent-model.env与.local/manual-agent-preview/run.py时，沿该已确认的预览入口注入BACKEND_AGENT_*。普通workspace.py会清理任意继承环境，不能仅在外层export后假定Java已收到。检查只显示变量名和是否匹配，不能打印值。启用仍受主Agent开关和原有鉴权限制，生产Web开关保持关闭。
+普通启动器不再从agent-model.env注入工具业务Key；显式真实验收使用独立TEST_TAVILY_API_KEY，详见[服务设置](tool-service-settings.md)。任务仍受现有鉴权和预算约束。
 
 未配置/关闭时不向模型提供这五个工具。服务端固定访问https://api.tavily.com；模型不能指定端点、API密钥、代理、文件或请求头。
 

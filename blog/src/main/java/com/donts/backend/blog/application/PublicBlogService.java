@@ -23,6 +23,14 @@ public class PublicBlogService {
   /** 在调用方事务中校验发布对象的归属和状态。 */
   private final PublishingAccess access;
 
+  /** 只校验当前公开指针，不读取或反序列化发布快照。 */
+  @Transactional(readOnly = true)
+  public void requirePublicPage(String key, String slug) {
+    PublishingRules.slug(key);
+    if (slug != null) PublishingRules.slug(slug);
+    if (!store.publicPageExists(key, slug)) throw new BusinessException(ErrorCode.NOT_FOUND);
+  }
+
   @Transactional(readOnly = true)
   public PublicBlogSite publicSite(String key) {
     SiteRecord site = access.publicSiteRecord(key);
@@ -59,6 +67,18 @@ public class PublicBlogService {
     List<PublicBlogPostSummary> posts =
         result.items().stream().map(value -> summary(key, value)).toList();
     return new PageResult<>(posts, result.total(), page, size);
+  }
+
+  @Transactional(readOnly = true)
+  public PageResult<PublicBlogPostSummary> publicSearch(
+      String key, String query, int page, int size) {
+    String term = query.trim();
+    if (query.isBlank()) {
+      PublishingRules.page(page, size);
+      requirePublicPage(key, null);
+      return new PageResult<>(List.of(), 0, page, size);
+    }
+    return publicPosts(key, term, "", true, page, size);
   }
 
   @Transactional(readOnly = true)

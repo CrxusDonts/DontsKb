@@ -13,6 +13,7 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.completion.model.DocumentReadEvidence;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
+import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
@@ -124,21 +125,63 @@ public class CompletionReviewer {
     Msg systemMessage = Msg.builder().role(MsgRole.SYSTEM).textContent(prompt).build();
     Msg userMessage = Msg.builder().role(MsgRole.USER).textContent(data).build();
     List<Msg> messages = List.of(systemMessage, userMessage);
-    GenerateOptions options =
-        GenerateOptions.builder()
-            .maxTokens(8192)
-            .reasoningEffort(properties.getCompletionReasoningEffort())
-            .build();
+    GenerateOptions.Builder optionBuilder = GenerateOptions.builder().maxTokens(8192);
+    {
+      com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining remaining =
+          tasks.remaining(lease);
+      Duration timeout = lease.policy().initialOptions().requestDeadline(remaining.activeMillis());
+      io.agentscope.core.model.ExecutionConfig executionConfig =
+          io.agentscope.core.model.ExecutionConfig.builder()
+              .maxAttempts(1)
+              .timeout(timeout)
+              .build();
+      optionBuilder.executionConfig(executionConfig);
+    }
+    GenerateOptions options = optionBuilder.build();
     List<ChatResponse> response =
         Flux.defer(
                 () -> {
                   if (!keepRunning.getAsBoolean()) {
                     return Flux.error(new CancellationException());
                   }
-                  tasks.reserveModel(lease);
+                  String operation = java.util.UUID.randomUUID().toString();
+                  if (!(model instanceof SelectedTaskModel)) {
+                    tasks.reserveModel(lease, operation, 8192);
+                  }
                   PersonalMemoryContext memory =
                       new PersonalMemoryContext(memories, lease.ownerId());
-                  return model.stream(memory.messages(messages), List.of(), options);
+                  Flux<ChatResponse> stream =
+                      model.stream(memory.messages(messages), List.of(), options);
+                  if (!(model instanceof SelectedTaskModel)) {
+                    if (!(model
+                        instanceof
+                        io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
+                      stream =
+                          stream.doOnNext(
+                              part -> {
+                                io.agentscope.core.model.ChatUsage usage = part.getUsage();
+                                if (usage != null
+                                    && usage.getInputTokens() >= 0
+                                    && usage.getOutputTokens() >= 0
+                                    && usage.getCachedTokens() >= 0
+                                    && usage.getCachedTokens() <= usage.getInputTokens()) {
+                                  tasks.settleModel(
+                                      lease,
+                                      operation,
+                                      usage.getInputTokens(),
+                                      usage.getOutputTokens(),
+                                      usage.getCachedTokens());
+                                }
+                              });
+                    }
+                    stream =
+                        stream.timeout(
+                            lease
+                                .policy()
+                                .initialOptions()
+                                .idleDeadline(tasks.remaining(lease).activeMillis()));
+                  }
+                  return stream;
                 })
             .subscribeOn(agentBlockingScheduler)
             .takeUntilOther(
@@ -148,7 +191,11 @@ public class CompletionReviewer {
                     .next()
                     .flatMap(ignored -> Mono.error(new CancellationException())))
             .collectList()
-            .block(Duration.ofSeconds(90));
+            .block(
+                lease
+                    .policy()
+                    .initialOptions()
+                    .requestDeadline(tasks.remaining(lease).activeMillis()));
     // 3. 只接受完整且符合约定的JSON，解析失败交由执行器按复核失败处理。
     String text =
         response.stream()

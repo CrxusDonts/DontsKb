@@ -36,7 +36,7 @@ class WorkspaceLauncherTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             config = DEV.load_config(root, create=True)
-            (root / 'agent-model.env').write_text('E2B_SANDBOX_API_KEY=unit-e2b-only\n')
+            (root / 'agent-model.env').write_text('E2B_SANDBOX_API_KEY=retired-e2b\nTEST_E2B_API_KEY=test-only\nBACKEND_AGENT_SANDBOX_STATE_MASTER_KEY=state-master\n')
             source = root / 'backend-app/target/donts-backend.jar'
             source.parent.mkdir(parents=True)
             source.write_bytes(b'owned-jar')
@@ -44,7 +44,7 @@ class WorkspaceLauncherTest(unittest.TestCase):
             (client / 'apps/web').mkdir(parents=True)
             (client / 'apps/web/vite.config.ts').touch()
             jar = root / 'frozen.jar'
-            arguments = SimpleNamespace(client_root=client, backend_port=8080, web_port=5173, blog_port=4321)
+            arguments = SimpleNamespace(client_root=client, backend_port=8080, web_port=5173)
             inherited = {'PATH': '/bin', 'JAVA_HOME': '/test-jdk',
                          'BACKEND_DATABASE_URL': 'foreign-database', 'NODE_OPTIONS': 'foreign-loader',
                          'SPRING_APPLICATION_JSON': 'foreign-config', 'JAVA_TOOL_OPTIONS': 'foreign-options'}
@@ -55,10 +55,12 @@ class WorkspaceLauncherTest(unittest.TestCase):
             self.assertEqual(jar.stat().st_mode & 0o777, 0o600)
             self.assertEqual(web_origin, 'http://localhost:5173')
             self.assertEqual(backend_origin, 'http://127.0.0.1:8080')
-            self.assertEqual([item[0] for item in commands], ['java', 'blog-build', 'blog', 'web'])
+            self.assertEqual([item[0] for item in commands], ['java', 'web'])
             backend = commands[0]
             self.assertEqual(backend[3]['BACKEND_DATABASE_URL'], config['BACKEND_DATABASE_URL'])
             self.assertIn('--spring.config.location=classpath:/application.yaml', backend[1])
+            self.assertNotIn('BACKEND_BLOG_STATIC_ROOT', backend[3])
+            self.assertNotIn('BLOG_STATIC_ROOT', commands[-1][3])
             for name, command, _, environment, _ in commands:
                 self.assertNotIn(config['BACKEND_DATABASE_PASSWORD'], ' '.join(command))
                 for key in ('NODE_OPTIONS', 'SPRING_APPLICATION_JSON', 'JAVA_TOOL_OPTIONS'):
@@ -68,7 +70,10 @@ class WorkspaceLauncherTest(unittest.TestCase):
                     self.assertNotIn('BACKEND_DATABASE_PASSWORD', environment)
                     self.assertNotIn('BACKEND_DATABASE_URL', environment)
                 else:
-                    self.assertEqual(environment['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'unit-e2b-only')
+                    self.assertNotIn('BACKEND_AGENT_SANDBOX_E2B_API_KEY', environment)
+                    self.assertEqual(environment['BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY'], 'state-master')
+                self.assertNotIn('TEST_E2B_API_KEY', environment)
+                self.assertNotIn('E2B_SANDBOX_API_KEY', environment)
 
     def test_readiness_distinguishes_finished_build_from_running_service_and_retries(self):
         build = Mock()

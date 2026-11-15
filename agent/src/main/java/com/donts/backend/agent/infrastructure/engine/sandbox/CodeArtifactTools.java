@@ -69,10 +69,8 @@ public class CodeArtifactTools {
    */
   private static final String DRAFT_ID = "draftId";
 
-  /**
-   * 作品清单 JSON 参数名。
-   */
-  private static final String MANIFEST = "manifestJson";
+  /** 原生对象清单参数名。 */
+  private static final String MANIFEST = "manifest";
 
   /**
    * 发布时的基准版本参数名。
@@ -94,12 +92,7 @@ public class CodeArtifactTools {
    */
   private final Scheduler agentBlockingScheduler;
 
-  public Toolkit attach(
-      Toolkit toolkit, ExecutionLease lease, ManagedSandbox sandbox, BooleanSupplier active) {
-    return attach(toolkit, lease, sandbox, active, ignored -> {});
-  }
-
-  public Toolkit attach(
+  public Toolkit attachV2(
       Toolkit toolkit,
       ExecutionLease lease,
       ManagedSandbox sandbox,
@@ -160,7 +153,7 @@ public class CodeArtifactTools {
             case PREPARE_CODE_ARTIFACT ->
                 code.reserve(
                     lease,
-                    JsonUtils.fromJson(text(input, MANIFEST), CodeArtifactManifest.class),
+                    JsonUtils.fromJson(manifest(input), CodeArtifactManifest.class),
                     call.getToolUseBlock().getId(),
                     number(input, BASE, 0));
             case COMMIT_CODE_ARTIFACT -> code.commit(lease, text(input, DRAFT_ID));
@@ -238,6 +231,13 @@ public class CodeArtifactTools {
     return number.intValue();
   }
 
+  private String manifest(Map<String, Object> input) {
+    if (!(input.get(MANIFEST) instanceof Map<?, ?> value)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return JsonUtils.toJson(value);
+  }
+
   private Set<String> fields(AgentTool tool) {
     return switch (tool) {
       case PREPARE_CODE_ARTIFACT -> Set.of(MANIFEST, BASE);
@@ -251,7 +251,7 @@ public class CodeArtifactTools {
   private String description(AgentTool tool) {
     return switch (tool) {
       case PREPARE_CODE_ARTIFACT ->
-          "冻结代码作品清单，不是保存成功。manifestJson例：{\"title\":\"绘图\",\"entrypoint\":\"main.py\",\"runtime\":\"python\",\"files\":[{\"role\":\"source\",\"relativePath\":\"main.py\",\"workspacePath\":\"main.py\"},{\"role\":\"environment\",\"relativePath\":\"requirements.txt\",\"workspacePath\":\"requirements.txt\"},{\"role\":\"outputs\",\"relativePath\":\"plot.png\",\"workspacePath\":\"plot.png\"}]}。先完成运行与修正，再准备清单，逐文件deliver_artifact后commit_code_artifact。修改已有作品在清单指定artifactId，另传已读baseVersion；不要携带asset或随意选择templateId。";
+          "冻结代码作品清单，不是保存成功。manifest例：{\"title\":\"绘图\",\"entrypoint\":\"main.py\",\"runtime\":\"python\",\"files\":[{\"role\":\"source\",\"relativePath\":\"main.py\",\"workspacePath\":\"main.py\"},{\"role\":\"environment\",\"relativePath\":\"requirements.txt\",\"workspacePath\":\"requirements.txt\"},{\"role\":\"outputs\",\"relativePath\":\"plot.png\",\"workspacePath\":\"plot.png\"}]}。先完成运行与修正，再准备清单，逐文件deliver_artifact后commit_code_artifact。修改已有作品在清单指定artifactId，另传已读baseVersion；不要携带asset或随意选择templateId。";
       case COMMIT_CODE_ARTIFACT -> "全清单交付完成后原子发布正式不可变版本。返回receipt才代表保存，冲突保留候选。";
       case FIND_CODE_ARTIFACTS -> "查询本人已发布作品；返回固定版本。匹配多项时向用户澄清，不擅自选择。";
       case LOAD_CODE_ARTIFACT ->
@@ -267,7 +267,7 @@ public class CodeArtifactTools {
           field,
           Set.of(BASE, VERSION, LIMIT).contains(field)
               ? ToolSchemas.integer()
-              : ToolSchemas.string());
+              : field.equals(MANIFEST) ? ToolSchemas.openObject() : ToolSchemas.string());
     }
     List<String> required =
         switch (tool) {

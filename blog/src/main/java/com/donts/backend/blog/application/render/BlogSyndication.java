@@ -71,6 +71,14 @@ public class BlogSyndication {
   }
 
   public String sitemapIndex(String key, String origin) {
+    return sitemapIndex(key, origin, false);
+  }
+
+  public String publicSitemapIndex(String key, String origin) {
+    return sitemapIndex(key, origin, true);
+  }
+
+  private String sitemapIndex(String key, String origin, boolean publicPath) {
     PublishingRules.httpUrl(origin);
     PageResult<PublicBlogPostSummary> result = publishing.publicPosts(key, "", "", true, 1, 1);
     long pages = Math.max(1, (result.total() + 99) / 100);
@@ -89,7 +97,18 @@ public class BlogSyndication {
             document,
             sitemap,
             SITEMAP_LOCATION,
-            origin + PublishingRules.PUBLIC_BLOG_API_PREFIX + key + "/sitemap/" + page + ".xml");
+            publicPath
+                ? origin
+                    + PublishingRules.PUBLIC_BLOG_PATH_PREFIX
+                    + key
+                    + "/-/sitemap.xml?page="
+                    + page
+                : origin
+                    + PublishingRules.PUBLIC_BLOG_API_PREFIX
+                    + key
+                    + "/sitemap/"
+                    + page
+                    + ".xml");
       }
       return BlogRenderer.serialize(document, false);
     } catch (ParserConfigurationException | TransformerException | RuntimeException _) {

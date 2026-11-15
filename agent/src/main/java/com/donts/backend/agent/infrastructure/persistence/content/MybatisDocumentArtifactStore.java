@@ -44,6 +44,11 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
   }
 
   @Override
+  public boolean unresolvedBinding(ExecutionLease lease, String id, int version) {
+    return mapper.unresolvedBinding(lease, id, version);
+  }
+
+  @Override
   public void save(DocumentArtifact artifact) {
     if (mapper.save(artifact, JsonUtils.toJson(artifact)) != 1) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -60,6 +65,13 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
   @Override
   public void reserve(ExecutionLease lease, long bytes, boolean correction) {
     if (mapper.reserve(lease, bytes, correction ? 1 : 0) != 1) {
+      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+    }
+  }
+
+  @Override
+  public void reserveV2(ExecutionLease lease, long bytes, boolean correction, int maximumRepairs) {
+    if (mapper.reserveV2(lease, bytes, correction ? 1 : 0, maximumRepairs) != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
   }

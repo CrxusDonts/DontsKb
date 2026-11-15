@@ -64,6 +64,9 @@ class CandidateHarnessTest {
   void modelReceivesPreciseErrorCorrectsThenInspectsBeforeItsFirstApprovalRequest() {
     TaskStore tasks = mock(TaskStore.class);
     when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
     KnowledgeApi knowledge = mock(KnowledgeApi.class);
     when(knowledge.renderMarkdown(any()))
         .thenReturn(new KnowledgeApi.MarkdownText("两栏", List.of()));
@@ -95,8 +98,45 @@ class CandidateHarnessTest {
             .runId("run")
             .goalRevision(1)
             .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
-    Toolkit toolkit = tools.toolkit(lease, () -> true);
+    var rows = new HashMap<String, ModelReference>();
+    var refStore =
+        new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+          public ModelReference insert(ModelReference reference) {
+            rows.put(reference.ref(), reference);
+            return reference;
+          }
+
+          public Optional<ModelReference> find(String ref) {
+            return Optional.ofNullable(rows.get(ref));
+          }
+        };
+    var references = new ModelReferences(refStore, tasks);
+    var currentTools =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
+            tools,
+            candidates,
+            references,
+            tasks,
+            Schedulers.immediate(),
+            new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
+                references,
+                mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class)),
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
+    Toolkit toolkit = currentTools.toolkit(lease, () -> true);
     for (String name : AgentToolCatalog.CORE_NAMES)
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
@@ -114,8 +154,7 @@ class CandidateHarnessTest {
       var badParams = ToolCallParam.builder().toolUseBlock(badUse).input(unknown).build();
       ToolResultBlock failure =
           toolkit.getTool("prepare_document_create").callAsync(badParams).block();
-      assertThat(failure.getOutput().toString()).contains("UNKNOWN_FIELD", "/unexpected");
-      if (i == 1) assertThat(failure.getOutput().toString()).contains("repair_stopped");
+      assertThat(failure.getOutput().toString()).contains("unexpected_field", "/unexpected");
     }
     AtomicInteger rounds = new AtomicInteger();
     String[] identity = new String[2];
@@ -148,38 +187,25 @@ class CandidateHarnessTest {
                             s ->
                                 s.contains("COLUMN_RATIOS_SUM_INVALID")
                                     && s.contains("/body/content/0/attrs/ratios"));
-                    CandidateView failure =
-                        JsonUtils.fromJson(results.getLast(), CandidateView.class);
-                    return response(
-                        "fix",
-                        "prepare_document_create",
-                        input(60, 40, failure.candidateId(), failure.candidateVersion()));
+                    Map<?, ?> failure = JsonUtils.fromJson(results.getLast(), Map.class);
+                    Map<String, Object> correction = new LinkedHashMap<>(input(60, 40, null, null));
+                    correction.put("candidateRef", failure.get("candidateRef"));
+                    return response("fix", "revise_document_candidate", correction);
                   }
                   if (round == 3) {
-                    CandidateView ready =
-                        JsonUtils.fromJson(results.getLast(), CandidateView.class);
-                    assertThat(ready.status()).isEqualTo("ready");
-                    assertThat(ready.candidateVersion()).isEqualTo(2);
-                    identity[0] = ready.candidateId();
-                    identity[1] = ready.digest();
+                    Map<?, ?> ready = JsonUtils.fromJson(results.getLast(), Map.class);
+                    assertThat(ready.get("status")).isEqualTo("ready");
+                    identity[0] = (String) ready.get("candidateRef");
+                    assertThat(identity[0]).isNotBlank();
                     return response(
                         "inspect",
                         "inspect_document_candidate",
-                        Map.of(
-                            "candidateId", identity[0], "candidateVersion", 2, "view", "native"));
+                        Map.of("candidateRef", identity[0], "view", "native"));
                   }
                   assertThat(round).isEqualTo(4);
                   assertThat(results.getLast()).contains("左", "右", "columns");
                   return response(
-                      "ask",
-                      "request_document_approval",
-                      Map.of(
-                          "candidateId",
-                          identity[0],
-                          "candidateVersion",
-                          2,
-                          "digest",
-                          identity[1]));
+                      "ask", "apply_document_candidate", Map.of("candidateRef", identity[0]));
                 });
           }
         };
@@ -191,8 +217,16 @@ class CandidateHarnessTest {
             Schedulers.immediate(),
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+    var asks = new HashSet<>(toolkit.getToolNames());
+    asks.retainAll(AgentToolCatalog.WRITES);
     try (var harness =
-        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution)) {
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            execution,
+            Set.copyOf(toolkit.getToolNames()),
+            asks)) {
       var events =
           harness
               .streamEvents(
@@ -209,11 +243,11 @@ class CandidateHarnessTest {
       assertThat(rounds).hasValue(4);
       assertThat(asking)
           .singleElement()
-          .satisfies(call -> assertThat(call.getName()).isEqualTo("request_document_approval"));
+          .satisfies(call -> assertThat(call.getName()).isEqualTo("apply_document_candidate"));
       assertThat(store.data).hasSize(1);
       assertThat(store.data.values().iterator().next().version()).isEqualTo(2);
       verifyNoInteractions(approvals);
-      assertThat(tools.request(lease, asking.getFirst()).proposal().id())
+      assertThat(currentTools.request(lease, asking.getFirst()).proposal().id())
           .isEqualTo("pending-proposal");
     }
   }

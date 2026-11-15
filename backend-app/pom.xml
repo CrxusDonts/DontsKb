@@ -8,6 +8,10 @@
     <version>0.0.1-SNAPSHOT</version>
   </parent>
   <artifactId>backend-app</artifactId>
+  <properties>
+    <!-- Built by the client resource project before packaging, never by article publication. -->
+    <blog.assets.directory>${project.basedir}/../.local/blog-assets</blog.assets.directory>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>com.donts</groupId>
@@ -101,7 +105,44 @@
   </dependencies>
   <build>
     <finalName>donts-backend</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${blog.assets.directory}</directory>
+        <targetPath>static/blog-assets</targetPath>
+        <includes>
+          <include>**/*</include>
+          <include>.vite/manifest.json</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>require-blog-browser-assets</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireFilesExist>
+                  <message>Build the blog browser assets first and set -Dblog.assets.directory to their output directory.</message>
+                  <files>
+                    <file>${blog.assets.directory}/.vite/manifest.json</file>
+                    <file>${project.build.outputDirectory}/static/blog-assets/.vite/manifest.json</file>
+                  </files>
+                </requireFilesExist>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
@@ -129,6 +170,8 @@
               <!-- Agent验收需要脚本注入专用数据库和协议夹具，不进入普通integration。 -->
               <excludes>
                 <exclude>**/Agent*AcceptanceIT.java</exclude>
+                <!-- 此项由 test_rich_content.py 单独创建专用空库，CI 显式执行。 -->
+                <exclude>**/SchemaBaselineAcceptanceIT.java</exclude>
               </excludes>
             </configuration>
           </plugin>
@@ -154,6 +197,11 @@
               <failIfNoTests>true</failIfNoTests>
               <includes>
                 <include>**/AgentPersistenceAcceptanceIT.java</include>
+                <include>**/AgentExecutionPolicyAcceptanceIT.java</include>
+                <include>**/AgentModelSwitchingAcceptanceIT.java</include>
+                <include>**/AgentModelHttpAcceptanceIT.java</include>
+                <include>**/AgentExecutionResultsAcceptanceIT.java</include>
+                <include>**/AgentQueueSignalIT.java</include>
                 <include>**/AgentMcpAcceptanceIT.java</include>
                 <include>**/AgentExternalActionAcceptanceIT.java</include>
                 <include>**/AgentMaterialStorageAcceptanceIT.java</include>

@@ -34,13 +34,25 @@ class CompletionReviewerTest {
               .ownerId("owner")
               .conversationId("conversation")
               .kind(TaskKind.fromCode(kind))
+              .policy(
+                  ExecutionPolicySnapshot.builder()
+                      .ownerId("owner")
+                      .taskId("task")
+                      .budgetEpoch(1)
+                      .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                      .modelId("m")
+                      .modelVersion("v")
+                      .initialOptions(
+                          com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                              .defaults())
+                      .build())
               .goal("目标")
               .build();
       var task = TaskView.builder().id("task").plan("核对材料").proposals(List.of()).build();
       when(tasks.snapshot("owner", "conversation"))
           .thenReturn(new ConversationSnapshot(null, List.of(task), 0));
+      when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
       var properties = new AgentModelProperties();
-      properties.setCompletionReasoningEffort("none");
       var reservations = new AtomicInteger();
       Model provider =
           new Model() {
@@ -51,7 +63,7 @@ class CompletionReviewerTest {
             public Flux<ChatResponse> stream(
                 List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
               assertThat(tools).isEmpty();
-              assertThat(options.getReasoningEffort()).isEqualTo("none");
+              assertThat(options.getReasoningEffort()).isNull();
               if (kind.equals("edit")) {
                 Map<?, ?> data = JsonUtils.fromJson(messages.getLast().getTextContent(), Map.class);
                 assertThat((List<?>) data.get("documentReads")).hasSize(1);
@@ -99,7 +111,9 @@ class CompletionReviewerTest {
                       .build());
             }
           };
-      doAnswer(ignored -> reservations.incrementAndGet()).when(tasks).reserveModel(lease);
+      doAnswer(ignored -> reservations.incrementAndGet())
+          .when(tasks)
+          .reserveModel(eq(lease), anyString(), eq(8192));
       var reviewer =
           new CompletionReviewer(
               tasks,
@@ -134,5 +148,63 @@ class CompletionReviewerTest {
       if (kind.equals("research")) verify(materials).evidence(lease);
       else verify(approvals).evidence(lease);
     }
+  }
+
+  @Test
+  void officialReviewUsageRemainsReservedWhileTrustedModelCanSettle() {
+    var tasks = mock(TaskStore.class);
+    var approvals = mock(ApprovalService.class);
+    var materials = mock(KnowledgeMaterials.class);
+    var policy = mock(ExecutionPolicySnapshot.class);
+    when(policy.initialOptions())
+        .thenReturn(
+            new com.donts.backend.agent.application.model.dto.ModelExecutionOptions(
+                null, 16384, 180));
+    var lease =
+        ExecutionLease.builder()
+            .taskId("task")
+            .ownerId("owner")
+            .conversationId("conversation")
+            .kind(TaskKind.RESEARCH)
+            .goal("目标")
+            .policy(policy)
+            .build();
+    var task = TaskView.builder().id("task").plan("plan").proposals(List.of()).build();
+    when(tasks.snapshot("owner", "conversation"))
+        .thenReturn(new ConversationSnapshot(null, List.of(task), 0));
+    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
+    var properties = new AgentModelProperties();
+    var reviewer =
+        new CompletionReviewer(
+            tasks,
+            approvals,
+            materials,
+            Schedulers.immediate(),
+            properties,
+            new com.donts.backend.agent.infrastructure.engine.completion
+                .DocumentReadEvidenceReader(),
+            mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+    var usage = ChatUsage.builder().inputTokens(31).outputTokens(17).cachedTokens(5).build();
+    var response =
+        ChatResponse.builder()
+            .usage(usage)
+            .content(
+                List.of(
+                    TextBlock.builder()
+                        .text(
+                            "{\"covered\":true,\"grounded\":true,\"limitations\":true,\"missing\":[]}")
+                        .build()))
+            .finishReason("stop")
+            .build();
+    var official =
+        mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    when(official.stream(anyList(), anyList(), any())).thenReturn(Flux.just(response));
+    reviewer.review(official, lease, "答案", () -> true, List.of());
+    verify(tasks).reserveModel(eq(lease), anyString(), eq(8192));
+    verify(tasks, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
+    var trusted = mock(Model.class);
+    when(trusted.stream(anyList(), anyList(), any())).thenReturn(Flux.just(response));
+    reviewer.review(trusted, lease, "答案", () -> true, List.of());
+    verify(tasks).settleModel(eq(lease), anyString(), eq(31), eq(17), eq(5));
   }
 }

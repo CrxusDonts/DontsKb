@@ -22,6 +22,8 @@ import lombok.Builder;
  * @param history        执行开始时冻结的完整历史问答窗口
  * @param kind           任务类型枚举
  * @param previousOutput 恢复前的模型输出，可为空
+ * @param workingSet 本目标冻结的只读事实
+ * @param policy policy 的值
  */
 @Builder(toBuilder = true)
 public record ExecutionLease(
@@ -37,7 +39,9 @@ public record ExecutionLease(
     String modelVersion,
     HistoryWindow history,
     TaskKind kind,
-    String previousOutput) {
+    String previousOutput,
+    ExecutionPolicySnapshot policy,
+    com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot workingSet) {
   /**
    * 获取必填的任务类型；若租约缺失任务类型则按非法输入拒绝。
    *

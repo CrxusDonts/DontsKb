@@ -1,6 +1,7 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -33,6 +34,10 @@ class ResearchPlanWorkflowTest {
   @Test
   void researchPlanPromptsAndResultsNeverAskForUnavailableExit() {
     var tasks = mock(TaskStore.class);
+    org.mockito.Mockito.when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                600_000, 128));
     var lease =
         ExecutionLease.builder()
             .runId("run")
@@ -47,6 +52,18 @@ class ResearchPlanWorkflowTest {
             .modelVersion("v1")
             .history(HistoryWindow.freeze(List.of()))
             .kind(TaskKind.RESEARCH)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("model")
+                    .modelVersion("v1")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .previousOutput("")
             .build();
     var count = new AtomicInteger();
@@ -120,7 +137,11 @@ class ResearchPlanWorkflowTest {
               .doesNotContain("Error", "not allowed", "denied", "Permission");
     }
     verify(tasks).plan(lease, "- 核对知识材料");
-    verify(tasks).reserveTool(lease, "plan_enter");
-    verify(tasks).reserveTool(lease, "plan_write");
+    verify(tasks)
+        .reserveTool(
+            eq(lease), eq("plan_enter"), anyString(), anyString(), anyBoolean(), anyBoolean());
+    verify(tasks)
+        .reserveTool(
+            eq(lease), eq("plan_write"), anyString(), anyString(), anyBoolean(), anyBoolean());
   }
 }

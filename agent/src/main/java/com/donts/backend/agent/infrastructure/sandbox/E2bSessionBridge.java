@@ -9,7 +9,6 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import io.agentscope.harness.agent.sandbox.*;
-import java.time.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -57,9 +56,11 @@ public class E2bSessionBridge {
     try {
       SandboxSessionSpec spec =
           SandboxSessionSpec.builder()
+              .ownerId(run.ownerId())
+              .credentialVersion(run.credentialVersion())
               .operationId(run.operationId())
               .templateId(run.templateId())
-              .deadline(run.deadline())
+              .deadline(run.taskDeadline() == null ? run.deadline() : run.taskDeadline())
               .mayCreate(create)
               .serializedState(
                   create ? null : vault.open(run.ownerId(), run.id(), run.sealedState()))
@@ -67,15 +68,22 @@ public class E2bSessionBridge {
       session = runtime.prepare(spec);
       session.start();
       String sealed = vault.seal(run.ownerId(), run.id(), session.serializeState());
-      SandboxRun saved = runs.created(run, session.remoteId(), sealed);
+      runs.confirmedConnection(
+          lease, run.id(), session.remoteId(), sealed, session.verifiedEndAt());
+      SandboxRun saved;
       runs.running(lease, run.id());
       Sandbox admin = session.projector();
+      saved =
+          runs.confirmedConnection(
+              lease, run.id(), session.remoteId(), sealed, session.verifiedEndAt());
       E2bWorkspaceFiles files =
           new E2bWorkspaceFiles(session.getSandbox(), session.files(6291456), admin);
       FencedSandbox fenced =
           new FencedSandbox(session.getSandbox(), lease, saved, runs, files, commands);
-      return new E2bRunSession(fenced, saved, runs, session);
-    } catch (Exception failure) {
+      E2bRunSession result = new E2bRunSession(fenced, saved, runs, session);
+      result.startRenewal(lease);
+      return result;
+    } catch (Exception _) {
       try {
         if (session != null && session.remoteId() != null) {
           runs.created(run, session.remoteId(), null);

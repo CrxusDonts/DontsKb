@@ -22,6 +22,10 @@ public enum ErrorCode {
    * 后台任务运行租约已被新接管者抢占或过期。
    */
   AGENT_LEASE_LOST("agent_lease_lost", "执行租约已失效", 409),
+  /** 模型估计上下文超过已知窗口，需要缩小读取范围。 */
+  AGENT_SCOPE_REQUIRED("scope_required", "上下文可能超过模型窗口，请缩小读取范围", 409),
+  /** 原始只读结果引用已超过保留期限。 */
+  AGENT_RESULT_EXPIRED("agent_result_expired", "执行结果已过期", 410),
   /**
    * 客户端游标对应的增量事件已过保留期，需重新拉取会话快照。
    */

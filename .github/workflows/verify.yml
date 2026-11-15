@@ -1,7 +1,6 @@
 name: Verify
 
 on:
-  push:
   pull_request:
   workflow_dispatch:
 
@@ -32,6 +31,8 @@ jobs:
           python3 scripts/check_docs.py
       - name: Quality, build, Mock regressions and real PostgreSQL / Redis acceptance
         run: ./mvnw -B -ntp verify -Pintegration
+      - name: Fresh SQL baseline and next increment on an owned PostgreSQL
+        run: python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v4

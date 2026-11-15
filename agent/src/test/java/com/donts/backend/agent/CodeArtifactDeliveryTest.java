@@ -54,6 +54,7 @@ class CodeArtifactDeliveryTest {
         .thenReturn(
             Optional.of(
                 SandboxRun.builder()
+                    .credentialVersion("version")
                     .id("sandbox")
                     .ownerId("owner")
                     .taskId("task")
@@ -190,6 +191,7 @@ class CodeArtifactDeliveryTest {
         .thenReturn(
             Optional.of(
                 SandboxRun.builder()
+                    .credentialVersion("version")
                     .id("sandbox")
                     .ownerId("owner")
                     .taskId("task")

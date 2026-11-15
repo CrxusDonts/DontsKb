@@ -135,7 +135,7 @@ class ClientRuntime:
         for output in self.outputs:
             output.close()
 
-    def exercise(self, skip_blog_build: bool):
+    def exercise(self):
         jar = ROOT / 'backend-app/target/donts-backend.jar'
         acceptance = self.client / 'apps/web/scripts/client-acceptance.mjs'
         if not jar.is_file() or not acceptance.is_file():
@@ -149,10 +149,9 @@ class ClientRuntime:
                                                {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test',
                                                 'POSTGRES_PASSWORD': password}, [])
         _, redis_port = self.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
-        backend_port, web_port, blog_port = free_port(), free_port(), free_port()
+        backend_port, web_port = free_port(), free_port()
         backend_origin = f'http://127.0.0.1:{backend_port}'
         web_origin = f'http://127.0.0.1:{web_port}'
-        blog_origin = f'http://127.0.0.1:{blog_port}'
         access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
         _, s3_port = self.start_container('s3', 'chrislusf/seaweedfs:4.52', 8333,
                                        {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret,
@@ -175,23 +174,16 @@ class ClientRuntime:
                        'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}',
                        'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'client-test',
                        'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret,
-                       'BACKEND_APP_ORIGIN': web_origin}
+                       'BACKEND_APP_ORIGIN': web_origin,
+                       'BACKEND_BLOG_PUBLIC_ORIGIN': web_origin,
+                       'BACKEND_BLOG_APP_ORIGINS': web_origin}
         java = str(Path(self.environment['JAVA_HOME']) / 'bin/java') if self.environment.get('JAVA_HOME') else 'java'
         command = [java, '-jar', str(frozen_jar), '--spring.config.location=classpath:/application.yaml']
         self.run([*command, '--backend.initialize-user=client-test'],
                  {**backend_env, 'BACKEND_INITIAL_PASSWORD': password}, ROOT, 'initialize', 90)
         backend = self.launch([*command, f'--server.port={backend_port}'], backend_env, ROOT, 'java')
         self.wait_http(backend_origin + '/health/ready', backend)
-        client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': backend_origin,
-                      'DONTS_BLOG_ORIGIN': blog_origin, 'BLOG_API_ORIGIN': backend_origin,
-                      'BLOG_ORIGIN': web_origin, 'APP_ORIGIN': web_origin,
-                      'APP_ORIGINS': web_origin,
-                      'HOST': '127.0.0.1', 'PORT': str(blog_port)}
-        if not skip_blog_build:
-            self.run(['corepack', 'pnpm', '--filter', '@dontskb/blog', 'build'],
-                     client_env, self.client, 'blog-build')
-        blog = self.launch(['node', 'apps/blog/dist/server/entry.mjs'], client_env, self.client, 'blog')
-        self.wait_http(blog_origin + '/health', blog)
+        client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': backend_origin}
         web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite',
                            '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
                           client_env, self.client, 'web')
@@ -208,7 +200,6 @@ class ClientRuntime:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, required=True)
-    parser.add_argument('--skip-blog-build', action='store_true', help='Use the explicitly prebuilt migrated blog.')
     arguments = parser.parse_args()
     signal.signal(signal.SIGTERM, stop)
     run_id = secrets.token_hex(6)
@@ -216,7 +207,7 @@ def main() -> int:
     directory.mkdir(parents=True, mode=0o700)
     runtime = ClientRuntime(directory, arguments.client_root.resolve(), run_id)
     try:
-        runtime.exercise(arguments.skip_blog_build)
+        runtime.exercise()
         print(f'Real Java/client acceptance passed. Private evidence: {directory}')
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:

@@ -23,6 +23,7 @@ class SandboxRuntimeLifecycleTest {
         ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").build();
     SandboxRun previous =
         SandboxRun.builder()
+            .credentialVersion("version")
             .id("sandbox")
             .ownerId("owner")
             .status("running")

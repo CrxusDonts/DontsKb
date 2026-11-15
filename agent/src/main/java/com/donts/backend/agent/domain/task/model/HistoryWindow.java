@@ -20,8 +20,11 @@ public record HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
     int characters = 0;
     for (int i = history.size() - 1; i >= 0; i--) {
       ConversationExchange entry = history.get(i);
-      int size = entry.question().length() + entry.answer().length();
-      if (selected.size() < 4 && characters + size <= 24000) {
+      int size =
+          (entry.question() == null ? 0 : entry.question().length())
+              + (entry.answer() == null ? 0 : entry.answer().length())
+              + (entry.reason() == null ? 0 : entry.reason().length());
+      if (selected.size() < 12 && characters + size <= 24000) {
         selected.addFirst(entry);
         characters += size;
       }

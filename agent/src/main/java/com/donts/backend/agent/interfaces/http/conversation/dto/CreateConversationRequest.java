@@ -4,5 +4,8 @@ package com.donts.backend.agent.interfaces.http.conversation.dto;
  * 创建会话的幂等输入。
  *
  * @param operationId 客户端生成的 UUID 操作标识，重试复用原值
+ * @param initialModelSelection 可选初始模型确认，和会话创建原子提交
  */
-public record CreateConversationRequest(String operationId) {}
+public record CreateConversationRequest(
+    String operationId,
+    com.donts.backend.agent.application.model.dto.ModelSelection initialModelSelection) {}

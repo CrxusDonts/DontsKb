@@ -4,7 +4,6 @@ import static com.donts.backend.agent.infrastructure.engine.AgentModelFactoryTes
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.model.ModelSettings;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
@@ -15,7 +14,6 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.*;
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import reactor.core.scheduler.Schedulers;
 
 class ResponsesNativeStreamingTest {
@@ -90,28 +88,21 @@ class ResponsesNativeStreamingTest {
           }
         });
     server.start();
-    var bound =
-        new Binder(
-            new MapConfigurationPropertySource(
-                Map.of(
-                    "backend.agent.enabled",
-                    "true",
-                    "backend.agent.allow-loopback-http",
-                    "true",
-                    "backend.agent.base-url",
-                    base(server),
-                    "backend.agent.api-key",
-                    "local-synthetic",
-                    "backend.agent.model-name",
-                    "local",
-                    "backend.agent.reasoning-summary",
-                    "true")));
-    var properties = bound.bind("backend.agent", Bindable.of(AgentModelProperties.class)).get();
-    var settings = mock(ModelSettings.class);
+    var configuration =
+        com.donts.backend.agent.application.model.dto.ModelConfiguration.builder()
+            .id("fixture-version")
+            .ownerId("owner")
+            .revision(1)
+            .baseUrl(base(server))
+            .modelName("local")
+            .enabled(true)
+            .reasoningSummary(true)
+            .credential("fixture-cipher")
+            .build();
     try {
-      var factory = new AgentModelFactory(properties, settings);
+      var factory = ModelTestFactory.factory(configuration, "local-synthetic");
       var subscription =
-          factory.create().stream(messages(), List.of(), null)
+          ModelTestFactory.create(factory).stream(messages(), List.of(), null)
               .subscribeOn(Schedulers.boundedElastic())
               .subscribe(
                   response -> {
@@ -130,8 +121,7 @@ class ResponsesNativeStreamingTest {
                   done::countDown);
       try {
         assertThat(flushed.await(3, TimeUnit.SECONDS)).isTrue();
-        assertThat(request.get().get("reasoning"))
-            .isEqualTo(Map.of("summary", "auto", "effort", "low"));
+        assertThat(request.get().get("reasoning")).isEqualTo(Map.of("summary", "auto"));
         assertThat(summary.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(tool.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(done.getCount()).isEqualTo(1);

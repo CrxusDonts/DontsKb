@@ -68,6 +68,8 @@ python3 scripts/dev.py run
 curl --fail http://127.0.0.1:8080/health/ready
 ```
 
+当前 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅支持全新空数据库；2026-11-15 经用户明确授权归并旧 V1–V67 的 64 份迁移，后续变更从 V2 起增量追加。已应用旧链的开发库不能直接运行当前版本，也不会自动 repair、修改 Flyway history 或清库；新库与文章导入边界见[运维说明](docs/operations.md#新-v1-基线与文章迁入)。
+
 开发脚本自动生成本地中间件凭据，保存于 Git 忽略的 `.local/` 目录，重复启动保留已有配置与数据。手工配置、端口调整和 IDE 调试见[开发指南](docs/development.md)。
 
 按 `Ctrl+C` 停止后端；停止开发中间件并保留数据卷：
@@ -84,7 +86,7 @@ python3 scripts/dev.py down
 python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 ```
 
-将路径替换为已安装依赖的 DontsKb 客户端仓库。该命令启动后端（8080）、Web（5173）和博客阅读端（4321）；客户端环境要求见[测试与联调说明](docs/testing.md)。
+将路径替换为已安装依赖的 DontsKb 客户端仓库。该命令启动后端（8080）和 Web（5173）；博客由发布构建生成静态文件，Java 提供公开访问核验；客户端环境要求见[测试与联调说明](docs/testing.md)。
 
 ## 项目结构
 
@@ -98,7 +100,7 @@ python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 ├── blog/          # 博客发布与公开快照
 ├── agent/         # 个人 Agent、任务与工具集成
 ├── backend-app/   # 应用启动、模块组装、全局搜索与数据库迁移
-├── scripts/       # 本地开发、联调与验证入口
+├── scripts/       # 开发与验收入口；acceptance/agent 为内部场景包
 └── docs/          # 开发文档、公开契约与技术决策
 ```
 
@@ -114,7 +116,7 @@ python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 | `python3 -m unittest discover -s scripts/tests` | 开发与验证脚本测试 |
 | `python3 scripts/check_docs.py` | 本地文档链接检查 |
 
-集成测试自行创建临时中间件，无需提前执行 `dev.py up`。测试选择、环境隔离与客户端验收见[测试说明](docs/testing.md)。
+脚本分类与入口见[脚本导航](scripts/README.md)。集成测试自行创建临时中间件，无需提前执行 `dev.py up`。测试选择、环境隔离与客户端验收见[测试说明](docs/testing.md)。
 
 构建产物为 `backend-app/target/donts-backend.jar`。本地构建容器镜像：
 

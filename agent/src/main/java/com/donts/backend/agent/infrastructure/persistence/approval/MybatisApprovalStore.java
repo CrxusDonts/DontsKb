@@ -46,6 +46,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisApprovalStore implements ApprovalStore {
+  /** 提案完成后唤醒可继续执行的任务。 */
+  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setTaskQueueSignal(
+      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
+    this.queueSignal = signal;
+  }
+
   /**
    * 收集条目提案无固定已有目标时的占位目标标识。
    */
@@ -302,6 +311,9 @@ public class MybatisApprovalStore implements ApprovalStore {
     mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
     if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
+      if (queueSignal != null) {
+        queueSignal.afterCommitWake();
+      }
     }
     events.appendTask(task, ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);
@@ -469,6 +481,9 @@ public class MybatisApprovalStore implements ApprovalStore {
     mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
     if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
+      if (queueSignal != null) {
+        queueSignal.afterCommitWake();
+      }
     }
     events.appendTask(task, ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);

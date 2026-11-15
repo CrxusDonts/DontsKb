@@ -13,6 +13,7 @@ import time
 SCRIPTS=Path(__file__).resolve().parent
 sys.path.insert(0,str(SCRIPTS))
 from test_client import ClientRuntime, ROOT
+sys.path.insert(0, str(ROOT))
 
 
 def validate_test_database(url):
@@ -21,10 +22,10 @@ def validate_test_database(url):
 
 
 def validate_real_environment(values):
-    key=values.get('BACKEND_AGENT_SANDBOX_E2B_API_KEY') or values.get('E2B_SANDBOX_API_KEY')
-    if not key:
-        raise RuntimeError('Real E2B mode requires an explicit private Key; synthetic fallback forbidden')
-    return {**{k:v for k,v in values.items() if k.startswith('BACKEND_AGENT_')},'BACKEND_AGENT_SANDBOX_E2B_API_KEY':key}
+    required = ('TEST_E2B_API_KEY', 'TEST_E2B_TEMPLATE_ID')
+    if any(not values.get(name) for name in required):
+        raise RuntimeError('Real E2B mode requires explicit TEST_E2B_API_KEY and TEST_E2B_TEMPLATE_ID')
+    return {name: values[name] for name in required}
 
 
 def database_acceptance(runtime,test_class,target):
@@ -64,13 +65,8 @@ def database_acceptance(runtime,test_class,target):
 def runtime_acceptance(runtime, args):
     from agent_config import read_agent_file
     values = validate_real_environment(read_agent_file(args.env_file)) if args.env_file else validate_real_environment({})
-    selected = ROOT / '.local/e2b-sandbox.json'
-    template = values.get('BACKEND_AGENT_SANDBOX_TEMPLATE_ID')
-    if not template and selected.is_file() and not selected.is_symlink():
-        template = json.loads(selected.read_text())['templateId']
-    if not template:
-        raise RuntimeError('A fixed private E2B template is required')
-    env = {**runtime.environment, **values, 'BACKEND_AGENT_SANDBOX_TEMPLATE_ID': template, 'TEST_REAL_E2B': 'true', 'TEST_EVIDENCE_DIR': str(runtime.directory)}
+    template = values['TEST_E2B_TEMPLATE_ID']
+    env = {**runtime.environment, **values, 'TEST_REAL_E2B': 'true', 'TEST_EVIDENCE_DIR': str(runtime.directory)}
     runtime.run(['./mvnw', '-q', '-pl', 'agent', '-am', '-Dspotless.check.skip=true', '-Dtest=SandboxE2bRuntimeTest',
                  '-Dsurefire.failIfNoSpecifiedTests=false', 'test'], env, ROOT, 'real-e2b-sdk', 300)
     import xml.etree.ElementTree as ET
@@ -104,21 +100,27 @@ def full_acceptance(runtime,args):
         import shutil
         shutil.copyfile(runtime.directory/'report.json',runtime.directory/'database-report.json')
     if args.real_e2b:
-        raw=validate_real_environment(read_agent_file(args.env_file))
-        values=load_agent_config(ROOT,raw)
-        for key in ['BACKEND_AGENT_SANDBOX_E2B_API_KEY','BACKEND_AGENT_SANDBOX_TEMPLATE_ID','BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY']:
-            if not values.get(key):raise RuntimeError('Missing private E2B execution configuration: '+key)
-            selected[key]=values[key]
-        selected['BACKEND_AGENT_SANDBOX_ENABLED']='true'
+        raw = read_agent_file(args.env_file)
+        selected.update(validate_real_environment(raw))
+        values = load_agent_config(ROOT, raw)
+        state_key = values.get('BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY')
+        if not state_key:
+            raise RuntimeError('Missing sandbox state encryption key')
+        selected['BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY'] = state_key
     if args.real_model:
         if not args.real_e2b:raise RuntimeError('Real model sandbox acceptance requires real-e2b')
         from agent_config import read_agent_file
         raw=read_agent_file(args.env_file)
-        for key in ['BACKEND_AGENT_BASE_URL','BACKEND_AGENT_API_KEY','BACKEND_AGENT_MODEL_NAME']:
+        for key in ['TEST_MODEL_BASE_URL','TEST_MODEL_API_KEY','TEST_MODEL_NAME']:
             if not raw.get(key):raise RuntimeError('Real model requires explicit provider configuration: '+key)
             selected[key]=raw[key]
+    scenario = getattr(args, 'scenario', 'sandbox')
+    if scenario == 'mysql':
+        from scripts.acceptance.agent.mysql import real_environment
+        selected = real_environment(selected, args.runs)
     app=AgentRuntime(runtime.directory,runtime.client,runtime.run_id)
-    app.api_style='responses';app.scenario='sandbox';app.real_e2b=args.real_e2b;app.real_model=args.real_model;app.sandbox_environment=selected
+    app.api_style='responses';app.scenario=scenario;app.real_e2b=args.real_e2b;app.real_model=args.real_model;app.sandbox_environment=selected
+    app.mysql_runs = getattr(args, 'runs', 3)
     completed=False
     cleanup={'verified':not args.real_e2b,'forced':0}
     try:
@@ -136,13 +138,20 @@ def full_acceptance(runtime,args):
                         os.killpg(child.pid,signal.SIGKILL);child.wait(timeout=10)
                     except ProcessLookupError:pass
             if args.real_e2b:
-                from agent_sandbox_acceptance import cleanup_remote
-                cleanup=cleanup_remote(app,selected['BACKEND_AGENT_SANDBOX_E2B_API_KEY'])
+                from scripts.acceptance.agent.sandbox import cleanup_remote
+                cleanup=cleanup_remote(app,selected['TEST_E2B_API_KEY'])
         except Exception as failure:
             cleanup={'verified':False,'forced':0,'failureType':type(failure).__name__}
         finally:
             (app.directory/'remote-cleanup.json').write_text(json.dumps(cleanup)+'\n')
-            app.close()
+            closed = False
+            try:
+                app.close()
+                closed = True
+            finally:
+                if scenario == 'mysql':
+                    from scripts.acceptance.agent.mysql import finalize_report
+                    finalize_report(app.directory, cleanup, execution_failed=not completed or not closed)
     if completed and (not cleanup['verified'] or cleanup['forced']):raise RuntimeError('Product remote cleanup was not independently verified; test cleanup cannot count as success')
 
 
@@ -157,7 +166,13 @@ def main():
     parser.add_argument('--real-model',action='store_true')
     parser.add_argument('--skip-browser',action='store_true',help='Explicit provider-only rerun after the shared browser flow has passed')
     parser.add_argument('--env-file',type=Path)
+    parser.add_argument('--scenario', choices=['sandbox', 'mysql'], default='sandbox')
+    parser.add_argument('--runs', type=int, default=3)
+    parser.add_argument('--model-supports-vision', action='store_true',
+                        help='Explicitly declare verified image support for the owned MySQL test profile')
     args=parser.parse_args()
+    from scripts.acceptance.agent.mysql import validate_mode
+    validate_mode(args)
     if args.real_e2b:
         from agent_config import read_agent_file
         values=read_agent_file(args.env_file) if args.env_file else {}

@@ -62,15 +62,9 @@ class PersonalModelFactoryTest {
           exchange.close();
         });
     server.start();
-    var props = new AgentModelProperties();
-    props.setEnabled(true);
-    props.setAllowLoopbackHttp(true);
-    props.setApiKey("synthetic");
-    props.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
-    props.setModelName("reasoning");
     try {
-      var factory = new AgentModelFactory(props, mock(ModelSettings.class));
-      var model = factory.create();
+      var factory = ModelTestFactory.factory("http://127.0.0.1:" + server.getAddress().getPort());
+      var model = ModelTestFactory.create(factory);
       assertThatCode(
               () ->
                   model.stream(
@@ -134,9 +128,8 @@ class PersonalModelFactoryTest {
         });
     server.start();
     var properties = new AgentModelProperties();
-    properties.setEnabled(true);
     properties.setAllowLoopbackHttp(true);
-    var settings = mock(ModelSettings.class);
+    var settings = mock(ModelVersions.class);
     var old =
         ModelConfiguration.builder()
             .id(UUID.randomUUID().toString())
@@ -149,21 +142,18 @@ class PersonalModelFactoryTest {
             .build();
     var current =
         old.toBuilder().id(UUID.randomUUID().toString()).revision(2).modelName("new-model").build();
-    when(settings.current("owner")).thenReturn(Optional.of(current));
     when(settings.pinned("owner", old.id())).thenReturn(Optional.of(old));
     when(settings.pinned("other", old.id())).thenReturn(Optional.empty());
-    when(settings.storageAvailable()).thenReturn(true);
     when(settings.key(old)).thenReturn("old-synthetic-key");
     try {
-      var factory = new AgentModelFactory(properties, settings);
-      assertThat(factory.binding("owner").name()).isEqualTo("new-model");
+      var factory = new AgentModelFactory(settings);
       var lease =
           ExecutionLease.builder()
               .ownerId("owner")
               .modelId(old.id())
               .modelVersion(old.id())
               .build();
-      factory.create(lease).stream(
+      ModelTestFactory.create(factory, lease).stream(
               List.of(Msg.builder().role(MsgRole.USER).textContent("hello").build()),
               List.of(),
               null)
@@ -171,7 +161,8 @@ class PersonalModelFactoryTest {
           .block(Duration.ofSeconds(8));
       assertThat(count).hasValue(1);
       assertThat(body.get()).contains("old-model").doesNotContain("old-synthetic-key");
-      assertThatThrownBy(() -> factory.create(lease.toBuilder().ownerId("other").build()))
+      assertThatThrownBy(
+              () -> ModelTestFactory.create(factory, lease.toBuilder().ownerId("other").build()))
           .isInstanceOf(RuntimeException.class);
       assertThat(count).hasValue(1);
     } finally {
@@ -215,11 +206,10 @@ class PersonalModelFactoryTest {
         });
     server.start();
     var properties = new AgentModelProperties();
-    properties.setEnabled(true);
     properties.setAllowLoopbackHttp(true);
-    var settings = mock(ModelSettings.class);
+    var settings = mock(ModelVersions.class);
     try {
-      var factory = new AgentModelFactory(properties, settings);
+      var factory = new AgentModelFactory(settings);
       for (String suffix : List.of("", "/")) {
         var config =
             ModelConfiguration.builder()
@@ -239,7 +229,7 @@ class PersonalModelFactoryTest {
                 .modelId(config.id())
                 .modelVersion(config.id())
                 .build();
-        factory.create(lease).stream(
+        ModelTestFactory.create(factory, lease).stream(
                 List.of(Msg.builder().role(MsgRole.USER).textContent("hello").build()),
                 List.of(),
                 null)
@@ -251,5 +241,42 @@ class PersonalModelFactoryTest {
 
       server.stop(0);
     }
+  }
+
+  @Test
+  void retiredDeploymentFingerprintCannotDispatch() {
+    var binding =
+        ModelRequestBinding.builder()
+            .ownerId("owner")
+            .model(
+                new ModelView(
+                    "retired", "Retired deployment", "retired-deployment", true, "responses"))
+            .options(ModelExecutionOptions.defaults())
+            .build();
+    var factory = new AgentModelFactory(mock(ModelVersions.class));
+    assertThatThrownBy(() -> factory.createBound(binding)).isInstanceOf(RuntimeException.class);
+  }
+
+  @Test
+  void missingRequestOptionsAreNotInterpretedAsOldLowBinding() {
+    var props = new AgentModelProperties();
+    var versions = mock(ModelVersions.class);
+    var configuration =
+        ModelConfiguration.builder()
+            .id("version")
+            .ownerId("owner")
+            .baseUrl("https://provider.example/v1")
+            .modelName("model")
+            .enabled(true)
+            .build();
+    when(versions.pinned("owner", "version")).thenReturn(Optional.of(configuration));
+    when(versions.key(configuration)).thenReturn("synthetic");
+    var binding =
+        ModelRequestBinding.builder()
+            .ownerId("owner")
+            .model(new ModelView("profile", "name", "version", true, "responses"))
+            .build();
+    assertThatThrownBy(() -> new AgentModelFactory(versions).createBound(binding))
+        .isInstanceOf(RuntimeException.class);
   }
 }

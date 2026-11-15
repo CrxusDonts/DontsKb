@@ -35,6 +35,26 @@ public interface PublishingMapper {
       AND (#{tag}='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(v.snapshot->'metadata'->'tags') t WHERE t->>'slug'=#{tag}))
       """;
 
+  @Select(
+      """
+      <script>
+      SELECT EXISTS (
+        SELECT 1 FROM publishing_sites s
+        JOIN publishing_versions sv ON sv.id=s.current_version_id
+          AND sv.site_id=s.id AND sv.owner_id=s.owner_id
+        WHERE s.site_key=#{site}
+        <if test="slug != null">
+          AND EXISTS (
+            SELECT 1 FROM publishing_posts p
+            JOIN publishing_versions pv ON pv.id=p.current_version_id AND pv.owner_id=s.owner_id
+            WHERE p.site_id=s.id AND p.fixed_slug=#{slug}
+          )
+        </if>
+      )
+      </script>
+      """)
+  boolean publicPageExists(@Param("site") String site, @Param("slug") String slug);
+
   @Select("SELECT id FROM identity_accounts WHERE id = #{owner} FOR NO KEY UPDATE")
   String lockOwner(String owner);
 

@@ -17,7 +17,7 @@ public record ExecutionItemRow(
     String summary, String payload, boolean live, String proposalStatus, String receipt) {
   public ExecutionItem item() {
     ExecutionItem value = JsonUtils.fromJson(summary, ExecutionItem.class);
-    if (proposalStatus != null && "request_document_approval".equals(value.name())) {
+    if (proposalStatus != null && "apply_document_candidate".equals(value.name())) {
       ProposalStatus decision = ProposalStatus.fromCode(proposalStatus);
       ExecutionItemStatus status =
           switch (decision) {
@@ -47,7 +47,7 @@ public record ExecutionItemRow(
 
   public ExecutionItemDetail detail() {
     ExecutionItemDetail value = JsonUtils.fromJson(payload, ExecutionItemDetail.class);
-    if (proposalStatus != null && "request_document_approval".equals(value.item().name())) {
+    if (proposalStatus != null && "apply_document_candidate".equals(value.item().name())) {
       java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
       result.put("proposalStatus", proposalStatus);
       result.put("receipt", receipt == null ? null : JsonUtils.fromJson(receipt, Object.class));

@@ -1,0 +1,42 @@
+name: dontskb-java-backend
+services:
+  api:
+    image: ${BACKEND_IMAGE:?Set the exact backend image}
+    env_file:
+      - ${PRODUCTION_ROOT:?Set the Java deployment root}/shared/backend.env
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      BACKEND_REDIS_HOST: redis
+      BACKEND_REDIS_PORT: 6379
+      BACKEND_REDIS_PASSWORD: ''
+    ports:
+      - '127.0.0.1:18080:8080'
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      default:
+        aliases: [dontskb-java-api]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python3, -c, "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8080/health/ready',timeout=5))['status']=='UP'"]
+      interval: 5s
+      timeout: 6s
+      retries: 24
+      start_period: 30s
+  redis:
+    image: redis:7.4.2-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis-data:/data]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+networks:
+  default:
+    external: true
+    name: dontskb-java
+volumes:
+  redis-data:

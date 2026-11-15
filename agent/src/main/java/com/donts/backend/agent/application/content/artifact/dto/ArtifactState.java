@@ -31,7 +31,9 @@ public enum ArtifactState {
   /**
    * 环境缺项，不消费内容重试。
    */
-  UNAVAILABLE("unavailable", "不可用");
+  UNAVAILABLE("unavailable", "不可用"),
+  /** 显式放弃未绑定作品。 */
+  ABANDONED("abandoned", "已放弃");
 
   /**
    * 协议编码。

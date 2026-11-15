@@ -17,7 +17,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -79,7 +78,8 @@ public class PublicBlogController {
   }
 
   @GetMapping("/site")
-  public ApiResponse<PublicBlogSite> site(@PathVariable String siteKey) {
+  public ApiResponse<PublicBlogSite> site(
+      @PathVariable String siteKey, HttpServletResponse response) {
     PublicBlogSite site = service.publicSite(siteKey);
     return ApiResponse.success(site);
   }
@@ -126,14 +126,7 @@ public class PublicBlogController {
       @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int pageSize) {
-    if (q.isBlank()) {
-      PublishingRules.page(page, pageSize);
-      service.publicSite(siteKey);
-      PageResult<PublicBlogPostSummary> posts = new PageResult<>(List.of(), 0, page, pageSize);
-      return ApiResponse.success(posts);
-    }
-    PageResult<PublicBlogPostSummary> posts =
-        service.publicPosts(siteKey, q.trim(), "", true, page, pageSize);
+    PageResult<PublicBlogPostSummary> posts = service.publicSearch(siteKey, q, page, pageSize);
     return ApiResponse.success(posts);
   }
 

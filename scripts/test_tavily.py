@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schema-target', help='Optional baseline migration target for a RED migration check')
-    parser.add_argument('--live', action='store_true', help='Explicitly call real Tavily with the authorized Agent environment key')
+    parser.add_argument('--live', action='store_true', help='Explicitly call real Tavily with TEST_TAVILY_API_KEY from a private fixture')
     parser.add_argument('--agent-env', type=Path, default=ROOT / 'agent-model.env')
     args = parser.parse_args()
     if args.live:
@@ -55,22 +55,29 @@ def run() -> int:
             subprocess.run(['docker', 'rm', '--force', container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def live(path: Path) -> int:
+def live_environment(path: Path) -> dict[str, str]:
     environment = {k: v for k, v in os.environ.items()
                    if k in {'PATH', 'JAVA_HOME', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'}}
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError('Live fixture must be a regular private file')
     key = None
     for line in path.read_text().splitlines():
         value = line.strip().removeprefix('export ').strip()
         if not value or value.startswith('#') or '=' not in value:
             continue
         name, raw = value.split('=', 1)
-        if name.strip() == 'BACKEND_AGENT_TAVILY_API_KEY':
+        if name.strip() == 'TEST_TAVILY_API_KEY':
             parts = shlex.split(raw, comments=True)
             if len(parts) == 1:
                 key = parts[0]
     if not key:
-        raise RuntimeError('BACKEND_AGENT_TAVILY_API_KEY is missing; no live request was sent.')
-    environment.update(BACKEND_AGENT_TAVILY_API_KEY=key, TAVILY_LIVE='true')
+        raise RuntimeError('TEST_TAVILY_API_KEY is missing; no live request was sent.')
+    environment.update(TEST_TAVILY_API_KEY=key, TAVILY_LIVE='true')
+    return environment
+
+
+def live(path: Path) -> int:
+    environment = live_environment(path)
     command = [str(ROOT / 'mvnw'), '-q', '-pl', 'agent', '-am', '-Dspotless.check.skip=true',
                '-Dtest=TavilyLiveTest', '-Dsurefire.failIfNoSpecifiedTests=false', 'test']
     return subprocess.run(command, cwd=ROOT, env=environment).returncode

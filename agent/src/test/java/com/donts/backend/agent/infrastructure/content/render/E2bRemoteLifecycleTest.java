@@ -7,7 +7,6 @@ import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
-import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;
 import io.agentscope.harness.agent.sandbox.Sandbox;
@@ -24,13 +23,24 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @EnabledIfEnvironmentVariable(named = "E2B_RENDERER_TEST", matches = "true")
 class E2bRemoteLifecycleTest {
-  private static void assertGone(String originalId, SandboxProperties properties) throws Exception {
+  private static void assertGone(
+      String originalId,
+      com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections)
+      throws Exception {
     OkHttpClient verifier =
         new OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(false).build();
     Request request =
         new Request.Builder()
             .url("https://api.e2b.app/sandboxes/" + originalId)
-            .header("X-API-Key", properties.getE2bApiKey())
+            .header(
+                "X-API-Key",
+                connections
+                    .forCleanup(
+                        "owner",
+                        com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider
+                            .E2B,
+                        "version")
+                    .apiKey())
             .build();
     try (Response response = verifier.newCall(request).execute()) {
       assertThat(response.code()).isEqualTo(404);
@@ -48,17 +58,19 @@ class E2bRemoteLifecycleTest {
 
   @Test
   void commandDeadlineStillKillsOriginalRemoteInstance() throws Exception {
-    SandboxProperties properties = new SandboxProperties();
-    properties.setE2bApiKey(System.getenv("E2B_SANDBOX_API_KEY"));
-    properties.setTemplateId(System.getenv("BACKEND_AGENT_SANDBOX_TEMPLATE_ID"));
-    E2bControlClient control = new E2bControlClient(properties);
+    com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections(
+            System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
+    E2bControlClient control = new E2bControlClient(connections);
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId(UUID.randomUUID().toString())
             .mayCreate(true)
             .deadline(Instant.now().plusSeconds(90))
             .build();
-    E2bExecutionSession remote = new E2bRuntime(properties, control).prepare(spec);
+    E2bExecutionSession remote = new E2bRuntime(connections, control).prepare(spec);
     remote.start();
     Sandbox sdk = remote.getSandbox();
     String originalId = ((E2bSandboxState) sdk.getState()).getSandboxId();
@@ -67,7 +79,7 @@ class E2bRemoteLifecycleTest {
           .isInstanceOf(SandboxException.ExecTimeoutException.class);
     }
     try {
-      assertGone(originalId, properties);
+      assertGone(originalId, connections);
     } finally {
       control.close();
     }
@@ -75,17 +87,19 @@ class E2bRemoteLifecycleTest {
 
   @Test
   void interruptedActiveCommandKillsOriginalRemoteAndVerifies404() throws Exception {
-    SandboxProperties properties = new SandboxProperties();
-    properties.setE2bApiKey(System.getenv("E2B_SANDBOX_API_KEY"));
-    properties.setTemplateId(System.getenv("BACKEND_AGENT_SANDBOX_TEMPLATE_ID"));
-    E2bControlClient control = new E2bControlClient(properties);
+    com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections(
+            System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
+    E2bControlClient control = new E2bControlClient(connections);
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId(UUID.randomUUID().toString())
             .mayCreate(true)
             .deadline(Instant.now().plusSeconds(90))
             .build();
-    E2bExecutionSession remote = new E2bRuntime(properties, control).prepare(spec);
+    E2bExecutionSession remote = new E2bRuntime(connections, control).prepare(spec);
     remote.start();
     Sandbox sdk = remote.getSandbox();
     OkHttpClient http = field(remote, "http", OkHttpClient.class);
@@ -124,7 +138,7 @@ class E2bRemoteLifecycleTest {
       remote.close();
     }
     try {
-      assertGone(originalId, properties);
+      assertGone(originalId, connections);
     } finally {
       control.close();
     }

@@ -97,7 +97,7 @@ class ArtifactPreparationTest {
     var renderer = mock(ArtifactRenderer.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     when(store.call(any(), any())).thenReturn(Optional.empty());
-    when(renderer.render(any(), any()))
+    when(renderer.render(any(), any(), any()))
         .thenThrow(
             new ArtifactSourceException(
                 new com.donts.backend.knowledge.api.draft.DraftIssue(

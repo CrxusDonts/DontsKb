@@ -5,8 +5,10 @@ import java.util.Objects;
 import lombok.Builder;
 
 /**
+ * @param ownerId 可信账号归属
+ * @param credentialVersion 原供应商不可变版本
  * @param operationId     原创建操作身份
- * @param templateId      已冻结环境；null时取统一配置
+ * @param templateId      已冻结环境
  * @param deadline        绝对执行期限
  * @param mayCreate       是否首次派发；恢复禁止创建
  * @param serializedState 仅内存中的SDK连接状态，诊断不输出
@@ -15,6 +17,8 @@ import lombok.Builder;
  */
 @Builder(toBuilder = true)
 public record SandboxSessionSpec(
+    String ownerId,
+    String credentialVersion,
     String operationId,
     String templateId,
     Instant deadline,
@@ -24,6 +28,8 @@ public record SandboxSessionSpec(
     Duration callTimeout) {
   public SandboxSessionSpec {
     Objects.requireNonNull(deadline);
+    Objects.requireNonNull(ownerId);
+    Objects.requireNonNull(credentialVersion);
     if (operationId == null || !operationId.matches("[a-zA-Z0-9_-]{1,100}")) {
       throw new IllegalArgumentException("Invalid sandbox operation");
     }

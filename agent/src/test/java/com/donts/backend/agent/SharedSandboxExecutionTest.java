@@ -23,6 +23,8 @@ class SharedSandboxExecutionTest {
   void connectionStateIsRedactedFromBothTheRequestAndItsBuilder() {
     var builder =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId("operation")
             .deadline(Instant.now().plusSeconds(60))
             .serializedState("PRIVATE_ENVD_CONNECTION_STATE");
@@ -73,6 +75,8 @@ class SharedSandboxExecutionTest {
             .build();
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId("operation")
             .deadline(Instant.now().plusSeconds(60))
             .mayCreate(true)

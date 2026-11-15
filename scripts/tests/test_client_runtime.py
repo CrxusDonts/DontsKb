@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 
 SPEC = importlib.util.spec_from_file_location('client_runtime', Path(__file__).resolve().parents[1] / 'test_client.py')
@@ -29,6 +29,32 @@ class ClientRuntimeIsolationTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 RUNTIME.write_private(path, 'replacement')
             self.assertEqual(path.read_text(), 'POSTGRES_PASSWORD=test-secret\n')
+
+    def test_acceptance_runs_java_and_web_with_separate_static_builds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'backend-app/target').mkdir(parents=True)
+            (root / 'backend-app/target/donts-backend.jar').write_bytes(b'jar-fixture')
+            (root / 'apps/web/scripts').mkdir(parents=True)
+            (root / 'apps/web/scripts/client-acceptance.mjs').touch()
+            evidence = root / 'evidence'
+            evidence.mkdir()
+            runtime = RUNTIME.ClientRuntime(evidence, root, 'self-contained')
+            runtime.start_container = Mock(side_effect=[('pg', 15432), ('redis', 16379), ('s3', 18333)])
+            runtime.wait_http = Mock()
+            runtime.run = Mock()
+            runtime.launch = Mock(return_value=Mock())
+            with patch.object(RUNTIME, 'ROOT', root), \
+                    patch.object(RUNTIME, 'free_port', side_effect=[18080, 15173, 14321]), \
+                    patch.object(RUNTIME.subprocess, 'run', return_value=Mock(returncode=0)):
+                runtime.exercise()
+            launches = runtime.launch.call_args_list
+            self.assertEqual([call.args[3] for call in launches], ['java', 'web'])
+            commands = [call.args[0] for call in runtime.run.call_args_list] + [call.args[0] for call in launches]
+            self.assertFalse(any('dist/server/entry.mjs' in str(command) for command in commands))
+            for call in launches:
+                self.assertNotIn('DONTS_BLOG_ORIGIN', call.args[1])
+                self.assertNotIn('BLOG_API_ORIGIN', call.args[1])
 
     def test_cleanup_refuses_a_container_whose_owner_label_has_changed(self):
         with tempfile.TemporaryDirectory() as directory:

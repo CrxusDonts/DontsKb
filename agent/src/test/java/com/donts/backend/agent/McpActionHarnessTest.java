@@ -1,7 +1,8 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -41,8 +42,16 @@ class McpActionHarnessTest {
             .modelId("m")
             .modelVersion("v")
             .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.ACTION)
+            .kind(TaskKind.AGENT)
             .previousOutput("")
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
     var toolkit = new Toolkit();
     toolkit.registerTool(
@@ -82,16 +91,26 @@ class McpActionHarnessTest {
                     .build());
           }
         };
+    var tasks = mock(TaskStore.class);
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 100));
     var middleware =
         new TaskExecutionMiddleware(
-            mock(TaskStore.class),
+            tasks,
             lease,
             () -> true,
             Schedulers.immediate(),
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
-        HarnessFactory.action(model, new InMemoryAgentStateStore(), toolkit, middleware)) {
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            middleware,
+            java.util.Set.of("prepare_connection_action"),
+            java.util.Set.of("prepare_connection_action"))) {
       var events =
           harness
               .streamEvents("修改", RuntimeContext.builder().userId("owner").sessionId("run").build())

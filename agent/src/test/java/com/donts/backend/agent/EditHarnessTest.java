@@ -1,7 +1,8 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -27,7 +28,7 @@ import reactor.core.scheduler.Schedulers;
 
 class EditHarnessTest {
   @Test
-  void historicalEditStillSuspendsAtOriginalPermissionBoundary() {
+  void currentDocumentApprovalUsesReferencePromptAndSuspendsUntilAFormalReceipt() {
     var lease =
         ExecutionLease.builder()
             .runId("run")
@@ -41,13 +42,21 @@ class EditHarnessTest {
             .modelId("m")
             .modelVersion("v")
             .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.EDIT)
+            .kind(TaskKind.AGENT)
             .previousOutput("")
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
     var toolkit = new Toolkit();
     toolkit.registerTool(
         new SchemaOnlyTool(
-            "prepare_document_edit",
+            "apply_document_candidate",
             "准备修改并等用户确认",
             Map.of("type", "object", "properties", Map.of())));
     Model model =
@@ -58,17 +67,17 @@ class EditHarnessTest {
 
           public Flux<ChatResponse> stream(
               List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-            assertThat(messages.getFirst().getTextContent()).contains("操作判别字段为type", "实际调用");
+            assertThat(messages.getFirst().getTextContent()).contains("candidateRef");
             assertThat(tools)
                 .extracting(ToolSchema::getName)
-                .containsExactly("prepare_document_edit");
+                .containsExactly("apply_document_candidate");
             if (messages.stream()
                 .anyMatch(
                     message ->
                         message.getContentBlocks(ToolResultBlock.class).stream()
                             .anyMatch(block -> block.getId().equals("propose")))) {
               assertThat(messages.getFirst().getTextContent())
-                  .contains("用户确认前", "恢复后", "回执对应修改已生效");
+                  .contains("批准前不能说明已保存", "status=applied", "正式回执", "其他状态不得声称已保存");
               return Flux.just(
                   ChatResponse.builder()
                       .content(List.of(TextBlock.builder().text("检查剩余目标后交付").build()))
@@ -81,7 +90,7 @@ class EditHarnessTest {
                         List.of(
                             ToolUseBlock.builder()
                                 .id("propose")
-                                .name("prepare_document_edit")
+                                .name("apply_document_candidate")
                                 .input(Map.of())
                                 .content("{}")
                                 .build()))
@@ -89,16 +98,26 @@ class EditHarnessTest {
                     .build());
           }
         };
+    var tasks = mock(TaskStore.class);
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 100));
     var middleware =
         new TaskExecutionMiddleware(
-            mock(TaskStore.class),
+            tasks,
             lease,
             () -> true,
             Schedulers.immediate(),
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
-        HarnessFactory.edit(model, new InMemoryAgentStateStore(), toolkit, middleware)) {
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            middleware,
+            java.util.Set.of("apply_document_candidate"),
+            java.util.Set.of("apply_document_candidate"))) {
       var events =
           harness
               .streamEvents("修改", RuntimeContext.builder().userId("owner").sessionId("run").build())
@@ -113,7 +132,7 @@ class EditHarnessTest {
                   .orElseThrow();
       assertThat(event.getToolCalls())
           .extracting(ToolUseBlock::getName)
-          .contains("prepare_document_edit");
+          .contains("apply_document_candidate");
       var ctx = RuntimeContext.builder().userId("owner").sessionId("run").build();
       var resumed =
           harness
@@ -141,7 +160,7 @@ class EditHarnessTest {
                           .role(MsgRole.TOOL)
                           .content(
                               ToolResultBlock.text("正式业务回执")
-                                  .withIdAndName("propose", "prepare_document_edit"))
+                                  .withIdAndName("propose", "apply_document_candidate"))
                           .build()),
                   ctx)
               .collectList()

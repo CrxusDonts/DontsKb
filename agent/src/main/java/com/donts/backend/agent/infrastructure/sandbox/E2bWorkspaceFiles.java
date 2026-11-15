@@ -147,6 +147,24 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
   }
 
   @Override
+  public String fingerprint() throws Exception {
+    String script;
+    try (InputStream resource =
+        E2bWorkspaceFiles.class.getResourceAsStream("/agent-sandbox/fingerprint.py")) {
+      if (resource == null) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_UNAVAILABLE);
+      }
+      script = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    ExecResult result = sandbox.exec(null, PYTHON + WorkspacePaths.quote(script), 30);
+    String value = result.stdout() == null ? "" : result.stdout().strip();
+    if (!result.ok() || result.truncated() || !value.matches("[0-9a-f]{64}")) {
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
+    }
+    return value;
+  }
+
+  @Override
   public void projectReadOnly(String path, byte[] bytes) throws Exception {
     String normalized = WorkspacePaths.relative(path);
     if (!(normalized.startsWith("inputs/") || normalized.startsWith("skills/"))

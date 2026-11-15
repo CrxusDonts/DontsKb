@@ -15,7 +15,12 @@ public interface DocumentCandidateMapper {
   String find(@Param("l") ExecutionLease lease, @Param("id") String id);
 
   @Select(
-      "SELECT snapshot::text FROM agent_document_candidates WHERE owner_id=#{l.ownerId} AND task_id=#{l.taskId} AND goal_revision=#{l.goalRevision} AND target_key=#{target} AND state<>'SUBMITTED'")
+      "SELECT v.snapshot::text FROM agent_document_candidate_versions v JOIN agent_document_candidates c ON c.id=v.candidate_id WHERE c.owner_id=#{l.ownerId} AND c.task_id=#{l.taskId} AND c.goal_revision=#{l.goalRevision} AND c.id=#{id} AND v.version=#{version}")
+  String findVersion(
+      @Param("l") ExecutionLease lease, @Param("id") String id, @Param("version") int version);
+
+  @Select(
+      "SELECT snapshot::text FROM agent_document_candidates WHERE owner_id=#{l.ownerId} AND task_id=#{l.taskId} AND goal_revision=#{l.goalRevision} AND target_key=#{target} AND state NOT IN ('SUBMITTED','ABANDONED')")
   String active(@Param("l") ExecutionLease lease, @Param("target") String target);
 
   @Select(
@@ -23,7 +28,7 @@ public interface DocumentCandidateMapper {
   List<String> list(ExecutionLease lease);
 
   @Insert(
-      "INSERT INTO agent_document_candidates(id,owner_id,task_id,goal_revision,target_key,version,state,snapshot) VALUES(#{c.id},#{c.ownerId},#{c.taskId},#{c.goalRevision},#{c.targetKey},#{c.version},#{c.state},CAST(#{json} AS jsonb)) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,snapshot=excluded.snapshot,updated_at=now() WHERE agent_document_candidates.owner_id=excluded.owner_id AND agent_document_candidates.task_id=excluded.task_id AND agent_document_candidates.goal_revision=excluded.goal_revision AND ((agent_document_candidates.version=excluded.version-1 AND agent_document_candidates.state IN ('INVALID','READY')) OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='READY' AND excluded.state='SUBMITTED'))")
+      "INSERT INTO agent_document_candidates(id,owner_id,task_id,goal_revision,target_key,version,state,snapshot) VALUES(#{c.id},#{c.ownerId},#{c.taskId},#{c.goalRevision},#{c.targetKey},#{c.version},#{c.state},CAST(#{json} AS jsonb)) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,snapshot=excluded.snapshot,updated_at=now() WHERE agent_document_candidates.owner_id=excluded.owner_id AND agent_document_candidates.task_id=excluded.task_id AND agent_document_candidates.goal_revision=excluded.goal_revision AND ((agent_document_candidates.version=excluded.version-1 AND agent_document_candidates.state IN ('INVALID','READY')) OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='READY' AND excluded.state='SUBMITTED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='INVALID' AND excluded.state='STOPPED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state IN ('INVALID','READY','STOPPED') AND excluded.state='ABANDONED'))")
   int save(@Param("c") DocumentCandidate candidate, @Param("json") String json);
 
   @Insert(
@@ -50,8 +55,8 @@ public interface DocumentCandidateMapper {
   int repairs(ExecutionLease lease);
 
   @Insert(
-      "INSERT INTO agent_document_repair_usage(owner_id,task_id,goal_revision,repairs) VALUES(#{ownerId},#{taskId},#{goalRevision},1) ON CONFLICT(task_id,goal_revision) DO UPDATE SET repairs=agent_document_repair_usage.repairs+1 WHERE agent_document_repair_usage.owner_id=excluded.owner_id AND agent_document_repair_usage.repairs<6")
-  int reserveRepair(ExecutionLease lease);
+      "INSERT INTO agent_document_repair_usage(owner_id,task_id,goal_revision,repairs) VALUES(#{l.ownerId},#{l.taskId},#{l.goalRevision},1) ON CONFLICT(task_id,goal_revision) DO UPDATE SET repairs=agent_document_repair_usage.repairs+1 WHERE agent_document_repair_usage.owner_id=excluded.owner_id AND agent_document_repair_usage.repairs<#{maximum}")
+  int reserveRepair(@Param("l") ExecutionLease lease, @Param("maximum") int maximum);
 
   @Select(
       "SELECT call_id,input_hash,reason FROM agent_document_candidate_decisions WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision}")

@@ -1,5 +1,7 @@
 # 独立博客发布
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 [文档导航](../README.md) · [公开契约片段](../contracts/publishing-openapi.yaml) · [原生正文](rich-content.md)
 
 博客归独立Maven业务模块 `blog`，包前缀为 `com.donts.backend.blog`。HTTP继续使用 `/api/v1/publishing/**` 管理路径和
@@ -65,3 +67,14 @@ UPDATE，使发布资料、确认、关闭与撤回串行化；不自写分布�
 
 `POST /tags/changes {slug,replacement,posts:[{id,baseRevision}]}`
 明确选择1..1000篇文章。replacement必须提供：同slug可改名，不同slug合并并去重，显式null删除。owner锁下先校验每篇归属、修订及原slug仍存在，再在一个事务保存全部草稿与各自revision+1；最后一项冲突也不能保存前面的修改。外归属404，任一过期修订/原标签变化409，重复文章400。当前公开指针与不可变快照不变，重新预览确认后才公开新标签，既有预览因CAS失效。PublishingTagsIT通过真实HTTP验证完整目录total、最后一项冲突全批不变、跨账号拒绝、合并/删除与已发布标签不变。
+
+
+## 公开页面交付
+
+Java 基于已确认的公开快照和存储的正文 HTML 渲染页面、分页、RSS 与 sitemap，发布和撤回无需启动外部构建器。Caddy 将公开路径转发 Java，并移除应用凭据。预览父页面来源由 Java 配置。
+
+公开HTML使用已有Redis/Redisson的独立缓存，全应用最多20页LRU、10分钟TTL，单页UTF-8最大1MiB。命中直接返回完整HTML，不查数据库、不执行模板；未命中才进入原MVC查询、渲染并写回缓存。
+
+发布、更新、文章撤回和站点撤回在事务提交后统一清空这20页缓存，回滚不清理。缓存使用本地标记隔离清理前的在途响应，没有额外数据库或Redis版本查询。当前按单Java实例运行，没有新增跨实例失效协议。预览、搜索、JSON/XML、错误、非GET及携带Authorization/Cookie的直接请求不缓存；HTML继续no-store。
+
+既有 `/blog/{siteKey}/-/search/results.json` 是公开的原始分页 JSON，复用公开搜索服务；正式业务 API 继续使用统一包络。

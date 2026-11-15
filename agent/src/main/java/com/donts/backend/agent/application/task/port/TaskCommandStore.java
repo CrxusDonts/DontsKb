@@ -1,7 +1,6 @@
 package com.donts.backend.agent.application.task.port;
 
 import com.donts.backend.agent.application.material.dto.MaterialContent;
-import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.TaskKind;
@@ -10,19 +9,13 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TaskCommandStore {
-  TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      ModelView model);
+  TaskView enqueue(SessionReference session, String conversation, String operation, String goal);
 
   TaskView enqueue(
       SessionReference session,
       String conversation,
       String operation,
       String goal,
-      ModelView model,
       TaskKind kind,
       List<MaterialContent> context);
 
@@ -31,10 +24,29 @@ public interface TaskCommandStore {
       String conversation,
       String operation,
       String goal,
-      ModelView model,
       TaskKind kind,
       List<MaterialContent> context,
       ExecutionInputs options);
+
+  TaskView enqueue(
+      SessionReference session,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<MaterialContent> context,
+      ExecutionInputs options,
+      Long expectedSelectionRevision);
+
+  Optional<TaskView> admitted(
+      String owner,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<String> contextIds,
+      ExecutionInputs options,
+      Long expectedSelectionRevision);
 
   Optional<TaskView> admitted(
       String owner,

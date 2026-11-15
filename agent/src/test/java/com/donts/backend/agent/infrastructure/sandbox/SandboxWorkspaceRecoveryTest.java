@@ -185,6 +185,7 @@ class SandboxWorkspaceRecoveryTest {
       var run =
           new AtomicReference<>(
               SandboxRun.builder()
+                  .credentialVersion("version")
                   .id("sandbox")
                   .ownerId("owner")
                   .agentRunId(lease.runId())
@@ -284,7 +285,11 @@ class SandboxWorkspaceRecoveryTest {
           new FencedSandbox(
               sdk,
               lease,
-              SandboxRun.builder().id(id).deadline(Instant.now().plusSeconds(600)).build(),
+              SandboxRun.builder()
+                  .credentialVersion("version")
+                  .id(id)
+                  .deadline(Instant.now().plusSeconds(600))
+                  .build(),
               runs,
               transfer,
               commands);

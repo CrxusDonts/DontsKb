@@ -51,10 +51,6 @@ class TavilyHarnessTest {
 
   @BeforeEach
   void setup() {
-    properties.setEnabled(true);
-    properties.setBaseUrl("https://example.invalid/v1");
-    properties.setApiKey("fixture-key");
-    properties.setModelName("deterministic");
     lease =
         ExecutionLease.builder()
             .runId("run")
@@ -65,15 +61,30 @@ class TavilyHarnessTest {
             .fencing(1)
             .goal("检索Java25文档")
             .goalRevision(1)
-            .modelId(properties.binding().id())
-            .modelVersion(properties.binding().version())
+            .modelId("fixture-profile")
+            .modelVersion("fixture-version")
             .history(HistoryWindow.freeze(List.of()))
             .kind(TaskKind.AGENT)
             .previousOutput("")
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
+    when(tasks.remaining(lease))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
     when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
-    when(gateway.available()).thenReturn(true);
-    when(gateway.execute(any(), any(), any()))
+    when(gateway.available(any(), any())).thenReturn(true);
+    when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(null, "completed", "真实工具证据"));
     MaterialView view =
         MaterialView.builder()
@@ -134,60 +145,61 @@ class TavilyHarnessTest {
           }
         };
     AgentModelFactory factory = mock(AgentModelFactory.class);
-    when(factory.create(any())).thenReturn(model);
+    when(factory.createBound(any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     KnowledgeTools knowledge = mock(KnowledgeTools.class);
-    Toolkit core = new Toolkit();
-    for (String name : AgentToolCatalog.CORE_NAMES) {
-      core.registerTool(
-          new io.agentscope.core.tool.SchemaOnlyTool(
-              name,
-              "unrelated business capability",
-              Map.of("type", "object", "properties", Map.of())));
-    }
+    Toolkit core = CurrentEngineFixtures.core(lease, true);
     when(knowledge.toolkit(any())).thenReturn(core);
-    McpTools mcp = mock(McpTools.class);
-    when(mcp.toolkit(any())).thenReturn(new Toolkit());
-    McpActionTools action = mock(McpActionTools.class);
-    when(action.toolkit(any())).thenReturn(new Toolkit());
+    McpTools mcp = CurrentEngineFixtures.mcp(lease);
+    McpActionTools action = CurrentEngineFixtures.action(lease);
     EditTools edit = mock(EditTools.class);
     when(edit.toolkit(any())).thenReturn(new Toolkit());
     CaptureTools capture = mock(CaptureTools.class);
     when(capture.toolkit(any())).thenReturn(new Toolkit());
     ApprovalResumption approval = mock(ApprovalResumption.class);
     when(approval.input(any(), any(), any())).thenAnswer(i -> i.getArgument(2));
-    return new AgentScopeEngine(
-        properties,
-        memory,
-        knowledge,
-        mcp,
-        action,
-        edit,
-        candidateTools(),
-        ArtifactFixtures.tools(),
-        capture,
-        tavily,
-        approval,
-        mock(CompletionReviewer.class),
-        new InMemoryAgentStateStore(),
-        tasks,
-        Schedulers.immediate(),
-        factory,
-        mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class));
+    var engine =
+        new AgentScopeEngine(
+            properties,
+            memory,
+            knowledge,
+            mcp,
+            action,
+            edit,
+            candidateTools(),
+            ArtifactFixtures.tools(),
+            capture,
+            tavily,
+            approval,
+            mock(CompletionReviewer.class),
+            new InMemoryAgentStateStore(),
+            tasks,
+            Schedulers.immediate(),
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            CurrentEngineFixtures.capabilities(lease, false, true),
+            CurrentEngineFixtures.candidate(lease),
+            CurrentEngineFixtures.artifact(lease));
+    CurrentEngineFixtures.model(engine, lease);
+    return engine;
   }
 
   CandidateTools candidateTools() {
     CandidateTools tools = mock(CandidateTools.class);
-    when(tools.toolkit(any(), any())).thenReturn(new Toolkit());
+    when(tools.settlement(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
     return tools;
   }
 
   @Test
   void realHarnessDispatchesTheRegisteredToolAndReservesItsBudget() {
-    assertThat(engine(true).execute(lease, t -> {}, () -> true)).isEqualTo("依据工具材料给出回答");
-    verify(tasks).reserveTool(lease, "tavily_search");
-    verify(gateway).execute(any(), any(), any());
+    assertThat(engine(true).execute(lease, t -> {}, () -> true).answer()).isEqualTo("依据工具材料给出回答");
+    verify(tasks)
+        .reserveTool(
+            eq(lease), eq("tavily_search"), anyString(), anyString(), eq(false), eq(false));
+    verify(gateway).execute(any(), any(), any(), any(), any());
     verify(materials)
         .external(eq(lease), anyString(), startsWith("tavily:"), anyString(), anyString());
     assertThat(rounds).hasValue(2);
@@ -197,10 +209,11 @@ class TavilyHarnessTest {
   void exhaustedBudgetStopsBeforeTheProviderRequest() {
     doThrow(new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED))
         .when(tasks)
-        .reserveTool(lease, "tavily_search");
+        .reserveTool(
+            eq(lease), eq("tavily_search"), anyString(), anyString(), eq(false), eq(false));
     assertThatThrownBy(() -> engine(true).execute(lease, t -> {}, () -> true))
         .isInstanceOf(BusinessException.class);
-    verify(gateway, never()).execute(any(), any(), any());
+    verify(gateway, never()).execute(any(), any(), any(), any(), any());
   }
 
   @Test

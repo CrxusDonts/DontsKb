@@ -56,12 +56,16 @@ public class SandboxAdmissions {
     }
   }
 
-  public String template(String owner, ExecutionInputs options) {
-    if (options.reuse() == null) {
-      String template = availability.templateId();
-      return template == null || template.isBlank() ? null : template;
+  public String template(String owner, String taskId, ExecutionInputs options) {
+    String template = availability.taskTemplate(owner, taskId);
+    template = template == null || template.isBlank() ? null : template;
+    if (options.reuse() != null) {
+      String required = requirePublishedVersion(owner, options.reuse()).manifest().templateId();
+      if (template != null && !java.util.Objects.equals(template, required)) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
     }
-    return requirePublishedVersion(owner, options.reuse()).manifest().templateId();
+    return template;
   }
 
   private CodeArtifactVersion requirePublishedVersion(String owner, CodeArtifactRef versionId) {

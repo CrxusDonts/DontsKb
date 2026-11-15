@@ -4,6 +4,8 @@
 
 ## 环境与构建
 
+博客公开页面和预览由 Java 使用已保存的 HTML 投影与模板渲染，资源在打包时构建并纳入 JAR；发布时不运行 Node 或 Python。 资源构建及 Maven 打包命令见[生产构建](production-deployment.md#构建与缓存)。工作区启动器直接启动 Java 与 Vite。配置 `BACKEND_BLOG_PUBLIC_ORIGIN` 和可信预览父页面 `BACKEND_BLOG_APP_ORIGINS`。
+
 - JDK 25、仓库 `./mvnw`（Maven 3.9.16）、Python 3.10+。
 - Docker 用于真实 Testcontainers 验收和开发中间件，快速测试不需要 Docker。不自动启动或重启 Docker Desktop。
 - 从仓库根目录执行 Maven。腾讯云为首选依赖和插件源，Central 补充；不修改全局 Maven 配置，Wrapper 分发包固定校验摘要。
@@ -61,7 +63,7 @@ python3 scripts/dev.py run
 600 的 `.local/assets.env`，不向已有 development.env 混写或覆盖凭据。对已有开发栈再次执行 up 会补齐对象存储服务与私有桶，保留数据库、Redis
 及数据卷。
 
-`run` / `workspace.py` 只读加载可选私有 `agent-model.env` 的 `BACKEND_AGENT_*` 配置，支持 `E2B_SANDBOX_API_KEY` / `TAVILY_API_KEY` 别名；显式部署变量优先，不接受该文件覆盖数据库配置，也不执行shell插值。唯一E2B环境从 `BACKEND_AGENT_SANDBOX_TEMPLATE_ID` 或 `.local/e2b-sandbox.json` 读取，图表与一般代码共用；旧renderer元数据保留但不再加载。Agent配置只进入Java，不传Web或博客，不改写原环境文件，不自动开启生产开关。模板构建见[作品准备](features/agent-rich-content.md#通用沙箱执行模板)。
+`run` / `workspace.py` 只读加载可选私有 `agent-model.env` 中仍适用的 `BACKEND_AGENT_*` 基础设施配置，显式部署变量优先，不接受该文件覆盖数据库配置，也不执行 shell 插值。Tavily / E2B 的启用状态、Key 和模板只从当前账号保存的服务设置读取；启动器不接收旧 provider 部署变量或别名，也不读取 `.local/e2b-sandbox.json` / `.local/e2b-renderer.json` 的模板选择。独立的沙箱状态主密钥 `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`（或只读 `.local/e2b-sandbox-state.key`）、模型与 MCP 主密钥仍属于基础设施配置，只进入 Java，不传 Web。`TEST_E2B_API_KEY`、`TEST_E2B_TEMPLATE_ID`、`TEST_TAVILY_API_KEY` 及其他 `TEST_*` 仅供显式隔离验收读取，不进入普通 Java 启动环境。模板构建器的私有文件使用 `TEST_E2B_API_KEY`；构建元数据保留供人工选择页面模板，不自动授权服务。启动器不改写原环境文件。模板构建见[作品准备](features/agent-rich-content.md#通用沙箱执行模板)。
 
 `init-user` 需要已构建的 JAR，交互读取并确认密码；用户名为 3–64 个小写字母、数字、下划线、点或短横线，首位为字母，输入大小写会归一化。密码至少
 12 个字符且 UTF-8 不超过 72 字节。账号初始化运行真实迁移和账号业务，不启动 Web 服务；已有账号拒绝创建，不重置摘要。
@@ -94,7 +96,7 @@ Compose 映射，不停止归属不明服务。
 | `SERVER_ADDRESS` / `SERVER_PORT`                        | HTTP 监听地址与端口  | 默认 127.0.0.1:8080；容器默认 0.0.0.0:8080                          |
 
 生产或共享环境使用独立凭据和 HTTPS，不能复用开发文件。应用会执行 `backend-app/src/main/resources/db/migration` 中的 Flyway
-迁移；必须指向新系统自己的数据库，不使用旧 DontsKb 库。数据库版本变化只增加新迁移，不修改已应用文件。
+迁移；当前唯一基线是 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅支持全新空库。2026-11-15 经用户明确授权将旧 V1–V67 的 64 份迁移一次性归并，后续数据库变更从 V2 起只增加增量迁移，不修改已应用文件。旧链数据库不能直接启动当前版本；不要通过 repair、baselineOnMigrate、改写 Flyway history 或重建日常库消除不一致。新库初始化与已准备文章 SQL 的导入边界见[运维说明](operations.md#新-v1-基线与文章迁入)。
 
 `BACKEND_INITIAL_PASSWORD` 只供账号初始化进程使用；初始化完毕后撤除。不设置默认账号、不开放公共注册。会话采用 Sa-Token 官方
 Redisson DAO 与 Jackson3 插件，应用 JVM 重启不清空 Redis 会话；Redis 自身的数据持久化与备份仍由部署负责。连接由单一
@@ -128,7 +130,7 @@ integration 统一入口。
 
 ## Agent阶段1
 
-模型环境与边界见[Agent运行](agent-runtime.md)。Web生产开关保持关闭；本地Vite显式设置 `VITE_AGENT_PREVIEW=true` 后可访问
+模型环境与边界见[Agent运行](agent-runtime.md)。Web使用当前一级入口，可直接访问
 `/agent`。隔离验收使用 `python3 scripts/test_agent.py --client-root <客户端绝对路径>`，自建本次数据库并显式注入
 `TEST_DATABASE_URL`，不读取日常/生产连接。合成provider不代表真实模型兼容性。
 

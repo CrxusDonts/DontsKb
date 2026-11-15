@@ -68,7 +68,6 @@ public class TaskRow {
   /**
    * 当前执行已持久化的部分输出。
    */
-  private String partialText;
 
   /**
    * 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。
@@ -185,6 +184,21 @@ public class TaskRow {
    */
   private String codeArtifactsJson;
 
+  /** executionPolicyJson 的可信配置或持久化入口。 */
+  private String executionPolicyJson;
+
+  /** executionUsageJson 的可信配置或持久化入口。 */
+  private String executionUsageJson;
+
+  /** 本轮可见执行解释及权威达成状态。 */
+  private String executionOutcome;
+
+  /** 提交时确认的会话选择修订，缺省表示旧客户端。 */
+  private Long expectedSelectionRevision;
+
+  /** 当前已派发请求的安全身份 JSON。 */
+  private String inFlightModelRequest;
+
   /** 当前模型响应，不拼接此前的执行说明。 */
   private String currentText;
 
@@ -197,8 +211,31 @@ public class TaskRow {
         .status(status)
         .modelId(modelId)
         .answer(answer)
-        .partialText(partialText)
         .currentText(currentText)
+        .outcome(
+            executionOutcome == null
+                ? null
+                : JsonUtils.fromJson(
+                    executionOutcome,
+                    com.donts.backend.agent.application.task.dto.AgentExecutionOutcome.class))
+        .inFlightModelRequest(
+            inFlightModelRequest == null
+                ? null
+                : JsonUtils.fromJson(
+                    inFlightModelRequest,
+                    com.donts.backend.agent.application.task.dto.InFlightModelRequest.class))
+        .executionPolicy(
+            executionPolicyJson == null
+                ? null
+                : JsonUtils.fromJson(
+                    executionPolicyJson,
+                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.class))
+        .executionUsage(
+            executionUsageJson == null
+                ? null
+                : JsonUtils.fromJson(
+                    executionUsageJson,
+                    com.donts.backend.agent.application.task.dto.ExecutionUsageView.class))
         .blocker(blocker)
         .modelRequests(modelRequests)
         .activeMillis(activeMillis)

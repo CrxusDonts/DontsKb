@@ -66,11 +66,123 @@ public class WorkspaceCheckpoints {
   /** 命令回执必须有可恢复的后快照。 */
   private final SandboxCommandStore commands;
 
+  /** 远端稳定指纹匹配时不生成新归档；旧记录与不匹配时调用 snapshot 正常保存。 */
+  public CheckpointView saveBeforeWithFingerprint(
+      ExecutionLease lease,
+      String runId,
+      String operation,
+      String fingerprint,
+      java.util.function.Supplier<byte[]> snapshot) {
+    if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) {
+      return save(lease, runId, operation, snapshot.get());
+    }
+    Optional<CheckpointView> candidate = tasks.fenced(lease, () -> reusable(lease, runId));
+    if (candidate.isEmpty() || !fingerprint.equals(candidate.get().contentFingerprint())) {
+      return save(lease, runId, operation, snapshot.get());
+    }
+    CheckpointView prior = candidate.get();
+    try {
+      byte[] bytes =
+          maintenance().readTemporary(lease.ownerId(), prior.temporaryObjectId()).bytes();
+      if (bytes.length != prior.size()
+          || !CodeArtifacts.hash(bytes).equals(prior.sha256())
+          || !fingerprint.equals(WorkspaceFingerprint.of(archives.unpack(bytes)))) {
+        return save(lease, runId, operation, snapshot.get());
+      }
+    } catch (BusinessException | SandboxFailure unavailable) {
+      return save(lease, runId, operation, snapshot.get());
+    }
+    Optional<CheckpointView> reused =
+        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior));
+    return reused.orElseGet(() -> save(lease, runId, operation, snapshot.get()));
+  }
+
+  /** 两次稳定扫描一致且原对象可验证时，仅复用物理字节，仍新增独立 before 事实。 */
+  public CheckpointView saveBefore(
+      ExecutionLease lease, String runId, String operation, byte[] first, byte[] second) {
+    String firstHash = WorkspaceFingerprint.of(archives.unpack(first));
+    String secondHash = WorkspaceFingerprint.of(archives.unpack(second));
+    if (!firstHash.equals(secondHash)) {
+      return save(lease, runId, operation, second);
+    }
+    Optional<CheckpointView> candidate = tasks.fenced(lease, () -> reusable(lease, runId));
+    if (candidate.isEmpty()) {
+      return save(lease, runId, operation, second);
+    }
+    CheckpointView prior = candidate.get();
+    byte[] original;
+    try {
+      original = maintenance().readTemporary(lease.ownerId(), prior.temporaryObjectId()).bytes();
+    } catch (BusinessException unavailable) {
+      return save(lease, runId, operation, second);
+    }
+    if (original.length != prior.size() || !CodeArtifacts.hash(original).equals(prior.sha256())) {
+      return save(lease, runId, operation, second);
+    }
+    try {
+      if (!WorkspaceFingerprint.of(archives.unpack(original)).equals(secondHash)) {
+        return save(lease, runId, operation, second);
+      }
+    } catch (SandboxFailure invalidArchive) {
+      return save(lease, runId, operation, second);
+    }
+    Optional<CheckpointView> reused =
+        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior));
+    return reused.orElseGet(() -> save(lease, runId, operation, second));
+  }
+
+  private Optional<CheckpointView> reusable(ExecutionLease lease, String runId) {
+    bound(lease, runId);
+    if (!commands.run(lease.ownerId(), runId).isEmpty()) {
+      return Optional.empty();
+    }
+    return store
+        .latest(lease.ownerId(), lease.taskId(), lease.goalRevision())
+        .filter(
+            view ->
+                CheckpointState.SAVED.getCode().equals(view.state())
+                    && Objects.equals(view.sandboxRunId(), runId)
+                    && view.temporaryObjectId() != null
+                    && view.expiresAt().isAfter(clock.instant()));
+  }
+
+  private Optional<CheckpointView> reuse(
+      ExecutionLease lease, String runId, String operation, CheckpointView prior) {
+    Optional<CheckpointView> live = reusable(lease, runId);
+    if (live.isEmpty()
+        || !live.get().id().equals(prior.id())
+        || !live.get().expiresAt().equals(prior.expiresAt())) {
+      return Optional.empty();
+    }
+    CheckpointView reserved =
+        reserve(lease, runId, operation, prior.sha256(), prior.size(), prior.contentFingerprint());
+    if (CheckpointState.SAVED.getCode().equals(reserved.state())) {
+      return Optional.of(reserved);
+    }
+    CheckpointView saved =
+        reserved.toBuilder()
+            .temporaryObjectId(prior.temporaryObjectId())
+            .expiresAt(prior.expiresAt())
+            .state(CheckpointState.SAVED.getCode())
+            .build();
+    store.save(saved);
+    SandboxRun run = bound(lease, runId);
+    SandboxRun next = run.toBuilder().checkpointId(saved.id()).revision(run.revision() + 1).build();
+    if (!sandboxes.save(next, run.revision())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    SandboxEventView event =
+        new SandboxEventView(SandboxEventKind.CHECKPOINT, null, null, saved.id(), null);
+    tasks.sandboxEvent(lease, event);
+    return Optional.of(saved);
+  }
+
   public CheckpointView save(ExecutionLease lease, String runId, String operation, byte[] bytes) {
-    archives.unpack(bytes);
+    String fingerprint = WorkspaceFingerprint.of(archives.unpack(bytes));
     String digest = CodeArtifacts.hash(bytes);
     CheckpointView reserved =
-        tasks.fenced(lease, () -> reserve(lease, runId, operation, digest, bytes.length));
+        tasks.fenced(
+            lease, () -> reserve(lease, runId, operation, digest, bytes.length, fingerprint));
     if (CheckpointState.SAVED.getCode().equals(reserved.state())) {
       return reserved;
     }
@@ -120,7 +232,12 @@ public class WorkspaceCheckpoints {
   }
 
   private CheckpointView reserve(
-      ExecutionLease lease, String runId, String operation, String digest, long size) {
+      ExecutionLease lease,
+      String runId,
+      String operation,
+      String digest,
+      long size,
+      String fingerprint) {
     SandboxRun run = bound(lease, runId);
     Optional<CheckpointView> duplicate =
         store.operation(lease.ownerId(), lease.taskId(), operation);
@@ -145,6 +262,7 @@ public class WorkspaceCheckpoints {
             .templateId(run.templateId())
             .operationId(operation)
             .sha256(digest)
+            .contentFingerprint(fingerprint)
             .size(size)
             .state(CheckpointState.PREPARING.getCode())
             .createdAt(clock.instant())
@@ -213,6 +331,25 @@ public class WorkspaceCheckpoints {
         return latest;
       }
     }
+  }
+
+  /**
+   * 对完整归档中经校验的实际文件内容计算指纹。
+   *
+   * @param archive 受限归档
+   * @return 内容指纹
+   */
+  public String fingerprintArchive(byte[] archive) {
+    return WorkspaceFingerprint.of(archives.unpack(archive));
+  }
+
+  /**
+   * 按当前围栏拒绝未核实命令和缺失后快照。
+   *
+   * @param lease 当前执行租约
+   */
+  public void assertRecoverySafe(ExecutionLease lease) {
+    tasks.fenced(lease, () -> recoverable(lease));
   }
 
   public Optional<List<WorkspaceFile>> restore(ExecutionLease lease) {

@@ -48,9 +48,9 @@ owner 仍可直接使用 `GET /api/v1/assets/{assetId}` 和 `/content`，下载�
 `DELETE` 只删除确切 owner/document/asset 的关联行，绝不删除附件元数据、对象或正文。重复上传、未绑定文件、历史引用及后续 GC
 的生命周期不在本批处理，不通过文档关联接口推断可以清理原始数据。
 
-增量迁移为 `backend-app/src/main/resources/db/migration/V6__document_attachments.sql`：为 `assets` 增加 `(id,owner_id)`
-唯一约束，新增 `knowledge_document_attachments(owner_id,document_id,asset_id,created_at)`；主键为 `(document_id,asset_id)`
-，文档与附件分别使用携带相同 owner 的复合外键。没有级联删除规则，不改动 V1 或 V5。
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含 `assets` 的 `(id,owner_id)`
+唯一约束与 `knowledge_document_attachments(owner_id,document_id,asset_id,created_at)`（原 V6 切片）；主键为 `(document_id,asset_id)`
+，文档与附件分别使用携带相同 owner 的复合外键，没有级联删除规则。
 
 ## 开关与验证边界
 

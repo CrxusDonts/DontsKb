@@ -34,7 +34,7 @@ Agent 根据任务需要调用远端文件与执行工具，首次实际使用�
 
 ## 权威状态与实际目录
 
-PG 保存授权、任务和预算 epoch、租约 fencing、沙箱创建操作、加密连接状态、命令结果、检查点、作品版本和技能操作。Redis 不保存权威作品或审批结果。AgentScope 2.0.4 负责模型循环、实际文件与执行工具和 Skills 运行时，产品决定完成、保存和授权。
+PG 保存授权、任务和预算 epoch、租约 fencing、沙箱创建操作、加密连接状态、命令结果、检查点、作品版本和技能操作。Redis 不保存权威作品或审批结果。AgentScope 2.0.5 负责模型循环、实际文件与执行工具和 Skills 运行时，产品决定完成、保存和授权。
 
 ```text
 agent/{ownerId}/
@@ -67,19 +67,17 @@ agent/{ownerId}/
 - 正式 2.0.4 工具会将异步异常转成工具结果；执行范围锁存致命故障，框架保存和下一模型请求均重验，派发未知原因不被 sandbox_not_running 覆盖。普通可修正输入错误仍回到工具循环。
 - 个人 Skill 用正式 `RuntimeContextSkillRepository` 和 `LazyResourceCapable`，按可信 owner 和固定绑定修订过滤。产品另将源码投影到 `skills/{name}/`，不依赖 SDK 对宿主 Path 的 MarketplaceStager，不扫描宿主目录、不开放 `skill_manage`。撤销重验包括缓存资源和后续执行，并关闭原远端运行。
 
-迁移为 V40 受控寻址/临时对象、V41 授权/沙箱/作品/预算、V42 检查点/命令/清理租约、V43 个人技能、V44 查询及过期索引、V45 孤立临时上传的受控扫描索引、V46 唯一目的地与上传完结状态/部分索引、V47 检查点到期领取、读取索引、严格预算指标和 200 字符调用 ID（检查点操作带前缀最多 240）；V48移除逐任务开关约束，按真实使用激活预算；没有改写已有基线。
+以下旧迁移编号均已并入当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅记录切片来源：V40 受控寻址/临时对象、V41 授权/沙箱/作品/预算、V42 检查点/命令/清理租约、V43 个人技能、V44 查询及过期索引、V45 孤立临时上传的受控扫描索引、V46 唯一目的地与上传完结状态/部分索引、V47 检查点到期领取、读取索引、严格预算指标和 200 字符调用 ID（检查点操作带前缀最多 240）；V48移除逐任务开关约束，按真实使用激活预算。当前只支持新库初始化，后续从 V2 起追加增量迁移。
 
 ## 本地配置与模板
 
 已有私有 Agent 配置文件继续使用，不提交或覆盖。Java 通用沙箱需要：
 
-- `BACKEND_AGENT_SANDBOX_ENABLED=true`；生产默认 false。
-- `BACKEND_AGENT_SANDBOX_E2B_API_KEY`，或 `E2B_SANDBOX_API_KEY` 别名。
-- `BACKEND_AGENT_SANDBOX_TEMPLATE_ID`：唯一私有通用环境，同时包含图表程序与 Python/Node；不再有独立渲染模板变量。
-- `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`：独立、随机 32 字节的 Base64 主密钥，不能复用模型 Key。
-- 已启用的私有 S3 配置、现有 Java Agent/模型配置。
+- 在「设置 → 连接与授权 → E2B」保存Key、固定模板ID并启用。
+- `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`：独立、随机32字节Base64主密钥，保护执行状态。
+- `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`：加密页面保存的服务凭据；已启用的私有S3、Java Agent及个人模型配置。
 
-开发启动器仅向 Java 子进程传递 Agent 配置，可读取 `.local/e2b-sandbox.json` 和权限 0600 的 `.local/e2b-sandbox-state.key`。本机私有文件为 `agent-model.env`；部署能力开关由运维控制，配置可用后由Agent按需调用，不要求用户逐任务授权。Web 生产 Agent 开关保持关闭。
+业务模板不从环境变量或`.local/e2b-sandbox.json`加载。模板构建器的本地输出仅供查阅，将其ID填入页面；不自动覆盖业务配置。详情见[工具服务设置](tool-service-settings.md)。状态主密钥仍仅由部署提供，启动器可读取现有受保护的状态Key文件。
 
 唯一模板构建入口为 `scripts/build_e2b_sandbox.py`，包含 Python 依赖与只读图表程序/vendor。构建工具使用独立本地 Python venv 中的 `e2b==2.63.0`，构建发生在 E2B，构建器不在业务服务器运行浏览器。`scripts/build_e2b_sandbox.py --env-file /absolute/private/file --activate-local` 只在没有旧选择文件时创建本地选择；保留旧模板与已有选择，不自动覆盖。Python/依赖版本和构建报告在本次私有证据目录中；只读父目录必须保留用户的遍历权限。
 
@@ -104,8 +102,16 @@ python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --dat
 
 ## 按需执行实现
 
-`DemandSandbox` 实现正式2.0.4的Sandbox/文件协议，构造、start、getState及未使用时的close均不创建实例；首次实际I/O才通过SandboxExecution完成围栏检查、投影和恢复。首次创建失败锁存，不由工具重试二次创建。框架内部消息总线/异步登记使用每Harness独立的内存Filesystem，避免其默认收件箱轮询触发远端；产品任务、命令、审批和恢复仍由PG/S3权威保存，没有新增框架异步任务或子Agent。技能目录先冻结，实际启动绑定同一修订，期间变更或撤销拒绝而不偷偷加载新版。
+`DemandSandbox` 实现正式2.0.5的Sandbox/文件协议，构造、start、getState及未使用时的close均不创建实例；首次实际I/O才通过SandboxExecution完成围栏检查、投影和恢复。首次创建失败锁存，不由工具重试二次创建。框架内部消息总线/异步登记使用每Harness独立的内存Filesystem，避免其默认收件箱轮询触发远端；产品任务、命令、审批和恢复仍由PG/S3权威保存，没有新增框架异步任务或子Agent。技能目录先冻结，实际启动绑定同一修订，期间变更或撤销拒绝而不偷偷加载新版。
 
 公开任务快照只在实际运行存在时携带安全sandbox状态，不再携带enabled授权位。Web草稿使用新协议的v2键，不转换或删除v1记录；未确认操作保留原operationId与选中的固定版本。
 
 前后端按需执行与V48的最新红绿、真实模型/远端/浏览器证据见[本轮验证报告](../verification/2026-11-14-agent-demand-execution.md)。
+
+### 实例续期与检查点复用
+
+任务主动执行额度与单个 E2B 实例期限分别记录。新实例默认按任务剩余时间和 10 分钟上限创建；持有实例期间独立控制任务定时检查，距实例期限不足 2 分钟且预算允许时，对原实例调用 E2B 官方 timeout 控制接口，再读取同一实例的 running 状态和 `endAt`。持久期限列与运行快照通过同一 revision CAS 更新，事务前后都重验原任务、设备和租约；响应丢失只核验原实例，不创建替代实例。SDK 的 connect 也可能延长实例，连接和管理员投影连接后均核实实际期限。旧记录没有任务期限时沿用原有期限，不能自动扩权。关闭和续期并发时，关闭重试冲突，迟到续期不能重开已关闭实例；远程命令若已派发但结果未知，仍按原命令账本核实，不因线程取消而重派。
+
+write/edit 后、命令 before 和 after 保留独立逻辑检查点。before 可在同一账号、任务、目标和实例内扫描两遍实际工作区，以规范化相对路径、长度和内容 SHA 计算稳定指纹；只有与最近有效归档一致、原对象完整且当前实例尚无任何已派发命令时复用该物理对象。已派发过命令一律保守重存，以防后台进程；指纹扫描失败、内容变化、对象过期、跨实例或无法证明一致也重新生成归档。before 命中时不创建 tar 或再次 PUT，但仍为核对旧对象读取其完整字节；after 始终创建自己的归档。共享物理对象的活动引用和未到期检查点均会阻止提前清理。
+
+续期控制核验返回 `sandbox_verification_unavailable` 时，仅在当前设备、任务目标和租约仍有效，且没有在途或未知命令时，暂停新的沙箱 I/O 并为原实例保存恢复检查点。保存前扫描、实际归档解包和保存后扫描的文件内容指纹必须一致；不一致或无法读取时停止恢复。随后确认原实例关闭，再从该检查点启动新实例，框架始终使用同一沙箱门面，已执行的命令不重派。检查点只描述确定的文件，不保存后台进程；变化发生在观察区间之外时不会被宣称已经捕获。恢复检查点的操作标识包含原沙箱实例，允许同一任务中多次独立恢复。其他续期错误、业务截止与取消保留原始致命错误，不触发自动恢复。

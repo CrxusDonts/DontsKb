@@ -143,12 +143,126 @@ class DocumentCandidateTest {
             candidates.request(lease, "ask-old", first.candidateId(), 1, first.digest()).proposal())
         .isNull();
     assertThat(candidates.systemDecisions(lease)).containsKey("ask-old");
+    assertThat(candidates.inspect(lease, first.candidateId(), 1).candidate().candidateVersion())
+        .isEqualTo(1);
     assertThatThrownBy(
             () ->
                 candidates.inspect(
                     lease.toBuilder().ownerId("other").build(), next.candidateId(), 2))
         .isInstanceOf(BusinessException.class);
     verifyNoInteractions(approvals);
+  }
+
+  @Test
+  void revisionUsesExactReferenceAndKeepsTheOriginalTarget() {
+    CandidateView first = candidates.prepare(lease, "first-v2", command(60, 40, null, null));
+    var ref =
+        ModelReference.builder()
+            .ref("opaque")
+            .kind("candidate")
+            .ownerId(lease.ownerId())
+            .taskId(lease.taskId())
+            .goalRevision(lease.goalRevision())
+            .objectId(first.candidateId())
+            .version(1)
+            .digest(first.digest())
+            .build();
+    CandidateCommand replacement = command(50, 50, null, null);
+    CandidateView revised = candidates.revise(lease, "revise-v2", ref, replacement);
+    assertThat(revised.candidateId()).isEqualTo(first.candidateId());
+    assertThat(revised.candidateVersion()).isEqualTo(2);
+    assertThat(candidates.revise(lease, "revise-v2", ref, replacement)).isEqualTo(revised);
+    assertThatThrownBy(() -> candidates.revise(lease, "stale-v2", ref, replacement))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void v2UsesFrozenRepairLimitsInsteadOfLegacyThreeVersions() {
+    var policy =
+        com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+            .build();
+    var scoped = lease.toBuilder().policy(policy).build();
+    var first = candidates.prepareV2(scoped, "v2-first", command(70, 50, null, null));
+    var ref1 =
+        ModelReference.builder()
+            .ref("one")
+            .kind("candidate")
+            .ownerId("owner")
+            .taskId("task")
+            .goalRevision(1)
+            .objectId(first.candidateId())
+            .version(1)
+            .digest(DocumentCandidates.referenceDigest(first))
+            .build();
+    var second = candidates.revise(scoped, "v2-second", ref1, command(70, 45, null, null));
+    var ref2 =
+        ModelReference.builder()
+            .ref("two")
+            .kind("candidate")
+            .ownerId("owner")
+            .taskId("task")
+            .goalRevision(1)
+            .objectId(first.candidateId())
+            .version(2)
+            .digest(DocumentCandidates.referenceDigest(second))
+            .build();
+    var third = candidates.revise(scoped, "v2-third", ref2, command(70, 40, null, null));
+    assertThat(third.candidateVersion()).isEqualTo(3);
+    assertThat(third.status()).isEqualTo("needs_correction");
+  }
+
+  @Test
+  void unchangedV2CorrectionRecordsCallWithoutCreatingNewVersion() {
+    var first = candidates.prepareV2(lease, "same-source-first", command(70, 50, null, null));
+    var ref =
+        ModelReference.builder()
+            .ref("opaque")
+            .kind("candidate")
+            .ownerId("owner")
+            .taskId("task")
+            .goalRevision(1)
+            .objectId(first.candidateId())
+            .version(1)
+            .digest(DocumentCandidates.referenceDigest(first))
+            .build();
+    var repeated = candidates.revise(lease, "same-source-revise", ref, command(70, 50, null, null));
+    assertThat(repeated.candidateVersion()).isEqualTo(1);
+    assertThat(store.call(lease, "same-source-revise")).isPresent();
+    assertThat(store.repairs).isZero();
+  }
+
+  @Test
+  void noProgressEvidenceComesFromStoredCompilerDiagnostics() {
+    var first = candidates.prepareV2(lease, "diagnostic", command(70, 50, null, null));
+    var evidence =
+        candidates.correctionEvidence(lease, first.candidateId(), first.candidateVersion());
+    assertThat(evidence.sourceHash()).matches("[0-9a-f]{64}");
+    assertThat(evidence.diagnosticsHash()).matches("[0-9a-f]{64}");
+    assertThat(evidence.sourceHash()).isEqualTo(store.data.get(first.candidateId()).errorHash());
+  }
+
+  @Test
+  void v2RequestArgumentErrorsDoNotConsumeCorrectionBudget() {
+    var issue =
+        new com.donts.backend.knowledge.api.draft.DraftIssue(
+            "invalid_reference", "/candidateRef", "invalid", null, Map.of());
+    var result =
+        candidates.rejectRequestV2(
+            lease, "bad-reference", Map.of("candidateRef", "invented"), issue);
+    assertThat(result.proposal()).isNull();
+    assertThat(store.repairs).isZero();
+    assertThat(candidates.systemDecisions(lease)).containsKey("bad-reference");
+  }
+
+  @Test
+  void noProgressStopsCurrentCandidateWithoutChangingItsReferenceDigest() {
+    var first = candidates.prepareV2(lease, "no-progress", command(70, 50, null, null));
+    var stopped = candidates.stopAfterNoProgress(lease, first.candidateId(), 1);
+    assertThat(stopped.status()).isEqualTo("repair_stopped");
+    assertThat(store.data.get(first.candidateId()).state()).isEqualTo(CandidateState.STOPPED);
+    assertThat(DocumentCandidates.referenceDigest(store.data.get(first.candidateId()).view()))
+        .isEqualTo(DocumentCandidates.referenceDigest(first));
   }
 
   @Test
@@ -238,6 +352,7 @@ class DocumentCandidateTest {
 
   static class MemoryStore implements DocumentCandidateStore {
     final Map<String, DocumentCandidate> data = new LinkedHashMap<>();
+    final Map<String, DocumentCandidate> versions = new LinkedHashMap<>();
     final Map<String, CandidateCall> calls = new LinkedHashMap<>();
     final Map<String, String> decisions = new LinkedHashMap<>();
     int repairs;
@@ -251,13 +366,20 @@ class DocumentCandidateTest {
                       && v.goalRevision() == l.goalRevision());
     }
 
+    public Optional<DocumentCandidate> findVersion(ExecutionLease l, String id, int version) {
+      return find(l, id).isEmpty()
+          ? Optional.empty()
+          : Optional.ofNullable(versions.get(id + ":" + version));
+    }
+
     public Optional<DocumentCandidate> active(ExecutionLease l, String target) {
       return data.values().stream()
           .filter(
               v ->
                   find(l, v.id()).isPresent()
                       && v.targetKey().equals(target)
-                      && v.state() != CandidateState.SUBMITTED)
+                      && v.state() != CandidateState.SUBMITTED
+                      && v.state() != CandidateState.ABANDONED)
           .findFirst();
     }
 
@@ -267,6 +389,7 @@ class DocumentCandidateTest {
 
     public void save(DocumentCandidate v) {
       data.put(v.id(), v);
+      versions.putIfAbsent(v.id() + ":" + v.version(), v);
     }
 
     public Optional<CandidateCall> call(ExecutionLease l, String id) {
@@ -285,7 +408,7 @@ class DocumentCandidateTest {
       return repairs;
     }
 
-    public void reserveRepair(ExecutionLease l) {
+    public void reserveRepair(ExecutionLease l, int maximum) {
       repairs++;
     }
 

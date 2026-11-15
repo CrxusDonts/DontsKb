@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.contentedit;
 import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
+import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -146,11 +147,12 @@ public class ArtifactTools {
     return text;
   }
 
-  private static int version(Map<String, Object> input) {
+  private static int version(ExecutionLease lease, Map<String, Object> input) {
     long value = number(input, FIELD_EXPECTED_VERSION, true);
-    if (value > 3) {
+    int maximum = lease.policy() != null ? lease.policy().limits().candidateRepairs() + 1 : 3;
+    if (value > maximum) {
       throw problem(
-          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXPECTED_VERSION), "作品版本必须为1到3。");
+          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXPECTED_VERSION), "作品版本超出当前修正限额。");
     }
     return (int) value;
   }
@@ -194,12 +196,12 @@ public class ArtifactTools {
     };
   }
 
-  private static Map<String, Object> schema(ArtifactTool tool) {
+  private static Map<String, Object> schema(ArtifactTool tool, Set<String> kinds) {
     Map<String, Object> properties = new LinkedHashMap<>();
     for (String field : fields(tool)) {
       Object descriptor =
           switch (field) {
-            case FIELD_KIND -> ToolSchemas.stringEnum(ArtifactKind.CODES);
+            case FIELD_KIND -> ToolSchemas.stringEnum(kinds.stream().sorted().toList());
             case FIELD_EXPECTED_REVISION, FIELD_EXPECTED_VERSION, FIELD_PAGE ->
                 ToolSchemas.integerMin(1);
             case FIELD_EXTERNAL_RESOURCES -> ToolSchemas.bool();
@@ -217,26 +219,26 @@ public class ArtifactTools {
     return ToolSchemas.object(properties, required);
   }
 
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
-    Toolkit toolkit = new Toolkit();
-    for (ArtifactTool tool : ArtifactTool.values()) {
-      ToolBase.Builder definition =
-          ToolBase.builder()
-              .name(tool.getCode())
-              .description(tool.getDesc())
-              .readOnly(tool != ArtifactTool.PREPARE)
-              .concurrencySafe(false)
-              .inputSchema(schema(tool));
-      toolkit.registerTool(
-          new ToolBase(definition) {
-            @Override
-            public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
-              return Mono.fromCallable(() -> invoke(lease, active, tool, parameter))
-                  .subscribeOn(agentBlockingScheduler);
-            }
-          });
-    }
-    return toolkit;
+  public AgentTool executionTool(
+      ExecutionLease lease, BooleanSupplier active, Set<String> kinds, ArtifactTool tool) {
+    ToolBase.Builder definition =
+        ToolBase.builder()
+            .name(tool.getCode())
+            .description(tool.getDesc())
+            .readOnly(tool != ArtifactTool.PREPARE)
+            .concurrencySafe(false)
+            .inputSchema(schema(tool, kinds));
+    return new ToolBase(definition) {
+      @Override
+      public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
+        return Mono.fromCallable(() -> invoke(lease, active, tool, parameter, kinds))
+            .subscribeOn(agentBlockingScheduler);
+      }
+    };
+  }
+
+  public CandidateSettlement settlement(ExecutionLease lease) {
+    return artifacts.settlement(lease);
   }
 
   public void requireSettled(ExecutionLease lease) {
@@ -244,7 +246,11 @@ public class ArtifactTools {
   }
 
   private ToolResultBlock invoke(
-      ExecutionLease lease, BooleanSupplier active, ArtifactTool tool, ToolCallParam call) {
+      ExecutionLease lease,
+      BooleanSupplier active,
+      ArtifactTool tool,
+      ToolCallParam call,
+      Set<String> kinds) {
     authorize(lease, active);
     Object result;
     List<ContentBlock> images = List.of();
@@ -255,6 +261,9 @@ public class ArtifactTools {
           || !fields(tool).containsAll(input.keySet())
           || JsonUtils.toJson(input).getBytes(StandardCharsets.UTF_8).length > 65536) {
         throw problem(CandidateIssueCode.INVALID_ARGUMENT, POINTER_ROOT, "字段未知或内联输入超过64KiB。");
+      }
+      if (tool == ArtifactTool.PREPARE && !kinds.contains(input.get(FIELD_KIND))) {
+        throw problem(CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_KIND), "作品类型未获任务授权。");
       }
       result =
           switch (tool) {
@@ -396,7 +405,7 @@ public class ArtifactTools {
             || title.codePoints().anyMatch(Character::isISOControl))) {
       throw problem(CandidateIssueCode.TITLE_INVALID, pointer(FIELD_TITLE), "标题需1–200码点且不含控制符。");
     }
-    Integer version = input.containsKey(FIELD_EXPECTED_VERSION) ? version(input) : null;
+    Integer version = input.containsKey(FIELD_EXPECTED_VERSION) ? version(lease, input) : null;
     ArtifactCommand command =
         ArtifactCommand.builder()
             .kind(format)
@@ -406,7 +415,7 @@ public class ArtifactTools {
             .expectedVersion(version)
             .title(title)
             .build();
-    return ArtifactReport.of(artifacts.prepare(lease, call.getToolUseBlock().getId(), command));
+    return ArtifactReport.of(artifacts.prepareV2(lease, call.getToolUseBlock().getId(), command));
   }
 
   private void authorize(ExecutionLease lease, BooleanSupplier active) {

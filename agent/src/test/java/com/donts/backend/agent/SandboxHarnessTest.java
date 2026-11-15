@@ -23,7 +23,26 @@ class SandboxHarnessTest {
   @Test
   void agentMayChooseRemoteToolsWithoutAClientPermissionSwitch() {
     var tasks = mock(TaskStore.class);
-    var lease = ExecutionLease.builder().kind(TaskKind.AGENT).build();
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                600_000, 128));
+    var lease =
+        ExecutionLease.builder()
+            .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("model")
+                    .modelVersion("v1")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
+            .build();
     for (String name :
         List.of("execute", "write_file", "deliver_artifact", "prepare_code_artifact")) {
       var call = ToolUseBlock.builder().id(name).name(name).input(Map.of()).build();
@@ -36,7 +55,15 @@ class SandboxHarnessTest {
               Schedulers.immediate(),
               org.mockito.Mockito.mock(
                   com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
-      assertThatCode(() -> plain.onActing(null, null, input, ignored -> Flux.empty()).blockLast())
+      assertThatCode(
+              () ->
+                  plain
+                      .onActing(
+                          null,
+                          io.agentscope.core.agent.RuntimeContext.empty(),
+                          input,
+                          ignored -> Flux.empty())
+                      .blockLast())
           .doesNotThrowAnyException();
       var enabled =
           new TaskExecutionMiddleware(
@@ -46,7 +73,15 @@ class SandboxHarnessTest {
               Schedulers.immediate(),
               org.mockito.Mockito.mock(
                   com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
-      assertThatCode(() -> enabled.onActing(null, null, input, ignored -> Flux.empty()).blockLast())
+      assertThatCode(
+              () ->
+                  enabled
+                      .onActing(
+                          null,
+                          io.agentscope.core.agent.RuntimeContext.empty(),
+                          input,
+                          ignored -> Flux.empty())
+                      .blockLast())
           .doesNotThrowAnyException();
     }
   }
@@ -71,7 +106,22 @@ class SandboxHarnessTest {
     var execution =
         new TaskExecutionMiddleware(
             mock(TaskStore.class),
-            ExecutionLease.builder().kind(TaskKind.AGENT).build(),
+            ExecutionLease.builder()
+                .kind(TaskKind.AGENT)
+                .policy(
+                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                        .ownerId("owner")
+                        .taskId("task")
+                        .budgetEpoch(1)
+                        .limits(
+                            com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                        .modelId("model")
+                        .modelVersion("v1")
+                        .initialOptions(
+                            com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                                .defaults())
+                        .build())
+                .build(),
             () -> true,
             Schedulers.immediate(),
             org.mockito.Mockito.mock(
@@ -118,7 +168,22 @@ class SandboxHarnessTest {
     var execution =
         new TaskExecutionMiddleware(
             mock(TaskStore.class),
-            ExecutionLease.builder().kind(TaskKind.AGENT).build(),
+            ExecutionLease.builder()
+                .kind(TaskKind.AGENT)
+                .policy(
+                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                        .ownerId("owner")
+                        .taskId("task")
+                        .budgetEpoch(1)
+                        .limits(
+                            com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                        .modelId("model")
+                        .modelVersion("v1")
+                        .initialOptions(
+                            com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                                .defaults())
+                        .build())
+                .build(),
             () -> true,
             Schedulers.immediate(),
             org.mockito.Mockito.mock(

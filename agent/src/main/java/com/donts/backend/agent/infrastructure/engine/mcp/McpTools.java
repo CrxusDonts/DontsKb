@@ -52,10 +52,8 @@ public class McpTools {
    */
   private static final String TOOL = "tool";
 
-  /**
-   * 工具输入中的JSON参数文本字段名。
-   */
-  private static final String ARGS_JSON = "argsJson";
+  /** 原生对象参数字段名。 */
+  private static final String ARGS = "args";
 
   /**
    * 连接授权存储，校验owner、设备、目录版本和撤销状态。
@@ -89,18 +87,12 @@ public class McpTools {
     return (String) p.getInput().get(key);
   }
 
-  public Toolkit attach(Toolkit toolkit, ExecutionLease lease) {
-    if (readScopes(lease).isEmpty()) {
-      return toolkit;
-    }
-    return attachTools(toolkit, lease);
+  public Toolkit toolkitV2(ExecutionLease lease) {
+    return attachTools(new Toolkit(), lease);
   }
 
-  /**
-   * 通用入口始终装配目录，调用时仍校验真实连接授权。
-   */
-  public Toolkit toolkit(ExecutionLease lease) {
-    return attachTools(new Toolkit(), lease);
+  public Toolkit attachV2(Toolkit toolkit, ExecutionLease lease) {
+    return readScopes(lease).isEmpty() ? toolkit : attachTools(toolkit, lease);
   }
 
   private Toolkit attachTools(Toolkit toolkit, ExecutionLease lease) {
@@ -125,8 +117,7 @@ public class McpTools {
     ToolBase.Builder queryDefinition =
         ToolBase.builder()
             .name(QUERY)
-            .description(
-                "调用任务已冻结授权的只读MCP工具。连接和工具必须来自list_connection_tools；argsJson为对象JSON。服务端再次检查owner、设备、撤销、目录版本和部署ACL。返回已读取的证据材料与引用ID。禁止正式远程写入。")
+            .description("调用已授权只读MCP工具，args为原生对象；目录来自list_connection_tools。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(
@@ -136,9 +127,9 @@ public class McpTools {
                         ToolSchemas.string(),
                         TOOL,
                         ToolSchemas.string(),
-                        ARGS_JSON,
-                        ToolSchemas.string()),
-                    List.of(CONNECTION_ID, TOOL, ARGS_JSON)));
+                        ARGS,
+                        ToolSchemas.openObject()),
+                    List.of(CONNECTION_ID, TOOL, ARGS)));
     toolkit.registerTool(
         new ToolBase(queryDefinition) {
           @Override
@@ -154,8 +145,13 @@ public class McpTools {
     // 1. 限制参数与调用标识大小，在租约隔离范围内核对授权并登记稳定参数指纹。
     String connection = text(p, CONNECTION_ID),
         tool = text(p, TOOL),
-        args = text(p, ARGS_JSON),
         call = p.getToolUseBlock().getId();
+    Object raw = p.getInput().get(ARGS);
+    if (!p.getInput().keySet().equals(Set.of(CONNECTION_ID, TOOL, ARGS))
+        || !(raw instanceof Map<?, ?>)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String args = JsonUtils.toJson(raw);
     if (args.getBytes(StandardCharsets.UTF_8).length > 16384 || call.length() > 200) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }

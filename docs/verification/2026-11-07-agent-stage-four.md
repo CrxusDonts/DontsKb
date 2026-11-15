@@ -1,5 +1,7 @@
 # Agent 收集、只读 MCP、个人记忆与共享客户端验证
 
+历史编号说明：下文旧 Vxx 已并入当前 V1，SQL 链接指向当前基线；本记录仍保留当时的日期、SQL 背景与验收结果，不表示在新基线重跑。
+
 2026-11-07。按已确认方案 A 继续当前两个
 checkout，未提交、推送、合并或部署。前序见[文章审批切片](2026-11-07-agent-stage-three-articles.md)
 ，现行范围见[运行专题](../agent-runtime.md)。
@@ -22,7 +24,7 @@ Pi 请求永久关闭且不回退。
   allowlist，不来自远端hint。同call绑定输入摘要，恢复复用原冻结证据，不重新查询并混用旧SHA。
 - AES-256-GCM密文含主密钥版本、nonce与owner/connection AAD。连接凭据不进入API/URL/浏览器持久存储。运维profile/版本密钥约束见运行专题。
 
-Flyway新增 [V25收集授权](../../backend-app/src/main/resources/db/migration/V25__agent_capture_grants.sql)、[V26记忆](../../backend-app/src/main/resources/db/migration/V26__agent_personal_memories.sql)、[V27连接与授权](../../backend-app/src/main/resources/db/migration/V27__agent_mcp_connections.sql)、[V28输入摘要](../../backend-app/src/main/resources/db/migration/V28__agent_mcp_call_fingerprints.sql)
+Flyway新增 [V25收集授权](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)、[V26记忆](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)、[V27连接与授权](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)、[V28输入摘要](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)
 ，沿用 V21–V24；无重写基线或自动DDL。PG权威任务与审批、框架JDBC状态及业务事务分别提交；Redis仅协调，大材料进私有S3。
 
 公开HTTP新增连接profiles/CRUD/probe/grants、个人memories/settings、会话capture-grants，任务collect和卡片上下文、外部证据材料来源；[OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)

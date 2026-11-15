@@ -60,6 +60,8 @@ class SandboxTemplateTransportTest {
             .build();
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId("operation")
             .deadline(Instant.now().plusSeconds(90))
             .mayCreate(true)
@@ -69,11 +71,13 @@ class SandboxTemplateTransportTest {
             sandbox, null, http, mock(E2bControlClient.class), "test-only", spec);
     try {
       E2bRuntime runtime = mock(E2bRuntime.class);
+      when(runtime.credentialVersion(any(), any())).thenReturn("version");
       when(runtime.prepare(any())).thenReturn(session);
       E2bArtifactRenderer renderer = new E2bArtifactRenderer(runtime);
       assertThatThrownBy(
               () ->
                   renderer.render(
+                      com.donts.backend.agent.ToolServiceFixtures.lease(),
                       ArtifactKind.MERMAID,
                       new ValidatedSource("graph TD; A-->B", List.of(), List.of())))
           .isInstanceOfSatisfying(
@@ -131,6 +135,8 @@ class SandboxTemplateTransportTest {
             .build();
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
             .operationId("operation")
             .deadline(Instant.now().plusSeconds(90))
             .mayCreate(true)

@@ -1,0 +1,58 @@
+package com.donts.backend.agent.infrastructure.persistence.model;
+
+import org.apache.ibatis.annotations.*;
+
+/** 会话选择按会话行串行化。 */
+@Mapper
+public interface TaskModelSelectionMapper {
+  @Select(
+      "SELECT id FROM agent_conversations WHERE owner_id=#{owner} AND id=#{conversation} FOR UPDATE")
+  String lock(String owner, String conversation);
+
+  @Select(
+      "SELECT jsonb_build_object('revision',revision,'selection',selection)::text FROM agent_conversation_model_selections WHERE owner_id=#{owner} AND conversation_id=#{conversation}")
+  String current(String owner, String conversation);
+
+  @Select(
+      "SELECT receipt::text FROM agent_conversation_model_operations WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND operation_id=#{operation}")
+  String operation(String owner, String conversation, String operation);
+
+  @Insert(
+      "INSERT INTO agent_conversation_model_selections(owner_id,conversation_id,revision,selection) VALUES(#{owner},#{conversation},#{revision},CAST(#{selection} AS jsonb)) ON CONFLICT(conversation_id) DO UPDATE SET revision=EXCLUDED.revision,selection=EXCLUDED.selection WHERE agent_conversation_model_selections.owner_id=EXCLUDED.owner_id")
+  int save(String owner, String conversation, long revision, String selection);
+
+  @Insert(
+      "INSERT INTO agent_conversation_model_operations(owner_id,conversation_id,operation_id,receipt) VALUES(#{owner},#{conversation},#{operation},CAST(#{receipt} AS jsonb))")
+  void record(String owner, String conversation, String operation, String receipt);
+
+  @Select("SELECT binding::text FROM agent_model_request_bindings WHERE request_id=#{request}")
+  String binding(String request);
+
+  @Insert(
+      "INSERT INTO agent_model_request_bindings(request_id,owner_id,task_id,run_id,selection_revision,binding) VALUES(#{requestId},#{ownerId},#{taskId},#{runId},#{selectionRevision},CAST(#{json} AS jsonb))")
+  void insertBinding(
+      String requestId,
+      String ownerId,
+      String taskId,
+      String runId,
+      long selectionRevision,
+      String json);
+
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM agent_model_private_context WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND kind=#{kind} AND content_hash=#{hash} AND model_version=#{version})")
+  boolean hasPrivateContext(
+      String owner, String conversation, String kind, String hash, String version);
+
+  @Insert(
+      "INSERT INTO agent_model_private_context(owner_id,conversation_id,kind,content_hash,model_version) VALUES(#{owner},#{conversation},#{kind},#{hash},#{version}) ON CONFLICT DO NOTHING")
+  void rememberPrivateContext(
+      String owner, String conversation, String kind, String hash, String version);
+
+  @Update(
+      "UPDATE agent_tasks SET in_flight_model_request=CAST(#{value} AS jsonb) WHERE owner_id=#{owner} AND id=#{task} AND status='running'")
+  int setInFlight(String owner, String task, String value);
+
+  @Update(
+      "UPDATE agent_tasks SET in_flight_model_request=NULL WHERE owner_id=#{owner} AND id=#{task} AND in_flight_model_request->>'requestId'=#{request}")
+  int clearInFlight(String owner, String task, String request);
+}

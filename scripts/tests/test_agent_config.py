@@ -5,6 +5,24 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'agent_config.py'
+RETIRED = {
+    'BACKEND_AGENT_MODEL_MASTER_KEY':'retired-master',
+    'BACKEND_AGENT_BASE_URL':'retired-model',
+    'BACKEND_AGENT_API_KEY':'retired-key',
+    'BACKEND_AGENT_MODEL_NAME':'retired-model',
+    'BACKEND_AGENT_REASONING_SUMMARY':'true',
+    'BACKEND_AGENT_COMPLETION_REASONING_EFFORT':'low',
+    'BACKEND_AGENT_TAVILY_ENABLED': 'true',
+    'BACKEND_AGENT_TAVILY_API_KEY': 'retired-tavily',
+    'BACKEND_AGENT_SANDBOX_ENABLED': 'true',
+    'BACKEND_AGENT_SANDBOX_E2B_API_KEY': 'retired-e2b',
+    'BACKEND_AGENT_SANDBOX_TEMPLATE_ID': 'retired-template',
+    'BACKEND_AGENT_ARTIFACT_E2B_TEMPLATE_ID': 'retired-renderer',
+    'E2B_SANDBOX_API_KEY': 'retired-alias',
+    'TAVILY_API_KEY': 'retired-alias',
+}
+TEST_VALUES = {'TEST_E2B_API_KEY': 'test-e2b', 'TEST_E2B_TEMPLATE_ID': 'test-template',
+               'TEST_TAVILY_API_KEY': 'test-tavily', 'TEST_MODEL_API_KEY': 'test-model'}
 
 
 class AgentConfigTest(unittest.TestCase):
@@ -14,60 +32,64 @@ class AgentConfigTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def test_diagrams_and_code_use_only_the_unified_template_selection(self):
+    def test_retired_provider_values_are_not_loaded_from_file_or_environment(self):
         with tempfile.TemporaryDirectory() as directory:
-            root=Path(directory);(root/'.local').mkdir()
-            (root/'.local/e2b-sandbox.json').write_text('{"templateId":"shared-template"}')
-            archived=root/'.local/e2b-renderer.json'
-            archived.write_text('{"templateId":"retired-renderer"}')
-            values=self.load().load_agent_config(root,{})
-            self.assertEqual(values['BACKEND_AGENT_SANDBOX_TEMPLATE_ID'],'shared-template')
-            self.assertNotIn('BACKEND_AGENT_ARTIFACT_E2B_TEMPLATE_ID',values)
-            self.assertEqual(archived.read_text(),'{"templateId":"retired-renderer"}')
+            root = Path(directory)
+            original = ''.join(f'{key}={value}\n' for key, value in {**RETIRED, **TEST_VALUES}.items())
+            config = root / 'agent-model.env'
+            config.write_text(original)
+            self.assertEqual(self.load().load_agent_config(root, RETIRED), {})
+            self.assertEqual(config.read_text(), original)
 
-    def test_optional_config_maps_e2b_alias_and_preserves_file_and_explicit_environment(self):
+    def test_template_metadata_is_never_read_but_state_master_key_remains_private_infra(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.local').mkdir()
+            for name in ('e2b-sandbox.json', 'e2b-renderer.json'):
+                (root / '.local' / name).write_text('not-valid-json-and-must-not-be-read')
+            master = root / '.local/e2b-sandbox-state.key'
+            master.write_text('state-master-only\n')
+            values = self.load().load_agent_config(root, {})
+            self.assertEqual(values, {'BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY': 'state-master-only'})
+            self.assertEqual(master.read_text(), 'state-master-only\n')
+
+    def test_private_configuration_preserves_master_keys_and_explicit_environment_priority(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / 'agent-model.env'
-            original = 'E2B_SANDBOX_API_KEY="test-only"\nBACKEND_DATABASE_URL=forbidden\n'
-            config.write_text(original)
-            module = self.load()
-            values = module.load_agent_config(root, {})
-            self.assertEqual(values['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'test-only')
-            self.assertNotIn('BACKEND_DATABASE_URL', values)
-            explicit = module.load_agent_config(root, {'BACKEND_AGENT_SANDBOX_E2B_API_KEY': 'explicit-only'})
-            self.assertEqual(explicit['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'explicit-only')
-            self.assertEqual(config.read_text(), original)
+            config.write_text('BACKEND_AGENT_CREDENTIAL_MASTER_KEY=file-master\nBACKEND_DATABASE_URL=forbidden\n')
+            values = self.load().load_agent_config(root, {'BACKEND_AGENT_CREDENTIAL_MASTER_KEY': 'explicit-master',
+                                                        'BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY': 'state-master'})
+            self.assertEqual(values, {'BACKEND_AGENT_CREDENTIAL_MASTER_KEY': 'explicit-master',
+                                      'BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY': 'state-master'})
 
-    def test_absent_optional_file_does_not_enable_agent_and_symlink_is_rejected(self):
+    def test_absent_optional_file_and_symlink_rejection(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             module = self.load()
             self.assertEqual(module.load_agent_config(root, {}), {})
-            (root / 'other').write_text('E2B_SANDBOX_API_KEY=test-only')
+            (root / 'other').write_text('TEST_E2B_API_KEY=test-only')
             (root / 'agent-model.env').symlink_to(root / 'other')
             with self.assertRaises(RuntimeError):
                 module.load_agent_config(root, {})
 
-    def test_environment_alias_overrides_file_but_explicit_primary_stays_first(self):
+    def test_explicit_test_file_retains_test_inputs_without_provider_aliases_or_database(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / 'agent-model.env').write_text('BACKEND_AGENT_SANDBOX_E2B_API_KEY=file-primary\nE2B_SANDBOX_API_KEY=file-alias\n')
-            module = self.load()
-            source = {'E2B_SANDBOX_API_KEY': 'environment-alias'}
-            self.assertEqual(module.load_agent_config(root, source)['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'environment-alias')
-            source['BACKEND_AGENT_SANDBOX_E2B_API_KEY'] = 'environment-primary'
-            self.assertEqual(module.load_agent_config(root, source)['BACKEND_AGENT_SANDBOX_E2B_API_KEY'], 'environment-primary')
-
-    def test_explicit_private_file_uses_exact_path_and_never_an_adjacent_name(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / 'agent-model.env').write_text('E2B_SANDBOX_API_KEY=wrong-file\n')
-            selected = root / 'selected.env'
-            original = 'E2B_SANDBOX_API_KEY=selected-fixture\n'
+            selected = Path(directory) / 'selected.env'
+            values = {**RETIRED, **TEST_VALUES, 'BACKEND_DATABASE_URL': 'forbidden', 'TEST_DATABASE_URL': 'forbidden'}
+            original = ''.join(f'{key}={value}\n' for key, value in values.items())
             selected.write_text(original)
-            values = self.load().read_agent_file(selected)
-            self.assertEqual(values['E2B_SANDBOX_API_KEY'], 'selected-fixture')
+            self.assertEqual(self.load().read_agent_file(selected), TEST_VALUES)
             self.assertEqual(selected.read_text(), original)
+            self.assertEqual(self.load().read_e2b_key(selected), 'test-e2b')
             with self.assertRaises(FileNotFoundError):
-                self.load().read_agent_file(root / 'absent.env')
+                self.load().read_agent_file(Path(directory) / 'absent.env')
+
+    def test_state_master_key_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.local').mkdir()
+            (root / 'master').write_text('private')
+            (root / '.local/e2b-sandbox-state.key').symlink_to(root / 'master')
+            with self.assertRaises(RuntimeError):
+                self.load().load_agent_config(root, {})

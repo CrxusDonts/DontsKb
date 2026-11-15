@@ -1,5 +1,7 @@
 # 架构现状
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 [文档导航](README.md)
 
 ## 定位与约束
@@ -19,7 +21,7 @@
 | `asset`       | 私有不可变资源、归属、元数据、S3适配与下载；供多个业务复用                                 |
 | `knowledge`   | 正文与历史、页面树、导航、标签、附件关系、导入导出                                         |
 | `capture`     | 原始材料、备注、独立整理/归档/回收状态、预览确认与页面关联                                 |
-| `blog`        | 博客站点、文章草稿、公开快照、媒体授权、标签及撤回                                         |
+| `blog`        | 博客站点、公开快照、媒体授权、标签、撤回、Java 页面渲染与公开访问                                         |
 | `agent`       | 用户任务、审批与回执、授权执行、AgentScope Harness 编排；只通过其他业务公开 API 读取与写入 |
 | `backend-app` | 启动组装、迁移、HTTP认证/错误边界、全局搜索编排、产物与集成验收                            |
 
@@ -178,7 +180,7 @@ SSE。知识读取/语义修改、收集文字条目及附件材料均通过所�
 
 ### Agent存储与网络内部协作
 
-存储适配统一为MybatisApprovalStore、MybatisExternalActionStore、MybatisCaptureGrantStore、MybatisMcpConnectionStore、MybatisPersonalMemoryStore和MybatisTaskStore。任务存储按会话、任务命令、执行租约与预算、材料、执行历史和围栏拆成能力端口；调用者依赖所需能力或明确的能力组合，TaskStore只作为适配器的组合入口。执行记录方法必须显式实现，不提供空默认实现。MybatisTaskStore保留原事务，TaskLifecycle协调状态/完成/fencing，BudgetReservations协调模型与工具预算SQL；两者仍是同包内部协作者。
+存储适配统一为MybatisApprovalStore、MybatisExternalActionStore、MybatisCaptureGrantStore、MybatisMcpConnectionStore、MybatisPersonalMemoryStore和MybatisTaskStore。任务存储按会话、任务命令、执行租约与预算、材料、执行历史和围栏拆成能力端口；调用者依赖所需能力或明确的能力组合，TaskStore只作为适配器的组合入口。执行记录方法必须显式实现，不提供空默认实现。MybatisTaskStore保留原事务，TaskLifecycle协调状态/完成/fencing，BudgetReservations协调模型与工具预算SQL；两者仍是同包内部协作者。 执行策略与修正进展使用独立的 `application.task.policy.port`，由专属适配器实现，不属于任务运行门面的能力集合。
 
 McpGateway仍是公开门面；CatalogProbes负责目录和部署契约，ActionExecutor负责只读/写入/核实调用，CredentialCodec保留HTTP请求构造回调中的延迟解密。McpEndpointPolicy、PinnedMcpHttpClient、BoundedMcpHttpClient位于infrastructure/mcp/transport，应用端口包只留能力接口；当前不需要额外的空McpTransport接口。
 
@@ -199,7 +201,7 @@ Agent的语义适配只生成知识模块公开`ContentEditOperation`，正式�
 
 ## 个人模型设置与任务版本
 
-Responses直接使用固定AgentScope2.0.4官方模型，协议解析、工具参数累加和历史重放使用原生实现，不再有应用Model包装。业务ACL、授权、预算和正式写入仍在产品边界检查；任务完成处拒绝官方最终元数据中明确非completed的结果。`preparing:<tool>` 是展示进度，不预留执行预算、不代表调用已经执行。推理摘要由个人模型版本的`reasoningSummary`明确选择，V49保存不可变版本；不支持时直接返回供应商错误，不隐式降级重发。
+Responses使用固定AgentScope2.0.5官方模型与公开Builder；`SelectedTaskModel`通过公开Model接口按请求绑定选择、预留额度和投影出站上下文，框架原历史保留。模型协议和用量解析均使用官方依赖，不重打包或覆盖SDK类。业务ACL、授权、预算和正式写入仍在产品边界检查；任务完成处拒绝最终元数据中明确非completed的结果。`preparing:<tool>` 是展示进度，不预留执行预算、不代表调用已经执行。推理摘要由所选个人模型版本的`reasoningSummary`明确选择；不支持时返回真实失败，不隐式降级重发。
 
 恢复按真实框架断点区分未派发 PENDING、权限确认和带 external request 标记的外部执行；后者只有匹配的正式业务回执才能续接。受控 MCP 使用原生客户端握手和显式有界分页；沙箱在命令前后保存工作区，成功结果必须匹配执行后快照，未知命令不得自动重派。验证范围见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
 

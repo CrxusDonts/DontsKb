@@ -37,7 +37,7 @@ class AgentToolPolicyTest {
           "prepare_document_create",
           "prepare_document_edit",
           "inspect_document_candidate",
-          "request_document_approval");
+          "apply_document_candidate");
 
   /**
    * 可选的 Tavily 工具名称，用于检查未启用时的权限。
@@ -68,7 +68,12 @@ class AgentToolPolicyTest {
     Set<String> expected = new HashSet<>(CORE);
     expected.addAll(TAVILY);
     expected.addAll(LEGACY);
+    expected.add("read_execution_result");
     expected.add("read_document_structure");
+    expected.add("revise_document_candidate");
+    expected.add("revise_document_artifact");
+    expected.add("discard_document_candidate");
+    expected.add("discard_document_artifact");
     expected.addAll(
         List.of(
             "read_file",
@@ -93,17 +98,33 @@ class AgentToolPolicyTest {
   }
 
   @Test
-  void everyTaskKindKeepsItsExistingAdmissionAndMetersTheOriginalToolCode() {
+  void currentTaskAdmissionMetersTheOriginalToolCode() {
     Set<String> all = new HashSet<>(CORE);
     all.addAll(TAVILY);
     all.addAll(LEGACY);
-    all.addAll(List.of("read_document_structure", "unknown_tool", "shell", "plan_exit"));
-    for (TaskKind kind : TaskKind.values()) {
+    all.addAll(
+        List.of(
+            "read_document_structure",
+            "revise_document_candidate",
+            "revise_document_artifact",
+            "discard_document_candidate",
+            "discard_document_artifact",
+            "read_execution_result",
+            "unknown_tool",
+            "shell",
+            "plan_exit"));
+    for (TaskKind kind : List.of(TaskKind.AGENT)) {
       Set<String> allowed = new HashSet<>(kind == TaskKind.AGENT ? CORE : LEGACY);
       allowed.addAll(TAVILY);
       if (kind == TaskKind.AGENT) {
         allowed.addAll(
             com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
+        allowed.addAll(
+            List.of(
+                "revise_document_candidate",
+                "revise_document_artifact",
+                "discard_document_candidate",
+                "discard_document_artifact"));
       }
       switch (kind) {
         case EDIT -> allowed.addAll(List.of("read_document_structure", "prepare_document_edit"));
@@ -114,7 +135,27 @@ class AgentToolPolicyTest {
       }
       for (String code : all) {
         TaskStore store = mock(TaskStore.class);
-        ExecutionLease lease = ExecutionLease.builder().kind(kind).build();
+        when(store.remaining(any()))
+            .thenReturn(
+                new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                    600_000, 128));
+        ExecutionLease lease =
+            ExecutionLease.builder()
+                .kind(kind)
+                .policy(
+                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                        .ownerId("owner")
+                        .taskId("task")
+                        .budgetEpoch(1)
+                        .limits(
+                            com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                        .modelId("model")
+                        .modelVersion("v1")
+                        .initialOptions(
+                            com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                                .defaults())
+                        .build())
+                .build();
         var middleware =
             new TaskExecutionMiddleware(
                 store,
@@ -131,7 +172,7 @@ class AgentToolPolicyTest {
                 middleware
                     .onActing(
                         null,
-                        null,
+                        io.agentscope.core.agent.RuntimeContext.empty(),
                         input,
                         next -> {
                           dispatches.incrementAndGet();
@@ -141,7 +182,9 @@ class AgentToolPolicyTest {
         if (allowed.contains(code)) {
           assertThatCode(execute::run).doesNotThrowAnyException();
           assertThat(dispatches).hasValue(1);
-          verify(store).reserveTool(lease, code);
+          verify(store)
+              .reserveTool(
+                  eq(lease), eq(code), anyString(), anyString(), anyBoolean(), anyBoolean());
         } else {
           assertThatThrownBy(execute::run)
               .isInstanceOf(IllegalStateException.class)
@@ -159,8 +202,15 @@ class AgentToolPolicyTest {
     Set<String> all = new HashSet<>(CORE);
     all.addAll(TAVILY);
     assertThat(AgentToolCatalog.NAMES).containsExactlyInAnyOrderElementsOf(all);
+    Set<String> v2 = new HashSet<>(all);
+    v2.add("read_execution_result");
+    v2.add("revise_document_candidate");
+    v2.add("revise_document_artifact");
+    v2.add("discard_document_candidate");
+    v2.add("discard_document_artifact");
+    assertThat(AgentToolCatalog.ALL_NAMES).containsExactlyInAnyOrderElementsOf(v2);
     assertThat(AgentToolCatalog.WRITES)
         .containsExactlyInAnyOrder(
-            "request_document_approval", "create_capture_note", "prepare_connection_action");
+            "apply_document_candidate", "create_capture_note", "prepare_connection_action");
   }
 }

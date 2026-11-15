@@ -13,7 +13,7 @@ class PromptResourceContractTest {
     for (String path :
         List.of(
             "answer.md",
-            "personal-agent.md",
+            "personal-agent-v2.md",
             "sandbox.md",
             "research.md",
             "document-edit.md",

@@ -108,7 +108,8 @@ public class ApprovalResumption {
       if (resolution == null || resolution.receipt() == null) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
-      String receiptJson = JsonUtils.toJson(resolution.receipt());
+      String receiptJson =
+          JsonUtils.toJson(Map.of("status", resolution.status(), "receipt", resolution.receipt()));
       blocks.add(ToolResultBlock.text(receiptJson).withIdAndName(call.getId(), call.getName()));
     }
     Msg receipts = Msg.builder().role(MsgRole.TOOL).name("DontsKb").content(blocks).build();

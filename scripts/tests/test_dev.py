@@ -99,6 +99,25 @@ class DevelopmentCommandTest(unittest.TestCase):
         self.assertNotIn('BACKEND_AGENT_SANDBOX_E2B_API_KEY', run.call_args.kwargs['env'])
         self.assertNotIn('BACKEND_AGENT_ENABLED', run.call_args.kwargs['env'])
 
+    def test_java_start_drops_retired_provider_variables_and_all_test_inputs(self):
+        supplied = {
+            'BACKEND_AGENT_TAVILY_ENABLED': 'true', 'BACKEND_AGENT_TAVILY_API_KEY': 'retired',
+            'BACKEND_AGENT_SANDBOX_ENABLED': 'true', 'BACKEND_AGENT_SANDBOX_E2B_API_KEY': 'retired',
+            'BACKEND_AGENT_SANDBOX_TEMPLATE_ID': 'retired', 'BACKEND_AGENT_ARTIFACT_E2B_TEMPLATE_ID': 'retired',
+            'E2B_SANDBOX_API_KEY': 'retired', 'TAVILY_API_KEY': 'retired',
+            'TEST_E2B_API_KEY': 'test-only', 'TEST_E2B_TEMPLATE_ID': 'test-only',
+            'TEST_TAVILY_API_KEY': 'test-only', 'TEST_MODEL_API_KEY': 'test-only',
+        }
+        for action in ('run', 'init-user'):
+            with self.subTest(action=action), patch.dict(DEV.os.environ, supplied), \
+                    patch.object(DEV.sys, 'argv', ['dev.py', action, 'test-owner']), \
+                    patch.object(DEV.getpass, 'getpass', return_value='unit-test-only-password'), \
+                    patch.object(DEV.subprocess, 'run') as run:
+                self.assertEqual(DEV.main(), 0)
+            environment = run.call_args.kwargs['env']
+            for key in supplied:
+                self.assertFalse(key in environment, key)
+
     def test_password_mismatch_prevents_starting_the_application(self):
         output = io.StringIO()
         with patch.object(DEV.sys, 'argv', ['dev.py', 'init-user', 'test-owner']), \

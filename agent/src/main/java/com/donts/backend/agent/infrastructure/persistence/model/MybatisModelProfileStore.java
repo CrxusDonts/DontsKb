@@ -1,0 +1,121 @@
+package com.donts.backend.agent.infrastructure.persistence.model;
+
+import com.donts.backend.agent.application.model.dto.*;
+import com.donts.backend.agent.application.model.port.ModelProfileStore;
+import com.donts.backend.common.error.*;
+import com.donts.backend.common.json.JsonUtils;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class MybatisModelProfileStore implements ModelProfileStore {
+  /** mapper 的可信配置或持久化入口。 */
+  private final ModelProfileMapper mapper;
+
+  public long lock(String owner) {
+    mapper.initializeSettings(owner);
+    mapper.lockSettings(owner);
+    mapper.initializeCatalog(owner);
+    return mapper.lockCatalog(owner);
+  }
+
+  public int activeCount(String owner) {
+    return mapper.activeCount(owner);
+  }
+
+  public ModelCatalogHead head(String owner) {
+    ModelCatalogHead head = mapper.head(owner);
+    return head == null ? new ModelCatalogHead(null, null) : head;
+  }
+
+  public List<ModelProfileView> list(String owner, String after, int limit) {
+    return mapper.listIds(owner, after, limit).stream()
+        .map(id -> find(owner, id).orElseThrow())
+        .toList();
+  }
+
+  public Optional<ModelCatalogCursor> cursor(String owner, String cursor) {
+    return Optional.ofNullable(mapper.cursor(owner, cursor));
+  }
+
+  public void insertCursor(String owner, String cursor, long revision, String after) {
+    mapper.insertCursor(owner, cursor, revision, after);
+  }
+
+  public long nextConfigurationRevision(String owner) {
+    return mapper.nextConfigurationRevision(owner);
+  }
+
+  public Optional<ModelProfileView> find(String owner, String id) {
+    return Optional.ofNullable(mapper.find(owner, id))
+        .map(json -> JsonUtils.fromJson(json, ModelProfileView.class));
+  }
+
+  public Optional<ModelConfiguration> configuration(String owner, String version) {
+    return Optional.ofNullable(mapper.configuration(owner, version));
+  }
+
+  public Optional<ModelProfileReceipt> operation(String owner, String operation) {
+    String receipt = mapper.operation(owner, operation);
+    if (receipt == null) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(JsonUtils.fromJson(receipt, ModelProfileReceipt.class));
+    } catch (RuntimeException unavailable) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+  }
+
+  public void save(
+      String owner,
+      long catalogRevision,
+      ModelProfileView profile,
+      ModelConfiguration configuration) {
+    mapper.connection(configuration);
+    mapper.model(configuration);
+    mapper.version(configuration);
+    if (profile.revision() == 1) {
+      mapper.profile(owner, profile);
+    } else {
+      if (mapper.updateProfile(owner, profile) != 1) {
+        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+      }
+    }
+    mapper.profileVersion(
+        owner,
+        profile,
+        JsonUtils.toJson(profile.options()),
+        JsonUtils.toJson(profile.supportedEfforts()));
+    if (mapper.advance(owner, catalogRevision) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  public void record(String owner, String operation, ModelProfileReceipt receipt) {
+    mapper.record(owner, operation, JsonUtils.toJson(receipt));
+  }
+
+  public void selectDefault(String owner, ModelSelection selection, long revision) {
+    if (mapper.selectDefault(owner, selection.source(), selection.profileId(), revision) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  public void archive(
+      String owner, ModelProfileView profile, long revision, ModelSelection replacement) {
+    if (mapper.archive(owner, profile) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    int changed =
+        replacement == null
+            ? mapper.advance(owner, revision)
+            : mapper.selectDefault(owner, replacement.source(), replacement.profileId(), revision);
+    if (changed != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+}

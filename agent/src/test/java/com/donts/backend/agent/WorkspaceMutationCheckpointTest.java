@@ -45,6 +45,7 @@ class WorkspaceMutationCheckpointTest {
         new com.donts.backend.agent.infrastructure.sandbox.E2bRunSession(
             remote,
             com.donts.backend.agent.application.sandbox.dto.SandboxRun.builder()
+                .credentialVersion("version")
                 .id("sandbox")
                 .ownerId("owner")
                 .build(),
@@ -89,15 +90,33 @@ class WorkspaceMutationCheckpointTest {
             reactor.core.scheduler.Schedulers.immediate(),
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+    var baseToolkit = fixture.toolkit();
+    var expected = new java.util.HashSet<String>(baseToolkit.getToolNames());
+    expected.addAll(
+        com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES);
+    expected.addAll(
+        java.util.Set.of(
+            "prepare_code_artifact",
+            "commit_code_artifact",
+            "find_code_artifacts",
+            "load_code_artifact"));
+    var asks = new java.util.HashSet<String>(expected);
+    asks.retainAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.WRITES);
+    var snapshot =
+        org.mockito.Mockito.mock(
+            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
+    org.mockito.Mockito.when(snapshot.toolNames()).thenReturn(expected);
+    org.mockito.Mockito.when(snapshot.askToolNames()).thenReturn(asks);
     try (var harness =
         execution.harness(
             org.mockito.Mockito.mock(io.agentscope.core.model.Model.class),
             new io.agentscope.core.state.InMemoryAgentStateStore(),
-            fixture.toolkit(),
+            baseToolkit,
             middleware,
             fixture.lease,
             new com.donts.backend.agent.infrastructure.sandbox.DemandSandbox(() -> session),
-            () -> true)) {
+            () -> true,
+            snapshot)) {
       var arguments =
           Map.<String, Object>of("artifactId", UUID.randomUUID().toString(), "version", 1);
       var tool =

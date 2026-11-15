@@ -1,5 +1,8 @@
 package com.donts.backend.agent.infrastructure.tavily;
 
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.common.json.JsonUtils;
@@ -10,8 +13,6 @@ import java.net.*;
 import java.net.http.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -38,9 +39,9 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   private static final int MAX_BYTES = 524288;
 
   /**
-   * 服务端配置，只在请求内存里读取密钥。
+   * 按可信账号读取请求内存中的冻结凭据。
    */
-  private final TavilyProperties properties;
+  private final ToolServiceConnections connections;
 
   /**
    * 固定端点；包内测试只可替换为字面量回环。
@@ -73,16 +74,16 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   private final HttpClient client;
 
   @Autowired
-  public TavilyClient(TavilyProperties properties) {
-    this(properties, ENDPOINT, Duration.ofSeconds(60));
+  public TavilyClient(ToolServiceConnections connections) {
+    this(connections, ENDPOINT, Duration.ofSeconds(60));
   }
 
-  TavilyClient(TavilyProperties properties, URI endpoint, Duration timeout) {
+  TavilyClient(ToolServiceConnections connections, URI endpoint, Duration timeout) {
     if (!endpoint.equals(ENDPOINT)
         && !(endpoint.getHost().equals("127.0.0.1") && endpoint.getScheme().equals("http"))) {
       throw new IllegalArgumentException("Tavily endpoint denied");
     }
-    this.properties = properties;
+    this.connections = connections;
     this.endpoint = endpoint;
     this.timeout = timeout;
     HttpClient.Builder builder =
@@ -113,31 +114,27 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   }
 
   @Override
-  public boolean available() {
-    return properties.isEnabled()
-        && properties.getApiKey() != null
-        && !properties.getApiKey().isBlank()
-        && !properties.getApiKey().contains("\n")
-        && !properties.getApiKey().contains("\r");
+  public boolean available(String owner, String taskId) {
+    return connections.forTask(owner, taskId, ToolServiceProvider.TAVILY).isPresent();
   }
 
   @Override
-  public String credentialVersion() {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(properties.getApiKey().getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+  public String credentialVersion(String owner, String taskId) {
+    return connections
+        .forTask(owner, taskId, ToolServiceProvider.TAVILY)
+        .orElseThrow(() -> new TavilyCallException("not_configured", false))
+        .version();
   }
 
   @Override
-  public TavilyResponse execute(TavilyRequest request, Runnable authorize, BooleanSupplier active) {
-    if (!available()) {
-      throw new TavilyCallException("not_configured", false);
-    }
+  public TavilyResponse execute(
+      String owner,
+      String credentialVersion,
+      TavilyRequest request,
+      Runnable authorize,
+      BooleanSupplier active) {
+    ToolServiceConnection connection =
+        connections.pinned(owner, ToolServiceProvider.TAVILY, credentialVersion);
     if (!slots.tryAcquire()) {
       throw new TavilyCallException("busy", false);
     }
@@ -145,11 +142,12 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     boolean dispatched = false;
     boolean creating = request.operation() == TavilyOperation.RESEARCH;
     try {
-      HttpRequest outgoing = request(request);
+      HttpRequest outgoing = request(request, connection.apiKey());
       if (!active.getAsBoolean()) {
         throw new CancellationException();
       }
       authorize.run();
+      connections.pinned(owner, ToolServiceProvider.TAVILY, credentialVersion);
       dispatched = true;
       future = client.sendAsync(outgoing, info -> new LimitedBody());
       pending.add(future);
@@ -159,7 +157,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
         throw new TavilyCallException(reason(status), creating && status >= 500);
       }
       String body = new String(response.body(), StandardCharsets.UTF_8);
-      if (body.contains(properties.getApiKey())) {
+      if (body.contains(connection.apiKey())) {
         throw new TavilyCallException("invalid_response", creating);
       }
       return TavilyResponseReader.read(request.operation(), body);
@@ -179,7 +177,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     }
   }
 
-  private HttpRequest request(TavilyRequest request) {
+  private HttpRequest request(TavilyRequest request, String apiKey) {
     String path = request.operation().getPath();
     if (request.operation() == TavilyOperation.RESULT) {
       path += UUID.fromString((String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID));
@@ -187,7 +185,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     HttpRequest.Builder builder =
         HttpRequest.newBuilder(endpoint.resolve(path))
             .timeout(timeout)
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
             .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
     if (request.operation() == TavilyOperation.RESULT) {
       builder.GET();

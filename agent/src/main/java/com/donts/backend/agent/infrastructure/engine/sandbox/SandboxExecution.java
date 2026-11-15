@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
@@ -74,8 +75,39 @@ public class SandboxExecution {
 
   public DemandSandbox demand(ExecutionLease lease) {
     List<CodeSkillView> frozen = skills.freeze(lease);
-    return new DemandSandbox(
-        () -> open(lease, frozen), skills.repository(lease, frozen), workspace.inputs(lease));
+    DemandSandbox demand =
+        new DemandSandbox(
+            () -> open(lease, frozen), skills.repository(lease, frozen), workspace.inputs(lease));
+    demand.configureRecovery(session -> recover(lease, session));
+    return demand;
+  }
+
+  public DemandSandbox demand(ExecutionLease lease, CapabilitySnapshot snapshot) {
+    List<CodeSkillView> frozen = snapshot.skills();
+    AgentSkillRepository repository = frozen.isEmpty() ? null : skills.repository(lease, frozen);
+    DemandSandbox demand =
+        new DemandSandbox(() -> open(lease, frozen), repository, snapshot.executionInputs());
+    demand.configureRecovery(session -> recover(lease, session));
+    return demand;
+  }
+
+  private void recover(ExecutionLease lease, E2bRunSession session) {
+    try {
+      session
+          .sandbox()
+          .checkpointForRecovery("renewal-recovery:" + lease.runId() + ":" + session.getRun().id());
+      runs.authorize(lease, session.getRun().id());
+      session.close();
+      if (!com.donts.backend.agent.application.sandbox.dto.SandboxRunStatus.CLOSED
+          .getCode()
+          .equals(runs.require(lease.ownerId(), session.getRun().id()).status())) {
+        throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
+      }
+    } catch (RuntimeException failed) {
+      throw failed;
+    } catch (Exception failed) {
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
+    }
   }
 
   public E2bRunSession open(ExecutionLease lease) {
@@ -119,25 +151,15 @@ public class SandboxExecution {
       TaskExecutionMiddleware execution,
       ExecutionLease lease,
       DemandSandbox session,
-      BooleanSupplier active) {
-    Toolkit attached =
-        tools.attach(
-            toolkit,
-            lease,
-            session,
-            active,
-            call ->
-                checkpoint(
-                    lease, session.session(), "after:" + call.getToolUseBlock().getId(), true));
+      BooleanSupplier active,
+      CapabilitySnapshot snapshot) {
+    java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> afterLoad =
+        call ->
+            checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
+    Toolkit attached = tools.attachV2(toolkit, lease, session, active, afterLoad);
     AssetArtifactDeliveryTarget target = new AssetArtifactDeliveryTarget(code, lease);
     AgentSkillRepository repository = session.getSkills();
-    return HarnessFactory.sandboxAgent(
-        model,
-        state,
-        attached,
-        execution,
-        session,
-        target,
+    java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> beforeMutation =
         call -> {
           if (!active.getAsBoolean()) {
             throw new CancellationException();
@@ -145,8 +167,19 @@ public class SandboxExecution {
           if (!AgentTool.EXECUTE.getCode().equals(call.getToolUseBlock().getName())) {
             checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
           }
-        },
-        repository == null ? List.of() : List.of(repository));
+        };
+    List<AgentSkillRepository> repositories = repository == null ? List.of() : List.of(repository);
+    return HarnessFactory.sandboxAgent(
+        model,
+        state,
+        attached,
+        execution,
+        session,
+        target,
+        beforeMutation,
+        repositories,
+        snapshot.toolNames(),
+        snapshot.askToolNames());
   }
 
   public void authorize(ExecutionLease lease, DemandSandbox session) {

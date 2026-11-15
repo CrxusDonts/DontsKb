@@ -27,6 +27,7 @@ class ArtifactToolRecoveryTest {
           tasks,
           Schedulers.immediate(),
           mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
+  final com.donts.backend.agent.application.content.ModelReferences refs = references(tasks);
   final ExecutionLease lease =
       ExecutionLease.builder()
           .ownerId("owner")
@@ -53,25 +54,35 @@ class ArtifactToolRecoveryTest {
                         "<html><body>x</body></html>",
                         "expectedVersion",
                         Long.MAX_VALUE))))
-        .contains("INVALID_ARGUMENT", "/expectedVersion");
+        .contains("unexpected_field", "/expectedVersion");
     verifyNoInteractions(artifacts);
   }
 
   @Test
   void wrongArtifactIdentityIsCorrectableButPermissionFailurePropagates() {
-    when(artifacts.inspect(any(), any())).thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
-    assertThat(text(call("inspect_document_artifact", Map.of("artifactId", "wrong"))))
-        .contains("NOT_FOUND", "needs_correction");
+    assertThat(
+            text(
+                call(
+                    "inspect_document_artifact",
+                    Map.of("artifactRef", UUID.randomUUID().toString()))))
+        .contains("invalid_reference", "needs_correction");
+    String ref = refs.issue(lease, "artifact", "owned", 1, "digest").ref();
     doThrow(new BusinessException(ErrorCode.UNAUTHENTICATED)).when(artifacts).inspect(any(), any());
-    assertThatThrownBy(() -> call("inspect_document_artifact", Map.of("artifactId", "wrong")))
+    assertThatThrownBy(() -> call("inspect_document_artifact", Map.of("artifactRef", ref)))
         .isInstanceOf(BusinessException.class);
   }
 
   ToolResultBlock call(String name, Map<String, Object> input) {
     var use =
         ToolUseBlock.builder().id(UUID.randomUUID().toString()).name(name).input(input).build();
-    return tools
-        .toolkit(lease, () -> true)
+    return new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
+            tools,
+            refs,
+            artifacts,
+            Schedulers.immediate(),
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory())
+        .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"))
         .getTool(name)
         .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())
         .block();
@@ -79,5 +90,26 @@ class ArtifactToolRecoveryTest {
 
   String text(ToolResultBlock result) {
     return ((TextBlock) result.getOutput().getFirst()).getText();
+  }
+
+  private static com.donts.backend.agent.application.content.ModelReferences references(
+      TaskStore tasks) {
+    var rows =
+        new java.util.HashMap<
+            String, com.donts.backend.agent.application.content.dto.ModelReference>();
+    var store =
+        new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+          public com.donts.backend.agent.application.content.dto.ModelReference insert(
+              com.donts.backend.agent.application.content.dto.ModelReference value) {
+            rows.put(value.ref(), value);
+            return value;
+          }
+
+          public java.util.Optional<com.donts.backend.agent.application.content.dto.ModelReference>
+              find(String ref) {
+            return java.util.Optional.ofNullable(rows.get(ref));
+          }
+        };
+    return new com.donts.backend.agent.application.content.ModelReferences(store, tasks);
   }
 }

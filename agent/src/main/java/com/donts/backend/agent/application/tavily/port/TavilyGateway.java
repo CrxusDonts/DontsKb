@@ -8,9 +8,14 @@ import java.util.function.BooleanSupplier;
  * 固定Tavily能力端口；每次派发前重新授权，取消传播到真实连接。
  */
 public interface TavilyGateway {
-  boolean available();
+  boolean available(String owner, String taskId);
 
-  String credentialVersion();
+  String credentialVersion(String owner, String taskId);
 
-  TavilyResponse execute(TavilyRequest request, Runnable authorize, BooleanSupplier active);
+  TavilyResponse execute(
+      String owner,
+      String credentialVersion,
+      TavilyRequest request,
+      Runnable authorize,
+      BooleanSupplier active);
 }

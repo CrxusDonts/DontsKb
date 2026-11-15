@@ -70,7 +70,19 @@ public final class FencedSandbox implements ManagedSandbox {
   /**
    * 工具框架可转换异常，本执行仍锁存第一项致命故障供状态提交和下一模型调用重验。
    */
-  private final AtomicReference<RuntimeException> fatal = new AtomicReference<>();
+  private final AtomicReference<FailureState> fatal = new AtomicReference<>();
+
+  /**
+   * 原始异常与其来源必须原子发布。
+   *
+   * @param error 首个错误
+   * @param renewal 是否由续期失败产生
+   */
+  private record FailureState(RuntimeException error, boolean renewal) {}
+
+  /** 沙箱 I/O 与续期共享可中断门控。 */
+  private final java.util.concurrent.locks.ReentrantLock ioGate =
+      new java.util.concurrent.locks.ReentrantLock();
 
   /** 命令后快照先于完成账本；恢复与投影结束后由产品装配绑定。 */
   private WorkspaceCheckpoints checkpoints;
@@ -101,21 +113,74 @@ public final class FencedSandbox implements ManagedSandbox {
           case UNAUTHENTICATED, AGENT_LEASE_LOST, AGENT_BUDGET_EXHAUSTED -> true;
           default -> false;
         }) {
-      fatal.compareAndSet(null, business);
+      fatal.compareAndSet(null, new FailureState(business, false));
     } else if (error instanceof SandboxFailure failure
         && SandboxFailureCode.findByCode(failure.getCode())
             .filter(SandboxFailureCode::isFatal)
             .isPresent()) {
-      fatal.compareAndSet(null, failure);
+      fatal.compareAndSet(null, new FailureState(failure, false));
     } else if (error instanceof CancellationException cancelled) {
-      fatal.compareAndSet(null, cancelled);
+      fatal.compareAndSet(null, new FailureState(cancelled, false));
+    }
+  }
+
+  /** 后台续期失败不可被模型工具包装吞掉。 */
+  void renewalFailed(RuntimeException error) {
+    enterIo();
+    try {
+      if (error instanceof SandboxFailure failure
+          && SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE
+              .getCode()
+              .equals(failure.getCode())) {
+        SandboxFailure deadline = new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
+        fatal.compareAndSet(null, new FailureState(deadline, true));
+      } else {
+        fatal.compareAndSet(null, new FailureState(error, false));
+      }
+
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  /** 当前首个致命错误是否由本实例实际续期失败产生。 */
+  public boolean hasRenewalFailure() {
+    FailureState failure = fatal.get();
+    return failure != null && failure.renewal();
+  }
+
+  private void enterIo() {
+    try {
+      ioGate.lockInterruptibly();
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      CancellationException cancelled = new CancellationException();
+      recordFatal(cancelled);
+      throw cancelled;
+    }
+  }
+
+  /**
+   * 续期失败在释放沙箱 I/O 门控前锁存。
+   *
+   * @param check 受围栏保护的续期检查
+   */
+  public void checkRenewal(Runnable check) {
+    enterIo();
+    try {
+      check.run();
+    } catch (RuntimeException failed) {
+      renewalFailed(failed);
+      throw failed;
+    } finally {
+      ioGate.unlock();
     }
   }
 
   public void throwIfFailed() {
-    RuntimeException failure = fatal.get();
+    FailureState failure = fatal.get();
     if (failure != null) {
-      throw failure;
+      throw failure.error();
     }
   }
 
@@ -159,11 +224,17 @@ public final class FencedSandbox implements ManagedSandbox {
 
   @Override
   public ExecResult exec(RuntimeContext context, String command, Integer timeout) throws Exception {
+    enterIo();
     try {
-      return execute(context, command, timeout);
-    } catch (RuntimeException failure) {
-      recordFatal(failure);
-      throw failure;
+      try {
+        return execute(context, command, timeout);
+      } catch (RuntimeException failure) {
+        recordFatal(failure);
+        throw failure;
+      }
+
+    } finally {
+      ioGate.unlock();
     }
   }
 
@@ -173,7 +244,11 @@ public final class FencedSandbox implements ManagedSandbox {
     if (Thread.currentThread().isInterrupted()) {
       throw new CancellationException();
     }
-    long remaining = Duration.between(Instant.now(), run.deadline()).toSeconds();
+    Instant deadline =
+        run.taskDeadline() == null
+            ? run.deadline()
+            : runs.require(lease.ownerId(), run.id()).deadline();
+    long remaining = Duration.between(Instant.now(), deadline).toSeconds();
     if (remaining < 1) {
       SandboxFailure exhausted =
           new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
@@ -234,6 +309,9 @@ public final class FencedSandbox implements ManagedSandbox {
   private void authorize() {
     throwIfFailed();
     try {
+      if (run.taskDeadline() != null) {
+        runs.renewIfNeeded(lease, run.id());
+      }
       runs.authorize(lease, run.id());
     } catch (RuntimeException denied) {
       recordFatal(denied);
@@ -279,7 +357,23 @@ public final class FencedSandbox implements ManagedSandbox {
 
   private void saveCheckpoint(String operation) {
     try {
-      checkpoints.save(lease, run.id(), operation, checkpoint());
+      String fingerprint = operation.startsWith("before:") ? fingerprint() : null;
+      if (fingerprint != null) {
+        checkpoints.saveBeforeWithFingerprint(
+            lease,
+            run.id(),
+            operation,
+            fingerprint,
+            () -> {
+              try {
+                return checkpoint();
+              } catch (Exception failure) {
+                throw new IllegalStateException("Workspace checkpoint unavailable", failure);
+              }
+            });
+      } else {
+        checkpoints.save(lease, run.id(), operation, checkpoint());
+      }
     } catch (BusinessException denied) {
       if (Set.of(
               ErrorCode.AGENT_LEASE_LOST,
@@ -292,6 +386,22 @@ public final class FencedSandbox implements ManagedSandbox {
     } catch (Exception failure) {
       throw checkpointFailure();
     }
+  }
+
+  private String fingerprint() throws Exception {
+    authorize();
+    String value = null;
+    if (transfer instanceof WorkspaceFileChannel channel) {
+      try {
+        value = channel.fingerprint();
+      } catch (Exception unavailable) {
+        if (Thread.currentThread().isInterrupted()) {
+          throw new CancellationException();
+        }
+      }
+    }
+    authorize();
+    return value;
   }
 
   private SandboxFailure checkpointFailure() {
@@ -320,43 +430,103 @@ public final class FencedSandbox implements ManagedSandbox {
 
   @Override
   public void uploadFile(String path, byte[] bytes) throws Exception {
-    String normalized = WorkspacePaths.relative(path);
-    authorize();
-    if (bytes == null || bytes.length > 6291456) {
-      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_FILE_LIMIT);
+    enterIo();
+    try {
+      String normalized = WorkspacePaths.relative(path);
+      authorize();
+      if (bytes == null || bytes.length > 6291456) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_FILE_LIMIT);
+      }
+      transfer.uploadFile(normalized, bytes);
+      authorize();
+      runs.execution(lease, run.id(), SandboxExecutionStatus.NOT_RUN.getCode());
+
+    } finally {
+      ioGate.unlock();
     }
-    transfer.uploadFile(normalized, bytes);
-    authorize();
-    runs.execution(lease, run.id(), SandboxExecutionStatus.NOT_RUN.getCode());
   }
 
   @Override
   public byte[] downloadFile(String path) throws Exception {
-    String normalized = WorkspacePaths.relative(path);
-    authorize();
-    byte[] bytes = transfer.downloadFile(normalized);
-    authorize();
-    return bytes;
+    enterIo();
+    try {
+      String normalized = WorkspacePaths.relative(path);
+      authorize();
+      byte[] bytes = transfer.downloadFile(normalized);
+      authorize();
+      return bytes;
+
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  /**
+   * 续期失败后只在原实例受围栏保护且命令状态已核实时保存完整工作区。
+   *
+   * @param operation 本次原实例恢复的稳定操作标识
+   * @throws Exception 保存或远端读取失败
+   */
+  public void checkpointForRecovery(String operation) throws Exception {
+    enterIo();
+    try {
+      if (!hasRenewalFailure() || checkpoints == null) {
+        throwIfFailed();
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
+      }
+      runs.authorize(lease, run.id());
+      checkpoints.assertRecoverySafe(lease);
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      String before = channel.fingerprint();
+      byte[] archive = channel.snapshot();
+      String archived = checkpoints.fingerprintArchive(archive);
+      String after = channel.fingerprint();
+      if (before == null
+          || !before.matches("[0-9a-f]{64}")
+          || !before.equals(archived)
+          || !before.equals(after)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
+      }
+      runs.authorize(lease, run.id());
+      checkpoints.assertRecoverySafe(lease);
+      checkpoints.save(lease, run.id(), operation, archive);
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   public byte[] checkpoint() throws Exception {
-    authorize();
-    if (!(transfer instanceof WorkspaceFileChannel channel)) {
-      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+    enterIo();
+    try {
+      authorize();
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      byte[] archive = channel.snapshot();
+      authorize();
+      return archive;
+
+    } finally {
+      ioGate.unlock();
     }
-    byte[] archive = channel.snapshot();
-    authorize();
-    return archive;
   }
 
   public void projectReadOnly(String path, byte[] bytes) throws Exception {
-    String normalized = WorkspacePaths.relative(path);
-    authorize();
-    if (!(transfer instanceof WorkspaceFileChannel channel)) {
-      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+    enterIo();
+    try {
+      String normalized = WorkspacePaths.relative(path);
+      authorize();
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      channel.projectReadOnly(normalized, bytes);
+      authorize();
+
+    } finally {
+      ioGate.unlock();
     }
-    channel.projectReadOnly(normalized, bytes);
-    authorize();
   }
 
   @Override

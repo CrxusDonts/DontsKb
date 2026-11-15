@@ -4,11 +4,13 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.application.task.ExecutionPolicies;
+import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.domain.task.model.TaskActionKind;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
@@ -52,6 +54,33 @@ final class TaskLifecycle {
    * 审批提案持久化入口，用于任务终态与待确认状态协作。
    */
   private final ApprovalMapper approvals;
+
+  /** executionPolicies 的可信配置或持久化入口。 */
+  private final ExecutionPolicies executionPolicies;
+
+  /** 延迟访问会话模型选择，避免运行存储和选择事务的依赖环。 */
+  private Supplier<com.donts.backend.agent.application.model.TaskModelSelections> modelSelections;
+
+  void setModelSelections(
+      Supplier<com.donts.backend.agent.application.model.TaskModelSelections> selections) {
+    this.modelSelections = selections;
+  }
+
+  /** 提交后通知本进程的队列调度器。 */
+  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
+
+  void setTaskQueueSignal(
+      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
+    this.queueSignal = signal;
+  }
+
+  /** 原子冻结当前目标的只读会话事实。 */
+  private com.donts.backend.agent.application.conversation.ConversationWorkingSet workingSets;
+
+  void setWorkingSets(
+      com.donts.backend.agent.application.conversation.ConversationWorkingSet workingSets) {
+    this.workingSets = workingSets;
+  }
 
   private static String completionPolicy(TaskRow task) {
     TaskKind kind = TaskKind.fromCode(task.getKind());
@@ -112,17 +141,25 @@ final class TaskLifecycle {
     String run = UUID.randomUUID().toString();
     long fence = row.getFence() + 1;
     List<TaskRow> previousTasks = mapper.tasks(conversation);
-    List<ConversationExchange> completedExchanges =
-        previousTasks.stream()
-            .filter(
-                t ->
-                    TaskStatus.fromCode(t.getStatus()) == TaskStatus.COMPLETED
-                        && t.getAnswer() != null)
-            .map(t -> new ConversationExchange(t.getId(), t.getGoal(), t.getAnswer()))
-            .toList();
-    HistoryWindow history = HistoryWindow.freeze(completedExchanges);
+    HistoryWindow history =
+        com.donts.backend.agent.application.conversation.ConversationHistory.freeze(
+            previousTasks.stream()
+                .filter(task -> !task.getId().equals(row.getId()))
+                .map(this::historyView)
+                .toList());
+    com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot workingSet =
+        null;
+    if (workingSets != null) {
+      com.donts.backend.agent.application.conversation.dto.FrozenConversationContext context =
+          workingSets.freezeForTask(
+              row.getOwnerId(), conversation, row.getId(), row.getGoalRevision(), history);
+      history = context.history();
+      workingSet = context.workingSet();
+    }
     // 3. 执行记录、预算周期与状态事件在本事务中共同提交。
     String historyJson = JsonUtils.toJson(history.exchanges());
+    String previousOutput =
+        mapper.latestStreamText(row.getOwnerId(), row.getId(), row.getGoalRevision());
     mapper.run(
         run,
         row.getId(),
@@ -131,7 +168,7 @@ final class TaskLifecycle {
         history.omitted(),
         row.getBudgetEpoch(),
         row.getGoalRevision(),
-        row.getPartialText());
+        previousOutput == null ? "" : previousOutput);
     TaskRow saved = requireTask(row.getOwnerId(), row.getId());
     events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
     ExecutionLease lease =
@@ -147,8 +184,14 @@ final class TaskLifecycle {
             .modelId(row.getModelId())
             .modelVersion(row.getModelVersion())
             .history(history)
+            .workingSet(workingSet)
             .kind(TaskKind.fromCode(row.getKind()))
-            .previousOutput(row.getPartialText())
+            .previousOutput(previousOutput == null ? "" : previousOutput)
+            .policy(
+                executionPolicies
+                    .find(row.getOwnerId(), row.getId(), row.getBudgetEpoch())
+                    .orElseThrow(
+                        () -> new IllegalStateException("Missing current execution policy")))
             .build();
     return Optional.of(lease);
   }
@@ -163,11 +206,28 @@ final class TaskLifecycle {
   }
 
   public void finish(ExecutionLease lease, String answer, String blocker) {
+    finish(lease, answer, blocker, null);
+  }
+
+  public void finish(ExecutionLease lease, AgentExecutionOutcome outcome) {
+    Objects.requireNonNull(outcome, "outcome");
+    String blocker =
+        outcome.goalSatisfied()
+            ? outcome.blocker()
+            : outcome.blocker() == null
+                ? TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode()
+                : outcome.blocker();
+    finish(lease, outcome.answer(), blocker, outcome);
+  }
+
+  private void finish(
+      ExecutionLease lease, String answer, String blocker, AgentExecutionOutcome outcome) {
     lockConversation(lease.ownerId(), lease.conversationId());
     String state = mapper.fence(lease.runId(), lease.fencing());
     if (state == null) {
       return;
     }
+    new StreamMessages(mapper, events).close(lease);
     TaskRow task = requireTask(lease.ownerId(), lease.taskId());
     boolean stopping = TaskStatus.fromCode(state) == TaskStatus.STOPPING;
     // 目标已被引导修改时只结束旧执行并重新排队，不提交旧目标结果。
@@ -187,7 +247,15 @@ final class TaskLifecycle {
             task.getGoalRevision(), lease.goalRevision(), answer, stopping, blocker != null);
     if (valid) {
       TaskKind kind = TaskKind.fromCode(task.getKind());
-      if (EnumSet.of(TaskKind.EDIT, TaskKind.COLLECT, TaskKind.ACTION).contains(kind)) {
+      if (kind == TaskKind.AGENT) {
+        valid =
+            ResearchPolicy.currentCitationsValid(
+                answer,
+                task.view().materials().stream()
+                    .filter(material -> material.readCharacters() > 0)
+                    .map(MaterialView::id)
+                    .collect(Collectors.toSet()));
+      } else if (EnumSet.of(TaskKind.EDIT, TaskKind.COLLECT, TaskKind.ACTION).contains(kind)) {
         valid = editComplete(task);
       } else if (kind == TaskKind.RESEARCH) {
         valid = researchComplete(task, answer);
@@ -214,6 +282,10 @@ final class TaskLifecycle {
     }
     // 结果、执行终态、任务终态与事件一起提交，任一步失败均回滚。
     mapper.finishRun(lease.runId(), status.getCode());
+    if (outcome != null) {
+      AgentExecutionOutcome authoritative = new AgentExecutionOutcome(answer, valid, reason);
+      mapper.executionOutcome(lease.taskId(), JsonUtils.toJson(authoritative));
+    }
     mapper.finishTask(lease.taskId(), status.getCode(), valid ? answer : null, reason);
     TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
     events.append(
@@ -257,6 +329,8 @@ final class TaskLifecycle {
       if (mapper.expire(id, status.getCode()) == 0) {
         continue;
       }
+      StreamMessages streamMessages = new StreamMessages(mapper, events);
+      streamMessages.close(original.getOwnerId(), id, original.getConversationId());
       approvals.invalidate(id, TaskStatus.CANCELLED.getCode());
       mapper.finishTask(
           id,
@@ -334,6 +408,13 @@ final class TaskLifecycle {
     // 2. 恢复显式开启新预算周期；编辑或引导变更目标并使旧提案失效。
     if (kind == TaskActionKind.RESUME) {
       mapper.authorize(task, session.digest());
+      com.donts.backend.agent.application.model.TaskModelSelections selections =
+          modelSelections.get();
+      ModelView binding = selections.existingBindingForSession(session, row.getConversationId());
+      com.donts.backend.agent.application.model.dto.ModelExecutionOptions initialOptions =
+          selections.initialOptions(session.ownerId(), row.getConversationId());
+      executionPolicies.forNewEpoch(
+          session.ownerId(), task, row.getBudgetEpoch() + 1, binding, initialOptions);
       mapper.requeue(task);
     } else {
       String goal =
@@ -343,12 +424,18 @@ final class TaskLifecycle {
                   : row.getGoal() + "\n\n用户引导：" + instruction);
       approvals.invalidate(task, TaskStatus.CANCELLED.getCode());
       mapper.invalidateCode(task, row.getGoalRevision());
+      StreamMessages streamMessages = new StreamMessages(mapper, events);
+      streamMessages.close(session.ownerId(), task, row.getConversationId());
       mapper.steer(task, goal, session.digest());
       if (currentStatus == TaskStatus.WAITING_CONFIRMATION) {
         mapper.requeue(task);
       }
     }
     // 3. 动作回执、任务状态与事件原子提交，重复操作不再次修改目标或预算。
+    if ((kind == TaskActionKind.RESUME || currentStatus == TaskStatus.WAITING_CONFIRMATION)
+        && queueSignal != null) {
+      queueSignal.afterCommitWake();
+    }
     mapper.actionInsert(task, operation, kind.getCode(), revision, instruction);
     TaskRow saved = requireTask(session.ownerId(), task);
     events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
@@ -403,6 +490,22 @@ final class TaskLifecycle {
     List<ProposalRow> proposals = approvals.list(task.getId());
     return proposals.stream()
         .anyMatch(p -> p.getGoalRevision() == task.getGoalRevision() && p.getReceipt() != null);
+  }
+
+  StreamFenceRow streamFence(ExecutionLease lease) {
+    lockConversation(lease.ownerId(), lease.conversationId());
+    StreamFenceRow row = mapper.streamFence(lease);
+    if (row == null) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    return row;
+  }
+
+  private TaskView historyView(TaskRow row) {
+    TaskView view = row.view();
+    String latest = mapper.latestStreamText(row.getOwnerId(), row.getId(), row.getGoalRevision());
+    TaskView.TaskViewBuilder builder = view.toBuilder();
+    return builder.currentText(latest == null ? "" : latest).build();
   }
 
   void assertFence(ExecutionLease lease) {

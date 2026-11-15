@@ -82,6 +82,17 @@ class SyntheticResponsesTest(unittest.TestCase):
             server.server_close()
             thread.join(3)
 
+    def test_approval_result_requires_current_envelope_and_receipt_identity(self):
+        receipt = {'action': 'document_create', 'targetId': 'document', 'resultHash': 'hash'}
+        result = json.dumps({'status': 'applied', 'receipt': receipt, 'meaning': '已执行'})
+        self.assertEqual(SyntheticModel.approval_receipt(result, 'document_create'), receipt)
+        for invalid in [receipt, {'status': 'unknown', 'receipt': receipt},
+                        {'status': 'applied', 'receipt': {**receipt, 'resultHash': ''}},
+                        {'status': 'applied', 'receipt': {**receipt, 'targetId': ''}},
+                        {'status': 'applied', 'receipt': {**receipt, 'action': 'document_edit'}}]:
+            with self.subTest(invalid=invalid), self.assertRaises((AssertionError, KeyError)):
+                SyntheticModel.approval_receipt(json.dumps(invalid), 'document_create')
+
     def test_provider_refuses_state_and_hosted_tools(self):
         for extra in [{'store': True}, {'previous_response_id': 'resp-old'}, {'tools': [{'type': 'web_search'}]}]:
             with self.assertRaises(AssertionError):

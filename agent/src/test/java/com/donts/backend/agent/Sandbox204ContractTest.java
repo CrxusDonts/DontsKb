@@ -25,7 +25,11 @@ class Sandbox204ContractTest {
     state.setEnvdAccessToken("fixture-secret");
     when(underlying.getState()).thenReturn(state);
     var run =
-        SandboxRun.builder().id("product-run").deadline(Instant.now().plusSeconds(60)).build();
+        SandboxRun.builder()
+            .credentialVersion("version")
+            .id("product-run")
+            .deadline(Instant.now().plusSeconds(60))
+            .build();
     var lease = ExecutionLease.builder().ownerId("owner").build();
     var runs = mock(SandboxRuns.class);
     var fenced = new FencedSandbox(underlying, lease, run, runs, mock(SandboxFileTransfer.class));
@@ -40,7 +44,12 @@ class Sandbox204ContractTest {
     var underlying = mock(Sandbox.class);
     var runs = mock(SandboxRuns.class);
     var lease = ExecutionLease.builder().ownerId("owner").build();
-    var run = SandboxRun.builder().id("id").deadline(Instant.now().plusSeconds(60)).build();
+    var run =
+        SandboxRun.builder()
+            .credentialVersion("version")
+            .id("id")
+            .deadline(Instant.now().plusSeconds(60))
+            .build();
     var fenced = new FencedSandbox(underlying, lease, run, runs, mock(SandboxFileTransfer.class));
     doThrow(new IllegalStateException("revoked")).when(runs).authorize(lease, "id");
     assertThatThrownBy(() -> fenced.exec(null, "python main.py", 30))
@@ -58,7 +67,12 @@ class Sandbox204ContractTest {
   @Test
   void invalidOrSecretFilePathsNeverFallBackToExecTransfer() {
     var transfer = mock(SandboxFileTransfer.class);
-    var run = SandboxRun.builder().id("id").deadline(Instant.now().plusSeconds(60)).build();
+    var run =
+        SandboxRun.builder()
+            .credentialVersion("version")
+            .id("id")
+            .deadline(Instant.now().plusSeconds(60))
+            .build();
     var fenced =
         new FencedSandbox(
             mock(Sandbox.class),

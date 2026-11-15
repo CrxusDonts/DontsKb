@@ -28,7 +28,7 @@ S3 PUT重放412只能进入后端确认，不能直接视为上传成功。后�
 
 客户端prepare成功后先记录稳定assetId再传字节。普通编辑器将其保存在既有内存entry供同会话重试，不改变离页取消或刷新后File/插入位置的原有边界；HTML/分享沿用本机草稿，CLI在原profile私有目录按server/owner/文件指纹保存600权限的checkpoint。恢复先查已确认元数据并比对文件，再恢复票据；过期票据可新建会话，原本机文件保留。
 
-过期超过1小时的未完成票据由后台每60秒最多认领20个，以deleting状态和租约重试删除自己的随机对象键。行锁与确认互斥；completed永不进入此清理，失败删除保留票据后续重试。该工作随应用停止；备份仍需停止全部应用写入和资源清理。新增[V31迁移](../../backend-app/src/main/resources/db/migration/V31__asset_direct_uploads.sql)，不改V1–V30。
+过期超过1小时的未完成票据由后台每60秒最多认领20个，以deleting状态和租约重试删除自己的随机对象键。行锁与确认互斥；completed永不进入此清理，失败删除保留票据后续重试。该工作随应用停止；备份仍需停止全部应用写入和资源清理。相关表与约束已纳入当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)；原 V31、V46 为历史切片编号。
 
 内部Agent/导入仍可使用AssetApi上传已在服务端持有的字节，其SDK条件写入与失败核实保持。新上传6MiB与已存对象的20MiB有界读取预算分开；收紧入口不会使已提交附件失效。下载始终octet-stream、attachment、no-store、nosniff；长度/摘要损坏500，存储依赖失败503。
 

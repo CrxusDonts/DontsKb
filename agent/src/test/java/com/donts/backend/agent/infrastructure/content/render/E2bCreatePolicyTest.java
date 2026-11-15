@@ -8,7 +8,6 @@ import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bCreatePolicy;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
-import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.IOException;
 import java.util.Map;
@@ -67,12 +66,15 @@ class E2bCreatePolicyTest {
 
   @Test
   void missingConfigHasSafeUnavailableResultBeforeRemoteDispatch() {
-    SandboxProperties properties = new SandboxProperties();
-    E2bRuntime runtime = new E2bRuntime(properties, new E2bControlClient(properties));
+    var connections =
+        org.mockito.Mockito.mock(
+            com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
+    E2bRuntime runtime = new E2bRuntime(connections, new E2bControlClient(connections));
     E2bArtifactRenderer renderer = new E2bArtifactRenderer(runtime);
     assertThatThrownBy(
             () ->
                 renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
                     ArtifactKind.MERMAID,
                     new ValidatedSource(
                         "graph TD; A-->B", java.util.List.of(), java.util.List.of())))

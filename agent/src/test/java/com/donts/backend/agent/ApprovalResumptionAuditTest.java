@@ -46,6 +46,18 @@ class ApprovalResumptionAuditTest {
           .runId("budget-run")
           .goalRevision(1)
           .kind(TaskKind.AGENT)
+          .policy(
+              com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                  .ownerId("owner")
+                  .taskId("task")
+                  .budgetEpoch(1)
+                  .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                  .modelId("m")
+                  .modelVersion("v")
+                  .initialOptions(
+                      com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                          .defaults())
+                  .build())
           .build();
   private final RuntimeContext context =
       RuntimeContext.builder().userId("owner").sessionId("budget-run").build();
@@ -58,10 +70,19 @@ class ApprovalResumptionAuditTest {
     var store = new InMemoryAgentStateStore();
     var executions = new AtomicInteger();
     var tasks = mock(TaskStore.class);
+    when(tasks.remaining(lease))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
     doThrow(new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED))
         .doNothing()
         .when(tasks)
-        .reserveTool(lease, "search_knowledge");
+        .reserveTool(
+            eq(lease),
+            eq("search_knowledge"),
+            anyString(),
+            anyString(),
+            anyBoolean(),
+            anyBoolean());
     var call = call("search_knowledge", ToolCallState.PENDING);
     var model =
         model(
@@ -114,6 +135,14 @@ class ApprovalResumptionAuditTest {
       var events = agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
       assertThat(events).anyMatch(AgentResultEvent.class::isInstance);
       assertThat(executions).hasValue(1);
+      verify(tasks, times(2))
+          .reserveTool(
+              eq(lease),
+              eq("search_knowledge"),
+              eq("call-audit"),
+              argThat(hash -> hash != null && hash.matches("[0-9a-f]{64}")),
+              eq(false),
+              eq(false));
       var resumed = store.get("owner", "budget-run", "agent_state", AgentState.class).orElseThrow();
       assertThat(
               resumed.getContext().stream()
@@ -318,6 +347,34 @@ class ApprovalResumptionAuditTest {
               assertThat(result.isConfirmed()).isTrue();
               assertThat(result.getToolCall().getId()).isEqualTo("call-audit");
               assertThat(result.getRules()).isNullOrEmpty();
+            });
+  }
+
+  @Test
+  void legacyAskingResumePreservesOriginalCandidateVersionAndDigest() {
+    Map<String, Object> frozen =
+        Map.of("candidateId", "old-candidate", "candidateVersion", 2, "digest", "old-digest");
+    ToolUseBlock asking =
+        ToolUseBlock.builder()
+            .id("call-audit")
+            .name(DocumentTool.REQUEST.getCode())
+            .input(frozen)
+            .content(com.donts.backend.common.json.JsonUtils.toJson(frozen))
+            .state(ToolCallState.ASKING)
+            .build();
+    when(approvals.resolutions(lease))
+        .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
+    var input = resumption.input(lease, saved(asking), fallback);
+    @SuppressWarnings("unchecked")
+    var confirmations =
+        (List<ConfirmResult>) input.getFirst().getMetadata().get(Msg.METADATA_CONFIRM_RESULTS);
+    assertThat(confirmations)
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.isConfirmed()).isTrue();
+              assertThat(result.getToolCall().getInput()).isEqualTo(frozen);
+              assertThat(result.getToolCall().getInput()).doesNotContainKey("candidateRef");
             });
   }
 
@@ -544,5 +601,114 @@ class ApprovalResumptionAuditTest {
         .content(List.of(TextBlock.builder().text("done").build()))
         .finishReason("stop")
         .build();
+  }
+
+  @Test
+  void approvalCreatedByAResumesWithBWithoutReplayingTheWrite() {
+    var state = new InMemoryAgentStateStore();
+    var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
+    var factory = mock(com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory.class);
+    var a =
+        com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
+            .model(
+                new com.donts.backend.agent.application.model.dto.ModelView(
+                    "a", "A", "va", true, "responses"))
+            .options(com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+            .remaining(
+                new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                    600000, 128))
+            .dispatchAllowed(true)
+            .build();
+    var b =
+        com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
+            .model(
+                new com.donts.backend.agent.application.model.dto.ModelView(
+                    "b", "B", "vb", true, "responses"))
+            .options(com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+            .remaining(
+                new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                    600000, 128))
+            .dispatchAllowed(true)
+            .build();
+    when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(a, b);
+    var write = call(DocumentTool.REQUEST.getCode(), ToolCallState.PENDING);
+    var aCalls = new AtomicInteger();
+    var bCalls = new AtomicInteger();
+    var writes = new AtomicInteger();
+    when(factory.createBound(a))
+        .thenReturn(
+            model(
+                messages -> {
+                  aCalls.incrementAndGet();
+                  return toolResponse(write);
+                }));
+    when(factory.createBound(b))
+        .thenReturn(
+            model(
+                messages -> {
+                  bCalls.incrementAndGet();
+                  assertThat(
+                          messages.stream()
+                              .flatMap(msg -> msg.getContentBlocks(ToolResultBlock.class).stream())
+                              .map(result -> result.getOutput().toString()))
+                      .anySatisfy(
+                          result ->
+                              assertThat(result)
+                                  .contains("document-audit", "operation-audit", "hash-audit"));
+                  return answer();
+                }));
+    var selected =
+        new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
+            selections, factory, lease);
+    selected.setModelGate(
+        new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
+    var toolkit = new Toolkit();
+    toolkit.registerTool(
+        new ToolBase(
+            ToolBase.builder()
+                .name(write.getName())
+                .description("controlled write")
+                .externalTool(true)
+                .inputSchema(Map.of("type", "object", "properties", Map.of()))) {
+          @Override
+          public Mono<io.agentscope.core.permission.PermissionDecision> checkPermissions(
+              Map<String, Object> input,
+              io.agentscope.core.permission.PermissionContextState permission) {
+            return Mono.just(
+                io.agentscope.core.permission.PermissionDecision.ask("product approval"));
+          }
+
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
+            writes.incrementAndGet();
+            return Mono.just(ToolResultBlock.text("controlled execution"));
+          }
+        });
+    try (var agent =
+        ReActAgent.builder()
+            .name("DontsKb")
+            .model(selected)
+            .toolkit(toolkit)
+            .stateStore(state)
+            .build()) {
+      var initial = agent.streamEvents("test", context).collectList().block(Duration.ofSeconds(5));
+      assertThat(initial).anyMatch(RequireUserConfirmEvent.class::isInstance);
+      assertThat(writes).hasValue(0);
+      when(approvals.resolutions(lease))
+          .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
+      var input = resumption.input(lease, state, fallback);
+      var pendingExternal =
+          agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
+      assertThat(pendingExternal)
+          .anyMatch(io.agentscope.core.event.RequireExternalExecutionEvent.class::isInstance);
+      assertThat(writes).hasValue(0);
+      var officialReceipt = resumption.input(lease, state, fallback);
+      var resumed =
+          agent.streamEvents(officialReceipt, context).collectList().block(Duration.ofSeconds(5));
+      assertThat(resumed).anyMatch(AgentResultEvent.class::isInstance);
+      assertThat(aCalls).hasValue(1);
+      assertThat(bCalls).hasValue(1);
+      assertThat(writes).hasValue(0);
+    }
   }
 }

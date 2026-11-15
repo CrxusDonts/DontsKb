@@ -7,7 +7,6 @@ import com.donts.backend.agent.infrastructure.content.render.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
-import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -37,10 +36,18 @@ class ArtifactRendererTest {
   void unconfiguredRendererIsExplicitlyUnavailableAndNeverInventsAnImage() {
     var renderer =
         new E2bArtifactRenderer(
-            new E2bRuntime(new SandboxProperties(), new E2bControlClient(new SandboxProperties())));
+            new E2bRuntime(
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections
+                        .class),
+                new E2bControlClient(
+                    org.mockito.Mockito.mock(
+                        com.donts.backend.agent.application.serviceconfig.port
+                            .ToolServiceConnections.class))));
     assertThatThrownBy(
             () ->
                 renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
                     ArtifactKind.MERMAID,
                     new ValidatedSource("graph TD; A-->B", List.of(), List.of())))
         .isInstanceOfSatisfying(

@@ -45,16 +45,31 @@ import reactor.core.scheduler.Schedulers;
 
 class CandidateEngineTest {
   @Test
-  void systemValidationDenialResumesTheNativeCheckpointThenCreatesOnlyTheValidApproval() {
-    runValidationRecovery(false);
+  void v2ToolLoopUsesReferencesAndRequestsExactApproval() {
+    runV2ToolLoop(null);
   }
 
   @Test
-  void aMissingCandidateIdIsRecoveredAsSystemValidationWithoutTerminatingTheTask() {
-    runValidationRecovery(true);
+  void systemValidationDenialResumesCheckpointBeforeValidApproval() {
+    runV2ToolLoop("stale");
   }
 
-  private void runValidationRecovery(boolean missing) {
+  @Test
+  void missingCandidateReferenceIsDeniedBeforeValidApproval() {
+    runV2ToolLoop("missing");
+  }
+
+  @Test
+  void confirmedWriteResumesWithFormalReceiptWithoutRepeatingApproval() {
+    runV2ToolLoop("receipt");
+  }
+
+  @Test
+  void cancellationBeforeExecutionCannotCreateCandidateOrApproval() {
+    runV2ToolLoop("cancel");
+  }
+
+  private void runV2ToolLoop(String invalidMode) {
     TaskStore tasks = mock(TaskStore.class);
     when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
     TaskView task = TaskView.builder().id("task").kind("agent").materials(List.of()).build();
@@ -83,12 +98,37 @@ class CandidateEngineTest {
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
             tasks);
-    var tools = new CandidateTools(candidates, knowledge, tasks, Schedulers.immediate());
+    var legacy = new CandidateTools(candidates, knowledge, tasks, Schedulers.immediate());
+    var rows = new java.util.HashMap<String, ModelReference>();
+    var refStore =
+        new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+          public ModelReference insert(ModelReference reference) {
+            rows.put(reference.ref(), reference);
+            return reference;
+          }
+
+          public java.util.Optional<ModelReference> find(String ref) {
+            return java.util.Optional.ofNullable(rows.get(ref));
+          }
+        };
+    var references = new ModelReferences(refStore, tasks);
+    var compiler =
+        new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
+            references,
+            mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class));
+    var v2 =
+        new CandidateToolsV2(
+            legacy,
+            candidates,
+            references,
+            tasks,
+            Schedulers.immediate(),
+            compiler,
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
+    var artifactV2 = mock(ArtifactToolsV2.class);
+    when(artifactV2.toolkit(any(), any(), anySet())).thenReturn(new Toolkit());
     AgentModelProperties properties = new AgentModelProperties();
-    properties.setEnabled(true);
-    properties.setBaseUrl("https://example.invalid/v1");
-    properties.setApiKey("fixture-only");
-    properties.setModelName("deterministic");
     ExecutionLease lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -97,32 +137,53 @@ class CandidateEngineTest {
             .conversationId("conversation")
             .sessionDigest("digest")
             .fencing(1)
-            .goal("写两栏文章")
+            .goal("写两栏")
             .goalRevision(1)
-            .modelId(properties.binding().id())
-            .modelVersion(properties.binding().version())
+            .modelId("fixture-profile")
+            .modelVersion("fixture-version")
             .history(HistoryWindow.freeze(List.of()))
             .kind(TaskKind.AGENT)
             .previousOutput("")
+            .policy(
+                ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
     AtomicInteger rounds = new AtomicInteger();
-    String[] ids = new String[2];
+    String[] refs = new String[2];
     Model model =
         new Model() {
           public String getModelName() {
-            return "deterministic";
+            return "deterministic-v2";
           }
 
           public Flux<ChatResponse> stream(
               List<Msg> context, List<ToolSchema> schema, GenerateOptions options) {
             return Flux.defer(
                 () -> {
-                  int n = rounds.incrementAndGet();
-                  if (n == 1)
+                  int round = rounds.incrementAndGet();
+                  if (round == 1) {
+                    String systemPrompt =
+                        context.stream()
+                            .filter(message -> message.getRole() == MsgRole.SYSTEM)
+                            .map(Msg::getTextContent)
+                            .reduce("", (a, b) -> a + b);
+                    assertThat(systemPrompt)
+                        .contains("candidateRef", "artifactRef", "verification.complete")
+                        .doesNotContain("candidateId", "expectedVersion");
                     return CandidateHarnessTest.response(
-                        "bad",
+                        "first-v2",
                         "prepare_document_create",
                         CandidateHarnessTest.input(70, 50, null, null));
+                  }
                   String result =
                       context.stream()
                           .flatMap(m -> m.getContent().stream())
@@ -134,69 +195,112 @@ class CandidateEngineTest {
                           .map(TextBlock::getText)
                           .reduce((a, b) -> b)
                           .orElseThrow();
-                  if (n == 2) {
-                    CandidateView v = JsonUtils.fromJson(result, CandidateView.class);
-                    assertThat(v.status()).isEqualTo("needs_correction");
-                    return CandidateHarnessTest.response(
-                        "fix",
-                        "prepare_document_create",
-                        CandidateHarnessTest.input(60, 40, v.candidateId(), 1));
-                  }
-                  if (n == 3) {
-                    CandidateView v = JsonUtils.fromJson(result, CandidateView.class);
-                    ids[0] = v.candidateId();
-                    ids[1] = v.digest();
-                    return CandidateHarnessTest.response(
-                        "invalid-ask",
-                        "request_document_approval",
-                        Map.of(
-                            "candidateId",
-                            missing ? "ffffffff-ffff-4fff-8fff-ffffffffffff" : ids[0],
-                            "candidateVersion",
-                            1,
-                            "digest",
-                            "wrong"));
-                  }
-                  if (n == 4) {
+                  if (round == 4 && "receipt".equals(invalidMode)) {
                     assertThat(result)
-                        .contains(
-                            missing ? "CANDIDATE_NOT_FOUND" : "CANDIDATE_NOT_READY",
-                            "system_validation");
-                    return CandidateHarnessTest.response(
-                        "inspect",
-                        "inspect_document_candidate",
-                        Map.of("candidateId", ids[0], "candidateVersion", 2, "view", "native"));
+                        .contains("document-receipt", "operation-receipt", "hash-receipt");
+                    return Flux.just(
+                        ChatResponse.builder()
+                            .content(List.of(TextBlock.builder().text("已保存文章").build()))
+                            .finishReason("stop")
+                            .build());
                   }
-                  assertThat(n).isEqualTo(5);
-                  assertThat(result).contains("左", "右");
+                  if (round == 4) {
+                    assertThat(result).contains("system_validation");
+                    return CandidateHarnessTest.response(
+                        "inspect-v2",
+                        "inspect_document_candidate",
+                        Map.of("candidateRef", refs[1], "view", "native"));
+                  }
+                  if (round == 5) {
+                    assertThat(result).contains("左", "右");
+                    return CandidateHarnessTest.response(
+                        "ask-v2", "apply_document_candidate", Map.of("candidateRef", refs[1]));
+                  }
+                  Map<?, ?> parsed = JsonUtils.fromJson(result, Map.class);
+                  String ref = (String) parsed.get("candidateRef");
+                  assertThat(ref).isNotBlank();
+                  if (round == 2) {
+                    refs[0] = ref;
+                    Map<String, Object> input =
+                        new LinkedHashMap<>(CandidateHarnessTest.input(60, 40, null, null));
+                    input.put("candidateRef", ref);
+                    return CandidateHarnessTest.response(
+                        "revise-v2", "revise_document_candidate", input);
+                  }
+                  assertThat(round).isEqualTo(3);
+                  refs[1] = ref;
+                  String requested =
+                      invalidMode == null || invalidMode.equals("receipt")
+                          ? ref
+                          : invalidMode.equals("missing") ? UUID.randomUUID().toString() : refs[0];
                   return CandidateHarnessTest.response(
-                      "ask",
-                      "request_document_approval",
-                      Map.of("candidateId", ids[0], "candidateVersion", 2, "digest", ids[1]));
+                      invalidMode == null || invalidMode.equals("receipt")
+                          ? "ask-v2"
+                          : "invalid-ask",
+                      "apply_document_candidate",
+                      Map.of("candidateRef", requested));
                 });
           }
         };
     AgentModelFactory factory = mock(AgentModelFactory.class);
-    when(factory.create(any())).thenReturn(model);
+    when(factory.createBound(any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
+    var names = new HashSet<>(AgentToolCatalog.CORE_NAMES);
+    names.removeAll(
+        Set.of(
+            "prepare_document_artifact",
+            "inspect_document_artifact",
+            McpTools.LIST,
+            McpTools.QUERY,
+            McpActionTools.LIST,
+            McpActionTools.PREPARE));
+    names.add("revise_document_candidate");
+    names.add("discard_document_candidate");
+    names.add("read_execution_result");
+    var asks = new HashSet<>(names);
+    asks.retainAll(AgentToolCatalog.WRITES);
+    var snapshot =
+        CapabilitySnapshot.builder()
+            .schemaVersion(1)
+            .toolContractVersion(2)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .kind(TaskKind.AGENT)
+            .toolNames(names)
+            .askToolNames(asks)
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(false)
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
+    var caps = mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
+    when(caps.find("owner", "task")).thenReturn(Optional.of(snapshot));
     KnowledgeTools reads = mock(KnowledgeTools.class);
     Toolkit core = new Toolkit();
-    for (String name : AgentToolCatalog.CORE_NAMES)
-      if (!DocumentTool.NAMES.contains(name))
+    for (String name : names)
+      if (!DocumentTool.NAMES.contains(name)
+          && !Set.of(
+                  "revise_document_candidate",
+                  "discard_document_candidate",
+                  "read_execution_result")
+              .contains(name))
         core.registerTool(
             new SchemaOnlyTool(
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
     when(reads.toolkit(any())).thenReturn(core);
     McpTools mcp = mock(McpTools.class);
-    when(mcp.toolkit(any())).thenReturn(new Toolkit());
+    when(mcp.toolkitV2(any())).thenReturn(new Toolkit());
     McpActionTools actions = mock(McpActionTools.class);
-    when(actions.toolkit(any())).thenReturn(new Toolkit());
+    when(actions.toolkitV2(any())).thenReturn(new Toolkit());
     CaptureTools captures = mock(CaptureTools.class);
     when(captures.toolkit(any())).thenReturn(new Toolkit());
     TavilyTools tavily = mock(TavilyTools.class);
     when(tavily.toolkit(any(), any())).thenReturn(new Toolkit());
-    ApprovalResumption resumption = new ApprovalResumption(mock(ApprovalStore.class));
+    var approvalStore = mock(ApprovalStore.class);
+    var stateStore = new InMemoryAgentStateStore();
     var engine =
         new AgentScopeEngine(
             properties,
@@ -205,21 +309,75 @@ class CandidateEngineTest {
             mcp,
             actions,
             mock(EditTools.class),
-            tools,
+            legacy,
             ArtifactFixtures.tools(),
             captures,
             tavily,
-            resumption,
+            new ApprovalResumption(approvalStore),
             mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
+            stateStore,
             tasks,
             Schedulers.immediate(),
             factory,
-            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class));
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            caps,
+            v2,
+            artifactV2);
+    when(tasks.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
+    var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
+    when(selections.beginRequest(any(), anyString(), anyBoolean()))
+        .thenAnswer(
+            invocation ->
+                com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
+                    .ownerId("owner")
+                    .requestId(invocation.getArgument(1))
+                    .model(
+                        new com.donts.backend.agent.application.model.dto.ModelView(
+                            "m", "model", "v", true, "responses"))
+                    .options(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .remaining(new ExecutionBudgetRemaining(600000, 128))
+                    .dispatchAllowed(true)
+                    .build());
+    engine.setModelSelections(selections);
+    engine.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
+    engine.setResultReadTool(
+        new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
+            mock(com.donts.backend.agent.application.material.ExecutionResults.class),
+            Schedulers.immediate()));
+    if ("cancel".equals(invalidMode)) {
+      assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> false))
+          .isInstanceOf(java.util.concurrent.CancellationException.class);
+      assertThat(rounds).hasValue(0);
+      assertThat(store.data).isEmpty();
+      verify(approvals, never()).freezeCreate(any(), any(), any());
+      verify(approvals, never()).confirm(any(), any(), any(), any());
+      return;
+    }
     assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> true))
         .isInstanceOf(ApprovalRequiredException.class);
-    assertThat(rounds).hasValue(5);
-    assertThat(store.decisions).containsKey("invalid-ask");
+    assertThat(rounds).hasValue(invalidMode == null || "receipt".equals(invalidMode) ? 3 : 5);
+    if ("receipt".equals(invalidMode)) {
+      var receipt =
+          OperationReceipt.builder()
+              .action("create")
+              .targetId("document-receipt")
+              .operationId("operation-receipt")
+              .revision(1)
+              .resultHash("hash-receipt")
+              .changedBlockIds(List.of())
+              .build();
+      when(approvalStore.resolutions(lease))
+          .thenReturn(List.of(new ProposalResolution("ask-v2", 1, "applied", receipt)));
+      var outcome = engine.execute(lease, t -> {}, () -> true);
+      assertThat(outcome.answer()).isEqualTo("已保存文章");
+      assertThat(rounds).hasValue(4);
+    } else if (invalidMode != null) assertThat(store.decisions).containsKey("invalid-ask");
+    verify(approvals, times(1)).freezeCreate(any(), any(), any());
+    verify(approvals, never()).confirm(any(), any(), any(), any());
+    verify(mcp, times("receipt".equals(invalidMode) ? 2 : 1)).toolkitV2(lease);
+    verify(actions, times("receipt".equals(invalidMode) ? 2 : 1)).toolkitV2(lease);
     assertThat(store.data.values())
         .singleElement()
         .satisfies(c -> assertThat(c.state()).isEqualTo(CandidateState.SUBMITTED));

@@ -1,5 +1,6 @@
 package com.donts.backend.blog.application;
 
+import com.donts.backend.blog.application.cache.BlogPageCache;
 import com.donts.backend.blog.application.dto.*;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
@@ -16,10 +17,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class PublicationService {
   /** 发布事务存储入口。 */
@@ -36,6 +41,8 @@ public class PublicationService {
 
   /** 负责媒体清单、授权与完整性校验。 */
   private final PublicationMedia media;
+
+  private final BlogPageCache pageCache;
 
   @Transactional
   public PublicationReceipt publish(String owner, String previewId, String operationId) {
@@ -112,6 +119,7 @@ public class PublicationService {
               now);
     }
     store.saveOperation(owner, operationId, hash, receipt);
+    invalidateAfterCommit();
     return receipt;
   }
 
@@ -148,6 +156,7 @@ public class PublicationService {
             post.fixedSlug(),
             post.publishedAt());
     store.savePost(changed);
+    SiteRecord site = access.requiredSite(owner);
     PublicationReceipt receipt =
         PublicationReceipt.withdrawn(
             post.id(),
@@ -155,6 +164,7 @@ public class PublicationService {
             version == null ? null : version.id(),
             version == null ? 0 : version.version());
     store.saveOperation(owner, operationId, hash, receipt);
+    invalidateAfterCommit();
     return receipt;
   }
 
@@ -187,7 +197,30 @@ public class PublicationService {
             version == null ? null : version.id(),
             version == null ? 0 : version.version());
     store.saveOperation(owner, operationId, hash, receipt);
+    invalidateAfterCommit();
     return receipt;
+  }
+
+  private void invalidateAfterCommit() {
+    Runnable invalidate =
+        () -> {
+          try {
+            pageCache.invalidate();
+          } catch (RuntimeException error) {
+            log.warn("博客页面缓存失效失败：{}", error.getClass().getSimpleName());
+          }
+        };
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      invalidate.run();
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            invalidate.run();
+          }
+        });
   }
 
   private static String hash(String... values) {

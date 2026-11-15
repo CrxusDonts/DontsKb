@@ -10,6 +10,8 @@ import java.util.*;
 public interface DocumentCandidateStore {
   Optional<DocumentCandidate> find(ExecutionLease lease, String id);
 
+  Optional<DocumentCandidate> findVersion(ExecutionLease lease, String id, int version);
+
   Optional<DocumentCandidate> active(ExecutionLease lease, String target);
 
   List<DocumentCandidate> list(ExecutionLease lease);
@@ -24,7 +26,11 @@ public interface DocumentCandidateStore {
 
   int failures(ExecutionLease lease, String inputHash);
 
-  void reserveRepair(ExecutionLease lease);
+  void reserveRepair(ExecutionLease lease, int maximum);
+
+  default void reserveRepair(ExecutionLease lease) {
+    reserveRepair(lease, 6);
+  }
 
   Map<String, String> systemDecisions(ExecutionLease lease);
 

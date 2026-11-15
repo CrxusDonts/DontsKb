@@ -39,8 +39,7 @@ v4文本投影包含内部链接label、图片alt（为空回退filename）、�
 
 [NativeEditorFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NativeEditorFlowTest.java)
 覆盖完整原生fixture逐字段JSON与null往返、结构/属性/mark错误、表格几何、预算与资源用途；fixture由现有编辑器真实ProseMirror
-schema校验并经toJSON生成。原编辑器只新增契约fixture与测试，没有修改渲染或节点行为。V19
-增量迁移将当前文档与历史快照约束收紧到原生协议，不重写既有迁移；存在原型数据时校验失败，迁移事务回滚，不自动转换或删除数据。实际HTTP、JSONB、历史和修订冲突证据由集成验收单独提供。
+schema校验并经toJSON生成。原编辑器只新增契约fixture与测试，没有修改渲染或节点行为。当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 的当前文档与历史快照约束只接受原生协议。原 V19 对原型数据拒绝并回滚的行为属于历史迁移背景；当前 V1 只用于空库，不提供原型数据的自动转换、删除或旧链升级。实际HTTP、JSONB、历史和修订冲突证据由集成验收单独提供。
 
 ## 对象模型重构的回归证据
 

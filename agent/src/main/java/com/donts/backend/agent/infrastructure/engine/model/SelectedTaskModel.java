@@ -1,0 +1,326 @@
+package com.donts.backend.agent.infrastructure.engine.model;
+
+import com.donts.backend.agent.application.model.TaskModelSelections;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.DataBlock;
+import io.agentscope.core.message.ImageBlock;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.ThinkingBlock;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.model.*;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeoutException;
+import lombok.RequiredArgsConstructor;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/** 每次订阅独立提交选择与预算绑定，网络流只使用该次不可变绑定。 */
+@RequiredArgsConstructor
+public class SelectedTaskModel implements Model {
+  /** 请求选择和预算事务。 */
+  private final TaskModelSelections selections;
+
+  /** 不可变绑定的模型构造入口。 */
+  private final AgentModelFactory factory;
+
+  /** 当前运行租约。 */
+  private final ExecutionLease lease;
+
+  /** 只投影允许恢复的旧只读结果。 */
+  private final com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection
+      projection;
+
+  /** 此次任务受理快照是否包含结果读取工具。 */
+  private final boolean readerAuthorized;
+
+  /** 应用共享的模型请求准入。 */
+  private com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate;
+
+  public void setModelGate(
+      com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate) {
+    this.modelGate = modelGate;
+  }
+
+  public SelectedTaskModel(
+      TaskModelSelections selections, AgentModelFactory factory, ExecutionLease lease) {
+    this(selections, factory, lease, null, false);
+  }
+
+  @Override
+  public Flux<ChatResponse> stream(
+      List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+    Flux<ChatResponse> request =
+        Flux.defer(
+            () -> {
+              boolean canRead =
+                  readerAuthorized
+                      && projection != null
+                      && tools != null
+                      && tools.stream()
+                          .anyMatch(
+                              tool ->
+                                  com.donts.backend.agent.infrastructure.engine.context
+                                      .ResultReadTool.NAME
+                                      .equals(tool.getName()));
+              List<Msg> projected = canRead ? projection.project(lease, messages, true) : messages;
+              boolean images =
+                  projected.stream()
+                      .flatMap(message -> message.getContent().stream())
+                      .anyMatch(this::containsImage);
+              ModelRequestBinding binding =
+                  selections.beginRequest(lease, UUID.randomUUID().toString(), images);
+              if (!binding.dispatchAllowed()) {
+                return Flux.error(new IllegalStateException("Model request already dispatched"));
+              }
+              return Flux.defer(() -> dispatch(binding, projected, tools, options))
+                  .onErrorMap(this::classifyContextError)
+                  .doFinally(signal -> selections.endRequest(lease, binding.requestId()));
+            });
+    if (modelGate == null) {
+      return Flux.error(new IllegalStateException("Shared model gate is required"));
+    }
+    return Flux.usingWhen(
+        modelGate.acquire().timeout(Duration.ofSeconds(30)),
+        permit -> request,
+        permit -> Mono.fromRunnable(permit::close),
+        (permit, error) -> Mono.fromRunnable(permit::close),
+        permit -> Mono.fromRunnable(permit::close));
+  }
+
+  private Flux<ChatResponse> dispatch(
+      ModelRequestBinding binding,
+      List<Msg> messages,
+      List<ToolSchema> tools,
+      GenerateOptions options) {
+    if (binding.options() == null || binding.remaining() == null) {
+      throw new IllegalStateException("Current request policy binding is required");
+    }
+    Model model = factory.createBound(binding);
+    java.util.Set<String> responseIds = new java.util.HashSet<>();
+    java.util.Set<Object> reasoningItems = new java.util.HashSet<>();
+    List<Msg> safeHistory = safeHistory(messages, binding);
+    int window = model.getContextWindowSize();
+    if (window > 0
+        && safeHistory.stream()
+            .flatMap(message -> message.getContent().stream())
+            .allMatch(this::textEstimable)) {
+      int schemaEstimate =
+          tools == null
+              ? 0
+              : (int)
+                  Math.ceil(com.donts.backend.common.json.JsonUtils.toJson(tools).length() / 2.5);
+      if ((long)
+                  io.agentscope.harness.agent.memory.compaction.TokenCounterUtil.calculateToken(
+                      safeHistory)
+              + schemaEstimate
+          > window) {
+        throw new com.donts.backend.common.error.BusinessException(
+            com.donts.backend.common.error.ErrorCode.AGENT_SCOPE_REQUIRED);
+      }
+    }
+    GenerateOptions effective = safeOptions(options, binding);
+    ModelExecutionOptions selected = binding.options();
+    Duration total = selected.requestDeadline(binding.remaining().activeMillis());
+    Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
+    ExecutionConfig config = ExecutionConfig.builder().maxAttempts(1).timeout(total).build();
+    GenerateOptions.Builder builder =
+        GenerateOptions.builder().maxTokens(selected.maxOutputTokens()).executionConfig(config);
+    if (selected.reasoningEffort() != null) {
+      builder.reasoningEffort(selected.reasoningEffort());
+    }
+    GenerateOptions perRequest = builder.build();
+    effective = GenerateOptions.mergeOptions(perRequest, effective);
+    Flux<ChatResponse> response =
+        model.stream(safeHistory, tools, effective)
+            .map(part -> tagReasoningSource(binding, part))
+            .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model));
+    Mono<Object> end =
+        Mono.delay(total)
+            .flatMap(
+                ignored -> Mono.error(new TimeoutException("Model request deadline exceeded")));
+    return response.timeout(idle).takeUntilOther(end);
+  }
+
+  private Throwable classifyContextError(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof com.openai.errors.OpenAIServiceException service
+          && (service.statusCode() == 413
+              || service.code().filter("context_length_exceeded"::equals).isPresent())) {
+        return new com.donts.backend.common.error.BusinessException(
+            com.donts.backend.common.error.ErrorCode.AGENT_SCOPE_REQUIRED);
+      }
+    }
+    return error;
+  }
+
+  private boolean textEstimable(ContentBlock block) {
+    if (block instanceof io.agentscope.core.message.TextBlock
+        || block instanceof ThinkingBlock
+        || block instanceof io.agentscope.core.message.ToolUseBlock) {
+      return true;
+    }
+    if (block instanceof ToolResultBlock result) {
+      return result.getOutput().stream().allMatch(this::textEstimable);
+    }
+    return false;
+  }
+
+  private List<Msg> safeHistory(List<Msg> messages, ModelRequestBinding binding) {
+    return messages.stream()
+        .map(
+            message -> {
+              List<ContentBlock> content =
+                  message.getContent().stream()
+                      .filter(
+                          block ->
+                              !(block instanceof ThinkingBlock thinking)
+                                  || (replayableReasoning(thinking)
+                                      && (sameSource(binding, thinking)
+                                          || selections.allowsPrivateContext(
+                                              lease,
+                                              binding,
+                                              "reasoning",
+                                              privateReasoning(thinking)))))
+                      .toList();
+              return content.size() == message.getContent().size()
+                  ? message
+                  : message.withContent(content);
+            })
+        .filter(message -> !message.getContent().isEmpty())
+        .toList();
+  }
+
+  private boolean containsImage(ContentBlock block) {
+    if (block instanceof ImageBlock || block instanceof DataBlock) {
+      return true;
+    }
+    return block instanceof ToolResultBlock result
+        && result.getOutput() != null
+        && result.getOutput().stream().anyMatch(this::containsImage);
+  }
+
+  private GenerateOptions safeOptions(GenerateOptions original, ModelRequestBinding binding) {
+    if (original == null) {
+      return GenerateOptions.builder().build();
+    }
+    Map<String, Object> body =
+        original.getAdditionalBodyParams() == null
+            ? new HashMap<>()
+            : new HashMap<>(original.getAdditionalBodyParams());
+    Object previous = body.get("previous_response_id");
+    if (previous != null
+        && !selections.allowsPrivateContext(lease, binding, "response", previous)) {
+      body.remove("previous_response_id");
+    }
+    body.remove("encrypted_content");
+    return GenerateOptions.builder()
+        .temperature(original.getTemperature())
+        .topP(original.getTopP())
+        .maxTokens(original.getMaxTokens())
+        .maxCompletionTokens(original.getMaxCompletionTokens())
+        .frequencyPenalty(original.getFrequencyPenalty())
+        .presencePenalty(original.getPresencePenalty())
+        .thinkingBudget(original.getThinkingBudget())
+        .reasoningEffort(null)
+        .executionConfig(original.getExecutionConfig())
+        .toolChoice(original.getToolChoice())
+        .topK(original.getTopK())
+        .seed(original.getSeed())
+        .cacheControl(original.getCacheControl())
+        .parallelToolCalls(original.getParallelToolCalls())
+        .responseFormat(original.getResponseFormat())
+        .additionalBodyParams(body)
+        .build();
+  }
+
+  private boolean replayableReasoning(ThinkingBlock block) {
+    return block.getMetadata() != null
+        && block.getMetadata().get("openai.reasoning.encrypted_content") instanceof String encrypted
+        && !encrypted.isBlank();
+  }
+
+  private boolean sameSource(ModelRequestBinding binding, ThinkingBlock block) {
+    return binding.contextSource() != null
+        && block.getMetadata() != null
+        && binding.contextSource().equals(block.getMetadata().get("dontskb.private_source"));
+  }
+
+  private ChatResponse tagReasoningSource(ModelRequestBinding binding, ChatResponse part) {
+    if (binding.contextSource() == null || part.getContent() == null) {
+      return part;
+    }
+    List<ContentBlock> content =
+        part.getContent().stream()
+            .map(
+                block -> {
+                  if (!(block instanceof ThinkingBlock thinking)) {
+                    return block;
+                  }
+                  Map<String, Object> metadata =
+                      thinking.getMetadata() == null
+                          ? new HashMap<>()
+                          : new HashMap<>(thinking.getMetadata());
+                  metadata.put("dontskb.private_source", binding.contextSource());
+                  return (ContentBlock)
+                      ThinkingBlock.builder()
+                          .thinking(thinking.getThinking())
+                          .metadata(metadata)
+                          .build();
+                })
+            .toList();
+    return new ChatResponse(
+        part.getId(), content, part.getUsage(), part.getMetadata(), part.getFinishReason());
+  }
+
+  private Object privateReasoning(ThinkingBlock block) {
+    if (block.getMetadata() != null) {
+      Object encrypted = block.getMetadata().get("openai.reasoning.encrypted_content");
+      if (encrypted != null) {
+        return encrypted;
+      }
+    }
+    return block;
+  }
+
+  private void observe(
+      ModelRequestBinding binding,
+      ChatResponse part,
+      java.util.Set<String> responseIds,
+      java.util.Set<Object> reasoningItems,
+      Model model) {
+    if (lease.policy() != null
+        && !(model
+            instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
+      selections.settle(lease, binding.requestId(), part.getUsage());
+    }
+    if (part.getFinishReason() == null) {
+      return;
+    }
+    if (part.getId() != null && responseIds.add(part.getId())) {
+      selections.rememberPrivateContext(lease, binding, "response", part.getId());
+    }
+    if (part.getContent() == null) {
+      return;
+    }
+    for (ContentBlock block : part.getContent()) {
+      if (block instanceof ThinkingBlock thinking) {
+        Object value = privateReasoning(thinking);
+        if (reasoningItems.add(value)) {
+          selections.rememberPrivateContext(lease, binding, "reasoning", value);
+        }
+      }
+    }
+  }
+
+  @Override
+  public String getModelName() {
+    return "selected-task-model";
+  }
+}

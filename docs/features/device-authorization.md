@@ -1,5 +1,7 @@
 # 设备授权
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 浏览器使用普通账号登录。CLI或扩展先申请十分钟挑战，在浏览器显示真实自报设备名，由当前登录账号明确允许或拒绝；设备只能在允许后取得独立12小时opaque
 Bearer。没有刷新凭据、旧JWT或伪造workspace；账号归属只来自可信会话。
 

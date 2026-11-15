@@ -8,23 +8,18 @@ import com.donts.backend.agent.infrastructure.content.source.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
-import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @EnabledIfEnvironmentVariable(named = "E2B_RENDERER_TEST", matches = "true")
 class ArtifactRuntimeTest {
-  final SandboxProperties properties = properties();
-  final E2bControlClient control = new E2bControlClient(properties);
-  final E2bArtifactRenderer renderer = new E2bArtifactRenderer(new E2bRuntime(properties, control));
+  final com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
+      com.donts.backend.agent.ToolServiceFixtures.connections(
+          System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
+  final E2bControlClient control = new E2bControlClient(connections);
+  final E2bArtifactRenderer renderer =
+      new E2bArtifactRenderer(new E2bRuntime(connections, control));
   final NativeArtifactSources sources = new NativeArtifactSources();
-
-  static SandboxProperties properties() {
-    SandboxProperties properties = new SandboxProperties();
-    properties.setE2bApiKey(System.getenv("E2B_SANDBOX_API_KEY"));
-    properties.setTemplateId(System.getenv("BACKEND_AGENT_SANDBOX_TEMPLATE_ID"));
-    return properties;
-  }
 
   @AfterEach
   void closeControl() {
@@ -35,6 +30,7 @@ class ArtifactRuntimeTest {
   void actualMermaidParseRenderAndChinesePng() {
     var result =
         renderer.render(
+            com.donts.backend.agent.ToolServiceFixtures.lease(),
             ArtifactKind.MERMAID,
             sources.validate(ArtifactKind.MERMAID, "graph TD; A[开始]-->B[完成]", false));
     assertThat(result).hasSize(1);
@@ -47,6 +43,7 @@ class ArtifactRuntimeTest {
     assertThatThrownBy(
             () ->
                 renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
                     ArtifactKind.MERMAID,
                     sources.validate(ArtifactKind.MERMAID, "graph TD; A[unfinished", false)))
         .isInstanceOfSatisfying(
@@ -63,7 +60,10 @@ class ArtifactRuntimeTest {
             + ArtifactSourceTest.model("不同页面")
             + "</diagram></mxfile>";
     var result =
-        renderer.render(ArtifactKind.DRAWIO, sources.validate(ArtifactKind.DRAWIO, xml, false));
+        renderer.render(
+            com.donts.backend.agent.ToolServiceFixtures.lease(),
+            ArtifactKind.DRAWIO,
+            sources.validate(ArtifactKind.DRAWIO, xml, false));
     assertThat(result).extracting(RenderedPage::name).containsExactly("第一页", "第二页");
     assertThat(result.getFirst().png()).isNotEqualTo(result.getLast().png());
   }
@@ -74,7 +74,9 @@ class ArtifactRuntimeTest {
     assertThatThrownBy(
             () ->
                 renderer.render(
-                    ArtifactKind.DRAWIO, sources.validate(ArtifactKind.DRAWIO, xml, false)))
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.DRAWIO,
+                    sources.validate(ArtifactKind.DRAWIO, xml, false)))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             e -> assertThat(e.getIssue().code()).isEqualTo("RENDER_CONTENT_FAILED"));

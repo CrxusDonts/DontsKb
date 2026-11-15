@@ -1,11 +1,21 @@
 package com.donts.backend.agent.application.task.port;
 
+import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import java.util.Optional;
 
 public interface TaskExecutionStore {
-  void reserveTool(ExecutionLease lease, String tool);
+
+  void reserveTool(
+      ExecutionLease lease,
+      String tool,
+      String call,
+      String inputHash,
+      boolean ask,
+      boolean trustedRecovery);
 
   void plan(ExecutionLease lease, String text);
 
@@ -17,7 +27,13 @@ public interface TaskExecutionStore {
 
   boolean heartbeat(ExecutionLease lease);
 
-  void reserveModel(ExecutionLease lease);
+  void reserveModel(ExecutionLease lease, String operation, int maxOutput);
+
+  void settleModel(ExecutionLease lease, String operation, int input, int output, int cached);
+
+  ExecutionBudgetRemaining remaining(ExecutionLease lease);
+
+  void appendDeltas(ExecutionLease lease, StreamDeltaBatch batch);
 
   void delta(ExecutionLease lease, String text);
 
@@ -27,6 +43,8 @@ public interface TaskExecutionStore {
   void progress(ExecutionLease lease, String action);
 
   void finish(ExecutionLease lease, String answer, String blocker);
+
+  void finish(ExecutionLease lease, AgentExecutionOutcome outcome);
 
   void recoverExpired();
 }

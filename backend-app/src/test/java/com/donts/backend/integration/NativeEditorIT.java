@@ -10,7 +10,6 @@ import java.sql.*;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
@@ -75,9 +74,9 @@ class NativeEditorIT extends BackendTestSupport {
   }
 
   @Test
-  void migrationRefusesPrototypeDataWithoutConvertingOrDeletingIt() throws Exception {
-    // 在本类专用PostgreSQL中建立另一份空数据库，复现升级前的原型快照。
-    String name = "prototype_migration_probe";
+  void initialSchemaRejectsPrototypeInsertsWithoutChangingCurrentContentOrHistory()
+      throws Exception {
+    String name = "native_schema_probe";
     try (Connection connection = database();
         Statement sql = connection.createStatement()) {
       sql.execute("CREATE DATABASE " + name);
@@ -86,37 +85,46 @@ class NativeEditorIT extends BackendTestSupport {
     Flyway.configure()
         .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
         .locations("classpath:db/migration")
-        .target("18")
         .load()
         .migrate();
+    String valid = "{\"schemaVersion\":4,\"editor\":{\"type\":\"doc\",\"content\":[]}}";
     try (Connection connection =
             DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
         Statement sql = connection.createStatement()) {
       sql.execute(
           """
           INSERT INTO identity_accounts(id,username,password_hash)
-          VALUES ('migration-owner','migration-owner','not-a-login-password');
+          VALUES ('schema-owner','schema-owner','not-a-login-password');
           INSERT INTO knowledge_documents(id,owner_id,title,content,search_text,revision,created_at,updated_at)
-          VALUES ('prototype','migration-owner','原型保留检查',
-          '{"schemaVersion":1,"root":{"type":"doc","content":[]}}','',1,now(),now());
+          VALUES ('native','schema-owner','合法原生内容',
+          '{"schemaVersion":4,"editor":{"type":"doc","content":[]}}','',1,now(),now());
           INSERT INTO knowledge_document_versions(document_id,owner_id,revision,title,content,saved_at)
           SELECT id,owner_id,revision,title,content,updated_at FROM knowledge_documents;
           """);
-      Flyway migration =
-          Flyway.configure()
-              .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
-              .locations("classpath:db/migration")
-              .load();
-      assertThatThrownBy(migration::migrate).isInstanceOf(FlywayException.class);
-      try (ResultSet rows =
-          sql.executeQuery(
-              """
-                 SELECT (SELECT count(*) FROM knowledge_documents WHERE content->>'schemaVersion'='1') AS documents,
-                        (SELECT count(*) FROM knowledge_document_versions WHERE content->>'schemaVersion'='1') AS versions
-                 """)) {
-        assertThat(rows.next()).isTrue();
-        assertThat(rows.getInt("documents")).isEqualTo(1);
-        assertThat(rows.getInt("versions")).isEqualTo(1);
+      for (String invalid :
+          List.of(
+              "{\"schemaVersion\":1,\"root\":{\"type\":\"doc\",\"content\":[]}}",
+              "{\"schemaVersion\":4,\"root\":null,\"editor\":{\"type\":\"doc\"}}")) {
+        for (String insert :
+            List.of(
+                "INSERT INTO knowledge_documents(id,owner_id,title,content,search_text,revision,created_at,updated_at) VALUES('rejected','schema-owner','非法正文',?::jsonb,'',1,now(),now())",
+                "INSERT INTO knowledge_document_versions(document_id,owner_id,revision,title,content,saved_at) VALUES('native','schema-owner',2,'非法历史',?::jsonb,now())")) {
+          try (PreparedStatement rejected = connection.prepareStatement(insert)) {
+            rejected.setString(1, invalid);
+            assertThatThrownBy(rejected::executeUpdate)
+                .isInstanceOfSatisfying(
+                    SQLException.class,
+                    error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+          }
+        }
+      }
+      for (String table : List.of("knowledge_documents", "knowledge_document_versions")) {
+        try (ResultSet rows = sql.executeQuery("SELECT content::text,revision FROM " + table)) {
+          assertThat(rows.next()).isTrue();
+          assertThat(JSON.readTree(rows.getString(1))).isEqualTo(JSON.readTree(valid));
+          assertThat(rows.getLong(2)).isEqualTo(1);
+          assertThat(rows.next()).isFalse();
+        }
       }
     }
   }

@@ -41,6 +41,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisExternalActionStore implements ExternalActionStore {
+  /** 外部动作完成后通知本进程调度器。 */
+  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setTaskQueueSignal(
+      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
+    this.queueSignal = signal;
+  }
+
   /**
    * 外部操作队列、隔离令牌与核实预算的持久化入口。
    */
@@ -276,6 +285,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
       }
       return Optional.empty();
     }
+    if (actionMode == ExternalActionMode.WRITE && external.beginWriteReservation(lease) != 1) {
+      throw new IllegalStateException("External write reservation was not recorded");
+    }
     return Optional.of(lease);
   }
 
@@ -369,6 +381,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     if (external.finish(l, operationStatus.getCode(), receiptJson) != 1) {
       return;
     }
+    if (l.actionMode() == ExternalActionMode.WRITE) {
+      settleWriteReservation(l, p, false);
+    }
     // 3. 提案回执、任务重新排队或阻塞与状态事件共同提交。
     String operationJson = operation == null ? null : JsonUtils.toJson(operation);
     ProposalStatus proposalStatus = applied ? ProposalStatus.APPLIED : ProposalStatus.REJECTED;
@@ -380,6 +395,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
             t.getId(), TaskStatus.BLOCKED.getCode(), null, "external_action_rejected");
       } else if (!approvals.pending(t.getId(), t.getGoalRevision())) {
         agents.requeue(t.getId());
+        if (queueSignal != null) {
+          queueSignal.afterCommitWake();
+        }
       }
     }
     events.appendTask(t, ConversationEventKind.APPROVAL);
@@ -418,12 +436,23 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     if (external.rejectBeforeDispatch(l, reasonJson) != 1) {
       return;
     }
+    settleWriteReservation(l, proposal, true);
     external.proposal(l.proposalId(), ProposalStatus.REJECTED.getCode(), null);
     if (TaskStatus.fromCode(task.getStatus()) == TaskStatus.WAITING_CONFIRMATION
         && task.getGoalRevision() == proposal.getGoalRevision()) {
       agents.finishTask(task.getId(), TaskStatus.BLOCKED.getCode(), null, reason);
     }
     events.appendTask(task, ConversationEventKind.APPROVAL);
+  }
+
+  private void settleWriteReservation(
+      ExternalActionLease lease, ProposalRow proposal, boolean beforeDispatch) {
+    Long refund = external.settleWriteReservation(lease, beforeDispatch);
+    if (refund != null
+        && refund > 0
+        && external.refundWriteReservation(proposal.getRunId(), refund) != 1) {
+      throw new IllegalStateException("External write time settlement failed");
+    }
   }
 
   private ProposalRow locked(SessionReference s, String id, String digest) {

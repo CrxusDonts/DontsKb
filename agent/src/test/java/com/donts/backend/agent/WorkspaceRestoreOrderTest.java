@@ -183,7 +183,11 @@ class WorkspaceRestoreOrderTest {
     var session =
         new E2bRunSession(
             remote,
-            SandboxRun.builder().id("sandbox").ownerId("owner").build(),
+            SandboxRun.builder()
+                .credentialVersion("version")
+                .id("sandbox")
+                .ownerId("owner")
+                .build(),
             runs,
             SandboxFixtures.connection());
     var bridge = mock(E2bSessionBridge.class);

@@ -79,6 +79,10 @@ public enum AgentTool {
    * 作品核对。
    */
   INSPECT_DOCUMENT_ARTIFACT(ArtifactTool.INSPECT.getCode(), "检查作品"),
+  /** 根据精确引用修正作品。 */
+  REVISE_DOCUMENT_ARTIFACT("revise_document_artifact", "修正作品"),
+  /** 显式放弃尚未绑定的作品。 */
+  DISCARD_DOCUMENT_ARTIFACT("discard_document_artifact", "放弃作品"),
   /**
    * 搜索本人知识库。
    */
@@ -91,6 +95,8 @@ public enum AgentTool {
    * 读取收集上下文。
    */
   READ_CAPTURE(CaptureTools.READ, "读取收集条目"),
+  /** 读取本任务内已持久化的原始只读结果。 */
+  READ_EXECUTION_RESULT("read_execution_result", "读取历史只读结果"),
   /**
    * 准备受控收集写入。
    */
@@ -123,6 +129,10 @@ public enum AgentTool {
    * 准备原生新建候选。
    */
   PREPARE_DOCUMENT_CREATE(DocumentTool.CREATE.getCode(), "准备新建文章候选"),
+  /** 根据精确引用修正文档候选。 */
+  REVISE_DOCUMENT_CANDIDATE("revise_document_candidate", "修正文档候选"),
+  /** 显式放弃尚未提交的候选。 */
+  DISCARD_DOCUMENT_CANDIDATE("discard_document_candidate", "放弃文档候选"),
   /**
    * 准备原生修改候选；历史编辑任务沿用相同协议名。
    */
@@ -134,7 +144,7 @@ public enum AgentTool {
   /**
    * 请求正式产品审批。
    */
-  REQUEST_DOCUMENT_APPROVAL(DocumentTool.REQUEST.getCode(), "请求文章确认"),
+  APPLY_DOCUMENT_CANDIDATE(DocumentTool.REQUEST.getCode(), "执行文章候选"),
   /**
    * Tavily有界搜索。
    */

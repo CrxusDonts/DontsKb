@@ -49,6 +49,9 @@ public class AgentWorker implements SmartLifecycle {
    */
   private final Set<Thread> executions = ConcurrentHashMap.newKeySet();
 
+  /** 正在持久收尾的线程仍占任务槽，但不再接收停止中断。 */
+  private final Set<Thread> finishing = ConcurrentHashMap.newKeySet();
+
   /**
    * 本调度器的生命周期运行标志。
    */
@@ -58,6 +61,22 @@ public class AgentWorker implements SmartLifecycle {
    * 本调度器的虚拟线程轮询器。
    */
   private Thread poller;
+
+  /** 本进程提交后唤醒，持久队列仍提供跨进程兜底。 */
+  private TaskQueueSignal queueSignal = new TaskQueueSignal();
+
+  /** 独立于工具和模型执行器的租约控制通道。 */
+  private AgentLeaseKeeper leaseKeeper;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setLeaseKeeper(AgentLeaseKeeper keeper) {
+    this.leaseKeeper = keeper;
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setQueueSignal(TaskQueueSignal signal) {
+    this.queueSignal = signal;
+  }
 
   @Override
   public synchronized void start() {
@@ -76,7 +95,7 @@ public class AgentWorker implements SmartLifecycle {
         if (executions.size() < 2) {
           tasks.claim().ifPresent(this::dispatch);
         }
-        Thread.sleep(500);
+        queueSignal.await(java.time.Duration.ofSeconds(1));
       } catch (InterruptedException error) {
         Thread.currentThread().interrupt();
       } catch (Exception error) {
@@ -86,7 +105,11 @@ public class AgentWorker implements SmartLifecycle {
     }
   }
 
-  private void dispatch(ExecutionLease lease) {
+  private synchronized void dispatch(ExecutionLease lease) {
+    // 已领取但停机后返回的租约由持久租约到期恢复，不伪造执行结果。
+    if (!running || Thread.currentThread() != poller) {
+      return;
+    }
     Thread thread = Thread.ofVirtual().name("dontskb-agent-task").unstarted(() -> execute(lease));
     executions.add(thread);
     thread.start();
@@ -94,76 +117,178 @@ public class AgentWorker implements SmartLifecycle {
 
   private void execute(ExecutionLease lease) {
     AtomicReference<String> reason = new AtomicReference<String>();
+    Thread taskThread = Thread.currentThread();
+    AutoCloseable control;
+    try {
+      control =
+          leaseKeeper == null
+              ? () -> {}
+              : leaseKeeper.start(
+                  lease,
+                  stopped -> {
+                    reason.compareAndSet(null, stopped);
+                    taskThread.interrupt();
+                  });
+    } catch (RuntimeException error) {
+      // 控制通道未建立，不启动引擎；已领取租约由到期恢复。
+      log.warn("Agent 控制通道启动失败，等待租约恢复");
+      synchronized (this) {
+        executions.remove(taskThread);
+      }
+      queueSignal.afterCommitWake();
+      return;
+    }
+    BatchedStream stream = new BatchedStream(tasks, lease);
     try {
       // 1. 模型执行在数据库事务外进行；增量、续租与每次写入各自核对持久租约。
-      String answer =
-          engine.execute(
-              lease,
-              text -> tasks.delta(lease, text),
-              () -> {
-                if (!running) {
-                  reason.set(TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
-                  return false;
-                }
-                if (!identity.isActive(
-                    new ExecutionIdentity.SessionReference(
-                        lease.ownerId(), lease.sessionDigest()))) {
-                  reason.set(TaskBlockerCode.SESSION_REVOKED.getCode());
-                  return false;
-                }
-                boolean active = tasks.heartbeat(lease);
-                if (!active) {
-                  reason.set(TaskBlockerCode.EXECUTION_STOPPED.getCode());
-                }
-                return active;
-              });
+      com.donts.backend.agent.application.task.dto.AgentExecutionOutcome outcome =
+          engine.execute(lease, stream, () -> active(lease, reason));
+      beginFinish(control);
       // 2. 完成前再次核对设备会话，撤销后的输出只能作为受阻执行收尾。
       if (!identity.isActive(
           new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+        stream.discard();
         tasks.finish(lease, null, TaskBlockerCode.SESSION_REVOKED.getCode());
       } else {
-        tasks.finish(lease, answer, null);
+        stream.close();
+        tasks.finish(lease, outcome);
       }
     } catch (Exception error) {
+      beginFinish(control);
+      try {
+        stream.discard();
+      } catch (Exception ignored) {
+        log.warn("Agent 流缓冲提交失败");
+      }
       // 3. 将执行失败映射为稳定阻塞原因；收尾写入失败由持久租约恢复处理。
-      String code = reason.get();
-      if (code == null && error instanceof ApprovalRequiredException) {
-        code = TaskBlockerCode.APPROVAL_REQUIRED.getCode();
-      }
-      if (code == null && error instanceof ResearchCheckException) {
-        String resolvedKind =
-            tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
-                .filter(task -> task.id().equals(lease.taskId()))
-                .findFirst()
-                .orElseThrow()
-                .kind();
-        code =
-            TaskKind.fromCode(resolvedKind) == TaskKind.EDIT
-                ? TaskBlockerCode.EDIT_CHECK_FAILED.getCode()
-                : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
-      }
-      if (code == null && error instanceof TavilyResearchIncompleteException research) {
-        code = research.code();
-      }
-      if (code == null && error instanceof CandidatePendingException) {
-        code = TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
-      }
-      if (code == null) {
-        code =
-            switch (error) {
-              case SandboxFailure sandbox -> sandbox.getCode();
-              case BusinessException business -> business.getCode().getCode();
-              default -> TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
-            };
-      }
+      Exception classified =
+          error instanceof java.util.concurrent.CompletionException completion
+                  && completion.getCause() instanceof Exception cause
+              ? cause
+              : error;
+      String code = failureCode(lease, reason, classified);
       try {
         tasks.finish(lease, null, code);
       } catch (Exception ignored) {
         log.warn("Agent 结果待恢复核实");
       }
     } finally {
-      executions.remove(Thread.currentThread());
+      try {
+        control.close();
+      } catch (Exception error) {
+        log.warn("Agent 控制通道关闭失败");
+      }
+      synchronized (this) {
+        finishing.remove(Thread.currentThread());
+        executions.remove(Thread.currentThread());
+      }
+      queueSignal.afterCommitWake();
     }
+  }
+
+  private synchronized void beginFinish(AutoCloseable control) {
+    finishing.add(Thread.currentThread());
+    try {
+      control.close();
+    } catch (Exception error) {
+      log.warn("Agent 控制通道关闭失败");
+    }
+    // 关闭控制后清除中断，避免虚拟线程的 PostgreSQL 连接被中断关闭。
+    Thread.interrupted();
+  }
+
+  private String failureCode(
+      ExecutionLease lease, AtomicReference<String> reason, Exception error) {
+    String code = reason.get();
+    if (TaskBlockerCode.EXECUTION_INTERRUPTED.getCode().equals(code)
+        && running
+        && !interruptedFailure(error)) {
+      code = null;
+    }
+    if (code == null) {
+      code = revokedCode(lease);
+    }
+    if (code == null && error instanceof ApprovalRequiredException) {
+      code = TaskBlockerCode.APPROVAL_REQUIRED.getCode();
+    }
+    if (code == null && error instanceof ResearchCheckException) {
+      String resolvedKind =
+          tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
+              .filter(task -> task.id().equals(lease.taskId()))
+              .findFirst()
+              .orElseThrow()
+              .kind();
+      code =
+          TaskKind.fromCode(resolvedKind) == TaskKind.EDIT
+              ? TaskBlockerCode.EDIT_CHECK_FAILED.getCode()
+              : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
+    }
+    if (code == null && error instanceof TavilyResearchIncompleteException research) {
+      code = research.code();
+    }
+    if (code == null && error instanceof CandidatePendingException) {
+      code = TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
+    }
+    if (code == null) {
+      code =
+          switch (error) {
+            case SandboxFailure sandbox -> sandbox.getCode();
+            case BusinessException business -> business.getCode().getCode();
+            default -> TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
+          };
+    }
+    return code;
+  }
+
+  private boolean interruptedFailure(Throwable error) {
+    Throwable current = error;
+    while (current != null) {
+      if (current instanceof InterruptedException
+          || current instanceof java.util.concurrent.CancellationException) {
+        return true;
+      }
+      current = current.getCause();
+    }
+    return false;
+  }
+
+  private boolean active(ExecutionLease lease, AtomicReference<String> reason) {
+    if (!running) {
+      reason.set(TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
+      return false;
+    }
+    if (!identity.isActive(
+        new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+      reason.set(TaskBlockerCode.SESSION_REVOKED.getCode());
+      return false;
+    }
+    boolean active;
+    if (leaseKeeper == null) {
+      active = tasks.heartbeat(lease);
+    } else {
+      try {
+        tasks.remaining(lease);
+        active = reason.get() == null;
+      } catch (BusinessException stopped) {
+        active = false;
+      }
+    }
+    if (!active) {
+      reason.compareAndSet(null, TaskBlockerCode.EXECUTION_STOPPED.getCode());
+    }
+    return active;
+  }
+
+  private String revokedCode(ExecutionLease lease) {
+    try {
+      if (!identity.isActive(
+          new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+        return TaskBlockerCode.SESSION_REVOKED.getCode();
+      }
+    } catch (RuntimeException unavailable) {
+      log.warn("设备会话状态暂不可用");
+    }
+    return null;
   }
 
   @Override
@@ -173,7 +298,7 @@ public class AgentWorker implements SmartLifecycle {
     if (poller != null) {
       poller.interrupt();
     }
-    executions.forEach(Thread::interrupt);
+    executions.stream().filter(thread -> !finishing.contains(thread)).forEach(Thread::interrupt);
   }
 
   @Override

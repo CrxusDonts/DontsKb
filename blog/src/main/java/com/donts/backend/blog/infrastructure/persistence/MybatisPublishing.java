@@ -171,6 +171,11 @@ public class MybatisPublishing implements PublishingRepository {
   }
 
   @Override
+  public boolean publicPageExists(String siteKey, String slug) {
+    return mapper.publicPageExists(siteKey, slug);
+  }
+
+  @Override
   public Page<Published> publicPosts(
       String site, String query, String tag, boolean chronological, int page, int size) {
     List<PublishedRow> rows =

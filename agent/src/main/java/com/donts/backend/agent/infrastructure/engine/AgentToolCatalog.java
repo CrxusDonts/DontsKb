@@ -51,7 +51,7 @@ public final class AgentToolCatalog {
    * 正式写入仍停在原有产品审批或收集授权边界。
    */
   public static final Set<String> WRITES =
-      codes(EnumSet.of(REQUEST_DOCUMENT_APPROVAL, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
+      codes(EnumSet.of(APPLY_DOCUMENT_CANDIDATE, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
 
   /**
    * 通用任务必需能力，使用工具身份而非重复的字符串白名单。
@@ -75,7 +75,7 @@ public final class AgentToolCatalog {
               PREPARE_DOCUMENT_CREATE,
               PREPARE_DOCUMENT_EDIT,
               INSPECT_DOCUMENT_CANDIDATE,
-              REQUEST_DOCUMENT_APPROVAL));
+              APPLY_DOCUMENT_CANDIDATE));
 
   /**
    * 每个通用任务都必须装配的正式业务工具。
@@ -117,12 +117,23 @@ public final class AgentToolCatalog {
   /**
    * 通用任务的最大已实现目录，不包含历史框架计划工具。
    */
-  private static final Set<AgentTool> UNIFIED = union(CORE, TAVILY);
+  private static final Set<AgentTool> UNIFIED =
+      union(
+          union(CORE, TAVILY),
+          EnumSet.of(
+              REVISE_DOCUMENT_CANDIDATE,
+              REVISE_DOCUMENT_ARTIFACT,
+              READ_EXECUTION_RESULT,
+              DISCARD_DOCUMENT_CANDIDATE,
+              DISCARD_DOCUMENT_ARTIFACT));
 
   /**
    * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。
    */
-  public static final Set<String> NAMES = codes(UNIFIED);
+  public static final Set<String> NAMES = codes(union(CORE, TAVILY));
+
+  /** 受版本快照约束的所有已实现模型工具。 */
+  public static final Set<String> ALL_NAMES = codes(UNIFIED);
 
   /**
    * 历史编辑任务的附加工具范围。

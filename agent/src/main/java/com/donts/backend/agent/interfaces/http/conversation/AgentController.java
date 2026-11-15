@@ -4,7 +4,6 @@ import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
-import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.AgentService;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
@@ -25,16 +24,11 @@ public class AgentController {
    */
   private final AgentService agent;
 
-  @GetMapping("/models")
-  public ApiResponse<List<ModelView>> models() {
-    List<ModelView> models = agent.models();
-    return ApiResponse.success(models);
-  }
-
   @PostMapping("/conversations")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<ConversationView> create(@RequestBody CreateConversationRequest request) {
-    ConversationView conversation = agent.create(request.operationId());
+    ConversationView conversation =
+        agent.create(request.operationId(), request.initialModelSelection());
     return ApiResponse.success(conversation);
   }
 
@@ -62,7 +56,8 @@ public class AgentController {
             request.kind(),
             request.contextDocumentIds(),
             request.contextCaptureIds(),
-            request.executionInputs());
+            request.executionInputs(),
+            request.expectedSelectionRevision());
     return ApiResponse.success(task);
   }
 
@@ -85,6 +80,12 @@ public class AgentController {
       @RequestParam(defaultValue = "0") int offset) {
     MaterialPage material = agent.material(id, materialId, offset);
     return ApiResponse.success(material);
+  }
+
+  @GetMapping("/tasks/{id}/messages")
+  public ApiResponse<com.donts.backend.agent.application.task.dto.StreamMessagePage> messages(
+      @PathVariable String id, @RequestParam String cursor) {
+    return ApiResponse.success(agent.messages(id, cursor));
   }
 
   @PostMapping("/tasks/{id}/steer")

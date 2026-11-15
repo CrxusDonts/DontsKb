@@ -99,10 +99,40 @@ class ArtifactReferenceRecoveryTest {
             fixture.knowledge,
             fixture.tasks,
             reactor.core.scheduler.Schedulers.immediate());
+    var rows =
+        new HashMap<String, com.donts.backend.agent.application.content.dto.ModelReference>();
+    var referenceStore =
+        new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+          public com.donts.backend.agent.application.content.dto.ModelReference insert(
+              com.donts.backend.agent.application.content.dto.ModelReference value) {
+            rows.put(value.ref(), value);
+            return value;
+          }
+
+          public Optional<com.donts.backend.agent.application.content.dto.ModelReference> find(
+              String ref) {
+            return Optional.ofNullable(rows.get(ref));
+          }
+        };
+    var references =
+        new com.donts.backend.agent.application.content.ModelReferences(
+            referenceStore, fixture.tasks);
+    var currentTools =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
+            tools,
+            fixture.candidates,
+            references,
+            fixture.tasks,
+            reactor.core.scheduler.Schedulers.immediate(),
+            new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
+                references,
+                mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class)),
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
     for (var operation :
         List.of(
             Map.of("type", "replace_artifact", "blockId", "diagram"),
-            Map.of("type", "replace_artifact", "blockId", 12, "artifactId", "ready"))) {
+            Map.of("type", "replace_artifact", "blockId", 12, "artifactRef", "missing"))) {
       String document = UUID.randomUUID().toString();
       when(fixture.knowledge.readSnapshot(any(), eq(document)))
           .thenReturn(
@@ -122,7 +152,7 @@ class ArtifactReferenceRecoveryTest {
               .input(input)
               .build();
       var result =
-          tools
+          currentTools
               .toolkit(fixture.lease, () -> true)
               .getTool("prepare_document_edit")
               .callAsync(
@@ -132,7 +162,7 @@ class ArtifactReferenceRecoveryTest {
                       .build())
               .block();
       assertThat(((io.agentscope.core.message.TextBlock) result.getOutput().getFirst()).getText())
-          .contains("needs_correction", "ARTIFACT_REFERENCE_INVALID");
+          .contains("needs_correction", "stale_reference");
     }
     verifyNoInteractions(fixture.approvals);
   }
@@ -152,5 +182,32 @@ class ArtifactReferenceRecoveryTest {
                     Map.of("type", "artifact", "artifactId", "ready", "attrs", "not-an-object"),
                     List.of(ready)))
         .isInstanceOf(ArtifactSourceException.class);
+  }
+
+  @Test
+  void artifactReferenceDoesNotSwallowAuthenticationFailure() {
+    var fixture = new DocumentCandidateTest();
+    fixture.setup();
+    var referenceStore =
+        mock(com.donts.backend.agent.application.content.port.ModelReferenceStore.class);
+    when(referenceStore.find("opaque"))
+        .thenThrow(
+            new com.donts.backend.common.error.BusinessException(
+                com.donts.backend.common.error.ErrorCode.UNAUTHENTICATED));
+    var references =
+        new com.donts.backend.agent.application.content.ModelReferences(
+            referenceStore, fixture.tasks);
+    var resolver =
+        new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
+            references, mock(DocumentArtifacts.class));
+    assertThatThrownBy(
+            () ->
+                resolver.resolve(
+                    fixture.lease, Map.of("type", "artifact", "artifactRef", "opaque")))
+        .isInstanceOfSatisfying(
+            com.donts.backend.common.error.BusinessException.class,
+            error ->
+                assertThat(error.getCode())
+                    .isEqualTo(com.donts.backend.common.error.ErrorCode.UNAUTHENTICATED));
   }
 }

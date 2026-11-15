@@ -11,6 +11,11 @@ public interface ObjectStorage {
    */
   byte[] read(String objectKey, long expectedSize);
 
+  /** 按对象的预期总长读取有界范围。 */
+  default byte[] readRange(String objectKey, long offset, int length, long expectedSize) {
+    throw new UnsupportedOperationException("Object range unavailable");
+  }
+
   /**
    * 仅供元数据写入失败时补偿本次已确认新建的对象，不对外提供删除接口。
    */

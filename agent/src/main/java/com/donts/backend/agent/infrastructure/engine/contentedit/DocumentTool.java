@@ -45,8 +45,8 @@ public enum DocumentTool {
    * 唯一文章正式批准入口。
    */
   REQUEST(
-      "request_document_approval",
-      "只请求批准当前READY候选的candidateId、candidateVersion与digest。不能携带新正文。调用会暂停给用户确认；只有恢复后收到正式回执才可声称已保存，不能反复请求用户拒绝的候选。");
+      "apply_document_candidate",
+      "执行指定的READY候选；执行前暂停供用户审阅确认，恢复后 status=applied 和正式回执表示已保存。不能重复派发或反复请求已拒绝的候选。");
 
   /**
    * 文档工具目录；作品工具由 ArtifactTool 单独装配。

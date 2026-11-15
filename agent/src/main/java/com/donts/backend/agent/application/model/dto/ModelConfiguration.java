@@ -34,10 +34,6 @@ public record ModelConfiguration(
     return "ModelConfiguration[id=" + id + ",credential=REDACTED]";
   }
 
-  public ModelView model(boolean permitted) {
-    return new ModelView(id, modelName, id, enabled && permitted, API_STYLE_RESPONSES);
-  }
-
   public static class ModelConfigurationBuilder {
     @Override
     public String toString() {

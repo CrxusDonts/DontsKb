@@ -70,7 +70,37 @@ class CandidateReadTest {
   ToolResultBlock call(String name, Map<String, Object> input) {
     var use =
         ToolUseBlock.builder().id(UUID.randomUUID().toString()).name(name).input(input).build();
-    return tools
+    var references =
+        new com.donts.backend.agent.application.content.ModelReferences(
+            new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
+              final Map<String, com.donts.backend.agent.application.content.dto.ModelReference>
+                  rows = new HashMap<>();
+
+              public com.donts.backend.agent.application.content.dto.ModelReference insert(
+                  com.donts.backend.agent.application.content.dto.ModelReference row) {
+                rows.put(row.ref(), row);
+                return row;
+              }
+
+              public Optional<com.donts.backend.agent.application.content.dto.ModelReference> find(
+                  String ref) {
+                return Optional.ofNullable(rows.get(ref));
+              }
+            },
+            tasks);
+    var current =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
+            tools,
+            candidates,
+            references,
+            tasks,
+            Schedulers.immediate(),
+            new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
+                references,
+                mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class)),
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
+    return current
         .toolkit(lease, () -> true)
         .getTool(name)
         .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())
@@ -198,7 +228,7 @@ class CandidateReadTest {
                             "replacement",
                             "新文")))));
     assertThat(result.get("status")).isEqualTo("ready");
-    assertThat(result.get("baseRevision")).isEqualTo(revision);
+    verify(edits).preview(eq("owner"), eq(doc), argThat(p -> p.baseRevision() == revision));
   }
 
   @Test

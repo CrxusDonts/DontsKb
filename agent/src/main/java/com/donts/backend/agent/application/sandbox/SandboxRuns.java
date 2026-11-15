@@ -55,7 +55,7 @@ public class SandboxRuns {
 
   public SandboxRun begin(ExecutionLease lease) {
     active(lease);
-    if (!availability.available()) {
+    if (!availability.available(lease.ownerId())) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_UNAVAILABLE);
     }
     return tasks.fenced(lease, () -> beginLocked(lease));
@@ -71,7 +71,10 @@ public class SandboxRuns {
       }
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_OWNER_BUSY);
     }
-    store.activate(lease.ownerId(), lease.taskId(), availability.templateId());
+    store.activate(
+        lease.ownerId(),
+        lease.taskId(),
+        availability.taskTemplate(lease.ownerId(), lease.taskId()));
     long remaining = store.remainingMillis(lease.ownerId(), lease.taskId());
     if (remaining < 1000) {
       throw new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
@@ -86,9 +89,11 @@ public class SandboxRuns {
             .fencing(lease.fencing())
             .epoch(store.epoch(lease.ownerId(), lease.taskId()))
             .templateId(store.template(lease.ownerId(), lease.taskId()))
+            .credentialVersion(availability.credentialVersion(lease.ownerId(), lease.taskId()))
             .operationId(UUID.randomUUID().toString())
             .status(SandboxRunStatus.CREATING.getCode())
             .deadline(clock.instant().plusMillis(Math.min(600000, remaining)))
+            .taskDeadline(clock.instant().plusMillis(remaining))
             .executionStatus(SandboxExecutionStatus.NOT_RUN.getCode())
             .revision(1)
             .build();
@@ -130,6 +135,44 @@ public class SandboxRuns {
     return next;
   }
 
+  /** 在会话锁内确认连接仍属于原实例，并同步已验证的实例期限。 */
+  public SandboxRun confirmedConnection(
+      ExecutionLease lease, String id, String remote, String sealed, Instant verifiedEnd) {
+    active(lease);
+    return tasks.fenced(
+        lease,
+        () -> {
+          active(lease);
+          SandboxRun run = require(lease.ownerId(), id);
+          boundIdentity(lease, run);
+          if (!Set.of(SandboxRunStatus.UNKNOWN.getCode(), SandboxRunStatus.RUNNING.getCode())
+                  .contains(run.status())
+              || remote == null
+              || (run.remoteId() != null && !run.remoteId().equals(remote))
+              || verifiedEnd == null
+              || !verifiedEnd.isAfter(clock.instant())
+              || store.remainingMillis(lease.ownerId(), lease.taskId()) < 1000) {
+            throw new SandboxFailure(SandboxFailureCode.SANDBOX_NOT_RUNNING);
+          }
+          Instant limit = run.taskDeadline() == null ? run.deadline() : run.taskDeadline();
+          Instant end = verifiedEnd.isBefore(limit) ? verifiedEnd : limit;
+          if (!end.isAfter(clock.instant())) {
+            throw new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
+          }
+          SandboxRun next =
+              run.toBuilder()
+                  .remoteId(remote)
+                  .sealedState(sealed)
+                  .deadline(end)
+                  .revision(run.revision() + 1)
+                  .build();
+          if (!store.save(next, run.revision())) {
+            throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
+          }
+          return next;
+        });
+  }
+
   public void running(ExecutionLease lease, String id) {
     active(lease);
     tasks.fenced(
@@ -163,6 +206,74 @@ public class SandboxRuns {
                     : run.outcome());
           }
           return null;
+        });
+  }
+
+  /** 在任务仍有额度时核验并续期原实例；网络请求不跨持久事务。 */
+  public SandboxRun renewIfNeeded(ExecutionLease lease, String id) {
+    active(lease);
+    SandboxRun current =
+        tasks.fenced(
+            lease,
+            () -> {
+              active(lease);
+              SandboxRun run = require(lease.ownerId(), id);
+              bound(lease, run);
+              if (!SandboxRunStatus.RUNNING.getCode().equals(run.status())) {
+                throw new SandboxFailure(SandboxFailureCode.SANDBOX_NOT_RUNNING);
+              }
+              return run;
+            });
+    if (current.taskDeadline() == null
+        || current.remoteId() == null
+        || Duration.between(clock.instant(), current.deadline()).toSeconds() >= 120) {
+      return current;
+    }
+    long remaining =
+        tasks.fenced(
+            lease,
+            () -> {
+              active(lease);
+              SandboxRun live = require(lease.ownerId(), id);
+              bound(lease, live);
+              return Math.min(
+                  store.remainingMillis(lease.ownerId(), lease.taskId()),
+                  Duration.between(clock.instant(), live.taskDeadline()).toMillis());
+            });
+    int seconds = (int) Math.min(600, remaining / 1000);
+    if (seconds < 1) {
+      throw new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
+    }
+    if (!clock.instant().plusSeconds(seconds).isAfter(current.deadline())) {
+      return current;
+    }
+    Instant verified =
+        control.renew(current.ownerId(), current.credentialVersion(), current.remoteId(), seconds);
+    active(lease);
+    return tasks.fenced(
+        lease,
+        () -> {
+          active(lease);
+          SandboxRun live = require(lease.ownerId(), id);
+          boundIdentity(lease, live);
+          if (!SandboxRunStatus.RUNNING.getCode().equals(live.status())
+              || !Objects.equals(live.remoteId(), current.remoteId())
+              || live.taskDeadline() == null
+              || !clock.instant().isBefore(live.taskDeadline())
+              || store.remainingMillis(lease.ownerId(), lease.taskId()) < 1000) {
+            throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+          }
+          Instant deadline =
+              verified.isBefore(live.taskDeadline()) ? verified : live.taskDeadline();
+          if (!deadline.isAfter(clock.instant())) {
+            throw new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
+          }
+          SandboxRun next =
+              live.toBuilder().deadline(deadline).revision(live.revision() + 1).build();
+          if (!store.save(next, live.revision())) {
+            throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
+          }
+          return next;
         });
   }
 
@@ -222,26 +333,31 @@ public class SandboxRuns {
   }
 
   public void requestClose(String owner, String id, String reason) {
-    SandboxRun run = require(owner, id);
-    if (TERMINAL_STATUSES.contains(run.status())) {
-      return;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      SandboxRun run = require(owner, id);
+      if (TERMINAL_STATUSES.contains(run.status())) {
+        return;
+      }
+      SandboxRun closing =
+          run.toBuilder()
+              .status(SandboxRunStatus.CLOSING.getCode())
+              .outcome(
+                  SandboxFailureCode.SESSION_CLOSED.getCode().equals(reason)
+                          && run.outcome() != null
+                      ? run.outcome()
+                      : reason)
+              .executionStatus(
+                  SandboxExecutionStatus.DISPATCHING.getCode().equals(run.executionStatus())
+                      ? SandboxExecutionStatus.UNKNOWN.getCode()
+                      : run.executionStatus())
+              .revision(run.revision() + 1)
+              .build();
+      if (store.save(closing, run.revision())) {
+        reconcile(closing);
+        return;
+      }
     }
-    SandboxRun closing =
-        run.toBuilder()
-            .status(SandboxRunStatus.CLOSING.getCode())
-            .outcome(
-                SandboxFailureCode.SESSION_CLOSED.getCode().equals(reason) && run.outcome() != null
-                    ? run.outcome()
-                    : reason)
-            .executionStatus(
-                SandboxExecutionStatus.DISPATCHING.getCode().equals(run.executionStatus())
-                    ? SandboxExecutionStatus.UNKNOWN.getCode()
-                    : run.executionStatus())
-            .revision(run.revision() + 1)
-            .build();
-    if (store.save(closing, run.revision())) {
-      reconcile(closing);
-    }
+    throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
   }
 
   public void reconcile(SandboxRun original) {
@@ -251,16 +367,19 @@ public class SandboxRuns {
     }
     try {
       if (run.remoteId() != null) {
-        control.kill(run.remoteId());
+        control.kill(run.ownerId(), run.credentialVersion(), run.remoteId());
       } else {
-        List<RemoteSandboxRef> remote = control.findCreation(run.operationId());
+        List<RemoteSandboxRef> remote =
+            control.findCreation(run.ownerId(), run.credentialVersion(), run.operationId());
         for (RemoteSandboxRef ref : remote) {
-          control.kill(ref.id());
+          control.kill(run.ownerId(), run.credentialVersion(), ref.id());
         }
         if (clock.instant().isBefore(run.deadline().plusSeconds(5))) {
           return;
         }
-        if (!control.findCreation(run.operationId()).isEmpty()) {
+        if (!control
+            .findCreation(run.ownerId(), run.credentialVersion(), run.operationId())
+            .isEmpty()) {
           return;
         }
       }
@@ -294,14 +413,18 @@ public class SandboxRuns {
   }
 
   private void bound(ExecutionLease lease, SandboxRun run) {
+    boundIdentity(lease, run);
+    if (!clock.instant().isBefore(run.deadline())) {
+      throw new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
+    }
+  }
+
+  private void boundIdentity(ExecutionLease lease, SandboxRun run) {
     if (!run.taskId().equals(lease.taskId())
         || !run.agentRunId().equals(lease.runId())
         || run.fencing() != lease.fencing()
         || run.goalRevision() != lease.goalRevision()) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
-    }
-    if (!clock.instant().isBefore(run.deadline())) {
-      throw new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
     }
   }
 

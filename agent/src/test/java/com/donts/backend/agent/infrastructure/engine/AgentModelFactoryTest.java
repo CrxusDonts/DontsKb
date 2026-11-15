@@ -2,7 +2,6 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
@@ -23,35 +22,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.StandardEnvironment;
 
 class AgentModelFactoryTest {
   @Test
   void usesOfficialPublicBuilder() {
-    var factory =
-        new AgentModelFactory(
-            properties("responses", "http://127.0.0.1:1/v1"),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.model.ModelSettings.class));
-    var model = factory.create();
+    var factory = ModelTestFactory.factory("http://127.0.0.1:1/v1");
+    var model = ModelTestFactory.create(factory);
     assertThat(model)
         .isExactlyInstanceOf(
             io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
     assertThat(model.supportsNativeStructuredOutput()).isTrue();
     assertThat(model.supportsNativeStructuredOutputWithTools()).isTrue();
-  }
-
-  static AgentModelProperties properties(String style, String url) {
-    var p = new AgentModelProperties();
-    p.setEnabled(true);
-    p.setApiStyle(style);
-    p.setAllowLoopbackHttp(true);
-    p.setBaseUrl(url);
-    p.setApiKey("synthetic-secret");
-    p.setModelName("synthetic-model");
-    return p;
   }
 
   static HttpServer server() throws Exception {
@@ -97,32 +79,14 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void defaultsToResponsesAndRejectsChatCompletionsConfiguration() {
-    var runner =
-        new ApplicationContextRunner()
-            .withInitializer(
-                ctx ->
-                    ctx.getEnvironment()
-                        .getPropertySources()
-                        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
-            .withUserConfiguration(BindingConfiguration.class);
-    runner.run(
-        ctx ->
-            assertThat(ctx.getBean(AgentModelProperties.class).getApiStyle())
-                .isEqualTo("responses"));
-    runner
-        .withPropertyValues("backend.agent.api-style=responses")
-        .run(
-            ctx ->
-                assertThat(ctx.getBean(AgentModelProperties.class).binding().apiStyle())
-                    .isEqualTo("responses"));
-    for (String style : List.of("chat", "unknown"))
-      runner
-          .withPropertyValues("backend.agent.api-style=" + style)
-          .run(
-              ctx ->
-                  assertThat(ctx.getStartupFailure())
-                      .hasStackTraceContaining("Only Responses API is supported"));
+  void deploymentPropertiesOnlyProvideNetworkAndReviewPolicy() throws Exception {
+    var properties = new AgentModelProperties();
+    assertThat(properties.allowsLoopbackHttp()).isFalse();
+    assertThat(
+            java.beans.Introspector.getBeanInfo(AgentModelProperties.class)
+                .getPropertyDescriptors())
+        .extracting(java.beans.PropertyDescriptor::getName)
+        .doesNotContain("baseUrl", "apiKey", "modelName", "apiStyle", "reasoningSummary");
   }
 
   @Test
@@ -187,12 +151,8 @@ class AgentModelFactoryTest {
           });
       server.start();
       try {
-        var factory =
-            new AgentModelFactory(
-                properties("responses", base(server)),
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.model.ModelSettings.class));
-        Model metered = factory.create();
+        var factory = ModelTestFactory.factory(base(server));
+        Model metered = ModelTestFactory.create(factory);
         var responses =
             metered.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
         assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
@@ -213,7 +173,237 @@ class AgentModelFactoryTest {
   }
 
   @Test
-  void configuredReasoningEffortIsVersionedAndUsesResponsesNativeField() throws Exception {
+  void officialSdkAcceptsMissingCacheWriteCounter() throws Exception {
+    HttpServer server = server();
+    server.createContext(
+        "/v1/responses",
+        e -> {
+          e.getRequestBody().readAllBytes();
+          var call =
+              Map.<String, Object>of(
+                  "id",
+                  "fc_1",
+                  "type",
+                  "function_call",
+                  "call_id",
+                  "call_1",
+                  "name",
+                  "read_test",
+                  "arguments",
+                  "");
+          var usage =
+              Map.of(
+                  "input_tokens",
+                  11,
+                  "output_tokens",
+                  13,
+                  "total_tokens",
+                  24,
+                  "input_tokens_details",
+                  Map.of("cached_tokens", 4),
+                  "output_tokens_details",
+                  Map.of("reasoning_tokens", 9));
+          var response =
+              Map.of(
+                  "id",
+                  "resp_1",
+                  "created_at",
+                  1,
+                  "model",
+                  "fixture",
+                  "output",
+                  List.of(),
+                  "status",
+                  "completed",
+                  "usage",
+                  usage);
+          String body =
+              event("response.output_item.added", Map.of("output_index", 0, "item", call))
+                  + event(
+                      "response.function_call_arguments.delta",
+                      Map.of("output_index", 0, "item_id", "fc_1", "delta", "{}"))
+                  + event("response.completed", Map.of("response", response));
+          byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+          e.getResponseHeaders().add("Content-Type", "text/event-stream");
+          e.sendResponseHeaders(200, bytes.length);
+          e.getResponseBody().write(bytes);
+          e.close();
+        });
+    server.start();
+    try {
+      Model model = ModelTestFactory.create(ModelTestFactory.factory(base(server)));
+      var responses =
+          model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
+      assertThat(responses).isNotEmpty();
+      assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
+      ToolCallsAccumulator calls = new ToolCallsAccumulator();
+      responses.stream()
+          .flatMap(response -> response.getContent().stream())
+          .filter(ToolUseBlock.class::isInstance)
+          .map(ToolUseBlock.class::cast)
+          .forEach(calls::add);
+      assertThat(calls.buildAllToolCalls())
+          .singleElement()
+          .satisfies(
+              call -> {
+                assertThat(call.getName()).isEqualTo("read_test");
+                assertThat(call.getInput()).isEmpty();
+              });
+      assertThat(responses.getLast().getUsage().getOutputTokens()).isEqualTo(13);
+      assertThat(responses.getLast().getUsage().getCacheCreationTokens()).isZero();
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void officialSdkAcceptsNullCacheWriteCounter() throws Exception {
+    HttpServer server = server();
+    server.createContext(
+        "/v1/responses",
+        e -> {
+          e.getRequestBody().readAllBytes();
+          var call =
+              Map.<String, Object>of(
+                  "id",
+                  "fc_1",
+                  "type",
+                  "function_call",
+                  "call_id",
+                  "call_1",
+                  "name",
+                  "read_test",
+                  "arguments",
+                  "");
+          var usage =
+              Map.of(
+                  "input_tokens",
+                  11,
+                  "output_tokens",
+                  13,
+                  "total_tokens",
+                  24,
+                  "input_tokens_details",
+                  new java.util.HashMap<String, Object>() {
+                    {
+                      put("cached_tokens", 4);
+                      put("cache_write_tokens", null);
+                    }
+                  },
+                  "output_tokens_details",
+                  Map.of("reasoning_tokens", 9));
+          var response =
+              Map.of(
+                  "id",
+                  "resp_1",
+                  "created_at",
+                  1,
+                  "model",
+                  "fixture",
+                  "output",
+                  List.of(),
+                  "status",
+                  "completed",
+                  "usage",
+                  usage);
+          String body =
+              event("response.output_item.added", Map.of("output_index", 0, "item", call))
+                  + event(
+                      "response.function_call_arguments.delta",
+                      Map.of("output_index", 0, "item_id", "fc_1", "delta", "{}"))
+                  + event("response.completed", Map.of("response", response));
+          byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+          e.getResponseHeaders().add("Content-Type", "text/event-stream");
+          e.sendResponseHeaders(200, bytes.length);
+          e.getResponseBody().write(bytes);
+          e.close();
+        });
+    server.start();
+    try {
+      Model model = ModelTestFactory.create(ModelTestFactory.factory(base(server)));
+      var responses =
+          model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
+      assertThat(responses).isNotEmpty();
+      assertThat(responses.getLast().getFinishReason()).isEqualTo("completed");
+      ToolCallsAccumulator calls = new ToolCallsAccumulator();
+      responses.stream()
+          .flatMap(response -> response.getContent().stream())
+          .filter(ToolUseBlock.class::isInstance)
+          .map(ToolUseBlock.class::cast)
+          .forEach(calls::add);
+      assertThat(calls.buildAllToolCalls())
+          .singleElement()
+          .satisfies(
+              call -> {
+                assertThat(call.getName()).isEqualTo("read_test");
+                assertThat(call.getInput()).isEmpty();
+              });
+      assertThat(responses.getLast().getUsage().getOutputTokens()).isEqualTo(13);
+      assertThat(responses.getLast().getUsage().getCacheCreationTokens()).isZero();
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void officialSdkDefaultsMalformedOptionalCounterWithoutAuthenticatingUsage() throws Exception {
+    for (Object invalid : List.of("invalid")) {
+      HttpServer server = server();
+      server.createContext(
+          "/v1/responses",
+          e -> {
+            e.getRequestBody().readAllBytes();
+            var usage =
+                Map.of(
+                    "input_tokens",
+                    11,
+                    "output_tokens",
+                    13,
+                    "total_tokens",
+                    24,
+                    "input_tokens_details",
+                    Map.of("cached_tokens", 4, "cache_write_tokens", invalid),
+                    "output_tokens_details",
+                    Map.of("reasoning_tokens", 9));
+            var response =
+                Map.of(
+                    "id",
+                    "resp_1",
+                    "created_at",
+                    1,
+                    "model",
+                    "fixture",
+                    "output",
+                    List.of(),
+                    "status",
+                    "completed",
+                    "usage",
+                    usage);
+            byte[] bytes =
+                event("response.completed", Map.of("response", response))
+                    .getBytes(StandardCharsets.UTF_8);
+            e.getResponseHeaders().add("Content-Type", "text/event-stream");
+            e.sendResponseHeaders(200, bytes.length);
+            e.getResponseBody().write(bytes);
+            e.close();
+          });
+      server.start();
+      try {
+        Model model = ModelTestFactory.create(ModelTestFactory.factory(base(server)));
+        var response = model.stream(messages(), List.of(), null).blockLast(Duration.ofSeconds(5));
+        assertThat(response.getFinishReason()).isEqualTo("completed");
+        assertThat(response.getUsage().getInputTokens()).isEqualTo(11);
+        assertThat(response.getUsage().getOutputTokens()).isEqualTo(13);
+        // 官方把不可解析的可选细项视为零；产品另按未知用量保留预留，不将零当作可信统计。
+        assertThat(response.getUsage().getCacheCreationTokens()).isZero();
+      } finally {
+        server.stop(0);
+      }
+    }
+  }
+
+  @Test
+  void requestReasoningEffortUsesResponsesNativeField() throws Exception {
     for (String style : List.of("responses")) {
       var request = new AtomicReference<Map<?, ?>>();
       HttpServer server = server();
@@ -232,68 +422,22 @@ class AgentModelFactoryTest {
             e.close();
           });
       server.start();
-      var p = properties(style, base(server));
-      String defaultVersion = p.binding().version();
-      assertThat(p.getCompletionReasoningEffort()).isNull();
-      p.setCompletionReasoningEffort("none");
-      assertThat(p.binding().version()).isNotEqualTo(defaultVersion);
+
       try {
-        var factory =
-            new AgentModelFactory(
-                p,
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.model.ModelSettings.class));
+        var factory = ModelTestFactory.factory(base(server));
         assertThat(
-                factory.create().stream(
+                ModelTestFactory.create(factory).stream(
                         messages(),
                         List.of(),
-                        GenerateOptions.builder()
-                            .maxTokens(2048)
-                            .reasoningEffort(p.getCompletionReasoningEffort())
-                            .build())
+                        GenerateOptions.builder().maxTokens(2048).reasoningEffort("none").build())
                     .collectList()
                     .block(Duration.ofSeconds(5)))
             .isNotEmpty();
         assertThat(request.get().get("reasoning")).isEqualTo(Map.of("effort", "none"));
-        p.setCompletionReasoningEffort("");
-        assertThat(p.getCompletionReasoningEffort()).isNull();
-        assertThat(p.binding().version()).isEqualTo(defaultVersion);
-        assertThatThrownBy(() -> p.setCompletionReasoningEffort("unbounded"))
-            .isInstanceOf(IllegalArgumentException.class);
       } finally {
 
         server.stop(0);
       }
-    }
-  }
-
-  @Test
-  void checksAddressesAndNeverSerializesSecrets() {
-    for (String style : List.of("responses")) {
-      var p = properties(style, "https://models.example/v1");
-      p.setAllowLoopbackHttp(false);
-      assertThat(p.binding().available()).isTrue();
-      for (String url :
-          List.of(
-              "http://models.example/v1",
-              "http://localhost/v1",
-              "http://127.0.0.1/v1",
-              "https://user:password@models.example/v1",
-              "https://models.example/v1?q=1",
-              "https://models.example/v1#fragment")) {
-        p.setBaseUrl(url);
-        assertThat(p.binding().available()).as(url).isFalse();
-      }
-      p.setAllowLoopbackHttp(true);
-      for (String url : List.of("http://127.0.0.1/v1", "http://[::1]/v1")) {
-        p.setBaseUrl(url);
-        assertThat(p.binding().available()).isTrue();
-      }
-      p.setBaseUrl("http://localhost/v1");
-      assertThat(p.binding().available()).isFalse();
-      assertThat(JsonUtils.toJson(p.binding()))
-          .doesNotContain("synthetic-secret", "apiKey", "baseUrl")
-          .contains("apiStyle");
     }
   }
 
@@ -329,12 +473,8 @@ class AgentModelFactoryTest {
         });
     server.start();
     try {
-      var factory =
-          new AgentModelFactory(
-              properties("responses", base(server)),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class));
-      Model model = factory.create();
+      var factory = ModelTestFactory.factory(base(server));
+      Model model = ModelTestFactory.create(factory);
       var responses =
           model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
       assertThat(
@@ -399,12 +539,8 @@ class AgentModelFactoryTest {
         });
     server.start();
     try {
-      var factory =
-          new AgentModelFactory(
-              properties("responses", base(server)),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class));
-      Model metered = factory.create();
+      var factory = ModelTestFactory.factory(base(server));
+      Model metered = ModelTestFactory.create(factory);
       ToolSchema choose =
           ToolSchema.builder()
               .name("choose_task_kind")
@@ -510,13 +646,9 @@ class AgentModelFactoryTest {
       PrintStream old = System.err;
       ByteArrayOutputStream logs = new ByteArrayOutputStream();
       try (var captured = new PrintStream(logs, true, StandardCharsets.UTF_8)) {
-        var factory =
-            new AgentModelFactory(
-                properties("responses", base(server)),
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.model.ModelSettings.class));
+        var factory = ModelTestFactory.factory(base(server));
         System.setErr(captured);
-        Model metered = factory.create();
+        Model metered = ModelTestFactory.create(factory);
         assertThatThrownBy(
                 () ->
                     metered.stream(messages(), List.of(), null)
@@ -559,18 +691,14 @@ class AgentModelFactoryTest {
         });
     server.start();
     try {
-      var factory =
-          new AgentModelFactory(
-              properties("responses", base(server)),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class));
+      var factory = ModelTestFactory.factory(base(server));
       ExecutionConfig config =
           ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofMillis(150)).build();
       GenerateOptions options = GenerateOptions.builder().executionConfig(config).build();
       AtomicBoolean cancelled = new AtomicBoolean();
       assertThatThrownBy(
               () ->
-                  factory.create().stream(messages(), List.of(), options)
+                  ModelTestFactory.create(factory).stream(messages(), List.of(), options)
                       .doFinally(signal -> cancelled.set(true))
                       .collectList()
                       .block(Duration.ofSeconds(3)))
@@ -653,12 +781,8 @@ class AgentModelFactoryTest {
         });
     server.start();
     try {
-      var factory =
-          new AgentModelFactory(
-              properties("responses", base(server)),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.model.ModelSettings.class));
-      Model model = factory.create();
+      var factory = ModelTestFactory.factory(base(server));
+      Model model = ModelTestFactory.create(factory);
       ToolSchema schema = ToolSchema.builder().name("read_document").description("read").build();
       var first =
           model.stream(messages(), List.of(schema), null)

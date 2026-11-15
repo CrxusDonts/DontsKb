@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
+import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.AssetApi.*;
 import com.donts.backend.asset.api.placement.*;
@@ -139,7 +140,7 @@ public class WorkspaceFiles {
     sandbox.projectReadOnly("inputs/" + path, bytes);
   }
 
-  public CodeArtifactVersion load(ExecutionLease lease, FencedSandbox sandbox, CodeArtifactRef ref)
+  public CodeArtifactVersion load(ExecutionLease lease, ManagedSandbox sandbox, CodeArtifactRef ref)
       throws Exception {
     CodeArtifactVersion version = tasks.fenced(lease, () -> code.get(lease.ownerId(), ref));
     if (!Objects.equals(

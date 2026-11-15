@@ -56,8 +56,22 @@ public interface ExternalActionMapper {
   boolean unresolved(String task);
 
   @Update(
-      "UPDATE agent_runs SET tool_calls=tool_calls+1,active_millis=active_millis+60000 WHERE id=#{run} AND (SELECT COALESCE(sum(tool_calls),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<32 AND (SELECT COALESCE(sum(active_millis),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<=240000")
+      "UPDATE agent_runs SET tool_calls=tool_calls+1,active_millis=active_millis+60000 WHERE id=#{run} AND (SELECT COALESCE(sum(tool_calls),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<agent_budget_limit(agent_runs.task_id,'tools') AND (SELECT COALESCE(sum(active_millis),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<=agent_budget_limit(agent_runs.task_id,'millis')-60000")
   int reserve(String run);
+
+  @Update(
+      "UPDATE agent_external_operations SET write_started_at=clock_timestamp(),write_reserved_millis=60000,write_settled=false WHERE proposal_id=#{l.proposalId} AND owner_id=#{l.ownerId} AND fencing=#{l.fencing} AND status='dispatching' AND mode='write' AND write_reserved_millis=0")
+  int beginWriteReservation(@Param("l") ExternalActionLease lease);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "UPDATE agent_external_operations SET write_settled=true WHERE proposal_id=#{l.proposalId} AND owner_id=#{l.ownerId} AND fencing=#{l.fencing} AND write_started_at IS NOT NULL AND write_reserved_millis>0 AND NOT write_settled RETURNING CASE WHEN #{beforeDispatch} THEN write_reserved_millis ELSE GREATEST(0,write_reserved_millis-LEAST(write_reserved_millis,GREATEST(0,EXTRACT(EPOCH FROM(clock_timestamp()-write_started_at))*1000)::bigint)) END")
+  Long settleWriteReservation(
+      @Param("l") ExternalActionLease lease, @Param("beforeDispatch") boolean beforeDispatch);
+
+  @Update(
+      "UPDATE agent_runs SET active_millis=active_millis-#{refund} WHERE id=#{run} AND active_millis>=#{refund}")
+  int refundWriteReservation(@Param("run") String run, @Param("refund") long refund);
 
   @Update(
       "UPDATE agent_external_operations SET verification_requests=verification_requests+1,verification_millis=verification_millis+60000 WHERE proposal_id=#{l.proposalId} AND owner_id=#{l.ownerId} AND fencing=#{l.fencing} AND status='dispatching' AND lease_until>clock_timestamp() AND verification_requests<20")

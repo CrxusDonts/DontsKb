@@ -2,6 +2,10 @@
 
 [项目首页](../README.md) · [编码 Agent 约定](../AGENTS.md)
 
+生产构建、缓存、定向清理与首次切换：[Java 前后端部署](production-deployment.md)。
+
+当前数据库仅以单个 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，后续从 V2 起增量追加；新 owner 与已准备 `articles.sql` 的迁入见[运维边界](operations.md#新-v1-基线与文章迁入)。历史计划、验收记录及功能专题中的旧 Vxx 是当时切片编号，已并入当前 V1，不代表可向旧链数据库直接升级，也不代表历史验证已在当前基线重跑。
+
 本轮工程整理：[复杂内联表达式与分步调用](verification/2026-11-08-readable-expressions.md)。
 
 当前为 Maven
@@ -104,3 +108,5 @@ AgentScope 2.0.4 全接入审查：[发布 API、流式与恢复问题及证据]
 原生模型钩子：[删除计量/记忆Model包装及接入层检查](verification/2026-11-15-native-model-hooks.md)。
 
 直接官方模型：[删除最后的协议包装与原生完整流程](verification/2026-11-15-direct-official-model.md)。
+
+- [工具服务设置](features/tool-service-settings.md)：Tavily/E2B 页面配置、凭据版本与任务绑定。

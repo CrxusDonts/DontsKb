@@ -75,11 +75,11 @@ class TavilyResearchTest {
 
   @BeforeEach
   void setup() {
-    when(gateway.available()).thenReturn(true);
-    when(gateway.credentialVersion()).thenReturn("credential-version");
+    when(gateway.available(any(), any())).thenReturn(true);
+    when(gateway.credentialVersion(any(), any())).thenReturn("credential-version");
     when(tasks.fenced(any(), any()))
         .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
-    when(gateway.execute(any(), any(), any()))
+    when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(remote, "submitted", null));
   }
 
@@ -88,7 +88,7 @@ class TavilyResearchTest {
     TavilyResearchJob first = operations.start(lease, request, () -> true);
     assertThat(first.requestId()).isEqualTo(remote);
     assertThat(operations.start(lease, request, () -> true).id()).isEqualTo(first.id());
-    verify(gateway, times(1)).execute(any(), any(), any());
+    verify(gateway, times(1)).execute(any(), any(), any(), any(), any());
     assertThatThrownBy(
             () ->
                 operations.start(
@@ -109,7 +109,7 @@ class TavilyResearchTest {
       assertThatThrownBy(() -> operations.result(other, job.id(), () -> true))
           .isInstanceOf(BusinessException.class);
     }
-    verify(gateway, times(1)).execute(any(), any(), any());
+    verify(gateway, times(1)).execute(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -118,24 +118,26 @@ class TavilyResearchTest {
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(BusinessException.class);
     assertThat(data).isEmpty();
-    verify(gateway, never()).execute(any(), any(), any());
+    verify(gateway, never()).execute(any(), any(), any(), any(), any());
   }
 
   @Test
   void definitiveProviderRejectionIsFailedButLostSubmissionResponseIsUnknown() {
     doThrow(new TavilyCallException("unauthorized", false))
         .when(gateway)
-        .execute(any(), any(), any());
+        .execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(TavilyCallException.class);
     assertThat(store.find(lease).orElseThrow().state()).isEqualTo(TavilyResearchState.FAILED);
     data.clear();
-    doThrow(new TavilyCallException("timeout", true)).when(gateway).execute(any(), any(), any());
+    doThrow(new TavilyCallException("timeout", true))
+        .when(gateway)
+        .execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(TavilyCallException.class);
     assertThat(store.find(lease).orElseThrow().state()).isEqualTo(TavilyResearchState.UNKNOWN);
     operations.start(lease, request, () -> true);
-    verify(gateway, times(2)).execute(any(), any(), any());
+    verify(gateway, times(2)).execute(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -152,7 +154,7 @@ class TavilyResearchTest {
             .build();
     store.reserve(intent);
     assertThat(operations.start(lease, request, () -> true).id()).isEqualTo(intent.id());
-    verify(gateway, never()).execute(any(), any(), any());
+    verify(gateway, never()).execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.requireSettled(lease))
         .isInstanceOf(TavilyResearchIncompleteException.class);
   }
@@ -161,11 +163,14 @@ class TavilyResearchTest {
   void resumeQueriesOnlyTheOriginalBoundRequestAndDoesNotStartANewResearch() {
     TavilyResearchJob job = operations.start(lease, request, () -> true);
     ExecutionLease resumed = lease.toBuilder().runId("new-run").fencing(2).build();
-    when(gateway.execute(argThat(r -> r.operation() == TavilyOperation.RESULT), any(), any()))
+    when(gateway.execute(
+            any(), any(), argThat(r -> r.operation() == TavilyOperation.RESULT), any(), any()))
         .thenReturn(new TavilyResponse(remote, "completed", "report"));
     assertThat(operations.result(resumed, job.id(), () -> true).text()).isEqualTo("report");
     verify(gateway)
         .execute(
+            any(),
+            any(),
             argThat(
                 r ->
                     r.operation() == TavilyOperation.RESULT
@@ -176,9 +181,15 @@ class TavilyResearchTest {
         .isInstanceOf(TavilyResearchIncompleteException.class);
     operations.completed(resumed, job.id());
     assertThatCode(() -> operations.requireSettled(resumed)).doesNotThrowAnyException();
-    when(gateway.credentialVersion()).thenReturn("rotated-key");
-    assertThatThrownBy(() -> operations.result(resumed, job.id(), () -> true))
-        .isInstanceOf(BusinessException.class);
+    when(gateway.credentialVersion(any(), any())).thenReturn("rotated-key");
+    assertThat(operations.result(resumed, job.id(), () -> true).text()).isEqualTo("report");
+    verify(gateway, times(2))
+        .execute(
+            eq("owner"),
+            eq("credential-version"),
+            argThat(r -> r.operation() == TavilyOperation.RESULT),
+            any(),
+            any());
   }
 
   @Test
@@ -198,7 +209,7 @@ class TavilyResearchTest {
               return new TavilyResponse(remote, "submitted", null);
             })
         .when(gateway)
-        .execute(any(), any(), any());
+        .execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(BusinessException.class);
     TavilyResearchJob saved = store.find(lease).orElseThrow();
@@ -208,7 +219,7 @@ class TavilyResearchTest {
 
   @Test
   void authorizationFailureImmediatelyBeforeDispatchIsRecordedAsFailed() {
-    when(gateway.execute(any(), any(), any()))
+    when(gateway.execute(any(), any(), any(), any(), any()))
         .thenAnswer(
             invocation -> {
               throw new BusinessException(ErrorCode.UNAUTHENTICATED);
@@ -225,7 +236,7 @@ class TavilyResearchTest {
               throw new CancellationException();
             })
         .when(gateway)
-        .execute(any(), any(), any());
+        .execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(CancellationException.class);
     assertThat(store.find(lease).orElseThrow().state()).isEqualTo(TavilyResearchState.FAILED);
@@ -235,15 +246,15 @@ class TavilyResearchTest {
   void cancellationAfterDispatchAuthorizationRemainsUnknownAndCannotBeResubmitted() {
     doAnswer(
             invocation -> {
-              ((Runnable) invocation.getArgument(1)).run();
+              ((Runnable) invocation.getArgument(3)).run();
               throw new CancellationException();
             })
         .when(gateway)
-        .execute(any(), any(), any());
+        .execute(any(), any(), any(), any(), any());
     assertThatThrownBy(() -> operations.start(lease, request, () -> true))
         .isInstanceOf(CancellationException.class);
     assertThat(store.find(lease).orElseThrow().state()).isEqualTo(TavilyResearchState.UNKNOWN);
     operations.start(lease, request, () -> true);
-    verify(gateway, times(1)).execute(any(), any(), any());
+    verify(gateway, times(1)).execute(any(), any(), any(), any(), any());
   }
 }

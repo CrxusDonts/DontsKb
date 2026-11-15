@@ -13,7 +13,7 @@ public interface CheckpointMapper {
    * 可领取候选；实际删除前仍须claim重验。
    */
   String ELIGIBLE =
-      "c.state<>'expired' AND c.expires_at<=now() AND c.cleanup_after<=now() AND t.status<>'running' AND NOT EXISTS(SELECT 1 FROM agent_sandbox_runs s WHERE s.task_id=c.task_id AND s.payload->>'checkpointId'=c.id AND s.status IN ('creating','running','closing','unknown'))";
+      "c.state<>'expired' AND c.expires_at<=now() AND c.cleanup_after<=now() AND t.status<>'running' AND NOT EXISTS(SELECT 1 FROM agent_sandbox_runs s WHERE s.task_id=c.task_id AND s.payload->>'checkpointId'=c.id AND s.status IN ('creating','running','closing','unknown')) AND NOT EXISTS(SELECT 1 FROM agent_workspace_checkpoints alias WHERE c.temporary_object_id IS NOT NULL AND alias.owner_id=c.owner_id AND alias.temporary_object_id=c.temporary_object_id AND alias.id<>c.id AND ((alias.state='saved' AND alias.expires_at>now()) OR EXISTS(SELECT 1 FROM agent_sandbox_runs active WHERE active.task_id=alias.task_id AND active.payload->>'checkpointId'=alias.id AND active.status IN ('creating','running','closing','unknown'))))";
 
   @Select(
       "SELECT payload::text FROM agent_workspace_checkpoints WHERE owner_id=#{owner} AND task_id=#{task} AND operation_id=#{operation}")

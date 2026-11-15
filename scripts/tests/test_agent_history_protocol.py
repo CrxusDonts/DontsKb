@@ -1,0 +1,38 @@
+import json
+import unittest
+import urllib.request
+from unittest.mock import Mock
+from scripts.acceptance.agent import history
+
+class HistoryProtocolTest(unittest.TestCase):
+    def test_backend_fault_control_only_invokes_explicit_owned_process_callbacks(self):
+        stop, start = Mock(), Mock()
+        with history.backend_control(stop, start) as origin:
+            for action in ['stop', 'start']:
+                with urllib.request.urlopen(urllib.request.Request(origin + '/' + action, method='POST')) as response:
+                    self.assertEqual(response.status, 204)
+            stop.assert_called_once_with()
+            start.assert_called_once_with()
+
+    def test_routes_workset_goals_and_requires_frozen_rejected_fact(self):
+        self.assertTrue(history.accepts('WORKSET_FIRST:123'))
+        self.assertTrue(history.accepts('WORKSET_FOLLOWUP 精简刚才那篇'))
+        self.assertFalse(history.accepts('普通目标'))
+        handler = Mock()
+        handler.emit.side_effect = lambda *args, **kwargs: (args, kwargs)
+        payload = {'messages': [
+            {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({'entries': [
+                {'kind': 'document', 'objectId': 'doc-1', 'revision': 7},
+                {'kind': 'proposal', 'objectId': 'proposal-1', 'targetId': 'doc-1', 'status': 'rejected'}]}, ensure_ascii=False)},
+            {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
+        _, arguments = history.model(handler, payload)
+        self.assertEqual(arguments['tool'][1:], ('read_document_blocks', {'documentId': 'doc-1', 'view': 'native'}))
+        payload['messages'].append({'role': 'tool', 'tool_call_id': 'workset-follow-read',
+                                    'content': json.dumps({'documentId': 'doc-1', 'revision': 7})})
+        with self.assertRaisesRegex(AssertionError, 'newer server revision'):
+            history.model(handler, payload)
+        payload['messages'][-1]['content'] = json.dumps({'documentId': 'doc-1', 'revision': 8})
+        args, _ = history.model(handler, payload)
+        self.assertIn('重新读取', args[0])
+
+if __name__ == '__main__': unittest.main()

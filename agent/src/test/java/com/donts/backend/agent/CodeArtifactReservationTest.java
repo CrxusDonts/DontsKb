@@ -60,6 +60,7 @@ class CodeArtifactReservationTest {
         .thenReturn(
             Optional.of(
                 com.donts.backend.agent.application.sandbox.dto.SandboxRun.builder()
+                    .credentialVersion("version")
                     .id("sandbox")
                     .ownerId("owner")
                     .taskId("task")

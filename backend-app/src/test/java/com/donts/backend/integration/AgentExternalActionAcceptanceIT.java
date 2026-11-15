@@ -47,6 +47,7 @@ class AgentExternalActionAcceptanceIT {
   final List<CompletableFuture<Void>> inFlight = new ArrayList<>();
 
   @Autowired TaskStore tasks;
+  @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired ExternalActionStore external;
   @Autowired ApprovalStore proposals;
@@ -69,9 +70,10 @@ class AgentExternalActionAcceptanceIT {
   }
 
   @BeforeEach
-  void setup(org.junit.jupiter.api.TestInfo test) throws Exception {
+  void setup() throws Exception {
     String owner =
         identity.initialize("act-" + op().substring(0, 12), "isolated-contract-password-2026").id();
+    PersonalModelFixture.select(modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     session =
         new SessionReference(
@@ -86,16 +88,7 @@ class AgentExternalActionAcceptanceIT {
     var grant = connections.grant(session, connection, op(), "publish_note", 3600);
     assertThat(grant.resourceScope()).isEqualTo("proposal-only-connection");
     String conversation = tasks.createConversation(owner, op()).id();
-    tasks.enqueue(
-        session,
-        conversation,
-        op(),
-        "外部正式操作",
-        AgentPersistenceAcceptanceIT.MODEL,
-        test.getTestMethod().orElseThrow().getName().startsWith("unified")
-            ? TaskKind.AGENT
-            : TaskKind.ACTION,
-        List.of());
+    tasks.enqueue(session, conversation, op(), "外部正式操作", TaskKind.AGENT, List.of());
     task = tasks.claim().orElseThrow();
     var content =
         gateway.actionContent(
@@ -143,11 +136,23 @@ class AgentExternalActionAcceptanceIT {
 
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(
-      strings = {"tool_calls=32", "active_millis=240001"})
+      strings = {"tool_calls=512", "active_millis=3540001"})
   void exhaustedApprovedWriteIsRejectedWithoutVerificationAndCanBeResumed(String exhaustion) {
     external.approve(session, proposal.id(), op(), proposal.digest());
     jdbc.update("UPDATE agent_runs SET " + exhaustion + " WHERE id=?", task.runId());
     assertThat(external.claim()).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT write_reserved_millis FROM agent_external_operations WHERE proposal_id=?",
+                Long.class,
+                proposal.id()))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT write_started_at IS NULL FROM agent_external_operations WHERE proposal_id=?",
+                Boolean.class,
+                proposal.id()))
+        .isTrue();
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("rejected");
     assertThat(
             jdbc.queryForObject(
@@ -170,6 +175,57 @@ class AgentExternalActionAcceptanceIT {
         .isEqualTo("rejected");
     assertThat(tasks.resume(session, task.taskId(), op(), task.goalRevision()).status())
         .isEqualTo("queued");
+  }
+
+  @Test
+  void approvedExternalDispatchUsesFrozenPolicyBeyondLegacyCeilings() {
+    external.approve(session, proposal.id(), op(), proposal.digest());
+    jdbc.update(
+        "UPDATE agent_runs SET tool_calls=32,active_millis=240001 WHERE id=?", task.runId());
+    assertThat(external.claim()).isPresent();
+  }
+
+  @Test
+  void knownExternalReceiptSettlesReservedTimeWithoutWaitingAFullMinute() {
+    long baseline =
+        jdbc.queryForObject(
+            "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId());
+    external.approve(session, proposal.id(), op(), proposal.digest());
+    var lease = external.claim().orElseThrow();
+    jdbc.update(
+        "UPDATE agent_external_operations SET write_started_at=clock_timestamp()-interval '2 seconds' WHERE proposal_id=?",
+        proposal.id());
+    var receipt =
+        gateway.perform(
+            external.authorize(lease, true),
+            content(),
+            proposal.id(),
+            false,
+            () -> external.authorize(lease, true));
+    external.finish(lease, receipt);
+    long actual =
+        jdbc.queryForObject(
+            "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId());
+    assertThat(actual).isGreaterThanOrEqualTo(baseline + 2_000).isLessThan(baseline + 10_000);
+    external.finish(lease, receipt);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId()))
+        .isEqualTo(actual);
+  }
+
+  @Test
+  void rejectedBeforeDispatchReturnsUnusedTimeReservation() {
+    long baseline =
+        jdbc.queryForObject(
+            "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId());
+    external.approve(session, proposal.id(), op(), proposal.digest());
+    var lease = external.claim().orElseThrow();
+    external.rejectBeforeDispatch(lease, "lease_expired_before_dispatch");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId()))
+        .isEqualTo(baseline);
   }
 
   @Test
@@ -328,7 +384,7 @@ class AgentExternalActionAcceptanceIT {
 
   @Test
   void explicitVerificationHasBoundedNewBudgetWithoutResettingExhaustedExecutionUsage() {
-    jdbc.update("UPDATE agent_runs SET active_millis=240000 WHERE id=?", task.runId());
+    jdbc.update("UPDATE agent_runs SET active_millis=3540000 WHERE id=?", task.runId());
     external.approve(session, proposal.id(), op(), proposal.digest());
     var lease = external.claim().orElseThrow();
     var receipt =
@@ -354,21 +410,22 @@ class AgentExternalActionAcceptanceIT {
     assertThat(
             jdbc.queryForObject(
                 "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId()))
-        .isEqualTo(300000L);
+        .isEqualTo(3600000L);
     assertThat(
             tasks
                 .snapshot(session.ownerId(), task.conversationId())
                 .tasks()
                 .getFirst()
                 .activeMillis())
-        .isGreaterThan(300000);
+        .isGreaterThan(3600000);
     var continuation = tasks.claim().orElseThrow();
-    assertThatThrownBy(() -> tasks.reserveModel(continuation))
+    assertThatThrownBy(
+            () -> tasks.reserveModel(continuation, java.util.UUID.randomUUID().toString(), 1))
         .isInstanceOf(BusinessException.class);
     tasks.finish(continuation, null, "budget_exhausted");
     var resumed = tasks.resume(session, task.taskId(), op(), task.goalRevision());
     assertThat(resumed.authorization()).isEqualTo(2);
-    assertThat(resumed.activeMillis()).isGreaterThanOrEqualTo(360000);
+    assertThat(resumed.activeMillis()).isGreaterThanOrEqualTo(3660000);
   }
 
   private CompletableFuture<Void> whileHoldingConversation(Runnable action, Runnable mutation) {

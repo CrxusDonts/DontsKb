@@ -10,6 +10,9 @@ import java.util.List;
  * Native Memory工具的只读虚拟工作区。覆盖Memory工具使用的读取入口，不打开SQLite或宿主文件。
  */
 public final class PersonalMemoryWorkspace extends WorkspaceManager {
+  /** 唯一允许投影的记忆文件。 */
+  private static final String MEMORY_FILE = "MEMORY.md";
+
   /**
    * 读取已确认的个人记忆。
    */
@@ -28,12 +31,19 @@ public final class PersonalMemoryWorkspace extends WorkspaceManager {
 
   @Override
   public List<String> listMemoryFilePaths(RuntimeContext c) {
-    return List.of("MEMORY.md");
+    return c != null && owner.equals(c.getUserId()) ? List.of(MEMORY_FILE) : List.of();
+  }
+
+  @Override
+  public String readMemoryFileUtf8(RuntimeContext c, String path) {
+    return c != null && owner.equals(c.getUserId()) && MEMORY_FILE.equals(path)
+        ? memories.context(owner)
+        : "";
   }
 
   @Override
   public String readManagedWorkspaceFileUtf8(RuntimeContext c, String path) {
-    return c != null && owner.equals(c.getUserId()) && "MEMORY.md".equals(path)
+    return c != null && owner.equals(c.getUserId()) && MEMORY_FILE.equals(path)
         ? memories.context(owner)
         : "";
   }

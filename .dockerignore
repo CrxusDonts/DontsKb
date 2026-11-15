@@ -1,5 +1,11 @@
 **
 !Dockerfile
+!deploy/
+deploy/*
+!deploy/Dockerfile
+!scripts/
+scripts/*
+!scripts/build_blog_static.py
 !backend-app/
 backend-app/*
 !backend-app/target/

@@ -81,6 +81,8 @@ class DocumentCandidatePersistenceTest {
     mybatis.setMapUnderscoreToCamelCase(true);
     mybatis.setArgNameBasedConstructorAutoMapping(true);
     mybatis.addMapper(DocumentCandidateMapper.class);
+    mybatis.addMapper(ModelReferenceMapper.class);
+    mybatis.addMapper(ModelToolCallMapper.class);
     mybatis.addMapper(DocumentArtifactMapper.class);
     sessions = new SqlSessionFactoryBuilder().build(mybatis);
   }
@@ -116,6 +118,136 @@ class DocumentCandidatePersistenceTest {
   }
 
   @Test
+  void modelReferenceIsDurableAndSameVersionReusesOpaqueIdentity() {
+    ModelReference first =
+        ModelReference.builder()
+            .ref(UUID.randomUUID().toString())
+            .kind("candidate")
+            .ownerId(OWNER)
+            .taskId(TASK)
+            .goalRevision(1)
+            .objectId(UUID.randomUUID().toString())
+            .version(1)
+            .digest("d".repeat(64))
+            .build();
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelReferenceStore(session.getMapper(ModelReferenceMapper.class));
+      assertThat(store.insert(first)).isEqualTo(first);
+    }
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelReferenceStore(session.getMapper(ModelReferenceMapper.class));
+      assertThat(store.find(first.ref())).contains(first);
+      var retry = first.toBuilder().ref(UUID.randomUUID().toString()).build();
+      assertThat(store.insert(retry)).isEqualTo(first);
+    }
+  }
+
+  @Test
+  void modelReferenceResolutionChecksOwnersGoalsAndRuns() {
+    var lease = scope(17).toBuilder().runId("first").build();
+    var fence =
+        new com.donts.backend.agent.application.task.port.TaskFence() {
+          public <T> T fenced(ExecutionLease scoped, java.util.function.Supplier<T> action) {
+            return action.get();
+          }
+        };
+    String ref;
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelReferenceStore(session.getMapper(ModelReferenceMapper.class));
+      var references =
+          new com.donts.backend.agent.application.content.ModelReferences(store, fence);
+      ref = references.issue(lease, "candidate", UUID.randomUUID().toString(), 1, "digest").ref();
+    }
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelReferenceStore(session.getMapper(ModelReferenceMapper.class));
+      var references =
+          new com.donts.backend.agent.application.content.ModelReferences(store, fence);
+      assertThat(
+              references.resolve(lease.toBuilder().runId("second").build(), ref, "candidate").ref())
+          .isEqualTo(ref);
+      assertThatThrownBy(() -> references.resolve(scope(18), ref, "candidate"))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      assertThatThrownBy(
+              () ->
+                  references.resolve(
+                      lease.toBuilder().ownerId(UUID.randomUUID().toString()).build(),
+                      ref,
+                      "candidate"))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      assertThatThrownBy(() -> references.resolve(lease, ref + "x", "candidate"))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    }
+  }
+
+  @Test
+  void rawToolCallFingerprintSurvivesSessionsAndRejectsChangedInput() {
+    var fence =
+        new com.donts.backend.agent.application.task.port.TaskFence() {
+          public <T> T fenced(ExecutionLease scoped, java.util.function.Supplier<T> action) {
+            return action.get();
+          }
+        };
+    var lease = scope(21);
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelToolCallStore(session.getMapper(ModelToolCallMapper.class));
+      var calls = new com.donts.backend.agent.application.content.ModelToolCalls(store, fence);
+      calls.claim(
+          lease,
+          "stable-call",
+          "prepare_document_create",
+          Map.of("body", Map.of("artifactRef", "old")));
+    }
+    try (SqlSession session = sessions.openSession(true)) {
+      var store = new MybatisModelToolCallStore(session.getMapper(ModelToolCallMapper.class));
+      var calls = new com.donts.backend.agent.application.content.ModelToolCalls(store, fence);
+      calls.claim(
+          lease.toBuilder().runId("different-run").build(),
+          "stable-call",
+          "prepare_document_create",
+          Map.of("body", Map.of("artifactRef", "old")));
+      assertThatThrownBy(
+              () ->
+                  calls.claim(
+                      lease, "stable-call", "prepare_document_create", Map.of("body", "changed")))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      assertThatThrownBy(
+              () ->
+                  calls.claim(
+                      lease,
+                      "stable-call",
+                      "prepare_document_edit",
+                      Map.of("body", Map.of("artifactRef", "old"))))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      assertThat(store.find(scope(22), "stable-call")).isEmpty();
+      assertThat(
+              store.find(
+                  lease.toBuilder().ownerId(UUID.randomUUID().toString()).build(), "stable-call"))
+          .isEmpty();
+    }
+  }
+
+  @Test
+  void abandonedCandidatePersistsAndReleasesTheActiveTarget() {
+    try (SqlSession session = sessions.openSession(true)) {
+      var store =
+          new MybatisDocumentCandidateStore(session.getMapper(DocumentCandidateMapper.class));
+      String id = UUID.randomUUID().toString();
+      var first = candidate(id, 1);
+      store.save(first);
+      var abandoned =
+          first.toBuilder()
+              .state(com.donts.backend.agent.application.content.dto.CandidateState.ABANDONED)
+              .abandonReason("cannot complete")
+              .build();
+      store.save(abandoned);
+      assertThat(store.find(scope(1), id)).contains(abandoned);
+      assertThatThrownBy(() -> store.save(candidate(id, 2)))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      store.save(candidate(UUID.randomUUID().toString(), 1));
+    }
+  }
+
+  @Test
   void snapshotsVersionsAndCallsRemainScopedAndReplayable() throws Exception {
     String id = UUID.randomUUID().toString();
     try (SqlSession session = sessions.openSession(true)) {
@@ -127,6 +259,12 @@ class DocumentCandidatePersistenceTest {
       var next = candidate(id, 2);
       store.save(next);
       assertThat(store.find(scope(1), id).orElseThrow().version()).isEqualTo(2);
+      assertThat(store.findVersion(scope(1), id, 1)).contains(first);
+      assertThat(store.findVersion(scope(2), id, 1)).isEmpty();
+      assertThat(
+              store.findVersion(
+                  scope(1).toBuilder().ownerId(UUID.randomUUID().toString()).build(), id, 1))
+          .isEmpty();
       assertThatThrownBy(() -> store.save(candidate(id, 2)))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       assertThat(store.find(scope(2), id)).isEmpty();
@@ -164,6 +302,59 @@ class DocumentCandidatePersistenceTest {
       assertThat(store.systemDecisions(scope(3)))
           .containsEntry("invalid-approval", "{\"status\":\"needs_correction\"}");
       assertThat(store.systemDecisions(scope(4))).isEmpty();
+    }
+  }
+
+  @Test
+  void v2RepairLimitsAndStoppedArtifactUseRealConditionalUpdates() {
+    try (SqlSession session = sessions.openSession(true)) {
+      var candidates =
+          new MybatisDocumentCandidateStore(session.getMapper(DocumentCandidateMapper.class));
+      var lease = scope(19).toBuilder().runId("run").fencing(1).build();
+      for (int i = 0; i < 8; i++) candidates.reserveRepair(lease, 8);
+      assertThat(candidates.repairs(lease)).isEqualTo(8);
+      assertThatThrownBy(() -> candidates.reserveRepair(lease, 8))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      var candidate =
+          candidate(UUID.randomUUID().toString(), 1).toBuilder()
+              .goalRevision(19)
+              .targetKey("stop-v2")
+              .state(CandidateState.INVALID)
+              .build();
+      candidates.save(candidate);
+      var stoppedCandidate = candidate.toBuilder().state(CandidateState.STOPPED).build();
+      candidates.save(stoppedCandidate);
+      assertThat(candidates.find(lease, candidate.id())).contains(stoppedCandidate);
+      assertThatThrownBy(() -> candidates.save(candidate))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      var artifacts =
+          new MybatisDocumentArtifactStore(session.getMapper(DocumentArtifactMapper.class));
+      for (int i = 0; i < 8; i++) artifacts.reserveV2(lease, 0, true, 8);
+      assertThatThrownBy(() -> artifacts.reserveV2(lease, 0, true, 8))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      var invalid =
+          com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
+              .id(UUID.randomUUID().toString())
+              .ownerId(OWNER)
+              .taskId(TASK)
+              .goalRevision(19)
+              .version(1)
+              .callId("stop-v2")
+              .inputHash("a".repeat(64))
+              .runId("run")
+              .fencing(1)
+              .kind(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.HTML)
+              .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.INVALID)
+              .build();
+      artifacts.save(invalid);
+      var stopped =
+          invalid.toBuilder()
+              .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.STOPPED)
+              .build();
+      artifacts.save(stopped);
+      assertThat(artifacts.find(lease, invalid.id())).contains(stopped);
+      assertThatThrownBy(() -> artifacts.save(invalid))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     }
   }
 

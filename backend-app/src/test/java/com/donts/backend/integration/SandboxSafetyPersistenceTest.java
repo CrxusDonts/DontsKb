@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.codeartifact.*;
 import com.donts.backend.agent.application.codeartifact.dto.*;
-import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
@@ -36,6 +35,7 @@ class SandboxSafetyPersistenceTest {
   @Autowired TaskStore tasks;
   @Autowired SandboxStore sandboxes;
   @Autowired SandboxCommands commands;
+  @Autowired com.donts.backend.agent.application.sandbox.port.SandboxCommandStore commandStore;
   @Autowired WorkspaceCheckpoints checkpoints;
   @Autowired CheckpointStore checkpointStore;
   @Autowired WorkspaceArchives archives;
@@ -67,13 +67,7 @@ class SandboxSafetyPersistenceTest {
             .id();
     var session = SandboxDatabase.liveSession(owner);
     String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var task =
-        tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "检查点安全",
-            new ModelView("model", "test", "v1", true, "responses"));
+    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "检查点安全");
     sandboxes.activate(owner, task.id(), "fixed-template");
     var lease = tasks.claim().orElseThrow();
     var run =
@@ -123,6 +117,25 @@ class SandboxSafetyPersistenceTest {
         expired,
         saved.id());
     return saved;
+  }
+
+  @Test
+  void recoverySafetyUsesRealCommandLedgerAndLeaseFence() throws Exception {
+    Execution value = execution();
+    assertThatCode(() -> checkpoints.assertRecoverySafe(value.lease())).doesNotThrowAnyException();
+    assertThatThrownBy(
+            () ->
+                checkpoints.assertRecoverySafe(
+                    value.lease().toBuilder()
+                        .goalRevision(value.lease().goalRevision() + 1)
+                        .build()))
+        .isInstanceOf(RuntimeException.class);
+    commands.begin(value.lease(), value.run().id(), "uncertain", "hash");
+    assertThatThrownBy(() -> checkpoints.assertRecoverySafe(value.lease()))
+        .isInstanceOf(SandboxFailure.class)
+        .hasMessageContaining("sandbox_command_unknown");
+    assertThatThrownBy(() -> commands.begin(value.lease(), value.run().id(), "uncertain", "hash"))
+        .isInstanceOf(SandboxFailure.class);
   }
 
   @Test
@@ -212,5 +225,67 @@ class SandboxSafetyPersistenceTest {
     assertThat(storage.exists(key)).isTrue();
     assertThat(checkpointStore.find(value.owner(), saved.id()).orElseThrow().state())
         .isEqualTo("saved");
+  }
+
+  @Test
+  void cleanupCannotDeletePhysicalObjectSharedByActiveCheckpoint() throws Exception {
+    var value = execution();
+    byte[] bytes = archive();
+    var old = checkpoints.save(value.lease(), value.run().id(), "write:one", bytes);
+    var alias =
+        checkpoints.saveBefore(value.lease(), value.run().id(), "before:call", bytes, bytes);
+    assertThat(alias.id()).isNotEqualTo(old.id());
+    assertThat(alias.temporaryObjectId()).isEqualTo(old.temporaryObjectId());
+    jdbc.update(
+        "UPDATE agent_workspace_checkpoints SET expires_at=now()-interval '1 second' WHERE id=?",
+        old.id());
+    jdbc.update("UPDATE agent_tasks SET status='blocked' WHERE id=?", value.task().id());
+    assertThat(checkpointStore.claimExpiration(old)).isFalse();
+    String key =
+        objects.find(value.owner(), old.temporaryObjectId()).orElseThrow().asset().objectKey();
+    checkpoints.expireDue();
+    assertThat(storage.exists(key)).isTrue();
+  }
+
+  @Test
+  void unchangedWorkspaceReusesBytesWhileAfterKeepsIndependentArchive() throws Exception {
+    var value = execution();
+    byte[] bytes = archive();
+    var traced =
+        mock(AssetMaintenanceApi.class, org.mockito.AdditionalAnswers.delegatesTo(temporary));
+    var service =
+        new WorkspaceCheckpoints(
+            tasks,
+            sandboxes,
+            checkpointStore,
+            SandboxDatabase.provider(AssetMaintenanceApi.class, traced),
+            archives,
+            Clock.systemUTC(),
+            commandStore);
+    var initial = service.save(value.lease(), value.run().id(), "write:one", bytes);
+    String fingerprint = WorkspaceFingerprint.of(archives.unpack(bytes));
+    var before =
+        service.saveBeforeWithFingerprint(
+            value.lease(),
+            value.run().id(),
+            "before:one",
+            fingerprint,
+            () -> {
+              throw new AssertionError("unchanged workspace must not archive again");
+            });
+    var after = service.save(value.lease(), value.run().id(), "after:one", bytes);
+    assertThat(before.id()).isNotEqualTo(initial.id());
+    assertThat(before.temporaryObjectId()).isEqualTo(initial.temporaryObjectId());
+    assertThat(after.id()).isNotEqualTo(before.id());
+    assertThat(after.temporaryObjectId()).isNotEqualTo(before.temporaryObjectId());
+    var uploads = org.mockito.ArgumentCaptor.forClass(byte[].class);
+    verify(traced, times(2))
+        .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), uploads.capture());
+    assertThat(uploads.getAllValues())
+        .allSatisfy(upload -> assertThat(upload).hasSize(bytes.length));
+    verify(traced, times(1)).readTemporary(value.owner(), initial.temporaryObjectId());
+    assertThat(checkpoints.restore(value.lease()).orElseThrow())
+        .extracting(WorkspaceFile::relativePath)
+        .containsExactly("main.py");
   }
 }

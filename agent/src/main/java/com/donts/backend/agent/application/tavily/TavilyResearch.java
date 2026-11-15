@@ -53,7 +53,7 @@ public class TavilyResearch {
 
   public TavilyResearchJob start(
       ExecutionLease lease, TavilyRequest request, BooleanSupplier active) {
-    if (!gateway.available()) {
+    if (!gateway.available(lease.ownerId(), lease.taskId())) {
       throw new TavilyCallException("not_configured", false);
     }
     TavilyResearchJob candidate =
@@ -63,7 +63,7 @@ public class TavilyResearch {
             .taskId(lease.taskId())
             .goalRevision(lease.goalRevision())
             .inputHash(fingerprint(request))
-            .credentialVersion(gateway.credentialVersion())
+            .credentialVersion(gateway.credentialVersion(lease.ownerId(), lease.taskId()))
             .state(TavilyResearchState.PREPARED)
             .build();
     TavilyResearchJob job = tasks.fenced(lease, () -> store.reserve(candidate));
@@ -76,6 +76,8 @@ public class TavilyResearch {
     try {
       TavilyResponse response =
           gateway.execute(
+              lease.ownerId(),
+              job.credentialVersion(),
               request,
               () -> {
                 authorize(lease, active);
@@ -116,7 +118,13 @@ public class TavilyResearch {
     TavilyRequest request =
         TavilyRequest.parse(
             TavilyOperation.RESULT, Map.of(TavilyRequest.PARAM_RESEARCH_ID, job.requestId()));
-    TavilyResponse response = gateway.execute(request, () -> authorize(lease, active), active);
+    TavilyResponse response =
+        gateway.execute(
+            lease.ownerId(),
+            job.credentialVersion(),
+            request,
+            () -> authorize(lease, active),
+            active);
     if (!job.requestId().equals(response.requestId())) {
       throw new TavilyCallException("request_mismatch", false);
     }
@@ -136,9 +144,6 @@ public class TavilyResearch {
                   .find(lease)
                   .filter(value -> value.id().equals(id))
                   .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-          if (!job.credentialVersion().equals(gateway.credentialVersion())) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
           return job;
         });
   }
@@ -176,8 +181,7 @@ public class TavilyResearch {
   }
 
   private void validate(TavilyResearchJob job, TavilyRequest request) {
-    if (!job.inputHash().equals(fingerprint(request))
-        || !job.credentialVersion().equals(gateway.credentialVersion())) {
+    if (!job.inputHash().equals(fingerprint(request))) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
   }

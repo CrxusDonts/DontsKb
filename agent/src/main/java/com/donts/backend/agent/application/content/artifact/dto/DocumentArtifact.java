@@ -31,6 +31,7 @@ import lombok.Builder;
  * @param callHashes        有界调用重放指纹
  * @param transientAttempts 同版本临时恢复次数
  * @param uploadStarted     是否已进入不可确定上传阶段，恢复时不得释放其预算
+ * @param abandonReason     显式放弃时保存的说明
  */
 @Builder(toBuilder = true)
 public record DocumentArtifact(
@@ -56,7 +57,8 @@ public record DocumentArtifact(
     String requestHash,
     Map<String, String> callHashes,
     int transientAttempts,
-    boolean uploadStarted) {
+    boolean uploadStarted,
+    String abandonReason) {
   public DocumentArtifact {
     callHashes =
         callHashes == null

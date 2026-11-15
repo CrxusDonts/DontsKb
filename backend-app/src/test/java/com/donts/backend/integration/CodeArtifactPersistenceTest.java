@@ -54,7 +54,7 @@ class CodeArtifactPersistenceTest {
     var session = SandboxDatabase.liveSession(owner);
     var conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
     var model = new ModelView("contract-model", "deterministic", "contract-v1", true, "responses");
-    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "代码归档", model);
+    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "代码归档");
     sandboxes.activate(owner, task.id(), "fixed-template");
     var lease = tasks.claim().orElseThrow();
     assertThat(lease.taskId()).isEqualTo(task.id());
@@ -155,13 +155,7 @@ class CodeArtifactPersistenceTest {
             .id();
     var session = SandboxDatabase.liveSession(owner);
     var conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var task =
-        tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "checkpoint",
-            new ModelView("contract-model", "deterministic", "contract-v1", true, "responses"));
+    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "checkpoint");
     sandboxes.activate(owner, task.id(), "fixed-template");
     var lease = tasks.claim().orElseThrow();
     var run =

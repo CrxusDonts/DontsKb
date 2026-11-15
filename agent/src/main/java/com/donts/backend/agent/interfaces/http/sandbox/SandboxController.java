@@ -2,6 +2,8 @@ package com.donts.backend.agent.interfaces.http.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxCapabilityView;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
+import com.donts.backend.agent.application.task.ExecutionPolicies;
+import com.donts.backend.agent.application.task.dto.ExecutionSettingsValues;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -42,10 +44,14 @@ public class SandboxController {
    */
   private final ObjectProvider<AssetMaintenanceApi> temporary;
 
+  /** 当前账号的后续预算轮次有效设置。 */
+  private final ExecutionPolicies executionPolicies;
+
   @GetMapping("/capabilities")
   public ApiResponse<SandboxCapabilityView> capabilities() {
-    identity.capture();
-    List<String> missing = new ArrayList<>(availability.missing());
+    ExecutionIdentity.SessionReference session = identity.capture();
+    ExecutionSettingsValues limits = executionPolicies.get(session.ownerId()).effective();
+    List<String> missing = new ArrayList<>(availability.missing(session.ownerId()));
     if (assets.getIfAvailable() == null
         || uploads.getIfAvailable() == null
         || temporary.getIfAvailable() == null) {
@@ -53,16 +59,16 @@ public class SandboxController {
     }
     SandboxCapabilityView view =
         SandboxCapabilityView.builder()
-            .available(availability.available() && missing.isEmpty())
+            .available(availability.available(session.ownerId()) && missing.isEmpty())
             .missing(missing)
             .maxInputAssets(5)
             .maxFileBytes(6291456)
             .maxArtifactFiles(32)
             .maxArtifactBytes(33554432)
             .maxOwnerSandboxes(1)
-            .modelRequests(30)
-            .toolCalls(80)
-            .activeMillis(600000)
+            .modelRequests(limits.modelRequests())
+            .toolCalls(limits.toolCalls())
+            .activeMillis(limits.activeMillis())
             .build();
     return ApiResponse.success(view);
   }

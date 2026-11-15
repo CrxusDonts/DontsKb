@@ -22,14 +22,27 @@ public interface DocumentArtifactMapper {
       "SELECT DISTINCT ON(id) snapshot::text FROM agent_document_artifacts WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision} ORDER BY id,version DESC")
   List<String> list(ExecutionLease lease);
 
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM agent_document_artifact_bindings b JOIN agent_proposals p ON p.id=b.proposal_id WHERE b.owner_id=#{l.ownerId} AND p.owner_id=#{l.ownerId} AND p.task_id=#{l.taskId} AND p.goal_revision=#{l.goalRevision} AND b.artifact_id=#{id} AND b.version=#{version} AND p.status IN ('pending','executing','unknown'))")
+  boolean unresolvedBinding(
+      @Param("l") ExecutionLease lease, @Param("id") String id, @Param("version") int version);
+
   @Insert(
-      "INSERT INTO agent_document_artifacts(id,version,owner_id,task_id,goal_revision,call_id,input_hash,run_id,fencing,state,snapshot) VALUES(#{a.id},#{a.version},#{a.ownerId},#{a.taskId},#{a.goalRevision},#{a.callId},#{a.inputHash},#{a.runId},#{a.fencing},#{a.state},CAST(#{json} AS jsonb)) ON CONFLICT(id,version) DO UPDATE SET run_id=excluded.run_id,fencing=excluded.fencing,state=excluded.state,snapshot=excluded.snapshot WHERE (agent_document_artifacts.state='PREPARING' OR (agent_document_artifacts.state='UNAVAILABLE' AND excluded.state='PREPARING')) AND agent_document_artifacts.owner_id=excluded.owner_id AND agent_document_artifacts.task_id=excluded.task_id AND agent_document_artifacts.goal_revision=excluded.goal_revision AND agent_document_artifacts.input_hash=excluded.input_hash AND agent_document_artifacts.fencing<=excluded.fencing")
+      "INSERT INTO agent_document_artifacts(id,version,owner_id,task_id,goal_revision,call_id,input_hash,run_id,fencing,state,snapshot) VALUES(#{a.id},#{a.version},#{a.ownerId},#{a.taskId},#{a.goalRevision},#{a.callId},#{a.inputHash},#{a.runId},#{a.fencing},#{a.state},CAST(#{json} AS jsonb)) ON CONFLICT(id,version) DO UPDATE SET run_id=excluded.run_id,fencing=excluded.fencing,state=excluded.state,snapshot=excluded.snapshot WHERE (agent_document_artifacts.state='PREPARING' OR (agent_document_artifacts.state='UNAVAILABLE' AND excluded.state='PREPARING') OR (agent_document_artifacts.state='INVALID' AND excluded.state='STOPPED') OR (agent_document_artifacts.state IN ('INVALID','READY','STOPPED','UNAVAILABLE') AND excluded.state='ABANDONED')) AND agent_document_artifacts.owner_id=excluded.owner_id AND agent_document_artifacts.task_id=excluded.task_id AND agent_document_artifacts.goal_revision=excluded.goal_revision AND agent_document_artifacts.input_hash=excluded.input_hash AND agent_document_artifacts.fencing<=excluded.fencing")
   int save(@Param("a") DocumentArtifact artifact, @Param("json") String json);
 
   @Insert(
       "INSERT INTO agent_document_artifact_usage(owner_id,task_id,bytes,attempts,repairs) SELECT #{l.ownerId},#{l.taskId},#{bytes},1,#{repair} WHERE #{bytes} BETWEEN 0 AND 52428800 ON CONFLICT(task_id) DO UPDATE SET bytes=agent_document_artifact_usage.bytes+excluded.bytes,attempts=agent_document_artifact_usage.attempts+1,repairs=agent_document_artifact_usage.repairs+excluded.repairs WHERE agent_document_artifact_usage.owner_id=excluded.owner_id AND agent_document_artifact_usage.bytes+excluded.bytes<=52428800 AND agent_document_artifact_usage.attempts<10 AND agent_document_artifact_usage.repairs+excluded.repairs<=6")
   int reserve(
       @Param("l") ExecutionLease lease, @Param("bytes") long bytes, @Param("repair") int repair);
+
+  @Insert(
+      "INSERT INTO agent_document_artifact_usage(owner_id,task_id,bytes,attempts,repairs) SELECT #{l.ownerId},#{l.taskId},#{bytes},1,#{repair} WHERE #{bytes} BETWEEN 0 AND 52428800 ON CONFLICT(task_id) DO UPDATE SET bytes=agent_document_artifact_usage.bytes+excluded.bytes,attempts=agent_document_artifact_usage.attempts+1,repairs=agent_document_artifact_usage.repairs+excluded.repairs WHERE agent_document_artifact_usage.owner_id=excluded.owner_id AND agent_document_artifact_usage.bytes+excluded.bytes<=52428800 AND agent_document_artifact_usage.attempts<#{maximum}+10 AND agent_document_artifact_usage.repairs+excluded.repairs<=#{maximum}")
+  int reserveV2(
+      @Param("l") ExecutionLease lease,
+      @Param("bytes") long bytes,
+      @Param("repair") int repair,
+      @Param("maximum") int maximum);
 
   @Update(
       "UPDATE agent_document_artifact_usage SET bytes=bytes-#{bytes} WHERE owner_id=#{l.ownerId} AND task_id=#{l.taskId} AND bytes>=#{bytes} AND #{bytes}>=0")

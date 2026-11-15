@@ -46,8 +46,7 @@ link 向每张卡片添加所选目标并保留旧关联，最终每张至多 50
 `{clientOperationId,action,items:[{id,revision,organizationState,trashedAt}]}`。同操作同输入重放原回执，异输入
 409，不能在结果未知时换新操作号自动重复。
 
-增量迁移 V15 新增私有预览与独立成功回执表，owner 与页面复合外键维持隔离；不改写
-V13、旧正文或原始材料。整理流程不负责预览清理或AI建议，也不在预览/确认事务内抓取远程网页；普通网页元信息由[独立预览worker](capture-url-preview.md)
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含私有预览与独立成功回执表（原 V15 切片），owner 与页面复合外键维持隔离；整理不改写旧正文或原始材料。整理流程不负责预览清理或AI建议，也不在预览/确认事务内抓取远程网页；普通网页元信息由[独立预览worker](capture-url-preview.md)
 处理。整个非Agent基本链路的本地结果见[验收记录](../verification/2026-11-07-java-migration.md)。
 
 `CaptureWorkflowFlowTest` 使用真实冻结、正文构造、append 保留、过期、CAS、批处理与重放规则，只替换外部数据库和模块公共 API；

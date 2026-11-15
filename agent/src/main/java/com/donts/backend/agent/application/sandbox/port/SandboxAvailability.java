@@ -2,13 +2,15 @@ package com.donts.backend.agent.application.sandbox.port;
 
 import java.util.List;
 
-/**
- * 不暴露提供方密钥的受理配置边界。
- */
+/** 本人服务设置和运行基础设施的可用边界。 */
 public interface SandboxAvailability {
-  boolean available();
+  boolean available(String owner);
 
-  String templateId();
+  String templateId(String owner);
 
-  List<String> missing();
+  List<String> missing(String owner);
+
+  String credentialVersion(String owner, String taskId);
+
+  String taskTemplate(String owner, String taskId);
 }

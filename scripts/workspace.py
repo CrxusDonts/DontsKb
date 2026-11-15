@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""使用本地开发数据同时启动 Web、博客阅读端和 Java 后端。"""
+"""使用本地开发数据同时启动 Web 和 Java 后端。"""
 
 import argparse
 import os
@@ -14,7 +14,7 @@ import time
 import urllib.request
 
 from dev import ROOT, load_config
-from agent_config import load_agent_config
+from agent_config import java_agent_environment, load_agent_config
 
 
 def stop(_signal, _frame):
@@ -22,9 +22,9 @@ def stop(_signal, _frame):
 
 
 def prepare_commands(arguments, jar: Path):
-    ports = [arguments.backend_port, arguments.web_port, arguments.blog_port]
-    if len(set(ports)) != 3 or any(port < 1024 or port > 65535 for port in ports):
-        raise RuntimeError('Choose three distinct unprivileged ports between 1024 and 65535.')
+    ports = [arguments.backend_port, arguments.web_port]
+    if len(set(ports)) != 2 or any(port < 1024 or port > 65535 for port in ports):
+        raise RuntimeError('Choose two distinct unprivileged ports between 1024 and 65535.')
     for port in ports:
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', port))
@@ -43,22 +43,14 @@ def prepare_commands(arguments, jar: Path):
                                'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'USERPROFILE'}}
     backend_origin = f'http://127.0.0.1:{arguments.backend_port}'
     web_origin = f'http://localhost:{arguments.web_port}'
-    blog_origin = f'http://127.0.0.1:{arguments.blog_port}'
-    client_environment = {**environment, 'DONTS_BACKEND_ORIGIN': backend_origin,
-                          'DONTS_BLOG_ORIGIN': blog_origin, 'BLOG_API_ORIGIN': backend_origin,
-                          'BLOG_ORIGIN': web_origin, 'APP_ORIGIN': web_origin,
-                          'APP_ORIGINS': ','.join([web_origin, 'tauri://localhost',
-                                                  'http://tauri.localhost', 'https://tauri.localhost']),
-                          'HOST': '127.0.0.1', 'PORT': str(arguments.blog_port)}
+    app_origins = ','.join([web_origin, 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'])
+    client_environment = {**environment, 'DONTS_BACKEND_ORIGIN': backend_origin}
+    blog_config = {'BACKEND_BLOG_PUBLIC_ORIGIN': web_origin, 'BACKEND_BLOG_APP_ORIGINS': app_origins}
     java = str(Path(environment['JAVA_HOME']) / 'bin/java') if environment.get('JAVA_HOME') else 'java'
     commands = [
         ('java', [java, '-jar', str(jar), '--spring.config.location=classpath:/application.yaml',
                   f'--server.port={arguments.backend_port}'], ROOT,
-         {**environment, **config, 'BACKEND_APP_ORIGIN': web_origin}, backend_origin + '/health/ready'),
-        ('blog-build', ['corepack', 'pnpm', '--filter', '@dontskb/blog', 'build'], client,
-         client_environment, None),
-        ('blog', ['node', 'apps/blog/dist/server/entry.mjs'], client,
-         client_environment, blog_origin + '/health'),
+         java_agent_environment({**environment, **config, **blog_config, 'BACKEND_APP_ORIGIN': web_origin}), backend_origin + '/health/ready'),
         ('web', ['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host',
                  '127.0.0.1', '--port', str(arguments.web_port), '--strictPort'], client,
          client_environment, f'http://127.0.0.1:{arguments.web_port}'),
@@ -108,7 +100,6 @@ def main() -> int:
     parser.add_argument('--client-root', type=Path, required=True)
     parser.add_argument('--backend-port', type=int, default=8080)
     parser.add_argument('--web-port', type=int, default=5173)
-    parser.add_argument('--blog-port', type=int, default=4321)
     arguments = parser.parse_args()
     signal.signal(signal.SIGTERM, stop)
     processes = []

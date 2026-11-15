@@ -27,11 +27,7 @@ class SandboxSecurityTest {
   @Test
   void missingStateKeyCannotEnableCapability() {
     var properties = new SandboxProperties();
-    properties.setEnabled(true);
-    properties.setTemplateId("private-fixed");
-    properties.setE2bApiKey("fixture");
-    assertThat(properties.available()).isFalse();
-    assertThat(properties.missing()).contains("stateMasterKey");
+    assertThat(properties.stateReady()).isFalse();
     assertThatThrownBy(() -> new SandboxStateVault(properties).seal("owner", "run", "secret"))
         .isInstanceOf(RuntimeException.class);
   }

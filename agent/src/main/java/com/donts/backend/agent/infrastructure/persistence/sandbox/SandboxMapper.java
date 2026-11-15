@@ -60,8 +60,8 @@ public interface SandboxMapper {
       String payload);
 
   @Update(
-      "UPDATE agent_sandbox_runs SET status=#{status},revision=#{revision}+1,payload=CAST(#{payload} AS jsonb),updated_at=now() WHERE id=#{id} AND owner_id=#{owner} AND revision=#{revision}")
-  int save(String owner, String id, String status, long revision, String payload);
+      "UPDATE agent_sandbox_runs SET status=#{status},deadline=#{deadline},revision=#{revision}+1,payload=CAST(#{payload} AS jsonb),updated_at=now() WHERE id=#{id} AND owner_id=#{owner} AND revision=#{revision}")
+  int save(String owner, String id, String status, long revision, String payload, Instant deadline);
 
   @Select(
       "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision) ORDER BY s.updated_at LIMIT 20")

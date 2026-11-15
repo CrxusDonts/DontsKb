@@ -9,8 +9,8 @@ import lombok.Getter;
 public enum AgentPrompt {
   /** answer.md。 */
   ANSWER("answer.md"),
-  /** personal-agent.md。 */
-  PERSONAL_AGENT("personal-agent.md"),
+  /** personal-agent-v2.md。 */
+  PERSONAL_AGENT_V2("personal-agent-v2.md"),
   /** sandbox.md。 */
   SANDBOX("sandbox.md"),
   /** research.md。 */
@@ -45,6 +45,8 @@ public enum AgentPrompt {
   MATERIAL_CONTEXT("context/materials.md", "materials"),
   /** context/execution-inputs.md。 */
   EXECUTION_INPUTS("context/execution-inputs.md", "inputs"),
+  /** context/working-set.md。 */
+  WORKING_SET("context/working-set.md", "working_set"),
   /** context/personal-memory.md。 */
   PERSONAL_MEMORY("context/personal-memory.md", "memory");
 

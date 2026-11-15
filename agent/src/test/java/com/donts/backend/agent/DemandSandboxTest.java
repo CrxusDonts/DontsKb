@@ -123,4 +123,203 @@ class DemandSandboxTest {
     assertThat(calls.get()).isEqualTo(1);
     verify(session).close();
   }
+
+  @Test
+  void sameFacadeUsesReplacementAfterConfirmedRecovery() throws Exception {
+    var oldSession = mock(E2bRunSession.class);
+    var newSession = mock(E2bRunSession.class);
+    var oldSandbox = mock(FencedSandbox.class);
+    var newSandbox = mock(FencedSandbox.class);
+    when(oldSession.sandbox()).thenReturn(oldSandbox);
+    when(oldSandbox.hasRenewalFailure()).thenReturn(true);
+    when(newSession.sandbox()).thenReturn(newSandbox);
+    var dispatches = new AtomicInteger();
+    var recoveries = new AtomicInteger();
+    var demand =
+        new DemandSandbox(() -> dispatches.getAndIncrement() == 0 ? oldSession : newSession);
+    demand.configureRecovery(session -> recoveries.incrementAndGet());
+    demand.uploadFile("first", new byte[] {1});
+    doThrow(new com.donts.backend.agent.application.sandbox.dto.SandboxFailure("sandbox_deadline"))
+        .when(oldSandbox)
+        .throwIfFailed();
+    demand.uploadFile("second", new byte[] {2});
+    assertThat(recoveries.get()).isEqualTo(1);
+    verify(newSandbox).uploadFile("second", new byte[] {2});
+    verify(oldSandbox, never()).uploadFile("second", new byte[] {2});
+    demand.close();
+  }
+
+  @Test
+  void recoveryWaitsForEarlierFacadeOperationToFinish() throws Exception {
+    var oldSession = mock(E2bRunSession.class);
+    var newSession = mock(E2bRunSession.class);
+    var oldSandbox = mock(FencedSandbox.class);
+    when(oldSession.sandbox()).thenReturn(oldSandbox);
+    when(oldSandbox.hasRenewalFailure()).thenReturn(true);
+    when(newSession.sandbox()).thenReturn(mock(FencedSandbox.class));
+    var calls = new AtomicInteger();
+    var recovered = new java.util.concurrent.CountDownLatch(1);
+    var entered = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var demand = new DemandSandbox(() -> calls.getAndIncrement() == 0 ? oldSession : newSession);
+    demand.configureRecovery(session -> recovered.countDown());
+    doAnswer(
+            call -> {
+              entered.countDown();
+              release.await();
+              return null;
+            })
+        .when(oldSandbox)
+        .uploadFile("first", new byte[] {1});
+    try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var first =
+          pool.submit(
+              () -> {
+                demand.uploadFile("first", new byte[] {1});
+                return null;
+              });
+      assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      doThrow(
+              new com.donts.backend.agent.application.sandbox.dto.SandboxFailure(
+                  "sandbox_deadline"))
+          .when(oldSandbox)
+          .throwIfFailed();
+      var second =
+          pool.submit(
+              () -> {
+                demand.uploadFile("second", new byte[] {2});
+                return null;
+              });
+      boolean early = recovered.await(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+      release.countDown();
+      first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      second.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(early).isFalse();
+    } finally {
+      release.countDown();
+      demand.close();
+    }
+  }
+
+  @Test
+  void modelBoundaryRecoversAnIdleExpiredSessionBeforeNextRequest() throws Exception {
+    var oldSession = mock(E2bRunSession.class);
+    var newSession = mock(E2bRunSession.class);
+    var oldSandbox = mock(FencedSandbox.class);
+    var newSandbox = mock(FencedSandbox.class);
+    when(oldSession.sandbox()).thenReturn(oldSandbox);
+    when(oldSandbox.hasRenewalFailure()).thenReturn(true);
+    when(newSession.sandbox()).thenReturn(newSandbox);
+    var calls = new AtomicInteger();
+    var demand = new DemandSandbox(() -> calls.getAndIncrement() == 0 ? oldSession : newSession);
+    demand.configureRecovery(session -> {});
+    demand.uploadFile("first", new byte[] {1});
+    doThrow(new com.donts.backend.agent.application.sandbox.dto.SandboxFailure("sandbox_deadline"))
+        .when(oldSandbox)
+        .throwIfFailed();
+    assertThatCode(demand::throwIfFailed).doesNotThrowAnyException();
+    assertThat(demand.current()).contains(newSession);
+    demand.close();
+  }
+
+  @Test
+  void waitingFacadeOperationRespondsToCancellationBeforeRemoteOperationCompletes()
+      throws Exception {
+    var session = mock(E2bRunSession.class);
+    var sandbox = mock(FencedSandbox.class);
+    when(session.sandbox()).thenReturn(sandbox);
+    var entered = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var cancelled = new java.util.concurrent.CountDownLatch(1);
+    var observed = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+    doAnswer(
+            call -> {
+              entered.countDown();
+              release.await();
+              return null;
+            })
+        .when(sandbox)
+        .uploadFile("first", new byte[] {1});
+    var demand = new DemandSandbox(() -> session);
+    try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var first =
+          pool.submit(
+              () -> {
+                demand.uploadFile("first", new byte[] {1});
+                return null;
+              });
+      assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      var waiting =
+          Thread.ofVirtual()
+              .start(
+                  () -> {
+                    try {
+                      demand.downloadFile("second");
+                    } catch (Exception expected) {
+                      observed.set(expected);
+                      cancelled.countDown();
+                    }
+                  });
+      waiting.interrupt();
+      boolean exited = cancelled.await(2, java.util.concurrent.TimeUnit.SECONDS);
+      var secondObserved = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+      var secondDone = new java.util.concurrent.CountDownLatch(1);
+      var second =
+          Thread.ofVirtual()
+              .start(
+                  () -> {
+                    try {
+                      demand.downloadFile("third");
+                    } catch (Exception expected) {
+                      secondObserved.set(expected);
+                      secondDone.countDown();
+                    }
+                  });
+      second.interrupt();
+      boolean secondExited = secondDone.await(2, java.util.concurrent.TimeUnit.SECONDS);
+      release.countDown();
+      first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(exited).isTrue();
+      assertThat(secondExited).isTrue();
+      waiting.join();
+      second.join();
+      assertThat(secondObserved.get()).isSameAs(observed.get());
+      assertThatThrownBy(demand::throwIfFailed).isSameAs(observed.get());
+    } finally {
+      release.countDown();
+      demand.close();
+    }
+  }
+
+  @Test
+  void unrelatedDeadlineIsNotTreatedAsRenewalFailure() throws Exception {
+    var session = mock(E2bRunSession.class);
+    var sandbox = mock(FencedSandbox.class);
+    when(session.sandbox()).thenReturn(sandbox);
+    var failure =
+        new com.donts.backend.agent.application.sandbox.dto.SandboxFailure("sandbox_deadline");
+    var recoveries = new AtomicInteger();
+    var demand = new DemandSandbox(() -> session);
+    demand.configureRecovery(ignored -> recoveries.incrementAndGet());
+    demand.uploadFile("first", new byte[] {1});
+    doThrow(failure).when(sandbox).throwIfFailed();
+    assertThatThrownBy(demand::throwIfFailed).isSameAs(failure);
+    assertThat(recoveries).hasValue(0);
+    demand.close();
+  }
+
+  @Test
+  void directSessionInterruptedBeforeDispatchLatchesOriginalCancellation() {
+    var demand = new DemandSandbox(() -> mock(E2bRunSession.class));
+    Throwable original;
+    try {
+      Thread.currentThread().interrupt();
+      original = catchThrowable(demand::session);
+    } finally {
+      Thread.interrupted();
+    }
+    assertThat(original).isInstanceOf(java.util.concurrent.CancellationException.class);
+    assertThatThrownBy(demand::throwIfFailed).isSameAs(original);
+    demand.close();
+  }
 }

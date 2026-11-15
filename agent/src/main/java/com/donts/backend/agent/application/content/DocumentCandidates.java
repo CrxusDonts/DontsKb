@@ -117,6 +117,7 @@ public class DocumentCandidates {
         && command.expectedVersion() != null
         && command.expectedVersion() == old.version()
         && old.state() != CandidateState.STOPPED
+        && old.state() != CandidateState.ABANDONED
         && old.state() != CandidateState.SUBMITTED;
   }
 
@@ -185,10 +186,104 @@ public class DocumentCandidates {
   }
 
   public CandidateView prepare(ExecutionLease lease, String call, CandidateCommand command) {
-    return tasks.fenced(lease, () -> prepareLocked(lease, call, command));
+    return tasks.fenced(lease, () -> prepareLocked(lease, call, command, false));
   }
 
-  private CandidateView prepareLocked(ExecutionLease lease, String call, CandidateCommand command) {
+  public Optional<CandidateView> recordedV2(ExecutionLease lease, String call) {
+    return tasks.fenced(
+        lease,
+        () ->
+            store
+                .call(lease, call)
+                .map(saved -> JsonUtils.fromJson(saved.result(), CandidateView.class)));
+  }
+
+  public CandidateView prepareV2(ExecutionLease lease, String call, CandidateCommand command) {
+    return tasks.fenced(lease, () -> prepareLocked(lease, call, command, true));
+  }
+
+  private static int candidateRepairs(ExecutionLease lease, boolean v2) {
+    return v2 && lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2;
+  }
+
+  private static int targetRepairs(ExecutionLease lease, boolean v2) {
+    return v2 && lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+  }
+
+  public static String referenceDigest(CandidateView view) {
+    return view.digest() == null ? hash(JsonUtils.toCanonicalJson(view)) : view.digest();
+  }
+
+  public CandidateView revise(
+      ExecutionLease lease, String call, ModelReference reference, CandidateCommand replacement) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          if (!Objects.equals(reference.ownerId(), lease.ownerId())
+              || !Objects.equals(reference.taskId(), lease.taskId())
+              || reference.goalRevision() != lease.goalRevision()
+              || !"candidate".equals(reference.kind())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+          }
+          DocumentCandidate current = require(lease, reference.objectId());
+          DocumentCandidate old =
+              current.version() == reference.version()
+                  ? current
+                  : store
+                      .findVersion(lease, reference.objectId(), reference.version())
+                      .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
+          if (!referenceDigest(old.view()).equals(reference.digest())) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          CandidateMode mode =
+              TARGET_NEW.equals(old.targetKey()) ? CandidateMode.CREATE : CandidateMode.EDIT;
+          if (invalidReplacement(replacement, mode)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+          }
+          CandidateCommand command =
+              CandidateCommand.builder()
+                  .mode(mode)
+                  .documentId(mode == CandidateMode.EDIT ? old.targetKey() : null)
+                  .baseRevision(mode == CandidateMode.EDIT ? old.view().baseRevision() : null)
+                  .title(replacement.title())
+                  .format(replacement.format())
+                  .body(replacement.body())
+                  .operations(replacement.operations())
+                  .candidateId(old.id())
+                  .expectedVersion(old.version())
+                  .build();
+          String callHash = hash(JsonUtils.toCanonicalJson(command));
+          Optional<CandidateView> replay = replayed(lease, call, callHash);
+          if (replay.isPresent()) {
+            return replay.get();
+          }
+          if (current.version() != reference.version()) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          if (old.state() == CandidateState.INVALID && old.errorHash() != null) {
+            String sameError =
+                hash(
+                    JsonUtils.toCanonicalJson(
+                        Map.of("input", logicalInput(command), "issues", old.view().issues())));
+            if (old.errorHash().equals(sameError)) {
+              record(lease, call, callHash, old.view());
+              return old.view();
+            }
+          }
+          return prepareLocked(lease, call, command, true);
+        });
+  }
+
+  private static boolean invalidReplacement(CandidateCommand replacement, CandidateMode mode) {
+    return replacement.mode() != null && replacement.mode() != mode
+        || replacement.documentId() != null
+        || replacement.baseRevision() != null
+        || replacement.candidateId() != null
+        || replacement.expectedVersion() != null;
+  }
+
+  private CandidateView prepareLocked(
+      ExecutionLease lease, String call, CandidateCommand command, boolean v2) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
     Optional<CandidateView> replay = replayed(lease, call, hash);
     if (replay.isPresent()) {
@@ -212,14 +307,16 @@ public class DocumentCandidates {
     if (old == null && command.expectedVersion() != null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (old != null && (old.attempts() >= 3 || store.repairs(lease) >= 6)) {
+    if (old != null
+        && (old.attempts() - 1 >= candidateRepairs(lease, v2)
+            || store.repairs(lease) >= targetRepairs(lease, v2))) {
       CandidateView stopped =
           diagnostic(old, CandidateIssueCode.REPAIR_BUDGET_EXHAUSTED, "本目标自动修正预算已耗尽。");
       record(lease, call, hash, stopped);
       return stopped;
     }
     if (old != null) {
-      store.reserveRepair(lease);
+      store.reserveRepair(lease, targetRepairs(lease, v2));
     }
     String id = old == null ? UUID.randomUUID().toString() : old.id();
     int version = old == null ? 1 : old.version() + 1;
@@ -227,7 +324,7 @@ public class DocumentCandidates {
         UUID.nameUUIDFromBytes((id + ":" + version).getBytes(StandardCharsets.UTF_8)).toString();
     Prepared prepared = compile(lease, operation, command);
     CandidateSeed seed = new CandidateSeed(id, version, hash);
-    return persistPrepared(lease, call, command, old, prepared, seed);
+    return persistPrepared(lease, call, command, old, prepared, seed, v2);
   }
 
   private CandidateView persistPrepared(
@@ -236,7 +333,8 @@ public class DocumentCandidates {
       CandidateCommand command,
       DocumentCandidate old,
       Prepared prepared,
-      CandidateSeed seed) {
+      CandidateSeed seed,
+      boolean v2) {
     String errorHash =
         prepared.issues().isEmpty()
             ? null
@@ -245,7 +343,8 @@ public class DocumentCandidates {
                     Map.of("input", logicalInput(command), "issues", prepared.issues())));
     CandidateState state =
         prepared.issues().isEmpty() ? CandidateState.READY : CandidateState.INVALID;
-    if (errorHash != null
+    if (!v2
+        && errorHash != null
         && (seed.version() >= 3
             || store.repairs(lease) >= 6
             || old != null && errorHash.equals(old.errorHash()))) {
@@ -263,7 +362,11 @@ public class DocumentCandidates {
             .repairAttemptsRemaining(
                 state == CandidateState.STOPPED
                     ? 0
-                    : Math.min(3 - seed.version(), 6 - store.repairs(lease)))
+                    : Math.max(
+                        0,
+                        Math.min(
+                            candidateRepairs(lease, v2) - (seed.version() - 1),
+                            targetRepairs(lease, v2) - store.repairs(lease))))
             .build();
     DocumentCandidate saved =
         DocumentCandidate.builder()
@@ -405,14 +508,97 @@ public class DocumentCandidates {
     return new Prepared(JsonUtils.toJson(payload), List.of(), result.warnings());
   }
 
-  public CandidateInspection inspect(ExecutionLease lease, String id, int version) {
+  public CorrectionEvidence correctionEvidence(ExecutionLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          DocumentCandidate current = require(lease, id);
+          DocumentCandidate candidate =
+              current.version() == version
+                  ? current
+                  : store
+                      .findVersion(lease, id, version)
+                      .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
+          if (candidate.errorHash() == null || candidate.view().issues().isEmpty()) {
+            return null;
+          }
+          return new CorrectionEvidence(
+              candidate.errorHash(), hash(JsonUtils.toCanonicalJson(candidate.view().issues())));
+        });
+  }
+
+  public CandidateView discard(
+      ExecutionLease lease, String call, ModelReference reference, String reason) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          if (!Objects.equals(reference.ownerId(), lease.ownerId())
+              || !Objects.equals(reference.taskId(), lease.taskId())
+              || reference.goalRevision() != lease.goalRevision()
+              || !"candidate".equals(reference.kind())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+          }
+          if (reason == null || reason.isBlank() || reason.length() > 1000) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+          }
+          String fingerprint =
+              hash(JsonUtils.toCanonicalJson(List.of("discard", reference.ref(), reason)));
+          Optional<CandidateView> replay = replayed(lease, call, fingerprint);
+          if (replay.isPresent()) {
+            return replay.get();
+          }
+          DocumentCandidate current = require(lease, reference.objectId());
+          if (current.version() != reference.version()
+              || !referenceDigest(current.view()).equals(reference.digest())
+              || current.state() == CandidateState.SUBMITTED
+              || current.state() == CandidateState.ABANDONED) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          DocumentCandidate abandoned =
+              current.toBuilder().state(CandidateState.ABANDONED).abandonReason(reason).build();
+          store.save(abandoned);
+          CandidateView result =
+              current.view().toBuilder().status(CandidateState.ABANDONED.getCode()).build();
+          record(lease, call, fingerprint, result);
+          return result;
+        });
+  }
+
+  public CandidateView stopAfterNoProgress(ExecutionLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
           DocumentCandidate candidate = require(lease, id);
-          if (candidate.version() != version) {
+          if (candidate.version() != version
+              || candidate.state() != CandidateState.INVALID
+                  && candidate.state() != CandidateState.STOPPED) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
+          if (candidate.state() != CandidateState.STOPPED) {
+            DocumentCandidate stopped = candidate.toBuilder().state(CandidateState.STOPPED).build();
+            store.save(stopped);
+          }
+          List<DraftIssue> issues = new ArrayList<>(candidate.view().issues());
+          issues.add(new DraftIssue("no_progress", "/", "连续相同内容和诊断，已停止自动修正。", null, Map.of()));
+          return candidate.view().toBuilder()
+              .status(CandidateState.STOPPED.getCode())
+              .issues(issues)
+              .repairAttemptsRemaining(0)
+              .build();
+        });
+  }
+
+  public CandidateInspection inspect(ExecutionLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          DocumentCandidate current = require(lease, id);
+          DocumentCandidate candidate =
+              current.version() == version
+                  ? current
+                  : store
+                      .findVersion(lease, id, version)
+                      .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
           CandidatePayload payload =
               candidate.payload() == null
                   ? null
@@ -422,6 +608,27 @@ public class DocumentCandidates {
               candidate.view(),
               payload == null ? null : payload.content(),
               candidate.proposalId());
+        });
+  }
+
+  /** 读取受租约和目标约束的精确历史版本，依据冻结载荷生成核对证据。 */
+  public com.donts.backend.agent.application.content.dto.CandidateVerification verification(
+      ExecutionLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          DocumentCandidate current = require(lease, id);
+          DocumentCandidate candidate =
+              current.version() == version
+                  ? current
+                  : store
+                      .findVersion(lease, id, version)
+                      .orElseThrow(() -> new BusinessException(ErrorCode.OPERATION_CONFLICT));
+          CandidatePayload payload =
+              candidate.payload() == null
+                  ? null
+                  : JsonUtils.fromJson(candidate.payload(), CandidatePayload.class);
+          return CandidateVerifications.describe(payload);
         });
   }
 
@@ -548,6 +755,30 @@ public class DocumentCandidates {
         });
   }
 
+  public CandidateDecision rejectRequestV2(
+      ExecutionLease lease, String call, Object input, DraftIssue issue) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          String fingerprint = hash("request_error:" + JsonUtils.toCanonicalJson(input));
+          Optional<CandidateView> replay = replayed(lease, call, fingerprint);
+          CandidateView diagnostic =
+              replay.orElseGet(
+                  () -> {
+                    CandidateView result =
+                        CandidateView.builder()
+                            .status(CandidateState.INVALID.getCode())
+                            .issues(List.of(issue))
+                            .warnings(List.of())
+                            .build();
+                    record(lease, call, fingerprint, result);
+                    return result;
+                  });
+          store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
+          return new CandidateDecision(null, diagnostic);
+        });
+  }
+
   public CandidateDecision rejectRequest(
       ExecutionLease lease, String call, Object input, DraftIssue issue) {
     CandidateView diagnostic = invalidInput(lease, call, input, issue);
@@ -570,6 +801,28 @@ public class DocumentCandidates {
 
   public Map<String, Object> capabilities(String family) {
     return drafts.capabilities(family);
+  }
+
+  public CandidateSettlement settlement(ExecutionLease lease) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          List<DocumentCandidate> candidates = store.list(lease);
+          if (candidates.stream()
+              .anyMatch(
+                  value ->
+                      value.state() == CandidateState.STOPPED
+                          || value.state() == CandidateState.ABANDONED)) {
+            return new CandidateSettlement("incomplete", "文档候选已停止，目标尚未完成。");
+          }
+          if (candidates.stream().anyMatch(value -> value.state() == CandidateState.INVALID)) {
+            return new CandidateSettlement("needs_correction", "文档候选仍需修正。");
+          }
+          if (candidates.stream().anyMatch(value -> value.state() == CandidateState.READY)) {
+            return new CandidateSettlement("needs_approval", "文档候选已就绪，仍需请求批准。");
+          }
+          return new CandidateSettlement("clear", null);
+        });
   }
 
   public void requireSettled(ExecutionLease lease) {

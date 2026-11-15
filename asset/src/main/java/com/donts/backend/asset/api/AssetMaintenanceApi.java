@@ -19,5 +19,8 @@ public interface AssetMaintenanceApi {
 
   AssetApi.AssetDownload readTemporary(String owner, String temporaryId);
 
+  /** 仅对已拥有且未过期临时对象读取有界范围；调用者负责分块完整性验证。 */
+  byte[] readTemporaryRange(String owner, String temporaryId, long offset, int length);
+
   void expireTemporary(String owner, String operationId, String temporaryId);
 }

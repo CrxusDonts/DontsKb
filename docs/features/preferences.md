@@ -29,7 +29,7 @@ GET 再保存整个旧快照，因此同账号并发修改主题和字体不会�
 领域使用含稳定 code 和中文 desc 的 `Theme`、`DocumentFont`、`DocumentWidth` 枚举。HTTP 与持久化显式转换稳定小写编码，不按枚举名称或
 ordinal 存储。通用偏好不含密码、会话或外部服务凭据，不输出账号归属和内部数据库对象。
 
-增量迁移 `V9__navigation_and_preferences.sql` 新增 `settings_preferences`，账号主键与外键确保隔离，数据库 CHECK
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含 `settings_preferences`（原 V9 切片），账号主键与外键确保隔离，数据库 CHECK
 再限制三个编码的取值。
 
 `PreferencesFlowTest` 执行真实领域及用例，覆盖默认不落库、部分字段写入、不读取旧快照、错误输入、可信账号与失败传播；

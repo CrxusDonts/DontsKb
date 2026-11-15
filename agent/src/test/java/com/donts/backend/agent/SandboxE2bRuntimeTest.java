@@ -29,18 +29,19 @@ class SandboxE2bRuntimeTest {
   @Test
   void realSdkExecutesPythonTransfersLargeBytesAndKillIsVerified() throws Exception {
     var properties = new SandboxProperties();
-    properties.setEnabled(true);
-    properties.setE2bApiKey(System.getenv("BACKEND_AGENT_SANDBOX_E2B_API_KEY"));
-    properties.setTemplateId(System.getenv("BACKEND_AGENT_SANDBOX_TEMPLATE_ID"));
+    var connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections(
+            System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
+    var availability = new OwnerSandboxAvailability(connections, properties);
     properties.setStateMasterKey(Base64.getEncoder().encodeToString(new byte[32]));
-    assertThat(properties.available()).isTrue();
+    assertThat(availability.available("owner")).isTrue();
     var store = mock(SandboxStore.class);
     var tasks = mock(TaskStore.class);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
-    when(store.template(any(), any())).thenReturn(properties.getTemplateId());
+    when(store.template(any(), any())).thenReturn(availability.templateId("owner"));
     when(store.epoch(any(), any())).thenReturn(1);
     when(store.remainingMillis(any(), any())).thenReturn(600000L);
     var current = new AtomicReference<SandboxRun>();
@@ -61,8 +62,8 @@ class SandboxE2bRuntimeTest {
               current.set(c.getArgument(0));
               return true;
             });
-    var control = new E2bControlClient(properties);
-    var runs = new SandboxRuns(tasks, store, identity, properties, control, Clock.systemUTC());
+    var control = new E2bControlClient(connections);
+    var runs = new SandboxRuns(tasks, store, identity, availability, control, Clock.systemUTC());
     var commandLedger = mock(SandboxCommands.class);
     when(commandLedger.begin(any(), any(), any(), any(), any()))
         .thenAnswer(
@@ -74,7 +75,7 @@ class SandboxE2bRuntimeTest {
                     .build());
     var bridge =
         new E2bSessionBridge(
-            new E2bRuntime(properties, control),
+            new E2bRuntime(connections, control),
             runs,
             store,
             new SandboxStateVault(properties),
@@ -92,6 +93,13 @@ class SandboxE2bRuntimeTest {
     try (var session = bridge.open(lease)) {
       session.sandbox().bindCheckpoints(mock(WorkspaceCheckpoints.class));
       operation = session.getRun().operationId();
+      String originalRemote = current.get().remoteId();
+      java.time.Instant before = control.inspect(lease.ownerId(), "version", originalRemote);
+      java.time.Instant renewed = control.renew(lease.ownerId(), "version", originalRemote, 600);
+      assertThat(renewed).isAfter(java.time.Instant.now().plusSeconds(500));
+      assertThat(control.inspect(lease.ownerId(), "version", originalRemote)).isEqualTo(renewed);
+      assertThat(current.get().remoteId()).isEqualTo(originalRemote);
+      assertThat(before).isAfter(java.time.Instant.now());
       assertThat(current.get().sealedState()).isNotBlank();
       byte[] large = new byte[700000];
       Arrays.fill(large, (byte) 42);
@@ -141,6 +149,11 @@ class SandboxE2bRuntimeTest {
           .extracting(WorkspaceFile::relativePath)
           .contains("data.bin", "plot.png")
           .noneMatch(path -> path.startsWith("inputs/"));
+      var fingerprintMethod = FencedSandbox.class.getDeclaredMethod("fingerprint");
+      fingerprintMethod.setAccessible(true);
+      String remoteFingerprint = (String) fingerprintMethod.invoke(session.sandbox());
+      assertThat(remoteFingerprint)
+          .isEqualTo(WorkspaceFingerprint.of(new BoundedWorkspaceArchive().unpack(checkpoint)));
       var http =
           new okhttp3.OkHttpClient.Builder()
               .proxy(java.net.Proxy.NO_PROXY)
@@ -150,7 +163,7 @@ class SandboxE2bRuntimeTest {
         var request =
             new okhttp3.Request.Builder()
                 .url("https://api.e2b.app/sandboxes/" + current.get().remoteId())
-                .header("X-API-Key", properties.getE2bApiKey())
+                .header("X-API-Key", System.getenv("TEST_E2B_API_KEY"))
                 .build();
         try (var response = http.newCall(request).execute()) {
           var body =

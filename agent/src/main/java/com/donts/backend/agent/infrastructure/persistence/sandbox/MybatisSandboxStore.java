@@ -97,7 +97,14 @@ public class MybatisSandboxStore implements SandboxStore {
   public boolean save(SandboxRun run, long revision) {
     lock(run);
     boolean changed =
-        mapper.save(run.ownerId(), run.id(), run.status(), revision, JsonUtils.toJson(run)) == 1;
+        mapper.save(
+                run.ownerId(),
+                run.id(),
+                run.status(),
+                revision,
+                JsonUtils.toJson(run),
+                run.deadline())
+            == 1;
     if (changed) {
       event(run);
     }

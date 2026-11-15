@@ -16,6 +16,10 @@ class E2bArtifactRendererTest {
     var runtime =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime.class);
+    org.mockito.Mockito.when(
+            runtime.credentialVersion(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        .thenReturn("version");
     org.mockito.Mockito.when(runtime.prepare(org.mockito.ArgumentMatchers.any()))
         .thenAnswer(
             ignored -> {
@@ -84,7 +88,12 @@ class E2bArtifactRendererTest {
                     throw new IllegalStateException("private-envd-token");
                   }
                 });
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isSameAs(stopped)
         .satisfies(
             error -> {
@@ -107,7 +116,12 @@ class E2bArtifactRendererTest {
                     throw new IllegalStateException("cleanup failed");
                   }
                 });
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             failure -> {
@@ -122,7 +136,9 @@ class E2bArtifactRendererTest {
     AtomicBoolean closed = new AtomicBoolean();
     String response = "{\"pages\":[{\"name\":\"中文\",\"png\":\"" + png() + "\"}]}";
     E2bArtifactRenderer renderer = renderer(() -> session(response, closed));
-    List<RenderedPage> pages = renderer.render(ArtifactKind.MERMAID, source());
+    List<RenderedPage> pages =
+        renderer.render(
+            com.donts.backend.agent.ToolServiceFixtures.lease(), ArtifactKind.MERMAID, source());
     assertThat(pages).hasSize(1);
     assertThat(pages.getFirst().name()).isEqualTo("中文");
     assertThat(pages.getFirst().width()).isEqualTo(2);
@@ -135,7 +151,12 @@ class E2bArtifactRendererTest {
     E2bArtifactRenderer renderer =
         renderer(
             () -> session("{\"error\":\"MERMAID_PARSE_FAILED\",\"line\":3,\"column\":4}", closed));
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             e -> {
@@ -153,7 +174,12 @@ class E2bArtifactRendererTest {
                 session(
                     "{\"error\":\"RENDERER_UNAVAILABLE\",\"stage\":\"browser_start\",\"reason\":\"timeout\",\"details\":\"private\"}",
                     new AtomicBoolean()));
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             failure -> {
@@ -175,7 +201,12 @@ class E2bArtifactRendererTest {
             + "x".repeat(30 * 1024 * 1024)
             + "\"}";
     E2bArtifactRenderer renderer = renderer(() -> session(response, closed));
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isInstanceOf(ArtifactSourceException.class);
     assertThat(closed).isTrue();
   }
@@ -189,7 +220,12 @@ class E2bArtifactRendererTest {
             "{\"pages\":[{\"name\":\"x\",\"png\":\"bm90IHBpY3R1cmU=\"}]}")) {
       AtomicBoolean closed = new AtomicBoolean();
       E2bArtifactRenderer renderer = renderer(() -> session(invalid, closed));
-      assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+      assertThatThrownBy(
+              () ->
+                  renderer.render(
+                      com.donts.backend.agent.ToolServiceFixtures.lease(),
+                      ArtifactKind.MERMAID,
+                      source()))
           .isInstanceOf(ArtifactSourceException.class);
       assertThat(closed).isTrue();
     }
@@ -210,7 +246,12 @@ class E2bArtifactRendererTest {
                     throw new IllegalStateException("private-envd-token");
                   }
                 });
-    assertThatThrownBy(() -> renderer.render(ArtifactKind.MERMAID, source()))
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    com.donts.backend.agent.ToolServiceFixtures.lease(),
+                    ArtifactKind.MERMAID,
+                    source()))
         .isInstanceOfSatisfying(
             ArtifactSourceException.class,
             e -> {
@@ -238,7 +279,13 @@ class E2bArtifactRendererTest {
                   }
                 });
     try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-      Future<?> result = executor.submit(() -> renderer.render(ArtifactKind.MERMAID, source()));
+      Future<?> result =
+          executor.submit(
+              () ->
+                  renderer.render(
+                      com.donts.backend.agent.ToolServiceFixtures.lease(),
+                      ArtifactKind.MERMAID,
+                      source()));
       assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
       result.cancel(true);
     }

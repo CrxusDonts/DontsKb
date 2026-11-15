@@ -94,6 +94,7 @@ class SandboxCheckpointRecoveryTest {
             .build();
     var run =
         SandboxRun.builder()
+            .credentialVersion("version")
             .id(UUID.randomUUID().toString())
             .ownerId(lease.ownerId())
             .taskId(lease.taskId())

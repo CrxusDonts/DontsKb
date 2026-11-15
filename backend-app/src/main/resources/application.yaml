@@ -76,23 +76,11 @@ management:
 backend:
   agent:
     sandbox:
-      enabled: ${BACKEND_AGENT_SANDBOX_ENABLED:false}
-      e2b-api-key: ${BACKEND_AGENT_SANDBOX_E2B_API_KEY:${E2B_SANDBOX_API_KEY:}}
-      template-id: ${BACKEND_AGENT_SANDBOX_TEMPLATE_ID:}
       state-master-key: ${BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY:}
-    enabled: ${BACKEND_AGENT_ENABLED:false}
     allow-loopback-http: ${BACKEND_AGENT_ALLOW_LOOPBACK_HTTP:false}
     model-settings:
       master-keys:
-        v1: ${BACKEND_AGENT_MODEL_MASTER_KEY:}
-    completion-reasoning-effort: ${BACKEND_AGENT_COMPLETION_REASONING_EFFORT:}
-    reasoning-summary: ${BACKEND_AGENT_REASONING_SUMMARY:false}
-    base-url: ${BACKEND_AGENT_BASE_URL:}
-    api-key: ${BACKEND_AGENT_API_KEY:}
-    model-name: ${BACKEND_AGENT_MODEL_NAME:}
-    tavily:
-      enabled: ${BACKEND_AGENT_TAVILY_ENABLED:true}
-      api-key: ${BACKEND_AGENT_TAVILY_API_KEY:}
+        v1: ${BACKEND_AGENT_CREDENTIAL_MASTER_KEY:}
   identity:
     app-origin: ${BACKEND_APP_ORIGIN:http://localhost:5173}
   asset:

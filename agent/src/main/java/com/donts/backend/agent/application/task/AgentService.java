@@ -6,11 +6,9 @@ import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
-import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskManagementStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskSubmission;
@@ -42,11 +40,6 @@ public class AgentService {
   private final TaskManagementStore store;
 
   /**
-   * 模型信息与任务执行端口。
-   */
-  private final AgentEngine engine;
-
-  /**
    * 材料冻结、持久化与读取用例。
    */
   private final KnowledgeMaterials materials;
@@ -69,16 +62,16 @@ public class AgentService {
     }
   }
 
-  public List<ModelView> models() {
-    String owner = identity.capture().ownerId();
-    ModelView model = engine.model(owner);
-    return List.of(model);
+  public ConversationView create(String operationId) {
+    return create(operationId, null);
   }
 
-  public ConversationView create(String operationId) {
+  public ConversationView create(
+      String operationId,
+      com.donts.backend.agent.application.model.dto.ModelSelection initialSelection) {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
-    return store.createConversation(session.ownerId(), clientOperationId);
+    return store.createConversation(session, clientOperationId, initialSelection);
   }
 
   public List<ConversationView> conversations() {
@@ -121,6 +114,19 @@ public class AgentService {
       List<String> contextDocumentIds,
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs) {
+    return submit(
+        id, operationId, goal, kind, contextDocumentIds, contextCaptureIds, executionInputs, null);
+  }
+
+  public TaskView submit(
+      String id,
+      String operationId,
+      String goal,
+      String kind,
+      List<String> contextDocumentIds,
+      List<String> contextCaptureIds,
+      ExecutionInputs executionInputs,
+      Long expectedSelectionRevision) {
     ExecutionInputs options = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
     // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
     SessionReference session = identity.capture();
@@ -136,7 +142,8 @@ public class AgentService {
             submission.goal(),
             submission.kind(),
             submission.contextIds(),
-            options);
+            options,
+            expectedSelectionRevision);
     if (existing.isPresent()) {
       return existing.get();
     }
@@ -146,24 +153,19 @@ public class AgentService {
     }
     sandboxes.validate(session.ownerId(), options);
     // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
-    ModelView availableModel = engine.model(session.ownerId());
-    if (!availableModel.available()) {
-      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
-    }
     List<MaterialContent> context =
         submission.contextIds().stream()
             .map(doc -> materials.freeze(session.ownerId(), doc))
             .toList();
-    ModelView queuedModel = engine.model(session.ownerId());
     return store.enqueue(
         session,
         id,
         submission.operationId(),
         submission.goal(),
-        queuedModel,
         submission.kind(),
         context,
-        options);
+        options,
+        expectedSelectionRevision);
   }
 
   public List<DocumentCandidate> contextDocuments(String query) {
@@ -191,6 +193,12 @@ public class AgentService {
     String owner = identity.capture().ownerId();
     MaterialContent content = store.readMaterial(owner, task, material);
     return materials.page(owner, content, offset);
+  }
+
+  public com.donts.backend.agent.application.task.dto.StreamMessagePage messages(
+      String task, String cursor) {
+    String owner = identity.capture().ownerId();
+    return store.messagePage(owner, task, cursor);
   }
 
   public TaskView steer(String task, String operationId, long revision, String instruction) {

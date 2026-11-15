@@ -33,12 +33,28 @@ class ToolExecutionTraceTest {
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                600_000, 128));
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
             .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("model")
+                    .modelVersion("v1")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
     var middleware =
         new TaskExecutionMiddleware(
@@ -83,6 +99,10 @@ class ToolExecutionTraceTest {
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
+    when(tasks.remaining(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                600_000, 128));
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -90,6 +110,18 @@ class ToolExecutionTraceTest {
             .runId("run")
             .goalRevision(1)
             .kind(TaskKind.AGENT)
+            .policy(
+                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("model")
+                    .modelVersion("v1")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
             .build();
     var call =
         ToolUseBlock.builder()

@@ -1,13 +1,7 @@
 package com.donts.backend.agent.application.model.port;
 
-import com.donts.backend.agent.application.model.dto.ModelSettingsView;
-
-/**
- * 部署默认的非秘密元数据，不能把部署Key复制到个人设置。
- */
+/** 模型端点的部署网络策略，不提供模型或凭据。 */
 public interface ModelDefaults {
-  ModelSettingsView settings();
-
   default boolean allowsLoopbackHttp() {
     return false;
   }

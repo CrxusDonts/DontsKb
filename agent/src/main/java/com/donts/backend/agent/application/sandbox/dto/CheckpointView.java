@@ -16,6 +16,7 @@ import lombok.Builder;
  * @param operationId       稳定保存操作
  * @param temporaryObjectId 独立临时对象引用
  * @param sha256            完整tar摘要
+ * @param contentFingerprint 规范化路径及文件字节摘要，旧记录可为空
  * @param size              tar字节数
  * @param state             preparing/saved/expired
  * @param createdAt         预留时刻
@@ -35,6 +36,7 @@ public record CheckpointView(
     String operationId,
     String temporaryObjectId,
     String sha256,
+    String contentFingerprint,
     long size,
     String state,
     Instant createdAt,

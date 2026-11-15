@@ -17,9 +17,10 @@ import tools.jackson.databind.JsonNode;
 class TavilyLiveTest {
   @Test
   void realSearchExtractCrawlAndResearchProduceSourcesAndAFinishedReport() throws Exception {
-    TavilyProperties properties = new TavilyProperties();
-    properties.setApiKey(Objects.requireNonNull(System.getenv("BACKEND_AGENT_TAVILY_API_KEY")));
-    try (TavilyClient client = new TavilyClient(properties)) {
+    var connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections(
+            Objects.requireNonNull(System.getenv("TEST_TAVILY_API_KEY")), null);
+    try (TavilyClient client = new TavilyClient(connections)) {
       TavilyResponse search =
           call(
               client,
@@ -86,6 +87,7 @@ class TavilyLiveTest {
 
   private TavilyResponse call(
       TavilyClient client, TavilyOperation operation, Map<String, Object> input) {
-    return client.execute(TavilyRequest.parse(operation, input), () -> {}, () -> true);
+    return client.execute(
+        "owner", "version", TavilyRequest.parse(operation, input), () -> {}, () -> true);
   }
 }

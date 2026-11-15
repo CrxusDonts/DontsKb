@@ -10,14 +10,23 @@ python3 scripts/test_client.py --client-root /absolute/path/to/DontsKb
 ```
 
 客户端checkout需要已安装固定pnpm依赖与Playwright Chromium。脚本只继承操作系统启动变量，不读取任何仓库`.env`
-，独立启动本次PostgreSQL17.6、Redis7.4.2、SeaweedFS4.52及随机回环端口，冻结本次JAR副本并初始化随机测试账号；构建Astro
-reader后启动现有Web。`--skip-blog-build`仅用于明确已经构建本次reader的复跑。
+，独立启动本次PostgreSQL17.6、Redis7.4.2、SeaweedFS4.52及随机回环端口，冻结本次JAR副本并初始化随机测试账号；启动现有Web；博客页面与资源由 Java JAR 提供。
 
-浏览器运行现有登录、工作区、Tiptap、收集composer、发布向导和Astro
-reader，并加载构建后的CLI和真实MV3扩展，不拦截或伪造业务响应。检查标题Enter焦点、原生正文自动保存与刷新重开、真实CAS/检索/历史、收集持久化、冻结公开快照及opaque-origin预览确认。脚本不启用trace/HAR，不输出密码或令牌；私有日志和无凭据报告位于忽略的
+浏览器运行现有登录、工作区、Tiptap、收集composer、发布向导和由 Java 渲染的博客，并加载构建后的CLI和真实MV3扩展，不拦截或伪造业务响应。检查标题Enter焦点、原生正文自动保存与刷新重开、真实CAS/检索/历史、收集持久化、冻结公开快照及opaque-origin预览确认。脚本不启用trace/HAR，不输出密码或令牌；私有日志和无凭据报告位于忽略的
 `.local/client-tests/<run-id>/`。只停止自身进程，只有owner label仍匹配才删除本次容器；删除本次临时凭据和JAR副本，保留诊断报告，不触碰已有Compose或数据库。
 
 本入口证明本地Chromium与实际Java的关键链路；不代表物理中文输入法、真机Android/折叠设备、macOS钥匙串或生产部署验收。更多功能按实际新增场景扩大，不能用内存fixture测试数替代真实联调结果。
+
+## 博客专项验收
+
+```bash
+./mvnw -pl blog -am test
+python3 scripts/test_blog.py --client-root /absolute/path/to/DontsKb --caddy
+```
+
+专项脚本使用本次专用 PostgreSQL/Redis/S3、独立端口和冻结 JAR；Chromium 验证真实预览、发布、页面和撤回。截图和报告保存在 `.local/blog-tests/<run-id>/`。浏览器移动视口不代表真机或物理输入法。
+
+`--caddy` 停止本轮 Vite，并通过真实 Caddy 与 Java 验证公开路径；要求 Docker 能通过 `host.docker.internal` 访问宿主回环服务。`--jar <绝对路径>` 可指定本次隔离构建的 JAR。
 
 ## 验证入口
 
@@ -151,11 +160,9 @@ Testcontainers 回收。
 
 ## 迁移与隔离
 
-真实测试从空的专用 PostgreSQL
-运行正式 [V1 账号与文档迁移](../backend-app/src/main/resources/db/migration/V1__identity_and_knowledge.sql) 、[V2 页面树迁移](../backend-app/src/main/resources/db/migration/V2__document_tree.sql)、[V3 回收站](../backend-app/src/main/resources/db/migration/V3__document_trash.sql)、[V4 标签](../backend-app/src/main/resources/db/migration/V4__document_tags.sql)、[V5 附件](../backend-app/src/main/resources/db/migration/V5__assets.sql)、[V6 附件关系](../backend-app/src/main/resources/db/migration/V6__document_attachments.sql) 、[V7 正文v2](../backend-app/src/main/resources/db/migration/V7__rich_document_content.sql)
-与 [V8 正文资源](../backend-app/src/main/resources/db/migration/V8__document_content_assets.sql)
-起步，随后执行V9–V18的导航偏好、原生正文、创建回执、知识关系、收集、发布、交换、设备与网页预览增量迁移，使用实际
-Flyway、JDBC、Mapper 与 JSONB，不使用 H2 或单独的测试 schema。搜索与历史查询/恢复复用 V1 表；新增功能使用增量迁移，不重写基线。
+真实测试从空的专用 PostgreSQL 运行正式 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，使用实际 Flyway、JDBC、Mapper 与 JSONB，不使用 H2 或单独的测试 schema。2026-11-15 经用户明确授权，旧 V1–V67 的 64 份迁移已归并为这个新库基线，覆盖账号、知识、附件、收集、发布和 Agent 的当前结构；后续新增功能从 V2 起只追加增量迁移。旧链数据库不作为当前 V1 的升级测试目标，不运行 repair、baselineOnMigrate、改写 Flyway history 或清库来适配。
+
+历史验收报告中的 Vxx 保留当时背景、命令和结果，不能视为当前基线的重跑；当前结果以本次实际执行记录为准。
 
 - 测试不读取 `DATABASE_URL`、`TEST_DATABASE_URL` 或开发 Compose 配置，不连接已有用户数据库。子进程仅继承必要 OS
   环境白名单，再注入本次容器连接，并固定加载 classpath:/application.yaml；宿主 BACKEND/Spring/Java 覆盖不能带入测试。开发脚本的
@@ -260,7 +267,7 @@ HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远
 ./mvnw -q -pl backend-app -am -DskipTests -Dspotless.check.skip=true package
 # 按作品专题构建并选定远端私有模板
 python3 scripts/test_rich_content.py
-# 仅通过私有测试子环境提供E2B Key和BACKEND_AGENT_SANDBOX_TEMPLATE_ID
+# 显式私有测试文件提供TEST_E2B_API_KEY与TEST_E2B_TEMPLATE_ID；通过公开设置API为隔离账号保存
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
 ```
 
@@ -270,7 +277,7 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 `ModelSettingsTest`和`ModelCredentialsTest`先红后绿验证CAS、精确操作回放、旧版本/owner隔离及独立GCM。`PersonalModelFactoryTest`实际HTTP检查旧任务原model/Key及根地址；`ModelNetworkBoundaryTest`在派发前拒绝字面私网。`OpenApiContractTest`限定公开元数据与writeOnly Key，拒绝chat协议。
 
-`python3 scripts/test_rich_content.py --test-class ModelSettingsPersistenceTest`只在新建专用显式TEST_DATABASE_URL中检查V39、并发幂等及密文。`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario model-settings`运行真实JAR/HTTP/PG/Redis、配置轮换后JVM重启及旧审批恢复，再经统一设置浏览器保存/冲突重载和新Responses任务；提供方明确合成。主密钥仅对测试专用进程注入，不改用户环境文件。
+`python3 scripts/test_rich_content.py --test-class ModelProfilesPersistenceTest`只在新建专用显式TEST_DATABASE_URL中检查当前V1、版本隔离、幂等及密文。`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario model-settings`运行真实JAR/HTTP/PG/Redis、配置轮换后JVM重启及旧审批恢复，再经统一设置浏览器保存/冲突重载和新Responses任务；提供方明确合成。主密钥仅对测试专用进程注入，不改用户环境文件。
 
 ## 通用代码沙箱
 
@@ -290,3 +297,26 @@ DemandSandboxTest覆盖普通构建/状态/关闭零实例、单次初始化与�
 ### 会话历史事项定位
 
 `python3 scripts/test_agent.py --client-root ../DontsKb --scenario history` 使用本轮专用 PostgreSQL/Redis/S3、确定性 Responses 模型传输和真实 Java/API/SSE/浏览器。它生成真实的两项收集提案，覆盖跨会话/多项选择、焦点交接、旧链接、实际确认回执、桌面及窄屏浅深色。JDBC 测试仅使用入口显式提供的 `TEST_DATABASE_URL`，不回退日常库。证据位于本轮 `.local/agent-tests/<runId>/`；不启用 trace/HAR，不把确定性模型当成真实推理验收。
+
+### 联合功能、微批与真实图文任务
+
+`python3 scripts/test_agent.py --client-root ../DontsKb --scenario experience` 依次运行 all、history、model-settings。第一场执行质量/JDBC并冻结产物，后两场复用同一JAR；汇总入口拒绝 skip-jdbc/skip-browser，部分复跑使用单场入口并明确原构建证据。`experience-report.json` 不把合成提供方标成真实模型。
+
+流式负载另在两个独立新库执行 `python3 scripts/agent_performance_acceptance.py --mode legacy --output <新目录>` 和对应 `--mode batched`。负载固定为两任务各2000个16字节片段、5ms节奏；微批实际走生产 StreamDeltaBuffer 与原子appendDeltas。报告 SQL、WAL、批次、首提交和负载结束后的一次取消；单次结果不是p95，整库WAL包括后台写入。并行工作树可显式设置 AGENT_MAVEN_LOCK_WRAPPER，不能绕过会话约定的构建锁。
+
+真实模式命令为 `python3 scripts/test_agent_sandbox.py --client-root ../DontsKb --real-e2b --real-model --model-supports-vision --env-file agent-model.env --scenario mysql --runs 3`。只对已核实支持图片的模型声明该选项。密钥仅从显式私有文件读取，本次独立账号通过公开API创建模型配置和会话选择；没有Key或真实服务不得回退。每次使用原始中文MySQL目标，等待真实图像检查、审批、正文保存与回执；失败不补人工ID或手动继续。mysql-report将业务成功与清理后的最终成功分开，截图不把加载态或导航SVG当成工具结果/文章图表。
+
+
+## 博客 HTML 缓存验证
+
+`./mvnw -pl blog -am test` 包含页面过滤、提交后失效、超大HTML及缓存未命中测试。真实 Redis 测试 `RedisBlogPageCacheIntegrationTest` 默认由系统属性门控；仅针对本轮新建的专用 Redis 运行 `./mvnw -pl blog -am -Dtest=RedisBlogPageCacheTest,RedisBlogPageCacheIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false -Dblog.cache.test.redis.port=<本轮专用端口> test`，不得指向日常 Redis。
+
+`python3 scripts/test_blog.py --client-root /absolute/path/to/DontsKb --jar <本轮JAR> --caddy` 验证完整页面MISS/HIT、更新/撤回失效、真实预览隔离与分页；暂停本轮专用PostgreSQL时，已缓存页面仍须返回200/HIT，以证明命中不查数据库。脚本在完成认证浏览器验收后，仅暂停自己启动的Redis容器，验证匿名页面返回200/BYPASS；finally恢复并确认HIT，再清理本轮资源。报告增加 `cache-outage-report.json` 与 `cache-sample.json`，后者是首次/重复请求的本地样本，不是生产压测。
+
+## 验收脚本与临时产物
+
+Python入口及分类见[脚本导航](../scripts/README.md)。`scripts/test_agent.py`等原命令不变，11个内部场景集中到`scripts/acceptance/agent/`，通过包导入共享，不能把它们直接当CLI执行。命令从仓库外按绝对路径启动同样可定位仓库；验证器不依赖日常PYTHONPATH或数据库环境。
+
+`StructuredToolHarnessTest`直接创建的Harness显式使用JUnit `@TempDir`，实际会话日志留在测试临时目录并自动清理；不关闭框架行为来规避落盘，也不在仓库复用会话。源码树`.agentscope/`作为生成产物忽略，不纳入Git。隔离验收的`.local/`证据仍按原流程保留，不能与临时框架工作区混删。
+
+单V1基线专项使用`python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT`：已有入口创建一次性PG并显式注入TEST_DATABASE_URL，验证V1幂等、后续V2及非空未管理schema拒绝。CI在普通integration之后显式运行；不把此类加入未提供专用库的通用Failsafe扫描，也不以未运行冒充通过。

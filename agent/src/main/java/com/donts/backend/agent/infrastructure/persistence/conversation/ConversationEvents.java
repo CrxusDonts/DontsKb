@@ -41,7 +41,27 @@ public class ConversationEvents {
    * @param payload 事件载荷
    */
   public void append(TaskRow task, ConversationEventKind kind, EventPayload payload) {
-    append(task, kind.getCode(), payload);
+    append(task.getId(), task.getConversationId(), kind.getCode(), payload);
+  }
+
+  /** Append a stream event using the identifiers from the locked minimal projection. */
+  public void append(
+      String taskId, String conversationId, ConversationEventKind kind, EventPayload payload) {
+    append(taskId, conversationId, kind.getCode(), payload);
+  }
+
+  /**
+   * Append a stream boundary and return its committed-transaction sequence.
+   *
+   * @param taskId owning task
+   * @param conversationId owning conversation
+   * @param kind event kind
+   * @param payload event payload
+   * @return allocated conversation sequence
+   */
+  public long appendWithSequence(
+      String taskId, String conversationId, ConversationEventKind kind, EventPayload payload) {
+    return append(taskId, conversationId, kind.getCode(), payload);
   }
 
   /**
@@ -52,24 +72,23 @@ public class ConversationEvents {
    * @param payload 事件载荷
    */
   public void append(TaskRow task, SandboxEventKind kind, EventPayload payload) {
-    append(task, kind.getCode(), payload);
+    append(task.getId(), task.getConversationId(), kind.getCode(), payload);
   }
 
   /**
    * 按内部事件编码追加载荷，供强类型枚举重载统一委派。
    */
-  private void append(TaskRow task, String kind, EventPayload payload) {
+  private long append(String taskId, String conversationId, String kind, EventPayload payload) {
     // 序号推进与事件插入共同提交；插入失败时连同调用方业务修改一起回滚。
-    long sequence = mapper.sequence(task.getConversationId());
+    long sequence = mapper.sequence(conversationId);
     mapper.event(
         UUID.randomUUID().toString(),
-        task.getConversationId(),
-        task.getId(),
+        conversationId,
+        taskId,
         sequence,
         kind,
         JsonUtils.toJson(payload));
     // SQL 执行成功尚不代表提交成功；回滚不通知，避免观察者提前续读后漏掉事件。
-    String conversationId = task.getConversationId();
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
       TransactionSynchronizationManager.registerSynchronization(
           new TransactionSynchronization() {
@@ -81,6 +100,7 @@ public class ConversationEvents {
     } else {
       signal.signal(conversationId);
     }
+    return sequence;
   }
 
   /**

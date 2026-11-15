@@ -102,4 +102,40 @@ class TemporaryAssetSafetyTest {
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INTERNAL_ERROR));
   }
+
+  @Test
+  void rangeReadChecksOwnerExpiryAndUsesBoundedStorage() throws Exception {
+    var repo = mock(EphemeralObjects.class);
+    var storage = mock(ObjectStorage.class);
+    var owner = UUID.randomUUID().toString();
+    var place =
+        new TaskFilePlacement(
+            UUID.randomUUID().toString(),
+            UUID.randomUUID().toString(),
+            TaskFileArea.RUNS,
+            UUID.randomUUID().toString(),
+            "result.txt");
+    var asset =
+        Asset.preparePlaced(owner, "result.txt", "text/plain", new byte[100], Instant.EPOCH, place);
+    var row =
+        EphemeralObject.builder()
+            .asset(asset)
+            .operationId(UUID.randomUUID().toString())
+            .state(TemporaryAssetState.STORED)
+            .expiresAt(Instant.now().plusSeconds(100))
+            .build();
+    when(repo.find(owner, asset.id())).thenReturn(Optional.of(row));
+    var service =
+        new TemporaryAssets(repo, mock(AssetUploadRequests.class), storage, Clock.systemUTC());
+    var range =
+        TemporaryAssets.class.getMethod(
+            "readTemporaryRange", String.class, String.class, long.class, int.class);
+    var storageRange =
+        ObjectStorage.class.getMethod("readRange", String.class, long.class, int.class, long.class);
+    when(storageRange.invoke(storage, asset.objectKey(), 7L, 10, 100L)).thenReturn(new byte[10]);
+    assertThat((byte[]) range.invoke(service, owner, asset.id(), 7L, 10)).hasSize(10);
+    assertThatThrownBy(() -> range.invoke(service, "other", asset.id(), 7L, 10))
+        .hasCauseInstanceOf(BusinessException.class);
+    verify(storage, never()).read(anyString(), anyLong());
+  }
 }

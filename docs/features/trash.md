@@ -34,7 +34,7 @@ ID、owner、原状态和 `baseRevision`，并发普通保存不能被覆盖。
 
 恢复时仅清除目标文档导航，使其成为根；此前提升为根的孩子保持为根，不自动重新挂回。恢复不会倒退修订、改写旧历史或重建子树。
 
-新增迁移 `V3__document_trash.sql` 为文档表增加可空 `trashed_at` 和回收站部分索引，不重写已应用迁移，不删除现有数据。
+当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含文档表可空 `trashed_at` 和回收站部分索引（原 V3 切片）；软删除保留现有数据。
 
 ## 验证边界
 

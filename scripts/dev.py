@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
-from agent_config import load_agent_config
+from agent_config import java_agent_environment, load_agent_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,7 +101,7 @@ def main() -> int:
             raise RuntimeError('Built JAR missing; run ./mvnw verify first.')
         # Java 子进程只使用本仓库配置，防止宿主 Spring/JVM 参数覆盖专用连接。
         environment = {
-            key: value for key, value in environment.items()
+            key: value for key, value in java_agent_environment(environment).items()
             if not key.startswith('SPRING_')
             and key not in {'JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'}
         }

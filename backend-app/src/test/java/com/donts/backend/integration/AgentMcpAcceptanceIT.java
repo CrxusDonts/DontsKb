@@ -41,6 +41,7 @@ import reactor.core.publisher.Mono;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentMcpAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired McpTools tools;
   @Autowired IdentityApi identity;
@@ -93,6 +94,7 @@ class AgentMcpAcceptanceIT {
                 "mcp-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-contract-password-2026")
             .id();
+    PersonalModelFixture.select(modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     session =
         new SessionReference(
@@ -127,7 +129,7 @@ class AgentMcpAcceptanceIT {
     }
     connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var toolkit = tools.attach(new Toolkit(), lease);
+    var toolkit = tools.attachV2(new Toolkit(), lease);
     String directory =
         text(
             toolkit
@@ -145,11 +147,11 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var toolkit = tools.attach(new Toolkit(), lease);
+    var toolkit = tools.attachV2(new Toolkit(), lease);
     var tool = toolkit.getTool(McpTools.QUERY);
     var input =
         Map.<String, Object>of(
-            "connectionId", c.id(), "tool", "lookup", "argsJson", "{\"q\":\"重放证据\"}");
+            "connectionId", c.id(), "tool", "lookup", "args", Map.of("q", "重放证据"));
     var call = param("replay-call", McpTools.QUERY, input);
     String first = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20))),
         second = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20)));
@@ -158,7 +160,7 @@ class AgentMcpAcceptanceIT {
         param(
             "replay-call",
             McpTools.QUERY,
-            Map.of("connectionId", c.id(), "tool", "lookup", "argsJson", "{\"q\":\"改变参数\"}"));
+            Map.of("connectionId", c.id(), "tool", "lookup", "args", Map.of("q", "改变参数")));
     Mono<ToolResultBlock> changedCall = tool.callAsync(changedInput);
     Duration timeout = Duration.ofSeconds(10);
     assertThatThrownBy(() -> changedCall.block(timeout)).isInstanceOf(BusinessException.class);
@@ -170,7 +172,7 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     var grant = connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var tool = tools.attach(new Toolkit(), lease).getTool(McpTools.QUERY);
+    var tool = tools.attachV2(new Toolkit(), lease).getTool(McpTools.QUERY);
     try (var client = HttpClient.newHttpClient()) {
       control(client, "arm");
       var future =
@@ -185,8 +187,8 @@ class AgentMcpAcceptanceIT {
                                   c.id(),
                                   "tool",
                                   "lookup",
-                                  "argsJson",
-                                  "{\"q\":\"不可外发\"}")))
+                                  "args",
+                                  Map.of("q", "不可外发"))))
                       .block(java.time.Duration.ofSeconds(20)));
       try {
         await("MCP 服务已进入受控初始化等待")
@@ -204,14 +206,7 @@ class AgentMcpAcceptanceIT {
 
   private com.donts.backend.agent.application.task.dto.ExecutionLease lease() {
     String c = tasks.createConversation(owner, op()).id();
-    tasks.enqueue(
-        session,
-        c,
-        op(),
-        "MCP test",
-        AgentPersistenceAcceptanceIT.MODEL,
-        TaskKind.RESEARCH,
-        List.of());
+    tasks.enqueue(session, c, op(), "MCP test", TaskKind.AGENT, List.of());
     return tasks.claim().orElseThrow();
   }
 }

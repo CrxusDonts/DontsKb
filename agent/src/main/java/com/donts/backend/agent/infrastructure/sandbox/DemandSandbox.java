@@ -33,6 +33,10 @@ public final class DemandSandbox implements ManagedSandbox {
    */
   @Getter private final ExecutionInputs inputs;
 
+  /** 避免恢复与门面 I/O 交错，等待可响应取消。 */
+  private final java.util.concurrent.locks.ReentrantLock ioGate =
+      new java.util.concurrent.locks.ReentrantLock();
+
   /**
    * 唯一实际会话，不持久化连接秘密。
    */
@@ -41,7 +45,8 @@ public final class DemandSandbox implements ManagedSandbox {
   /**
    * 首次启动失败不可隐式重试。
    */
-  private volatile RuntimeException failure;
+  private final java.util.concurrent.atomic.AtomicReference<RuntimeException> failure =
+      new java.util.concurrent.atomic.AtomicReference<>();
 
   /**
    * 生命周期关闭标记，避免框架与产品重复回收。
@@ -52,26 +57,67 @@ public final class DemandSandbox implements ManagedSandbox {
     this(factory, null, ExecutionInputs.empty());
   }
 
+  /** 只有产品完成原实例检查点和关闭后才允许更换。 */
+  private java.util.function.Consumer<E2bRunSession> recovery;
+
+  /**
+   * 设置受产品围栏保护的原实例回收和检查点流程。
+   *
+   * @param handler 恢复时处理原会话
+   */
+  public void configureRecovery(java.util.function.Consumer<E2bRunSession> handler) {
+    recovery = java.util.Objects.requireNonNull(handler);
+  }
+
   public synchronized E2bRunSession session() {
-    if (closed || Thread.currentThread().isInterrupted()) {
+    if (Thread.currentThread().isInterrupted()) {
+      CancellationException cancelled = new CancellationException();
+      failure.compareAndSet(null, cancelled);
+      throw failure.get();
+    }
+    if (closed) {
       throw new CancellationException();
     }
-    if (failure != null) {
-      throw failure;
+    RuntimeException latched = failure.get();
+    if (latched != null) {
+      throw latched;
+    }
+    if (session != null && recovery != null) {
+      try {
+        session.sandbox().throwIfFailed();
+      } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
+        if (!session.sandbox().hasRenewalFailure()) {
+          throw failed;
+        }
+        try {
+          recovery.accept(session);
+          session = null;
+        } catch (RuntimeException recoveryFailure) {
+          failure.compareAndSet(null, recoveryFailure);
+          throw failure.get();
+        }
+      }
     }
     if (session == null) {
       try {
         session = factory.get();
       } catch (RuntimeException failed) {
-        failure = failed;
-        throw failed;
+        failure.compareAndSet(null, failed);
+        throw failure.get();
       }
     }
     return session;
   }
 
-  public FencedSandbox materialize() {
-    return session().sandbox();
+  public ManagedSandbox materialize() {
+    enterIo();
+    try {
+      session();
+      return this;
+
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   public Optional<E2bRunSession> current() {
@@ -122,7 +168,13 @@ public final class DemandSandbox implements ManagedSandbox {
 
   @Override
   public ExecResult exec(RuntimeContext context, String command, Integer timeout) throws Exception {
-    return session().sandbox().exec(context, command, timeout);
+    enterIo();
+    try {
+      return session().sandbox().exec(context, command, timeout);
+
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   @Override
@@ -132,12 +184,35 @@ public final class DemandSandbox implements ManagedSandbox {
 
   @Override
   public void uploadFile(String path, byte[] bytes) throws Exception {
-    session().sandbox().uploadFile(path, bytes);
+    enterIo();
+    try {
+      session().sandbox().uploadFile(path, bytes);
+
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   @Override
   public byte[] downloadFile(String path) throws Exception {
-    return session().sandbox().downloadFile(path);
+    enterIo();
+    try {
+      return session().sandbox().downloadFile(path);
+
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  private void enterIo() {
+    try {
+      ioGate.lockInterruptibly();
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      CancellationException cancelled = new CancellationException();
+      failure.compareAndSet(null, cancelled);
+      throw failure.get();
+    }
   }
 
   @Override
@@ -159,11 +234,24 @@ public final class DemandSandbox implements ManagedSandbox {
 
   @Override
   public void throwIfFailed() {
-    if (failure != null) {
-      throw failure;
+    RuntimeException latched = failure.get();
+    if (latched != null) {
+      throw latched;
     }
     if (session != null) {
-      session.sandbox().throwIfFailed();
+      try {
+        session.sandbox().throwIfFailed();
+      } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
+        if (recovery == null || !session.sandbox().hasRenewalFailure()) {
+          throw failed;
+        }
+        enterIo();
+        try {
+          session();
+        } finally {
+          ioGate.unlock();
+        }
+      }
     }
   }
 }

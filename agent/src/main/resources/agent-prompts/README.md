@@ -2,11 +2,12 @@
 
 这些 UTF-8 Markdown 文件是 DontsKb 的产品提示词，随 `agent` 模块打包进 JAR。服务启动时一次加载全部目录条目，之后使用不可变缓存；修改后重新构建并重启服务生效，不热读文件，也不从工作目录或用户材料覆盖。
 
-- `personal-agent.md`：当前统一个人 Agent 的主规则。
+- `personal-agent.md`：冻结 v1 工具契约的在途个人 Agent 主规则。
+- `personal-agent-v2.md`：冻结 v2 工具契约的新任务主规则，使用版本引用并根据 verification 完整性决定是否检查。
 - `sandbox.md`：按需执行环境的附加规则，与主规则拼接；不会因此创建沙箱或授予工具权限。
 - `answer.md`、`research.md`、`document-edit.md`、`capture.md`、`mcp-action.md`：既有受限执行入口的角色提示。
 - `completion/`：完成检查模板、任务范围、写入/研究判定标准及缺口反馈。
-- `context/`：历史未完输出、冻结材料、执行输入、实时个人记忆的上下文模板。
+- `context/`：历史未完输出、冻结材料和工作集、执行输入、实时个人记忆的上下文模板。
 - `code-artifact-correction.md`：代码作品缺少正式保存回执时的纠正提示。
 
 文件内容原样交给模型，Markdown 标题、列表也属于提示词；没有隐藏的 front matter。加载时只去掉文件末尾空白。保持 UTF-8；缺失、空白、读取失败或参数拼写错误都会导致启动失败，不回退另一份代码内字符串。

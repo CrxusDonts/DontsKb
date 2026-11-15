@@ -24,7 +24,10 @@ public enum CandidateState {
   /**
    * 已绑定正式产品提案，模型不可原地修改。
    */
-  SUBMITTED("awaiting_approval", "已提交批准");
+  SUBMITTED("awaiting_approval", "已提交批准"),
+
+  /** 显式放弃，保留历史与原因。 */
+  ABANDONED("abandoned", "已放弃");
 
   /**
    * 工具协议稳定编码。

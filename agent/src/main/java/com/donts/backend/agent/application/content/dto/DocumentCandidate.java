@@ -18,6 +18,7 @@ import lombok.Builder;
  * @param payload      冻结的完整原生批准输入
  * @param view         返回模型的原始结果
  * @param proposalId   已绑定的正式提案身份
+ * @param abandonReason 显式放弃时保存的说明
  */
 @Builder(toBuilder = true)
 public record DocumentCandidate(
@@ -33,4 +34,5 @@ public record DocumentCandidate(
     int attempts,
     String payload,
     CandidateView view,
-    String proposalId) {}
+    String proposalId,
+    String abandonReason) {}

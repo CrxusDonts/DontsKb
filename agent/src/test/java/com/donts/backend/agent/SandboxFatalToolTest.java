@@ -76,6 +76,7 @@ class SandboxFatalToolTest {
             sdk,
             fixture.lease,
             SandboxRun.builder()
+                .credentialVersion("version")
                 .id("sandbox")
                 .ownerId("owner")
                 .templateId("fixed")
@@ -89,7 +90,11 @@ class SandboxFatalToolTest {
     var session =
         new E2bRunSession(
             remote,
-            SandboxRun.builder().id("sandbox").ownerId("owner").build(),
+            SandboxRun.builder()
+                .credentialVersion("version")
+                .id("sandbox")
+                .ownerId("owner")
+                .build(),
             runs,
             SandboxFixtures.connection());
     var bridge = mock(E2bSessionBridge.class);
@@ -134,7 +139,8 @@ class SandboxFatalToolTest {
     var arguments =
         shell
             ? Map.<String, Object>of("command", "printf hello")
-            : Map.<String, Object>of("manifestJson", JsonUtils.toJson(manifest));
+            : Map.<String, Object>of(
+                "manifest", JsonUtils.fromJson(JsonUtils.toJson(manifest), Map.class));
     var model =
         fixture.model(
             (messages, tools) ->
@@ -152,7 +158,7 @@ class SandboxFatalToolTest {
                         .build()
                     : fixture.text());
     var factory = mock(AgentModelFactory.class);
-    when(factory.create(any())).thenReturn(model);
+    when(factory.createBound(any())).thenReturn(model);
     var state = spy(new InMemoryAgentStateStore());
     var fabricated = new AtomicBoolean();
     var diagnosis = new AtomicReference<String>("");
@@ -180,17 +186,23 @@ class SandboxFatalToolTest {
     doAnswer(record).when(state).saveIfVersion(any(), any(), any(), any(State.class), anyLong());
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
+    var knowledge =
+        mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
+    var currentCore = CurrentEngineFixtures.core(fixture.lease, false);
+    when(knowledge.toolkit(fixture.lease)).thenReturn(currentCore);
+    var capture = mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
+    when(capture.toolkit(fixture.lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
     var engine =
         new AgentScopeEngine(
             new AgentModelProperties(),
             memory,
-            fixture.knowledge,
-            fixture.mcp,
-            fixture.action,
+            knowledge,
+            CurrentEngineFixtures.mcp(fixture.lease),
+            CurrentEngineFixtures.action(fixture.lease),
             fixture.edit,
             fixture.candidateTools,
             ArtifactFixtures.tools(),
-            fixture.capture,
+            capture,
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),
             mock(CompletionReviewer.class),
@@ -198,7 +210,11 @@ class SandboxFatalToolTest {
             fixture.tasks,
             Schedulers.immediate(),
             factory,
-            execution);
+            execution,
+            CurrentEngineFixtures.capabilities(fixture.lease, true, false),
+            CurrentEngineFixtures.candidate(fixture.lease),
+            CurrentEngineFixtures.artifact(fixture.lease));
+    CurrentEngineFixtures.model(engine, fixture.lease);
     Throwable error =
         catchThrowable(() -> engine.execute(fixture.lease, ignored -> {}, () -> true));
     if (!shell) {
@@ -232,7 +248,12 @@ class SandboxFatalToolTest {
         com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
             .ownerId("owner")
             .build();
-    var run = SandboxRun.builder().id("sandbox").deadline(Instant.now().plusSeconds(600)).build();
+    var run =
+        SandboxRun.builder()
+            .credentialVersion("version")
+            .id("sandbox")
+            .deadline(Instant.now().plusSeconds(600))
+            .build();
     var remote =
         new FencedSandbox(
             sdk, lease, run, mock(SandboxRuns.class), mock(SandboxFileTransfer.class), commands);
@@ -275,6 +296,7 @@ class SandboxFatalToolTest {
             .build();
     var run =
         SandboxRun.builder()
+            .credentialVersion("version")
             .id("sandbox")
             .ownerId("owner")
             .taskId("task")

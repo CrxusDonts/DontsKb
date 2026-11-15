@@ -105,6 +105,7 @@ class SandboxPersistenceTest {
       assertThat(sandboxes.options(other, task)).isEqualTo(ExecutionInputs.empty());
       var sandbox =
           SandboxRun.builder()
+              .credentialVersion("version")
               .id(UUID.randomUUID().toString())
               .ownerId(owner)
               .taskId(task)
@@ -138,6 +139,68 @@ class SandboxPersistenceTest {
           .isFalse();
       assertThat(sandboxes.save(sandbox.toBuilder().status("closed").revision(2).build(), 1))
           .isTrue();
+      Instant extended =
+          sandbox.deadline().plusSeconds(300).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+      assertThat(
+              sandboxes.save(
+                  sandbox.toBuilder().status("closed").revision(3).deadline(extended).build(), 2))
+          .isTrue();
+      try (Connection check = source.getConnection();
+          PreparedStatement query =
+              check.prepareStatement("SELECT deadline FROM agent_sandbox_runs WHERE id=?")) {
+        query.setString(1, sandbox.id());
+        try (ResultSet row = query.executeQuery()) {
+          assertThat(row.next()).isTrue();
+          assertThat(row.getTimestamp(1).toInstant()).isEqualTo(extended);
+        }
+      }
+      var active =
+          sandbox.toBuilder()
+              .id(UUID.randomUUID().toString())
+              .operationId(UUID.randomUUID().toString())
+              .status("running")
+              .remoteId("owned-remote")
+              .deadline(Instant.now().plusSeconds(90))
+              .revision(1)
+              .build();
+      sandboxes.insert(active);
+      var renewed =
+          active.toBuilder().deadline(active.deadline().plusSeconds(500)).revision(2).build();
+      var racedStore =
+          org.mockito.Mockito.mock(
+              com.donts.backend.agent.application.sandbox.port.SandboxStore.class,
+              org.mockito.AdditionalAnswers.delegatesTo(sandboxes));
+      var race = new java.util.concurrent.atomic.AtomicBoolean();
+      org.mockito.Mockito.doAnswer(
+              call -> {
+                SandboxRun candidate = call.getArgument(0);
+                long revision = call.getArgument(1);
+                if (race.compareAndSet(false, true)) {
+                  assertThat(sandboxes.save(renewed, 1)).isTrue();
+                  return false;
+                }
+                return sandboxes.save(candidate, revision);
+              })
+          .when(racedStore)
+          .save(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+      var remote =
+          org.mockito.Mockito.mock(
+              com.donts.backend.agent.application.sandbox.port.SandboxControl.class);
+      var runs =
+          new com.donts.backend.agent.application.sandbox.SandboxRuns(
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.task.port.TaskFence.class),
+              racedStore,
+              org.mockito.Mockito.mock(com.donts.backend.identity.api.ExecutionIdentity.class),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.sandbox.port.SandboxAvailability.class),
+              remote,
+              java.time.Clock.systemUTC());
+      runs.requestClose(owner, active.id(), "session_closed");
+      var closed = sandboxes.find(owner, active.id()).orElseThrow();
+      assertThat(closed.status()).isEqualTo("closed");
+      assertThat(closed.deadline()).isEqualTo(renewed.deadline());
+      org.mockito.Mockito.verify(remote).kill(owner, "version", "owned-remote");
       var budget =
           session.getMapper(
               com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);

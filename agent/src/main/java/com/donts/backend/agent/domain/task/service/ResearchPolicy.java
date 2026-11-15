@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.Link;
+import org.commonmark.parser.Parser;
 
 public final class ResearchPolicy {
   /**
@@ -41,6 +44,27 @@ public final class ResearchPolicy {
       }
     }
     return found;
+  }
+
+  public static boolean currentCitationsValid(String answer, Set<String> materials) {
+    boolean[] valid = {true};
+    Parser.builder()
+        .build()
+        .parse(answer)
+        .accept(
+            new AbstractVisitor() {
+              @Override
+              public void visit(Link link) {
+                String destination = link.getDestination();
+                String prefix = "dontskb-material:";
+                if (destination.regionMatches(true, 0, prefix, 0, prefix.length())
+                    && !materials.contains(destination.substring(prefix.length()))) {
+                  valid[0] = false;
+                }
+                visitChildren(link);
+              }
+            });
+    return valid[0];
   }
 
   public static boolean passed(

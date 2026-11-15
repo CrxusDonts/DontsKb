@@ -148,7 +148,7 @@ public class TavilyTools {
 
   public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
-    if (!gateway.available()) {
+    if (!gateway.available(lease.ownerId(), lease.taskId())) {
       return toolkit;
     }
     for (TavilyOperation operation : TavilyOperation.values()) {
@@ -157,7 +157,7 @@ public class TavilyTools {
               .name(operation.getCode())
               .description(description(operation))
               .readOnly(true)
-              .concurrencySafe(false)
+              .concurrencySafe(operation == TavilyOperation.SEARCH)
               .inputSchema(schema(operation));
       toolkit.registerTool(
           new ToolBase(definition) {
@@ -196,7 +196,13 @@ public class TavilyTools {
             researchResult(
                 lease, (String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID), active);
       } else {
-        TavilyResponse response = gateway.execute(request, () -> authorize(lease, active), active);
+        TavilyResponse response =
+            gateway.execute(
+                lease.ownerId(),
+                gateway.credentialVersion(lease.ownerId(), lease.taskId()),
+                request,
+                () -> authorize(lease, active),
+                active);
         authorize(lease, active);
         result =
             freeze(

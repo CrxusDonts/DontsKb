@@ -16,7 +16,7 @@ class SandboxAcceptanceConfigTest(unittest.TestCase):
     def test_real_mode_without_key_cannot_fall_back_to_synthetic(self):
         module=self.module()
         with self.assertRaises(RuntimeError):module.validate_real_environment({})
-        self.assertEqual(module.validate_real_environment({'E2B_SANDBOX_API_KEY':'fixture-only'})['BACKEND_AGENT_SANDBOX_E2B_API_KEY'],'fixture-only')
+        self.assertEqual(module.validate_real_environment({'TEST_E2B_API_KEY':'fixture-only','TEST_E2B_TEMPLATE_ID':'test-template'})['TEST_E2B_API_KEY'],'fixture-only')
     def test_full_mode_has_an_explicit_entrypoint_and_never_claims_a_real_provider_from_flag_alone(self):
         module=self.module()
         self.assertTrue(callable(module.full_acceptance))
@@ -25,7 +25,7 @@ class SandboxAcceptanceConfigTest(unittest.TestCase):
         self.assertTrue(report['syntheticSandbox'])
         self.assertFalse(report['modelVerified'])
     def test_remote_cleanup_only_selects_this_run_operations_and_role(self):
-        import agent_sandbox_acceptance as module
+        import scripts.acceptance.agent.sandbox as module
         rows=[{'sandboxID':'ours','metadata':{'dontskb_operation':'op-a','dontskb_role':'agent-code-v1'}},{'sandboxID':'other','metadata':{'dontskb_operation':'op-b','dontskb_role':'agent-code-v1'}},{'sandboxID':'wrong-role','metadata':{'dontskb_operation':'op-a','dontskb_role':'other'}},{'sandboxID':'../unsafe','metadata':{'dontskb_operation':'op-a','dontskb_role':'agent-code-v1'}}]
         self.assertEqual(module.owned_instances(rows,{'op-a'}),['ours'])
     def test_browser_claims_come_from_the_executed_browser_report(self):

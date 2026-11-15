@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.content.render;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
@@ -204,7 +205,8 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   }
 
   @Override
-  public List<RenderedPage> render(ArtifactKind kind, ValidatedSource source) {
+  public List<RenderedPage> render(
+      ExecutionLease lease, ArtifactKind kind, ValidatedSource source) {
     if (kind == ArtifactKind.HTML) {
       throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "HTML仅结构检查，不执行。");
     }
@@ -216,6 +218,8 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
     try {
       SandboxSessionSpec session =
           SandboxSessionSpec.builder()
+              .ownerId(lease.ownerId())
+              .credentialVersion(runtime.credentialVersion(lease.ownerId(), lease.taskId()))
               .operationId(UUID.randomUUID().toString())
               .deadline(Instant.now().plusSeconds(90))
               .mayCreate(true)

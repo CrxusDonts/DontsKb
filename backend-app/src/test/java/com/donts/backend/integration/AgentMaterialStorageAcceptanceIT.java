@@ -8,7 +8,6 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 class AgentMaterialStorageAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired KnowledgeMaterials materials;
   @Autowired KnowledgeApi knowledge;
   @Autowired IdentityApi identity;
@@ -57,7 +57,8 @@ class AgentMaterialStorageAcceptanceIT {
                 "blob-" + UUID.randomUUID().toString().substring(0, 10),
                 "isolated-material-password-2026")
             .id();
-    var session = new SessionReference(owner, "b".repeat(64));
+    PersonalModelFixture.select(modelProfiles, owner);
+    var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String text = "冻结正文".repeat(4000);
     var doc =
         knowledge.createDocument(
@@ -75,8 +76,7 @@ class AgentMaterialStorageAcceptanceIT {
             conversation,
             UUID.randomUUID().toString(),
             "恢复材料",
-            AgentPersistenceAcceptanceIT.MODEL,
-            TaskKind.RESEARCH,
+            TaskKind.AGENT,
             List.of(frozen));
     var lease = tasks.claim().orElseThrow();
     var uploaded =

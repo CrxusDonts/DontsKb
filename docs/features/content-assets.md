@@ -1,5 +1,7 @@
 # 正文图片、文件与历史资源
 
+数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
+
 [文档导航](../README.md) · [正文规则](rich-content.md) · [Markdown交换](markdown.md) · [私有附件](assets.md)
 
 当前原生正文使用 `assetImage` 和 `attachment` 节点。先上传资源，再把返回的id、filename、mimeType和size写入节点属性；blockId在正文内唯一，alt为可选说明：

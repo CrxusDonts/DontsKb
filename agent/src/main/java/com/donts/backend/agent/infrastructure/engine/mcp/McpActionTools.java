@@ -50,10 +50,8 @@ public class McpActionTools {
    */
   private static final String TOOL = "tool";
 
-  /**
-   * 工具输入中的JSON参数文本字段名。
-   */
-  private static final String ARGS_JSON = "argsJson";
+  /** 原生对象参数字段名。 */
+  private static final String ARGS = "args";
 
   /**
    * 连接授权存储，校验owner、设备、目录版本和撤销状态。
@@ -103,7 +101,7 @@ public class McpActionTools {
         });
   }
 
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkitV2(ExecutionLease lease) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
@@ -191,28 +189,33 @@ public class McpActionTools {
     kit.registerTool(
         new SchemaOnlyTool(
             PREPARE,
-            "准备不可变外部服务操作。argsJson必须含resourceId和baseRevision，不得自行提供operationId或inputHash。没有实际写入权限，只能交用户确认完整参数、风险、目标和版本。",
+            "准备不可变外部操作。args为对象，必须含resourceId和baseRevision，不得提供operationId或inputHash；交用户确认。",
             ToolSchemas.object(
                 Map.of(
                     CONNECTION_ID,
                     ToolSchemas.string(),
                     TOOL,
                     ToolSchemas.string(),
-                    ARGS_JSON,
-                    ToolSchemas.string()),
-                List.of(CONNECTION_ID, TOOL, ARGS_JSON))));
+                    ARGS,
+                    ToolSchemas.openObject()),
+                List.of(CONNECTION_ID, TOOL, ARGS))));
     return kit;
   }
 
   @SuppressWarnings("unchecked")
-  public void prepare(ExecutionLease l, ToolUseBlock call) {
+  public void prepareV2(ExecutionLease l, ToolUseBlock call) {
     // 1. 校验提案参数与负载，不允许模型提供服务端幂等字段。
     if (!PREPARE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String connection = text(call, CONNECTION_ID);
     String tool = text(call, TOOL);
-    String json = text(call, ARGS_JSON);
+    Object raw = call.getInput().get(ARGS);
+    if (!call.getInput().keySet().equals(Set.of(CONNECTION_ID, TOOL, ARGS))
+        || !(raw instanceof Map<?, ?>)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String json = JsonUtils.toJson(raw);
     if (json.getBytes(StandardCharsets.UTF_8).length > 16384) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }

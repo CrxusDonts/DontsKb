@@ -16,6 +16,7 @@ import lombok.Builder;
  * @param sandbox  新沙箱事件安全元数据，可为空
  * @param fallback 历史类型解析迁移后保留的回退标记，新事件不写入
  * @param executionItem 脱敏执行项摘要，可空；完整输入返回通过详情接口读取
+ * @param messageId 片段或消息关闭事件对应的稳定消息标识
  */
 @Builder
 public record EventPayload(
@@ -26,8 +27,9 @@ public record EventPayload(
     String reason,
     Boolean fallback,
     SandboxEventView sandbox,
-    ExecutionItem executionItem) {
+    ExecutionItem executionItem,
+    String messageId) {
   public EventPayload(TaskView task, String text, String code) {
-    this(task, text, code, null, null, null, null, null);
+    this(task, text, code, null, null, null, null, null, null);
   }
 }

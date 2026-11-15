@@ -46,6 +46,8 @@ public interface PublishingRepository {
   void saveOperation(
       String ownerId, String operationId, String requestHash, PublicationReceipt receipt);
 
+  boolean publicPageExists(String siteKey, String slug);
+
   Page<Published> publicPosts(
       String siteKey, String query, String tag, boolean chronological, int page, int pageSize);
 

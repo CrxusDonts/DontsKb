@@ -3,6 +3,8 @@ package com.donts.backend.agent.application.content.artifact;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
+import com.donts.backend.agent.application.content.dto.CandidateSettlement;
+import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
@@ -105,15 +107,18 @@ public class DocumentArtifacts {
     }
   }
 
-  private static void validatePrevious(DocumentArtifact old, ArtifactCommand command) {
+  private static void validatePrevious(
+      ExecutionLease lease, DocumentArtifact old, ArtifactCommand command, boolean v2) {
     if (old != null
         && (command.expectedVersion() == null
             || command.expectedVersion() != old.version()
             || old.state() == ArtifactState.BOUND
             || old.state() == ArtifactState.STOPPED
+            || old.state() == ArtifactState.ABANDONED
             || old.state() == ArtifactState.UNAVAILABLE
             || old.state() == ArtifactState.PREPARING
-            || old.version() >= 3
+            || old.version() - 1
+                >= (v2 && lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2)
             || old.kind() != command.kind())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -186,8 +191,21 @@ public class DocumentArtifacts {
   }
 
   public DocumentArtifact prepare(ExecutionLease lease, String call, ArtifactCommand command) {
+    return prepare(lease, call, command, false);
+  }
+
+  public Optional<DocumentArtifact> recordedV2(ExecutionLease lease, String call) {
+    return tasks.fenced(lease, () -> store.call(lease, call));
+  }
+
+  public DocumentArtifact prepareV2(ExecutionLease lease, String call, ArtifactCommand command) {
+    return prepare(lease, call, command, true);
+  }
+
+  private DocumentArtifact prepare(
+      ExecutionLease lease, String call, ArtifactCommand command, boolean v2) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
-    DocumentArtifact started = tasks.fenced(lease, () -> begin(lease, call, command, hash));
+    DocumentArtifact started = tasks.fenced(lease, () -> begin(lease, call, command, hash, v2));
     DocumentArtifact work = started;
     if (work.state() != ArtifactState.PREPARING) {
       return work;
@@ -201,7 +219,9 @@ public class DocumentArtifacts {
         throw problem(ArtifactIssueCode.DEPENDENCY_UNAVAILABLE, "私有资产服务未启用，作品不能发布READY。");
       }
       List<RenderedPage> rendered =
-          command.kind() == ArtifactKind.HTML ? List.of() : renderer.render(command.kind(), source);
+          command.kind() == ArtifactKind.HTML
+              ? List.of()
+              : renderer.render(lease, command.kind(), source);
       if (command.kind() != ArtifactKind.HTML
           && rendered.size()
               != (command.kind() == ArtifactKind.MERMAID ? 1 : source.pages().size())) {
@@ -280,9 +300,10 @@ public class DocumentArtifacts {
               .state(
                   environment
                       ? ArtifactState.UNAVAILABLE
-                      : (work.version() >= 3
-                              || work.issues().stream()
-                                  .anyMatch(previous -> previous.code().equals(code)))
+                      : (!v2
+                              && (work.version() >= 3
+                                  || work.issues().stream()
+                                      .anyMatch(previous -> previous.code().equals(code))))
                           ? ArtifactState.STOPPED
                           : ArtifactState.INVALID)
               .issues(List.of(invalid.getIssue()))
@@ -301,7 +322,7 @@ public class DocumentArtifacts {
   }
 
   private DocumentArtifact begin(
-      ExecutionLease lease, String call, ArtifactCommand command, String hash) {
+      ExecutionLease lease, String call, ArtifactCommand command, String hash, boolean v2) {
     Optional<DocumentArtifact> replay = store.call(lease, call);
     if (replay.isPresent()) {
       DocumentArtifact found = replay.get();
@@ -323,15 +344,24 @@ public class DocumentArtifacts {
             : store
                 .find(lease, command.artifactId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    DocumentArtifact recovery = recover(lease, call, command, hash, old);
+    DocumentArtifact recovery = recover(lease, call, command, hash, old, v2);
     if (recovery != null) {
       return recovery;
     }
-    validatePrevious(old, command);
+    validatePrevious(lease, old, command, v2);
     long reserve = reservation(command);
-    store.reserve(lease, reserve, old != null);
+    int targetLimit = v2 && lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+    if (v2) {
+      store.reserveV2(lease, reserve, old != null, targetLimit);
+    } else {
+      store.reserve(lease, reserve, old != null);
+    }
     if (old != null) {
-      repairs.reserveRepair(lease);
+      if (v2) {
+        repairs.reserveRepair(lease, targetLimit);
+      } else {
+        repairs.reserveRepair(lease);
+      }
     }
     DocumentArtifact work =
         DocumentArtifact.builder()
@@ -363,7 +393,8 @@ public class DocumentArtifacts {
       String call,
       ArtifactCommand command,
       String hash,
-      DocumentArtifact old) {
+      DocumentArtifact old,
+      boolean v2) {
     if (old != null
         && command.expectedVersion() != null
         && command.expectedVersion() == old.version()
@@ -371,7 +402,7 @@ public class DocumentArtifacts {
       if (old.callHashes().size() >= 8) {
         throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
       }
-      if (old.state() == ArtifactState.READY) {
+      if (old.state() == ArtifactState.READY || v2 && old.state() == ArtifactState.INVALID) {
         store.alias(lease, old.id(), old.version(), call, hash);
         return old;
       }
@@ -402,10 +433,111 @@ public class DocumentArtifacts {
     return null;
   }
 
+  public DocumentArtifact discard(
+      ExecutionLease lease, String call, ModelReference reference, String reason) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          if (!Objects.equals(reference.ownerId(), lease.ownerId())
+              || !Objects.equals(reference.taskId(), lease.taskId())
+              || reference.goalRevision() != lease.goalRevision()
+              || !"artifact".equals(reference.kind())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+          }
+          if (reason == null || reason.isBlank() || reason.length() > 1000) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+          }
+          String fingerprint =
+              hash(JsonUtils.toCanonicalJson(List.of("discard", reference.ref(), reason)));
+          Optional<DocumentArtifact> replay = store.call(lease, call);
+          if (replay.isPresent()) {
+            if (!Objects.equals(replay.get().callHashes().get(call), fingerprint)) {
+              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+            }
+            return replay.get();
+          }
+          DocumentArtifact current =
+              store
+                  .find(lease, reference.objectId())
+                  .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+          String digest = current.sourceHash() == null ? current.inputHash() : current.sourceHash();
+          if (current.version() != reference.version()
+              || !Objects.equals(digest, reference.digest())
+              || current.state() == ArtifactState.BOUND
+              || current.state() == ArtifactState.ABANDONED
+              || current.state() == ArtifactState.PREPARING
+              || current.state() == ArtifactState.UNAVAILABLE
+                  && (current.uploadStarted() || current.reservedBytes() > 0)
+              || store.unresolvedBinding(lease, current.id(), current.version())) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          Map<String, String> calls = new LinkedHashMap<>(current.callHashes());
+          calls.put(call, fingerprint);
+          DocumentArtifact abandoned =
+              current.toBuilder()
+                  .state(ArtifactState.ABANDONED)
+                  .abandonReason(reason)
+                  .callHashes(calls)
+                  .build();
+          store.save(abandoned);
+          return abandoned;
+        });
+  }
+
+  public DocumentArtifact stopAfterNoProgress(ExecutionLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          DocumentArtifact current =
+              store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+          if (current.version() != version
+              || current.state() != ArtifactState.INVALID
+                  && current.state() != ArtifactState.STOPPED) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          if (current.state() == ArtifactState.STOPPED) {
+            return current;
+          }
+          List<DraftIssue> issues = new ArrayList<>(current.issues());
+          issues.add(
+              new DraftIssue("no_progress", "/source", "连续相同源码和诊断，已停止自动修正。", null, Map.of()));
+          DocumentArtifact stopped =
+              current.toBuilder().state(ArtifactState.STOPPED).issues(issues).build();
+          store.save(stopped);
+          return stopped;
+        });
+  }
+
   public DocumentArtifact inspect(ExecutionLease lease, String id) {
     return tasks.fenced(
         lease,
         () -> store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
+  }
+
+  public CandidateSettlement settlement(ExecutionLease lease) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          List<DocumentArtifact> current = store.list(lease);
+          boolean hasBoundArtifact =
+              current.stream().anyMatch(value -> value.state() == ArtifactState.BOUND);
+          if (current.stream()
+              .anyMatch(
+                  value ->
+                      value.state() == ArtifactState.STOPPED
+                          || (value.state() == ArtifactState.ABANDONED && !hasBoundArtifact)
+                          || value.state() == ArtifactState.UNAVAILABLE
+                          || value.state() == ArtifactState.PREPARING)) {
+            return new CandidateSettlement("incomplete", "作品未完成或仍有待核实操作。");
+          }
+          if (current.stream().anyMatch(value -> value.state() == ArtifactState.INVALID)) {
+            return new CandidateSettlement("needs_correction", "作品仍需修正。");
+          }
+          if (current.stream().anyMatch(value -> value.state() == ArtifactState.READY)) {
+            return new CandidateSettlement("needs_approval", "作品尚未绑定已批准的文章。");
+          }
+          return new CandidateSettlement("clear", null);
+        });
   }
 
   public void requireSettled(ExecutionLease lease) {

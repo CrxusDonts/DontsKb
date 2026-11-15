@@ -95,6 +95,62 @@ class ArtifactRecoveryTest {
   }
 
   @Test
+  void noProgressStopsInvalidArtifactAtItsCurrentVersion() {
+    when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
+    var first = artifacts.prepareV2(lease, "stop-first", command);
+    var stopped = artifacts.stopAfterNoProgress(lease, first.id(), first.version());
+    assertThat(stopped.state()).isEqualTo(ArtifactState.STOPPED);
+    assertThat(records.get(first.id()).state()).isEqualTo(ArtifactState.STOPPED);
+    assertThat(stopped.issues()).anyMatch(issue -> issue.code().equals("no_progress"));
+  }
+
+  @Test
+  void v2UnchangedInvalidSourceRecordsCallWithoutNewVersion() {
+    when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
+    var first = artifacts.prepareV2(lease, "same-first", command);
+    var repeated =
+        artifacts.prepareV2(
+            lease,
+            "same-revise",
+            command.toBuilder().artifactId(first.id()).expectedVersion(1).build());
+    assertThat(repeated.version()).isEqualTo(1);
+    verify(store).alias(eq(lease), eq(first.id()), eq(1), eq("same-revise"), anyString());
+    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+  }
+
+  @Test
+  void v2AllowsDistinctCorrectionsBeyondLegacyThreeVersions() {
+    var policy =
+        com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+            .build();
+    var scoped = lease.toBuilder().policy(policy).build();
+    when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
+    var first = artifacts.prepareV2(scoped, "v2-first", command);
+    var second =
+        artifacts.prepareV2(
+            scoped,
+            "v2-second",
+            command.toBuilder()
+                .artifactId(first.id())
+                .expectedVersion(1)
+                .source("changed-1")
+                .build());
+    var third =
+        artifacts.prepareV2(
+            scoped,
+            "v2-third",
+            command.toBuilder()
+                .artifactId(first.id())
+                .expectedVersion(2)
+                .source("changed-2")
+                .build());
+    assertThat(second.state()).isEqualTo(ArtifactState.INVALID);
+    assertThat(third.version()).isEqualTo(3);
+    assertThat(third.state()).isEqualTo(ArtifactState.INVALID);
+  }
+
+  @Test
   void stoppedArtifactCannotStartAnotherContentRevision() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
     var invalid = artifacts.prepare(lease, "initial", command);

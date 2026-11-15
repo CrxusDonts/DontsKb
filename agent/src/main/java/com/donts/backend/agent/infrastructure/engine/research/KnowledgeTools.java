@@ -128,7 +128,7 @@ public class KnowledgeTools {
             .name(name)
             .description(desc)
             .readOnly(true)
-            .concurrencySafe(false)
+            .concurrencySafe(SEARCH.equals(name))
             .inputSchema(ToolSchemas.object(properties, required));
     return new ToolBase(definition) {
       @Override

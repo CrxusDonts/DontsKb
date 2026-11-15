@@ -219,21 +219,6 @@ public class CandidateTools {
     return nodes;
   }
 
-  private static CandidateCommand command(DocumentTool tool, Map<String, Object> input) {
-    Long revision = positiveLong(input, FIELD_BASE_REVISION, false);
-    return CandidateCommand.builder()
-        .mode(tool == DocumentTool.CREATE ? CandidateMode.CREATE : CandidateMode.EDIT)
-        .documentId(text(input, FIELD_DOCUMENT_ID, tool == DocumentTool.EDIT))
-        .baseRevision(revision)
-        .title(text(input, FIELD_TITLE, tool == DocumentTool.CREATE))
-        .format(text(input, FIELD_FORMAT, tool == DocumentTool.CREATE))
-        .body(input.get(FIELD_BODY))
-        .operations(input.get(FIELD_OPERATIONS))
-        .candidateId(text(input, FIELD_CANDIDATE_ID, false))
-        .expectedVersion(integer(input, FIELD_EXPECTED_VERSION, false))
-        .build();
-  }
-
   private static Map<String, Object> checked(DocumentTool tool, Map<String, Object> input) {
     if (input == null) {
       throw failure(CandidateIssueCode.INVALID_ARGUMENT, POINTER_ROOT, "工具参数必须是对象。");
@@ -264,91 +249,47 @@ public class CandidateTools {
     return (String) value;
   }
 
-  private static Integer integer(Map<String, Object> input, String key, boolean required) {
-    Long value = positiveLong(input, key, required);
-    if (value == null) {
-      return null;
-    }
-    if (value > Integer.MAX_VALUE) {
-      throw failure(CandidateIssueCode.INVALID_ARGUMENT, pointer(key), "候选版本超出整数范围。");
-    }
-    return value.intValue();
-  }
-
-  private static Long positiveLong(Map<String, Object> input, String key, boolean required) {
-    Object value = input.get(key);
-    if (value == null && !required) {
-      return null;
-    }
-    if (!(value instanceof Number number)
-        || number.doubleValue() != number.longValue()
-        || number.longValue() < 1) {
-      throw failure(CandidateIssueCode.INVALID_ARGUMENT, pointer(key), "字段必须为正整数。");
-    }
-    return ((Number) value).longValue();
-  }
-
   private static InputFailure failure(CandidateIssueCode code, String path, String message) {
     return new InputFailure(new DraftIssue(code.getCode(), path, message, null, Map.of()));
+  }
+
+  /** 文档真实读取后的工作集事实入口。 */
+  private com.donts.backend.agent.application.conversation.ConversationDocumentReads documentReads;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setDocumentReads(
+      com.donts.backend.agent.application.conversation.ConversationDocumentReads documentReads) {
+    this.documentReads = documentReads;
+  }
+
+  private void rememberRead(ExecutionLease lease, KnowledgeApi.DocumentSnapshot snapshot) {
+    if (documentReads != null) {
+      documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
+    }
   }
 
   private static Set<String> fields(DocumentTool tool) {
     return switch (tool) {
       case CAPABILITIES -> Set.of(FIELD_FAMILY);
       case READ -> Set.of(FIELD_DOCUMENT_ID, FIELD_BLOCK_ID, FIELD_VIEW, FIELD_CURSOR);
-      case CREATE ->
-          Set.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY, FIELD_CANDIDATE_ID, FIELD_EXPECTED_VERSION);
-      case EDIT ->
-          Set.of(
-              FIELD_DOCUMENT_ID,
-              FIELD_BASE_REVISION,
-              FIELD_OPERATIONS,
-              FIELD_TITLE,
-              FIELD_CANDIDATE_ID,
-              FIELD_EXPECTED_VERSION);
-      case INSPECT -> Set.of(FIELD_CANDIDATE_ID, FIELD_CANDIDATE_VERSION, FIELD_VIEW);
-      case REQUEST -> Set.of(FIELD_CANDIDATE_ID, FIELD_CANDIDATE_VERSION, FIELD_DIGEST);
+      default -> throw new IllegalArgumentException("Unsupported document read tool");
     };
   }
 
   private static Map<String, Object> schema(DocumentTool tool) {
     Map<String, Object> properties = new LinkedHashMap<>();
     for (String field : fields(tool)) {
-      Object description =
-          switch (field) {
-            case FIELD_FAMILY -> ToolSchemas.stringEnum(FAMILY_CODES);
-            case FIELD_CANDIDATE_VERSION, FIELD_EXPECTED_VERSION, FIELD_BASE_REVISION ->
-                ToolSchemas.integerMin(1);
-            case FIELD_OPERATIONS -> ToolSchemas.array(ToolSchemas.openObject(), 100);
-            case FIELD_BODY ->
-                Map.of(
-                    ToolSchemas.PROP_TYPE,
-                    List.of("string", "object"),
-                    "description",
-                    "format=markdown对应字符串；native对应type=doc的原生对象，不能放schemaVersion/editor封装。");
-            default -> ToolSchemas.string();
-          };
-      properties.put(field, description);
+      properties.put(
+          field,
+          field.equals(FIELD_FAMILY) ? ToolSchemas.stringEnum(FAMILY_CODES) : ToolSchemas.string());
     }
-    List<String> required =
-        switch (tool) {
-          case CAPABILITIES -> List.of();
-          case READ -> List.of(FIELD_DOCUMENT_ID);
-          case CREATE -> List.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY);
-          case EDIT -> List.of(FIELD_DOCUMENT_ID, FIELD_BASE_REVISION, FIELD_OPERATIONS);
-          case INSPECT -> List.of(FIELD_CANDIDATE_ID, FIELD_CANDIDATE_VERSION);
-          case REQUEST -> List.of(FIELD_CANDIDATE_ID, FIELD_CANDIDATE_VERSION, FIELD_DIGEST);
-        };
-    return ToolSchemas.object(properties, required);
+    return ToolSchemas.object(
+        properties, tool == DocumentTool.READ ? List.of(FIELD_DOCUMENT_ID) : List.of());
   }
 
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
+  public Toolkit readToolkit(ExecutionLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
-    for (DocumentTool tool : DocumentTool.values()) {
-      if (tool == DocumentTool.REQUEST) {
-        toolkit.registerTool(new SchemaOnlyTool(tool.getCode(), tool.getDesc(), schema(tool)));
-        continue;
-      }
+    for (DocumentTool tool : List.of(DocumentTool.CAPABILITIES, DocumentTool.READ)) {
       ToolBase.Builder definition =
           ToolBase.builder()
               .name(tool.getCode())
@@ -401,10 +342,7 @@ public class CandidateTools {
               yield directory;
             }
             case READ -> read(lease, input);
-            case INSPECT -> inspect(lease, input);
-            case CREATE, EDIT ->
-                candidates.prepare(lease, call.getToolUseBlock().getId(), command(tool, input));
-            case REQUEST -> throw new IllegalStateException("request requires native approval");
+            default -> throw new IllegalStateException("Unsupported document read tool");
           };
     } catch (InputFailure failure) {
       result =
@@ -416,16 +354,13 @@ public class CandidateTools {
                   List.of(failure.issue),
                   "nextAction",
                   "read_document_blocks_without_cursor")
-              : tool == DocumentTool.CREATE || tool == DocumentTool.EDIT
-                  ? candidates.invalidInput(
-                      lease, call.getToolUseBlock().getId(), call.getInput(), failure.issue)
-                  : Map.of(
-                      FIELD_STATUS,
-                      CandidateState.INVALID.getCode(),
-                      "issues",
-                      List.of(failure.issue),
-                      "nextAction",
-                      "correct_tool_arguments");
+              : Map.of(
+                  FIELD_STATUS,
+                  CandidateState.INVALID.getCode(),
+                  "issues",
+                  List.of(failure.issue),
+                  "nextAction",
+                  "correct_tool_arguments");
     }
     authorize(lease, active);
     String encoded = JsonUtils.toJson(result);
@@ -438,77 +373,16 @@ public class CandidateTools {
     return output.withIdAndName(call.getToolUseBlock().getId(), tool.getCode());
   }
 
-  public CandidateDecision request(ExecutionLease lease, ToolUseBlock call) {
-    if (!call.getName().equals(DocumentTool.REQUEST.getCode())) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    try {
-      Map<String, Object> input = checked(DocumentTool.REQUEST, call.getInput());
-      return candidates.request(
-          lease,
-          call.getId(),
-          text(input, FIELD_CANDIDATE_ID, true),
-          integer(input, FIELD_CANDIDATE_VERSION, true),
-          text(input, FIELD_DIGEST, true));
-    } catch (InputFailure failure) {
-      return candidates.rejectRequest(lease, call.getId(), call.getInput(), failure.issue);
-    }
-  }
-
   public Map<String, String> systemDecisions(ExecutionLease lease) {
     return candidates.systemDecisions(lease);
   }
 
-  public void requireSettled(ExecutionLease lease) {
-    candidates.requireSettled(lease);
+  public CandidateSettlement settlement(ExecutionLease lease) {
+    return candidates.settlement(lease);
   }
 
-  private Object inspect(ExecutionLease lease, Map<String, Object> input) {
-    CandidateInspection inspection =
-        candidates.inspect(
-            lease,
-            text(input, FIELD_CANDIDATE_ID, true),
-            integer(input, FIELD_CANDIDATE_VERSION, true));
-    String rawView = text(input, FIELD_VIEW, false);
-    InspectionView requestedView = null;
-    if (rawView != null) {
-      requestedView =
-          InspectionView.findByCode(rawView)
-              .filter(v -> v == InspectionView.SUMMARY || v == InspectionView.NATIVE)
-              .orElseThrow(
-                  () ->
-                      failure(
-                          CandidateIssueCode.UNSUPPORTED_VIEW,
-                          pointer(FIELD_VIEW),
-                          "候选视图只能是summary或native。"));
-    }
-    if (requestedView == InspectionView.NATIVE) {
-      if (JsonUtils.toJson(inspection).getBytes(StandardCharsets.UTF_8).length <= 65536) {
-        return inspection;
-      }
-      return Map.of(
-          FIELD_STATUS,
-          STATUS_SCOPE_REQUIRED,
-          "message",
-          "候选原生内容超限；可先查看summary，不返回截断JSON。",
-          "candidate",
-          inspection.candidate());
-    }
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("state", inspection.state());
-    result.put("candidate", inspection.candidate());
-    result.put("proposalId", inspection.proposalId());
-    if (inspection.content() != null) {
-      Map<String, Integer> counts = new TreeMap<>();
-      for (EditorNode node : flatten(inspection.content().editor())) {
-        counts.merge(node.type().getCode(), 1, Integer::sum);
-      }
-      String text = inspection.content().plainText();
-      result.put("nodeCounts", counts);
-      result.put("textExcerpt", cut(text, 2000));
-      result.put("textTruncated", text.length() > 2000);
-    }
-    return result;
+  public void requireSettled(ExecutionLease lease) {
+    candidates.requireSettled(lease);
   }
 
   private Object read(ExecutionLease lease, Map<String, Object> input) {
@@ -550,6 +424,9 @@ public class CandidateTools {
         result.put(FIELD_STATUS, STATUS_SCOPE_REQUIRED);
         result.put("message", "子树超限；请用outline定位更小子块，禁止把节选当原生编辑基准。");
       }
+      if (!result.containsKey(FIELD_STATUS)) {
+        rememberRead(lease, snapshot);
+      }
       return result;
     }
     int offset = offset(lease, input, snapshot.revision(), block);
@@ -568,6 +445,7 @@ public class CandidateTools {
         end < nodes.size()
             ? cursor(new ReadCursor(lease.ownerId(), document, snapshot.revision(), end, block))
             : null);
+    rememberRead(lease, snapshot);
     return result;
   }
 

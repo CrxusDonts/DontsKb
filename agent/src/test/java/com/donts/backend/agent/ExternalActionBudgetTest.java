@@ -79,5 +79,6 @@ class ExternalActionBudgetTest {
     verify(mapper, never()).proposal("proposal", "unknown", null);
     verify(agents).finishTask("task", "blocked", null, "budget_exhausted_before_dispatch");
     verify(mapper, never()).reserveVerification(any());
+    verify(mapper, never()).refundWriteReservation(anyString(), anyLong());
   }
 }

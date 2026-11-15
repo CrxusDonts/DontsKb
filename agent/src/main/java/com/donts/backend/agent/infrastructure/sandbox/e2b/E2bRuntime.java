@@ -2,7 +2,9 @@ package com.donts.backend.agent.infrastructure.sandbox.e2b;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
-import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import io.agentscope.extensions.sandbox.e2b.*;
@@ -21,9 +23,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class E2bRuntime {
   /**
-   * 唯一部署环境与凭据配置。
+   * 按可信账号读取任务冻结的凭据和模板。
    */
-  private final SandboxProperties properties;
+  private final ToolServiceConnections connections;
 
   /**
    * 原操作回收和GET404核实。
@@ -31,7 +33,9 @@ public class E2bRuntime {
   private final E2bControlClient control;
 
   public E2bExecutionSession prepare(SandboxSessionSpec spec) {
-    if (!configured()) {
+    ToolServiceConnection connection =
+        connections.pinned(spec.ownerId(), ToolServiceProvider.E2B, spec.credentialVersion());
+    if (spec.templateId() != null && !spec.templateId().equals(connection.templateId())) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_UNAVAILABLE);
     }
     int remaining =
@@ -50,13 +54,18 @@ public class E2bRuntime {
             .connectTimeout(Duration.ofSeconds(10))
             .readTimeout(spec.readTimeout())
             .callTimeout(spec.callTimeout())
+            .addInterceptor(
+                chain -> {
+                  connections.pinned(
+                      spec.ownerId(), ToolServiceProvider.E2B, spec.credentialVersion());
+                  return chain.proceed(chain.request());
+                })
             .addInterceptor(policy)
             .build();
     try {
       E2bSandboxClientOptions options = new E2bSandboxClientOptions();
-      options.setApiKey(properties.getE2bApiKey());
-      options.setTemplateId(
-          spec.templateId() == null ? properties.getTemplateId() : spec.templateId());
+      options.setApiKey(connection.apiKey());
+      options.setTemplateId(connection.templateId());
       options.setHttpClient(http);
       options.setMaxRetries(0);
       options.setRunUser(E2bFiles.USER);
@@ -72,8 +81,7 @@ public class E2bRuntime {
       } else {
         sandbox = client.resume(client.deserializeState(spec.serializedState()));
       }
-      return new E2bExecutionSession(
-          sandbox, client, http, control, properties.getE2bApiKey(), spec);
+      return new E2bExecutionSession(sandbox, client, http, control, connection.apiKey(), spec);
     } catch (RuntimeException invalid) {
       http.dispatcher().executorService().shutdown();
       http.connectionPool().evictAll();
@@ -81,10 +89,10 @@ public class E2bRuntime {
     }
   }
 
-  public boolean configured() {
-    return properties.getE2bApiKey() != null
-        && !properties.getE2bApiKey().isBlank()
-        && properties.getTemplateId() != null
-        && properties.getTemplateId().matches("[a-zA-Z0-9_-]{1,100}");
+  public String credentialVersion(String owner, String taskId) {
+    return connections
+        .forTask(owner, taskId, ToolServiceProvider.E2B)
+        .orElseThrow(() -> new SandboxFailure(SandboxFailureCode.SANDBOX_UNAVAILABLE))
+        .version();
   }
 }

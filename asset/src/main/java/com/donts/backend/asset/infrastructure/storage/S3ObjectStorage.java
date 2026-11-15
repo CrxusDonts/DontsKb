@@ -72,6 +72,40 @@ public class S3ObjectStorage implements ObjectStorage {
   }
 
   @Override
+  public byte[] readRange(String objectKey, long offset, int length, long expectedSize) {
+    if (offset < 0
+        || length < 1
+        || length > 16384
+        || offset > expectedSize - length
+        || expectedSize > Asset.MAX_STORED_BYTES) {
+      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+    }
+    long end = offset + length - 1;
+    GetObjectRequest request =
+        GetObjectRequest.builder()
+            .bucket(bucket)
+            .key(objectKey)
+            .range("bytes=" + offset + "-" + end)
+            .build();
+    try (ResponseInputStream<GetObjectResponse> stream = client.getObject(request)) {
+      if (!java.util.Objects.equals(stream.response().contentLength(), (long) length)
+          || !java.util.Objects.equals(
+              stream.response().contentRange(),
+              "bytes " + offset + "-" + end + "/" + expectedSize)) {
+        stream.abort();
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+      byte[] bytes = stream.readNBytes(length + 1);
+      if (bytes.length != length) {
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+      return bytes;
+    } catch (SdkException | IOException error) {
+      throw storageFailure(error);
+    }
+  }
+
+  @Override
   public void discardNew(String objectKey) {
     try {
       DeleteObjectRequest request =

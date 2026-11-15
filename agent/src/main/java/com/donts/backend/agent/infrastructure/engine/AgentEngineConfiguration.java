@@ -24,8 +24,14 @@ public class AgentEngineConfiguration {
     return new JdbcAgentStateStore(source, dialect, false);
   }
 
+  @Bean(destroyMethod = "close")
+  com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo agentIoExecutor() {
+    return new com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo();
+  }
+
   @Bean(destroyMethod = "dispose")
-  Scheduler agentBlockingScheduler() {
-    return Schedulers.newBoundedElastic(6, 100, "dontskb-agent-io");
+  Scheduler agentBlockingScheduler(
+      com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo executor) {
+    return Schedulers.fromExecutorService(executor);
   }
 }

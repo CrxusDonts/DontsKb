@@ -187,6 +187,19 @@ public class TemporaryAssets implements AssetMaintenanceApi {
   }
 
   @Override
+  public byte[] readTemporaryRange(String owner, String id, long offset, int length) {
+    EphemeralObject row = owned(owner, id);
+    if (row.state() != TemporaryAssetState.STORED || !row.expiresAt().isAfter(clock.instant())) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Asset asset = row.asset();
+    if (offset < 0 || length < 1 || length > 16384 || offset > asset.size() - length) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return storage.readRange(asset.objectKey(), offset, length, asset.size());
+  }
+
+  @Override
   public void expireTemporary(String owner, String operation, String id) {
     operation(operation);
     EphemeralObject row = owned(owner, id);
