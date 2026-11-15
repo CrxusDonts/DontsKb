@@ -1,4 +1,4 @@
-name: Build and deploy Web
+name: Build and deploy web on server
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy after building (requires completed Java production initialization)
+        description: Fetch this exact commit, build and activate on the production server
         type: boolean
         default: false
 
@@ -18,55 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.AUTO_DEPLOY == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Build the cached Web image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          file: apps/web/Dockerfile
-          platforms: linux/amd64
-          load: true
-          tags: dontskb-web:${{ github.sha }}
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-            io.dontskb.component=web
-          build-args: |
-            NPM_REGISTRY=https://registry.npmjs.org
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
-      - name: Package Web
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p bundle
-          docker save "dontskb-web:$GITHUB_SHA" | gzip > bundle/image.tar.gz
-          cp deploy/activate.py deploy/compose.yaml bundle/
-          (cd bundle && sha256sum image.tar.gz activate.py compose.yaml > SHA256SUMS)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: web-${{ github.sha }}
-          path: bundle/
-          retention-days: 1
-          if-no-files-found: error
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.AUTO_DEPLOY == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy))
-    environment: production
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: web-${{ github.sha }}
-          path: bundle
-      - name: Transfer and activate the exact built commit
+          sparse-checkout: deploy/release.py
+          sparse-checkout-cone-mode: false
+      - name: Trigger exact-commit server build and activation
         shell: bash
         env:
           SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
@@ -79,13 +42,14 @@ jobs:
           set -euo pipefail
           [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ && "$PORT" =~ ^[0-9]+$ ]]
           [[ "$USER" =~ ^[a-zA-Z0-9_-]+$ && "$ROOT" =~ ^/[a-zA-Z0-9/_-]+$ ]]
-          [[ -n "$SSH_KEY" && -n "$KNOWN_HOSTS" ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && -n "$SSH_KEY" && -n "$KNOWN_HOSTS" ]]
           umask 077
           mkdir -p "$HOME/.ssh"
+          trap 'rm -f "$HOME/.ssh/production"' EXIT
           printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/production"
           printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          target="$ROOT/releases/web/$GITHUB_SHA"
           options=(-i "$HOME/.ssh/production" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes)
-          ssh "${options[@]}" -p "$PORT" "$USER@$HOST" "mkdir -p '$target'"
-          scp "${options[@]}" -P "$PORT" bundle/* "$USER@$HOST:$target/"
-          ssh "${options[@]}" -p "$PORT" "$USER@$HOST" "python3 '$target/activate.py' '$ROOT' '$GITHUB_SHA'"
+          bootstrap="$ROOT/bootstrap"
+          ssh "${options[@]}" -p "$PORT" "$USER@$HOST" "umask 077; mkdir -p '$bootstrap'"
+          scp "${options[@]}" -P "$PORT" deploy/release.py "$USER@$HOST:$bootstrap/release-web.py.next"
+          ssh "${options[@]}" -p "$PORT" "$USER@$HOST" "mv '$bootstrap/release-web.py.next' '$bootstrap/release-web.py' && python3 '$bootstrap/release-web.py' '$ROOT' web '$GITHUB_SHA'"

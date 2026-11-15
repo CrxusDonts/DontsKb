@@ -4,7 +4,7 @@
 
 **Goal:** 将客户端和 Java 后端纳入同一历史可追溯的产品仓库，独立产出 Web/Java 镜像，完成首次生产切换。
 
-**Architecture:** 当前 DontsKb 为产品根；Java 工程位于 backend/；博客浏览器源码移入 backend/blog/frontend/ 并接入根 pnpm 工作区。保留 Maven 模块边界。Git 通过双亲合并引入后端完整历史，原 checkout 留存不清理。构建只检出本仓库的确定 SHA，部署继续使用组件镜像与串行锁。
+**Architecture:** 当前 DontsKb 为产品根；Java 工程位于 backend/；博客浏览器源码移入 backend/blog/frontend/ 并接入根 pnpm 工作区。保留 Maven 模块边界。Git 通过双亲合并引入后端完整历史，原 checkout 留存不清理。Actions 只通过 SSH 触发服务器检出本仓库的确定 SHA；服务器使用 Docker 多阶段与 Maven/pnpm 持久缓存构建，组件镜像继续使用串行锁。
 
 **Tech Stack:** Java 25、Spring MVC、Maven Wrapper、Node 22.23.1、pnpm 11.25.0、Vite、Docker Compose、GitHub Actions、PostgreSQL/Flyway、Redis、S3。
 
@@ -16,7 +16,7 @@
 - 生产 env 已从原线上参数生成并安全上传；秘密不得进 Git、日志或报告。
 - V1 只对已授权且再次确认空的生产目标初始化；不 repair、不覆盖已存在业务数据。导入只接受准备好的 articles.sql 和真实新 owner。
 - S3 沿用原桶、完整对象键和字节，不改变桶策略、不搬迁或删除附件。
-- 部署 CI 仅构建打包，不跑测试；验证工作流独立；启用自动部署前先完成初始化和代表性公网验证。
+- 部署 CI 只传编排脚本并 SSH 触发服务器构建，不跑测试、不传镜像归档；验证工作流独立；启用自动部署前先完成初始化和代表性公网验证。
 
 ## Review Focus
 
@@ -41,12 +41,19 @@
 ### 3. CI、部署与文档
 
 - [x] 先测试单仓 checkout、backend 工作目录、博客构建和 JAR 打包依赖。
-- [x] 根工作流支持 Web/后端独立构建部署，清理跨仓库读取；整理唯一部署入口、验证入口与各级文档/AGENTS。
+- [x] 根工作流支持 Web/后端独立服务器构建部署，只传编排脚本；服务器只读密钥、Git host key、精确 SHA、锁与缓存均已实现并测试。
 - [x] 文档链接检查、diff 检查和集成复核；仅在有新失败时扩展验证。
 
 ### 4. 生产初始化与恢复
 
 - [ ] 推送最终 main，跟踪实际 Actions 构建，核对制品 SHA。
-- [ ] 使用新制品停 Web 初始化 V1 和新 owner，导入 20 篇文章，校验数据与 6 个原 S3 对象。
+- [x] 使用已测且与提交逐字节匹配 V1 的同源 JAR，CLI 无 HTTP 初始化 V1 和新 owner；导入 20 篇文章，10 张表所有转换字段及归属读回匹配；6 个原 S3 对象长度/SHA256 一致。
 - [ ] 启动后端/Web，恢复旧 Tunnel 本地入口，验证登录、文章、私有附件、博客和 Agent 未配置状态。
 - [ ] 核对部署 SHA、容器健康和公网 readiness，启用已授权 main 自动部署，交付实际证据与未验证边界。
+
+## 执行决策与生产准备记录
+
+- 用户明确选择服务器拉取代码构建，替换首次 Actions 构建/镜像归档方案；旧 Web 构建成功，旧后端构建主动取消，不作部署成功证据。
+- 两边 Git 历史与 main 已推送；后续交付修正在 main 上继续。
+- 原库虽无业务表，仍有旧 Node 0015 迁移的 `invalidate_document_asset_projection()` 触发器函数，导致 Flyway 拒绝非空 schema。核对源码、签名、归属及无依赖后，只 DROP 该函数（无 CASCADE，保留 pg_trgm），再正常执行 V1；没有 baseline/repair/清新数据。
+- 数据初始化和逐字段核对已完成，业务 HTTP 尚未开放；生产服务必须由最终服务器构建镜像启动并验证。

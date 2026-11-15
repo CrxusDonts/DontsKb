@@ -24,7 +24,7 @@ apps/api 的 Nest/Pi、Drizzle 与 Node 业务任务；Web 旧 Agent/provider、
 
 开发从产品根运行 `corepack pnpm dev`，默认委托 backend/scripts/workspace.py。根 compose.yaml 只编排 Web，通过 JAVA_API_UPSTREAM 连接 Java。Java 提供 /api、/health 与博客页面、预览和资源，公开博客不接收应用凭据。
 
-根 deploy-web.yml 与 deploy-backend.yml 分别构建和部署同仓同 SHA 镜像；验证工作流与部署分开。联合备份与空目标恢复使用 backend/scripts/ops/maintenance.py；生产实际状态见部署与验收记录。
+根 deploy-web.yml 与 deploy-backend.yml 通过 SSH 触发服务器检出完整 SHA，并在 Docker 内分别构建和部署镜像；验证工作流与部署分开。联合备份与空目标恢复使用 backend/scripts/ops/maintenance.py；生产实际状态见部署与验收记录。
 
 历史计划、评审和截图只是历史证据；被移除源码的链接改指固定 Git 提交，不作为当前入口。当前验证与清理数量见 [本轮报告](superpowers/reports/2026-11-08-java-only-cleanup.md)。
 

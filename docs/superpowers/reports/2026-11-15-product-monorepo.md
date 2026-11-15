@@ -2,7 +2,7 @@
 
 ## 当前范围
 
-用户于 2026-11-15 授权合并两仓、测试后提交推送部署、V1 初始化、导入已转换的 20 篇正常文章并复用原 S3。实施计划见[计划](../plans/2026-11-15-product-monorepo.md)。生产切换尚待实际执行，本文不预报成功。
+用户于 2026-11-15 授权合并两仓、测试后提交推送部署、V1 初始化、导入已转换的 20 篇正常文章并复用原 S3。实施计划见[计划](../plans/2026-11-15-product-monorepo.md)。生产 V1 和文章导入已完成；正式 HTTP 与新服务器构建发布尚待实际执行，本文不预报成功。
 
 ## 历史与目录
 
@@ -11,7 +11,7 @@
 - 双亲合并提交 `68fcbfe940120c4017b1b6ac3f0c7f2a0d684bde` 以 `backend/` 引入 Java 工程；两来源经 `git merge-base --is-ancestor` 确认为祖先，提交 ID 与原始历史未改写。
 - 产品 Git 主分支为当前 `DontsKb/main`。旧 `DontsKb-server` checkout、本地工作树与私有产物保留，未清理；其原始历史路径仍可在来源提交中查阅。
 - 博客跟踪源码由 `apps/blog` 移入 `backend/blog/frontend`；旧目录下忽略的验收、缓存与构建产物保留。包名 `@dontskb/blog` 不变，锁文件只调整 importer 与 workspace link，依赖未升级。
-- 同一个提交分别构建 Java 和 Web 镜像。后端工作流只检出一次产品源码；Node/pnpm 仅构建浏览器资源，JAR 携带 manifest 与资源，生产不运行 Node 或浏览器。
+- 同一个提交分别构建 Java 和 Web 镜像。后端工作流只检出并传输编排脚本，服务器只读检出完整 SHA；Node/pnpm 仅在 Docker 构建阶段生成浏览器资源，JAR 携带 manifest 与资源，生产不运行 Node 或浏览器。
 
 ## 修复及红绿证据
 
@@ -40,10 +40,23 @@
 
 ## 生产准备与边界
 
-- 只读再次核实目标业务表为 0、具备 public CREATE 权限；尚未执行 Flyway 或文章写入。
+- 首次只读核实业务表为 0。初始化遇到残留的旧 Node 触发器函数；核对旧迁移、签名及归属后定点删除该函数（无 CASCADE），保留扩展，再正常执行 V1。已创建 owner 并导入 20 篇；10 张表所有转换字段与 owner 映射逐字段读回一致。
 - 基础设施 env 从原生产配置生成，local 与 remote 均 600、传输字节一致，未纳入 Git。模型、Tavily、E2B 业务 Key 留在设置页管理。
 - 原 S3 6 个对象已实际读回，长度与 SHA256 全部匹配，未改动对象或桶策略。
 - 独立组件部署锁只串行激活，不提供双镜像原子切换；最终须分别核对部署 SHA、容器健康与公网行为。
 - 确定性验收使用显式合成模型/MCP；不代表真实模型、真实远程 MCP/E2B 验证。浏览器自动化不代表物理中文输入法、真机键盘、原生壳或屏幕阅读器验收。
 
 浏览器复跑的 `report.json` 记录 31 项检查；合成模型与 MCP 已显式标识。服务连接保存/重载/清空使用真实 Java HTTP 与 PostgreSQL。
+
+## 用户确认的服务器构建发布
+
+用户明确选择“服务器拉代码并构建”。新链路中 Actions 不编译、不传镜像归档，只通过 SSH 触发 `deploy/release.py`；服务器独占 `source` 使用专用只读 deploy key 和官方 GitHub host key 检出完整 SHA。旧 Actions Web 镜像构建成功，旧 backend 构建因更换链路主动取消，不能当作部署成功。
+
+- `deploy/release.py` 将 fetch、checkout、Docker build、激活纳入同一宿主锁；传递锁描述符避免重复 flock 自锁。
+- source 必须有受管标记和精确 origin，拒绝脏树、未知目录和软链接；构建不写源码 checkout。
+- 博客 Node → Java JDK25 → JRE25 多阶段镜像；BuildKit 缓存 pnpm store、Maven 依赖及 Wrapper，宿主不装 Node/JDK。Compose 健康后才写组件 deployed-sha，按组件清理受管历史，保留缓存和数据。
+- 本地完整 ARM64 Docker 镜像构建通过（Maven 5 分 15 秒）；运行镜像 Python、UID10001、JAR 中 manifest 与两个入口的资源均核实。证据 `.local/server-build-docker/backend-retry.log`。首次失败是 Temurin 未安装 unzip，使官方 Wrapper 改下 tar.gz 却使用 ZIP 校验值；只补 unzip，未修改或跳过官方校验。
+- 后端 Python 116 项、部署 Python 28 项及其 Node wrapper 2 项通过；包含真实跨进程互斥和连续 backend/Web 激活不死锁测试。
+- 独立只读评审未发现尚未解决的 Critical/Important；真实服务器 AMD64 构建与公网行为仍需后续核验。
+
+本轮首次数据库引导使用已通过真实 JDBC 验收的同源 JAR，V1 与提交 `3f1eea29` 字节一致，不开放 HTTP。导入回执记录 20 篇、2188 块、29 内链和 6 资源引用；没有移动、重传或修改 S3 对象。

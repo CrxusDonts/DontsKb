@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:22.23.1-bookworm-slim AS build
 
 WORKDIR /app
@@ -14,7 +15,7 @@ COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 COPY packages/ui/package.json packages/ui/package.json
-RUN corepack pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=dontskb-pnpm,target=/pnpm/store corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
 COPY apps/web apps/web
 COPY backend/blog/frontend backend/blog/frontend

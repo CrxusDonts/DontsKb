@@ -118,10 +118,10 @@ python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 
 脚本分类与入口见[脚本导航](scripts/README.md)。集成测试自行创建临时中间件，无需提前执行 `dev.py up`。测试选择、环境隔离与客户端验收见[测试说明](docs/testing.md)。
 
-构建产物为 `backend-app/target/donts-backend.jar`。本地构建容器镜像：
+构建产物为 `backend-app/target/donts-backend.jar`。本地构建容器镜像（从 `backend/` 执行，使用产品根上下文）：
 
 ```bash
-docker build -t donts-backend:local .
+docker build -f deploy/Dockerfile -t donts-backend:local ..
 ```
 
 镜像配置与运行方式见[运维说明](docs/operations.md)。

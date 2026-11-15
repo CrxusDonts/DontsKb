@@ -2,19 +2,21 @@
 
 ## 生产构建与部署流水线
 
-根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 与 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 只 checkout 本仓同一 SHA，分别构建 Web 与 Java 镜像，无跨仓库读取 secret。博客模板与 backend/blog/frontend/ 浏览器资源在后端构建中同版本打包。完整宿主初始化、数据库和首次切换步骤见[生产部署](../backend/docs/production-deployment.md)。
+根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 与 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 只通过 SSH/scp 交付 `release.py` 并触发服务器部署，不在 Actions runner 编译或传输镜像归档。服务器 `/home/ubuntu/dontskb-java/source` 使用 GitHub 专用只读 deploy key 拉取完整 SHA，拒绝脏 checkout。完整流程见[生产部署](../backend/docs/production-deployment.md)。
 
-main 推送运行构建，首次切换验证通过后再将本仓库 `AUTO_DEPLOY` 设为 `true`，启用自动部署；当前均为 false。手动入口默认只构建，只有显式 `deploy=true` 才部署 main。原客户端 Verify 保留 PR/手动触发，部署流水线不跑测试，也不依赖 Verify。Docker 的 Web/博客构建层使用独立 Actions 缓存；生产构建使用官方 npm registry，避免 GitHub runner 绕行国内镜像。
+服务器通过 Docker 多阶段构建 Web 与 Java 独立镜像，博客模板和浏览器资源来自同一提交。Node/pnpm、JDK25/Maven 与 Java25 JRE 均在构建/运行容器内，宿主无需安装 Node 或 JDK。BuildKit 缓存 Maven、Wrapper 和 pnpm 下载；验证工作流与部署独立，缓存不代表实际验收。
 
-本仓库 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。默认新根为 `/home/ubuntu/dontskb-java`，Web 默认监听宿主 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖，并连接独立 Java 网络。Cloudflare Tunnel 使用远程配置，复用现有宿主 80 回源，无需宿主 nginx/Caddy。镜像与博客依赖都在 CI 构建，宿主只加载和运行；Java 镜像提供模板与构建好的浏览器资源，生产无需 Node/Python/pnpm。
+本仓库 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。部署根为 `/home/ubuntu/dontskb-java`。Web 默认绑定 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖；后端绑定 `127.0.0.1:18080`。现有远程配置 Cloudflare Tunnel 回源宿主 80，无需宿主 nginx/Caddy。
 
-不保留本机历史版本，不自动回退。激活前清理旧受管包和闲置组件镜像，健康通过后只留下当前运行镜像和 Compose；已经消费的传输包也删除。清理不涉及数据库、卷、附件或 `shared/blog-static` 已发布内容。失败停止失败组件并报告，不伪造成功 SHA。首次数据导入、路由切换和部署已获本轮授权；实际执行与公网验证尚需记录，不预报成功。
+组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
+
+monorepo main 完整历史已推送至 `3f1eea`。旧 Actions Web 构建成功，后端首次 Maven 尚未完成且未部署；旧任务将取消并改用服务器构建。新链路尚未实际部署验收，不能预报成功。V1 初始化使用源码与 V1 字节核对一致的本地已验 JAR 一次性 CLI，不开放 HTTP；具体前提和首次遗留函数失败见生产指南。
 
 [文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 唯一后端与数据服务
 
-唯一业务服务位于backend/。开发中间件由 `backend/scripts/dev.py up` 管理，Java 应用通过 backend/scripts/dev.py run 或 backend/scripts/workspace.py 启动。Java Dockerfile 消费已验证的 backend-app/target/donts-backend.jar；PostgreSQL、Redis、S3、Flyway 与会话配置均由服务端管理。
+唯一业务服务位于backend/。开发中间件由 `backend/scripts/dev.py up` 管理，Java 应用通过 backend/scripts/dev.py run 或 backend/scripts/workspace.py 启动。Java Dockerfile 从产品根上下文多阶段构建 backend/ 与博客资源；PostgreSQL、Redis、S3、Flyway 与会话配置均由服务端管理。
 
 本仓库旧 Node API、迁移容器、运维镜像、备份/恢复/资源清理器及 SSH 自动部署已退役。不用旧 .env、旧库或附件目录启动新系统，也不自动迁移或删除它们。
 
