@@ -1,11 +1,11 @@
-import { isImeComposing } from '../../ui/ime';
-import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
+import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Menu, PanelLeft } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 import type { ShellLayout, ShellLayoutAction } from './shell-layout-state';
 
 export interface AppShellProps {
@@ -15,6 +15,7 @@ export interface AppShellProps {
   rightPanel?: ReactNode;
   rightPanelOpen?: boolean;
   rightPanelLabel?: string;
+  rightPanelSize?: 'utility' | 'reading';
   onCloseRightPanel?: () => void;
   layout: ShellLayout;
   dispatch: (action: ShellLayoutAction) => void;
@@ -27,19 +28,28 @@ function useShellBreakpoints() {
   const [queries] = useState(() => ({
     desktop: globalThis.matchMedia?.('(min-width: 768px)'),
     wide: globalThis.matchMedia?.('(min-width: 1180px)'),
+    readingWide: globalThis.matchMedia?.('(min-width: 1024px)'),
   }));
   const [size, setSize] = useState(() => ({
     desktop: queries.desktop?.matches ?? true,
     wide: queries.wide?.matches ?? true,
+    readingWide: queries.readingWide?.matches ?? true,
   }));
   useEffect(() => {
-    const update = () => setSize({ desktop: queries.desktop?.matches ?? true, wide: queries.wide?.matches ?? true });
+    const update = () =>
+      setSize({
+        desktop: queries.desktop?.matches ?? true,
+        wide: queries.wide?.matches ?? true,
+        readingWide: queries.readingWide?.matches ?? true,
+      });
     update();
     queries.desktop?.addEventListener('change', update);
     queries.wide?.addEventListener('change', update);
+    queries.readingWide?.addEventListener('change', update);
     return () => {
       queries.desktop?.removeEventListener('change', update);
       queries.wide?.removeEventListener('change', update);
+      queries.readingWide?.removeEventListener('change', update);
     };
   }, [queries]);
   return size;
@@ -57,6 +67,7 @@ export function AppShell({
   rightPanel,
   rightPanelOpen,
   rightPanelLabel = '右侧面板',
+  rightPanelSize = 'utility',
   onCloseRightPanel,
   layout,
   dispatch,
@@ -64,11 +75,13 @@ export function AppShell({
   navigationDisabled = false,
   overlays,
 }: AppShellProps) {
-  const { desktop, wide } = useShellBreakpoints();
+  const { desktop, wide, readingWide } = useShellBreakpoints();
+  const readingPanel = rightPanelSize === 'reading';
+  const inlinePanel = readingPanel ? readingWide : wide;
   const reducedMotion = usePrefersReducedMotion();
   const panelOpen = (rightPanelOpen ?? layout.rightPanel !== null) && rightPanel != null;
   const drawerOpen = !desktop && layout.mobileDrawerOpen;
-  const panelModal = !wide && panelOpen && !drawerOpen;
+  const panelModal = !inlinePanel && panelOpen && !drawerOpen;
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
   const rememberFocus = (target: typeof panelTrigger) => {
@@ -171,7 +184,7 @@ export function AppShell({
           <div
             data-shell-layout-transition
             className={cn(
-              'shrink-0 overflow-hidden',
+              'shrink-0 overflow-hidden [view-transition-name:kb-sidebar]',
               widthTransition,
               layout.sidebarCollapsed ? '-mr-2 w-0' : 'w-[232px]',
             )}
@@ -183,7 +196,7 @@ export function AppShell({
         )}
         <div
           className={cn(
-            'workspace-main bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            'workspace-main [view-transition-name:kb-workspace] bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
             desktop ? 'rounded-kb-surface shadow-kb-surface' : 'rounded-none',
             !desktop && mobileNav != null && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
           )}
@@ -194,7 +207,7 @@ export function AppShell({
           </div>
           <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</main>
         </div>
-        {wide && (
+        {inlinePanel && (
           <aside
             data-shell-layout-transition
             role="complementary"
@@ -204,10 +217,14 @@ export function AppShell({
             className={cn(
               'bg-kb-surface rounded-kb-surface shadow-kb-surface shrink-0 overflow-hidden',
               widthTransition,
-              panelOpen ? 'w-[340px]' : '-ml-2 w-0',
+              panelOpen ? (readingPanel ? 'w-[clamp(420px,40vw,640px)]' : 'w-[340px]') : '-ml-2 w-0',
             )}
           >
-            <div className="flex h-full w-[340px] min-h-0 flex-col">{panelOpen && rightPanel}</div>
+            <div
+              className={cn('flex h-full min-h-0 flex-col', readingPanel ? 'w-[clamp(420px,40vw,640px)]' : 'w-[340px]')}
+            >
+              {panelOpen && rightPanel}
+            </div>
           </aside>
         )}
         {!desktop && mobileNav != null && (
@@ -248,7 +265,7 @@ export function AppShell({
           )}
         </Sheet>
       )}
-      {!wide && (
+      {!inlinePanel && (
         <Sheet
           open={panelModal}
           onOpenChange={open => {
@@ -261,7 +278,8 @@ export function AppShell({
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(
-                'w-[min(92vw,340px)] gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
+                'gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
+                readingPanel ? 'w-[min(calc(100vw-32px),640px)]' : 'w-[min(92vw,340px)]',
                 sheetTransition,
               )}
               onOpenAutoFocus={() => rememberFocus(panelTrigger)}

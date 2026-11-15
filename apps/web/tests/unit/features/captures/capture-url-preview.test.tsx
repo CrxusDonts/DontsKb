@@ -35,8 +35,8 @@ it('shows only real text metadata and retries explicitly through pending until t
       <CaptureUrlPreviewPanel capture={capture} api={api} />
     </QueryClientProvider>,
   );
-  await screen.findByText('预览不可用 ·');
-  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  await screen.findByText('暂未读取到网页信息');
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
   await screen.findByText('正在读取网页信息…');
   await screen.findByText('<img src="https://unsafe.test">真实标题', {}, { timeout: 3000 });
   expect(document.querySelector('img')).toBeNull();
@@ -70,15 +70,24 @@ it('shows a quiet retry when reading pending metadata fails, without emitting an
       <CaptureUrlPreviewPanel capture={{ ...capture, previewStatus: 'pending' }} api={api} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByText('预览不可用 ·')).toBeVisible();
-  expect(screen.getByRole('button', { name: '重试' })).toBeEnabled();
+  expect(await screen.findByText('暂未读取到网页信息')).toBeVisible();
+  expect(screen.getByRole('button', { name: '重新读取' })).toBeEnabled();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('keeps metadata description without repeating the current card title', async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CaptureUrlPreviewPanel capture={{ ...capture, displayTitle: '同一个标题', previewTitle: '同一个标题', previewDescription: '网页摘要', previewStatus: 'ready' }} api={{} as CaptureDetailApi} />
+      <CaptureUrlPreviewPanel
+        capture={{
+          ...capture,
+          displayTitle: '同一个标题',
+          previewTitle: '同一个标题',
+          previewDescription: '网页摘要',
+          previewStatus: 'ready',
+        }}
+        api={{} as CaptureDetailApi}
+      />
     </QueryClientProvider>,
   );
   expect(screen.getByText('网页摘要')).toBeVisible();

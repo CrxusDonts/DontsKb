@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
 import {
   CaptureFilterNavigationContext,
   filtersFromSearch,
   useCaptureFilterController,
 } from '../../../../src/features/captures/listing/capture-filter-model';
-import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
 import { InboxSidebar } from '../../../../src/features/captures/listing/inbox-sidebar';
 import { captureFixture } from './capture-fixture';
 
@@ -110,7 +110,7 @@ it('retains desktop search and collection controls with Agent handoff', async ()
   const view = setup(true);
   await screen.findByRole('searchbox', { name: '搜索收集' });
   expect(await screen.findByRole('button', { name: '添加图片或文件' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '交给 Agent' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '用 Agent 整理' })).toBeInTheDocument();
   expect(view.container.querySelector('.capture-mobile-collect')).not.toBeInTheDocument();
 });
 
@@ -124,7 +124,7 @@ it('preserves mounted list nodes and order while opening and closing a detail', 
   expect(document.querySelector('.capture-inbox')).toBe(list);
   expect(document.querySelector('[data-capture-id]')).toBe(card);
   fireEvent.click(screen.getByRole('button', { name: '返回收集箱' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('button', { name: '用 Agent 整理' })).not.toBeInTheDocument());
   expect(document.querySelector('.capture-inbox')).toBe(list);
   expect(document.querySelector('[data-capture-id]')).toBe(card);
 });
@@ -167,7 +167,7 @@ it('shows Agent handoff in the compact plugin inspector', async () => {
   setup(true, captureFixture(), true);
   await screen.findByRole('button', { name: '返回收集箱' });
   await screen.findByRole('heading', { level: 1, name: '站点标题' });
-  expect(screen.getByRole('button', { name: '交给 Agent' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '用 Agent 整理' })).toBeInTheDocument();
 });
 
 it('routes sidebar filters through the real detail departure guard and clears selection on acceptance', async () => {

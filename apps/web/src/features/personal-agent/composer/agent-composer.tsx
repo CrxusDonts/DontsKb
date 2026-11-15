@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { CodeArtifact, CodeArtifactApi, ExecutionInputs } from '../code/code-artifact-api';
 import { CodeArtifactPicker } from '../code/code-artifact-picker';
+import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 
 export interface SendOptions {
@@ -84,14 +85,7 @@ export function AgentComposer({
   currentCapture?: (Attachment & { revision: number }) | undefined;
   modelName?: string | undefined;
   selectionRevision?: number | undefined;
-  modelChoice?:
-    | {
-        label: string;
-        choices: { id: string; name: string }[];
-        onChoose: (id: string) => Promise<unknown>;
-        pending: boolean;
-      }
-    | undefined;
+  modelChoice?: AgentModelChoice | undefined;
   onStop?: (() => void) | undefined;
   starter?:
     | {
@@ -101,6 +95,8 @@ export function AgentComposer({
         reuse?: CodeArtifact | undefined;
         selection?: boolean;
         document?: Attachment | undefined;
+        capture?: Attachment | undefined;
+        autoSend?: boolean | undefined;
       }
     | undefined;
   onStarterConsumed?: (() => void) | undefined;
@@ -115,6 +111,7 @@ export function AgentComposer({
   const composing = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedStarter = useRef<string | undefined>(undefined);
+  const autoSendStarter = useRef<{ text: string; captureId: string } | null>(null);
   const [codePicker, setCodePicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const frozenInput = !!draft.operationId || sending;
@@ -140,6 +137,7 @@ export function AgentComposer({
     input.current?.focus({ preventScroll: true });
   }
   function persist(next: Draft) {
+    autoSendStarter.current = null;
     setDraft(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -152,7 +150,32 @@ export function AgentComposer({
   }
   useEffect(() => {
     if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
-    if (starter.selection) {
+    if (starter.capture) {
+      const attached = captures.some(item => item.id === starter.capture?.id);
+      if (!attached && full) {
+        setSelectionError(true);
+        return;
+      }
+      const canStart =
+        (!draft.text || draft.text === starter.text) &&
+        !contexts.length &&
+        captures.every(item => item.id === starter.capture?.id);
+      if (
+        !persist({
+          ...draft,
+          text: draft.text || starter.text,
+          sendMode: 'queue',
+          options: {
+            ...draft.options,
+            steer: undefined,
+            captures: attached ? captures : [...captures, starter.capture],
+          },
+        })
+      )
+        return;
+      if (canStart && starter.autoSend) autoSendStarter.current = { text: starter.text, captureId: starter.capture.id };
+      input.current?.focus({ preventScroll: true });
+    } else if (starter.selection) {
       const source = starter.document ?? currentDocument;
       if (!source) return;
       const attached = contexts.some(item => item.id === source.id);
@@ -266,6 +289,22 @@ export function AgentComposer({
     }
   }
   const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
+  useEffect(() => {
+    if (
+      !autoSendStarter.current ||
+      !available ||
+      busy ||
+      sending ||
+      storageError ||
+      !draft.text.trim() ||
+      draft.operationId
+    )
+      return;
+    const initial = autoSendStarter.current;
+    autoSendStarter.current = null;
+    if (draft.text !== initial.text || !draft.options?.captures?.some(item => item.id === initial.captureId)) return;
+    input.current?.form?.requestSubmit();
+  }, [available, busy, sending, storageError, draft.text, draft.operationId, draft.options, selectionRevision]);
   function chip(item: Attachment, kind: 'page' | 'capture') {
     const Icon = kind === 'page' ? FileText : Inbox;
     return (
@@ -415,26 +454,7 @@ export function AgentComposer({
               </DropdownMenuContent>
             </DropdownMenu>
             {modelChoice ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label="选择会话模型"
-                    disabled={modelChoice.pending || frozenInput}
-                  >
-                    {modelChoice.label}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {modelChoice.choices.map(choice => (
-                    <DropdownMenuItem key={choice.id} onSelect={() => void modelChoice.onChoose(choice.id)}>
-                      {choice.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <AgentModelControl choice={modelChoice} disabled={frozenInput} />
             ) : (
               modelName && (
                 <Tooltip content="配置模型服务">

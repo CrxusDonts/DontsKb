@@ -28,7 +28,11 @@ export function AgentPanel({
   onClose: () => void;
   onOpenFullPage?: ((href: string) => void) | undefined;
 }) {
-  const agent = usePersonalAgent();
+  const agent = usePersonalAgent(
+    undefined,
+    undefined,
+    props.currentCapture ? `capture:${props.currentCapture.id}` : undefined,
+  );
   const navigate = useNavigate();
   return (
     <TooltipProvider>
@@ -41,7 +45,9 @@ export function AgentPanel({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="min-w-0 flex-1 justify-start">
-                <span className="truncate">{agent.snapshot?.conversation.title ?? 'Agent'}</span>
+                <span className="truncate">
+                  {agent.snapshot?.conversation.title ?? (props.currentCapture ? '整理卡片' : 'Agent')}
+                </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
@@ -50,12 +56,13 @@ export function AgentPanel({
                 <Plus aria-hidden />
                 新对话
               </DropdownMenuItem>
-              {(agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
-              {agent.list.data?.slice(0, 10).map(c => (
-                <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
-                  {c.title}
-                </DropdownMenuItem>
-              ))}
+              {!props.currentCapture && (agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
+              {!props.currentCapture &&
+                agent.list.data?.slice(0, 10).map(c => (
+                  <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
+                    {c.title}
+                  </DropdownMenuItem>
+                ))}
             </DropdownMenuContent>
           </DropdownMenu>
           <Tooltip content="展开为完整页">
@@ -101,7 +108,13 @@ export function ContextAgentSidebar({
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
 }) {
   const content = (
-    <AgentPanel currentDocument={document} currentCapture={capture} onClose={onClose} beforeConfirm={beforeConfirm} />
+    <AgentPanel
+      key={capture?.id}
+      currentDocument={document}
+      currentCapture={capture}
+      onClose={onClose}
+      beforeConfirm={beforeConfirm}
+    />
   );
   if (embedded) return content;
   return (

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -84,6 +84,7 @@ beforeEach(() => {
 it('preserves the original choice operation across a lost response and retries it', async () => {
   state.select
     .mockRejectedValueOnce(Error('offline'))
+    .mockRejectedValueOnce(Error('offline'))
     .mockResolvedValueOnce({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
   const view = renderHook(() => usePersonalAgent('c'));
   await act(async () => {
@@ -95,7 +96,82 @@ it('preserves the original choice operation across a lost response and retries i
     await view.result.current.retryModel();
   });
   expect(state.select.mock.calls[1]![1]).toEqual(first);
+  expect(state.select.mock.calls[2]![1]).toEqual(first);
   expect(view.result.current.pendingModel).toBeUndefined();
+});
+it('automatically confirms a lost choice receipt with exactly the same operation', async () => {
+  state.select.mockRejectedValueOnce(Error('lost response')).mockResolvedValueOnce({
+    revision: 4,
+    selection: { source: 'personal', profileId: 'b' },
+  });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await act(async () => {
+    await view.result.current.chooseModel('b');
+  });
+  expect(state.select).toHaveBeenCalledTimes(2);
+  expect(state.select.mock.calls[1]![1]).toEqual(state.select.mock.calls[0]![1]);
+  expect(view.result.current.pendingModel).toBeUndefined();
+  expect(view.result.current.modelError).toBeNull();
+});
+it('reconciles a restored choice automatically without minting another operation', async () => {
+  const body = {
+    operationId: crypto.randomUUID(),
+    baseSelectionRevision: 3,
+    selection: {
+      source: 'personal',
+      profileId: 'b',
+      expectedRevision: 2,
+      expectedModelVersion: 'vb',
+      catalogRevision: 5,
+    },
+  };
+  const key = JSON.stringify(['dontskb:conversation-model-intent:v1', 'https://example.test', 'owner-a', 'c']);
+  localStorage.setItem(`${key}:${body.operationId}`, JSON.stringify({ body }));
+  state.select.mockResolvedValueOnce({ revision: 4, selection: body.selection });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(view.result.current.pendingModel).toBeUndefined());
+  expect(state.select).toHaveBeenCalledExactlyOnceWith('c', body);
+});
+it('reconciles a failed choice when returning to its conversation instead of remaining busy', async () => {
+  state.select
+    .mockRejectedValueOnce(Error('offline'))
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+  let conversation = 'c';
+  const view = renderHook(() => usePersonalAgent(conversation));
+  await act(async () => {
+    await view.result.current.chooseModel('b');
+  });
+  const original = state.select.mock.calls[0]![1];
+  expect(view.result.current.pendingModel).toBeDefined();
+  conversation = 'other';
+  view.rerender();
+  conversation = 'c';
+  view.rerender();
+  await waitFor(() => expect(view.result.current.pendingModel).toBeUndefined());
+  expect(state.select.mock.calls[2]).toEqual(['c', original]);
+  expect(view.result.current.modelBusy).toBe(false);
+  expect(view.result.current.modelError).toBeNull();
+});
+it('does not send overlapping model selections in the same event tick', async () => {
+  let finish!: (value: unknown) => void;
+  state.select.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const view = renderHook(() => usePersonalAgent('c'));
+  let first!: Promise<unknown>;
+  await act(async () => {
+    first = view.result.current.chooseModel('b');
+    await view.result.current.chooseModel('b');
+  });
+  expect(state.select).toHaveBeenCalledOnce();
+  await act(async () => {
+    finish({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+    await first;
+  });
 });
 it('does not apply a late choice response after changing owners', async () => {
   let finish!: (value: unknown) => void;

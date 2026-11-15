@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
@@ -24,6 +23,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { confirmAction } from '../../../ui/confirm-action';
+import { isImeComposing } from '../../../ui/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { useLogoutDeparture } from '../../auth/logout-button';
 import {
@@ -41,11 +41,11 @@ import {
   updateCaptureCaches,
 } from '../capture-cache';
 import { CaptureImage } from '../listing/capture-card';
-import { captureSourceLabels } from '../listing/capture-copy';
-import { type AnnotationField, CaptureAnnotations } from './capture-annotations';
+import { captureCardCopy, captureSourceLabels } from '../listing/capture-copy';
 import { createCaptureDocumentApi } from '../workflow/capture-document-api';
 import { CaptureDocumentDialog } from '../workflow/capture-document-dialog';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from '../workflow/capture-undo';
+import { type AnnotationField, CaptureAnnotations } from './capture-annotations';
 import { CaptureUrlPreviewPanel } from './capture-url-preview';
 
 export function CaptureDetail({
@@ -393,7 +393,7 @@ function CaptureDetailForm({
       <div>
         <div className="flex items-start gap-2">
           <h1 className="m-0 min-w-0 flex-1 text-base font-semibold leading-7 outline-none" ref={heading} tabIndex={-1}>
-            {capture.displayTitle}
+            {captureCardCopy(capture).title}
           </h1>
           {compact && !capture.trashedAt && (
             <IconButton
@@ -567,23 +567,26 @@ function CaptureDetailForm({
             </Button>
           ) : (
             <>
-              <Button
-                variant="primary"
-                className="flex-1"
-                disabled={busy || dirty}
-                onClick={() => setDocumentMode('create')}
-              >
-                <FileText aria-hidden />
-                整理成文章
-              </Button>
-              {onAgent && (
-                <IconButton
-                  label="交给 Agent"
-                  title="交给 Agent"
-                  icon={<Sparkles aria-hidden />}
-                  disabled={busy}
+              {onAgent ? (
+                <Button
+                  data-capture-agent-trigger
+                  variant="primary"
+                  className="flex-1"
+                  disabled={busy || dirty}
                   onClick={onAgent}
-                />
+                >
+                  <Sparkles aria-hidden />用 Agent 整理
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  className="flex-1"
+                  disabled={busy || dirty}
+                  onClick={() => setDocumentMode('create')}
+                >
+                  <FileText aria-hidden />
+                  生成文章预览
+                </Button>
               )}
             </>
           )}
@@ -605,6 +608,15 @@ function CaptureDetailForm({
               >
                 {capture.organizationState !== 'archived' && (
                   <>
+                    <DropdownMenuItem
+                      disabled={busy || dirty}
+                      onSelect={() => {
+                        menuAction.current = () => setDocumentMode('create');
+                      }}
+                    >
+                      <FileText aria-hidden />
+                      直接生成文章预览
+                    </DropdownMenuItem>
                     {onAppend && (
                       <DropdownMenuItem
                         disabled={busy || dirty}

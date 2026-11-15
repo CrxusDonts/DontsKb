@@ -26,7 +26,11 @@ function wait(ms: number, signal: AbortSignal) {
     if (signal.aborted) finish();
   });
 }
-export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: string) => void) {
+export function usePersonalAgent(
+  routeConversationId?: string,
+  onSelect?: (id: string) => void,
+  selectionContext?: string,
+) {
   const backend = useBackendClient();
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
@@ -58,9 +62,15 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
     enabled: !!owner,
   });
 
+  const selectionKey = JSON.stringify([
+    'dontskb:personal-agent-selected:v1',
+    origin,
+    owner,
+    ...(selectionContext ? [selectionContext] : []),
+  ]);
   const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
   const [savedConversationId, select] = useState<string | null>(null);
-  const conversationId = routeConversationId ?? savedConversationId;
+  const conversationId = routeConversationId ?? (restoredSelectionKey === selectionKey ? savedConversationId : null);
   const modelQueryKey = [...scope, 'conversation-model', conversationId] as const;
   const conversationModel = useQuery({
     queryKey: modelQueryKey,
@@ -74,6 +84,8 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
   });
   const [modelBusy, setModelBusy] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
+  const modelFlight = useRef<{ generation: number } | null>(null);
+  const lastModelRecovery = useRef<string | null>(null);
   const modelIntentKey = JSON.stringify(['dontskb:conversation-model-intent:v1', origin, owner, conversationId]);
   type SelectionMutation = BackendComponents['schemas']['AgentConversationModelMutation'];
   const pendingModel = listModelIntents(modelIntentKey).find(
@@ -95,7 +107,6 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
   const selection = useRef(conversationId);
   selection.current = conversationId;
   const generation = useRef(0);
-  const selectionKey = JSON.stringify(['dontskb:personal-agent-selected:v1', origin, owner]);
   const currentScope = useRef({ key: '', generation: 0, action: 0 });
   const scopeKey = JSON.stringify([selectionKey, conversationId]);
   if (currentScope.current.key !== scopeKey) {
@@ -302,9 +313,10 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
   }
   async function chooseModel(id: string) {
     if (!owner || !conversationId || !catalog.data || conversationModel.data === undefined || modelBusy) return false;
+    if (modelFlight.current?.generation === scopeGeneration) return false;
     const profile = catalog.data.items.find(item => item.id === id && item.enabled && !item.archived);
     if (id !== '__retry' && pendingModel) {
-      setModelError('上次模型切换尚未确认，请先核实原选择。');
+      setModelError('未能完成切换，请重试。');
       return false;
     }
     if (id === '__retry' && !pendingModel) return false;
@@ -324,12 +336,30 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
       selection: choice!,
     };
     const currentGeneration = scopeGeneration;
+    const flight = { generation: currentGeneration };
+    modelFlight.current = flight;
     try {
       writeModelIntent(modelIntentKey, input.operationId, { body: input });
+      lastModelRecovery.current = `${scopeGeneration}:${modelIntentKey}:${input.operationId}`;
       setModelBusy(true);
       setModelError(null);
-      const result = await api.selectConversationModel(conversationId, input);
-      if (!result) throw new Error('Missing selection receipt');
+      const request = async () => {
+        const result = await api.selectConversationModel(conversationId, input);
+        if (!result) throw new Error('Missing selection receipt');
+        return result;
+      };
+      let result;
+      try {
+        result = await request();
+      } catch (failure) {
+        if (
+          currentScope.current.generation !== currentGeneration ||
+          definitelyRejected(failure) ||
+          (failure instanceof BackendApiError && failure.status < 500 && ![408, 429].includes(failure.status))
+        )
+          throw failure;
+        result = await request();
+      }
       clearModelIntent(modelIntentKey, input.operationId);
       if (currentScope.current.generation !== currentGeneration) return true;
       cache.setQueryData(modelQueryKey, (old: typeof result | null | undefined) =>
@@ -344,15 +374,38 @@ export function usePersonalAgent(routeConversationId?: string, onSelect?: (id: s
         !(failure instanceof BackendApiError && failure.code === 'operation_conflict')
       ) {
         clearModelIntent(modelIntentKey, input.operationId);
-        setModelError('模型选择未保存，请重新读取并确认。');
+        setModelError('未能切换，请重新选择模型。');
         void catalog.refetch();
         void conversationModel.refetch();
-      } else setModelError('模型切换尚未确认，请再次选择原模型核实。');
+      } else setModelError('未能完成切换，请重试。');
       return false;
     } finally {
+      if (modelFlight.current === flight) modelFlight.current = null;
       if (currentScope.current.generation === currentGeneration) setModelBusy(false);
     }
   }
+  useEffect(() => {
+    if (
+      !pendingModel ||
+      modelBusy ||
+      !owner ||
+      !conversationId ||
+      !catalog.data ||
+      conversationModel.data === undefined
+    )
+      return;
+    if (lastModelRecovery.current === `${scopeGeneration}:${modelIntentKey}:${pendingModel.operationId}`) return;
+    void chooseModel('__retry');
+  }, [
+    modelIntentKey,
+    scopeGeneration,
+    pendingModel?.operationId,
+    modelBusy,
+    owner,
+    conversationId,
+    !!catalog.data,
+    conversationModel.data !== undefined,
+  ]);
   async function cancel(id: string) {
     const isCurrentAction = beginAction();
     setBusy(true);

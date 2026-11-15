@@ -292,3 +292,23 @@ it('opens a collection panel independently of the persisted document panel', () 
   expect(screen.getByRole('complementary', { name: '收集详情' })).toBeVisible();
   expect(screen.getByText('卡片内容')).toBeVisible();
 });
+
+it('keeps the collection list interactive beside a reading panel at laptop width', () => {
+  viewport(1082);
+  render(
+    <AppShell
+      sidebar={<div />}
+      layout={initial}
+      dispatch={vi.fn()}
+      rightPanelOpen
+      rightPanelSize="reading"
+      rightPanelLabel="收集详情"
+      rightPanel={<div>卡片正文</div>}
+    >
+      <button type="button">打开另一张卡片</button>
+    </AppShell>,
+  );
+  expect(screen.queryByRole('dialog', { name: '收集详情' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '打开另一张卡片' })).toBeVisible();
+  expect(screen.getByRole('complementary', { name: '收集详情' })).toBeVisible();
+});

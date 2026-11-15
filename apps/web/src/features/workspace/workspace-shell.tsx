@@ -169,6 +169,7 @@ export function WorkspaceShell({
           rightPanel: <div ref={mountCollectionPanel} className="flex h-full min-h-0 flex-col" />,
           rightPanelOpen: collectionPanel !== null,
           rightPanelLabel: collectionPanel?.label ?? '收集详情',
+          rightPanelSize: 'reading',
           onCloseRightPanel: () => collectionPanel?.onClose(),
         }
       : {};

@@ -34,6 +34,26 @@ it('submits on Enter, clears acknowledged content and announces success', async 
   expect(input).toHaveValue('');
   expect(view.api.create).toHaveBeenCalledOnce();
 });
+it('provides a clickable collect action with pending feedback and keeps content until the receipt', async () => {
+  const view = setup();
+  let acknowledge!: (receipt: { captureId: string; revision: number }) => void;
+  view.api.create.mockImplementationOnce(() => new Promise(resolve => (acknowledge = resolve)));
+  const input = screen.getByRole('textbox', { name: '快速收集' });
+  await waitFor(() => expect(input).not.toBeDisabled());
+  const collect = screen.getByRole('button', { name: /^收集$/ });
+  expect(collect).toBeDisabled();
+  fireEvent.change(input, { target: { value: '通过按钮收集这条想法' } });
+  expect(collect).toBeEnabled();
+  fireEvent.click(collect);
+  await waitFor(() => expect(view.api.create).toHaveBeenCalledOnce());
+  expect(screen.getByRole('button', { name: '收集中…' })).toHaveAttribute('aria-busy', 'true');
+  expect(input).toHaveValue('通过按钮收集这条想法');
+  expect(input).toBeDisabled();
+  await act(async () => acknowledge({ captureId: 'capture-1', revision: 1 }));
+  await screen.findByText('已收集');
+  expect(input).toHaveValue('');
+  expect(input).toHaveFocus();
+});
 it('leaves Shift+Enter and both composition Enter signals to the input method', async () => {
   const view = setup();
   const input = await screen.findByRole('textbox', { name: '快速收集' });
@@ -51,7 +71,9 @@ it('retries an unknown result with exactly the same request', async () => {
   view.api.create.mockRejectedValueOnce(new Error('offline'));
   fireEvent.change(input, { target: { value: '别丢掉' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+  const retry = await screen.findByRole('button', { name: '重试' });
+  expect(screen.queryByRole('button', { name: /^收集$/ })).not.toBeInTheDocument();
+  fireEvent.click(retry);
   await screen.findByText('已收集');
   expect(view.api.create.mock.calls[1]?.[0]).toEqual(view.api.create.mock.calls[0]?.[0]);
 });

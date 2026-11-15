@@ -1,10 +1,9 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Paperclip } from 'lucide-react';
+import { Check, LoaderCircle, Paperclip } from 'lucide-react';
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
 import type { CaptureWriterApi } from '../capture-api';
@@ -147,7 +146,7 @@ export function QuickCaptureBar({
     const node = input.current;
     if (!node) return;
     node.style.height = 'auto';
-    node.style.height = `${Math.min(node.scrollHeight || 22, 132)}px`;
+    node.style.height = `${Math.max(44, Math.min(node.scrollHeight || 44, 132))}px`;
   }, [draft?.rawText]);
   useEffect(() => {
     if (!created) return;
@@ -163,6 +162,16 @@ export function QuickCaptureBar({
     submission.status === 'unknown' ||
     Boolean(draft?.submission);
   const tooLong = [...(draft?.rawText ?? '')].length > 20000;
+  const retryPending =
+    submission.status === 'unknown' || Boolean(draft?.submission && submission.status !== 'submitting');
+  const canSubmit = Boolean(
+    !locked &&
+      !tooLong &&
+      draft &&
+      !draft.assetRecoveryRequired &&
+      !draft.uploads.length &&
+      (draft.rawText.trim() || draft.assetIds.length),
+  );
   async function submit(retry = false) {
     if (disabled || suspended || !sessionGuard.current() || !active.current || tooLong) return;
     clearTimeout(timer.current);
@@ -185,39 +194,39 @@ export function QuickCaptureBar({
   }
   useImperativeHandle(ref, () => ({ expand }));
   return (
-    <div className="mx-[18px] mt-3.5 mb-1.5 rounded-[14px] border border-kb-line px-3.5 py-2.5">
-      <div className="flex items-start gap-2">
-        <Textarea
-          ref={input}
-          rows={1}
-          aria-label="快速收集"
-          placeholder="记下一个想法，或粘贴链接…"
-          className="min-h-[22px] max-h-[132px] flex-1 resize-none rounded-none border-0 bg-transparent p-0 text-[13px] leading-[22px] shadow-none focus-visible:ring-0"
-          disabled={locked}
-          value={draft?.rawText ?? ''}
-          onCompositionStart={() => {
-            composing.current = true;
-          }}
-          onCompositionEnd={() => {
-            composing.current = false;
-          }}
-          onChange={event => {
-            if (!active.current || !sessionGuard.current()) return;
-            const next = { ...active.current, rawText: event.target.value };
-            dirty.current = true;
-            display(next);
-            setCreated(false);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => {
-              void persist(next).catch(() => setError('本机草稿保存失败，请保持窗口打开并重试。'));
-            }, 300);
-          }}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || event.shiftKey || composing.current || isImeComposing(event)) return;
-            event.preventDefault();
-            if (!locked) void submit();
-          }}
-        />
+    <div className="@container mx-[18px] mt-3.5 mb-1.5 rounded-[14px] border border-kb-line bg-kb-surface px-3.5 py-3 transition-[border-color,box-shadow] duration-(--kb-dur-overlay) focus-within:border-kb-primary/50 focus-within:ring-3 focus-within:ring-kb-ring motion-reduce:transition-none">
+      <Textarea
+        ref={input}
+        rows={2}
+        aria-label="快速收集"
+        placeholder="记下一个想法，或粘贴链接…"
+        className="min-h-[44px] max-h-[132px] w-full resize-none rounded-none border-0 bg-transparent p-0 text-[13px] leading-[22px] shadow-none focus-visible:ring-0"
+        disabled={locked}
+        value={draft?.rawText ?? ''}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={() => {
+          composing.current = false;
+        }}
+        onChange={event => {
+          if (!active.current || !sessionGuard.current()) return;
+          const next = { ...active.current, rawText: event.target.value };
+          dirty.current = true;
+          display(next);
+          setCreated(false);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => {
+            void persist(next).catch(() => setError('本机草稿保存失败，请保持窗口打开并重试。'));
+          }, 300);
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.shiftKey || composing.current || isImeComposing(event)) return;
+          event.preventDefault();
+          if (!locked) void submit();
+        }}
+      />
+      <div className="mt-2 flex min-w-0 items-center gap-2">
         <TooltipProvider>
           <Tooltip content="添加图片或文件">
             <IconButton
@@ -232,26 +241,41 @@ export function QuickCaptureBar({
             />
           </Tooltip>
         </TooltipProvider>
-        <Kbd className="self-center whitespace-nowrap max-[450px]:hidden">⏎ 收集</Kbd>
+        {created ? (
+          <span role="status" className="inline-flex items-center gap-1 text-xs text-kb-success">
+            <Check aria-hidden className="size-3.5" />
+            已收集
+          </span>
+        ) : retryPending ? (
+          <span role="status" className="text-xs text-kb-warning">
+            保存结果待确认
+          </span>
+        ) : (
+          <span className="hidden text-[11px] text-kb-fg-faint @[420px]:inline">Enter 收集 · Shift+Enter 换行</span>
+        )}
+        {!!draft && (draft.assetIds.length > 0 || draft.uploads.length > 0) && (
+          <span className="text-xs text-kb-fg-muted">{draft.assetIds.length + draft.uploads.length} 个附件</span>
+        )}
+        <Button
+          variant="primary"
+          size="sm"
+          className="ml-auto min-w-[92px]"
+          busy={submission.status === 'submitting'}
+          disabled={retryPending ? disabled || suspended || !draft : !canSubmit}
+          onClick={() => void submit(retryPending)}
+        >
+          {submission.status === 'submitting' && (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          )}
+          {submission.status === 'submitting' ? '收集中…' : retryPending ? '重试' : '收集'}
+        </Button>
       </div>
-      {created ? (
-        <p role="status" className="m-0 mt-1 text-xs text-kb-success">
-          已收集
-        </p>
-      ) : null}
       {tooLong ? (
         <p role="alert" className="m-0 mt-1 text-xs text-kb-danger">
           正文最多 20000 字，请缩短后收集。
         </p>
       ) : null}
-      {submission.status === 'unknown' || (draft?.submission && submission.status !== 'submitting') ? (
-        <div role="status" className="mt-1 flex items-center gap-1 text-xs text-kb-warning">
-          结果未确认 ·{' '}
-          <Button size="sm" variant="ghost" disabled={disabled || suspended} onClick={() => void submit(true)}>
-            重试
-          </Button>
-        </div>
-      ) : error ? (
+      {error && !retryPending ? (
         <p role="alert" className="m-0 mt-1 text-xs text-kb-danger">
           {error}
         </p>

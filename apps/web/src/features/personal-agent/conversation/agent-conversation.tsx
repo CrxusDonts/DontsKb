@@ -62,9 +62,11 @@ function AgentConversationContent({
     tasks.find(task => task.status === 'waiting_confirmation');
   const catalog = agent.catalog?.data;
   const choice = agent.conversationModel?.data;
-  const selectedId = choice?.selection?.profileId;
+  const selectedId = choice?.selection?.profileId ?? (choice === null ? catalog?.defaultProfileId : undefined);
   const selectedProfile = catalog?.items.find(item => item.id === selectedId);
-  const modelLabel = choice?.selection ? (selectedProfile?.name ?? '已选模型') : '选择模型';
+  const modelLabel = selectedProfile?.name ?? (choice === undefined ? '正在读取模型…' : '选择模型');
+  const changingModel = agent.modelBusy || (!!agent.pendingModel && !agent.modelError);
+  const pendingProfile = catalog?.items.find(item => item.id === agent.pendingModel?.selection.profileId);
   const modelChoices = catalog
     ? catalog.items.filter(item => item.enabled && !item.archived).map(item => ({ id: item.id, name: item.name }))
     : [];
@@ -91,6 +93,8 @@ function AgentConversationContent({
     append?: boolean;
     reuse?: CodeArtifact | undefined;
     document?: { id: string; title: string } | undefined;
+    capture?: { id: string; title: string } | undefined;
+    autoSend?: boolean | undefined;
     conversationId: string;
   }>();
   const selectionHandled = useRef<string | undefined>(undefined);
@@ -242,6 +246,23 @@ function AgentConversationContent({
     const id = agent.conversationId ?? (await agent.create(initialSelection));
     if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
   }
+  async function organizeCapture() {
+    if (!currentCapture || creating.current || agent.busy) return;
+    creating.current = true;
+    const source = { id: currentCapture.id, title: currentCapture.title };
+    const id = agent.conversationId ?? (await agent.create(initialSelection));
+    if (!id) {
+      creating.current = false;
+      return;
+    }
+    setStarter({
+      id: crypto.randomUUID(),
+      conversationId: id,
+      capture: source,
+      autoSend: true,
+      text: '请整理附加的这张收集卡片：提炼要点，准备一篇结构清楚的文章供我确认。若卡片包含网页链接，请先尝试读取网页正文，保留来源；读取失败时如实说明，不把链接或预览摘要当作网页全文。等我确认后再保存文章。',
+    });
+  }
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
       {locationNotice && !(agent.error && !snapshotReady) && (
@@ -372,27 +393,34 @@ function AgentConversationContent({
               ))
             ) : (
               <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
-                <h2 className="text-lg font-semibold">今天想完成什么？</h2>
-                <p className="text-sm text-kb-fg-muted">描述你的问题或想做的事。</p>
-                <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
-                  {(currentDocument
-                    ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
-                    : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
-                  ).map(text => (
-                    <Button
-                      key={text}
-                      variant="secondary"
-                      size="sm"
-                      disabled={agent.busy}
-                      onClick={() => void suggest(text)}
-                    >
-                      {text}
-                    </Button>
-                  ))}
-                </div>
-                {!agent.conversationId && (
-                  <div className="flex items-center gap-2">
-                    {modelChoices.length > 0 && (
+                <h2 className="text-lg font-semibold">{currentCapture ? '整理这张卡片' : '今天想完成什么？'}</h2>
+                <p className="text-sm text-kb-fg-muted">
+                  {currentCapture ? currentCapture.title : '描述你的问题或想做的事。'}
+                </p>
+                {currentCapture && (
+                  <p className="m-0 px-4 text-xs leading-6 text-kb-fg-muted">读取内容、提炼要点，准备文章供你确认。</p>
+                )}
+                {!currentCapture && (
+                  <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
+                    {(currentDocument
+                      ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
+                      : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
+                    ).map(text => (
+                      <Button
+                        key={text}
+                        variant="secondary"
+                        size="sm"
+                        disabled={agent.busy}
+                        onClick={() => void suggest(text)}
+                      >
+                        {text}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                {(!agent.conversationId || currentCapture) && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 px-3">
+                    {!agent.conversationId && modelChoices.length > 0 && (
                       <Select value={initialModel} onValueChange={setInitialModel}>
                         <SelectTrigger aria-label="新会话模型">
                           <SelectValue placeholder="使用默认模型" />
@@ -406,8 +434,16 @@ function AgentConversationContent({
                         </SelectContent>
                       </Select>
                     )}
-                    <Button disabled={agent.busy} onClick={() => void agent.create(initialSelection)}>
-                      新对话
+                    <Button
+                      variant="primary"
+                      busy={agent.busy}
+                      disabled={agent.busy || (currentCapture && !available)}
+                      onClick={() => (currentCapture ? void organizeCapture() : void agent.create(initialSelection))}
+                    >
+                      {currentCapture && agent.busy && (
+                        <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+                      )}
+                      {currentCapture ? (agent.busy ? '正在准备…' : '开始整理') : '新对话'}
                     </Button>
                   </div>
                 )}
@@ -459,26 +495,17 @@ function AgentConversationContent({
           </Button>
         </p>
       )}
-      {agent.pendingModel && (
-        <p role="status" className="px-3 text-xs text-kb-warning">
-          模型切换尚未确认。
-          <Button size="sm" disabled={agent.modelBusy} onClick={() => void agent.retryModel()}>
-            核实模型切换
-          </Button>
-        </p>
-      )}
-      {agent.modelError && (
-        <p role="alert" className="px-3 text-xs text-kb-warning">
-          {agent.modelError}
-        </p>
-      )}
       {agent.owner && agent.conversationId && (
         <AgentComposer
           key={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
           scope={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
           running={running}
           available={
-            !!available && !!agent.snapshot && (!agent.conversationModel || agent.conversationModel.data !== undefined)
+            !!available &&
+            !!agent.snapshot &&
+            !agent.modelBusy &&
+            !agent.pendingModel &&
+            (!agent.conversationModel || agent.conversationModel.data !== undefined)
           }
           busy={agent.busy}
           onSend={agent.send}
@@ -487,12 +514,22 @@ function AgentConversationContent({
           modelName={modelLabel}
           selectionRevision={agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined}
           modelChoice={
-            catalog && agent.conversationModel?.data !== undefined
-              ? { label: modelLabel, choices: modelChoices, onChoose: agent.chooseModel, pending: agent.modelBusy }
+            catalog
+              ? {
+                  label: changingModel && pendingProfile ? pendingProfile.name : modelLabel,
+                  selectedId: selectedId ?? undefined,
+                  choices: modelChoices,
+                  onChoose: agent.chooseModel,
+                  pending: changingModel || agent.conversationModel?.data === undefined,
+                  error: agent.modelError,
+                  unresolved: !!agent.pendingModel,
+                  onRetry: agent.retryModel,
+                }
               : undefined
           }
           starter={starter?.conversationId === agent.conversationId ? starter : undefined}
           onStarterConsumed={() => {
+            if (starter?.capture) creating.current = false;
             if (starter?.selection) onSelectionConsumed?.();
             setStarter(undefined);
           }}

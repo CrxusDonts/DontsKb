@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
+import { Globe2, LoaderCircle, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Capture, CaptureDetailApi } from '../capture-api';
 import { captureKeys } from '../capture-api';
@@ -31,6 +31,10 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
   const title = preview.data ? metadata?.title : capture.previewTitle;
   const description = preview.data ? metadata?.description : capture.previewDescription;
   const siteName = preview.data ? metadata?.siteName : capture.previewSiteName;
+  const reading =
+    busy ||
+    ((status === 'pending' || (enabled && preview.isPending && status !== 'ready')) && !preview.error && !error);
+  const unavailable = status === 'unavailable' || !!preview.error || !!error;
   const retry = async () => {
     if (busy || !api.retryUrlPreview) return;
     setBusy(true);
@@ -48,13 +52,23 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
       aria-label="链接预览"
       className="space-y-1 text-xs leading-6 text-kb-fg-muted [&>h3]:m-0 [&>h3]:text-sm [&>h3]:font-medium [&>h3]:text-kb-fg [&>p]:m-0"
     >
-      {status === 'pending' && !preview.error && !error ? (
-        <p role="status" className="flex items-center gap-1.5">
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-          正在读取网页信息…
-        </p>
-      ) : status === 'unavailable' || preview.error || error ? (
-        <span>预览不可用 ·</span>
+      {reading || unavailable ? (
+        <div className="flex min-h-10 items-center gap-2 rounded-kb-control bg-kb-subtle px-3 py-2">
+          {reading ? (
+            <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Globe2 aria-hidden className="size-4 shrink-0" />
+          )}
+          <p role={reading ? 'status' : undefined} className="m-0 min-w-0 flex-1 text-xs leading-5">
+            {reading ? '正在读取网页信息…' : '暂未读取到网页信息'}
+          </p>
+          {api.retryUrlPreview && !reading && (
+            <Button size="sm" variant="ghost" className="shrink-0 px-2" onClick={() => void retry()}>
+              <RotateCw aria-hidden />
+              重新读取
+            </Button>
+          )}
+        </div>
       ) : (
         <>
           {title && title !== capture.displayTitle && <h3>{title}</h3>}
@@ -63,15 +77,10 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
         </>
       )}
 
-      {api.retryUrlPreview && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-auto px-1 py-0 text-xs"
-          disabled={busy || (status === 'pending' && !preview.error && !error)}
-          onClick={() => void retry()}
-        >
-          {status === 'ready' && !preview.error && !error ? '重新读取网页信息' : '重试'}
+      {api.retryUrlPreview && !reading && !unavailable && (
+        <Button size="sm" variant="ghost" className="px-2" onClick={() => void retry()}>
+          <RotateCw aria-hidden />
+          重新读取网页信息
         </Button>
       )}
     </section>

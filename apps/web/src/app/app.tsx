@@ -41,6 +41,7 @@ import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { ToolBridge } from '../features/tool-plugin/tool-bridge';
 import { ToolPage } from '../features/tool-plugin/tool-page';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
+import { workspaceViewTransitions } from './workspace-view-transitions';
 
 export { createPage } from '../features/documents/creation/use-create-page';
 
@@ -641,6 +642,7 @@ export function createAppRouter({
     destroyHistory();
   };
   return createRouter({
+    defaultViewTransition: workspaceViewTransitions(),
     routeTree,
     context: {
       sessionAuth,

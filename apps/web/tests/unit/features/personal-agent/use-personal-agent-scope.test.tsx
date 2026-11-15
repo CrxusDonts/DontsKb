@@ -290,3 +290,20 @@ it('asks for renewed model confirmation after a stale selection without losing i
   expect(view.result.current.error).toContain('模型');
   expect(view.result.current.error).toContain('重新确认');
 });
+
+it('isolates capture selection from the global and other card conversations', async () => {
+  const globalKey = JSON.stringify(['dontskb:personal-agent-selected:v1', 'https://example.test', 'first']);
+  const cardAKey = JSON.stringify(['dontskb:personal-agent-selected:v1', 'https://example.test', 'first', 'capture:a']);
+  localStorage.setItem(globalKey, 'global-conversation');
+  localStorage.setItem(cardAKey, 'card-a-conversation');
+  state.snapshot.mockImplementation(async (id: string) => ({ conversation: { id }, sequence: 1, tasks: [] }));
+  const view = renderHook(({ context }) => usePersonalAgent(undefined, undefined, context), {
+    initialProps: { context: 'capture:a' },
+  });
+  await waitFor(() => expect(view.result.current.conversationId).toBe('card-a-conversation'));
+  view.rerender({ context: 'capture:b' });
+  expect(view.result.current.conversationId).toBeNull();
+  expect(view.result.current.snapshot).toBeNull();
+  await waitFor(() => expect(view.result.current.selectionReady).toBe(true));
+  expect(localStorage.getItem(globalKey)).toBe('global-conversation');
+});

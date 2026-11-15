@@ -1,4 +1,5 @@
 @layer theme, base, components, utilities;
+@import "./workspace-transitions.css";
 @layer base {
   * {
     box-sizing: border-box;

@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -8,13 +7,13 @@ import { Search, Inbox as TrayIcon } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
+import { isImeComposing } from '../../ui/ime';
 import { ToastNotice } from '../../ui/toast-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import { CollectionPanelSlotContext } from '../shell/collection-panel-slot';
 import { type Capture, type CaptureApi, type CaptureFilters, captureKeys, useCaptureDetailApi } from './capture-api';
-import { CaptureBatchBar } from './workflow/capture-batch-bar';
-import { CaptureBatchDialog } from './workflow/capture-batch-dialog';
 import { CaptureComposerHost } from './composing/capture-compose-surface';
+import { CaptureContextSurface } from './detail/capture-context-surface';
 import { CaptureDetail } from './detail/capture-detail';
 import { CaptureDetailPanel, CaptureDetailSurface } from './detail/capture-detail-panel';
 import {
@@ -27,6 +26,8 @@ import {
   searchFromFilters,
 } from './listing/capture-filter-model';
 import { CaptureInbox } from './listing/capture-inbox';
+import { CaptureBatchBar } from './workflow/capture-batch-bar';
+import { CaptureBatchDialog } from './workflow/capture-batch-dialog';
 import { type CaptureWorkflowApi, createCaptureWorkflowApi } from './workflow/capture-workflow-api';
 import { useCaptureBatch } from './workflow/use-capture-batch';
 export function CaptureWorkbench({
@@ -300,12 +301,12 @@ export function CaptureWorkbench({
       data-detail-open={Boolean(activeId)}
       data-testid="capture-workbench"
     >
-      <div className="capture-list-topbar flex items-center gap-2.5 border-0 border-b border-solid border-kb-line px-[18px] py-2 max-md:flex-wrap">
-        <div className="inbox-composer min-w-0 flex-1 max-md:w-full max-md:flex-auto [&>div]:m-0">
+      <div className="capture-list-topbar flex flex-col gap-3 border-0 border-b border-solid border-kb-line px-[18px] py-3">
+        <div className="inbox-composer min-w-0 w-full empty:hidden [&>div]:m-0">
           <CaptureComposerHost quick={!filters.trashed && filters.organizationState !== 'archived'} disabled={frozen} />
         </div>
-        <div className="capture-heading-actions ml-auto flex items-center gap-2 max-md:m-0 max-md:w-full">
-          <label className="inbox-search relative ml-auto block w-[220px] min-w-0 max-md:w-full">
+        <div className="capture-heading-actions flex min-w-0 items-center gap-2">
+          <label className="inbox-search relative ml-auto block w-full min-w-0 max-w-[280px] max-md:max-w-none">
             <span className="sr-only">搜索收集</span>
             <Search
               size={16}
@@ -318,7 +319,7 @@ export function CaptureWorkbench({
               type="search"
               value={searchInput}
               disabled={frozen}
-              placeholder="搜索收集内容或原网址…"
+              placeholder="搜索收集…"
               onCompositionStart={() => {
                 clearTimeout(searchTimer.current);
                 composingSearch.current = true;
@@ -484,16 +485,27 @@ export function CaptureWorkbench({
         </section>
         <CaptureDetailSurface
           inPanel={desktop && Boolean(panelSlot)}
-          request={activeId ? { label: '收集详情', onClose: () => void closeDetail() } : null}
+          request={
+            activeId
+              ? { label: '收集详情', onClose: () => (agentOpen ? setAgentOpen(false) : void closeDetail()) }
+              : null
+          }
         >
-          {detail}
-        </CaptureDetailSurface>
-        {agentOpen && current.data ? (
-          <ContextAgentSidebar
-            capture={{ id: current.data.id, title: current.data.displayTitle, revision: current.data.revision }}
-            onClose={() => setAgentOpen(false)}
+          <CaptureContextSurface
+            showAgent={agentOpen}
+            detail={detail}
+            onBack={() => setAgentOpen(false)}
+            agent={
+              agentOpen && current.data ? (
+                <ContextAgentSidebar
+                  embedded
+                  capture={{ id: current.data.id, title: current.data.displayTitle, revision: current.data.revision }}
+                  onClose={() => setAgentOpen(false)}
+                />
+              ) : null
+            }
           />
-        ) : null}
+        </CaptureDetailSurface>
       </div>
       <div className="capture-batch-anchor sticky bottom-0 z-40 h-0">
         <CaptureBatchBar

@@ -75,6 +75,16 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
           onExpand={() => setOpen(true)}
         />
       ) : null}
+      {quick && !store && !error && (
+        <div
+          role="status"
+          aria-label="正在准备收集框"
+          className="mx-[18px] mt-3.5 mb-1.5 h-[106px] rounded-[14px] border border-kb-line px-3.5 py-3 pointer-coarse:h-[122px]"
+        >
+          <div className="h-4 w-48 max-w-full rounded bg-kb-subtle motion-safe:animate-pulse" />
+          <div className="mt-10 ml-auto h-7 w-[92px] rounded-full bg-kb-subtle motion-safe:animate-pulse" />
+        </div>
+      )}
       {quick && error ? (
         <p role="alert" className="mx-[18px] text-xs text-kb-danger">
           {error}
