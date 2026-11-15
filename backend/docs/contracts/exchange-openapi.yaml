@@ -1,0 +1,452 @@
+{
+  "paths": {
+    "/api/v1/exchange/imports/preview": {
+      "post": {
+        "operationId": "previewWorkspaceImport",
+        "summary": "完整预检多Markdown/HTML或一个ZIP；不创建页面或上传资源",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                },
+                "required": [
+                  "files"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效格式/路径/引用/预算或缺失参数"
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "413": {
+            "description": "文件或正文超过预算"
+          }
+        }
+      }
+    },
+    "/api/v1/exchange/imports/confirm": {
+      "post": {
+        "operationId": "confirmWorkspaceImport",
+        "summary": "核对输入摘要，上传资源后整批原子新建；重复成功操作返回原收据",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "files",
+                  "digest",
+                  "operationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeImportOperationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效格式/路径/引用/预算或缺失参数"
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "413": {
+            "description": "文件或正文超过预算"
+          },
+          "409": {
+            "description": "摘要变化、操作标识重复用于不同输入、上传中或失败操作不能自动重放"
+          },
+          "503": {
+            "description": "资源存储不可用；GET操作状态核对已确认上传集合"
+          }
+        }
+      }
+    },
+    "/api/v1/exchange/imports/{operationId}": {
+      "get": {
+        "operationId": "getWorkspaceImportOperation",
+        "summary": "断线后核对导入结果，其他账号不可读取",
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeImportOperationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效格式/路径/引用/预算或缺失参数"
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "413": {
+            "description": "文件或正文超过预算"
+          },
+          "404": {
+            "description": "不存在或非归属"
+          }
+        }
+      }
+    },
+    "/api/v1/exchange/exports": {
+      "post": {
+        "operationId": "exportWorkspaceSelection",
+        "summary": "只导出明确选择的活动页面及可选后代；ZIP含原生权威正文和可读Markdown",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeExportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP二进制媒体协议例外，no-store/nosniff，附件下载",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "选择或预算不合法"
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "404": {
+            "description": "任一页面/资源不存在或非归属"
+          },
+          "413": {
+            "description": "超过100页面/100资源/300条目/20MiB原始总量或最终ZIP限制"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ExchangeWarning": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "desc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "desc"
+        ]
+      },
+      "ExchangePlannedDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "content": {
+            "$ref": "#/components/schemas/DocumentContent"
+          },
+          "attachmentIds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "手工附件临时标识，确认映射为本次实际上传资源并同事务绑定"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "title",
+          "position",
+          "tags",
+          "content",
+          "attachmentIds"
+        ]
+      },
+      "ExchangeImportPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangePlannedDocument"
+            }
+          },
+          "assetCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeWarning"
+            }
+          }
+        },
+        "required": [
+          "digest",
+          "documents",
+          "assetCount",
+          "warnings"
+        ]
+      },
+      "ExchangeImportedDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "title"
+        ]
+      },
+      "ExchangeImportOperation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "uploading",
+              "failed",
+              "completed"
+            ]
+          },
+          "uploadedAssetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeImportedDocument"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeWarning"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "operationId",
+          "digest",
+          "state",
+          "uploadedAssetIds",
+          "documents",
+          "warnings",
+          "createdAt"
+        ]
+      },
+      "ExchangeExportInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "documentIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "includeDescendants": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documentIds",
+          "includeDescendants"
+        ]
+      },
+      "ExchangeImportPreviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "const": "success"
+          },
+          "desc": {
+            "const": "成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ExchangeImportPreview"
+          }
+        },
+        "required": [
+          "code",
+          "desc",
+          "data"
+        ]
+      },
+      "ExchangeImportOperationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "const": "success"
+          },
+          "desc": {
+            "const": "成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ExchangeImportOperation"
+          }
+        },
+        "required": [
+          "code",
+          "desc",
+          "data"
+        ]
+      }
+    }
+  }
+}

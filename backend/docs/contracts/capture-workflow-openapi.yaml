@@ -1,0 +1,518 @@
+---
+tags:
+  - name: CaptureWorkflows
+    description: 非Agent材料整理、显式确认、原生页面追加与批处理
+paths:
+  "/api/v1/captures/document-previews":
+    post:
+      tags:
+        - CaptureWorkflows
+      operationId: previewCaptureDocument
+      summary: 冻结收集材料的新建或追加预览
+      description: 只保存私有预览，不写正式页面。30分钟有效，同操作同意图重放相同材料/块身份；原文/备注/来源按字面构造原生v4，资源使用真实私有元数据，不联网不AI。
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CapturePreviewResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CapturePreviewRequest"
+  "/api/v1/captures/document-previews/{id}":
+    get:
+      tags:
+        - CaptureWorkflows
+      operationId: getCaptureDocumentPreview
+      summary: 读取本人已冻结预览
+      description: 读取不重算正文。已过期仍可查看，确认未成功且已过期时返回400。
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CapturePreviewResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  "/api/v1/captures/document-previews/{id}/confirm":
+    post:
+      tags:
+        - CaptureWorkflows
+      operationId: confirmCaptureDocument
+      summary: 显式确认服务器冻结的材料与正文
+      description: 同一事务复用知识创建或保存CAS、卡片修订和关联、独立成功回执。成功重试先回执，不受之后预览过期或材料/页面变化影响；不允许替换正文和标题。
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureConfirmationResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureConfirmationRequest"
+  "/api/v1/captures/batch":
+    post:
+      tags:
+        - CaptureWorkflows
+      operationId: batchCaptures
+      summary: 幂等、原子的批量生命周期或添加关联
+      description: 先完整校验全部归属/修订/状态/最终关系容量，再写入。任一失败整批回滚；同操作同输入重放最初结果，异输入409。
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureBatchResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          description: 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        default:
+          "$ref": "#/components/responses/Failure"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CaptureBatchRequest"
+components:
+  schemas:
+    CaptureSelection:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - baseRevision
+      properties:
+        id:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+    CaptureCreatePreviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - clientOperationId
+        - items
+        - title
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum:
+            - create
+          default: create
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureSelection"
+          description: 按材料顺序，不允许重复卡片ID，即使baseRevision不同
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        parentId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        position:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 10000
+    CaptureAppendPreviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - clientOperationId
+        - mode
+        - items
+        - targetDocumentId
+        - targetBaseRevision
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum:
+            - append
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureSelection"
+          description: 按材料顺序，不允许重复卡片ID，即使baseRevision不同
+        targetDocumentId:
+          type: string
+          format: uuid
+        targetBaseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+    CapturePreviewRequest:
+      oneOf:
+        - "$ref": "#/components/schemas/CaptureCreatePreviewRequest"
+        - "$ref": "#/components/schemas/CaptureAppendPreviewRequest"
+      description: create缺省；append不接受title/parentId/position，包括显式null；只追加原生schema4页面，不隐式升级旧局部正文
+    CapturePreview:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - mode
+        - title
+        - parentId
+        - position
+        - targetDocumentId
+        - targetBaseRevision
+        - items
+        - content
+        - digest
+        - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum:
+            - create
+            - append
+        title:
+          type: string
+          maxLength: 200
+        parentId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        position:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 10000
+        targetDocumentId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        targetBaseRevision:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureSelection"
+          description: 按材料顺序，不允许重复卡片ID，即使baseRevision不同
+        content:
+          "$ref": "#/components/schemas/DocumentContent"
+        digest:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        expiresAt:
+          type: string
+          format: date-time
+    CaptureChange:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - revision
+        - organizationState
+        - trashedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        organizationState:
+          type: string
+          enum:
+            - pending
+            - organized
+            - archived
+        trashedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    CaptureConfirmationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - digest
+      properties:
+        digest:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    CaptureConfirmationReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - documentId
+        - revision
+        - items
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        items:
+          type: array
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureChange"
+    CaptureBatchLifecycleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - clientOperationId
+        - items
+        - action
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureSelection"
+          description: 按材料顺序，不允许重复卡片ID，即使baseRevision不同
+        action:
+          type: string
+          enum:
+            - archive
+            - unarchive
+            - trash
+            - restore
+    CaptureBatchLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - clientOperationId
+        - items
+        - action
+        - documentIds
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureSelection"
+          description: 按材料顺序，不允许重复卡片ID，即使baseRevision不同
+        action:
+          type: string
+          enum:
+            - link
+        documentIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    CaptureBatchRequest:
+      oneOf:
+        - "$ref": "#/components/schemas/CaptureBatchLifecycleRequest"
+        - "$ref": "#/components/schemas/CaptureBatchLinkRequest"
+      description: 生命周期操作不能提供documentIds；link向每张卡片添加目标并保留旧关联，只验证至少对一张卡片新增的目标必须活动且归属正确
+    CaptureBatchReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - clientOperationId
+        - action
+        - items
+      properties:
+        clientOperationId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum:
+            - archive
+            - unarchive
+            - trash
+            - restore
+            - link
+        items:
+          type: array
+          maxItems: 50
+          items:
+            "$ref": "#/components/schemas/CaptureChange"
+    CapturePreviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          enum:
+            - success
+        desc:
+          type: string
+          enum:
+            - 成功
+        data:
+          "$ref": "#/components/schemas/CapturePreview"
+    CaptureConfirmationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          enum:
+            - success
+        desc:
+          type: string
+          enum:
+            - 成功
+        data:
+          "$ref": "#/components/schemas/CaptureConfirmationReceipt"
+    CaptureBatchResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          enum:
+            - success
+        desc:
+          type: string
+          enum:
+            - 成功
+        data:
+          "$ref": "#/components/schemas/CaptureBatchReceipt"

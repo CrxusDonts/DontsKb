@@ -1,0 +1,155 @@
+package com.donts.backend.agent.infrastructure.engine.checkpoint;
+
+import com.donts.backend.agent.application.approval.dto.ProposalResolution;
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import io.agentscope.core.event.ConfirmResult;
+import io.agentscope.core.message.*;
+import io.agentscope.core.state.AgentState;
+import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.util.MessageUtils;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class ApprovalResumption {
+  /**
+   * 读取审批状态；只处理当前目标修订对应的决定。
+   */
+  private final ApprovalStore approvals;
+
+  public List<Msg> input(ExecutionLease lease, AgentStateStore state, List<Msg> fallback) {
+    return input(lease, state, fallback, Map.of());
+  }
+
+  public List<Msg> input(
+      ExecutionLease lease,
+      AgentStateStore state,
+      List<Msg> fallback,
+      Map<String, String> systemDecisions) {
+    // 1. 读取当前目标修订的受控断点，没有待处理工具调用时继续原输入。
+    Optional<AgentState> saved =
+        state.get(lease.ownerId(), lease.runId(), "agent_state", AgentState.class);
+    if (saved.isEmpty()) {
+      return fallback;
+    }
+    List<ToolUseBlock> pending =
+        MessageUtils.extractPendingToolCalls(saved.get().getContext(), "DontsKb");
+    if (pending.isEmpty()) {
+      return fallback;
+    }
+    // 预算中间件在权限评估前失败时，2.0.4只保存尚未派发的PENDING；空输入交回原生权限流程。
+    if (pending.stream().allMatch(call -> call.getState() == ToolCallState.PENDING)) {
+      return List.of();
+    }
+    // 2.0.4的SchemaOnlyTool暂停保留ALLOWED，并在assistant上保存原生外部请求关联标记。
+    // ALLOWED本身不能证明执行阶段：孤立放行或未知副作用不得通过空输入重派。
+    Msg lastAssistant = MessageUtils.lastAssistantMessage(saved.get().getContext());
+    Object externalReply =
+        lastAssistant == null || lastAssistant.getMetadata() == null
+            ? null
+            : lastAssistant.getMetadata().get(Msg.METADATA_EXTERNAL_EXECUTION_REQUEST_REPLY_ID);
+    boolean nativeExternal = externalReply instanceof String replyId && !replyId.isBlank();
+    // 2. 只匹配同一目标修订的产品权威决议，旧目标或模型文本不能充当批准。
+    List<ProposalResolution> currentResolutions = approvals.resolutions(lease);
+    Map<String, ProposalResolution> resolutions =
+        currentResolutions.stream()
+            .filter(r -> r.goalRevision() == lease.goalRevision())
+            .collect(Collectors.toMap(ProposalResolution::callId, Function.identity()));
+    List<ToolUseBlock> asking =
+        pending.stream().filter(call -> call.getState() == ToolCallState.ASKING).toList();
+    // 3. ASK阶段仅恢复已决审批；待处理、执行中或未知结果继续暂停。
+    if (!asking.isEmpty()) {
+      // 原生权限预检遇ASK会暂停整批，同行ALLOWED尚未执行；其他阶段不能随确认一起重派。
+      if (nativeExternal
+          || pending.stream()
+              .anyMatch(
+                  call ->
+                      call.getState() != ToolCallState.ASKING
+                          && call.getState() != ToolCallState.ALLOWED)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      Msg confirmation = confirmation(asking, resolutions, systemDecisions);
+      return List.of(confirmation);
+    }
+    boolean submitted =
+        pending.stream().allMatch(call -> call.getState() == ToolCallState.SUBMITTED);
+    boolean externalAllowed =
+        nativeExternal
+            && pending.stream().allMatch(call -> call.getState() == ToolCallState.ALLOWED);
+    if (!submitted && !externalAllowed) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    // 4. 外部执行阶段只注入匹配callId的正式回执，不在框架中重放业务写入。
+    ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
+    for (ToolUseBlock call : pending) {
+      if (!Set.of(
+              EditTools.PREPARE,
+              EditTools.CREATE,
+              CaptureTools.CREATE,
+              McpActionTools.PREPARE,
+              DocumentTool.REQUEST.getCode())
+          .contains(call.getName())) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      ProposalResolution resolution = resolutions.get(call.getId());
+      if (resolution == null || resolution.receipt() == null) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      String receiptJson =
+          JsonUtils.toJson(Map.of("status", resolution.status(), "receipt", resolution.receipt()));
+      blocks.add(ToolResultBlock.text(receiptJson).withIdAndName(call.getId(), call.getName()));
+    }
+    Msg receipts = Msg.builder().role(MsgRole.TOOL).name("DontsKb").content(blocks).build();
+    return List.of(receipts);
+  }
+
+  private Msg confirmation(
+      List<ToolUseBlock> asking,
+      Map<String, ProposalResolution> resolutions,
+      Map<String, String> systemDecisions) {
+    ArrayList<ConfirmResult> decisions = new ArrayList<ConfirmResult>();
+    for (ToolUseBlock call : asking) {
+      ProposalResolution resolution = resolutions.get(call.getId());
+      if (resolution == null) {
+        String reason = systemDecisions.get(call.getId());
+        if (!call.getName().equals(DocumentTool.REQUEST.getCode()) || reason == null) {
+          throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+        }
+        String diagnostic =
+            JsonUtils.toJson(
+                Map.of(
+                    "decisionSource",
+                    "system_validation",
+                    "diagnostic",
+                    JsonUtils.fromJson(reason, Object.class)));
+        decisions.add(new ConfirmResult(false, call, null, diagnostic));
+        continue;
+      }
+      if (ProposalStatus.findByCode(resolution.status())
+          .filter(ProposalStatus::isUnresolved)
+          .isPresent()) {
+        throw new ApprovalRequiredException();
+      }
+      decisions.add(
+          new ConfirmResult(
+              resolution.receipt() != null, call, null, "产品提案状态：" + resolution.status()));
+    }
+    return Msg.builder()
+        .role(MsgRole.USER)
+        .metadata(Map.of(Msg.METADATA_CONFIRM_RESULTS, decisions))
+        .build();
+  }
+}

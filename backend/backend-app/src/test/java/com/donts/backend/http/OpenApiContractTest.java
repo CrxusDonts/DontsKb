@@ -1,0 +1,235 @@
+package com.donts.backend.http;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import java.io.InputStream;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+class OpenApiContractTest {
+  @Test
+  void outcomeSchemaMatchesActualNonNullSerialization() throws Exception {
+    var success =
+        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome("完成", true, null);
+    var absent =
+        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(null, false, null);
+    Map<?, ?> successJson = JsonUtils.fromJson(JsonUtils.toJson(success), Map.class);
+    Map<?, ?> absentJson = JsonUtils.fromJson(JsonUtils.toJson(absent), Map.class);
+    assertThat(successJson.get("goalSatisfied")).isEqualTo(true);
+    assertThat(successJson.containsKey("blocker")).isFalse();
+    assertThat(absentJson.keySet()).extracting(Object::toString).containsExactly("goalSatisfied");
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> task = (Map<?, ?>) schemas.get("AgentTask");
+      assertThat((List<?>) task.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("outcome");
+      Map<?, ?> outcome = (Map<?, ?>) ((Map<?, ?>) task.get("properties")).get("outcome");
+      assertThat((List<?>) outcome.get("required"))
+          .extracting(Object::toString)
+          .containsExactly("goalSatisfied");
+      assertThat(successJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
+      assertThat(absentJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
+    }
+  }
+
+  @Test
+  void proposalArtifactReportsExposeCompletePagesWithoutExecutionIdentity() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> detail = (Map<?, ?>) schemas.get("AgentProposalDetail");
+      assertThat(((Map<?, ?>) detail.get("properties")).containsKey("artifacts")).isTrue();
+      Map<?, ?> report = (Map<?, ?>) schemas.get("AgentArtifactReport");
+      assertThat(report).isNotNull();
+      assertThat(((Map<?, ?>) report.get("properties")).keySet())
+          .extracting(Object::toString)
+          .contains("pages", "sourceAssetId", "sourceHash", "rendererVersion", "warnings")
+          .doesNotContain("ownerId", "runId", "fencing", "source");
+    }
+  }
+
+  @Test
+  void modelProfilesContractIsVersionedAndNeverReturnsSecrets() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> path =
+          (Map<?, ?>) ((Map<?, ?>) api.get("paths")).get("/api/v1/agent/model-profiles");
+      assertThat(path).isNotNull();
+      assertThat(path.keySet()).extracting(Object::toString).contains("get", "post");
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> read = (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfile")).get("properties");
+      assertThat(read.keySet())
+          .extracting(Object::toString)
+          .contains(
+              "revision", "configurationVersionId", "baseUrl", "modelName", "hasApiKey", "options")
+          .doesNotContain("apiKey", "credential", "ownerId");
+      Map<?, ?> write =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfileMutation")).get("properties");
+      assertThat(((Map<?, ?>) write.get("apiKey")).get("writeOnly")).isEqualTo(true);
+      Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentModelProfileMutation");
+      assertThat((List<?>) mutation.get("required"))
+          .extracting(Object::toString)
+          .contains("operationId", "baseRevision", "name", "baseUrl", "modelName", "enabled");
+    }
+  }
+
+  @Test
+  void modelBindingPublishesApiStyleWithoutConnectionSecrets() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> model = (Map<?, ?>) schemas.get("AgentModel");
+      assertThat((List<?>) model.get("required")).extracting(Object::toString).contains("apiStyle");
+      Map<?, ?> properties = (Map<?, ?>) model.get("properties");
+      assertThat((List<?>) ((Map<?, ?>) properties.get("apiStyle")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("responses");
+      for (String style : List.of("responses")) {
+        var binding =
+            new com.donts.backend.agent.application.model.dto.ModelView(
+                "profile", "name", "immutable-version", true, style);
+        Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(binding), Map.class);
+        assertThat(json.keySet())
+            .extracting(Object::toString)
+            .containsExactlyInAnyOrder("id", "name", "version", "available", "apiStyle");
+        assertThat(json.get("apiStyle")).isEqualTo(style);
+        assertThat(JsonUtils.toJson(json)).doesNotContain("synthetic-secret");
+      }
+    }
+  }
+
+  @Test
+  void unifiedTaskSubmissionAndHistoricalEventsMatchPublicJsonContract() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> createSchema = (Map<?, ?>) schemas.get("AgentCreateTask");
+      assertThat((List<?>) createSchema.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("kind");
+      Map<?, ?> createProperties = (Map<?, ?>) createSchema.get("properties");
+      Map<?, ?> createKind = (Map<?, ?>) createProperties.get("kind");
+      assertThat((List<?>) createKind.get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("agent");
+      assertThat(createKind.get("default")).isEqualTo("agent");
+      Map<?, ?> taskProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
+      assertThat((List<?>) ((Map<?, ?>) taskProperties.get("kind")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("agent", "answer", "research", "edit", "collect", "action");
+      Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
+      assertThat((List<?>) taskSchema.get("required"))
+          .extracting(Object::toString)
+          .contains("requestedKind");
+      var task = TaskView.builder().kind("agent").requestedKind("agent").build();
+      Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
+      assertThat(json.get("kind")).isEqualTo("agent");
+      assertThat(json.get("requestedKind")).isEqualTo("agent");
+      var payload = EventPayload.builder().kind("edit").reason("修改文章").fallback(false).build();
+      assertThat(JsonUtils.toJson(payload))
+          .isEqualTo("{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}");
+      assertThat(JsonUtils.fromJson(JsonUtils.toJson(payload), EventPayload.class))
+          .isEqualTo(payload);
+      assertThat(JsonUtils.fromJson("{\"text\":\"旧事件\"}", EventPayload.class).text())
+          .isEqualTo("旧事件");
+      Map<?, ?> eventProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEvent")).get("properties");
+      assertThat((List<?>) ((Map<?, ?>) eventProperties.get("kind")).get("enum"))
+          .extracting(Object::toString)
+          .contains("thinking_delta", "message_delta", "activity")
+          .doesNotContain("kind_resolved");
+      var thinking = new EventPayload(null, "思考增量", null);
+      assertThat(JsonUtils.toJson(thinking)).isEqualTo("{\"text\":\"思考增量\"}");
+      assertThat(JsonUtils.fromJson(JsonUtils.toJson(thinking), EventPayload.class))
+          .isEqualTo(thinking);
+      Map<?, ?> payloadProperties =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
+      assertThat(payloadProperties.keySet())
+          .extracting(Object::toString)
+          .contains("kind", "reason", "fallback");
+    }
+  }
+
+  @Test
+  void publishedContractContainsEveryBusinessCodeAndResolvesItsCompleteReferenceGraph()
+      throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      assertThat(source).isNotNull();
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> components = (Map<?, ?>) api.get("components");
+      Map<?, ?> schemas = (Map<?, ?>) components.get("schemas");
+      Map<?, ?> error = (Map<?, ?>) schemas.get("Error");
+      Map<?, ?> properties = (Map<?, ?>) error.get("properties");
+      Map<?, ?> code = (Map<?, ?>) properties.get("code");
+      assertThat((List<?>) code.get("enum"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrderElementsOf(
+              Arrays.stream(ErrorCode.values()).map(ErrorCode::getCode).toList());
+
+      // 完整扫描引用，不能只检查已被某个生成客户端实际触达的分支。
+      Deque<Object> remaining = new ArrayDeque<>();
+      remaining.add(api);
+      Set<String> operations = new HashSet<>();
+      while (!remaining.isEmpty()) {
+        Object current = remaining.removeFirst();
+        if (current instanceof Map<?, ?> map) {
+          if (map.get("$ref") instanceof String reference) {
+            assertThat(reference).startsWith("#/");
+            Object target = api;
+            for (String segment : reference.substring(2).split("/")) {
+              assertThat(target).isInstanceOf(Map.class);
+              target = ((Map<?, ?>) target).get(segment.replace("~1", "/").replace("~0", "~"));
+              assertThat(target).as("reference %s", reference).isNotNull();
+            }
+          }
+          if (map.get("operationId") instanceof String operation) {
+            assertThat(operation).isNotBlank();
+            assertThat(operations.add(operation)).as("unique operation %s", operation).isTrue();
+          }
+          map.values().stream().filter(Objects::nonNull).forEach(remaining::addLast);
+        } else if (current instanceof List<?> list) {
+          list.stream().filter(Objects::nonNull).forEach(remaining::addLast);
+        }
+      }
+      assertThat(operations).isNotEmpty();
+    }
+  }
+
+  @Test
+  void anonymousOperationsExplicitlyOverrideGlobalBearerSecurity() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      for (Map.Entry<?, ?> item : paths.entrySet()) {
+        String path = item.getKey().toString();
+        boolean anonymous =
+            path.startsWith("/health/")
+                || path.startsWith("/api/v1/public/")
+                || Set.of(
+                        "/api/v1/auth/login",
+                        "/api/v1/auth/device/authorize",
+                        "/api/v1/auth/device/token")
+                    .contains(path);
+        if (!anonymous) continue;
+        for (Object value : ((Map<?, ?>) item.getValue()).values()) {
+          if (value instanceof Map<?, ?> operation && operation.containsKey("operationId")) {
+            assertThat(operation)
+                .as("anonymous operation %s", path)
+                .extracting("security")
+                .isEqualTo(List.of());
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "mermaid": "11.17.2",
+  "drawio": "26.2.2",
+  "source": "https://github.com/jgraph/drawio/tree/v26.2.2/src/main/webapp/js",
+  "sha256": {
+    "mermaid-11.17.2.min.js": "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8",
+    "mermaid-LICENSE": "ec9fb67dcb25eccc416ed56e1aab819222c805a2a4bfe4cb19e7556bf2ffde80",
+    "stencils.min.js": "24d12f69fbbe233522c60a6309512f03c1cdc0d48ea41d81f6c316b689c131c8",
+    "app.min.js": "540843528bfd299c8aeba3c4afb143bf0afd6489e06781fa0067a4c438028288",
+    "drawio-LICENSE": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+    "shapes.min.js": "9db204a95c606d6295653a00926b3feeba2e4bf6e9d8451d4d0d5e1fb3fdf64e"
+  }
+}

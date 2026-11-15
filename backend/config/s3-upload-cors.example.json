@@ -1,0 +1,11 @@
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["https://kb.example.com"],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["Content-Type", "If-None-Match"],
+      "ExposeHeaders": [],
+      "MaxAgeSeconds": 300
+    }
+  ]
+}

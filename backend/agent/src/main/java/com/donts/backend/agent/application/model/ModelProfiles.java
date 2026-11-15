@@ -1,0 +1,521 @@
+package com.donts.backend.agent.application.model;
+
+import com.donts.backend.agent.application.model.dto.*;
+import com.donts.backend.agent.application.model.port.*;
+import com.donts.backend.common.error.*;
+import com.donts.backend.common.json.JsonUtils;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 命名模型版本的账号内事务。 */
+@Component
+@RequiredArgsConstructor
+public class ModelProfiles {
+  /** 个人模型来源。 */
+  private static final String PERSONAL = "personal";
+
+  /** store 的可信配置或持久化入口。 */
+  private final ModelProfileStore store;
+
+  /** credentials 的可信配置或持久化入口。 */
+  private final ModelCredentials credentials;
+
+  /** defaults 的可信配置或持久化入口。 */
+  private final ModelDefaults defaults;
+
+  /** 设备撤销校验入口。 */
+  private com.donts.backend.identity.api.ExecutionIdentity identity;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setExecutionIdentity(com.donts.backend.identity.api.ExecutionIdentity value) {
+    this.identity = value;
+  }
+
+  private void lockAndVerify(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session) {
+    store.lock(session.ownerId());
+    if (!identity.isActive(session)) {
+      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+    }
+  }
+
+  @Transactional
+  public ModelCatalogView listForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      String cursor,
+      int limit) {
+    lockAndVerify(session);
+    return list(session.ownerId(), cursor, limit);
+  }
+
+  @Transactional
+  public ModelProfileView createForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      ModelProfileCommand command) {
+    lockAndVerify(session);
+    return create(session.ownerId(), command);
+  }
+
+  @Transactional
+  public ModelProfileView updateForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      String profileId,
+      ModelProfileCommand command) {
+    lockAndVerify(session);
+    return update(session.ownerId(), profileId, command);
+  }
+
+  @Transactional
+  public ModelCatalogHead selectDefaultForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      ModelDefaultCommand command) {
+    lockAndVerify(session);
+    return selectDefault(session.ownerId(), command);
+  }
+
+  @Transactional
+  public ModelProfileView archiveForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      String profileId,
+      ModelArchiveCommand command) {
+    lockAndVerify(session);
+    return archive(session.ownerId(), profileId, command);
+  }
+
+  @Transactional
+  public ModelProfileView create(String owner, ModelProfileCommand command) {
+    String operation;
+    try {
+      operation = UUID.fromString(command.operationId()).toString();
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String hash = hash(owner + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
+    long catalogRevision = store.lock(owner);
+    Optional<ModelProfileReceipt> previous = store.operation(owner, operation);
+    if (previous.isPresent()) {
+      if (!previous.get().requestHash().equals(hash)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return previous.get().result();
+    }
+    validate(command);
+    if (command.baseRevision() != 0 || command.apiKey() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (store.activeCount(owner) >= 50) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    if (!credentials.available()) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    String profileId = UUID.randomUUID().toString();
+    String versionId = UUID.randomUUID().toString();
+    long revision = store.nextConfigurationRevision(owner);
+    ModelExecutionOptions options = options(command);
+    ModelConfiguration configuration =
+        ModelConfiguration.builder()
+            .id(versionId)
+            .ownerId(owner)
+            .revision(revision)
+            .baseUrl(command.baseUrl().strip().replaceAll("/+$", ""))
+            .modelName(command.modelName().strip())
+            .enabled(command.enabled())
+            .reasoningSummary(Boolean.TRUE.equals(command.reasoningSummary()))
+            .credential(credentials.encrypt(owner, versionId, command.apiKey()))
+            .build();
+    ModelProfileView profile =
+        ModelProfileView.builder()
+            .id(profileId)
+            .revision(1)
+            .configurationVersionId(versionId)
+            .name(command.name().strip())
+            .baseUrl(configuration.baseUrl())
+            .modelName(configuration.modelName())
+            .enabled(configuration.enabled())
+            .archived(false)
+            .hasApiKey(true)
+            .reasoningSummary(configuration.reasoningSummary())
+            .options(options)
+            .supportedEfforts(command.supportedEfforts())
+            .supportsVision(command.supportsVision())
+            .build();
+    store.save(owner, catalogRevision, profile, configuration);
+    store.record(owner, operation, new ModelProfileReceipt(hash, profile, null));
+    return profile;
+  }
+
+  /** 返回账号目录的一页；游标绑定 owner 和目录修订。 */
+  @Transactional
+  public ModelCatalogView list(String owner, String cursor, int limit) {
+    if (limit < 1 || limit > 50) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    long revision = store.lock(owner);
+    String after = null;
+    if (cursor != null) {
+      try {
+        UUID.fromString(cursor);
+      } catch (RuntimeException invalid) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      ModelCatalogCursor position =
+          store
+              .cursor(owner, cursor)
+              .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+      if (position.revision() != revision) {
+        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+      }
+      after = position.afterProfileId();
+    }
+    ModelCatalogHead head = store.head(owner);
+    List<ModelProfileView> fetched = store.list(owner, after, limit + 1);
+    boolean hasMore = fetched.size() > limit;
+    List<ModelProfileView> page =
+        hasMore ? List.copyOf(fetched.subList(0, limit)) : List.copyOf(fetched);
+    String next = null;
+    if (hasMore) {
+      next = UUID.randomUUID().toString();
+      store.insertCursor(owner, next, revision, page.getLast().id());
+    }
+    return ModelCatalogView.builder()
+        .revision(revision)
+        .defaultSource(head.source())
+        .defaultProfileId(head.profileId())
+        .items(page)
+        .nextCursor(next)
+        .build();
+  }
+
+  /** 更新单个命名配置；空密钥只能保留该配置自身凭据。 */
+  @Transactional
+  public ModelProfileView update(String owner, String profileId, ModelProfileCommand command) {
+    String operation;
+    try {
+      operation = UUID.fromString(command.operationId()).toString();
+      UUID.fromString(profileId);
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String fingerprint =
+        hash(
+            owner
+                + ":update:"
+                + profileId
+                + ":"
+                + operation
+                + ":"
+                + JsonUtils.toCanonicalJson(command));
+    long catalogRevision = store.lock(owner);
+    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    if (replay.isPresent()) {
+      if (!replay.get().requestHash().equals(fingerprint)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return replay.get().result();
+    }
+    validate(command);
+    ModelProfileView previous =
+        store.find(owner, profileId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (previous.archived() || command.baseRevision() != previous.revision()) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    if (!credentials.available()) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    String key = command.apiKey();
+    if (key == null) {
+      ModelConfiguration old =
+          store
+              .configuration(owner, previous.configurationVersionId())
+              .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+      key = credentials.decrypt(owner, old.id(), old.credential());
+    }
+    String versionId = UUID.randomUUID().toString();
+    ModelConfiguration configuration =
+        ModelConfiguration.builder()
+            .id(versionId)
+            .ownerId(owner)
+            .revision(store.nextConfigurationRevision(owner))
+            .baseUrl(command.baseUrl().strip().replaceAll("/+$", ""))
+            .modelName(command.modelName().strip())
+            .enabled(command.enabled())
+            .reasoningSummary(Boolean.TRUE.equals(command.reasoningSummary()))
+            .credential(credentials.encrypt(owner, versionId, key))
+            .build();
+    ModelProfileView result =
+        ModelProfileView.builder()
+            .id(profileId)
+            .revision(previous.revision() + 1)
+            .configurationVersionId(versionId)
+            .name(command.name().strip())
+            .baseUrl(configuration.baseUrl())
+            .modelName(configuration.modelName())
+            .enabled(configuration.enabled())
+            .archived(false)
+            .hasApiKey(true)
+            .reasoningSummary(configuration.reasoningSummary())
+            .options(options(command))
+            .supportedEfforts(command.supportedEfforts())
+            .supportsVision(command.supportsVision())
+            .build();
+    store.save(owner, catalogRevision, result, configuration);
+    store.record(owner, operation, new ModelProfileReceipt(fingerprint, result, null));
+    return result;
+  }
+
+  /** 默认变更独立于配置保存，按目录修订并发控制。 */
+  @Transactional
+  public ModelCatalogHead selectDefault(String owner, ModelDefaultCommand command) {
+    String operation = operationId(command.operationId());
+    String fingerprint =
+        hash(owner + ":default:" + operation + ":" + JsonUtils.toCanonicalJson(command));
+    long revision = store.lock(owner);
+    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    if (replay.isPresent()) {
+      if (!replay.get().requestHash().equals(fingerprint)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return replay.get().defaultResult();
+    }
+    if (command.catalogRevision() == null || command.catalogRevision() != revision) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    validateSelection(owner, revision, command.selection());
+    store.selectDefault(owner, command.selection(), revision);
+    ModelCatalogHead result =
+        new ModelCatalogHead(command.selection().source(), command.selection().profileId());
+    store.record(owner, operation, new ModelProfileReceipt(fingerprint, null, result));
+    return result;
+  }
+
+  /** 归档默认项时必须同事务选择已确认的可用替代项。 */
+  @Transactional
+  public ModelProfileView archive(String owner, String id, ModelArchiveCommand command) {
+    String operation = operationId(command.operationId());
+    operationId(id);
+    String fingerprint =
+        hash(owner + ":archive:" + id + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
+    long revision = store.lock(owner);
+    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    if (replay.isPresent()) {
+      if (!replay.get().requestHash().equals(fingerprint)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return replay.get().result();
+    }
+    if (command.catalogRevision() == null || command.catalogRevision() != revision) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    ModelProfileView profile =
+        store.find(owner, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (command.baseRevision() == null
+        || command.baseRevision() != profile.revision()
+        || profile.archived()) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    ModelCatalogHead head = store.head(owner);
+    boolean isDefault = PERSONAL.equals(head.source()) && id.equals(head.profileId());
+    if (isDefault) {
+      validateSelection(owner, revision, command.replacement());
+      if (id.equals(command.replacement().profileId())) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    } else if (command.replacement() != null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    store.archive(owner, profile, revision, command.replacement());
+    ModelProfileView result =
+        profile.toBuilder().archived(true).revision(profile.revision() + 1).build();
+    store.record(owner, operation, new ModelProfileReceipt(fingerprint, result, null));
+    return result;
+  }
+
+  /** 在目录锁内取得可初始化新会话的默认选择。 */
+  @Transactional
+  public Optional<ModelSelection> defaultSelection(String owner) {
+    long revision = store.lock(owner);
+    ModelCatalogHead head = store.head(owner);
+    if (head.profileId() == null) {
+      return Optional.empty();
+    }
+    ModelProfileView profile =
+        store
+            .find(owner, head.profileId())
+            .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE));
+    if (profile.archived() || !profile.enabled()) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    return Optional.of(
+        new ModelSelection(
+            PERSONAL,
+            profile.id(),
+            profile.configurationVersionId(),
+            profile.revision(),
+            revision));
+  }
+
+  /** 受理时重新校验目录与确认过的不可变版本。 */
+  @Transactional
+  public ModelView resolveForAdmission(String owner, ModelSelection selection) {
+    long revision = store.lock(owner);
+    validateSelection(owner, revision, selection);
+    return selectedModel(owner, selection);
+  }
+
+  /** 既有会话只复验其选定版本，不受其他目录变更影响。 */
+  @Transactional
+  public ModelView resolveForDispatch(String owner, ModelSelection selection) {
+    store.lock(owner);
+    validateSelectedModel(owner, selection);
+    return selectedModel(owner, selection);
+  }
+
+  /** 返回已校验个人模型的请求选项。 */
+  public ModelExecutionOptions optionsForDispatch(String owner, ModelSelection selection) {
+    return store
+        .find(owner, selection.profileId())
+        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+        .options();
+  }
+
+  /** 图片支持必须来自配置声明；空值表示未知。 */
+  public Boolean supportsVision(String owner, ModelSelection selection) {
+    return store
+        .find(owner, selection.profileId())
+        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+        .supportsVision();
+  }
+
+  private ModelView selectedModel(String owner, ModelSelection selection) {
+    ModelProfileView profile =
+        store
+            .find(owner, selection.profileId())
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return new ModelView(
+        profile.id(),
+        profile.name(),
+        profile.configurationVersionId(),
+        true,
+        ModelConfiguration.API_STYLE_RESPONSES);
+  }
+
+  private void validateSelection(String owner, long catalogRevision, ModelSelection selection) {
+    if (selection == null || selection.catalogRevision() != catalogRevision) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    validateSelectedModel(owner, selection);
+  }
+
+  private void validateSelectedModel(String owner, ModelSelection selection) {
+    if (selection == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    ModelProfileView profile =
+        store
+            .find(owner, selection.profileId())
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (profile.archived() || !profile.enabled()) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    if (profile.revision() != selection.expectedRevision()
+        || !profile.configurationVersionId().equals(selection.expectedModelVersion())) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  private static String operationId(String value) {
+    try {
+      return UUID.fromString(value).toString();
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private ModelExecutionOptions options(ModelProfileCommand command) {
+    int output = command.maxOutputTokens() == null ? 16_384 : command.maxOutputTokens();
+    int timeout = command.requestTimeoutSeconds() == null ? 180 : command.requestTimeoutSeconds();
+    try {
+      return new ModelExecutionOptions(command.reasoningEffort(), output, timeout);
+    } catch (IllegalArgumentException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private void validate(ModelProfileCommand command) {
+    validateIdentity(command);
+    validateEndpoint(command.baseUrl());
+    validateCredentials(command);
+  }
+
+  private void validateIdentity(ModelProfileCommand command) {
+    if (command.baseRevision() == null
+        || command.baseRevision() < 0
+        || command.name() == null
+        || command.name().isBlank()
+        || command.name().codePointCount(0, command.name().length()) > 80
+        || command.modelName() == null
+        || command.modelName().isBlank()
+        || command.modelName().length() > 200
+        || command.baseUrl() == null
+        || command.baseUrl().length() > 2048
+        || command.enabled() == null
+        || command.name().codePoints().anyMatch(Character::isISOControl)
+        || command.modelName().codePoints().anyMatch(Character::isISOControl)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private void validateEndpoint(String baseUrl) {
+    try {
+      URI uri = URI.create(baseUrl);
+      boolean local =
+          defaults.allowsLoopbackHttp()
+              && "http".equals(uri.getScheme())
+              && Set.of("127.0.0.1", "localhost", "[::1]").contains(uri.getHost());
+      if (!("https".equals(uri.getScheme()) || local)
+          || uri.getHost() == null
+          || uri.getRawUserInfo() != null
+          || uri.getRawQuery() != null
+          || uri.getRawFragment() != null
+          || uri.getPort() > 65535
+          || uri.getPath().replaceAll("/+$", "").endsWith("/responses")) {
+        throw new IllegalArgumentException();
+      }
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private void validateCredentials(ModelProfileCommand command) {
+    if (command.apiKey() != null
+        && (command.apiKey().isBlank()
+            || command.apiKey().length() > 4096
+            || command
+                .apiKey()
+                .codePoints()
+                .anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)))) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (command.reasoningEffort() != null
+        && (command.supportedEfforts() == null
+            || !command.supportedEfforts().contains(command.reasoningEffort()))) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static String hash(String input) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+}

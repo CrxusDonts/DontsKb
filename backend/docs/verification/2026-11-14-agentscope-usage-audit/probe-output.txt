@@ -1,0 +1,24 @@
+CONFIRMED response.reasoning_summary_text.delta upstream flushed first event
+CONFIRMED response.reasoning_summary_text.delta preterminal thinking=true
+CONFIRMED response.reasoning_summary_text.delta answer arrived before terminal
+CONFIRMED response.reasoning_summary_text.delta stream remains open
+CONFIRMED response.reasoning_summary_text.delta completed successfully
+CONFIRMED response.reasoning_summary_text.delta thinking eventually present
+CONFIRMED response.reasoning_summary_text.delta encrypted reasoning retained
+CONFIRMED response.reasoning_text.delta upstream flushed first event
+CONFIRMED response.reasoning_text.delta preterminal thinking=false
+CONFIRMED response.reasoning_text.delta answer arrived before terminal
+CONFIRMED response.reasoning_text.delta stream remains open
+CONFIRMED response.reasoning_text.delta completed successfully
+CONFIRMED response.reasoning_text.delta thinking eventually present
+CONFIRMED response.reasoning_text.delta encrypted reasoning retained
+CONFIRMED application rejects documented reasoning.summary before delegate
+CONFIRMED application hides tool argument fragment before completed
+CONFIRMED application releases tool only at completed
+CONFIRMED 11 legal multiline memories silently lose last valid memory
+CONFIRMED PENDING unexecuted read checkpoint rejected as external-receipt conflict
+CONFIRMED real core budget failure occurs before tool dispatch
+CONFIRMED real core saves PENDING checkpoint after middleware budget failure
+CONFIRMED actual saved budget checkpoint fails application resume
+AUDIT PROBES COMPLETE (diagnostic reproduction, not repaired behavior)
+exit_code=0

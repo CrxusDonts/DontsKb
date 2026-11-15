@@ -1,0 +1,128 @@
+package com.donts.backend.blog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import com.donts.backend.blog.application.tag.PublishingTagService;
+import com.donts.backend.blog.domain.model.PostMetadata;
+import com.donts.backend.blog.domain.model.PostMetadata.BlogTag;
+import com.donts.backend.blog.domain.model.PostRecord;
+import com.donts.backend.blog.domain.repository.PublishingRepository;
+import com.donts.backend.blog.domain.repository.PublishingRepository.Page;
+import com.donts.backend.blog.domain.tag.model.ManagementTag;
+import com.donts.backend.blog.domain.tag.model.TagChange;
+import com.donts.backend.blog.domain.tag.model.TagChange.PostRevision;
+import com.donts.backend.blog.domain.tag.repository.TagCatalog;
+import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.error.BusinessException;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class PublishingTagFlowTest {
+  /**
+   * 模拟发布数据存储和修订检查。
+   */
+  private final PublishingRepository posts = mock(PublishingRepository.class);
+
+  /**
+   * 模拟完整标签目录查询，避免从文章分页拼接目录。
+   */
+  private final TagCatalog catalog = mock(TagCatalog.class);
+
+  /**
+   * 被测批量标签服务。
+   */
+  private final PublishingTagService service = new PublishingTagService(posts, catalog);
+
+  private static PostRecord post(String id, List<BlogTag> tags) {
+    return new PostRecord(
+        id,
+        "owner",
+        "site",
+        "source",
+        4,
+        new PostMetadata("标题", "post", "", tags, false, null, List.of()),
+        "published-version",
+        "post",
+        null);
+  }
+
+  @Test
+  void listsFilteredCatalogWithIndependentTotalWithoutReadingPostPage() {
+    when(catalog.list("owner", "针", 2, 10))
+        .thenReturn(
+            new Page<>(
+                List.of(new ManagementTag("针", "needle", List.of("针", "旧名"), 7)), 31, 2, 10));
+    PageResult<ManagementTag> result = service.list("owner", " 针 ", 2, 10);
+    assertThat(result.total()).isEqualTo(31);
+    assertThat(result.items().getFirst().names()).containsExactly("针", "旧名");
+  }
+
+  @Test
+  void renameMergeAndDeleteOnlyDraftMetadataAndKeepPublishedPointer() {
+    String id = UUID.randomUUID().toString();
+    when(posts.post("owner", id))
+        .thenReturn(
+            Optional.of(post(id, List.of(new BlogTag("旧", "old"), new BlogTag("新", "new")))));
+    PostRecord merged =
+        service
+            .change(
+                "owner",
+                new TagChange("old", new BlogTag("统一", "new"), List.of(new PostRevision(id, 4))))
+            .getFirst();
+    assertThat(merged.metadata().tags()).containsExactly(new BlogTag("统一", "new"));
+    assertThat(merged.revision()).isEqualTo(5);
+    assertThat(merged.currentVersionId()).isEqualTo("published-version");
+    PostRecord deleted =
+        service
+            .change("owner", new TagChange("old", null, List.of(new PostRevision(id, 4))))
+            .getFirst();
+    assertThat(deleted.metadata().tags()).containsExactly(new BlogTag("新", "new"));
+    PostRecord renamed =
+        service
+            .change(
+                "owner",
+                new TagChange("old", new BlogTag("改名", "old"), List.of(new PostRevision(id, 4))))
+            .getFirst();
+    assertThat(renamed.metadata().tags()).contains(new BlogTag("改名", "old"));
+  }
+
+  @Test
+  void staleLastPostForeignOwnerAndMissingSourceTagRejectBeforeAnySave() {
+    String first = UUID.randomUUID().toString();
+    String second = UUID.randomUUID().toString();
+    when(posts.post("owner", first))
+        .thenReturn(Optional.of(post(first, List.of(new BlogTag("旧", "old")))));
+    when(posts.post("owner", second))
+        .thenReturn(Optional.of(post(second, List.of(new BlogTag("旧", "old")))));
+    TagChange stale =
+        new TagChange(
+            "old", null, List.of(new PostRevision(first, 4), new PostRevision(second, 3)));
+    assertThatThrownBy(() -> service.change("owner", stale)).isInstanceOf(BusinessException.class);
+    verify(posts, never()).savePost(any());
+    when(posts.post("owner", second)).thenReturn(Optional.empty());
+    TagChange foreign =
+        new TagChange(
+            "old", null, List.of(new PostRevision(first, 4), new PostRevision(second, 4)));
+    assertThatThrownBy(() -> service.change("owner", foreign))
+        .isInstanceOf(BusinessException.class);
+    verify(posts, never()).savePost(any());
+    TagChange missing = new TagChange("missing", null, List.of(new PostRevision(first, 4)));
+    assertThatThrownBy(() -> service.change("owner", missing))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void rejectsDuplicateTargetsAndInvalidPaging() {
+    String id = UUID.randomUUID().toString();
+    List<PostRevision> duplicates = List.of(new PostRevision(id, 4), new PostRevision(id, 4));
+    assertThatThrownBy(() -> new TagChange("old", null, duplicates))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> service.list("owner", "", 0, 50))
+        .isInstanceOf(BusinessException.class);
+  }
+}

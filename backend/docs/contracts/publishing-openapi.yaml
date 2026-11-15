@@ -1,0 +1,3865 @@
+{
+  "paths": {
+    "/api/v1/publishing/site": {
+      "get": {
+        "operationId": "publishingSite",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingSite",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/PublishingSiteRecord"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "publishingSaveSite",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingSaveSite",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingSiteRecord"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingSiteInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/site/withdrawals": {
+      "post": {
+        "operationId": "publishingWithdrawSite",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingWithdrawSite",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingReceipt"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingWithdrawInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/site/previews": {
+      "post": {
+        "operationId": "publishingPreviewSite",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingPreviewSite",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingRevisionInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/sources/{id}": {
+      "get": {
+        "operationId": "publishingSource",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingSource",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingSource"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/publishing/posts": {
+      "get": {
+        "operationId": "publishingPosts",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingPosts",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingPostsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "unpublished",
+                "published",
+                "withdrawn"
+              ],
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/publishing/posts/drafts": {
+      "post": {
+        "operationId": "publishingSaveDraft",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingSaveDraft",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingPostRecord"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingDraftInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/previews": {
+      "post": {
+        "operationId": "publishingPrepare",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingPrepare",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingPrepareInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/previews/{id}": {
+      "get": {
+        "operationId": "publishingPreview",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingPreview",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/publishing/publications": {
+      "post": {
+        "operationId": "publishingConfirm",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingConfirm",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingReceipt"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingConfirmInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/posts/{id}/withdrawals": {
+      "post": {
+        "operationId": "publishingWithdraw",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingWithdraw",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingReceipt"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingWithdrawInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/previews/{id}/media/{key}": {
+      "get": {
+        "operationId": "publishingPreviewMedia",
+        "tags": [
+          "publishing"
+        ],
+        "summary": "publishingPreviewMedia",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/site": {
+      "get": {
+        "operationId": "publicBlogSite",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogSite",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogSite"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/posts": {
+      "get": {
+        "operationId": "publicBlogPosts",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogPosts",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogPostsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/posts/{slug}": {
+      "get": {
+        "operationId": "publicBlogPost",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogPost",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogPost"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/tags": {
+      "get": {
+        "operationId": "publicBlogTags",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogTags",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogTagsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/archive": {
+      "get": {
+        "operationId": "publicBlogArchive",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogArchive",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogPostsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/search": {
+      "get": {
+        "operationId": "publicBlogSearch",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogSearch",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogPostsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/feed": {
+      "get": {
+        "operationId": "publicBlogFeed",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogFeed",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "success"
+                    },
+                    "desc": {
+                      "type": "string",
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicBlogPostsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/feed.xml": {
+      "get": {
+        "operationId": "publicBlogRss",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogRss",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/sitemap.xml": {
+      "get": {
+        "operationId": "publicBlogSitemap",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogSitemap",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/sitemap/{page}.xml": {
+      "get": {
+        "operationId": "publicBlogSitemapPage",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "publicBlogSitemapPage",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page}.xml",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/public/blog/{siteKey}/media/{versionId}/{key}": {
+      "get": {
+        "operationId": "publicBlogMedia",
+        "tags": [
+          "public-blog"
+        ],
+        "summary": "只允许当前公开快照清单中的独立key；私有assetId、旧版本和已撤回资源均404。安全图片可inline，其他强制attachment/octet-stream。",
+        "responses": {
+          "200": {
+            "description": "成功；正文和资源来自当前独立发布版本。",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、媒体用途或预算非法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不存在、他人资源、尚未发布或已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "附件能力暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "siteKey",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "versionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/publishing/tags": {
+      "get": {
+        "operationId": "listPublishingPrivateTags",
+        "summary": "完整归属标签目录先SQL聚合/过滤，再分页，total不受截断文章列表影响",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；只修改草稿资料，公开不可变快照保持原样",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "const": "success"
+                    },
+                    "desc": {
+                      "const": "成功"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublishingManagementTagsPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入或分页不合法"
+          },
+          "401": {
+            "description": "需要登录"
+          }
+        }
+      }
+    },
+    "/api/v1/publishing/tags/changes": {
+      "post": {
+        "operationId": "changePublishingTags",
+        "summary": "明确文章集合的原子CAS改名/合并/删除，replacement必须显式提供，可为null",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishingTagChangeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；只修改草稿资料，公开不可变快照保持原样",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "desc",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "const": "success"
+                    },
+                    "desc": {
+                      "const": "成功"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublishingPostRecord"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入/重复文章不合法"
+          },
+          "401": {
+            "description": "需要登录"
+          },
+          "404": {
+            "description": "任一文章不存在或非归属"
+          },
+          "409": {
+            "description": "任一修订或原slug已变化，整批拒绝"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PublishingSiteLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
+      "PublishingSiteConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "siteKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "introduction": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "about": {
+            "$ref": "#/components/schemas/DocumentContent"
+          },
+          "avatarAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingSiteLink"
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "siteKey",
+          "name",
+          "tagline",
+          "role",
+          "introduction",
+          "about",
+          "links"
+        ]
+      },
+      "PublishingTag": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "PublishingMetadata": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingTag"
+            },
+            "maxItems": 20
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "coverAssetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "downloadAssetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "summary",
+          "tags",
+          "pinned",
+          "downloadAssetIds"
+        ]
+      },
+      "PublishingSiteRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "draft": {
+            "$ref": "#/components/schemas/PublishingSiteConfig"
+          },
+          "currentVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "revision",
+          "draft"
+        ]
+      },
+      "PublishingPostRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "siteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceDocumentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PublishingMetadata"
+          },
+          "currentVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixedSlug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "siteId",
+          "sourceDocumentId",
+          "revision",
+          "metadata"
+        ]
+      },
+      "PublishingHeading": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "required": [
+          "anchor",
+          "title",
+          "level"
+        ]
+      },
+      "PublishingProjection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingHeading"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "private_link_as_text",
+                "resource_not_public",
+                "html_download_only"
+              ]
+            }
+          }
+        },
+        "required": [
+          "html",
+          "text",
+          "headings",
+          "warnings"
+        ]
+      },
+      "PublishingMediaBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20971520
+          },
+          "download": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "image",
+              "download",
+              "cover",
+              "avatar",
+              "retained"
+            ]
+          }
+        },
+        "required": [
+          "assetId",
+          "filename",
+          "mimeType",
+          "size",
+          "download",
+          "role"
+        ]
+      },
+      "PublishingSourceTag": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PublishingDocumentSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/DocumentContent"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingSourceTag"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "revision",
+          "updatedAt",
+          "tags"
+        ]
+      },
+      "PublishingSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "siteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "site"
+            ]
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "siteRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishingDocumentSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishingMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "site": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishingSiteConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projection": {
+            "$ref": "#/components/schemas/PublishingProjection"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingMediaBinding"
+            },
+            "maxItems": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "siteId",
+          "kind",
+          "baseRevision",
+          "siteRevision",
+          "projection",
+          "resources",
+          "version",
+          "expiresAt"
+        ]
+      },
+      "PublishingPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/PublishingSnapshot"
+          },
+          "html": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview",
+          "html"
+        ]
+      },
+      "PublishingReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "versionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "published",
+              "withdrawn"
+            ]
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ownerId",
+          "revision",
+          "version",
+          "status"
+        ]
+      },
+      "PublishingSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishingPostRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "publishedSourceRevision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sourceRevision",
+          "sourceTitle"
+        ]
+      },
+      "PublishingSiteInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "draft": {
+            "$ref": "#/components/schemas/PublishingSiteConfig"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "draft"
+        ]
+      },
+      "PublishingRevisionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "baseRevision"
+        ]
+      },
+      "PublishingDraftInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sourceDocumentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PublishingMetadata"
+          }
+        },
+        "required": [
+          "sourceDocumentId",
+          "baseRevision",
+          "metadata"
+        ]
+      },
+      "PublishingPrepareInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "postId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "postId",
+          "baseRevision",
+          "sourceRevision"
+        ]
+      },
+      "PublishingConfirmInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "previewId",
+          "operationId"
+        ]
+      },
+      "PublishingWithdrawInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "operationId"
+        ]
+      },
+      "PublicBlogSite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "siteKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "introduction": {
+            "type": "string"
+          },
+          "aboutHtml": {
+            "type": "string"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingSiteLink"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "siteKey",
+          "name",
+          "tagline",
+          "role",
+          "introduction",
+          "aboutHtml",
+          "links",
+          "version"
+        ]
+      },
+      "PublicBlogDownload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "mimeType",
+          "size",
+          "url"
+        ]
+      },
+      "PublicBlogSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingTag"
+            }
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readingMinutes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "summary",
+          "tags",
+          "pinned",
+          "publishedAt",
+          "updatedAt",
+          "readingMinutes"
+        ]
+      },
+      "PublicBlogPost": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/PublicBlogSummary"
+          },
+          "html": {
+            "type": "string"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingHeading"
+            }
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicBlogDownload"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "summary",
+          "html",
+          "headings",
+          "downloads",
+          "version"
+        ]
+      },
+      "PublicBlogTagCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "count"
+        ]
+      },
+      "PublishingPostsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingPostRecord"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PublicBlogPostsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicBlogSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PublicBlogTagsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicBlogTagCount"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PublishingError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "desc": {
+            "type": "string"
+          },
+          "data": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "code",
+          "desc",
+          "data"
+        ]
+      },
+      "PublishingManagementTag": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "slug",
+          "names",
+          "count"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "PublishingManagementTagsPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishingManagementTag"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "PublishingTagChangeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "replacement",
+          "posts"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "replacement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublishingTag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "posts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "baseRevision"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "baseRevision": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

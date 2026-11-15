@@ -1,0 +1,152 @@
+package com.donts.backend.identity.application;
+
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.identity.api.IdentityApi;
+import com.donts.backend.identity.application.device.DeviceAuthorizationService;
+import com.donts.backend.identity.domain.model.Account;
+import com.donts.backend.identity.domain.repository.AccountRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class IdentityService implements IdentityApi {
+  /**
+   * 账号持久化访问边界。
+   */
+  private final AccountRepository accounts;
+
+  /**
+   * 会话创建、读取与撤销能力。
+   */
+  private final SessionGateway sessions;
+
+  /**
+   * 共享登录速率限制，不依赖进程内计数。
+   */
+  private final LoginThrottle throttle;
+
+  /**
+   * 用于验证密码的摘要算法。
+   */
+  private final PasswordEncoder encoder;
+
+  /**
+   * 生成响应时间所用的可控业务时钟。
+   */
+  private final Clock clock;
+
+  /**
+   * 设备登出时撤销会话并记录撤销状态。
+   */
+  private final DeviceAuthorizationService devices;
+
+  /**
+   * 未知账号也执行相同成本的摘要验证，降低账号枚举的时序差异。
+   */
+  private final String dummyHash;
+
+  public IdentityService(
+      AccountRepository accounts,
+      SessionGateway sessions,
+      LoginThrottle throttle,
+      PasswordEncoder encoder,
+      Clock clock,
+      DeviceAuthorizationService devices) {
+    this.accounts = accounts;
+    this.sessions = sessions;
+    this.throttle = throttle;
+    this.encoder = encoder;
+    this.clock = clock;
+    this.devices = devices;
+    this.dummyHash = encoder.encode(UUID.randomUUID().toString());
+  }
+
+  @Override
+  public LoginResult login(String username, String password, String remoteAddress) {
+    // 1. 归一化账号并执行共享限流，拒绝超长输入，避免异常摘要开销。
+    String normalized = normalizeUsername(username);
+    throttle.check(normalized, remoteAddress);
+    if (password == null
+        || password.isEmpty()
+        || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+      throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    // 2. 对存在和不存在的账号都验证摘要；错误不暴露账号是否存在。
+    Optional<Account> found = accounts.findByUsername(normalized);
+    String passwordHash = found.map(Account::passwordHash).orElse(dummyHash);
+    boolean matches = encoder.matches(password, passwordHash);
+    if (found.isEmpty() || !matches) {
+      throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    // 3. 摘要验证成功后才创建会话，令牌由 Sa-Token 生成并存入 Redis。
+    Account account = found.orElseThrow();
+    String token = sessions.login(account.id());
+    Instant issuedAt = clock.instant();
+    long remainingSeconds = sessions.remainingSeconds();
+    Instant expiresAt = issuedAt.plusSeconds(remainingSeconds);
+    UserView user = new UserView(account.id(), account.username());
+    return LoginResult.bearer(token, expiresAt, user);
+  }
+
+  @Override
+  public UserView currentUser() {
+    String userId = sessions.currentUserId();
+    Account account =
+        accounts
+            .findById(userId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
+    return new UserView(account.id(), account.username());
+  }
+
+  @Override
+  public void logout() {
+    String deviceId = sessions.currentDeviceId();
+    if (deviceId == null) {
+      sessions.logout();
+    } else {
+      // 从当前服务器会话取得设备绑定，不接受客户端自报设备或账号。
+      devices.revoke(sessions.currentUserId(), deviceId);
+    }
+  }
+
+  @Override
+  @Transactional
+  public UserView initialize(String username, String password) {
+    // 本地维护入口只创建新账号，禁止覆盖已有摘要；数据库唯一约束处理并发初始化。
+    String normalized = normalizeUsername(username);
+    if (password == null
+        || password.length() < 12
+        || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (accounts.findByUsername(normalized).isPresent()) {
+      throw new BusinessException(ErrorCode.ACCOUNT_EXISTS);
+    }
+    String accountId = UUID.randomUUID().toString();
+    String passwordHash = encoder.encode(password);
+    Account account = new Account(accountId, normalized, passwordHash);
+    accounts.insert(account);
+    return new UserView(account.id(), account.username());
+  }
+
+  private String normalizeUsername(String username) {
+    if (username == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String normalized = username.strip().toLowerCase(Locale.ROOT);
+    if (!normalized.matches("[a-z][a-z0-9_.-]{2,63}")) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return normalized;
+  }
+}

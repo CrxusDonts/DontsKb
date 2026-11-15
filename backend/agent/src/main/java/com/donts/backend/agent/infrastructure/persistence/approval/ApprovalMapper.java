@@ -1,0 +1,59 @@
+package com.donts.backend.agent.infrastructure.persistence.approval;
+
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+@Mapper
+public interface ApprovalMapper {
+  @Select(
+      "SELECT DISTINCT p.task_id FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id WHERE p.status='pending' AND p.expires_at<=clock_timestamp() AND t.status='waiting_confirmation' LIMIT 50")
+  List<String> expiredTasks();
+
+  @Select("SELECT * FROM agent_proposals WHERE owner_id=#{owner} AND id=#{id}")
+  ProposalRow get(String owner, String id);
+
+  @Select(
+      "SELECT * FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND call_id=#{call}")
+  ProposalRow byCall(String task, long revision, String call);
+
+  @Insert(
+      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body})")
+  void insert(ProposalRow row);
+
+  @Update("UPDATE agent_proposals SET grant_id=#{grant} WHERE id=#{id} AND status='applied'")
+  void usedGrant(String id, String grant);
+
+  @Update(
+      "UPDATE agent_proposals SET body=NULL,asset_id=#{asset} WHERE id=#{id} AND body IS NOT NULL")
+  void offload(String id, String asset);
+
+  @Update(
+      "UPDATE agent_proposals SET status=#{status},receipt=CAST(#{receipt} AS jsonb),updated_at=now() WHERE id=#{id} AND status='pending'")
+  void resolve(String id, String status, String receipt);
+
+  @Update(
+      "UPDATE agent_proposals SET status=#{status},updated_at=now() WHERE task_id=#{task} AND status='pending'")
+  void invalidate(String task, String status);
+
+  @Select("SELECT * FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id")
+  List<ProposalRow> list(String task);
+
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND status IN ('pending','executing','unknown'))")
+  boolean pending(String task, long revision);
+
+  @Select(
+      "SELECT p.* FROM agent_operations o JOIN agent_proposals p ON p.id=o.proposal_id WHERE o.owner_id=#{owner} AND o.operation_id=#{operation}")
+  ProposalRow operation(String owner, String operation);
+
+  @Select(
+      "SELECT action || ':' || digest FROM agent_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+  String fingerprint(String owner, String operation);
+
+  @Insert(
+      "INSERT INTO agent_operations(owner_id,operation_id,proposal_id,action,digest) VALUES(#{owner},#{operation},#{proposal},#{action},#{digest})")
+  void record(String owner, String operation, String proposal, String action, String digest);
+}

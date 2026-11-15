@@ -1,0 +1,100 @@
+package com.donts.backend.knowledge.infrastructure.persistence.tag;
+
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
+import com.donts.backend.knowledge.domain.tag.model.Tag;
+import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class MybatisTags implements TagRepository {
+  /**
+   * 真实标签 SQL 与账号行锁入口，不自行开启独立事务。
+   */
+  private final TagMapper mapper;
+
+  @Override
+  public boolean lockOwner(String ownerId) {
+    return mapper.lockOwner(ownerId) != null;
+  }
+
+  @Override
+  public List<Tag> listOwned(String ownerId, int limit) {
+    return mapper.listOwned(ownerId, limit);
+  }
+
+  @Override
+  public Optional<Tag> findOwned(String ownerId, String tagId) {
+    return Optional.ofNullable(mapper.findOwned(ownerId, tagId));
+  }
+
+  @Override
+  public Optional<Tag> findOwnedByName(String ownerId, String name) {
+    return Optional.ofNullable(mapper.findOwnedByName(ownerId, name));
+  }
+
+  @Override
+  public void insert(Tag tag) {
+    try {
+      mapper.insert(tag);
+    } catch (DuplicateKeyException error) {
+      BusinessException conflict = new BusinessException(ErrorCode.TAG_EXISTS);
+      conflict.initCause(error);
+      throw conflict;
+    }
+  }
+
+  @Override
+  public void rename(Tag tag) {
+    try {
+      if (mapper.rename(tag) != 1) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    } catch (DuplicateKeyException error) {
+      BusinessException conflict = new BusinessException(ErrorCode.TAG_EXISTS);
+      conflict.initCause(error);
+      throw conflict;
+    }
+  }
+
+  @Override
+  public void deleteOwned(String ownerId, String tagId) {
+    if (mapper.deleteOwned(ownerId, tagId) != 1) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  @Override
+  public List<Tag> listDocumentTags(String ownerId, String documentId) {
+    return mapper.listDocumentTags(ownerId, documentId);
+  }
+
+  @Override
+  public List<Tag> findOwnedByIds(String ownerId, List<String> tagIds) {
+    return tagIds.isEmpty() ? List.of() : mapper.findOwnedByIds(ownerId, tagIds);
+  }
+
+  @Override
+  public void replaceDocumentTags(String ownerId, String documentId, List<String> tagIds) {
+    // 活动条件既用于读检查，也存在于实际关联删除/插入 SQL，避免确认无效文档的修改。
+    if (!mapper.activeDocumentExists(ownerId, documentId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    mapper.deleteDocumentTags(ownerId, documentId);
+    if (!tagIds.isEmpty()
+        && mapper.insertDocumentTags(ownerId, documentId, tagIds) != tagIds.size()) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  @Override
+  public List<DocumentSummary> listDocuments(String ownerId, String tagId, int limit) {
+    return mapper.listDocuments(ownerId, tagId, limit);
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "command": "./mvnw verify",
+  "exit": 0,
+  "counts": {
+    "tests": 908,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 33
+  },
+  "checkstyle": true,
+  "spotless": true,
+  "testExclusions": [],
+  "httpEvidence": ".local/agent-tests/2164c85f4f5a",
+  "realModel": false,
+  "realExternalMcp": false,
+  "realE2b": false,
+  "browserRun": false
+}

@@ -1,0 +1,52 @@
+[
+  {
+    "artifact": "agentscope-core",
+    "matchesMavenCentral": true,
+    "localSha256": "032a90cb1510b30f52f344a8e6a1047fa969314feb97c43c3da753e0505617a5"
+  },
+  {
+    "artifact": "agentscope-core-sources",
+    "matchesMavenCentral": true,
+    "localSha256": "1f9865d2caf9d5d3a7e709563445d9fa6b3285e5cf9a7ea4dbb3e29cdf4d1689"
+  },
+  {
+    "artifact": "agentscope-harness",
+    "matchesMavenCentral": true,
+    "localSha256": "a280595d75d328ed5562ef8f34a1cfc22ee8cb338fecd3df09f80669796ed361"
+  },
+  {
+    "artifact": "agentscope-harness-sources",
+    "matchesMavenCentral": true,
+    "localSha256": "49d34747d62a1af87ce92d44cb3087b13b97efe250b1cf652d827dbbe86f2cee"
+  },
+  {
+    "artifact": "agentscope-extensions-model-openai-official",
+    "matchesMavenCentral": true,
+    "localSha256": "f67fee1bd9c8cab871b154b89e488a31f7991671ee8c9ce7356d639ac90434d7"
+  },
+  {
+    "artifact": "agentscope-extensions-model-openai-official-sources",
+    "matchesMavenCentral": true,
+    "localSha256": "f9826f9863116694e2393e22faebb85bf2fc049c658cef19ea0b98c609122ed5"
+  },
+  {
+    "artifact": "agentscope-extensions-jdbc",
+    "matchesMavenCentral": true,
+    "localSha256": "a0377d5801a82029f9b0d834eb5c889432f5e50b234e968664be087a9d468853"
+  },
+  {
+    "artifact": "agentscope-extensions-jdbc-sources",
+    "matchesMavenCentral": true,
+    "localSha256": "1065bb47ef5623ffd112b3b02ac1d30402818d2242ff18e7c905f28a50ce97d5"
+  },
+  {
+    "artifact": "agentscope-extensions-sandbox-e2b",
+    "matchesMavenCentral": true,
+    "localSha256": "7a190d683b99ca02717fa6855d032162d343dbff3fa6b9be481550c6ac59ac90"
+  },
+  {
+    "artifact": "agentscope-extensions-sandbox-e2b-sources",
+    "matchesMavenCentral": true,
+    "localSha256": "5526867dcc462d23aa96ccd390d0f6cecb956f26e1bd119f377cd3e166712bb3"
+  }
+]

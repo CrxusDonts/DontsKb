@@ -1,0 +1,518 @@
+package com.donts.backend.agent.infrastructure.execution.task;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.port.TaskRunContext;
+import com.donts.backend.identity.api.ExecutionIdentity;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+class AgentSchedulingTest {
+  @Test
+  void wakesOnlyAfterCommitAndCoalescesSignals() throws Exception {
+    TaskQueueSignal signal = new TaskQueueSignal();
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      signal.afterCommitWake();
+      assertThat(signal.await(Duration.ofMillis(1))).isFalse();
+      for (TransactionSynchronization item :
+          TransactionSynchronizationManager.getSynchronizations()) item.afterCommit();
+      assertThat(signal.await(Duration.ofMillis(20))).isTrue();
+      assertThat(signal.await(Duration.ofMillis(1))).isFalse();
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void rollbackDoesNotNotifyWorker() throws Exception {
+    TaskQueueSignal signal = new TaskQueueSignal();
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      signal.afterCommitWake();
+      for (TransactionSynchronization item :
+          TransactionSynchronizationManager.getSynchronizations()) {
+        item.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+      }
+      assertThat(signal.await(Duration.ofMillis(2))).isFalse();
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void independentControlObservesRevocationWhenTaskIsBlocked() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(false);
+    ExecutionLease lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").build();
+    CountDownLatch stopped = new CountDownLatch(1);
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity);
+        AutoCloseable active = keeper.start(lease, reason -> stopped.countDown())) {
+      assertThat(stopped.await(2, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
+  @Test
+  void rejectsAfterEightActiveAndSixtyFourQueuedAndReleasesCancelledQueue() throws Exception {
+    CountDownLatch started = new CountDownLatch(8);
+    CountDownLatch release = new CountDownLatch(1);
+    try (BoundedAgentIo io = new BoundedAgentIo()) {
+      for (int i = 0; i < 8; i++) {
+        io.submit(
+            () -> {
+              started.countDown();
+              try {
+                release.await();
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            });
+      }
+      assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+      java.util.List<java.util.concurrent.Future<?>> queued = new java.util.ArrayList<>();
+      for (int i = 0; i < 64; i++) {
+        queued.add(io.submit(() -> {}));
+      }
+      assertThatThrownBy(() -> io.submit(() -> {}))
+          .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+      queued.getFirst().cancel(true);
+      assertThatCode(() -> io.submit(() -> {})).doesNotThrowAnyException();
+      release.countDown();
+    }
+  }
+
+  @Test
+  void renewsLeaseWhileAllToolWorkersAreBlocked() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    when(tasks.heartbeat(any())).thenReturn(true);
+    ExecutionLease lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").build();
+    CountDownLatch started = new CountDownLatch(8);
+    CountDownLatch release = new CountDownLatch(1);
+    try (BoundedAgentIo io = new BoundedAgentIo();
+        AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity);
+        AutoCloseable active = keeper.start(lease, reason -> {})) {
+      for (int i = 0; i < 8; i++) {
+        io.submit(
+            () -> {
+              started.countDown();
+              try {
+                release.await();
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            });
+      }
+      assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+      verify(tasks, timeout(10000).times(1)).heartbeat(lease);
+      release.countDown();
+    }
+  }
+
+  @Test
+  void cancellingRunningBlockingIoInterruptsTheActualVirtualThread() throws Exception {
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch interrupted = new CountDownLatch(1);
+    try (BoundedAgentIo io = new BoundedAgentIo()) {
+      java.util.concurrent.Future<?> operation =
+          io.submit(
+              () -> {
+                started.countDown();
+                try {
+                  new CountDownLatch(1).await();
+                } catch (InterruptedException expected) {
+                  interrupted.countDown();
+                  Thread.currentThread().interrupt();
+                }
+              });
+      assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
+      operation.cancel(true);
+      assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
+  @Test
+  void modelAdmissionIsBoundedAndCancelledWaiterNeverReceivesPermit() {
+    AgentModelGate gate = new AgentModelGate();
+    java.util.List<AutoCloseable> active = new java.util.ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      active.add(gate.acquire().block(Duration.ofSeconds(1)));
+    }
+    java.util.List<reactor.core.Disposable> waiting = new java.util.ArrayList<>();
+    for (int i = 0; i < 64; i++) {
+      waiting.add(gate.acquire().subscribe());
+    }
+    assertThatThrownBy(() -> gate.acquire().block(Duration.ofSeconds(1)))
+        .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+    waiting.getFirst().dispose();
+    assertThatCode(() -> gate.acquire().subscribe().dispose()).doesNotThrowAnyException();
+    waiting.forEach(reactor.core.Disposable::dispose);
+    active.forEach(
+        permit -> {
+          try {
+            permit.close();
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  @Test
+  void cancelledQueuedModelNeverReservesOrDispatches() {
+    com.donts.backend.agent.application.model.TaskModelSelections selections =
+        mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
+    com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory factory =
+        mock(com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory.class);
+    ExecutionLease lease = ExecutionLease.builder().ownerId("owner").build();
+    com.donts.backend.agent.application.model.dto.ModelRequestBinding binding =
+        com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
+            .options(com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+            .remaining(
+                new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                    600000, 100))
+            .requestId("request")
+            .dispatchAllowed(true)
+            .build();
+    when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
+    io.agentscope.core.model.Model target = mock(io.agentscope.core.model.Model.class);
+    when(factory.createBound(binding)).thenReturn(target);
+    when(target.stream(anyList(), anyList(), any()))
+        .thenReturn(reactor.core.publisher.Flux.never());
+    com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel model =
+        new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
+            selections, factory, lease);
+    model.setModelGate(new AgentModelGate());
+    java.util.List<reactor.core.Disposable> active = new java.util.ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      active.add(
+          model.stream(
+                  java.util.List.of(),
+                  java.util.List.of(),
+                  io.agentscope.core.model.GenerateOptions.builder().build())
+              .subscribe());
+    }
+    reactor.core.Disposable queued =
+        model.stream(
+                java.util.List.of(),
+                java.util.List.of(),
+                io.agentscope.core.model.GenerateOptions.builder().build())
+            .subscribe();
+    queued.dispose();
+    verify(selections, times(4)).beginRequest(eq(lease), anyString(), eq(false));
+    active.forEach(reactor.core.Disposable::dispose);
+    verify(selections, times(4)).endRequest(lease, "request");
+  }
+
+  @Test
+  void controlDependencyInterruptionDoesNotHideIndependentModelFailure() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    AgentLeaseKeeper keeper = mock(AgentLeaseKeeper.class);
+    ExecutionLease lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").build();
+    when(tasks.claim()).thenReturn(java.util.Optional.of(lease), java.util.Optional.empty());
+    when(identity.isActive(any())).thenReturn(true);
+    when(keeper.start(eq(lease), any()))
+        .thenAnswer(
+            invocation -> {
+              java.util.function.Consumer<String> callback = invocation.getArgument(1);
+              callback.accept("execution_interrupted");
+              return (AutoCloseable) () -> {};
+            });
+    when(engine.execute(eq(lease), any(), any()))
+        .thenThrow(new IllegalStateException("model failure"));
+    AgentWorker worker = new AgentWorker(tasks, engine, identity);
+    worker.setLeaseKeeper(keeper);
+    worker.start();
+    try {
+      verify(tasks, timeout(2000)).finish(lease, null, "model_execution_failed");
+    } finally {
+      worker.stop();
+    }
+  }
+
+  @Test
+  void workerNeverRunsMoreThanTwoAndInterruptsBlockedTasksOnStop() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    when(tasks.heartbeat(any())).thenReturn(true);
+    ExecutionLease a =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("a").build();
+    ExecutionLease b =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("b").build();
+    ExecutionLease c =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("c").build();
+    when(tasks.claim())
+        .thenReturn(
+            java.util.Optional.of(a),
+            java.util.Optional.of(b),
+            java.util.Optional.of(c),
+            java.util.Optional.empty());
+    CountDownLatch firstTwo = new CountDownLatch(2);
+    CountDownLatch interrupted = new CountDownLatch(2);
+    when(engine.execute(any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              firstTwo.countDown();
+              try {
+                new CountDownLatch(1).await();
+              } catch (InterruptedException expected) {
+                interrupted.countDown();
+                throw expected;
+              }
+              return null;
+            });
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity)) {
+      AgentWorker worker = new AgentWorker(tasks, engine, identity);
+      worker.setLeaseKeeper(keeper);
+      worker.start();
+      try {
+        assertThat(firstTwo.await(4, TimeUnit.SECONDS)).isTrue();
+        verify(tasks, times(2)).claim();
+        worker.stop();
+        assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+        verify(engine, times(2)).execute(any(), any(), any());
+      } finally {
+        worker.stop();
+      }
+    }
+  }
+
+  @Test
+  void cancelledWorkerClearsInterruptBeforeFencedFinish() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    var lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("task").build();
+    when(tasks.claim()).thenReturn(java.util.Optional.of(lease), java.util.Optional.empty());
+    CountDownLatch entered = new CountDownLatch(1);
+    CountDownLatch finished = new CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicBoolean interruptedAtFinish =
+        new java.util.concurrent.atomic.AtomicBoolean(true);
+    when(engine.execute(eq(lease), any(), any()))
+        .thenAnswer(
+            call -> {
+              entered.countDown();
+              try {
+                new CountDownLatch(1).await();
+              } catch (InterruptedException expected) {
+                Thread.currentThread().interrupt();
+                throw new java.util.concurrent.CancellationException();
+              }
+              return null;
+            });
+    doAnswer(
+            call -> {
+              interruptedAtFinish.set(Thread.currentThread().isInterrupted());
+              finished.countDown();
+              return null;
+            })
+        .when(tasks)
+        .finish(eq(lease), isNull(), anyString());
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity)) {
+      AgentWorker worker = new AgentWorker(tasks, engine, identity);
+      worker.setLeaseKeeper(keeper);
+      worker.start();
+      try {
+        assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+        worker.stop();
+        assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(interruptedAtFinish.get()).isFalse();
+      } finally {
+        worker.stop();
+      }
+    }
+  }
+
+  @Test
+  void keeperCloseWaitsForAlreadyRunningStopCallback() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(false);
+    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("session").build();
+    CountDownLatch entered = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity)) {
+      AutoCloseable active =
+          keeper.start(
+              lease,
+              reason -> {
+                entered.countDown();
+                try {
+                  release.await();
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+              });
+      assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+      try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        var closing =
+            executor.submit(
+                () -> {
+                  active.close();
+                  return null;
+                });
+        Thread.sleep(100);
+        assertThat(closing.isDone()).isFalse();
+        release.countDown();
+        closing.get(2, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+    }
+  }
+
+  @Test
+  void repeatedStopDoesNotInterruptAnAlreadyFinishingTransaction() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    var lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("task").build();
+    when(tasks.claim()).thenReturn(java.util.Optional.of(lease), java.util.Optional.empty());
+    CountDownLatch entered = new CountDownLatch(1);
+    CountDownLatch finishing = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch finished = new CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicBoolean finishInterrupted =
+        new java.util.concurrent.atomic.AtomicBoolean();
+    when(engine.execute(eq(lease), any(), any()))
+        .thenAnswer(
+            call -> {
+              entered.countDown();
+              try {
+                new CountDownLatch(1).await();
+              } catch (InterruptedException expected) {
+                Thread.currentThread().interrupt();
+                throw new java.util.concurrent.CancellationException();
+              }
+              return null;
+            });
+    doAnswer(
+            call -> {
+              finishing.countDown();
+              try {
+                release.await();
+              } catch (InterruptedException e) {
+                finishInterrupted.set(true);
+              } finally {
+                finished.countDown();
+              }
+              return null;
+            })
+        .when(tasks)
+        .finish(eq(lease), isNull(), anyString());
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity)) {
+      AgentWorker worker = new AgentWorker(tasks, engine, identity);
+      worker.setLeaseKeeper(keeper);
+      worker.start();
+      try {
+        assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+        worker.stop();
+        assertThat(finishing.await(2, TimeUnit.SECONDS)).isTrue();
+        worker.stop();
+        release.countDown();
+        assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+        assertThat(finishInterrupted.get()).isFalse();
+      } finally {
+        release.countDown();
+        worker.stop();
+      }
+    }
+  }
+
+  @Test
+  void shutdownDoesNotDispatchClaimReturnedAfterStop() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    ExecutionLease lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("late").build();
+    CountDownLatch claiming = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch returned = new CountDownLatch(1);
+    when(tasks.claim())
+        .thenAnswer(
+            call -> {
+              claiming.countDown();
+              while (true) {
+                try {
+                  release.await();
+                  break;
+                } catch (InterruptedException ignored) {
+                }
+              }
+              returned.countDown();
+              return java.util.Optional.of(lease);
+            });
+    CountDownLatch engineEntered = new CountDownLatch(1);
+    when(engine.execute(any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              engineEntered.countDown();
+              return null;
+            });
+    AgentWorker worker = new AgentWorker(tasks, engine, identity);
+    worker.start();
+    try {
+      assertThat(claiming.await(2, TimeUnit.SECONDS)).isTrue();
+      worker.stop();
+      release.countDown();
+      assertThat(returned.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(engineEntered.await(1, TimeUnit.SECONDS)).isFalse();
+    } finally {
+      release.countDown();
+      worker.stop();
+    }
+  }
+
+  @Test
+  void rejectedKeeperStartReleasesExecutionSlot() throws Exception {
+    TaskRunContext tasks = mock(TaskRunContext.class);
+    com.donts.backend.agent.application.task.port.AgentEngine engine =
+        mock(com.donts.backend.agent.application.task.port.AgentEngine.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    AgentLeaseKeeper keeper = mock(AgentLeaseKeeper.class);
+    ExecutionLease lease =
+        ExecutionLease.builder().ownerId("owner").sessionDigest("session").taskId("late").build();
+    when(tasks.claim())
+        .thenReturn(
+            java.util.Optional.of(lease),
+            java.util.Optional.of(lease),
+            java.util.Optional.of(lease),
+            java.util.Optional.empty());
+    when(keeper.start(any(), any()))
+        .thenThrow(new java.util.concurrent.RejectedExecutionException());
+    AgentWorker worker = new AgentWorker(tasks, engine, identity);
+    worker.setLeaseKeeper(keeper);
+    worker.start();
+    try {
+      verify(tasks, timeout(4000).atLeast(3)).claim();
+      verify(engine, never()).execute(any(), any(), any());
+      verify(tasks, never()).finish(any(), any(), any());
+    } finally {
+      worker.stop();
+    }
+  }
+}

@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.jar binary
+
+# Keep pinned upstream renderer bundles byte-identical to their vendor manifest.
+scripts/e2b-renderer/vendor/*.js -whitespace

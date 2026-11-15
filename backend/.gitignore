@@ -1,0 +1,15 @@
+**/target/
+**/.agentscope/
+/.idea/
+*.iml
+/.vscode/
+.DS_Store
+.env
+.env.*
+agent-model.env
+!.env.example
+*.log
+/.superpowers/
+/.local/
+__pycache__/
+*.pyc

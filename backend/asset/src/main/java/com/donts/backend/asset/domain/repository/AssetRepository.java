@@ -1,0 +1,19 @@
+package com.donts.backend.asset.domain.repository;
+
+import com.donts.backend.asset.api.placement.AssetPlacement;
+import com.donts.backend.asset.domain.model.Asset;
+import java.util.List;
+import java.util.Optional;
+
+public interface AssetRepository {
+  void insert(Asset asset);
+
+  /** 真实适配必须在短事务中同时发布位置元数据。 */
+  default void insertPlaced(Asset asset, AssetPlacement placement) {
+    insert(asset);
+  }
+
+  Optional<Asset> findOwned(String ownerId, String assetId);
+
+  List<Asset> listOwned(String ownerId, List<String> assetIds);
+}

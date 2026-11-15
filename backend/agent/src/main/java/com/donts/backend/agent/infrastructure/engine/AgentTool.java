@@ -1,0 +1,206 @@
+package com.donts.backend.agent.infrastructure.engine;
+
+import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import java.util.Optional;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 引擎认可的固定工具身份；能力工具仍负责schema/执行，目录统一负责分组与任务ACL。
+ */
+@Getter
+@RequiredArgsConstructor
+public enum AgentTool {
+  /**
+   * 远端工作区读取。
+   */
+  READ_FILE("read_file", "读取沙箱文件"),
+  /**
+   * 远端工作区写入。
+   */
+  WRITE_FILE("write_file", "写入沙箱文件"),
+  /**
+   * 远端工作区局部编辑。
+   */
+  EDIT_FILE("edit_file", "修正沙箱文件"),
+  /**
+   * 远端工作区检索。
+   */
+  GREP_FILES("grep_files", "检索沙箱文件"),
+  /**
+   * 远端工作区路径匹配。
+   */
+  GLOB_FILES("glob_files", "查找沙箱路径"),
+  /**
+   * 远端工作区目录。
+   */
+  LIST_FILES("list_files", "列出沙箱文件"),
+  /**
+   * 明确授权的远端代码执行。
+   */
+  EXECUTE("execute", "执行沙箱代码"),
+  /**
+   * 框架文件交付。
+   */
+  DELIVER_ARTIFACT("deliver_artifact", "交付声明文件"),
+  /**
+   * 预留产品作品清单。
+   */
+  PREPARE_CODE_ARTIFACT("prepare_code_artifact", "准备代码作品"),
+  /**
+   * 原子发布完整作品。
+   */
+  COMMIT_CODE_ARTIFACT("commit_code_artifact", "保存代码作品版本"),
+  /**
+   * 检索本人已发布版本。
+   */
+  FIND_CODE_ARTIFACTS("find_code_artifacts", "查找代码作品"),
+  /**
+   * 装载固定不可变版本。
+   */
+  LOAD_CODE_ARTIFACT("load_code_artifact", "复用代码作品版本"),
+
+  /**
+   * 受控源码读取。
+   */
+  READ_BLOCK_SOURCE(ArtifactTool.SOURCE.getCode(), "读取实际块源码"),
+  /**
+   * 作品准备。
+   */
+  PREPARE_DOCUMENT_ARTIFACT(ArtifactTool.PREPARE.getCode(), "准备受控作品"),
+  /**
+   * 作品核对。
+   */
+  INSPECT_DOCUMENT_ARTIFACT(ArtifactTool.INSPECT.getCode(), "检查作品"),
+  /** 根据精确引用修正作品。 */
+  REVISE_DOCUMENT_ARTIFACT("revise_document_artifact", "修正作品"),
+  /** 显式放弃尚未绑定的作品。 */
+  DISCARD_DOCUMENT_ARTIFACT("discard_document_artifact", "放弃作品"),
+  /**
+   * 搜索本人知识库。
+   */
+  SEARCH_KNOWLEDGE(KnowledgeTools.SEARCH, "搜索知识库"),
+  /**
+   * 读取冻结知识材料。
+   */
+  READ_DOCUMENT(KnowledgeTools.READ, "读取知识材料"),
+  /**
+   * 读取收集上下文。
+   */
+  READ_CAPTURE(CaptureTools.READ, "读取收集条目"),
+  /** 读取本任务内已持久化的原始只读结果。 */
+  READ_EXECUTION_RESULT("read_execution_result", "读取历史只读结果"),
+  /**
+   * 准备受控收集写入。
+   */
+  CREATE_CAPTURE(CaptureTools.CREATE, "创建收集条目"),
+  /**
+   * 查看已授权只读连接目录。
+   */
+  LIST_CONNECTION_TOOLS(McpTools.LIST, "查看连接查询工具"),
+  /**
+   * 执行受控只读连接查询。
+   */
+  QUERY_CONNECTION(McpTools.QUERY, "查询连接"),
+  /**
+   * 查看受控连接操作目录。
+   */
+  LIST_CONNECTION_ACTIONS(McpActionTools.LIST, "查看连接操作"),
+  /**
+   * 准备外部操作提案。
+   */
+  PREPARE_CONNECTION_ACTION(McpActionTools.PREPARE, "准备连接操作提案"),
+  /**
+   * 查询当前文章内容规则。
+   */
+  DOCUMENT_CAPABILITIES(DocumentTool.CAPABILITIES.getCode(), "查询文章格式能力"),
+  /**
+   * 读取文章目录和原生块。
+   */
+  READ_DOCUMENT_BLOCKS(DocumentTool.READ.getCode(), "读取文章结构"),
+  /**
+   * 准备原生新建候选。
+   */
+  PREPARE_DOCUMENT_CREATE(DocumentTool.CREATE.getCode(), "准备新建文章候选"),
+  /** 根据精确引用修正文档候选。 */
+  REVISE_DOCUMENT_CANDIDATE("revise_document_candidate", "修正文档候选"),
+  /** 显式放弃尚未提交的候选。 */
+  DISCARD_DOCUMENT_CANDIDATE("discard_document_candidate", "放弃文档候选"),
+  /**
+   * 准备原生修改候选；历史编辑任务沿用相同协议名。
+   */
+  PREPARE_DOCUMENT_EDIT(DocumentTool.EDIT.getCode(), "准备文章修改候选"),
+  /**
+   * 检查已保存的候选。
+   */
+  INSPECT_DOCUMENT_CANDIDATE(DocumentTool.INSPECT.getCode(), "检查文章候选"),
+  /**
+   * 请求正式产品审批。
+   */
+  APPLY_DOCUMENT_CANDIDATE(DocumentTool.REQUEST.getCode(), "执行文章候选"),
+  /**
+   * Tavily有界搜索。
+   */
+  TAVILY_SEARCH(TavilyOperation.SEARCH.getCode(), "搜索互联网"),
+  /**
+   * Tavily网页提取。
+   */
+  TAVILY_EXTRACT(TavilyOperation.EXTRACT.getCode(), "提取公开网页"),
+  /**
+   * Tavily同站爬取。
+   */
+  TAVILY_CRAWL(TavilyOperation.CRAWL.getCode(), "爬取公开站点"),
+  /**
+   * Tavily异步研究。
+   */
+  TAVILY_RESEARCH(TavilyOperation.RESEARCH.getCode(), "发起网络研究"),
+  /**
+   * Tavily研究结果读取。
+   */
+  TAVILY_RESEARCH_RESULT(TavilyOperation.RESULT.getCode(), "读取网络研究结果"),
+  /**
+   * 历史研究任务进入框架计划。
+   */
+  PLAN_ENTER("plan_enter", "进入研究计划"),
+  /**
+   * 历史研究任务更新框架计划。
+   */
+  PLAN_WRITE("plan_write", "更新研究计划"),
+  /**
+   * 加载受信任的固定研究技能。
+   */
+  LOAD_SKILL("load_skill_through_path", "加载可信技能"),
+  /**
+   * 历史编辑任务读取结构。
+   */
+  READ_DOCUMENT_STRUCTURE(EditTools.READ, "读取历史编辑结构");
+
+  /**
+   * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。
+   */
+  private final String code;
+
+  /**
+   * 固定身份的中文含义；详细工具描述仍由所属能力维护。
+   */
+  private final String desc;
+
+  /**
+   * 边界查找；未知或空名称由任务ACL明确拒绝，绝不回退默认工具。
+   */
+  public static Optional<AgentTool> find(String code) {
+    for (AgentTool tool : values()) {
+      if (tool.code.equals(code)) {
+        return Optional.of(tool);
+      }
+    }
+    return Optional.empty();
+  }
+}

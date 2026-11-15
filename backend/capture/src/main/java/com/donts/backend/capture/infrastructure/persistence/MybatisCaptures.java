@@ -1,0 +1,143 @@
+package com.donts.backend.capture.infrastructure.persistence;
+
+import com.donts.backend.capture.domain.model.*;
+import com.donts.backend.capture.domain.repository.CaptureRepository;
+import com.donts.backend.common.json.JsonUtils;
+import java.net.URI;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class MybatisCaptures implements CaptureRepository {
+  /**
+   * 卡片与引用、创建回执的事务内 SQL 边界。
+   */
+  private final CaptureMapper mapper;
+
+  @Override
+  public boolean lockOwner(String ownerId) {
+    return mapper.lockOwner(ownerId) != null;
+  }
+
+  @Override
+  public Optional<CaptureCreationReceipt> findCreation(String ownerId, String operationId) {
+    CaptureReceiptRow row = mapper.findCreation(ownerId, operationId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    CaptureRow snapshot = JsonUtils.fromJson(row.snapshotJson(), CaptureRow.class);
+    Capture original = fromRow(snapshot);
+    return Optional.of(new CaptureCreationReceipt(row.requestHash(), original));
+  }
+
+  @Override
+  public void recordCreation(
+      String ownerId, String operationId, String requestHash, Capture original) {
+    CaptureRow snapshot = toRow(original);
+    String snapshotJson = JsonUtils.toJson(snapshot);
+    mapper.recordCreation(ownerId, operationId, original.id(), requestHash, snapshotJson);
+  }
+
+  @Override
+  public void insert(Capture capture) {
+    CaptureRow row = toRow(capture);
+    mapper.insert(row);
+    if (!capture.assetIds().isEmpty()) {
+      mapper.insertAssets(capture.ownerId(), capture.id(), capture.assetIds());
+    }
+  }
+
+  @Override
+  public Optional<Capture> findOwned(String ownerId, String captureId) {
+    CaptureRow row = mapper.findOwned(ownerId, captureId);
+    return Optional.ofNullable(row).map(this::fromRow);
+  }
+
+  @Override
+  public boolean update(Capture capture, long baseRevision) {
+    CaptureRow row = toRow(capture);
+    return mapper.update(row, baseRevision) == 1;
+  }
+
+  @Override
+  public void replaceDocumentLinks(String ownerId, String captureId, List<String> documentIds) {
+    mapper.deleteDocumentLinks(ownerId, captureId);
+    if (!documentIds.isEmpty()) {
+      mapper.insertDocumentLinks(ownerId, captureId, documentIds);
+    }
+  }
+
+  @Override
+  public long countOwned(String ownerId, CaptureQuery query) {
+    return mapper.countOwned(ownerId, query);
+  }
+
+  @Override
+  public List<Capture> listOwned(String ownerId, CaptureQuery query) {
+    List<CaptureRow> rows = mapper.listOwned(ownerId, query);
+    return rows.stream().map(this::fromRow).toList();
+  }
+
+  private Capture fromRow(CaptureRow row) {
+    String id = row.getId();
+    String ownerId = row.getOwnerId();
+    CaptureKind kind = CaptureKind.fromCode(row.getKind());
+    CaptureSource source = CaptureSource.fromCode(row.getSource());
+    OrganizationState organization = OrganizationState.fromCode(row.getOrganizationState());
+    OrganizationState archivedFrom =
+        row.getArchivedFrom() == null ? null : OrganizationState.fromCode(row.getArchivedFrom());
+    String[] assetIds = JsonUtils.fromJson(row.getAssetIdsJson(), String[].class);
+    List<String> assetReferences = Arrays.asList(assetIds);
+    String[] documentIds = JsonUtils.fromJson(row.getDocumentIdsJson(), String[].class);
+    List<String> documentReferences = Arrays.asList(documentIds);
+    return new Capture(
+        id,
+        ownerId,
+        kind,
+        source,
+        row.getRawText(),
+        row.getSourceUrl(),
+        row.getUserTitle(),
+        row.getNote(),
+        organization,
+        archivedFrom,
+        row.getRevision(),
+        row.getTrashedAt(),
+        row.getCreatedAt(),
+        row.getUpdatedAt(),
+        assetReferences,
+        documentReferences);
+  }
+
+  private CaptureRow toRow(Capture capture) {
+    CaptureRow row = new CaptureRow();
+    row.setId(capture.id());
+    row.setOwnerId(capture.ownerId());
+    row.setKind(capture.kind().getCode());
+    row.setSource(capture.source().getCode());
+    row.setRawText(capture.rawText());
+    row.setSourceUrl(capture.sourceUrl());
+    row.setSourceHostname(
+        capture.sourceUrl() == null
+            ? null
+            : URI.create(capture.sourceUrl()).getHost().toLowerCase(Locale.ROOT));
+    row.setUserTitle(capture.userTitle());
+    row.setNote(capture.note());
+    row.setOrganizationState(capture.organizationState().getCode());
+    row.setArchivedFrom(capture.archivedFrom() == null ? null : capture.archivedFrom().getCode());
+    row.setRevision(capture.revision());
+    row.setTrashedAt(capture.trashedAt());
+    row.setCreatedAt(capture.createdAt());
+    row.setUpdatedAt(capture.updatedAt());
+    String assetIdsJson = JsonUtils.toJson(capture.assetIds());
+    row.setAssetIdsJson(assetIdsJson);
+    String documentIdsJson = JsonUtils.toJson(capture.documentIds());
+    row.setDocumentIdsJson(documentIdsJson);
+    return row;
+  }
+}
