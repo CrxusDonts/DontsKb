@@ -2,9 +2,9 @@
 
 [文档导航](README.md) · [方案 A](superpowers/specs/2026-11-07-agent-redesign-design.md)
 
-当前实现位于同级 `DontsKb-server/agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC。用户已于2026-11-15允许升级官方正式版，未保留SDK补丁或响应改写层。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需按具体构建单独验收，当前不再保留阶段门禁或开发预览开关。旧 Pi Provider 已删除，不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
+当前实现位于`backend/agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC。用户已于2026-11-15允许升级官方正式版，未保留SDK补丁或响应改写层。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需按具体构建单独验收，当前不再保留阶段门禁或开发预览开关。旧 Pi Provider 已删除，不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
 
-统一 Agent 的前端已按独立后端 `agent-unified` 契约适配，见[前端适配任务](redesign/tasks/09-04-unified-agent-frontend.md)。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
+统一 Agent 的前端已按backend/ Java 契约适配，见[前端适配任务](redesign/tasks/09-04-unified-agent-frontend.md)。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
 
 ## 简单问答与知识研究
 
@@ -127,7 +127,7 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 ## 本地验证与边界
 
-可通过 `/agent` 访问当前界面。后端模型配置仍只读进程的 `BACKEND_AGENT_*`，不读写 `.env`。在同级后端运行：
+可通过 `/agent` 访问当前界面。模型、Tavily/E2B 的 Key 与模板由当前账号设置管理；部署环境只保留基础设施配置，不提交私有 dotenv。在 `backend/` 目录运行：
 
 ```sh
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
@@ -180,11 +180,11 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 ## 显式 E2B 代码任务
 
-代码能力已经接入同级 Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。材料菜单可选择已有代码作品，任务只携带executionInputs中的inputAssetIds与固定reuse版本。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡可查看完整版本、纯文本源码/HTML/SVG、有界 PNG，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
+代码能力已经接入backend/ Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。材料菜单可选择已有代码作品，任务只携带executionInputs中的inputAssetIds与固定reuse版本。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡可查看完整版本、纯文本源码/HTML/SVG、有界 PNG，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
 
 个人代码技能从作品卡显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 sandbox_state/code_artifact_ready/code_artifact_failed/workspace_checkpointed 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
 
-Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在同级 DontsKb-server 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见同级 DontsKb-server 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在backend/ 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见backend/ 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
 
 按需执行移除旧sandbox.enabled协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用v2协议键，旧v1记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP正式写入仍须原审批。
 
@@ -218,7 +218,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 Web 的 Agent 交互按执行中、待审批、已完成和中断恢复组织。执行中说明与工具项按时间交错，单项输入/返回按需展开；当前模型回复用 `currentText` 独立展示，不把早前各轮说明拼入当前正文。完成后收起过程，突出最终回答和已有业务结果入口。计划、审批、排队/引导、composer 的唯一停止入口和跨端恢复沿原有业务流程。展开步骤会暂停跟随滚动，避免读取详情时被自动拉到末尾；可显式回到最新。
 
-同级 Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bearer 客户端。`activity.payload.executionItem` 推送有 ID/revision 的安全摘要；`GET /api/v1/agent/tasks/{id}/execution-items` 用游标分页读取，`/{itemId}` 按需读取有界脱敏的输入和输出。同工具的独立调用不合并丢失结果；只在框架 callId 相同的再次派发上保留 retryOf。`completed` 仅表示该工具已返回，正式写入仍由审批与业务回执判定。缺少结束记录且原运行失租的调用显示结果待核实。
+backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bearer 客户端。`activity.payload.executionItem` 推送有 ID/revision 的安全摘要；`GET /api/v1/agent/tasks/{id}/execution-items` 用游标分页读取，`/{itemId}` 按需读取有界脱敏的输入和输出。同工具的独立调用不合并丢失结果；只在框架 callId 相同的再次派发上保留 retryOf。`completed` 仅表示该工具已返回，正式写入仍由审批与业务回执判定。缺少结束记录且原运行失租的调用显示结果待核实。
 
 历史 activity 没有记录输入/结果的部分不补造；非文本返回不内联 SDK 对象或私有签名 URL，作品仍使用已有作品卡。工具输入最多4096 UTF-16单元、文本输出最多16384；说明正文按已有任务预算有界，截断可见。不会执行返回的 HTML 或把日志当成新指令。
 

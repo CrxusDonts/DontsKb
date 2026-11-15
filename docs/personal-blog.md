@@ -1,6 +1,6 @@
 # 个人博客
 
-[文档导航](README.md) · [运行与代理](operations.md) · [博客资源](../apps/blog/README.md)
+[文档导航](README.md) · [运行与代理](operations.md) · [博客资源](../backend/blog/frontend/README.md)
 
 Java 后端管理私有站点草稿、公开快照、文章发布和标签，并用模板返回完整博客页面与预览入口。正文继续读取数据库中公开版本的受控 HTML，不重新转换文章。每次发布/更新都需用户确认，已公开内容可以撤回；知识库的未发布草稿不会因为保存而公开。
 

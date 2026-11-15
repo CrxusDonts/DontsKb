@@ -4,16 +4,16 @@
 
 ## 当前Java开发入口
 
-本仓库是 Web、博客静态资源、CLI、扩展及原生壳的客户端 monorepo。唯一业务后端为同级 DontsKb-server 的 Java25/SpringMVC 应用。Node >=22.22、Corepack 与 package.json 固定的 pnpm 用于客户端工具链，不再有 Node 业务 API。
+本仓库是完整产品 monorepo，包含 Web、CLI、扩展、原生壳和 backend/ Java25/SpringMVC 八模块应用。博客模板与浏览器资源同属 backend/blog，按同一提交构建。Node >=22.22、Corepack 与 package.json 固定的 pnpm 用于客户端工具链，不再有 Node 业务 API。
 
-先按服务端开发指南构建 JAR，再运行 python3 scripts/dev.py up，并用 python3 scripts/dev.py init-user owner 交互初始化账号；已有账号不重复初始化。后端拥有自己的 PostgreSQL/Redis/S3 和忽略的 .local 配置，不读取客户端旧 .env 或旧数据。
+先在 `backend/` 按[服务端开发指南](../backend/docs/development.md)构建 JAR，再运行 `python3 scripts/dev.py up`，并用 `python3 scripts/dev.py init-user owner` 交互初始化账号；已有账号不重复初始化。后端拥有自己的 PostgreSQL/Redis/S3 和忽略的 .local 配置，不读取客户端旧 .env 或旧数据。
 
 ```sh
 corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-默认查找相邻后端；非相邻目录用 DONTS_BACKEND_ROOT 指定。入口委托后端 scripts/workspace.py 启动 Java 8080 和 Web 5173。Vite 将 /api 及博客页面、预览、资源和 robots 请求转发 Java，公开博客请求不转发应用凭据。Ctrl+C 只停止本次进程，保留中间件与数据。Java 修改后重新构建 JAR；博客发布无需逐篇运行构建器，Web 保持热更新。
+根 Node 脚本默认查找 `backend/`；可用 `DONTS_BACKEND_ROOT` 显式覆盖。入口委托后端 scripts/workspace.py 启动 Java 8080 和 Web 5173。Vite 将 /api 及博客页面、预览、资源和 robots 请求转发 Java，公开博客请求不转发应用凭据。Ctrl+C 只停止本次进程，保留中间件与数据。Java 修改后重新构建 JAR；博客发布无需逐篇运行构建器，Web 保持热更新。
 
 ## 已运行后端与 redesign 工作树
 
@@ -53,7 +53,7 @@ E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filte
 Java OpenAPI 是唯一协议来源。修改后生成客户端镜像和类型，不手改生成文件：
 
 ```sh
-corepack pnpm --filter @dontskb/api-client backend:generate --source "$DONTS_BACKEND_ROOT/backend-app/src/main/resources/static/openapi.yaml"
+corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backend/backend-app/src/main/resources/static/openapi.yaml"
 node apps/cli/scripts/generate-content-schema.mjs
 ```
 

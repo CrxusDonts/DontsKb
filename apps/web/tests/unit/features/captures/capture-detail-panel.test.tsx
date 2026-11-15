@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { CaptureDetailPanel } from '../../../../src/features/captures/detail/capture-detail-panel';
 import { captureFixture } from './capture-fixture';
 
-it('labels the detail, offers a real full-page link and closes on Escape without consuming IME', () => {
+it('labels the detail and closes on Escape without consuming IME', () => {
   const close = vi.fn();
   render(
     <CaptureDetailPanel capture={captureFixture()} id="capture-1" onClose={close}>
@@ -13,7 +13,8 @@ it('labels the detail, offers a real full-page link and closes on Escape without
   const panel = screen.getByRole('complementary', { name: '收集详情' });
   expect(panel).toHaveTextContent('链接');
   expect(panel).toHaveTextContent('未整理');
-  expect(screen.getByRole('link', { name: '在新页面打开' })).toHaveAttribute('href', '/captures/capture-1');
+  expect(screen.queryByRole('link', { name: '在新页面打开' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '关闭详情' })).toBeVisible();
   fireEvent.keyDown(screen.getByLabelText('详情输入'), { key: 'Escape', isComposing: true });
   expect(close).not.toHaveBeenCalled();
   fireEvent.keyDown(panel, { key: 'Escape' });

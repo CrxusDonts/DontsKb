@@ -253,7 +253,7 @@ it.each(['applied', 'rejected'] as const)(
     await waitFor(() => expect(localStorage.getItem(storageKey)).toBeNull());
     expect(api.decide).toHaveBeenCalledTimes(1);
     if (status === 'applied')
-      expect(screen.getByRole('link', { name: '文章', exact: true })).toHaveAttribute('href', '/documents/saved');
+      expect(screen.getByRole('link', { name: /^文章$/ })).toHaveAttribute('href', '/documents/saved');
     else expect(screen.getByText('提案已拒绝')).toBeVisible();
   },
 );

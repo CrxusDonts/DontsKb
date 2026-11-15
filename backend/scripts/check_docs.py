@@ -6,7 +6,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 
-IGNORED = {".git", "target", ".superpowers", ".local", "__pycache__"}
+IGNORED = {".git", "target", ".superpowers", ".local", "__pycache__", "node_modules", "dist"}
 
 
 def inline_targets(line: str):
@@ -50,15 +50,16 @@ def document_targets(document: Path):
 
 
 def check_document(root: Path, document: Path) -> list[str]:
+    repository = next((parent for parent in (root, *root.parents) if (parent / ".git").exists()), root)
     errors = []
     for number, target in document_targets(document):
         parsed = urlsplit(target)
         if parsed.scheme or parsed.netloc or not parsed.path:
             continue
         path = unquote(parsed.path)
-        resolved = (root / path.lstrip("/") if path.startswith("/") else document.parent / path).resolve()
+        resolved = (repository / path.lstrip("/") if path.startswith("/") else document.parent / path).resolve()
         source = f"{document.relative_to(root)}:{number}"
-        if not resolved.is_relative_to(root):
+        if not resolved.is_relative_to(repository):
             errors.append(f"{source}: outside repository: {target}")
         elif not resolved.exists():
             errors.append(f"{source}: missing target: {target}")

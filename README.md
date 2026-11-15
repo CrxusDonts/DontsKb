@@ -31,7 +31,7 @@
 
 DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编辑器。你可以把收集的资料整理成页面，通过引用和搜索查找相关内容。选定的文章经预览、确认后，可发布到独立的个人博客。
 
-现有 Web 工作区、Tauri 共用界面、Chromium 扩展和 `dontskb` CLI 的非 Agent 功能已接入独立 Java 后端。正文、附件、历史和发布快照保存在自己的服务上，由部署者初始化个人账号，不开放注册。个人 Agent 已接入 Java；生产开关仍关闭，本地可显式预览。旧 Nest/Pi 后端与部署链已退役。
+现有 Web 工作区、Tauri 共用界面、Chromium 扩展和 `dontskb` CLI 的非 Agent 功能已接入同仓 backend/ Java 后端。正文、附件、历史和发布快照保存在自己的服务上，由部署者初始化个人账号，不开放注册。个人 Agent 已接入 Java；实际可用性由账号模型与服务配置决定。旧 Nest/Pi 后端与部署链已退役。
 
 2026-11-07 的隔离真实环境完成 23 组客户端验收，覆盖 Java、PostgreSQL、Redis、S3、现有 Web UI、Astro reader、实际构建 CLI 和 MV3 扩展。该结果不代表原生真机、生产切换或公开发行已验收；本轮未执行这些交付。
 
@@ -42,10 +42,10 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 | 收集与整理 | 保存链接、网页摘录、想法和图片，按条件筛选、关联页面或归档。多张卡片可预览后新建页面或追加到已有页面。普通网页元数据来自真实抓取状态，失败可显式重试，不自动生成 AI 摘要 |
 | 写作与排版 | 块编辑器支持标题、列表、表格、折叠块和分栏，可用斜杠菜单、块拖拽和查找替换编辑。正文可插入图片、附件、Mermaid 和 Draw.io 图表，代码支持语法高亮 |
 | 页面组织与关系 | 用页面树、收藏、标签、最近访问和中文检索查找内容。“引用”显示本页引用的页面，“反向链接”显示引用本页的页面。两类关系都可展开上下文、定位引用段落 |
-| 个人 Agent（生产关闭） | Java AgentScope 会话、问答、研究、文章/收集审批、MCP 与记忆；实际验证边界见 [Agent 运行](docs/agent-runtime.md) |
+| 个人 Agent | Java AgentScope 会话、问答、研究、文章/收集审批、MCP 与记忆；实际验证边界见 [Agent 运行](docs/agent-runtime.md) |
 | 个人博客 | 在 `/blog/{siteKey}` 展示个人资料和选定文章，提供归档、标签、搜索、RSS 与 sitemap。每次发布或更新都需确认，已公开的文章可以撤回 |
 | 保存与恢复 | 自动保存编辑内容，保留本地草稿，提示修订冲突。可通过历史检查点、版本对比和回收站恢复内容；支持 Markdown/HTML/原生 ZIP 预览确认导入、原生正文与附件 ZIP 导出及应用内结构化复制 |
-| 私有存储 | PostgreSQL 保存已提交数据，S3 保存不可变私有字节。新环境的备份、恢复与清理以独立后端运维说明为准，旧栈运维工具不自动适用于新库 |
+| 私有存储 | PostgreSQL 保存已提交数据，S3 保存不可变私有字节。新环境的备份、恢复与清理以backend/ 运维说明为准，旧栈运维工具不自动适用于新库 |
 
 主题、正文字体和正文宽度随账号保存，换设备登录后会恢复。侧栏尺寸等布局偏好保留在本机。详细操作见[使用指南](docs/user-guide.md)。
 
@@ -66,21 +66,21 @@ DontsKb 是一个自托管的个人知识工作区，提供中文界面和块编
 
 ### 当前 Java 工作区
 
-先按相邻 `DontsKb-server` 的开发指南构建 JAR、运行 `python3 scripts/dev.py up`，并用 `python3 scripts/dev.py init-user owner` 交互初始化账号；保留该后端自己的私有配置和数据。然后在本仓库执行下方[本地开发](#本地开发)入口，访问 `http://localhost:5173`，使用用户名和密码登录。具体命令见[开发指南](docs/development.md#当前java开发入口)。
+先在 `backend/` 按其[开发指南](backend/docs/development.md)构建 JAR、运行 `python3 scripts/dev.py up`，并用 `python3 scripts/dev.py init-user owner` 交互初始化账号；保留该后端自己的私有配置和数据。然后在本仓库执行下方[本地开发](#本地开发)入口，访问 `http://localhost:5173`，使用用户名和密码登录。具体命令见[开发指南](docs/development.md#当前java开发入口)。
 
-新环境使用新的账号、opaque Bearer 会话与原生正文契约，不读取旧 Nest 凭据，不把旧数据库或附件目录直接当作 Java 数据。本轮未切换生产部署。
+新环境使用新的账号、opaque Bearer 会话与原生正文契约，不读取旧 Nest 凭据，不把旧数据库或附件目录直接当作 Java 数据。生产切换尚需实际执行与验收。
 
 
 ## 本地开发
 
-现有客户端与个人 Agent 只使用 Java 后端；生产 Agent 开关仍关闭，本轮不切换生产部署。当前本地默认入口使用Node.js ≥22.22、Corepack、JDK25、Python3及Docker，pnpm版本由仓库固定。先在相邻`DontsKb-server`按其开发指南构建、启动专用中间件并初始化账号，再回本仓库运行：
+现有客户端与个人 Agent 只使用 Java 后端；Agent 依账号配置启用，生产切换尚需实际执行与验收。当前本地默认入口使用Node.js ≥22.22、Corepack、JDK25、Python3及Docker，pnpm版本由仓库固定。先在 `backend/` 按其开发指南构建、启动专用中间件并初始化账号，再回本仓库运行：
 
 ```bash
 corepack pnpm install
 corepack pnpm dev
 ```
 
-打开 [localhost:5173](http://localhost:5173)。该入口启动 Web 和 Java JAR；博客由 Java 模板直接读取数据库公开 HTML 提供完整页面，不加载旧`.env`或启动Nest。后端不在相邻默认目录时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。根 Compose 只编排客户端，显式连接已有 Java API；后端数据服务与备份恢复由服务端仓库管理。桌面端开发另需Rust与Xcode。
+打开 [localhost:5173](http://localhost:5173)。该入口启动 Web 和 Java JAR；博客由 Java 模板直接读取数据库公开 HTML 提供完整页面，不加载旧`.env`或启动Nest。默认后端根为 `backend/`；需要覆盖时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。根 Compose 只编排客户端，显式连接已有 Java API；后端数据服务与备份恢复由 backend/ 管理。桌面端开发另需Rust与Xcode。
 
 按影响范围执行 `corepack pnpm test:changed`、`corepack pnpm check:changed`；跨包检查使用 `corepack pnpm verify`。真实数据库、浏览器和恢复演练另按[测试与环境说明](docs/testing-and-environments.md)选择。
 
@@ -102,16 +102,16 @@ flowchart LR
 
 正文以版本化 Tiptap / ProseMirror JSON 为准，Markdown 用于交换。Web、桌面和外部工具使用同一套公开 HTTP 接口。
 
-当前 HTTP 契约以独立后端 OpenAPI 和 `createBackendClient` 的生成声明为准。Agent 延后；博客读取独立发布快照，知识库后续编辑不会自动更新公开文章。旧 Caddy/Nest 生产组合仍单独保留，未因本地接入而自动切换。
+当前 HTTP 契约以backend/ OpenAPI 和 `createBackendClient` 的生成声明为准。Agent 由实际模型与服务设置决定可用性；博客读取独立发布快照，知识库后续编辑不会自动更新公开文章。生产切换以[部署说明](backend/docs/production-deployment.md)和实际验收为准。
 
 ```text
-apps/web/                已接 Java 的 React 工作区与编辑器；Agent 源码延后
-../DontsKb-server/       当前 Java 后端、权威 OpenAPI 与增量迁移
+apps/web/                React 工作区、编辑器与 Agent 界面
+backend/                 Java 八模块、权威 OpenAPI 与增量迁移
 apps/desktop/            Tauri macOS 客户端
 apps/mobile/             Tauri Android 折叠屏客户端
 apps/browser-extension/  Chromium 收集扩展
 apps/cli/                dontskb CLI 与收集 Skill
-apps/blog/               博客浏览器资源构建（Vite）
+backend/blog/frontend/   博客浏览器资源构建（Vite）
 packages/editor/         正文契约、编辑扩展与 Markdown 转换
 packages/api-client/     Java OpenAPI 快照、生成类型及统一响应解包
 packages/sdk/            公开 API 的多端 SDK
@@ -121,7 +121,7 @@ ops/ · scripts/ · tests/ 部署、开发与验证工具
 docs/                    当前专题文档与历史设计记录
 ```
 
-客户端模块与保存流程见[架构说明](docs/architecture.md)，当前启动与协议选择见[开发指南](docs/development.md)。Java 服务端职责和数据模型以独立后端文档为准。
+客户端模块与保存流程见[架构说明](docs/architecture.md)，当前启动与协议选择见[开发指南](docs/development.md)。Java 服务端职责和数据模型以[backend/ 文档](backend/docs/README.md)为准。
 
 ## 文档导航
 

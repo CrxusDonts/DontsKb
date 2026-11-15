@@ -6,10 +6,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class BlogReleaseBuildTest(unittest.TestCase):
     def test_release_workflow_packages_explicit_client_assets_and_checks_manifest(self):
-        workflow = (ROOT / '.github/workflows/deploy.yml').read_text()
-        self.assertIn('vars.BLOG_CLIENT_REPOSITORY', workflow)
-        self.assertIn('vars.BLOG_CLIENT_REF', workflow)
-        self.assertIn('git -C .blog-client rev-parse HEAD', workflow)
+        workflow = (ROOT.parent / '.github/workflows/deploy-backend.yml').read_text()
+        self.assertEqual(1, workflow.count('uses: actions/checkout@'))
+        self.assertNotIn('BLOG_CLIENT_', workflow)
+        self.assertNotIn('.blog-client', workflow)
+        self.assertIn('working-directory: backend', workflow)
+        self.assertIn('context: backend', workflow)
+        self.assertIn('file: backend/deploy/Dockerfile', workflow)
+        self.assertIn('corepack pnpm --filter @dontskb/blog build', workflow)
+        self.assertIn('backend/**/pom.xml', workflow)
         self.assertIn('corepack pnpm install --frozen-lockfile', workflow)
         self.assertIn('BLOG_BUILD_OUTPUT=', workflow)
         self.assertIn('test -s "$BLOG_ASSETS/.vite/manifest.json"', workflow)

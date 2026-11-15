@@ -157,7 +157,7 @@ def full_acceptance(runtime,args):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client-root',type=Path)
+    parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     parser.add_argument('--database-only',action='store_true')
     parser.add_argument('--runtime-only',action='store_true')
     parser.add_argument('--test-class',choices=['ManagedAssetPersistenceTest','SandboxPersistenceTest','CodeArtifactPersistenceTest','AssetSafetyPersistenceTest','SandboxSafetyPersistenceTest'],default='ManagedAssetPersistenceTest')
@@ -179,7 +179,7 @@ def main():
         validate_real_environment(values)
     run_id=secrets.token_hex(6)
     directory=ROOT/'.local/sandbox-tests'/run_id;directory.mkdir(parents=True,mode=0o700)
-    runtime=ClientRuntime(directory,args.client_root or ROOT,run_id)
+    runtime=ClientRuntime(directory,args.client_root.resolve(),run_id)
     try:
         if args.runtime_only:
             if not args.real_e2b: raise RuntimeError('runtime-only verification requires real-e2b')

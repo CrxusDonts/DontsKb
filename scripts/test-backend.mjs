@@ -4,9 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const client = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const backend = process.env.DONTS_BACKEND_ROOT
-  ? resolve(process.env.DONTS_BACKEND_ROOT)
-  : resolve(client, '..', 'DontsKb-server');
+const backend = process.env.DONTS_BACKEND_ROOT ? resolve(process.env.DONTS_BACKEND_ROOT) : resolve(client, 'backend');
 const kind = process.argv[2];
 if (!['client', 'agent'].includes(kind)) throw new Error('Choose client or agent acceptance.');
 const script = resolve(backend, 'scripts', kind === 'agent' ? 'test_agent.py' : 'test_client.py');

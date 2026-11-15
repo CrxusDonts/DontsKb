@@ -1,6 +1,8 @@
 # 博客浏览器资源
 
-博客 HTML 由 Java 服务根据已发布数据渲染；此包只构建 CSS、浏览器脚本和图标，不生成站点或运行 Node 服务。
+博客 HTML 由 Java 服务根据已发布数据渲染；源码与 Java 模板同属 backend/blog，按同一提交和版本打包。此包只构建 CSS、浏览器脚本和图标，不生成站点或运行 Node 服务。
+
+从产品仓库根执行：
 
 ```sh
 corepack pnpm --filter @dontskb/blog check

@@ -51,7 +51,7 @@
 
 旧版[公共组件说明](components.md)、[工作区表面](ui-surfaces.md)、[Stitch 规范](design/DESIGN.md)、[改版计划](design/stitch-redesign-plan.md)、[设计任务书](design/ui-redesign-brief.md)、[设置改版](design/settings-redesign.md)、[HTML 视觉核对](design/html-visual-audit.md)和[早期 UI/UX 评审](ui-ux-review-2026-10-06.md)仅保留历史来源与验收背景，均已被设计系统取代。
 
-- [通用个人 Agent 重设计（2026-11-07）](superpowers/specs/2026-11-07-agent-redesign-design.md)：方案 A 的跨端任务控制面、AgentScope Java 2 边界、任务与审批 UX，以及[可交互原型](superpowers/specs/agent-redesign-prototype/index.html)和浅色/深色截图；研究、文章/收集审批、只读 MCP 与确认记忆已有隔离验收；受控远程写入已有协议验收，真实外部服务与原生真机验收仍待完成，完整设计不代表当前能力，生产开关保持关闭。
+- [通用个人 Agent 重设计（2026-11-07）](superpowers/specs/2026-11-07-agent-redesign-design.md)：方案 A 的跨端任务控制面、AgentScope Java 2 边界、任务与审批 UX，以及[可交互原型](superpowers/specs/agent-redesign-prototype/index.html)和浅色/深色截图；研究、文章/收集审批、只读 MCP 与确认记忆已有隔离验收；受控远程写入已有协议验收，真实外部服务与原生真机验收仍待完成，完整设计不代表当前能力，实际可用性以部署及账号配置为准。
 - [Stitch 设计稿逐页对照（2026-10-11）](design/page-by-page-audit.md)：21 份原稿的独立 HTML、截图、编辑器节点近景、页面取舍与本地验证；公开博客站点不在本轮范围内。
 - [个人博客设计（2026-10-06）](superpowers/specs/2026-10-06-personal-blog-design.md)：Pure 独立个人站点、手动发布快照、公共阅读与资源边界；保留最初设计背景，当前实现与使用方式见[个人博客](personal-blog.md)。
 - [组件体系统一设计（2026-10-06）](superpowers/specs/2026-10-06-component-system-design.md)：本轮全站盘点、BeUI 来源与适配边界、组件规范和预览；保留盘点与适配方案，当前公共 UI 与主题见[设计系统说明](design/design-system.md)。

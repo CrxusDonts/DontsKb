@@ -4,7 +4,7 @@
 
 ## 唯一业务后端
 
-DontsKb 是客户端 monorepo，同级 DontsKb-server 是 Java25/SpringMVC 模块化单体。后端八模块为 common、identity、asset、knowledge、capture、blog、agent、backend-app；PostgreSQL/Flyway/MyBatis-Plus 保存权威业务状态，Redis/Redisson 支撑会话与临时协调，S3 保存不可变私有字节。Java 模块、事务和维护细节以服务端 docs/architecture.md、docs/operations.md 为准。
+DontsKb 是完整产品 monorepo，backend/ 是 Java25/SpringMVC 模块化单体。后端八模块为 common、identity、asset、knowledge、capture、blog、agent、backend-app；PostgreSQL/Flyway/MyBatis-Plus 保存权威业务状态，Redis/Redisson 支撑会话与临时协调，S3 保存不可变私有字节。Java 模块、事务和维护细节以backend/docs/architecture.md、backend/docs/operations.md 为准。
 
 ```mermaid
 flowchart LR
@@ -23,7 +23,7 @@ flowchart LR
 - packages/editor 是本地 Tiptap 模型、Markdown 与编辑操作；本地编辑版本与 Java schemaVersion=4 传输封装分离。document-contract 只做明确适配，不建立第二套服务端兼容协议。
 - packages/api-client 保存唯一 Java OpenAPI 镜像与生成类型；backend-client 统一业务 envelope，附件原始下载保留二进制。
 - packages/sdk 通过根入口 `@dontskb/sdk` 导出 `createClient` 及客户端类型；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。
-- apps/blog 在打包时构建博客浏览器资源；Java 渲染已发布快照与预览并提供资源，Caddy 代理公开路径时去除应用凭据。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
+- backend/blog/frontend 在打包时构建博客浏览器资源；Java 渲染已发布快照与预览并提供资源，Caddy 代理公开路径时去除应用凭据。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
 
 ## Feature 内部组织与公开入口
 

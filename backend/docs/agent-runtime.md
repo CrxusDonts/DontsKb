@@ -4,7 +4,7 @@
 
 [文档导航](README.md)
 
-设计依据为同级DontsKb中已确认的2026-11-07方案A。
+设计依据为产品根文档中已确认的2026-11-07方案A。
 
 当前实现位于 `agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC，模型只使用无状态 Responses。2026-11-15经用户明确授权从2.0.4升级；下文注明2.0.4的接入记录保留当时API边界，当前正式包和跨版本恢复另行验收。
 已有问答、知识研究、文章/收集审批、受控 MCP、个人记忆和按需 E2B 工具链路；历史 Chat 实测记录不表示当前仍保留该协议。
@@ -410,7 +410,7 @@ V50 增加产品侧 agent_execution_items 与当前模型响应起始位置。Ta
 
 GET /api/v1/agent/tasks/{id}/execution-items 提供每页20条 owner/task 隔离摘要，cursor为前页末项ID；/{itemId}按需读取有界脱敏详情。记录和 activity.payload.executionItem 摘要在会话锁、当前 goalRevision 与 lease fencing 下共同提交。相同id/revision不重复推进sequence，旧版本不能覆盖结束记录；原租约失效且没有结束事件的记录在读取时显示unknown。原会话SSE认证、序号续传和超期重同步不变。
 
-工具输入最多4096 UTF-16单元，文本输出最多16384；脱敏覆盖敏感字段、Bearer、签名查询参数、常见Key与带userinfo的URL，截断明确标记。非文本SDK块不序列化到产品历史。仅相同框架callId再次派发关联retryOf，同名调用不推断为重试。旧activity没有的详情不回填或补造。公开契约见OpenAPI；客户端本轮说明见同级DontsKb的docs/superpowers/reports/2026-11-14-agent-conversation-interaction.md。
+工具输入最多4096 UTF-16单元，文本输出最多16384；脱敏覆盖敏感字段、Bearer、签名查询参数、常见Key与带userinfo的URL，截断明确标记。非文本SDK块不序列化到产品历史。仅相同框架callId再次派发关联retryOf，同名调用不推断为重试。旧activity没有的详情不回填或补造。公开契约见OpenAPI；客户端本轮说明见产品根 docs/superpowers/reports/2026-11-14-agent-conversation-interaction.md。
 
 验证目录：.local/agent-tests/19a1b6dc10f0（真实JDBC，包括执行历史分页、归属、失租与当前正文）；.local/agent-tests/fd032331e71f（真实Java/PG/Redis/S3/认证SSE与文章审批浏览器）。后者复用前者验证的JAR，模型传输是显式合成，不能视为真实模型/MCP/E2B或物理设备验收。test_agent.py新增显式--skip-format-check，仅在存在无关工作树Spotless差异时跳过格式检查，不跳过单测/JDBC；无参数默认仍检查格式。本轮没有重启日常服务、提交或部署，生产开关关闭。
 

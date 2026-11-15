@@ -47,8 +47,8 @@ readiness，进程提前退出立即失败。慢速HTTP故障测试中的发送�
 Surefire 默认执行 `*Test`。`integration` profile 在 `backend-app` 通过 Failsafe 执行 `*IT`
 ，并要求发现用例。根和无测试模块允许空测试集，不应把它们的成功输出当作业务覆盖。集成环境缺少 Docker、迁移失败或应用无法启动均使检查失败，不静默跳过。
 
-CI 的 [verify.yml](../.github/workflows/verify.yml) 执行 Python 检查和 `./mvnw -B -ntp verify -Pintegration`
-，并上传报告和应用日志。当前尚未推送仓库，工作流定义存在不代表远程 CI 已运行。
+CI 的 [verify-backend.yml](../../.github/workflows/verify-backend.yml) 执行 Python 检查和 `./mvnw -B -ntp verify -Pintegration`
+，并上传报告和应用日志。工作流定义存在不代表本次远程 CI 已运行，报告以实际 SHA 和 Actions 结果为准。
 
 ## 已有快速回归
 
@@ -296,15 +296,15 @@ DemandSandboxTest覆盖普通构建/状态/关闭零实例、单次初始化与�
 
 ### 会话历史事项定位
 
-`python3 scripts/test_agent.py --client-root ../DontsKb --scenario history` 使用本轮专用 PostgreSQL/Redis/S3、确定性 Responses 模型传输和真实 Java/API/SSE/浏览器。它生成真实的两项收集提案，覆盖跨会话/多项选择、焦点交接、旧链接、实际确认回执、桌面及窄屏浅深色。JDBC 测试仅使用入口显式提供的 `TEST_DATABASE_URL`，不回退日常库。证据位于本轮 `.local/agent-tests/<runId>/`；不启用 trace/HAR，不把确定性模型当成真实推理验收。
+`python3 scripts/test_agent.py --client-root .. --scenario history` 使用本轮专用 PostgreSQL/Redis/S3、确定性 Responses 模型传输和真实 Java/API/SSE/浏览器。它生成真实的两项收集提案，覆盖跨会话/多项选择、焦点交接、旧链接、实际确认回执、桌面及窄屏浅深色。JDBC 测试仅使用入口显式提供的 `TEST_DATABASE_URL`，不回退日常库。证据位于本轮 `.local/agent-tests/<runId>/`；不启用 trace/HAR，不把确定性模型当成真实推理验收。
 
 ### 联合功能、微批与真实图文任务
 
-`python3 scripts/test_agent.py --client-root ../DontsKb --scenario experience` 依次运行 all、history、model-settings。第一场执行质量/JDBC并冻结产物，后两场复用同一JAR；汇总入口拒绝 skip-jdbc/skip-browser，部分复跑使用单场入口并明确原构建证据。`experience-report.json` 不把合成提供方标成真实模型。
+`python3 scripts/test_agent.py --client-root .. --scenario experience` 依次运行 all、history、model-settings。第一场执行质量/JDBC并冻结产物，后两场复用同一JAR；汇总入口拒绝 skip-jdbc/skip-browser，部分复跑使用单场入口并明确原构建证据。`experience-report.json` 不把合成提供方标成真实模型。
 
 流式负载另在两个独立新库执行 `python3 scripts/agent_performance_acceptance.py --mode legacy --output <新目录>` 和对应 `--mode batched`。负载固定为两任务各2000个16字节片段、5ms节奏；微批实际走生产 StreamDeltaBuffer 与原子appendDeltas。报告 SQL、WAL、批次、首提交和负载结束后的一次取消；单次结果不是p95，整库WAL包括后台写入。并行工作树可显式设置 AGENT_MAVEN_LOCK_WRAPPER，不能绕过会话约定的构建锁。
 
-真实模式命令为 `python3 scripts/test_agent_sandbox.py --client-root ../DontsKb --real-e2b --real-model --model-supports-vision --env-file agent-model.env --scenario mysql --runs 3`。只对已核实支持图片的模型声明该选项。密钥仅从显式私有文件读取，本次独立账号通过公开API创建模型配置和会话选择；没有Key或真实服务不得回退。每次使用原始中文MySQL目标，等待真实图像检查、审批、正文保存与回执；失败不补人工ID或手动继续。mysql-report将业务成功与清理后的最终成功分开，截图不把加载态或导航SVG当成工具结果/文章图表。
+真实模式命令为 `python3 scripts/test_agent_sandbox.py --client-root .. --real-e2b --real-model --model-supports-vision --env-file agent-model.env --scenario mysql --runs 3`。只对已核实支持图片的模型声明该选项。密钥仅从显式私有文件读取，本次独立账号通过公开API创建模型配置和会话选择；没有Key或真实服务不得回退。每次使用原始中文MySQL目标，等待真实图像检查、审批、正文保存与回执；失败不补人工ID或手动继续。mysql-report将业务成功与清理后的最终成功分开，截图不把加载态或导航SVG当成工具结果/文章图表。
 
 
 ## 博客 HTML 缓存验证

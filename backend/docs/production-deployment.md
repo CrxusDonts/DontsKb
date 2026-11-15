@@ -2,7 +2,7 @@
 
 [文档导航](README.md) · [运行与数据边界](operations.md)
 
-后端私有仓库为 [CrxusDonts/DontsKb-server](https://github.com/CrxusDonts/DontsKb-server)，客户端为 [CrxusDonts/DontsKb](https://github.com/CrxusDonts/DontsKb)。两端独立构建，部署目标为 `dontskb-prod` 上的 `/home/ubuntu/dontskb-java`，不认领旧 `/home/ubuntu/dontskb` 服务和数据。
+完整产品位于 [CrxusDonts/DontsKb](https://github.com/CrxusDonts/DontsKb)，Java 工程在 backend/，博客模板与浏览器资源位于 backend/blog。Web 与后端从同一仓库、同一 SHA 独立构建镜像，部署目标为 `dontskb-prod` 上的 `/home/ubuntu/dontskb-java`，不认领旧 `/home/ubuntu/dontskb` 服务和数据。
 
 2026-11-15 经用户明确确认，旧库业务表已清空，旧四个生产容器已删除，旧站当前停站。S3、宿主目录和 Docker 卷仍保留，详见[退役核验](verification/2026-11-15-old-production-retirement.md)。Java 与公网入口尚未重新部署。
 
@@ -12,31 +12,33 @@
 
 模型地址、模型名称和 API Key 在系统设置中管理，不作为常规部署变量填写。部署默认模型分支及相关环境映射已删除。Tavily/E2B 同样在「连接与授权」配置，不再提供部署Key或模板变量。凭据主密钥是加密业务 Key 的独立32字节密钥，必须跨部署保存。由先前名称升级时，只将变量名改为 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`，保持原值；旧名称不再读取，无需重加密数据库。
 
-Tavily 与 E2B 目前仍为部署侧可选服务配置，完整参数见环境示例；MCP 的独立主密钥和端点/工具白名单使用结构化配置，见[运行说明](agent-runtime.md#mcp部署配置与密钥)。这些扩展未配置不应被描述成已可用。
+Tavily 与 E2B 的启用、Key 与模板来自账号服务设置；MCP 的独立主密钥和端点/工具白名单使用结构化配置，见[运行说明](agent-runtime.md#mcp部署配置与密钥)。这些扩展未配置不应被描述成已可用。
 
 ## 触发与凭据
 
-- main 推送构建。首次切换完成后，将两仓库变量 `AUTO_DEPLOY` 改为 `true`，后续 main 推送自动部署。
+- main 推送构建。首次切换完成后，将本仓库变量 `AUTO_DEPLOY` 改为 `true`，后续 main 推送自动部署。
 - 当前 `AUTO_DEPLOY=false`，只构建制品；手动 workflow_dispatch 的 `deploy=true` 可显式部署 main，默认 false。
-- 两仓库均使用 `production` 环境，秘密为 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`；仓库变量为 `PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT`。
+- 两条工作流共用本仓库的 `production` 环境，秘密为 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`；仓库变量为 `PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT`。
 - 当前部署账号为 `root`，用于 Docker 操作、部署目录初始化及 UID10001 授权；激活脚本按这个账号配置运行。
 - SSH 使用独立部署密钥并严格核验宿主密钥；私钥不写仓库、构建上下文或报告。业务数据库/S3/模型配置留在宿主 `shared/backend.env`，不放构建产物。
 
 ## 构建与缓存
 
-后端 [deploy.yml](../.github/workflows/deploy.yml) 在软件构建时先检出客户端资源源码（默认同 owner 的 `DontsKb` 仓库及 `main`；可分别用仓库变量 `BLOG_CLIENT_REPOSITORY`、`BLOG_CLIENT_REF` 指定），以 Node 22.23.1 和固定 pnpm 安装依赖，构建浏览器资源。构建摘要记录实际客户端 SHA。随后 Java 25/Maven Wrapper 将资源与模板打包到 JAR，并核验其中包含 `.vite/manifest.json`。文章发布时不会触发该构建。
+根 [deploy-backend.yml](../../.github/workflows/deploy-backend.yml) 只检出本仓确定 SHA，以 Node 22.23.1 和固定 pnpm 构建 `backend/blog/frontend/` 浏览器资源，再由 backend/ 的 Java 25/Maven Wrapper 将同版本资源与模板打包到 JAR，并核验 `.vite/manifest.json`。根 [deploy-web.yml](../../.github/workflows/deploy-web.yml) 独立构建同 SHA 的 Web 镜像。文章发布不会触发软件构建。
 
-本地等价命令（选择全新的输出目录）：
+本地等价命令（从产品根开始，选择全新的输出目录）：
 
 ```sh
 BLOG_ASSETS="$(mktemp -d)"
-(cd /absolute/path/to/DontsKb && corepack pnpm install --frozen-lockfile && BLOG_BUILD_OUTPUT="$BLOG_ASSETS" corepack pnpm --filter @dontskb/blog build)
+corepack pnpm install --frozen-lockfile
+BLOG_BUILD_OUTPUT="$BLOG_ASSETS" corepack pnpm --filter @dontskb/blog build
+cd backend
 test -s "$BLOG_ASSETS/.vite/manifest.json"
 ./mvnw -B -ntp -pl backend-app -am -Dmaven.test.skip=true -Dspotless.skip=true -Dcheckstyle.skip=true -Dblog.assets.directory="$BLOG_ASSETS" package
 jar tf backend-app/target/donts-backend.jar | grep -F 'BOOT-INF/classes/static/blog-assets/.vite/manifest.json'
 ```
 
-工作流使用现有 checkout 凭据读取客户端仓库；如果客户端是私有仓库且当前 token 无跨仓库读取权限，检出会失败，须先由仓库管理员提供合适的读取授权或可访问的客户端仓库。该配置不自动创建或修改 secret，也不以缺失资源继续打包。
+工作流只读取当前仓库，不需要跨仓库 checkout、BLOG_CLIENT_REPOSITORY、BLOG_CLIENT_REF 或跨仓库读取 secret；资源缺失必须阻断打包。
 
 部署流水线不运行测试、测试编译、格式检查或集成验收，也不依赖 Verify 作业。原 Verify 保留 PR/手动触发。编译与打包失败仍阻断部署。
 
@@ -60,12 +62,12 @@ Actions 上传镜像归档、Compose、激活脚本和 SHA256SUMS。制品保留
 
 ## 首次切换
 
-本轮只初始化仓库、凭据与流水线，不执行本节操作：
+本轮已授权首次切换、V1 初始化与 20 篇文章导入；以下是执行步骤，完成状态须由实际 Actions 与公网核验记录证明：
 
 1. 使用全新 Java 空库，由当前 JAR 执行单个 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，再创建新 owner；停写并核对真实 owner ID 后，按已准备的 `articles.sql` 映射导入文章。旧 Node 库或已应用旧 V1–V67 链的 Java 库都不能直接用于此 V1；不自动 repair、baselineOnMigrate、改写 Flyway history 或清库适配。后续 schema 变更从 V2 起增量追加。
-2. 在新根目录创建 `shared/backend.env`（600），按 [示例](../deploy/backend.env.example) 配置 JDBC、S3、origin 和模型/沙箱密钥。复用原私有桶时保留 `articles.sql` 的完整对象键、附件 ID 与正文资源引用映射，关联新 owner，不给 SDK 再追加旧前缀，不改原始字节或桶策略；核对长度/摘要及实际私有下载后再切换，详见[文章迁入边界](operations.md#新-v1-基线与文章迁入)。
-3. 推送已审核源码后，在 main 手动部署后端、再部署前端。新入口仅绑定宿主 `127.0.0.1:18080` / `18081`，不覆盖旧 80/443 路由。
-4. 验证登录、文章、附件、博客发布与 Agent，再明确将入口 Caddy 接入 `dontskb-java` 网络并回源 `dontskb-java-web:80`；核对公网 readiness 和部署 SHA。
-5. 两端首次切换验证通过后再启用 `AUTO_DEPLOY=true`。旧库、旧容器、卷和备份的退役需独立确认。
+2. 在新根目录创建 `shared/backend.env`（600），按 [示例](../deploy/backend.env.example) 配置 JDBC、S3、origin 与基础设施主密钥；模型、Tavily/E2B Key 在账号设置中管理。复用原私有桶时保留 `articles.sql` 的完整对象键、附件 ID 与正文资源引用映射，关联新 owner，不给 SDK 再追加旧前缀，不改原始字节或桶策略；核对长度/摘要及实际私有下载后再切换，详见[文章迁入边界](operations.md#新-v1-基线与文章迁入)。
+3. 推送已审核源码后，在 main 手动部署后端、再部署前端。后端绑定宿主 `127.0.0.1:18080`；Web 默认绑定 `127.0.0.1:80`，可通过 `WEB_HTTP_PORT=18081` 覆盖。
+4. 验证登录、文章、附件、博客发布与 Agent，复用现有远程配置 Cloudflare Tunnel 对宿主 `127.0.0.1:80` 的回源，无需宿主 nginx/Caddy；核对公网 readiness 和部署 SHA。公开博客入口为 `https://kb.ddonts.com/blog/{siteKey}`，站点配置需实际核验，不假定恢复旧博客站点数据。
+5. 两个组件首次切换验证通过后再启用 `AUTO_DEPLOY=true`。旧库、旧容器、卷和备份的退役需独立确认。
 
 本地脚本测试用替身 Docker 验证激活控制流；实际 Docker 构建、Compose 配置与镜像工具链检查单独记录。没有 GitHub Actions 运行和公网实际切换证据时，不宣称线上部署完成。

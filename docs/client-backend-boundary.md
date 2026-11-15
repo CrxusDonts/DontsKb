@@ -2,12 +2,12 @@
 
 [文档导航](README.md) · [开发指南](development.md) · [运维边界](operations.md)
 
-DontsKb 维护客户端及其构建、测试工具；同级 DontsKb-server 维护唯一业务后端。客户端按能力和用途命名文件，通过公开 HTTP 契约协作。
+DontsKb 是完整产品仓库；apps/ 与 packages/ 维护客户端，backend/ 维护唯一业务后端。客户端按能力和用途命名文件，通过公开 HTTP 契约协作。
 
 ## 现有职责
 
-- DontsKb：Web、Astro reader、CLI、扩展、原生壳与共享客户端包。Node 仍用于这些构建、测试及 reader，不再运行业务 API。
-- 同级 DontsKb-server：唯一 Java25/SpringMVC 业务服务、Flyway、数据库/Redis/S3、AgentScope、Dockerfile、开发/隔离验收和维护工具。
+- DontsKb：Web、CLI、扩展、原生壳与共享客户端包。Node 仍用于这些构建、测试，不再运行业务 API。
+- backend/：唯一 Java25/SpringMVC 业务服务、Flyway、数据库/Redis/S3、AgentScope、Dockerfile、开发/隔离验收和维护工具。
 - 服务端 OpenAPI 镜像与类型位于 [backend-openapi.yaml](../packages/api-client/backend-openapi.yaml) 和 [backend-schema.d.ts](../packages/api-client/src/backend-schema.d.ts)。SDK 的唯一导入入口为 `@dontskb/sdk`，通过 `createClient` 创建客户端。
 
 ## 已退役
@@ -18,13 +18,13 @@ apps/api 的 Nest/Pi、Drizzle 与 Node 业务任务；Web 旧 Agent/provider、
 
 删除仅针对受 Git 跟踪的退役源码和配置。原 .env、忽略的本地产物、数据库、附件、容器、卷和其他工作树不被删除；其他未提交改动继续保留。旧目录可能仍含忽略的 node_modules/dist 等产物，它们不再是 workspace 或运行入口。
 
-2026-11-15 经本地清理授权，已移除 `apps/api/src/db`、`apps/api/tests/unit/db`、`apps/api/tests/integration/db` 的空目录，以及 `apps/api/dist/db` 的旧编译文件。这些目录没有受 Git 跟踪的文件，也没有当前运行入口引用；数据库结构与 Flyway 迁移由同级 DontsKb-server 维护。包缓存中的同名 `db` 分片属于依赖缓存，按缓存用途保留。
+2026-11-15 经本地清理授权，已移除 `apps/api/src/db`、`apps/api/tests/unit/db`、`apps/api/tests/integration/db` 的空目录，以及 `apps/api/dist/db` 的旧编译文件。这些目录没有受 Git 跟踪的文件，也没有当前运行入口引用；数据库结构与 Flyway 迁移由backend/ 维护。包缓存中的同名 `db` 分片属于依赖缓存，按缓存用途保留。
 
 ## 运行、镜像与维护
 
-开发仍运行 corepack pnpm dev，委托 Java workspace.py。根 compose.yaml 的新项目名为 dontskb-java-clients，只编排 Web/Astro，必须显式给出容器可达的 JAVA_API_UPSTREAM 和浏览器可达的 APP_ORIGIN；它不创建 Java 数据服务，也不认领旧栈的卷。应用 /api 与 /health 代理 Java，/blog、/blog-preview 与 /_astro 代理 reader，reader 不接收应用凭据。
+开发从产品根运行 `corepack pnpm dev`，默认委托 backend/scripts/workspace.py。根 compose.yaml 只编排 Web，通过 JAVA_API_UPSTREAM 连接 Java。Java 提供 /api、/health 与博客页面、预览和资源，公开博客不接收应用凭据。
 
-旧自动生产部署 workflow 已删除，新的 verify-client.yml 只验证客户端；既有按 tag 的客户端发行仍保留。Java 镜像在服务端仓库构建，联合备份与空目标恢复使用其 scripts/ops/maintenance.py。没有执行任何生产切换或实际备份/恢复。
+根 deploy-web.yml 与 deploy-backend.yml 分别构建和部署同仓同 SHA 镜像；验证工作流与部署分开。联合备份与空目标恢复使用 backend/scripts/ops/maintenance.py；生产实际状态见部署与验收记录。
 
 历史计划、评审和截图只是历史证据；被移除源码的链接改指固定 Git 提交，不作为当前入口。当前验证与清理数量见 [本轮报告](superpowers/reports/2026-11-08-java-only-cleanup.md)。
 

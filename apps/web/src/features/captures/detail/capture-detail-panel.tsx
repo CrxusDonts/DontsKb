@@ -1,6 +1,6 @@
 import { isImeComposing } from '../../../ui/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
-import { ArrowLeft, ArrowUpRight, X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -65,22 +65,15 @@ export function CaptureDetailPanel({
             · {capture.trashedAt ? '收集回收站' : captureStateNames[capture.organizationState]}
           </span>
         )}
-        <a
-          className="ml-auto inline-flex size-8 items-center justify-center rounded-full text-kb-fg-muted hover:bg-kb-subtle pointer-coarse:size-11"
-          aria-disabled={disabled || undefined}
-          tabIndex={disabled ? -1 : undefined}
-          onClick={event => {
-            if (disabled) event.preventDefault();
-          }}
-          href={`/captures/${id}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="在新页面打开"
-        >
-          <ArrowUpRight size={18} aria-hidden="true" />
-        </a>
         {!fullPage && (
-          <IconButton variant="ghost" label="关闭详情" icon={<X size={18} />} disabled={disabled} onClick={onClose} />
+          <IconButton
+            className="ml-auto"
+            variant="ghost"
+            label="关闭详情"
+            icon={<X size={18} />}
+            disabled={disabled}
+            onClick={onClose}
+          />
         )}
       </header>
       <div

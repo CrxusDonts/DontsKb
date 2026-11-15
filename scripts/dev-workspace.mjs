@@ -1,12 +1,10 @@
-import { existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const client = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const backend = process.env.DONTS_BACKEND_ROOT
-  ? resolve(process.env.DONTS_BACKEND_ROOT)
-  : resolve(client, '..', 'DontsKb-server');
+const backend = process.env.DONTS_BACKEND_ROOT ? resolve(process.env.DONTS_BACKEND_ROOT) : resolve(client, 'backend');
 const entry = resolve(backend, 'scripts/workspace.py');
 if (!existsSync(entry)) {
   throw new Error('Java后端未找到。请设置DONTS_BACKEND_ROOT指向后端checkout，并按其开发指南初始化。');

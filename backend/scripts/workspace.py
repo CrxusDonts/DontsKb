@@ -97,7 +97,7 @@ def stop_processes(processes) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client-root', type=Path, required=True)
+    parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     parser.add_argument('--backend-port', type=int, default=8080)
     parser.add_argument('--web-port', type=int, default=5173)
     arguments = parser.parse_args()

@@ -1230,7 +1230,7 @@ class AgentRuntime(ClientRuntime):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client-root', type=Path)
+    parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     parser.add_argument('--scenario', choices=['all', 'history', 'agent', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
@@ -1248,8 +1248,6 @@ def main():
         command = [sys.executable, str(ROOT / 'scripts/agent_performance_acceptance.py'),
                    '--output', str(directory)]
         return subprocess.run(command, cwd=ROOT, env=child_environment(os.environ)).returncode
-    if args.client_root is None:
-        parser.error('--client-root is required outside --scenario performance')
     SyntheticModel.reasoning_fixture = args.reasoning_fixture
     signal.signal(signal.SIGTERM, stop)
     run_id = secrets.token_hex(6)

@@ -9,8 +9,8 @@
   </parent>
   <artifactId>backend-app</artifactId>
   <properties>
-    <!-- Built by the client resource project before packaging, never by article publication. -->
-    <blog.assets.directory>${project.basedir}/../.local/blog-assets</blog.assets.directory>
+    <!-- Built by the blog frontend workspace before packaging. -->
+    <blog.assets.directory>${maven.multiModuleProjectDirectory}/blog/frontend/dist-assets</blog.assets.directory>
   </properties>
   <dependencies>
     <dependency>

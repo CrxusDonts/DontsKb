@@ -46,6 +46,21 @@ class DocumentationGateTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("outside repository", result.stdout)
 
+    def test_backend_links_can_reach_product_root_but_cannot_escape_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder) / 'product'
+            backend = product / 'backend'
+            backend.mkdir(parents=True)
+            (product / '.git').mkdir()
+            (product / 'AGENTS.md').write_text('# Product rules\n')
+            (backend / 'README.md').write_text('[rules](../AGENTS.md)\n')
+            result = self.run_gate(backend)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            (backend / 'README.md').write_text('[escape](../../outside.md)\n')
+            result = self.run_gate(backend)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('outside repository', result.stdout)
+
     def test_long_unclosed_link_label_does_not_stall_the_gate(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

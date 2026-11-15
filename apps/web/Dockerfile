@@ -9,7 +9,7 @@ RUN corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/web/package.json apps/web/package.json
-COPY apps/blog/package.json apps/blog/package.json
+COPY backend/blog/frontend/package.json backend/blog/frontend/package.json
 COPY packages/editor/package.json packages/editor/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
@@ -17,7 +17,7 @@ COPY packages/ui/package.json packages/ui/package.json
 RUN corepack pnpm install --frozen-lockfile
 
 COPY apps/web apps/web
-COPY apps/blog apps/blog
+COPY backend/blog/frontend backend/blog/frontend
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 COPY packages/api-client packages/api-client

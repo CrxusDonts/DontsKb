@@ -247,7 +247,7 @@ try {
     response =>
       response.request().method() === 'PUT' && /\/conversations\/[^/]+\/model$/.test(new URL(response.url()).pathname),
   );
-  await page.getByRole('menuitem', { name: '系统默认', exact: true }).click();
+  await page.getByRole('menuitem', { name: '隔离验收模型', exact: true }).click();
   const selection = (await (await modelResponse).json()).data;
   assert.ok(selection.revision >= 1);
   const taskResponse = page.waitForResponse(

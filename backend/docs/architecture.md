@@ -7,8 +7,8 @@
 ## 定位与约束
 
 个人应用后端，知识库为首个业务。采用 Maven 多模块、单 Spring Boot 应用部署；外层按业务划分，内部按需务实 DDD
-分层，层内按功能分包。不迁移旧数据、不兼容旧协议。通用个人 Agent 已按确认方案 A 接入同一 Java
-应用，生产入口仍关闭；当前能力与验收边界见 [Agent 运行](agent-runtime.md)。
+分层，层内按功能分包。不兼容旧协议；已授权的文章迁入按运维流程独立执行。通用个人 Agent 已按确认方案 A 接入同一 Java
+应用，可用性由实际模型与服务设置决定；当前能力与验收边界见 [Agent 运行](agent-runtime.md)。
 
 相关决定：[多模块部署](decisions/0003-maven-modular-monolith.md)、[业务组织](decisions/0004-business-modules-pragmatic-ddd.md)、[新系统与优先级](decisions/0005-knowledge-first-fresh-start.md)、[首条链路技术选择](decisions/0006-first-knowledge-slice.md)、[共用 DTO 与 JSON](decisions/0007-common-json-and-dto.md)、[知识库补全与基础设施](decisions/0008-knowledge-lifecycle-and-infrastructure.md)。
 
@@ -25,7 +25,7 @@
 | `agent`       | 用户任务、审批与回执、授权执行、AgentScope Harness 编排；只通过其他业务公开 API 读取与写入 |
 | `backend-app` | 启动组装、迁移、HTTP认证/错误边界、全局搜索编排、产物与集成验收                            |
 
-当前八个Maven子模块，只有 backend-app 生成可执行 JAR，其他为普通 JAR。目录仍在桌面 DontsKb-server，Java包为
+当前八个Maven子模块，只有 backend-app 生成可执行 JAR，其他为普通 JAR。目录位于产品仓库 backend/，Java包为
 `com.donts.backend`。agent 是已实现的业务模块，拥有独立任务完成判定与业务审批边界，不是独立平台。
 
 Maven按实际业务边界划分，模块内按职责分层、层内按功能分包。表、状态或Controller/Service本身不构成拆工程理由，还需说明编译期隔离的实际收益。asset的私有资源被多个业务复用；capture的材料可长期不转成文档；blog的公开快照与私有文档生命周期分开。知识导入导出目前属于knowledge；账号偏好属于identity；全局搜索只做跨业务查询编排，放app。完整取舍见[ADR0013](decisions/0013-consolidate-business-modules.md)。

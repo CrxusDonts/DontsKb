@@ -171,7 +171,7 @@ class BlogRuntime(ClientRuntime):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client-root', type=Path, required=True)
+    parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     parser.add_argument('--jar', type=Path, help='Use an explicitly frozen, isolated build artifact.')
     parser.add_argument('--caddy', action='store_true',
                         help="Stop this run's Vite and verify the same URLs through real Caddy and Java.")

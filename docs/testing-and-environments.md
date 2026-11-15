@@ -28,16 +28,16 @@ Web Vitest 的 logic 项目运行纯 TS，components 项目使用 jsdom；浏览
 
 ## 真实 Java 验收
 
-同级后端须已有 verify 构建的 JAR，且 Docker 正常。客户端入口委托后端正式脚本：
+backend/ 后端须已有 verify 构建的 JAR，且 Docker 正常。客户端入口委托后端正式脚本：
 
 ```sh
 corepack pnpm test:e2e       # 同 test:integration：test_client.py
 corepack pnpm test:agent     # test_agent.py
 ```
 
-后端非相邻路径时设置 DONTS_BACKEND_ROOT。脚本自建本轮 PostgreSQL/Redis/S3、随机账号和冻结 JAR，数据库测试只使用显式 TEST_DATABASE_URL，不回退日常或生产连接。只回收自身临时进程/容器，证据保留在服务端 .local/client-tests 与 .local/agent-tests；不碰已有数据库、附件、用户账号或预览服务。
+默认后端根为 `backend/`，需要覆盖时设置 `DONTS_BACKEND_ROOT`。脚本自建本轮 PostgreSQL/Redis/S3、随机账号和冻结 JAR，数据库测试只使用显式 TEST_DATABASE_URL，不回退日常或生产连接。只回收自身临时进程/容器，证据保留在服务端 .local/client-tests 与 .local/agent-tests；不碰已有数据库、附件、用户账号或预览服务。
 
-博客专项可从客户端根执行 `python3 ../DontsKb-server/scripts/test_blog.py --client-root "$PWD" --caddy`。该入口创建专用中间件，验证发布、预览和撤回，并停止本轮 Vite 后用真实 Caddy 和 Java 核验同一 URL；截图位于服务端 `.local/blog-tests/<run-id>/screenshots`。浏览器测试驱动临时运行 Node，没有博客 Node HTTP 服务。
+博客专项可从客户端根执行 `python3 backend/scripts/test_blog.py --client-root "$PWD" --caddy`。该入口创建专用中间件，验证发布、预览和撤回，并停止本轮 Vite 后用真实 Caddy 和 Java 核验同一 URL；截图位于服务端 `.local/blog-tests/<run-id>/screenshots`。浏览器测试驱动临时运行 Node，没有博客 Node HTTP 服务。
 
 Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执，不证明真实供应商质量。--skip-jdbc 仅在已经验证且没有改后端代码的 JAR 上重跑 HTTP/浏览器时显式使用，并在报告中写明没有重跑 JUnit。
 

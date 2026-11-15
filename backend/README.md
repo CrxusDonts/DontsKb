@@ -1,6 +1,6 @@
-# DontsBackend
+# DontsKb Java 后端
 
-基于 Java 和 Spring Boot 的个人应用后端，为知识管理、材料收集、内容发布和个人 Agent 提供统一的服务与数据能力。
+位于完整产品仓库的 `backend/`，基于 Java 和 Spring Boot 的个人应用后端，为知识管理、材料收集、内容发布和个人 Agent 提供统一的服务与数据能力。
 
 项目采用 Maven 多模块组织，按业务划分模块，以单个应用部署。知识库是首个核心应用，个人 Agent 作为独立业务模块接入。
 
@@ -15,7 +15,7 @@
 - **账号与附件**：账号认证、设备会话、账号偏好，以及基于 S3 的私有附件和预签名直传。
 - **个人 Agent**：基于 AgentScope Java 2 的会话、知识问答、研究、内容审批、MCP 连接与个人记忆。
 
-正文以版本化 Tiptap JSON 为权威格式，Markdown 用于导入导出。Agent 的生产开关默认关闭，本地配置与已验证范围见 [Agent 运行说明](docs/agent-runtime.md)。
+正文以版本化 Tiptap JSON 为权威格式，Markdown 用于导入导出。Agent 的可用性由账号模型与服务配置决定，本地配置与已验证范围见 [Agent 运行说明](docs/agent-runtime.md)。
 
 ## 技术栈
 
@@ -44,7 +44,7 @@
 
 ### 启动后端
 
-在仓库根目录依次执行：
+在产品仓库的 `backend/` 目录依次执行：
 
 ```bash
 # 构建、运行快速检查并生成可执行 JAR
@@ -86,7 +86,7 @@ python3 scripts/dev.py down
 python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 ```
 
-将路径替换为已安装依赖的 DontsKb 客户端仓库。该命令启动后端（8080）和 Web（5173）；博客由发布构建生成静态文件，Java 提供公开访问核验；客户端环境要求见[测试与联调说明](docs/testing.md)。
+将路径替换为已安装依赖的产品仓库根目录，也可从产品根运行 `corepack pnpm dev`。该命令启动后端（8080）和 Web（5173）；博客 HTML 由 Java 模板渲染，浏览器资源与模板按同一提交打包；客户端环境要求见[测试与联调说明](docs/testing.md)。
 
 ## 项目结构
 
@@ -97,7 +97,7 @@ python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 ├── asset/         # 私有附件与对象存储
 ├── knowledge/     # 知识库、正文、历史及导入导出
 ├── capture/       # 收集箱与材料整理
-├── blog/          # 博客发布与公开快照
+├── blog/          # 博客发布、模板、公开快照与 frontend/ 浏览器资源
 ├── agent/         # 个人 Agent、任务与工具集成
 ├── backend-app/   # 应用启动、模块组装、全局搜索与数据库迁移
 ├── scripts/       # 开发与验收入口；acceptance/agent 为内部场景包

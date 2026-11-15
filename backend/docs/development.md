@@ -8,7 +8,7 @@
 
 - JDK 25、仓库 `./mvnw`（Maven 3.9.16）、Python 3.10+。
 - Docker 用于真实 Testcontainers 验收和开发中间件，快速测试不需要 Docker。不自动启动或重启 Docker Desktop。
-- 从仓库根目录执行 Maven。腾讯云为首选依赖和插件源，Central 补充；不修改全局 Maven 配置，Wrapper 分发包固定校验摘要。
+- 从产品仓库的 `backend/` 目录执行 Maven。腾讯云为首选依赖和插件源，Central 补充；不修改全局 Maven 配置，Wrapper 分发包固定校验摘要。
 
 ```bash
 ./mvnw test
@@ -74,7 +74,7 @@ python3 scripts/dev.py run
 仅停止配置文件标识的开发项目，不删除数据卷。三个服务只绑定宿主回环地址：PostgreSQL 15432、Redis 16379、S3 19000。端口冲突时调整本地配置和
 Compose 映射，不停止归属不明服务。
 
-此开发栈持久保存手工开发数据，与 Testcontainers 临时验收分开管理。当前目录保留 `DontsKb-server`，不影响中性项目名。
+此开发栈持久保存手工开发数据，与 Testcontainers 临时验收分开管理。Java 工程位于产品仓库的 `backend/`，开发数据仍与临时验收资源隔离。
 
 ## 手工配置
 

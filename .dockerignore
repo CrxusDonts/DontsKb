@@ -27,3 +27,14 @@ playwright-report
 # Retired/private local artifacts are not client build inputs.
 apps/api
 .local
+
+# Java build outputs and private state are never Docker build inputs.
+**/.local
+**/target
+**/dist-assets
+**/agent-env
+**/agent-model.env
+
+**/Agent-env
+
+**/agnet-env

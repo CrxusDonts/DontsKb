@@ -23,9 +23,9 @@
 ## 常用命令
 
 ```sh
-python3 scripts/test_agent.py --client-root ../DontsKb --scenario agent
-python3 scripts/test_agent.py --client-root ../DontsKb --scenario service-settings
-python3 scripts/test_agent_sandbox.py --client-root ../DontsKb
+python3 scripts/test_agent.py --client-root .. --scenario agent
+python3 scripts/test_agent.py --client-root .. --scenario service-settings
+python3 scripts/test_agent_sandbox.py --client-root ..
 python3 -m unittest discover -s scripts/tests
 python3 scripts/check_docs.py
 ```

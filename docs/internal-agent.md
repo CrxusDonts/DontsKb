@@ -1,6 +1,6 @@
 # 内置个人 Agent
 
-当前实现为同级 Java 模块化单体的 agent 模块，使用 AgentScope Java 2.0.5。Web 页面与情境侧栏只消费 Java 任务、审批和 SSE 契约；旧 Nest/Pi、旧会话 provider、选区命令事件与自动 AI 富化已退役。
+当前实现为backend/ Java 模块化单体的 agent 模块，使用 AgentScope Java 2.0.5。Web 页面与情境侧栏只消费 Java 任务、审批和 SSE 契约；旧 Nest/Pi、旧会话 provider、选区命令事件与自动 AI 富化已退役。
 
 Agent 使用当前正式入口，不再保留开发预览或阶段门禁。未配置真实模型时显示不可用，不用静态或合成回答冒充真实能力。
 

@@ -2,19 +2,19 @@
 
 ## 生产构建与部署流水线
 
-前端使用 [deploy-web.yml](../.github/workflows/deploy-web.yml) 构建带 SHA 的 Docker Web 镜像和匹配的博客构建材料，校验后通过 SSH 交给 [激活脚本](../deploy/activate.py)。后端由独立私有仓库 `CrxusDonts/DontsKb-server` 的对应工作流部署。完整宿主初始化、数据库和首次切换步骤以服务端 `docs/production-deployment.md` 为准。
+根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 与 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 只 checkout 本仓同一 SHA，分别构建 Web 与 Java 镜像，无跨仓库读取 secret。博客模板与 backend/blog/frontend/ 浏览器资源在后端构建中同版本打包。完整宿主初始化、数据库和首次切换步骤见[生产部署](../backend/docs/production-deployment.md)。
 
-main 推送运行构建，首次切换验证通过后再将两仓库 `AUTO_DEPLOY` 设为 `true`，启用自动部署；当前均为 false。手动入口默认只构建，只有显式 `deploy=true` 才部署 main。原客户端 Verify 保留 PR/手动触发，部署流水线不跑测试，也不依赖 Verify。Docker 的 Web/博客构建层使用独立 Actions 缓存；生产构建使用官方 npm registry，避免 GitHub runner 绕行国内镜像。
+main 推送运行构建，首次切换验证通过后再将本仓库 `AUTO_DEPLOY` 设为 `true`，启用自动部署；当前均为 false。手动入口默认只构建，只有显式 `deploy=true` 才部署 main。原客户端 Verify 保留 PR/手动触发，部署流水线不跑测试，也不依赖 Verify。Docker 的 Web/博客构建层使用独立 Actions 缓存；生产构建使用官方 npm registry，避免 GitHub runner 绕行国内镜像。
 
-两个 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。默认新根为 `/home/ubuntu/dontskb-java`，Web 仅监听宿主 `127.0.0.1:18081`，连接独立 Java 网络；不覆盖旧生产栈。镜像与博客依赖都在 CI 构建，宿主只加载和运行；Java 镜像提供实际博客生成所需的 Node/Python/pnpm。
+本仓库 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。默认新根为 `/home/ubuntu/dontskb-java`，Web 默认监听宿主 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖，并连接独立 Java 网络。Cloudflare Tunnel 使用远程配置，复用现有宿主 80 回源，无需宿主 nginx/Caddy。镜像与博客依赖都在 CI 构建，宿主只加载和运行；Java 镜像提供模板与构建好的浏览器资源，生产无需 Node/Python/pnpm。
 
-不保留本机历史版本，不自动回退。激活前清理旧受管包和闲置组件镜像，健康通过后只留下当前运行镜像和 Compose；已经消费的传输包也删除。清理不涉及数据库、卷、附件或 `shared/blog-static` 已发布内容。失败停止失败组件并报告，不伪造成功 SHA。首次数据导入、路由切换和 GitHub Actions 实际执行尚待后续提交、推送及生产操作授权。
+不保留本机历史版本，不自动回退。激活前清理旧受管包和闲置组件镜像，健康通过后只留下当前运行镜像和 Compose；已经消费的传输包也删除。清理不涉及数据库、卷、附件或 `shared/blog-static` 已发布内容。失败停止失败组件并报告，不伪造成功 SHA。首次数据导入、路由切换和部署已获本轮授权；实际执行与公网验证尚需记录，不预报成功。
 
 [文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 唯一后端与数据服务
 
-唯一业务服务位于同级 DontsKb-server。开发中间件由该仓库 scripts/dev.py up 管理，Java 应用通过 scripts/dev.py run 或 workspace.py 启动。Java Dockerfile 消费已验证的 backend-app/target/donts-backend.jar；PostgreSQL、Redis、S3、Flyway 与会话配置均由服务端管理。
+唯一业务服务位于backend/。开发中间件由 `backend/scripts/dev.py up` 管理，Java 应用通过 backend/scripts/dev.py run 或 backend/scripts/workspace.py 启动。Java Dockerfile 消费已验证的 backend-app/target/donts-backend.jar；PostgreSQL、Redis、S3、Flyway 与会话配置均由服务端管理。
 
 本仓库旧 Node API、迁移容器、运维镜像、备份/恢复/资源清理器及 SSH 自动部署已退役。不用旧 .env、旧库或附件目录启动新系统，也不自动迁移或删除它们。
 

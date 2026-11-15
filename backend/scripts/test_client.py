@@ -199,7 +199,7 @@ class ClientRuntime:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--client-root', type=Path, required=True)
+    parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     arguments = parser.parse_args()
     signal.signal(signal.SIGTERM, stop)
     run_id = secrets.token_hex(6)

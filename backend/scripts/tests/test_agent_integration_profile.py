@@ -15,5 +15,5 @@ class AgentIntegrationProfileTest(unittest.TestCase):
 
     def test_schema_baseline_has_an_explicit_database_step_in_ci(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / '.github/workflows/verify.yml').read_text()
+        workflow = (root.parent / '.github/workflows/verify-backend.yml').read_text()
         self.assertIn('python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT', workflow)

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -34,8 +35,13 @@ class PerformanceEntrypointTest(unittest.TestCase):
             self.assertEqual(failure.exception.code, 2)
         run.assert_not_called()
 
-    def test_nonperformance_still_requires_client_root(self):
-        with patch.object(sys, 'argv', ['test_agent.py', '--scenario', 'agent']):
-            with self.assertRaises(SystemExit) as failure:
-                test_agent.main()
-            self.assertEqual(failure.exception.code, 2)
+    def test_nonperformance_defaults_to_monorepo_product_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = Path(temporary) / 'backend'
+            with patch.object(sys, 'argv', ['test_agent.py', '--scenario', 'agent']), \
+                 patch.object(test_agent, 'ROOT', backend), \
+                 patch.object(test_agent, 'AgentRuntime') as runtime:
+                self.assertEqual(test_agent.main(), 0)
+            self.assertEqual(runtime.call_args.args[1], backend.parent.resolve())
+            runtime.return_value.exercise_agent.assert_called_once_with(True, True)
+            runtime.return_value.close.assert_called_once_with()

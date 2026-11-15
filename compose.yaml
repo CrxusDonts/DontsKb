@@ -1,4 +1,4 @@
-# Client-only composition. Java API and its data services are managed by DontsKb-server.
+# Client-only composition. Java API and its data services are managed by backend/.
 # This new project name does not adopt the retired Node stack or its volumes.
 name: dontskb-java-clients
 services:

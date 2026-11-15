@@ -10,4 +10,4 @@ corepack pnpm desktop:local
 
 本地脚本将 `DONTSKB_DESKTOP_API_ORIGIN` 设为 `http://localhost:8080`；debug 壳将网页入口映射到同主机5173。正式配置使用 HTTPS origin，不附加 `/api`、路径或凭据。完整桌面构建与发布前提仍参考 [macOS 桌面端](../../docs/desktop.md)，其中旧 Nest/刷新协议属于历史参考。
 
-原生页面的公开博客地址通过服务端 `/api/v1/application` 取得。reader 的可信父 origin 和预览资源边界见 [blog README](../blog/README.md)。本轮真实浏览器验收覆盖共用 UI，不能代替原生窗口、钥匙串、输入法或文件选择的物理设备验收；不据此宣称生产发行已完成。
+原生页面的公开博客地址通过服务端 `/api/v1/application` 取得。博客预览的可信父 origin 和预览资源边界见 [blog README](../../backend/blog/frontend/README.md)。本轮真实浏览器验收覆盖共用 UI，不能代替原生窗口、钥匙串、输入法或文件选择的物理设备验收；不据此宣称生产发行已完成。
