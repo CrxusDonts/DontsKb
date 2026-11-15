@@ -1,6 +1,6 @@
 # Android 客户端构建
 
-共用 Web 功能接入 Java API。Agent 的共享页面现含发送、排队、引导、停止、材料、审批、收集授权、记忆与只读连接设置，生产开关仍关闭；开发预览使用 `VITE_AGENT_PREVIEW=true`。本轮完成 Android debug 构建与流式桥单元检查，未做 Android 真机验收或公开发行。
+共用 Web 功能接入 Java API。Agent 的共享页面现含发送、排队、引导、停止、材料、审批、收集授权、记忆与只读连接设置，入口与工作区统一，实际可用性以模型配置为准。本轮完成 Android debug 构建与流式桥单元检查，未做 Android 真机验收或公开发行。
 
 使用现有 Web 工作区与 Tauri Android 壳。登录凭据由原生安全存储保存，公开博客预览不会取得应用凭据。
 

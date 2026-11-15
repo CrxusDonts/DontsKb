@@ -15,10 +15,10 @@ it('refreshes visible documents at a bounded interval without overlapping reques
   focusManager.setFocused(true);
   const snapshot: DocumentSnapshot = {
     id: 'doc',
-    workspaceId: 'workspace',
+    ownerId: 'workspace',
     title: 'Title',
     revision: 1,
-    contentSchemaVersion: 5,
+    contentSchemaVersion: 10,
     content: createEmptyDocument('block'),
     updatedAt: '',
   };

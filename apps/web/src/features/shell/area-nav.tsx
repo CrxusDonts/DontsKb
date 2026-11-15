@@ -1,8 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { BookOpen, Inbox, Sparkles } from 'lucide-react';
 import type { MouseEvent } from 'react';
-import { personalAgentEnabled } from '../../app/capabilities';
 import type { ShellArea } from './sidebar';
+import { workspaceAreas } from './workspace-areas';
 
 export function navigateFromLink(
   event: MouseEvent<HTMLAnchorElement>,
@@ -26,11 +25,7 @@ export function AreaNav({
   onNavigate: (href: string) => void;
   inboxCount?: number | undefined;
 }) {
-  const areas = [
-    { area: 'knowledge', href: '/', label: '知识库', icon: BookOpen },
-    { area: 'captures', href: '/captures', label: '收集箱', icon: Inbox },
-    ...(personalAgentEnabled() ? [{ area: 'agent', href: '/agent', label: 'Agent', icon: Sparkles }] : []),
-  ];
+  const areas = workspaceAreas();
   return (
     <nav aria-label="主导航" className="grid shrink-0 gap-0.5">
       {areas.map(({ area, href, label, icon: Icon }) => (

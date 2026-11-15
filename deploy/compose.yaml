@@ -1,0 +1,21 @@
+name: dontskb-java-web
+services:
+  web:
+    image: ${WEB_IMAGE:?Set the exact Web image}
+    ports:
+      - '127.0.0.1:18081:80'
+    environment:
+      JAVA_API_UPSTREAM: dontskb-java-api:8080
+    restart: unless-stopped
+    networks:
+      default:
+        aliases: [dontskb-java-web]
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1/health/ready']
+      interval: 5s
+      timeout: 6s
+      retries: 24
+networks:
+  default:
+    external: true
+    name: dontskb-java

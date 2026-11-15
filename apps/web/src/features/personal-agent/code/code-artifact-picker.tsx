@@ -10,12 +10,14 @@ export function CodeArtifactPicker({
   onNew,
   onClose,
   onRestoreFocus,
+  allowCreate = true,
 }: {
   api: CodeArtifactApi;
   onSelect: (artifact: CodeArtifact) => void;
   onNew: () => void;
   onClose: () => void;
   onRestoreFocus?: (() => void) | undefined;
+  allowCreate?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -121,9 +123,11 @@ export function CodeArtifactPicker({
         {!busy && !error && !items.length && (
           <div className="space-y-3 rounded-kb-card border border-kb-line p-5 text-center">
             <p className="text-sm text-kb-fg-muted">{query ? '没有找到匹配的代码作品' : '还没有保存的代码作品'}</p>
-            <Button size="sm" onClick={onNew}>
-              编写新的代码
-            </Button>
+            {allowCreate && (
+              <Button size="sm" onClick={onNew}>
+                编写新的代码
+              </Button>
+            )}
           </div>
         )}
         <ul className="m-0 list-none space-y-2 p-0">

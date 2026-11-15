@@ -11,7 +11,7 @@ it('distinguishes an approval waiting for a decision from an unknown write', () 
     taskId: 't',
     callId: 'call',
     kind: 'tool',
-    name: 'request_document_approval',
+    name: 'apply_document_candidate',
     status: 'waiting_confirmation',
     preview: '文章',
     outputPreview: '提案状态：等待用户确认',
@@ -59,4 +59,35 @@ it('loads actual input and diagnostics on demand and recovers a failed read with
   expect(await screen.findByRole('heading', { name: '输入' })).toBeVisible();
   expect(screen.getByText(/table.columns/)).toBeVisible();
   expect(screen.queryByRole('button', { name: '重新执行' })).not.toBeInTheDocument();
+});
+
+it('shows a motion-aware indicator during a detail read and does not reuse old detail after switching item', async () => {
+  const item: ExecutionItem = {
+    id: 'a',
+    taskId: 't',
+    callId: 'c',
+    kind: 'tool',
+    name: 'read_document',
+    status: 'completed',
+    preview: '',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 0,
+    revision: 1,
+  };
+  const api = {
+    executionItems: async () => ({ items: [] }),
+    executionItem: async (_task: string, id: string) =>
+      id === 'a'
+        ? { item, input: '旧输入', output: '旧输出', inputTruncated: false, outputTruncated: false }
+        : new Promise<never>(() => {}),
+  };
+  const view = render(<ExecutionItemView item={item} api={api} label="读取材料" />);
+  fireEvent.click(screen.getByText('读取材料'));
+  expect(await screen.findByText('旧输入')).toBeVisible();
+  view.rerender(<ExecutionItemView item={{ ...item, id: 'b' }} api={api} label="读取材料" />);
+  expect(screen.queryByText('旧输入')).not.toBeInTheDocument();
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent('正在读取详情');
+  expect(status.querySelector('svg')).toHaveClass('motion-reduce:animate-none');
 });

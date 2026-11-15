@@ -34,3 +34,14 @@ apps/blog/.astro/
 
 # Local Bun compiler output
 /.*.bun-build
+
+# Python deployment tooling cache
+__pycache__/
+
+agent-env
+
+Agent-env
+
+agnet-env
+
+agent-model.env

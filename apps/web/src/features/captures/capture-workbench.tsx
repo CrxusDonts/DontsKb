@@ -6,7 +6,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Search, Inbox as TrayIcon } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { ToastNotice } from '../../ui/toast-notice';
@@ -273,15 +272,11 @@ export function CaptureWorkbench({
         registerDeparture={registerDeparture}
         onBack={() => void closeDetail()}
         onAppend={api.appendPreview ? () => void appendSingle() : undefined}
-        onAgent={
-          personalAgentEnabled()
-            ? () => {
-                void guard().then(ok => {
-                  if (ok) setAgentOpen(true);
-                });
-              }
-            : undefined
-        }
+        onAgent={() => {
+          void guard().then(ok => {
+            if (ok) setAgentOpen(true);
+          });
+        }}
         onArchive={() => {
           void guard().then(ok => {
             if (ok && current.data) void batch('archive', [current.data]);

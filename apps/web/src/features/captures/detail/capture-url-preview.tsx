@@ -1,5 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Capture, CaptureDetailApi } from '../capture-api';
 import { captureKeys } from '../capture-api';
@@ -45,15 +46,18 @@ export function CaptureUrlPreviewPanel({ capture, api }: { capture: Capture; api
   return (
     <section
       aria-label="链接预览"
-      className="text-xs text-kb-fg-muted [&>h3]:my-1 [&>h3]:text-[13px] [&>h3]:text-kb-fg [&>p]:my-1"
+      className="space-y-1 text-xs leading-6 text-kb-fg-muted [&>h3]:m-0 [&>h3]:text-sm [&>h3]:font-medium [&>h3]:text-kb-fg [&>p]:m-0"
     >
       {status === 'pending' && !preview.error && !error ? (
-        <p role="status">正在读取网页信息…</p>
+        <p role="status" className="flex items-center gap-1.5">
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+          正在读取网页信息…
+        </p>
       ) : status === 'unavailable' || preview.error || error ? (
         <span>预览不可用 ·</span>
       ) : (
         <>
-          <h3>{title || '网页未声明标题'}</h3>
+          {title && title !== capture.displayTitle && <h3>{title}</h3>}
           {description && <p>{description}</p>}
           {siteName && <small>{siteName}</small>}
         </>

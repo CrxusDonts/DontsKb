@@ -30,10 +30,6 @@ export type Capture = Omit<
   previewImageAssetId?: string | null;
   previewStatus?: 'pending' | 'ready' | 'unavailable' | null | undefined;
   previewSourceRevision?: number | null;
-  /** 仅兼容注入的旧测试数据；Java 适配器不会补造这些字段。 */
-  workspaceId?: string;
-  actorId?: string;
-  clientOperationId?: string;
 };
 export interface CapturePage {
   items: Capture[];

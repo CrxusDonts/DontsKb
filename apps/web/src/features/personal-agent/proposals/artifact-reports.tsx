@@ -96,10 +96,14 @@ export function ArtifactReports({
   reports,
   onAvailabilityChange,
   previewInBody = false,
+  compact = false,
+  bodyAssetIds = [],
 }: {
   reports: Report[];
   onAvailabilityChange: (available: boolean) => void;
   previewInBody?: boolean;
+  compact?: boolean;
+  bodyAssetIds?: string[];
 }) {
   const [images, setImages] = useState<Record<string, boolean>>({});
   const [sourceErrors, setSourceErrors] = useState<Record<string, boolean>>({});
@@ -153,12 +157,16 @@ export function ArtifactReports({
             </p>
           ))}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {report.pages.map(page => (
+            {report.pages.map((page, index) => (
               <ArtifactImage
                 key={page.assetId}
                 page={page}
                 onReady={onReady}
-                hidden={previewInBody && report.kind === 'mermaid'}
+                hidden={
+                  previewInBody &&
+                  (report.kind === 'mermaid' ||
+                    (compact && report.kind === 'drawio' && index === 0 && bodyAssetIds.includes(page.assetId)))
+                }
               />
             ))}
           </div>
@@ -168,14 +176,16 @@ export function ArtifactReports({
               onFailure={failed => setSourceErrors(current => ({ ...current, [report.artifactId]: failed }))}
             />
           )}
-          <details className="text-xs text-kb-fg-muted">
-            <summary className="cursor-pointer">校验记录</summary>
-            <p className="break-all">
-              版本 {report.artifactVersion} · {report.rendererVersion}
-              <br />
-              源码 SHA-256：{report.sourceHash}
-            </p>
-          </details>
+          {!compact && (
+            <details className="text-xs text-kb-fg-muted">
+              <summary className="cursor-pointer">校验记录</summary>
+              <p className="break-all">
+                版本 {report.artifactVersion} · {report.rendererVersion}
+                <br />
+                源码 SHA-256：{report.sourceHash}
+              </p>
+            </details>
+          )}
         </section>
       ))}
     </section>

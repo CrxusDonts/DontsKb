@@ -43,3 +43,46 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   view.rerender(<AgentConversation agent={{ ...state, snapshot: { tasks: [{ id: 't' }] } } as any} />);
   expect(log.scrollTop).toBe(1000);
 });
+it('shows only a loading state while the selected conversation is first read', () => {
+  render(<AgentConversation agent={{ ...agent, snapshot: null, error: null } as any} />);
+  expect(screen.getByRole('status', { name: '正在读取对话' })).toBeVisible();
+  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+});
+it('keeps existing messages on reconnect error and shows the error once', () => {
+  const retry = vi.fn();
+  render(
+    <AgentConversation agent={{ ...agent, snapshot: { tasks: [{ id: 't' }] }, error: '连接暂时中断', retry } as any} />,
+  );
+  expect(screen.getByText('消息')).toBeVisible();
+  expect(screen.getAllByText('连接暂时中断')).toHaveLength(1);
+  const button = screen.getByRole('button', { name: /^重试$/ });
+  expect(button).toHaveAttribute('data-slot', 'button');
+  fireEvent.click(button);
+  expect(retry).toHaveBeenCalledOnce();
+  expect(screen.getByText('消息')).toBeVisible();
+});
+it('does not show a loading or empty state after initial read fails', () => {
+  render(<AgentConversation agent={{ ...agent, snapshot: null, error: '连接暂时中断', retry: vi.fn() } as any} />);
+  expect(screen.getByText('连接暂时中断')).toBeVisible();
+  expect(screen.queryByRole('status', { name: '正在读取对话' })).not.toBeInTheDocument();
+  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+});
+it('shows lightweight reconnect feedback while keeping the existing conversation readable', () => {
+  render(
+    <AgentConversation
+      agent={{ ...agent, connected: false, snapshot: { tasks: [{ id: 't' }] }, error: null } as any}
+    />,
+  );
+  expect(screen.getByRole('status', { name: '正在连接对话' })).toBeVisible();
+  expect(screen.getByText('消息')).toBeVisible();
+  expect(screen.queryByRole('status', { name: '正在读取对话' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^重试$/ })).not.toBeInTheDocument();
+});
+
+it('does not use the retired single-model response while the current catalog is loading', () => {
+  render(
+    <AgentConversation agent={{ ...agent, catalog: { data: undefined, isPending: true, refetch: vi.fn() } } as any} />,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } });
+  expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
+});

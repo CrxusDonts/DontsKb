@@ -83,7 +83,12 @@ export function CaptureDetailPanel({
           <IconButton variant="ghost" label="关闭详情" icon={<X size={18} />} disabled={disabled} onClick={onClose} />
         )}
       </header>
-      <div className="min-h-0 overflow-auto p-3.5 text-[12.8px]">{children}</div>
+      <div
+        key={id}
+        className="flex min-h-0 flex-1 flex-col overflow-auto text-[13px] motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      >
+        {children}
+      </div>
     </section>
   );
 }

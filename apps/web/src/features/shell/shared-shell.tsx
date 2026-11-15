@@ -16,7 +16,7 @@ export function ShellAccountMenu(props: {
 
 export function useWorkspaceShortcuts(options: {
   disabled?: boolean;
-  agentEnabled: boolean;
+  agentPanelEnabled: boolean;
   detailsEnabled?: boolean;
   closeDrawerOnPanelToggle?: boolean;
   dispatch: (action: ShellLayoutAction) => void;
@@ -26,7 +26,7 @@ export function useWorkspaceShortcuts(options: {
 }) {
   const {
     disabled,
-    agentEnabled,
+    agentPanelEnabled,
     detailsEnabled,
     closeDrawerOnPanelToggle = true,
     dispatch,
@@ -48,7 +48,7 @@ export function useWorkspaceShortcuts(options: {
           },
           onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
           ...(detailsEnabled ? { onDetails: () => togglePanel('details') } : {}),
-          ...(agentEnabled ? { onAgent: () => togglePanel('agent') } : {}),
+          ...(agentPanelEnabled ? { onAgent: () => togglePanel('agent') } : {}),
         },
   );
   return { togglePanel };

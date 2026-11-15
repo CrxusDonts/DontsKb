@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:22.23.1-bookworm-slim AS build
 
 WORKDIR /app
 ARG NPM_REGISTRY=https://mirrors.cloud.tencent.com/npm
@@ -17,12 +17,12 @@ COPY packages/ui/package.json packages/ui/package.json
 RUN corepack pnpm install --frozen-lockfile
 
 COPY apps/web apps/web
+COPY apps/blog apps/blog
 COPY packages/editor packages/editor
 COPY packages/shared packages/shared
 COPY packages/api-client packages/api-client
 COPY packages/ui packages/ui
 RUN corepack pnpm --filter @dontskb/web build
-
 FROM caddy:2.10.2-alpine
 RUN addgroup -S caddy && adduser -S -D -H -G caddy caddy \
   && chown -R caddy:caddy /config /data

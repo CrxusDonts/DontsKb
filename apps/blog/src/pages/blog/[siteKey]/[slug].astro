@@ -1,9 +1,0 @@
----
-const siteKey = Astro.params.siteKey!;
-import Article from '../../../components/Article.astro';
-import BlogLayout from '../../../layouts/BlogLayout.astro';
-import { blogReader } from '../../../lib/api';
-
-const article = await blogReader(siteKey).post(Astro.params.slug!);
----
-<BlogLayout siteKey={siteKey} title={article.title} description={article.summary}><Article siteKey={siteKey} article={article} /></BlogLayout>

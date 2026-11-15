@@ -2141,6 +2141,41 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/CaptureLinksRequest"
+  "/blog/{siteKey}/-/search/results.json":
+    get:
+      operationId: publicBlogSearchResults
+      security: []
+      tags: [public-blog]
+      summary: 旧公开搜索地址的原始分页 JSON
+      parameters:
+        - name: siteKey
+          in: path
+          required: true
+          schema: {type: string}
+        - name: q
+          in: query
+          required: false
+          schema: {type: string}
+        - name: page
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: 原始分页结果，无 API 响应包装
+          headers: {Cache-Control: {schema: {type: string, const: no-store}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/PublicBlogPostsPage'}}}
+        '503':
+          description: 博客无法读取
+          headers: {Cache-Control: {schema: {type: string, const: no-store}}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [message]
+                properties:
+                  message: {type: string}
   "/api/v1/publishing/site":
     get:
       operationId: publishingSite
@@ -4767,45 +4802,172 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ContentEditCommitRequest"
-  /api/v1/agent/model-settings:
+  /api/v1/agent/execution-settings:
     get:
       tags: [Agent]
-      operationId: getAgentModelSettings
-      summary: 当前账号的非秘密模型设置；固定Responses协议
+      operationId: getAgentExecutionSettings
+      summary: 读取本人执行额度、有效值与部署上限
       responses:
         '200':
-          description: 个人配置或部署默认，不含Key或密文
+          description: 当前设置
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentModelSettingsResponse'
+                $ref: '#/components/schemas/AgentExecutionSettingsResponse'
         default:
           $ref: '#/components/responses/Failure'
     put:
       tags: [Agent]
-      operationId: updateAgentModelSettings
-      summary: 幂等保存个人新版本；只影响新任务，旧任务按原版本恢复
+      operationId: updateAgentExecutionSettings
+      summary: 以修订和操作标识保存后续预算轮次使用的额度
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentModelSettingsMutation'
+              $ref: '#/components/schemas/AgentExecutionSettingsMutation'
       responses:
         '200':
-          description: 原操作精确重放或新修订；Key仅服务端加密存储
+          description: 已保存或操作重放
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentModelSettingsResponse'
+                $ref: '#/components/schemas/AgentExecutionSettingsResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/service-settings/{provider}:
+    parameters:
+      - in: path
+        name: provider
+        required: true
+        schema: {type: string, enum: [tavily, e2b]}
+    get:
+      operationId: getAgentToolServiceSettings
+      tags: [Agent]
+      summary: 读取本人工具服务配置（不返回凭据）
+      responses:
+        '200':
+          description: 配置状态；available仅表示本地配置完整，不代表远端连通性
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentToolServiceSettingsResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      operationId: saveAgentToolServiceSettings
+      tags: [Agent]
+      summary: 按revision保存本人服务配置；同operationId精确重放
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentToolServiceSettingsMutation'}}}
+      responses:
+        '200':
+          description: 原始保存回执；Key加密保存且不回显
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentToolServiceSettingsResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-profiles:
+    get:
+      tags: [Agent]
+      operationId: listAgentModelProfiles
+      summary: 分页读取本人模型目录及默认选择
+      parameters:
+        - {name: cursor, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: 目录页，游标绑定账号及目录修订
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelCatalogResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [Agent]
+      operationId: createAgentModelProfile
+      summary: 创建独立个人模型配置；不改变默认
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProfileMutation'}}}
+      responses:
+        '200':
+          description: 新配置或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProfileResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-profiles/{profileId}:
+    parameters:
+      - {name: profileId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [Agent]
+      operationId: updateAgentModelProfile
+      summary: 按配置修订保存不可变新版本，不改变默认
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProfileMutation'}}}
+      responses:
+        '200':
+          description: 新版本或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProfileResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-profiles/default:
+    put:
+      tags: [Agent]
+      operationId: selectAgentDefaultModel
+      summary: 按目录修订独立选择默认模型
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelDefaultMutation'}}}
+      responses:
+        '200':
+          description: 默认来源及个人配置身份
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelCatalogHeadResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-profiles/{profileId}/archive:
+    parameters:
+      - {name: profileId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Agent]
+      operationId: archiveAgentModelProfile
+      summary: 归档配置；若为默认须原子选择有效替代
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelArchiveMutation'}}}
+      responses:
+        '200':
+          description: 已归档配置或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProfileResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/conversations/{conversation}/model:
+    parameters:
+      - {name: conversation, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Agent]
+      operationId: getAgentConversationModel
+      summary: 读取会话模型选择；未初始化时为空
+      responses:
+        '200':
+          description: 当前选择或空
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentConversationModelResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      tags: [Agent]
+      operationId: selectAgentConversationModel
+      summary: 按会话选择修订切换后续尚未派发的模型请求
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentConversationModelMutation'}}}
+      responses:
+        '200':
+          description: 更新后的选择或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentConversationModelResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+
   /api/v1/agent/sandbox/capabilities:
     get:
       tags:
@@ -4934,24 +5096,7 @@ paths:
                 $ref: '#/components/schemas/AgentCodeArtifactPageResponse'
         default:
           $ref: '#/components/responses/Failure'
-  /api/v1/agent/models:
-    get:
-      tags:
-        - Agent
-      operationId: listAgentModels
-      summary: 服务端非秘密模型绑定；available仅表示配置可受理
-      responses:
-        '200':
-          description: 服务端非秘密模型绑定；available仅表示配置可受理
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentModelListResponse'
-        default:
-          $ref: '#/components/responses/Failure'
+
   /api/v1/agent/conversations:
     get:
       tags:
@@ -5206,6 +5351,32 @@ paths:
           $ref: '#/components/responses/Failure'
         '409':
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/messages:
+    get:
+      operationId: agentMessages
+      tags: [agent]
+      summary: 按固定会话序号读取已闭合消息
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: query
+          name: cursor
+          required: true
+          description: 快照首页返回的游标；绑定所有者、任务、当前目标版本和快照序号
+          schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentStreamMessagePageResponse'
+        '400': {$ref: '#/components/responses/Failure'}
+        '401': {$ref: '#/components/responses/Failure'}
+        '404': {$ref: '#/components/responses/Failure'}
+        '409': {$ref: '#/components/responses/Failure'}
   /api/v1/agent/tasks/{id}/materials/{materialId}:
     get:
       operationId: agentMaterial
@@ -6367,6 +6538,8 @@ components:
             - agent_sandbox_unavailable
             - agent_budget_exhausted
             - agent_lease_lost
+            - scope_required
+            - agent_result_expired
             - agent_resync_required
         desc:
           type: string
@@ -11173,41 +11346,49 @@ components:
         status:
           type: string
           enum: [queued, running, stopping, pending]
-    AgentModelSettings:
+    AgentExecutionSettingsValues:
       type: object
       additionalProperties: false
-      required: [revision, baseUrl, modelName, enabled, hasApiKey, source, credentialStorageReady, apiStyle, reasoningSummary]
+      required: [activeMillis, modelRequests, toolCalls, outputTokens]
+      properties:
+        activeMillis:
+          type: integer
+          format: int64
+          minimum: 60000
+        modelRequests:
+          type: integer
+          minimum: 1
+        toolCalls:
+          type: integer
+          minimum: 1
+        outputTokens:
+          type: integer
+          minimum: 16384
+    AgentExecutionSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, requested, effective, deploymentBounds, limitedFields]
       properties:
         revision:
           type: integer
           format: int64
           minimum: 0
-        baseUrl:
-          type: string
-          maxLength: 2048
-        modelName:
-          type: string
-          maxLength: 200
-        enabled:
-          type: boolean
-        reasoningSummary:
-          type: boolean
-          default: false
-          description: 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
-        hasApiKey:
-          type: boolean
-        source:
-          type: string
-          enum: [personal, deployment]
-        credentialStorageReady:
-          type: boolean
-        apiStyle:
-          type: string
-          enum: [responses]
-    AgentModelSettingsMutation:
+        requested:
+          $ref: '#/components/schemas/AgentExecutionSettingsValues'
+        effective:
+          $ref: '#/components/schemas/AgentExecutionSettingsValues'
+        deploymentBounds:
+          $ref: '#/components/schemas/AgentExecutionSettingsValues'
+        limitedFields:
+          type: array
+          description: 因部署上限下调而受限的字段名
+          items:
+            type: string
+            enum: [activeMillis, modelRequests, toolCalls, outputTokens]
+    AgentExecutionSettingsMutation:
       type: object
       additionalProperties: false
-      required: [operationId, baseRevision, baseUrl, modelName, enabled, reasoningSummary]
+      required: [operationId, baseRevision, requested]
       properties:
         operationId:
           type: string
@@ -11216,27 +11397,9 @@ components:
           type: integer
           format: int64
           minimum: 0
-        baseUrl:
-          type: string
-          minLength: 1
-          maxLength: 2048
-          description: API基础地址，不包含/responses；HTTPS或部署明确允许的回环HTTP
-        modelName:
-          type: string
-          minLength: 1
-          maxLength: 200
-        apiKey:
-          type: [string, 'null']
-          maxLength: 4096
-          writeOnly: true
-          description: 新Key；缺省或null保持已保存个人Key，初次不可省略；不读取部署Key
-        enabled:
-          type: boolean
-        reasoningSummary:
-          type: boolean
-          default: false
-          description: 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
-    AgentModelSettingsResponse:
+        requested:
+          $ref: '#/components/schemas/AgentExecutionSettingsValues'
+    AgentExecutionSettingsResponse:
       type: object
       additionalProperties: false
       required: [code, desc, data]
@@ -11246,7 +11409,184 @@ components:
         desc:
           const: 成功
         data:
-          $ref: '#/components/schemas/AgentModelSettings'
+          $ref: '#/components/schemas/AgentExecutionSettings'
+    AgentInFlightModelRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, selectionRevision, model]
+      properties:
+        requestId: {type: string, format: uuid}
+        selectionRevision: {type: integer, minimum: 0}
+        model:
+          type: object
+          additionalProperties: false
+          required: [id, name, version]
+          properties:
+            id: {type: string}
+            name: {type: string}
+            version: {type: string}
+    AgentToolServiceSettings:
+      type: object
+      additionalProperties: false
+      required: [provider, revision, enabled, credentialConfigured, templateId, credentialStorageReady, available]
+      properties:
+        provider: {type: string, enum: [tavily, e2b]}
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        credentialConfigured: {type: boolean}
+        templateId: {type: [string, 'null'], maxLength: 100}
+        credentialStorageReady: {type: boolean}
+        available: {type: boolean, description: 仅表示配置完整且可解密，不代表远端连通性}
+    AgentToolServiceSettingsMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseRevision, enabled, clearCredential]
+      properties:
+        operationId: {type: string, format: uuid}
+        baseRevision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: null保留原Key；清除需clearCredential}
+        templateId: {type: [string, 'null'], maxLength: 100, description: E2B启用时必填；Tavily必须为空}
+        clearCredential: {type: boolean}
+    AgentToolServiceSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string}
+        desc: {type: string}
+        data: {$ref: '#/components/schemas/AgentToolServiceSettings'}
+    AgentModelSelection:
+      type: object
+      additionalProperties: false
+      required: [source, profileId, expectedModelVersion, expectedRevision, catalogRevision]
+      properties:
+        source: {type: string, enum: [personal]}
+        profileId: {type: string, format: uuid}
+        expectedModelVersion: {type: string, minLength: 1}
+        expectedRevision: {type: integer, minimum: 1}
+        catalogRevision: {type: integer, minimum: 0}
+    AgentModelProfileOptions:
+      type: object
+      additionalProperties: false
+      required: [maxOutputTokens, requestTimeoutSeconds]
+      properties:
+        reasoningEffort: {type: [string, 'null']}
+        maxOutputTokens: {type: integer, minimum: 1}
+        requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
+    AgentModelProfile:
+      type: object
+      additionalProperties: false
+      required: [id, revision, configurationVersionId, name, baseUrl, modelName, enabled, archived, hasApiKey, reasoningSummary, options, supportedEfforts]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        configurationVersionId: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        baseUrl: {type: string, maxLength: 2048}
+        modelName: {type: string, maxLength: 200}
+        enabled: {type: boolean}
+        archived: {type: boolean}
+        hasApiKey: {type: boolean}
+        reasoningSummary: {type: boolean}
+        options: {$ref: '#/components/schemas/AgentModelProfileOptions'}
+        supportedEfforts: {type: array, uniqueItems: true, items: {type: string}}
+        supportsVision: {type: [boolean, 'null'], description: 用户声明的图片能力；null 表示未知}
+    AgentModelProfileMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseRevision, name, baseUrl, modelName, enabled]
+      properties:
+        operationId: {type: string, format: uuid}
+        baseRevision: {type: integer, minimum: 0}
+        name: {type: string, minLength: 1, maxLength: 80}
+        baseUrl: {type: string, minLength: 1, maxLength: 2048}
+        modelName: {type: string, minLength: 1, maxLength: 200}
+        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true}
+        enabled: {type: boolean}
+        reasoningSummary: {type: boolean}
+        reasoningEffort: {type: [string, 'null']}
+        maxOutputTokens: {type: [integer, 'null'], minimum: 1}
+        requestTimeoutSeconds: {type: [integer, 'null'], minimum: 30, maximum: 600}
+        supportedEfforts: {type: [array, 'null'], uniqueItems: true, items: {type: string}}
+        supportsVision: {type: [boolean, 'null'], description: 未声明时为未知，带图请求在派发前暂停}
+    AgentModelCatalog:
+      type: object
+      additionalProperties: false
+      required: [revision, defaultSource, items]
+      properties:
+        revision: {type: integer, minimum: 0}
+        defaultSource: {type: [string, 'null'], enum: [personal, null]}
+        defaultProfileId: {type: [string, 'null'], format: uuid}
+        items: {type: array, items: {$ref: '#/components/schemas/AgentModelProfile'}}
+        nextCursor: {type: [string, 'null'], format: uuid}
+    AgentModelCatalogHead:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source: {type: [string, 'null'], enum: [personal, null]}
+        profileId: {type: [string, 'null'], format: uuid}
+    AgentModelDefaultMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, catalogRevision, selection]
+      properties:
+        operationId: {type: string, format: uuid}
+        catalogRevision: {type: integer, minimum: 0}
+        selection: {$ref: '#/components/schemas/AgentModelSelection'}
+    AgentModelArchiveMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseRevision, catalogRevision]
+      properties:
+        operationId: {type: string, format: uuid}
+        baseRevision: {type: integer, minimum: 1}
+        catalogRevision: {type: integer, minimum: 0}
+        replacement: {anyOf: [{$ref: '#/components/schemas/AgentModelSelection'}, {type: 'null'}]}
+    AgentConversationModel:
+      type: object
+      additionalProperties: false
+      required: [revision, selection]
+      properties:
+        revision: {type: integer, minimum: 1}
+        selection: {anyOf: [{$ref: '#/components/schemas/AgentModelSelection'}, {type: 'null'}]}
+    AgentConversationModelMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseSelectionRevision, selection]
+      properties:
+        operationId: {type: string, format: uuid}
+        baseSelectionRevision: {type: integer, minimum: 0}
+        selection: {$ref: '#/components/schemas/AgentModelSelection'}
+    AgentModelProfileResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/AgentModelProfile'}
+    AgentModelCatalogResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/AgentModelCatalog'}
+    AgentModelCatalogHeadResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/AgentModelCatalogHead'}
+    AgentConversationModelResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {anyOf: [{$ref: '#/components/schemas/AgentConversationModel'}, {type: 'null'}]}
     AgentModel:
       type: object
       additionalProperties: false
@@ -11331,10 +11671,13 @@ components:
           type: integer
         modelRequests:
           type: integer
+          description: 当前账号后续新预算轮次的生效模型次数
         toolCalls:
           type: integer
+          description: 当前账号后续新预算轮次的生效工具额度
         activeMillis:
           type: integer
+          description: 当前账号后续新预算轮次的生效主动执行时长，不表示单实例租期
           format: int64
     AgentSandboxTask:
       type: object
@@ -11568,6 +11911,53 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentCodeArtifactPage'
+    AgentExecutionPolicySnapshot:
+      type: object
+      additionalProperties: false
+      required: [ownerId, taskId, budgetEpoch, limits, modelId, modelVersion, initialOptions, limitedFields]
+      properties:
+        ownerId: {type: string}
+        taskId: {type: string}
+        budgetEpoch: {type: integer}
+        modelId: {type: string}
+        modelVersion: {type: string}
+        limitedFields:
+          type: array
+          items: {type: string}
+        limits:
+          type: object
+          additionalProperties: false
+          required: [activeMillis, modelRequests, toolCalls, outputTokens, candidateRepairs, targetRepairs]
+          properties:
+            activeMillis: {type: integer, format: int64}
+            modelRequests: {type: integer}
+            toolCalls: {type: integer}
+            outputTokens: {type: integer}
+            candidateRepairs: {type: integer}
+            targetRepairs: {type: integer}
+        initialOptions:
+          type: object
+          additionalProperties: false
+          required: [maxOutputTokens, requestTimeoutSeconds]
+          properties:
+            reasoningEffort: {type: [string, 'null']}
+            maxOutputTokens: {type: integer}
+            requestTimeoutSeconds: {type: integer}
+    AgentExecutionUsage:
+      type: object
+      additionalProperties: false
+      description: 当前预算轮次用量；预留输出包含尚无可信 usage 的模型尝试
+      required: [modelCharges, modelAttempts, toolCharges, toolAttempts, outputTokensUsed, outputTokensReserved, outputUsageUnknownAttempts]
+      properties:
+        modelCharges: {type: integer, format: int64}
+        modelAttempts: {type: integer, format: int64}
+        toolCharges: {type: integer, format: int64}
+        toolAttempts: {type: integer, format: int64}
+        outputTokensUsed: {type: integer, format: int64}
+        outputTokensReserved: {type: integer, format: int64}
+        outputUsageUnknownAttempts: {type: integer, format: int64}
+        inputTokens: {type: [integer, 'null'], format: int64}
+        cachedTokens: {type: [integer, 'null'], format: int64}
     AgentTask:
       type: object
       additionalProperties: false
@@ -11578,7 +11968,6 @@ components:
         - goalRevision
         - status
         - modelId
-        - partialText
         - modelRequests
         - activeMillis
         - historyTurns
@@ -11619,9 +12008,21 @@ components:
           type: string
         currentText:
           type: string
-          description: 当前模型响应的独立文本，不包含早前工具循环说明；旧快照可缺省
-        partialText:
+          description: 当前打开模型消息的独立文本；消息间及关闭后可为空
+        currentMessageId:
           type: string
+          description: 当前打开消息的稳定标识；消息间及关闭后可为空
+        messageHistory:
+          $ref: '#/components/schemas/AgentStreamMessagePage'
+        outcome:
+          type: [object, 'null']
+          description: 本轮执行的权威达成状态；未达成时 answer 是解释，不代表成功回执
+          additionalProperties: false
+          required: [goalSatisfied]
+          properties:
+            answer: {type: [string, 'null']}
+            goalSatisfied: {type: boolean}
+            blocker: {type: [string, 'null']}
         blocker:
           type: string
         modelRequests:
@@ -11659,8 +12060,22 @@ components:
           description: 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功
         toolCalls:
           type: integer
+          description: 所有预算轮次工具额度扣减与额外核实请求的累计数；实际尝试见 executionUsage.toolAttempts
         authorization:
           type: integer
+        executionPolicy:
+          description: 当前轮冻结策略；旧轮次缺少快照时为 null
+          anyOf:
+            - $ref: '#/components/schemas/AgentExecutionPolicySnapshot'
+            - type: 'null'
+        inFlightModelRequest:
+          description: 已提交派发且尚未结束的安全模型身份；没有在途请求时省略，不代表请求成功
+          $ref: '#/components/schemas/AgentInFlightModelRequest'
+        executionUsage:
+          description: 当前轮的额度和实际尝试；旧轮次为 null
+          anyOf:
+            - $ref: '#/components/schemas/AgentExecutionUsage'
+            - type: 'null'
         materials:
           type: array
           items:
@@ -11767,6 +12182,32 @@ components:
             $ref: '#/components/schemas/AgentExecutionItem'
         nextCursor:
           type: string
+    AgentStreamMessage:
+      type: object
+      additionalProperties: false
+      required: [id, text]
+      properties:
+        id: {type: string}
+        text: {type: string, description: 单条消息最多 65536 UTF-8 字节}
+    AgentStreamMessagePage:
+      type: object
+      additionalProperties: false
+      required: [snapshotSequence, items]
+      properties:
+        snapshotSequence: {type: integer, format: int64}
+        items:
+          type: array
+          maxItems: 8
+          items: {$ref: '#/components/schemas/AgentStreamMessage'}
+        nextCursor: {type: string}
+    AgentStreamMessagePageResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string, const: success}
+        desc: {type: string, const: 成功}
+        data: {$ref: '#/components/schemas/AgentStreamMessagePage'}
     AgentEventPayload:
       type: object
       additionalProperties: false
@@ -11776,6 +12217,9 @@ components:
           $ref: '#/components/schemas/AgentExecutionItem'
         task:
           $ref: '#/components/schemas/AgentTask'
+        messageId:
+          type: string
+          description: 已提交片段或消息闭合事件的稳定消息标识
         text:
           type: string
           description: message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。
@@ -11828,6 +12272,7 @@ components:
           enum:
             - task
             - message_delta
+            - message_closed
             - result
             - error
             - activity
@@ -11848,6 +12293,9 @@ components:
         operationId:
           type: string
           format: uuid
+        initialModelSelection:
+          $ref: '#/components/schemas/AgentModelSelection'
+          description: 可选用户确认的初始选择，与会话创建及操作回执原子提交
     AgentCreateTask:
       type: object
       additionalProperties: false
@@ -11883,6 +12331,10 @@ components:
             format: uuid
         executionInputs:
           $ref: '#/components/schemas/AgentExecutionInputs'
+        expectedSelectionRevision:
+          type: integer
+          minimum: 0
+          description: 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿
     AgentConversationResponse:
       type: object
       additionalProperties: false
@@ -11917,24 +12369,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentConversation'
-    AgentModelListResponse:
-      type: object
-      additionalProperties: false
-      required:
-        - code
-        - desc
-        - data
-      properties:
-        code:
-          type: string
-          const: success
-        desc:
-          type: string
-          const: 成功
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentModel'
     AgentTaskResponse:
       type: object
       additionalProperties: false

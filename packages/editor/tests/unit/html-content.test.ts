@@ -49,14 +49,10 @@ const importContext = {
 };
 
 describe('HTML content contract', () => {
-  it('reads HTML only in version eight and leaves all earlier schemas unchanged', () => {
-    expect(parseVersionedDocument(doc, 8)).toEqual(doc);
-    for (const version of [1, 2, 3, 4, 5, 6, 7]) {
-      expect(() => parseVersionedDocument(doc, version)).toThrow(/unknown node type.*htmlEmbed/);
-      expect(
-        parseVersionedDocument({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'old' } }] }, version),
-      ).toEqual({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'old' } }] });
-    }
+  it('reads HTML in the current schema and rejects earlier versions', () => {
+    expect(parseVersionedDocument(doc, 10)).toEqual(doc);
+    for (const version of [1, 2, 3, 4, 5, 6, 7, 8, 9])
+      expect(() => parseVersionedDocument(doc, version)).toThrow(/Unsupported/);
   });
 
   it('accepts complete boundary values without defaulting persisted attributes', () => {
@@ -101,7 +97,7 @@ describe('HTML content contract', () => {
   });
 
   it('exposes HTML capabilities and projects only readable metadata and its asset', () => {
-    const parsed = parseVersionedDocument(doc, 8);
+    const parsed = parseVersionedDocument(doc, 10);
     expect(extractAssetReferences(parsed)).toEqual([{ assetId, blockId: 'html' }]);
     expect(extractSearchBlocks(parsed)).toEqual([{ blockId: 'html', text: '季度报告\n互动图表\nreport.html' }]);
     expect(extractPlainText(parsed)).toBe('季度报告\n互动图表\nreport.html');

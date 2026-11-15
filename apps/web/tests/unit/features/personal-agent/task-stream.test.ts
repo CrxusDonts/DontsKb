@@ -27,7 +27,6 @@ const task = {
   materials: [],
   proposals: [],
   codeArtifacts: [],
-  partialText: '',
   modelRequests: 1,
   activeMillis: 1,
   historyTurns: 0,
@@ -55,7 +54,7 @@ const event = {
   sequence: 3,
   occurredAt: task.updatedAt,
   kind: 'message_delta' as const,
-  payload: { text: '中文' },
+  payload: { messageId: 'live', text: '中文' },
 };
 describe('personal Agent event protocol', () => {
   it('decodes split UTF8 and CRLF, ignores heartbeat, and keeps complete frames', async () => {
@@ -71,7 +70,7 @@ describe('personal Agent event protocol', () => {
   });
   it('deduplicates sequences and refuses gaps or another conversation', () => {
     const next = applyTaskEvent(snapshot, event);
-    expect(next.tasks[0]?.partialText).toBe('中文');
+    expect(next.tasks[0]?.currentText).toBe('中文');
     expect(next.sequence).toBe(3);
     expect(applyTaskEvent(next, event)).toBe(next);
     expect(() => applyTaskEvent(snapshot, { ...event, sequence: 4 })).toThrow(TaskResyncRequired);
@@ -132,7 +131,7 @@ it('parses thinking deltas and appends them in order without changing task field
     ...thinking,
     eventId: 'second',
     sequence: 4,
-    payload: { text: '再准备提案。', task: { ...task, partialText: '不应覆盖' } },
+    payload: { text: '再准备提案。', task: { ...task, currentText: '不应覆盖' } },
   };
   const last = applyTaskEvent(next, second);
   expect(last.tasks[0]).toEqual({ ...task, activityEvents: [thinking, second] });
@@ -223,10 +222,9 @@ it('replays sandbox and artifact events by sequence without falling back to resy
 });
 
 it('continues the current response and replays execution summaries without a task replacement', () => {
-  const fresh = { ...snapshot, tasks: [{ ...task, partialText: '早前说明。', currentText: '' }] };
+  const fresh = { ...snapshot, tasks: [{ ...task, currentMessageId: 'live', currentText: '' }] };
   const next = applyTaskEvent(fresh, event);
   expect(next.tasks[0]?.currentText).toBe('中文');
-  expect(next.tasks[0]?.partialText).toBe('早前说明。中文');
   const item = {
     id: 'item',
     taskId: 't',
@@ -253,4 +251,68 @@ it('continues the current response and replays execution summaries without a tas
   expect(() =>
     applyTaskEvent(next, { ...execution, payload: { executionItem: { ...item, taskId: 'other' } } }),
   ).toThrow(TaskResyncRequired);
+});
+
+it('merges snapshot history and later closed messages by identity', () => {
+  const base = {
+    ...snapshot,
+    tasks: [
+      {
+        ...task,
+        currentMessageId: 'live',
+        currentText: '前',
+        messageHistory: { snapshotSequence: 2, items: [{ id: 'old', text: '旧消息' }], nextCursor: 'cursor' },
+      },
+    ],
+  };
+  const next = applyTaskEvent(base, { ...event, payload: { messageId: 'live', text: '后' } });
+  expect(next.tasks[0]?.currentText).toBe('前后');
+  const closed = applyTaskEvent(next, {
+    ...event,
+    sequence: 4,
+    eventId: 'close',
+    kind: 'message_closed',
+    payload: { messageId: 'live' },
+  });
+  expect(closed.tasks[0]?.currentMessageId).toBeUndefined();
+  expect(closed.tasks[0]?.closedMessages).toEqual([{ id: 'live', text: '前后' }]);
+  const activity = applyTaskEvent(closed, {
+    ...event,
+    sequence: 5,
+    eventId: 'activity',
+    kind: 'activity',
+    payload: { task: { ...task } },
+  });
+  expect(activity.tasks[0]?.messageHistory?.items).toEqual([{ id: 'old', text: '旧消息' }]);
+  expect(activity.tasks[0]?.closedMessages).toEqual([{ id: 'live', text: '前后' }]);
+});
+
+it('accepts message-closed SSE frames as part of the ordered protocol', async () => {
+  const closed = { ...event, kind: 'message_closed', payload: { messageId: 'message' } };
+  const values = [];
+  for await (const value of parseTaskEvents(frames(`event: message_closed\ndata: ${JSON.stringify(closed)}\n\n`), 'c'))
+    values.push(value);
+  expect(values).toEqual([closed]);
+});
+
+it('requires a current message identity instead of accepting legacy text-only deltas', async () => {
+  const old = { ...event, payload: { text: 'old' } };
+  expect(() => applyTaskEvent(snapshot, old)).toThrow(TaskResyncRequired);
+  await expect(async () => {
+    for await (const _ of parseTaskEvents(frames(`event: message_delta\ndata: ${JSON.stringify(old)}\n\n`), 'c')) {
+    }
+  }).rejects.toThrow(TaskResyncRequired);
+});
+
+it('distinguishes a valid identified delta, a sequence gap and a missing identity', async () => {
+  expect(applyTaskEvent(snapshot, event).tasks[0]?.currentText).toBe('中文');
+  const gap = { ...event, sequence: event.sequence + 1 };
+  expect(gap.payload.messageId).toBe('live');
+  expect(() => applyTaskEvent(snapshot, gap)).toThrow(TaskResyncRequired);
+  const missingIdentity = { ...event, payload: { text: '中文' } };
+  expect(missingIdentity.sequence).toBe(snapshot.sequence + 1);
+  expect(() => applyTaskEvent(snapshot, missingIdentity)).toThrow(TaskResyncRequired);
+  await expect(async () => {
+    for await (const _ of parseTaskEvents(frames(`event: message_delta\ndata: ${JSON.stringify(missingIdentity)}\n\n`), 'c')) {}
+  }).rejects.toThrow(TaskResyncRequired);
 });

@@ -14,7 +14,6 @@ import {
 import { CaptureComposer } from '../../../../src/features/captures/composing/capture-composer';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
-import { seedLegacyFrozenDraft } from './legacy-capture-draft';
 
 const receipt = {
   captureId: 'capture',
@@ -23,7 +22,7 @@ const receipt = {
   duplicateUrl: false,
   webPath: '/captures/capture',
 };
-const owner = { userId: 'fixture-user', workspaceId: 'fixture-workspace' };
+const owner = { userId: 'fixture-user' };
 const stores: CaptureStore[] = [];
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -454,170 +453,6 @@ it.each(['reupload', 'text-only'])(
   },
 );
 
-it('requires explicit text-only recovery for a legacy expired upload whose File was not retained', async () => {
-  const store = new CaptureStore(`legacy-${crypto.randomUUID()}`, owner);
-  await store.save({ ...newCaptureDraft(owner), rawText: '旧草稿文字', assetIds: ['expired'] });
-  const writer = createCaptureWriterApi(
-    createBackendClient(
-      'https://kb.test',
-      vi
-        .fn<typeof fetch>()
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
-            status: 404,
-            headers: { 'Content-Type': 'application/problem+json' },
-          }),
-        )
-        .mockResolvedValue(
-          Response.json({
-            code: 'success',
-            desc: '成功',
-            data: {
-              id: receipt.captureId,
-              kind: 'note',
-              source: 'web',
-              rawText: 'Original',
-              sourceUrl: null,
-              userTitle: null,
-              note: null,
-              displayTitle: 'Original',
-              assetIds: [],
-              organizationState: 'pending',
-              archivedFrom: null,
-              revision: receipt.revision,
-              trashedAt: null,
-              createdAt: '2026-11-07T00:00:00Z',
-              updatedAt: '2026-11-07T00:00:00Z',
-              linkedDocuments: [],
-            },
-          }),
-        ),
-    ),
-  );
-  const view = setup({ store, create: writer.create });
-  fireEvent.click(await screen.findByRole('button', { name: /^保存$/ }));
-  await screen.findByText(/附件已失效/);
-  expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
-  await screen.findByText('内容已放进收集箱');
-  expect(view.create.mock.calls[1]?.[0].assetIds).toEqual([]);
-});
-
-it.each([
-  { count: 1, recovery: 'remove' },
-  { count: 2, recovery: 'replace' },
-  { count: 2, recovery: 'text-only' },
-])(
-  'keeps $count unresolved legacy assets after new File retry and reopen until explicit $recovery',
-  async ({ count, recovery }) => {
-    const store = new CaptureStore(`mixed-legacy-${crypto.randomUUID()}`, owner);
-    const legacy = Array.from({ length: count }, (_, index) => `legacy-${index}`);
-    const file = new File(['new image'], 'new.png', { type: 'image/png' });
-    await store.save({
-      ...newCaptureDraft(owner),
-      rawText: '混合旧附件和新图片',
-      assetIds: [...legacy, 'uploaded-new'],
-      completedUploads: [{ id: 'new-file', assetId: 'uploaded-new', file }],
-    });
-    let calls = 0;
-    const writer = createCaptureWriterApi(
-      createBackendClient('https://kb.test', async () =>
-        ++calls === 1
-          ? new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
-              status: 404,
-              headers: { 'Content-Type': 'application/problem+json' },
-            })
-          : Response.json({
-              code: 'success',
-              desc: '成功',
-              data: {
-                id: receipt.captureId,
-                kind: 'note',
-                source: 'web',
-                rawText: 'Original',
-                sourceUrl: null,
-                userTitle: null,
-                note: null,
-                displayTitle: 'Original',
-                assetIds: [],
-                organizationState: 'pending',
-                archivedFrom: null,
-                revision: receipt.revision,
-                trashedAt: null,
-                createdAt: '2026-11-07T00:00:00Z',
-                updatedAt: '2026-11-07T00:00:00Z',
-                linkedDocuments: [],
-              },
-            }),
-      ),
-    );
-    let uploadCount = 0;
-    const upload: AssetApi['upload'] = async () =>
-      ({ id: `fresh-${++uploadCount}` }) as Awaited<ReturnType<AssetApi['upload']>>;
-    const first = setup({ store, create: writer.create, upload });
-    fireEvent.click(await screen.findByRole('button', { name: /^保存$/ }));
-    await screen.findByText(/附件已失效/);
-    const oldOperation = first.create.mock.calls[0]![0].clientOperationId;
-    fireEvent.click(screen.getByRole('button', { name: '重试上传' }));
-    await screen.findByText('已上传 1 张图片');
-    expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
-    await waitFor(async () => expect((await store.latest())?.assetIds).toEqual(['fresh-1']));
-    expect((await store.latest())?.unresolvedAssetIds).toEqual(legacy);
-    first.unmount();
-    const next = setup({ store, create: writer.create, upload });
-    await screen.findByText('已上传 1 张图片');
-    expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: /移除失效附件/ })).toHaveLength(count);
-    if (recovery === 'text-only') fireEvent.click(screen.getByRole('button', { name: '仅保存文字和链接' }));
-    else {
-      for (let index = 0; index < count; index++) {
-        if (recovery === 'remove') fireEvent.click(screen.getAllByRole('button', { name: /移除失效附件/ })[0]!);
-        else {
-          fireEvent.change(screen.getAllByLabelText(/选择图片替换失效附件/)[0]!, {
-            target: { files: [new File([`replacement ${index}`], `replacement-${index}.png`, { type: 'image/png' })] },
-          });
-          await screen.findByText(`已上传 ${index + 2} 张图片`);
-        }
-        if (index < count - 1) expect(screen.getByRole('button', { name: /^保存$/ })).toBeDisabled();
-      }
-      fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
-    }
-    await screen.findByText('内容已放进收集箱');
-    expect(calls).toBe(2);
-    const body = next.create.mock.calls[0]![0];
-    expect(body.clientOperationId).not.toBe(oldOperation);
-    expect(body.assetIds).toEqual(
-      recovery === 'text-only'
-        ? []
-        : Array.from({ length: recovery === 'replace' ? count + 1 : 1 }, (_, index) => `fresh-${index + 1}`),
-    );
-    expect(await store.latest()).toBeUndefined();
-  },
-);
-
-it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
-  'two composers checkpoint historical %s frozen input without resurrecting the acknowledged request',
-  async algorithm => {
-    const name = `historical-composers-${crypto.randomUUID()}`;
-    const legacy = await seedLegacyFrozenDraft(name, algorithm);
-    const storeA = new CaptureStore(name, owner),
-      storeB = new CaptureStore(name, owner);
-    const first = setup({ store: storeA });
-    const second = setup({ store: storeB });
-    await within(first.dialog).findByRole('button', { name: '重试保存', hidden: true });
-    await within(second.dialog).findByRole('button', { name: '重试保存', hidden: true });
-    fireEvent.click(within(first.dialog).getByRole('button', { name: '重试保存', hidden: true }));
-    await within(first.dialog).findByText('内容已放进收集箱');
-    expect(await storeA.latest()).toBeUndefined();
-    second.confirmLeave.mockResolvedValue(true);
-    fireEvent.click(within(second.dialog).getByRole('button', { name: '关闭收集', hidden: true }));
-    await waitFor(() => expect(second.onClose).toHaveBeenCalledOnce());
-    expect(await storeB.latest()).toBeUndefined();
-    expect(second.create).not.toHaveBeenCalled();
-    expect(first.create.mock.calls[0]?.[0].clientOperationId).toBe(legacy.clientOperationId);
-  },
-);
-
 function replacementSession() {
   const storage = new Map<string, string>();
   const dependencies = {
@@ -708,7 +543,7 @@ it('keeps upload bytes with the original owner and ignores upload completion aft
   await session.signIn('a@example.test', 'fixture');
   const name = `identity-upload-${crypto.randomUUID()}`;
   const store = new CaptureStore(name, owner);
-  const other = new CaptureStore(name, { userId: 'other', workspaceId: owner.workspaceId });
+  const other = new CaptureStore(name, { userId: 'other' });
   stores.push(store, other);
   let finish: ((asset: Awaited<ReturnType<AssetApi['upload']>>) => void) | undefined;
   let signal: AbortSignal | undefined;
@@ -798,7 +633,6 @@ it('does not close a new owner dialog when the old owner draft checkpoint settle
   const storeA = new CaptureStore(`close-owner-a-${crypto.randomUUID()}`, owner);
   const storeB = new CaptureStore(`close-owner-b-${crypto.randomUUID()}`, {
     userId: 'other',
-    workspaceId: owner.workspaceId,
   });
   stores.push(storeA, storeB);
   await storeA.save({ ...newCaptureDraft(storeA.owner), rawText: '原账号内容' });

@@ -1,0 +1,400 @@
+import { BackendApiError } from '@dontskb/api-client';
+import { Button } from '@dontskb/ui/kit/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
+import { ModelProfileEditor } from './model-profile-editor';
+import { type ProfileSaveIntent, readProfileIntent, readProfileIntents } from './model-profile-intent';
+import type {
+  ModelArchiveMutation,
+  ModelCatalog,
+  ModelDefaultMutation,
+  ModelProfile,
+  ModelProfileMutation,
+  ModelProfilesApi,
+  ModelSelection,
+} from './model-profiles-api';
+import { SettingsGroup, SettingsRow } from './settings-layout';
+
+type Intent =
+  | { kind: 'default'; body: ModelDefaultMutation }
+  | { kind: 'archive'; id: string; body: ModelArchiveMutation }
+  | { kind: 'update'; id: string; body: ModelProfileMutation };
+export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfilesApi; scope?: string }) {
+  const intentKey = `dontskb:model-profiles-intent:v1:${scope}`;
+  const readIntent = (): Intent | null => {
+    try {
+      const value = listModelIntents(intentKey)[0] as Intent | null;
+      if (
+        !value ||
+        !['default', 'archive', 'update'].includes(value.kind) ||
+        !/^[0-9a-f-]{36}$/i.test(value.body.operationId)
+      )
+        return null;
+      if (value.kind === 'update' && value.body.apiKey != null) return null;
+      return value;
+    } catch {
+      return null;
+    }
+  };
+  const cache = useQueryClient();
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [editor, setEditor] = useState<ModelProfile | 'new' | null>(null);
+  const [recovery, setRecovery] = useState(() => readProfileIntent(scope));
+  const [selectedRecovery, setSelectedRecovery] = useState<ProfileSaveIntent | null>(null);
+  const recoveries = readProfileIntents(scope);
+  const [archive, setArchive] = useState<ModelProfile | null>(null);
+  const [replacement, setReplacement] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Intent | null>(readIntent);
+  const [error, setError] = useState<string | null>(() => (pending ? '操作结果尚未确认，重试将沿用同一操作。' : null));
+  const request = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      request.current++;
+    };
+  }, []);
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key?.startsWith('dontskb:model-')) {
+        setRecovery(readProfileIntent(scope));
+        if (!busy) {
+          const value = readIntent();
+          setPending(value);
+          if (value) setError('操作结果尚未确认，重试将沿用同一操作。');
+        }
+      }
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [scope, busy]);
+  const load = useCallback(
+    async (cursor?: string) => {
+      const current = ++request.current;
+      setBusy(true);
+      if (!pending) setError(null);
+      try {
+        const page = await api.list(cursor);
+        if (!mounted.current || current !== request.current) return;
+        if (
+          cursor &&
+          catalog &&
+          (page.revision !== catalog.revision ||
+            page.defaultSource !== catalog.defaultSource ||
+            page.defaultProfileId !== catalog.defaultProfileId)
+        ) {
+          setError('模型目录已变化，请重新读取。');
+          return;
+        }
+        setCatalog(cursor && catalog ? { ...page, items: [...catalog.items, ...page.items] } : page);
+      } catch {
+        if (mounted.current && current === request.current) setError('无法读取模型目录，请重试。');
+      } finally {
+        if (mounted.current && current === request.current) setBusy(false);
+      }
+    },
+    [api, catalog, pending],
+  );
+  useEffect(() => {
+    void load();
+  }, [api]);
+  function selection(profile: ModelProfile): ModelSelection {
+    return {
+      source: 'personal',
+      profileId: profile.id,
+      expectedModelVersion: profile.configurationVersionId,
+      expectedRevision: profile.revision,
+      catalogRevision: catalog!.revision,
+    };
+  }
+  function replacementSelection(value: string): ModelSelection | null {
+    const profile = catalog?.items.find(item => item.id === value && item.enabled && !item.archived);
+    return profile ? selection(profile) : null;
+  }
+  async function execute(intent: Intent) {
+    if (busy) return;
+    try {
+      const existing = readIntent();
+      if (existing && existing.body.operationId !== intent.body.operationId) {
+        setPending(existing);
+        setError('已有未确认的模型操作，请在原页面核实。');
+        return;
+      }
+      writeModelIntent(intentKey, intent.body.operationId, intent);
+    } catch {
+      setError('无法保存操作意图，请检查浏览器存储。');
+      return;
+    }
+    setPending(intent);
+    setBusy(true);
+    setError(null);
+    try {
+      if (intent.kind === 'default') await api.selectDefault(intent.body);
+      else if (intent.kind === 'archive') await api.archive(intent.id, intent.body);
+      else await api.update(intent.id, intent.body);
+      if (!mounted.current) return;
+      clearModelIntent(intentKey, intent.body.operationId);
+      const remainingIntent = readIntent();
+      setPending(remainingIntent);
+      if (remainingIntent) setError('操作结果尚未确认，重试将沿用同一操作。');
+      setArchive(null);
+      setReplacement('');
+      await load();
+      if (remainingIntent) setError('操作结果尚未确认，重试将沿用同一操作。');
+      void cache.invalidateQueries({ queryKey: ['personal-agent'] });
+    } catch (failure) {
+      if (!mounted.current) return;
+      if (failure instanceof BackendApiError && failure.code === 'operation_conflict') {
+        setError('操作结果尚未确认，重试将沿用同一操作。');
+      } else if (
+        failure instanceof BackendApiError &&
+        (failure.code === 'revision_conflict' || failure.status === 409)
+      ) {
+        clearModelIntent(intentKey, intent.body.operationId);
+        setPending(readIntent());
+        setError('模型目录已变化，请重新读取后再操作。');
+      } else if (failure instanceof BackendApiError && failure.status >= 400 && failure.status < 500) {
+        clearModelIntent(intentKey, intent.body.operationId);
+        setPending(readIntent());
+        setError('操作未保存，请检查模型状态。');
+      } else setError('操作结果尚未确认，重试将沿用同一操作。');
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+  if (editor)
+    return (
+      <ModelProfileEditor
+        key={editor === 'new' ? 'new' : editor.id}
+        api={api}
+        profile={editor === 'new' ? null : editor}
+        scope={scope}
+        recoveryIntent={selectedRecovery}
+        onClose={() => {
+          setRecovery(readProfileIntent(scope));
+          setSelectedRecovery(null);
+          setEditor(null);
+        }}
+        onSaved={() => {
+          setRecovery(readProfileIntent(scope));
+          setSelectedRecovery(null);
+          setEditor(null);
+          void load();
+          void cache.invalidateQueries({ queryKey: ['personal-agent'] });
+        }}
+      />
+    );
+  if (!catalog)
+    return (
+      <div role={error ? 'alert' : 'status'}>
+        {error ?? '正在读取模型目录…'}
+        {error && (
+          <Button size="sm" onClick={() => void load()}>
+            重新读取
+          </Button>
+        )}
+      </div>
+    );
+  const currentDefault = catalog.defaultProfileId
+    ? (catalog.items.find(item => item.id === catalog.defaultProfileId)?.name ?? '已选择的模型')
+    : '选择默认模型';
+  const options = catalog.items.filter(item => item.id !== archive?.id && item.enabled && !item.archived);
+  return (
+    <div className="min-w-0">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs text-kb-fg-muted">保存配置与选择默认模型分别进行。</p>
+        </div>
+        <Button variant="primary" size="sm" disabled={busy || !!pending || !!recovery} onClick={() => setEditor('new')}>
+          添加模型
+        </Button>
+      </div>
+      {recoveries.map(item => (
+        <div key={item.body.operationId} role="status" className="mb-3 text-sm text-kb-warning">
+          有未确认的模型保存：{item.body.name}。
+          <Button
+            size="sm"
+            disabled={busy || !!pending}
+            onClick={() => {
+              setSelectedRecovery(item);
+              setEditor(item.profile ?? 'new');
+            }}
+          >
+            恢复未确认保存
+          </Button>
+        </div>
+      ))}
+      <SettingsGroup title="默认模型">
+        <SettingsRow label={currentDefault} description="只影响新会话；已有会话保留自己的选择。" />
+      </SettingsGroup>
+      <SettingsGroup title="已保存模型">
+        {catalog.items.length ? (
+          catalog.items.map(profile => (
+            <SettingsRow
+              key={profile.id}
+              label={profile.name}
+              description={`${profile.modelName} · ${new URL(profile.baseUrl).host}${profile.enabled ? '' : ' · 已暂停'}${catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal' ? ' · 默认' : ''}`}
+              control={
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !!pending || !!recovery}
+                    onClick={() => setEditor(profile)}
+                  >
+                    编辑
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !!pending || !!recovery}
+                    onClick={() =>
+                      void execute({
+                        kind: 'update',
+                        id: profile.id,
+                        body: {
+                          operationId: crypto.randomUUID(),
+                          baseRevision: profile.revision,
+                          name: profile.name,
+                          baseUrl: profile.baseUrl,
+                          modelName: profile.modelName,
+                          apiKey: null,
+                          enabled: !profile.enabled,
+                          reasoningSummary: profile.reasoningSummary,
+                          reasoningEffort: profile.options.reasoningEffort ?? null,
+                          maxOutputTokens: profile.options.maxOutputTokens,
+                          requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
+                          supportedEfforts: profile.supportedEfforts,
+                          supportsVision: profile.supportsVision ?? null,
+                        },
+                      })
+                    }
+                  >
+                    {profile.enabled ? '暂停新任务' : '恢复新任务'}
+                  </Button>
+                  {profile.enabled &&
+                    !(catalog.defaultSource === 'personal' && catalog.defaultProfileId === profile.id) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || !!pending || !!recovery}
+                        onClick={() =>
+                          void execute({
+                            kind: 'default',
+                            body: {
+                              operationId: crypto.randomUUID(),
+                              catalogRevision: catalog.revision,
+                              selection: selection(profile),
+                            },
+                          })
+                        }
+                      >
+                        设为默认
+                      </Button>
+                    )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !!pending || !!recovery}
+                    onClick={() => {
+                      setArchive(profile);
+                      setReplacement('');
+                    }}
+                  >
+                    移除
+                  </Button>
+                </div>
+              }
+            />
+          ))
+        ) : (
+          <SettingsRow label="还没有保存的模型" description="添加模型后可选择用于新会话。" />
+        )}
+      </SettingsGroup>
+      {catalog.nextCursor && (
+        <Button
+          size="sm"
+          disabled={busy || !!pending || !!recovery}
+          onClick={() => void load(catalog.nextCursor ?? undefined)}
+        >
+          加载更多
+        </Button>
+      )}
+      {archive && (
+        <section aria-label="移除模型" className="my-3 rounded-kb-card border border-kb-line p-3">
+          <p>归档“{archive.name}”？已保存的历史任务不会改变。</p>
+          {catalog.defaultSource === 'personal' && catalog.defaultProfileId === archive.id && (
+            <>
+              <label htmlFor="model-replacement">选择替代默认模型</label>
+              <Select value={replacement} onValueChange={setReplacement}>
+                <SelectTrigger id="model-replacement">
+                  <SelectValue placeholder="请选择" />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map(item => (
+                    <SelectItem value={item.id} key={item.id}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!options.length && <p>请先添加可用模型，再移除默认模型。</p>}
+            </>
+          )}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={
+                busy ||
+                !!pending ||
+                (catalog.defaultSource === 'personal' &&
+                  catalog.defaultProfileId === archive.id &&
+                  !replacementSelection(replacement))
+              }
+              onClick={() =>
+                void execute({
+                  kind: 'archive',
+                  id: archive.id,
+                  body: {
+                    operationId: crypto.randomUUID(),
+                    baseRevision: archive.revision,
+                    catalogRevision: catalog.revision,
+                    replacement: replacementSelection(replacement),
+                  },
+                })
+              }
+            >
+              确认移除
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy || !!pending || !!recovery}
+              onClick={() => setArchive(null)}
+            >
+              取消
+            </Button>
+          </div>
+        </section>
+      )}
+      {error && (
+        <div role="alert" className="my-3 text-sm text-kb-warning">
+          {error}
+          {pending ? (
+            <Button size="sm" disabled={busy} onClick={() => void execute(pending)}>
+              核实并重试
+            </Button>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => void load()}>
+              重新读取
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

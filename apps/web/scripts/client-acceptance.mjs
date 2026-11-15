@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
@@ -19,6 +19,16 @@ for (const value of [origin, backend]) {
 }
 assert.ok(username && password && process.env.DONTS_TEST_REPORT);
 const checks = [];
+const screenshotDirectory = join(dirname(process.env.DONTS_TEST_REPORT), 'screenshots');
+await mkdir(screenshotDirectory, { recursive: true });
+async function captureScreen(name, target = page) {
+  const hasPassword = await target
+    .locator('input[type=password]')
+    .evaluateAll(inputs => inputs.some(input => input.value.length > 0));
+  assert.equal(hasPassword, false, 'Never capture a populated password field');
+  await target.screenshot({ path: join(screenshotDirectory, name + '.png'), fullPage: true });
+}
+
 const directUploadRequests = [];
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -88,6 +98,7 @@ async function uploadFixture(bytes, fileName, contentType, token) {
   assert.ok(uploaded.ok || uploaded.status === 412, `Fixture S3 PUT returned HTTP ${uploaded.status}`);
   return call('POST', `/api/v1/assets/uploads/${ticket.asset.id}/complete`, undefined, token, 201);
 }
+
 function native(text, blockId = randomUUID()) {
   return {
     schemaVersion: 4,
@@ -190,13 +201,14 @@ try {
   assert.equal(login.status(), 200, 'Real Java login must succeed');
   const token = (await authenticatedRequest).headers().authorization.slice('Bearer '.length);
   assert.equal((await call('GET', '/api/v1/application', undefined, token)).webOrigin, origin);
-  await expect(page.getByRole('button', { name: '新建文章', exact: true }).first()).toBeVisible();
+  await captureScreen('app-after-login');
+  await expect(page.getByRole('button', { name: '新建页面', exact: true }).first()).toBeVisible();
   checks.push('real UI login and authenticated workspace');
 
   const creation = page.waitForResponse(
     response => new URL(response.url()).pathname === '/api/v1/documents' && response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: '新建文章', exact: true }).first().click();
+  await page.getByRole('button', { name: '新建页面', exact: true }).first().click();
   const created = await creation;
   assert.equal(created.status(), 201, 'Real UI document creation must return 201');
   const documentId = (await created.json()).data.id;
@@ -222,12 +234,15 @@ try {
     )
     .toBe(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: '真实写作验收', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(title).toHaveValue('真实写作验收');
   await expect(editor).toContainText('ClientBrowserNeedle');
   const documentUrl = page.url();
-  checks.push('UI create, title Enter focus, native v4 autosave and reload');
+  checks.push('UI create, title Enter focus, native wire v4 autosave and reload');
+  await captureScreen('document-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toBeVisible();
+  await captureScreen('document-mobile');
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   const snapshot = await call('GET', `/api/v1/documents/${documentId}`, undefined, token);
   await call(
@@ -255,7 +270,7 @@ try {
 
   await page.getByRole('link', { name: '收集箱', exact: true }).first().click();
   await expect(page.getByText('收集箱', { exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: '新建收集', exact: true }).click();
+  await page.getByRole('button', { name: '添加图片或文件', exact: true }).click();
   const composer = page.getByRole('dialog', { name: '收集', exact: true });
   await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill('ClientCaptureNeedle 真实收集');
   const captureCreation = page.waitForResponse(
@@ -267,18 +282,19 @@ try {
   await page.reload();
   await expect(page.getByText('ClientCaptureNeedle 真实收集', { exact: false }).first()).toBeVisible();
   checks.push('existing capture composer persists and workbench reloads a real Java capture');
+  await captureScreen('capture-workbench');
 
-  await page.getByRole('checkbox', { name: '选择卡片：ClientCaptureNeedle 真实收集', exact: true }).check();
-  await page.getByRole('button', { name: '合并为一个页面', exact: true }).click();
+  await page.getByRole('checkbox', { name: '选择：ClientCaptureNeedle 真实收集', exact: true }).check();
+  await page.getByRole('button', { name: '合并成新文章', exact: true }).click();
   await page.getByRole('textbox', { name: '整理页面标题', exact: true }).fill('真实材料整理页面');
   const beforeConversion = (await call('GET', '/api/v1/documents', undefined, token)).length;
-  await page.getByRole('button', { name: '预览原文合并', exact: true }).click();
+  await page.getByRole('button', { name: '生成预览', exact: true }).click();
   await expect(page.getByRole('button', { name: '确认生成页面', exact: true })).toBeEnabled();
   assert.equal((await call('GET', '/api/v1/documents', undefined, token)).length, beforeConversion);
   await page.getByRole('button', { name: '确认生成页面', exact: true }).click();
   await expect(page.getByRole('heading', { name: '整理完成', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '打开整理页面 →', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '真实材料整理页面', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '打开页面', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('真实材料整理页面');
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('ClientCaptureNeedle');
   checks.push('existing capture workflow previews without writes then confirms a native knowledge page');
 
@@ -292,9 +308,20 @@ try {
   );
   await page.goto(origin + '/captures/' + metadataCapture.id);
   const metadataPanel = page.getByRole('region', { name: '链接预览', exact: true });
-  await expect(metadataPanel.getByText('暂时没有网页预览，原始内容已保留。', { exact: true })).toBeVisible();
-  await metadataPanel.getByRole('button', { name: '重新读取网页信息', exact: true }).click();
-  await expect(metadataPanel.getByText('暂时没有网页预览，原始内容已保留。', { exact: true })).toBeVisible();
+  await expect(metadataPanel.getByText('预览不可用 ·', { exact: true })).toBeVisible();
+  const metadataRetry = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === `/api/v1/captures/${metadataCapture.id}/url-preview` &&
+      response.request().method() === 'POST',
+  );
+  await metadataPanel.getByRole('button', { name: '重试', exact: true }).click();
+  assert.equal((await metadataRetry).status(), 200);
+  await expect
+    .poll(
+      async () => (await call('GET', `/api/v1/captures/${metadataCapture.id}/url-preview`, undefined, token)).status,
+    )
+    .toBe('unavailable');
+  await expect(metadataPanel.getByText('预览不可用 ·', { exact: true })).toBeVisible();
   const metadataRetained = await call('GET', '/api/v1/captures/' + metadataCapture.id, undefined, token);
   assert.equal(metadataRetained.revision, 1);
   assert.equal(metadataRetained.rawText, metadataSource);
@@ -327,6 +354,7 @@ try {
     { previewId: sitePreview.preview.id, operationId: randomUUID() },
     token,
   );
+  assert.equal((await fetch(origin + `/blog/${siteKey}`)).status, 200);
   const post = await call(
     'POST',
     '/api/v1/publishing/posts/drafts',
@@ -357,15 +385,36 @@ try {
     { previewId: preview.preview.id, operationId: randomUUID() },
     token,
   );
+  assert.equal((await fetch(origin + `/blog/${siteKey}`)).status, 200);
   const reader = await context.newPage();
   await reader.goto(origin + `/blog/${siteKey}/real-article`);
   await expect(reader.getByRole('heading', { name: '公开写作验收', exact: true })).toBeVisible();
   await expect(reader.getByText('ClientBrowserNeedle 中文正文与原生编辑器保存。', { exact: true })).toBeVisible();
   assert.equal(await reader.locator('input[type=password]').count(), 0);
-  checks.push('real frozen publication and existing Astro reader through the unified origin');
+  checks.push('real frozen publication and Java template pages through the unified origin');
+  // Playwright visibility does not account for an ancestor's fade-in opacity.
+  for (const content of [
+    reader.getByRole('heading', { name: '公开写作验收', exact: true }),
+    reader.getByText('ClientBrowserNeedle 中文正文与原生编辑器保存。', { exact: true }),
+  ]) {
+    await expect
+      .poll(() =>
+        content.evaluate(element => {
+          for (let current = element; current; current = current.parentElement) {
+            if (Number(getComputedStyle(current).opacity) < 0.999) return false;
+            if (current.getAnimations().some(animation => animation.playState === 'running' || animation.pending))
+              return false;
+          }
+          return true;
+        }),
+      )
+      .toBe(true);
+  }
+  await captureScreen('public-reader', reader);
   await reader.close();
 
   await page.goto(documentUrl);
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).click();
   await page.getByRole('button', { name: '发布到博客', exact: true }).click();
   const wizard = page.getByRole('dialog', { name: '更新博客文章', exact: true });
   await wizard.getByRole('button', { name: '下一步', exact: true }).click();
@@ -379,8 +428,12 @@ try {
   ).toBeVisible();
   await expect(wizard.getByRole('button', { name: '确认发布这个版本', exact: true })).toBeEnabled();
   await wizard.getByRole('button', { name: '确认发布这个版本', exact: true }).click();
-  await expect(wizard.getByRole('heading', { name: '博客文章已更新', exact: true })).toBeVisible();
+  await expect(wizard.getByRole('heading', { name: '文章更新已确认', exact: true })).toBeVisible();
+  await expect(wizard.getByText('公开页面已更新，可以通过下方链接查看。', { exact: true })).toBeVisible({
+    timeout: 180_000,
+  });
   checks.push('existing publication wizard, isolated real reader preview, explicit confirmation');
+  await captureScreen('publication-result');
 
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6BzQAAAAASUVORK5CYII=',
@@ -397,13 +450,10 @@ try {
     201,
   );
   await page.goto(origin + '/documents/' + uploadProof.id);
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
   const proofEditor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(proofEditor).toBeVisible();
   await proofEditor.click();
   await proofEditor.press('ControlOrMeta+End');
-  const expandToolbar = page.getByRole('button', { name: '展开编辑工具栏', exact: true });
-  if (await expandToolbar.isVisible()) await expandToolbar.click();
   const observedUploads = [];
   const observeUpload = request => {
     const url = new URL(request.url());
@@ -421,9 +471,10 @@ try {
         /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(new URL(response.url()).pathname) &&
         response.request().method() === 'POST',
     );
-    await page.locator('summary[aria-label="插入"]').click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/');
     const choosing = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: '插入图片', exact: true }).click();
+    await page.getByRole('option', { name: '图片 上传并插入图片', exact: true }).click();
     await (await choosing).setFiles({ name: 'ui-direct.png', mimeType: 'image/png', buffer: png });
     const prepared = await preparing;
     assert.equal(prepared.status(), 201);
@@ -502,7 +553,7 @@ try {
       })),
     );
     checks.push(
-      'real toolbar file selection sends JSON metadata to API and credential-free PNG bytes to cross-origin S3 with CORS',
+      'real editor slash-menu file selection sends JSON metadata to API and credential-free PNG bytes to cross-origin S3 with CORS',
     );
     let untrustedPreflight;
     try {
@@ -543,13 +594,10 @@ try {
     201,
   );
   await page.goto(origin + '/documents/' + retryProof.id);
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
   const retryEditor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(retryEditor).toBeVisible();
   await retryEditor.click();
   await retryEditor.press('ControlOrMeta+End');
-  const retryToolbar = page.getByRole('button', { name: '展开编辑工具栏', exact: true });
-  if (await retryToolbar.isVisible()) await retryToolbar.click();
   const retryRequests = [];
   const blockedConfirmations = [];
   const observeRetry = request => {
@@ -594,9 +642,10 @@ try {
       response =>
         new URL(response.url()).pathname === '/api/v1/assets/uploads' && response.request().method() === 'POST',
     );
-    await page.locator('summary[aria-label="插入"]').click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/');
     const choosingRetry = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: '插入图片', exact: true }).click();
+    await page.getByRole('option', { name: '图片 上传并插入图片', exact: true }).click();
     await (await choosingRetry).setFiles({ name: 'ui-retry.png', mimeType: 'image/png', buffer: png });
     const firstPreparation = await preparingRetry;
     assert.equal(firstPreparation.status(), 201);
@@ -734,7 +783,6 @@ try {
   assert.equal((await fetch(backend + `/api/v1/assets/${image.id}/content`)).status, 401);
   checks.push('private S3 upload and real image NodeView loads authenticated bytes');
 
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
   await context.setOffline(true);
   await editor.click();
   await editor.press('ControlOrMeta+End');
@@ -743,8 +791,7 @@ try {
   const unchanged = await call('GET', `/api/v1/documents/${documentId}`, undefined, token);
   assert.ok(!JSON.stringify(unchanged.content).includes('OfflineDurableNeedle'));
   await context.setOffline(false);
-  const retry = page.getByRole('button', { name: '尚未同步', exact: true });
-  if (await retry.isVisible()) await retry.click();
+  await page.getByRole('button', { name: '重试保存', exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -768,12 +815,19 @@ try {
   await page.goto(origin + '/settings');
   await page
     .getByRole('navigation', { name: '设置分类', exact: true })
-    .getByRole('button', { name: '连接与授权', exact: true })
+    .getByRole('button', { name: '设备与会话', exact: true })
     .click();
   await expect(page.getByText('浏览器验收CLI设备', { exact: false }).first()).toBeVisible();
-  await page.getByRole('button', { name: '撤销授权', exact: true }).click();
   await page
-    .getByRole('dialog', { name: '撤销此 CLI 授权？', exact: true })
+    .getByRole('region', { name: '设备授权', exact: true })
+    .locator('div')
+    .filter({ hasText: '浏览器验收CLI设备' })
+    .filter({ has: page.getByRole('button', { name: '撤销', exact: true }) })
+    .last()
+    .getByRole('button', { name: '撤销', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: '撤销此设备授权？', exact: true })
     .getByRole('button', { name: '撤销授权', exact: true })
     .click();
   await expect
@@ -927,7 +981,7 @@ try {
     .getByRole('button', { name: '数据管理', exact: true })
     .click();
   const beforeImport = await call('GET', '/api/v1/documents', undefined, token);
-  await page.getByRole('button', { name: '选择要导入的内容', exact: true }).click();
+  await page.getByRole('button', { name: '导入…', exact: true }).click();
   const importer = page.getByRole('dialog', { name: '导入 Markdown 与 HTML', exact: true });
   await importer.locator('input[type=file]').setInputFiles([
     {
@@ -971,7 +1025,7 @@ try {
     .getByRole('button', { name: '数据管理', exact: true })
     .click();
 
-  await page.getByRole('button', { name: '选择要导出的页面', exact: true }).click();
+  await page.getByRole('button', { name: '导出…', exact: true }).click();
   const exporter = page.getByRole('dialog', { name: '导出 Markdown 与附件', exact: true });
   await exporter.getByRole('checkbox', { name: '真实写作验收', exact: true }).check();
   const downloading = page.waitForEvent('download');
@@ -1063,6 +1117,7 @@ try {
     { previewId: semanticPreview.preview.id, operationId: randomUUID() },
     token,
   );
+  assert.equal((await fetch(origin + `/blog/${siteKey}`)).status, 200);
   const semanticReader = await context.newPage();
   await semanticReader.goto(origin + `/blog/${siteKey}/node-objects`);
   await expect(semanticReader.getByRole('heading', { name: '默认标题语义', level: 1, exact: true })).toBeVisible();
@@ -1086,8 +1141,8 @@ try {
 
   assert.deepEqual(failedBusiness, [], 'Business requests must not fail with server errors');
   assert.ok(
-    ![...requests].some(request => /agent|conversations|\/workspaces|\/auth\/refresh/.test(request)),
-    'Deferred Agent or legacy workspace/refresh endpoints must not be requested',
+    ![...requests].some(request => /\/workspaces(?:\/|$)|\/auth\/refresh(?:\/|$)/.test(request)),
+    'Legacy workspace/refresh endpoints must not be requested',
   );
   await writeFile(
     process.env.DONTS_TEST_REPORT,
@@ -1096,6 +1151,7 @@ try {
   );
   console.log(`Passed ${checks.length} real Java/client acceptance groups.`);
 } catch (error) {
+  await captureScreen('failure-app').catch(() => {});
   await writeFile(
     process.env.DONTS_TEST_REPORT,
     JSON.stringify(

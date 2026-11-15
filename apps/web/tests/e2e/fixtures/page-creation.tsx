@@ -43,11 +43,11 @@ const outlineContent: EditorDocument = {
 };
 const parent: DocumentSnapshot = {
   id: 'fixture-parent',
-  workspaceId: 'fixture-workspace',
+  ownerId: 'fixture-workspace',
   title: '原页面',
   revision: 1,
   updatedAt: new Date().toISOString(),
-  contentSchemaVersion: 2,
+  contentSchemaVersion: 10,
   content: outlineMode ? outlineContent : createEmptyDocument('fixture-parent-block'),
 };
 if (sidebarMode) parent.title = '开始使用 DontsKb';
@@ -220,7 +220,7 @@ const versions: DocumentVersionApi = {
           id: crypto.randomUUID(),
           documentId,
           revision,
-          contentSchemaVersion: 2,
+          contentSchemaVersion: 10,
           title: documents.get(documentId)!.title,
           actorId: 'fixture',
           source: 'web',

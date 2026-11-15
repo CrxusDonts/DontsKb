@@ -36,7 +36,6 @@ const state = vi.hoisted(() => ({
 vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
   usePersonalAgent: () => state,
 }));
-vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true, legacyAgentEnabled: false }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (
     <a href={to} {...props}>
@@ -82,6 +81,7 @@ it('provides a clear-search action only for a real search with no results', () =
   render(<AgentCenter />);
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索会话' }), { target: { value: '不存在' } });
   fireEvent.click(screen.getByRole('button', { name: '清除搜索' }));
+  fireEvent.click(screen.getByRole('button', { name: '更早' }));
   expect(screen.getByRole('button', { name: '已有会话' })).toBeVisible();
 });
 it('keeps read failures distinct from an empty account and offers retry', () => {

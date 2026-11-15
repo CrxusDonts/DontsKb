@@ -3,7 +3,6 @@ import type { CaptureCreateInput } from '../capture-api';
 
 export interface CaptureOwner {
   userId: string;
-  workspaceId?: string;
 }
 
 export interface CaptureUploadDraft {
@@ -24,8 +23,6 @@ export interface CaptureDraft {
   /** Keep confirmed upload bytes until the card receipt, so expired assets can be reuploaded. */
   completedUploads?: { id: string; assetId: string; file: File }[];
   assetRecoveryRequired?: boolean;
-  /** 本地文件已丢失的过期附件，需用户明确移除或替换。 */
-  unresolvedAssetIds?: string[];
   updatedAt: number;
   /** 最近保存快照的指纹，用于识别其他标签页留下的旧草稿。 */
   savedFingerprint?: string;
@@ -34,7 +31,7 @@ export interface CaptureDraft {
 }
 export function newCaptureDraft(owner: CaptureOwner): CaptureDraft {
   return {
-    owner: { ...owner },
+    owner: { userId: owner.userId },
     schemaVersion: 1,
     id: crypto.randomUUID(),
     clientOperationId: crypto.randomUUID(),
@@ -44,7 +41,6 @@ export function newCaptureDraft(owner: CaptureOwner): CaptureDraft {
     assetIds: [],
     uploads: [],
     completedUploads: [],
-    unresolvedAssetIds: [],
     updatedAt: Date.now(),
   };
 }
@@ -53,10 +49,41 @@ function supported(draft: StoredDraft | undefined): asserts draft is CaptureDraf
   if (draft && draft.schemaVersion !== 1)
     throw new Error(`草稿版本 ${draft.schemaVersion} 暂不支持，原始草稿已保留。请更新应用后重试。`);
 }
+// Check the actual upgrade transaction, so a database created by another tab
+// between inspection and open cannot run the historical destructive migration.
+function safeIndexedDB(): IDBFactory {
+  return new Proxy(indexedDB, {
+    get(factory, property) {
+      if (property === 'open') return (name: string, version?: number) => {
+        const request = version === undefined ? factory.open(name) : factory.open(name, version);
+        return new Proxy(request, {
+          get(target, key) {
+            const value = Reflect.get(target, key, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+          set(target, key, value) {
+            if (key === 'onupgradeneeded' && typeof value === 'function') {
+              return Reflect.set(target, key, function (event: IDBVersionChangeEvent) {
+                if (event.oldVersion > 0 && event.oldVersion < 30) {
+                  target.transaction?.abort();
+                  return;
+                }
+                value.call(target, event);
+              }, target);
+            }
+            return Reflect.set(target, key, value, target);
+          },
+        });
+      };
+      const value = Reflect.get(factory, property, factory);
+      return typeof value === 'function' ? value.bind(factory) : value;
+    },
+  });
+}
 class CaptureDatabase extends Dexie {
   drafts!: Table<StoredDraft, string>;
   constructor(name: string) {
-    super(name);
+    super(name, { indexedDB: safeIndexedDB(), IDBKeyRange });
     this.version(1).stores({ drafts: 'id, updatedAt' });
     this.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
     this.version(3).stores({ drafts: 'id, updatedAt', receipts: null });
@@ -76,7 +103,7 @@ function comparable(draft: CaptureDraft): string {
     uploads: draft.uploads.map(upload => ({ id: upload.id, status: upload.status })),
     completedUploads: (draft.completedUploads ?? []).map(upload => ({ id: upload.id, assetId: upload.assetId })),
     assetRecoveryRequired: draft.assetRecoveryRequired ?? false,
-    unresolvedAssetIds: draft.unresolvedAssetIds ?? [],
+    unresolvedAssetIds: [],
     submission: draft.submission ?? null,
   });
 }
@@ -112,12 +139,40 @@ export class CaptureStore {
   private readonly database: CaptureDatabase;
   readonly owner: Readonly<CaptureOwner>;
   constructor(name: string, owner: CaptureOwner) {
-    if (!owner?.userId || owner.workspaceId === '') throw new Error('草稿缺少账号归属。');
-    this.owner = Object.freeze({ ...owner });
+    if (!owner?.userId) throw new Error('草稿缺少账号归属。');
+    this.owner = Object.freeze({ userId: owner.userId });
     this.database = new CaptureDatabase(name);
   }
+  private async ensureSafeDatabase(): Promise<void> {
+    if (this.database.isOpen()) return;
+    const existingVersion = await new Promise<number>((resolve, reject) => {
+      const request = indexedDB.open(this.database.name);
+      let absent = false;
+      request.onupgradeneeded = () => {
+        absent = true;
+        request.transaction?.abort();
+      };
+      request.onsuccess = () => {
+        const version = request.result.version;
+        request.result.close();
+        resolve(version);
+      };
+      request.onerror = () => {
+        if (absent && request.error?.name === 'AbortError') resolve(0);
+        else reject(request.error);
+      };
+    });
+    // Dexie stores version 1 as native IndexedDB version 10.
+    if (existingVersion > 0 && existingVersion < 30) throw new Error('旧草稿数据库未打开，原始数据已保留。');
+    try {
+      await this.database.open();
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') throw new Error('旧草稿数据库未打开，原始数据已保留。');
+      throw error;
+    }
+  }
   private owns(draft: StoredDraft | undefined): boolean {
-    return draft?.owner?.userId === this.owner.userId && draft?.owner?.workspaceId === this.owner.workspaceId;
+    return draft?.owner?.userId === this.owner.userId && !('workspaceId' in draft.owner);
   }
   private requireOwner(draft: StoredDraft) {
     if (!this.owns(draft)) throw new Error('草稿账号归属不匹配，原始草稿已保留。');
@@ -125,39 +180,45 @@ export class CaptureStore {
   close() {
     this.database.close();
   }
-  // 指纹只用于判断草稿是否变化。按刚读到的草稿重新计算，避免旧算法把未变草稿误当成新操作。
-  async get(id: string): Promise<CaptureDraft | undefined> {
-    const draft = await this.database.drafts.get(id);
+  // 旧指纹和不完整附件记录不参与恢复，原始记录保持不变。
+  private async current(draft: StoredDraft | undefined): Promise<CaptureDraft | undefined> {
     if (!this.owns(draft)) return undefined;
     supported(draft);
-    return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
+    if (!draft || !Array.isArray(draft.completedUploads)) return undefined;
+    if (draft.uploads.some(upload => !upload.file) ||
+        draft.completedUploads.some(upload => !upload.file) ||
+        draft.assetIds.some(id => !draft.completedUploads!.some(upload => upload.assetId === id))) return undefined;
+    return draft.savedFingerprint === await fingerprint(draft) ? draft : undefined;
+  }
+  async get(id: string): Promise<CaptureDraft | undefined> {
+    await this.ensureSafeDatabase();
+    return this.current(await this.database.drafts.get(id));
   }
   async latest(): Promise<CaptureDraft | undefined> {
-    const collection =
-      this.owner.workspaceId === undefined
-        ? this.database.drafts
-            .where('[owner.userId+updatedAt]')
-            .between([this.owner.userId, Dexie.minKey], [this.owner.userId, Dexie.maxKey])
-            .filter(draft => this.owns(draft))
-        : this.database.drafts
-            .where('[owner.userId+owner.workspaceId+updatedAt]')
-            .between(
-              [this.owner.userId, this.owner.workspaceId, Dexie.minKey],
-              [this.owner.userId, this.owner.workspaceId, Dexie.maxKey],
-            );
-    const draft = await collection.last();
-    supported(draft);
-    return draft ? { ...draft, savedFingerprint: await fingerprint(draft) } : undefined;
+    await this.ensureSafeDatabase();
+    const drafts = await this.database.drafts
+      .where('[owner.userId+updatedAt]')
+      .between([this.owner.userId, Dexie.minKey], [this.owner.userId, Dexie.maxKey])
+      .reverse().toArray();
+    for (const draft of drafts) {
+      const current = await this.current(draft);
+      if (current) return current;
+    }
+    return undefined;
   }
   async save(draft: CaptureDraft): Promise<CaptureDraft> {
+    await this.ensureSafeDatabase();
     this.requireOwner(draft);
     supported(draft);
     const forked = forkDraft(draft);
     const [digest, forkDigest] = await Promise.all([fingerprint(draft), fingerprint(forked)]);
     return this.database.transaction('rw', this.database.drafts, async () => {
       const current = await this.database.drafts.get(draft.id);
-      if (current) this.requireOwner(current);
-      supported(current);
+      if (current) {
+        this.requireOwner(current);
+        supported(current);
+        if (!(await Dexie.waitFor(this.current(current)))) throw new Error('旧草稿不受支持，原始草稿已保留。');
+      }
       if (current && comparable(current) === comparable(draft)) return { ...current, savedFingerprint: digest };
       // 草稿已被其他标签页删除时，未变内容无需重存；有改动的旧草稿会换新 ID，避免复用已删除记录。
       if (!current && draft.savedFingerprint === digest) return draft;
@@ -181,6 +242,7 @@ export class CaptureStore {
     isCurrent: () => boolean = () => true,
     invalidateAssets = false,
   ): Promise<CaptureDraft | undefined> {
+    await this.ensureSafeDatabase();
     this.requireOwner(submitted);
     supported(submitted);
     const { submission: _submission, ...content } = submitted;
@@ -192,14 +254,6 @@ export class CaptureStore {
             assetIds: [],
             completedUploads: [],
             assetRecoveryRequired: true,
-            unresolvedAssetIds: [
-              ...new Set([
-                ...(content.unresolvedAssetIds ?? []),
-                ...content.assetIds.filter(
-                  assetId => !(content.completedUploads ?? []).some(upload => upload.assetId === assetId),
-                ),
-              ]),
-            ],
             uploads: [
               ...content.uploads,
               ...(content.completedUploads ?? []).map(upload => ({
@@ -216,8 +270,11 @@ export class CaptureStore {
     try {
       return await this.database.transaction('rw', this.database.drafts, async () => {
         const current = await this.database.drafts.get(submitted.id);
-        if (current) this.requireOwner(current);
-        supported(current);
+        if (current) {
+          this.requireOwner(current);
+          supported(current);
+          if (!(await Dexie.waitFor(this.current(current)))) throw new Error('旧草稿不受支持，原始草稿已保留。');
+        }
         requireCurrent(isCurrent);
         const matches = current?.updatedAt === submitted.updatedAt && comparable(current) === comparable(submitted);
         const saved = {
@@ -235,12 +292,13 @@ export class CaptureStore {
     }
   }
   async clearIfUnchanged(id: string, updatedAt: number, isCurrent: () => boolean = () => true): Promise<boolean> {
+    await this.ensureSafeDatabase();
     try {
       return await this.database.transaction('rw', this.database.drafts, async () => {
         const current = await this.database.drafts.get(id);
         if (!this.owns(current)) return false;
         supported(current);
-        if (!current || current.updatedAt !== updatedAt) return false;
+        if (!current || current.updatedAt !== updatedAt || !(await Dexie.waitFor(this.current(current)))) return false;
         requireCurrent(isCurrent);
         await this.database.drafts.delete(id);
         // Throwing here rolls back deletion if the owning form closed while IndexedDB yielded.

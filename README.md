@@ -14,7 +14,7 @@
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=flat-square&amp;logo=springboot&amp;logoColor=white" alt="Spring Boot"></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&amp;logo=postgresql&amp;logoColor=white" alt="PostgreSQL"></a>
   <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D?style=flat-square&amp;logo=redis&amp;logoColor=white" alt="Redis"></a>
-  <a href="https://astro.build/"><img src="https://img.shields.io/badge/Astro-BC52EE?style=flat-square&amp;logo=astro&amp;logoColor=white" alt="Astro"></a>
+  <a href="https://www.thymeleaf.org/"><img src="https://img.shields.io/badge/Thymeleaf-005F0F?style=flat-square&amp;logo=thymeleaf&amp;logoColor=white" alt="Thymeleaf"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker"></a>
 </p>
 
@@ -80,7 +80,7 @@ corepack pnpm install
 corepack pnpm dev
 ```
 
-打开 [localhost:5173](http://localhost:5173)。该入口启动现有Web、构建后的Astro reader及Java JAR，不加载旧`.env`或启动Nest。后端不在相邻默认目录时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。根 Compose 只编排客户端，显式连接已有 Java API；后端数据服务与备份恢复由服务端仓库管理。桌面端开发另需Rust与Xcode。
+打开 [localhost:5173](http://localhost:5173)。该入口启动 Web 和 Java JAR；博客由 Java 模板直接读取数据库公开 HTML 提供完整页面，不加载旧`.env`或启动Nest。后端不在相邻默认目录时设置`DONTS_BACKEND_ROOT=/absolute/path/to/backend`。Java修改后重新构建并重启此入口；Web保持热更新。根 Compose 只编排客户端，显式连接已有 Java API；后端数据服务与备份恢复由服务端仓库管理。桌面端开发另需Rust与Xcode。
 
 按影响范围执行 `corepack pnpm test:changed`、`corepack pnpm check:changed`；跨包检查使用 `corepack pnpm verify`。真实数据库、浏览器和恢复演练另按[测试与环境说明](docs/testing-and-environments.md)选择。
 
@@ -93,8 +93,8 @@ flowchart LR
     Reader["博客读者"] --> Entry
     Entry --> Web["Web 静态资源"]
     Entry --> API["Java / Spring Boot API<br/>知识 · 收集 · 发布 · 设备授权"]
-    Entry --> Blog["Astro reader<br/>按 siteKey 读取公开快照"]
-    Blog -->|"公开阅读 API"| API
+    Entry --> Blog["Java 模板博客<br/>复用公开正文 HTML"]
+    Blog --> API
     API --> DB[("PostgreSQL")]
     API --> Redis[("Redis<br/>会话与限流")]
     API --> Assets[("私有 S3 字节")]
@@ -111,7 +111,7 @@ apps/desktop/            Tauri macOS 客户端
 apps/mobile/             Tauri Android 折叠屏客户端
 apps/browser-extension/  Chromium 收集扩展
 apps/cli/                dontskb CLI 与收集 Skill
-apps/blog/               Astro 个人博客
+apps/blog/               博客浏览器资源构建（Vite）
 packages/editor/         正文契约、编辑扩展与 Markdown 转换
 packages/api-client/     Java OpenAPI 快照、生成类型及统一响应解包
 packages/sdk/            公开 API 的多端 SDK

@@ -182,7 +182,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const slow = await call(`conversations/${fixture.ordinary}/tasks`, {
     operationId: crypto.randomUUID(),
-    goal: 'SLOW 历史定位运行任务',
+    goal: 'SLOW HISTORY_CONTROLLED 历史定位运行任务',
     kind: 'agent',
   });
   const queued = await call(`conversations/${fixture.ordinary}/tasks`, {
@@ -200,7 +200,8 @@ try {
   await expect
     .poll(
       async () =>
-        (await call(`conversations/${fixture.ordinary}/snapshot`)).tasks.find(t => t.id === slow.id).partialText.length,
+        (await call(`conversations/${fixture.ordinary}/snapshot`)).tasks.find(t => t.id === slow.id).currentText
+          ?.length ?? 0,
     )
     .toBeGreaterThan(0);
   await expect(task(slow.id)).toContainText('等待中的合约片段。');
@@ -209,11 +210,52 @@ try {
   checks.push(
     'real queued/running target menu selects exact queued task; authenticated SSE does not steal composer focus; missing link gives recoverable status',
   );
+  // Kill only this run's Java process, then delay only the real snapshot request.
+  // Existing messages remain readable through both the error and retry lifecycle.
+  assert.equal(new URL(fixture.backendControlOrigin).hostname, '127.0.0.1');
+  assert.equal((await fetch(fixture.backendControlOrigin + '/stop', { method: 'POST' })).status, 204);
+  const stoppedAt = performance.now();
+  // A half-open proxy may retain the reader until the product's 30-second watchdog fires.
+  await expect(page.getByRole('alert').filter({ hasText: '连接中断，正在重连。' })).toBeVisible({ timeout: 45000 });
+  const disconnectDetectionMs = Math.round(performance.now() - stoppedAt);
+  await expect(task(slow.id)).toContainText('等待中的合约片段。');
+  await shot('history-disconnected-mobile-dark');
+  let releaseSnapshot;
+  const snapshotGate = new Promise(resolve => {
+    releaseSnapshot = resolve;
+  });
+  const snapshotPath = '**/api/v1/agent/conversations/' + fixture.ordinary + '/snapshot';
+  await page.route(snapshotPath, async route => {
+    await snapshotGate;
+    await route.continue();
+  });
+  assert.equal((await fetch(fixture.backendControlOrigin + '/start', { method: 'POST' })).status, 204);
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByRole('status', { name: '正在连接对话' })).toBeVisible();
+  await expect(task(slow.id)).toContainText('等待中的合约片段。');
+  await shot('history-reconnecting-mobile-dark');
+  releaseSnapshot();
+  await expect(page.getByRole('status', { name: '正在连接对话' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.unroute(snapshotPath);
+  assert.equal((await fetch(fixture.modelControlOrigin + '/__test/history-release')).status, 204);
+  checks.push(
+    'owned Java JVM killed/restarted, retained committed messages, kit retry and reconnect activity before the actual snapshot returns',
+  );
   assert.deepEqual(errors, []);
   await writeFile(
     join(evidence, 'history-browser-report.json'),
     JSON.stringify(
-      { checks, realJava: true, syntheticModel: true, interceptedApi: false, physicalImeVerified: false },
+      {
+        checks,
+        realJava: true,
+        syntheticModel: true,
+        interceptedApi: true,
+        fabricatedBusinessResponses: false,
+        disconnectDetectionMs,
+        faultInjection: 'owned JVM restart and delay of the actual snapshot request only',
+        physicalImeVerified: false,
+      },
       null,
       2,
     ) + '\n',
@@ -222,5 +264,6 @@ try {
   if (new URL(page.url()).pathname !== '/login') await shot('history-failure');
   throw error;
 } finally {
+  if (fixture.modelControlOrigin) await fetch(fixture.modelControlOrigin + '/__test/history-release').catch(() => {});
   await browser.close();
 }

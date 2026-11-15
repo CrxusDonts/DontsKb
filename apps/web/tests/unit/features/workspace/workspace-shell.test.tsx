@@ -237,7 +237,7 @@ it.each([1440, 375])('opens a page at %ipx and closes the panel only on narrow s
     workspaceId: 'workspace-1',
     title: 'Server page',
     content: createEmptyDocument('block-1'),
-    contentSchemaVersion: 2 as const,
+    contentSchemaVersion: 10 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -495,7 +495,7 @@ it('hands focus to the import dialog opened by a palette command', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: '选择文件' })).toHaveFocus());
 });
 
-it('provides Ask Agent only on enabled document pages and keeps an open Agent panel open', async () => {
+it('provides Ask Agent on document pages and keeps an open Agent panel open', async () => {
   function Probe() {
     const context = useContext(AskAgentContext);
     return context ? (
@@ -505,19 +505,12 @@ it('provides Ask Agent only on enabled document pages and keeps an open Agent pa
     );
   }
   const view = render(<WorkspaceShell editor={<Probe />} />);
+  await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
+  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
+  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+  view.rerender(<WorkspaceShell contentLayout="collection" editor={<Probe />} />);
   expect(screen.queryByRole('button', { name: '选区问 Agent' })).not.toBeInTheDocument();
-  vi.stubEnv('VITE_AGENT_PREVIEW', 'true');
-  try {
-    view.rerender(<WorkspaceShell editor={<Probe />} />);
-    await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
-    expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '选区问 Agent' }));
-    expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
-    view.rerender(<WorkspaceShell contentLayout="collection" editor={<Probe />} />);
-    expect(screen.queryByRole('button', { name: '选区问 Agent' })).not.toBeInTheDocument();
-  } finally {
-    vi.unstubAllEnvs();
-  }
 });
 
 it('renders collection sidebar context only for collection layouts', () => {

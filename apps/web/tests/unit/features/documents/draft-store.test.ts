@@ -38,11 +38,12 @@ describe('DraftStore', () => {
   it('round-trips the latest document draft through IndexedDB', async () => {
     const store = createStore();
     const draft: DocumentDraft = {
+      sessionId: 'tab-a',
       documentId: 'doc-1',
       baseRevision: 3,
       draftRevision: 'draft-a',
       content: createEmptyDocument('block-a'),
-      contentSchemaVersion: 2,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       updatedAt: 1_725_000_000_000,
     };
 
@@ -59,6 +60,7 @@ describe('DraftStore', () => {
     ];
     const draft: DocumentDraft = {
       ...imported,
+      sessionId: 'tab-a',
       documentId: 'table',
       baseRevision: 1,
       draftRevision: 'table-draft',
@@ -74,7 +76,7 @@ describe('DraftStore', () => {
     expect((await store.get('table'))?.draftRevision).toBe('next');
   });
 
-  it('reopens a legacy versionless draft as version 1 content migrated to current version', async () => {
+  it('leaves a versionless legacy draft untouched and does not recover it', async () => {
     const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
     databaseNames.push(databaseName);
     const legacyDraft = {
@@ -86,74 +88,45 @@ describe('DraftStore', () => {
     };
     await seedStoredDraft(databaseName, legacyDraft);
 
-    await expect(new DraftStore(databaseName).get('doc-legacy')).resolves.toEqual({
-      ...legacyDraft,
-      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-    });
+    await expect(new DraftStore(databaseName).get('doc-legacy')).resolves.toBeUndefined();
+    await expect(readStoredDraft(databaseName, 'doc-legacy')).resolves.toEqual(legacyDraft);
   });
 
-  it('retains a future-version draft verbatim when recovery reports it as unsupported', async () => {
+  it('preserves a future session draft and refuses to overwrite it', async () => {
     const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
     databaseNames.push(databaseName);
-    const futureDraft = {
-      documentId: 'doc-future',
-      baseRevision: 3,
-      draftRevision: 'draft-future',
-      content: { type: 'doc', content: [{ type: 'futureBlock', attrs: { blockId: 'future-block' } }] },
-      contentSchemaVersion: 999,
-      updatedAt: 1_725_000_000_000,
-    };
-    await seedStoredDraft(databaseName, futureDraft);
+    const db = new Dexie(databaseName);
+    db.version(1).stores({ drafts: 'documentId' });
+    db.version(2).stores({ drafts: 'documentId', sessions: '[documentId+sessionId], documentId' });
+    const future = { documentId: 'future', sessionId: 'tab', baseRevision: 1, draftRevision: 'future', content: { type: 'future' }, contentSchemaVersion: 999, updatedAt: 1 };
+    await db.table('sessions').put(future);
+    db.close();
     const store = new DraftStore(databaseName);
-
-    await expect(store.get('doc-future')).rejects.toThrow(/unsupported.*999/i);
-    await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
-  });
-
-  it('refuses to overwrite a retained future-version draft with a current edit', async () => {
-    const databaseName = `dontskb-draft-test-${crypto.randomUUID()}`;
-    databaseNames.push(databaseName);
-    const futureDraft = {
-      documentId: 'doc-future',
-      baseRevision: 3,
-      draftRevision: 'draft-future',
-      content: { type: 'doc', content: [{ type: 'futureBlock', attrs: { blockId: 'future-block' } }] },
-      contentSchemaVersion: 999,
-      title: 'Future title',
-      updatedAt: 1_725_000_000_000,
-    };
-    await seedStoredDraft(databaseName, futureDraft);
-    const store = new DraftStore(databaseName);
-
-    await expect(
-      store.put({
-        documentId: 'doc-future',
-        baseRevision: 3,
-        draftRevision: 'draft-current',
-        content: createEmptyDocument('current-block'),
-        contentSchemaVersion: 2,
-        title: 'Current title',
-        updatedAt: 1_725_000_000_001,
-      }),
-    ).rejects.toThrow(/unsupported.*999/i);
-    await expect(readStoredDraft(databaseName, 'doc-future')).resolves.toEqual(futureDraft);
+    await expect(store.get('future')).rejects.toThrow(/unsupported.*999/i);
+    await expect(store.put({ ...future, content: createEmptyDocument('current'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION })).rejects.toThrow(/unsupported.*999/i);
+    const check = new Dexie(databaseName);
+    check.version(1).stores({ drafts: 'documentId' });
+    check.version(2).stores({ drafts: 'documentId', sessions: '[documentId+sessionId], documentId' });
+    expect(await check.table('sessions').get(['future', 'tab'])).toEqual(future);
+    check.close();
   });
 
   it('deletes only the acknowledged draft revision', async () => {
     const store = createStore();
     const firstDraft: DocumentDraft = {
+      sessionId: 'tab-a',
       documentId: 'doc-1',
       baseRevision: 3,
       draftRevision: 'draft-a',
       content: createEmptyDocument('block-a'),
-      contentSchemaVersion: 2,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       updatedAt: 1_725_000_000_000,
     };
     const newerDraft: DocumentDraft = {
       ...firstDraft,
       draftRevision: 'draft-b',
       content: createEmptyDocument('block-b'),
-      contentSchemaVersion: 2,
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       updatedAt: 1_725_000_000_001,
     };
     await store.put(firstDraft);
@@ -168,10 +141,12 @@ describe('DraftStore', () => {
   it('rebases only the exact pending draft revision without changing its content', async () => {
     const store = createStore();
     const draft: DocumentDraft = {
+      sessionId: 'tab-a',
       documentId: 'doc-1',
       baseRevision: 3,
       draftRevision: 'draft-b',
       content: createEmptyDocument('block-b'),
+      contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
       updatedAt: 1_725_000_000_001,
     };
     await store.put(draft);
@@ -190,11 +165,12 @@ describe('DraftStore', () => {
 it('updates a stored v6 draft without rejecting it as a future version', async () => {
   const store = createStore();
   const draft: DocumentDraft = {
+    sessionId: 'tab-a',
     documentId: 'v6',
     baseRevision: 1,
     draftRevision: 'first',
     content: createEmptyDocument('v6-block'),
-    contentSchemaVersion: 6,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     updatedAt: 1,
   };
   await store.put(draft);
@@ -208,7 +184,7 @@ it('updates a stored v6 draft without rejecting it as a future version', async (
 
 it('keeps independent editing sessions and acknowledges only one after reopening', async () => {
   const store = createStore();
-  const base = { documentId: 'shared', baseRevision: 1, content: createEmptyDocument('shared-block'), updatedAt: 1 };
+  const base = { contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, documentId: 'shared', baseRevision: 1, content: createEmptyDocument('shared-block'), updatedAt: 1 };
   await store.put({ ...base, sessionId: 'tab-a', draftRevision: 'a' });
   await store.put({ ...base, sessionId: 'tab-b', draftRevision: 'b' });
   expect((await store.list('shared')).map(d => d.draftRevision).sort()).toEqual(['a', 'b']);

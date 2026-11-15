@@ -2,8 +2,6 @@ import { Button } from '@dontskb/ui/kit/button';
 import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { personalAgentEnabled } from '../../app/capabilities';
-import { BlogSettings } from '../blog/blog-settings';
 import { PersonalAgentSettings } from '../personal-agent/settings/agent-settings-page';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { ConnectionsSettings } from './connections-settings';
@@ -33,16 +31,12 @@ export function SettingsPage({
 } = {}) {
   const navigate = useNavigate();
   const available = (value: SettingsSection) =>
-    settingsCategories.find(category => category.label === value)?.visible() ? value : '通用';
+    settingsCategories.some(category => category.label === value) ? value : '通用';
   const [section, setSection] = useState<SettingsSection>(available(initialSection));
   useEffect(() => setSection(available(initialSection)), [initialSection]);
   const content = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
-  }, [section]);
-  const [blogVisited, setBlogVisited] = useState(initialSection === '博客');
-  useEffect(() => {
-    if (section === '博客') setBlogVisited(true);
   }, [section]);
   const category = settingsCategories.find(category => category.label === section)!;
   return (
@@ -76,27 +70,26 @@ export function SettingsPage({
           <section ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 py-5.5 max-[840px]:px-5">
             <div className="max-w-[640px]">
               <SettingsSectionHeader title={category.label} description={category.description} />
-              {section === 'Agent' && personalAgentEnabled() && (
-                <PersonalAgentSettings conversation={conversation} close={() => void navigate({ href: returnTo })} />
+              {section === 'Agent' && (
+                <PersonalAgentSettings
+                  tab={agentTab}
+                  conversation={conversation}
+                  close={() => void navigate({ href: returnTo })}
+                />
               )}
-              {section === '连接与授权' && personalAgentEnabled() && (
+              {section === '连接与授权' && (
                 <ConnectionsSettings
                   conversation={conversation}
                   focusPermissions={agentTab === 'permissions'}
                   close={() => void navigate({ href: returnTo })}
                 />
               )}
-              {section === '模型服务' && personalAgentEnabled() && <ModelSettingsSection />}
+              {section === '模型服务' && <ModelSettingsSection />}
               {section === '通用' && <SettingsPreferences />}
               {section === '数据管理' && <DataSettings />}
               {section === '回收站' && <TrashSettings />}
               {section === '快捷键' && <ShortcutsSettings />}
               {section === '设备与会话' && <DeviceSessionsSection />}
-              {blogVisited && (
-                <div hidden={section !== '博客'}>
-                  <BlogSettings />
-                </div>
-              )}
             </div>
           </section>
         </div>

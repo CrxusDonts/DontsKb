@@ -8,7 +8,6 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { personalAgentEnabled } from '../../app/capabilities';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
@@ -178,7 +177,6 @@ export function WorkspaceShell({
   const htmlDocumentApi = useDocumentApi(api);
   const router = useRouter({ warn: false });
   const shellRef = useRef<HTMLDivElement>(null);
-  const agentEnabled = personalAgentEnabled();
   const [theme, changeTheme] = useThemePreference();
   const [importOpen, setImportOpen] = useState(false);
   const [exportDocumentId, setExportDocumentId] = useState<string | null>(null);
@@ -234,7 +232,7 @@ export function WorkspaceShell({
     }
   }, [searchQuery]);
   useWorkspaceShortcuts({
-    agentEnabled: agentEnabled && contentLayout !== 'settings',
+    agentPanelEnabled: contentLayout !== 'settings',
     detailsEnabled: documentLayout,
     dispatch,
     onSearch: openSearch,
@@ -462,7 +460,6 @@ export function WorkspaceShell({
       },
     },
     ...shellCommands({
-      agentEnabled,
       settingsHref: '/settings',
       theme,
       changeTheme,
@@ -666,16 +663,14 @@ export function WorkspaceShell({
                               />
                             </div>
                           )}
-                        {agentEnabled && (
-                          <Tooltip content="Agent" shortcut="⌘J">
-                            <IconButton
-                              label="与 Agent 讨论这篇文章"
-                              icon={<Sparkles aria-hidden="true" />}
-                              aria-expanded={layout.rightPanel === 'agent'}
-                              onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
-                            />
-                          </Tooltip>
-                        )}
+                        <Tooltip content="Agent" shortcut="⌘J">
+                          <IconButton
+                            label="与 Agent 讨论这篇文章"
+                            icon={<Sparkles aria-hidden="true" />}
+                            aria-expanded={layout.rightPanel === 'agent'}
+                            onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+                          />
+                        </Tooltip>
                         <div className="hidden md:block">
                           <Tooltip content="详情" shortcut="⌘⇧I">
                             <IconButton
@@ -797,7 +792,7 @@ export function WorkspaceShell({
                   activeTab={selectedContextTab}
                   onActiveTabChange={selectContextTab}
                 />
-              ) : layout.rightPanel === 'agent' && agentEnabled && contentLayout !== 'settings' ? (
+              ) : layout.rightPanel === 'agent' && contentLayout !== 'settings' ? (
                 <ShellAgentPanel
                   visible
                   selection={agentSelection}
@@ -887,7 +882,7 @@ export function WorkspaceShell({
                 >
                   <AskAgentContext.Provider
                     value={
-                      agentEnabled && documentLayout
+                      documentLayout
                         ? {
                             askAgent: selection => {
                               setAgentSelection({ ...selection, id: crypto.randomUUID() });

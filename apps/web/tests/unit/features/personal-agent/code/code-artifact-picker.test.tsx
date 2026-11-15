@@ -55,3 +55,16 @@ it('keeps a selected old version fixed while another device publishes a newer ve
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(pick).toHaveBeenCalledTimes(1);
 });
+it('hides creation only when used for browsing saved works', async () => {
+  render(
+    <CodeArtifactPicker
+      api={{ list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) } as unknown as CodeArtifactApi}
+      allowCreate={false}
+      onSelect={vi.fn()}
+      onClose={vi.fn()}
+      onNew={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText('还没有保存的代码作品')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '编写新的代码' })).not.toBeInTheDocument();
+});

@@ -5,12 +5,13 @@ import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { CodeArtifactApi } from '../code/code-artifact-api';
 import { CodeArtifactCard, type ReuseCodeArtifact } from '../code/code-artifact-card';
-import { MaterialViewer } from './material-viewer';
-import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { QueuedTaskEditor, TaskBanner } from './task-banner';
+import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
+import type { ExecutionApi } from './execution-item';
+import { MaterialViewer } from './material-viewer';
 import { readableParagraphs } from './readable-paragraphs';
+import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
 
 type Material = PersonalTask['materials'][number];
@@ -158,7 +159,7 @@ export function TaskMessage({
   cancel?: (() => void) | undefined;
   resume?: (() => void) | undefined;
   executionActions?: ReactNode;
-  executionApi?: Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> | undefined;
+  executionApi?: ExecutionApi | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -179,11 +180,17 @@ export function TaskMessage({
     }
   }, [editing]);
   const active = task.status === 'running' || task.status === 'stopping';
+  const segmentedWithoutCurrent =
+    (task.messageHistory !== undefined || task.closedMessages !== undefined) && !task.currentMessageId;
   const text =
-    task.answer ??
-    (active && task.currentText !== undefined && task.currentAction && task.currentAction !== 'model'
-      ? ''
-      : (task.currentText ?? task.partialText));
+    task.outcome?.goalSatisfied === false
+      ? (task.outcome.answer ?? '')
+      : (task.outcome?.answer ??
+        task.answer ??
+        (segmentedWithoutCurrent ||
+        (active && task.currentText !== undefined && task.currentAction && task.currentAction !== 'model')
+          ? ''
+          : (task.currentText ?? '')));
   const numbers = new Map<string, number>();
   // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
   // links (including reference links), so code fences never consume citation numbers.
@@ -280,15 +287,27 @@ export function TaskMessage({
           <CopyButton text={task.goal} label="复制消息" />
         </div>
       </div>
-      <TaskBanner
-        status={task.status}
-        blocker={task.blocker}
-        busy={busy}
-        cancel={() => cancel?.()}
-        resume={resume}
-        onEdit={() => setEditing(true)}
+      {task.outcome?.goalSatisfied === false && !['queued', 'blocked', 'cancelled'].includes(task.status) ? (
+        <div role="status" className="my-2 rounded-kb-control bg-kb-subtle px-3 py-2 text-xs text-kb-fg-muted">
+          这次还没有完成目标。
+        </div>
+      ) : (
+        <TaskBanner
+          status={task.status}
+          blocker={task.outcome?.blocker ?? task.blocker}
+          busy={busy}
+          cancel={() => cancel?.()}
+          resume={resume}
+          onEdit={() => setEditing(true)}
+        />
+      )}
+      <TaskProgress
+        task={task}
+        hasText={!!text}
+        executionActions={executionActions}
+        api={executionApi}
+        scope={approvalScope}
       />
-      <TaskProgress task={task} hasText={!!text} executionActions={executionActions} api={executionApi} />
       <div className="group min-w-0">
         {text ? (
           <>

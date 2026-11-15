@@ -9,7 +9,6 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useRouter: () => ({ navigate }),
 }));
-vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true, legacyAgentEnabled: false }));
 beforeEach(() => {
   navigate.mockClear();
   window.localStorage.clear();

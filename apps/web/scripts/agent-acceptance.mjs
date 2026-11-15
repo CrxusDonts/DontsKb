@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
 // 仅由 test_agent.py 在隔离环境启动。
 // Java、PostgreSQL、S3、SSE 接真实服务；模型和 MCP 使用测试实现。
-// 不拦截响应、不录制 trace/HAR，不生成包含凭据的产物。
+// 业务响应不拦截；静态模块仅以受控同步点延迟真实响应。禁用 trace/HAR 和含凭据产物。
 const expect = playwrightExpect.configure({ timeout: 25000 });
 const origin = process.env.DONTS_TEST_ORIGIN;
 const username = process.env.DONTS_TEST_USERNAME;
@@ -18,11 +18,65 @@ await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
+await page.addInitScript(() => {
+  const original = window.fetch.bind(window);
+  window.__taskSelectionRevisions = [];
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.method === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(request.url).pathname)) {
+      const body = await request.clone().json();
+      window.__taskSelectionRevisions.push(body.expectedSelectionRevision);
+    }
+    return original(input, init);
+  };
+});
 page.setDefaultTimeout(25000);
 const checks = [];
 const layoutMeasurements = [];
 const errors = [];
 const requests = [];
+let observedConversationId;
+let responseSequence = 0;
+function proposalState(proposal) {
+  return { id: proposal.id, status: proposal.status, kind: proposal.kind, hasReceipt: !!proposal.receipt };
+}
+function snapshotState(snapshot) {
+  return {
+    sequence: snapshot.sequence,
+    tasks: snapshot.tasks.map(task => ({
+      id: task.id,
+      status: task.status,
+      modelRequests: task.modelRequests,
+      toolCalls: task.toolCalls,
+      proposals: task.proposals.map(proposalState),
+    })),
+  };
+}
+page.on('response', async response => {
+  const path = new URL(response.url()).pathname;
+  const snapshot = path.match(/\/api\/v1\/agent\/conversations\/([^/]+)\/snapshot$/);
+  if (snapshot) observedConversationId = snapshot[1];
+  if (!snapshot && !path.startsWith('/api/v1/agent/proposals/')) return;
+  const record = {
+    sequence: ++responseSequence,
+    path,
+    method: response.request().method(),
+    httpStatus: response.status(),
+  };
+  try {
+    const data = (await response.json()).data;
+    record.state = snapshot
+      ? snapshotState(data)
+      : data?.proposal
+        ? proposalState(data.proposal)
+        : data?.status
+          ? proposalState(data)
+          : null;
+  } catch {
+    record.bodyUnavailable = true;
+  }
+  await appendFile(join(evidence, 'proposal-response-states.jsonl'), JSON.stringify(record) + '\n').catch(() => {});
+});
 context.on('page', target => target.on('pageerror', error => errors.push(error.name)));
 page.on('pageerror', error => errors.push(error.name));
 page.on('request', request => {
@@ -121,6 +175,7 @@ async function layout(name, width, height, theme) {
   await page.evaluate(theme => {
     document.documentElement.dataset.theme = theme;
   }, theme);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await expect
     .poll(async () => {
@@ -148,7 +203,33 @@ async function connection(name, profile) {
   return { group, row };
 }
 try {
-  await login(page);
+  let releaseModule;
+  const moduleGate = new Promise(resolve => {
+    releaseModule = resolve;
+  });
+  let delayedModule = false;
+  const delayConversationModule = async route => {
+    delayedModule = true;
+    await moduleGate;
+    await route.continue();
+  };
+  await page.route('**/src/features/personal-agent/conversation/agent-conversation.tsx*', delayConversationModule);
+  let stableNavigation;
+  try {
+    await login(page);
+    await expect(page.getByRole('status', { name: '正在载入对话' })).toBeVisible();
+    assert.ok(delayedModule);
+    const navigation = page.getByRole('navigation', { name: '主导航' });
+    await expect(navigation).toBeVisible();
+    stableNavigation = await navigation.elementHandle();
+    await page.screenshot({ path: join(screenshots, 'agent-module-loading-desktop-light.png') });
+  } finally {
+    releaseModule();
+  }
+  await expect(page.getByRole('log', { name: 'Agent 对话' })).toBeVisible();
+  assert.ok(await stableNavigation.evaluate(node => node.isConnected));
+  await page.unroute('**/src/features/personal-agent/conversation/agent-conversation.tsx*', delayConversationModule);
+  checks.push('cold conversation module loading retains the same workspace navigation and uses an animated skeleton');
   await page.goto(origin + '/agent');
   await expect(page.getByRole('region', { name: 'Agent 完整页' })).toBeVisible();
   await page
@@ -159,6 +240,20 @@ try {
   await expect(input).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
   conversation = new URL(page.url()).searchParams.get('c');
+  const modelPicker = page.getByRole('button', { name: '选择会话模型' });
+  await expect(modelPicker).toBeEnabled();
+  await modelPicker.click();
+  const modelResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'PUT' && /\/conversations\/[^/]+\/model$/.test(new URL(response.url()).pathname),
+  );
+  await page.getByRole('menuitem', { name: '系统默认', exact: true }).click();
+  const selection = (await (await modelResponse).json()).data;
+  assert.ok(selection.revision >= 1);
+  const taskResponse = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
+  );
   await page.getByRole('button', { name: '帮我整理收集箱里的卡片', exact: true }).click();
   await expect(input).toHaveValue('帮我整理收集箱里的卡片');
   assert.equal(await rows(page).count(), 0);
@@ -170,6 +265,9 @@ try {
   assert.equal(await rows(page).count(), 0);
   await input.dispatchEvent('compositionend');
   const long = await send('LONG 请展示用于滚动验收的长回答');
+  await taskResponse;
+  assert.equal(await page.evaluate(() => window.__taskSelectionRevisions.at(-1)), selection.revision);
+  checks.push('confirmed conversation model revision is submitted with the next task');
   await state(long, 'completed');
   await expect(input).toHaveValue('');
   const scroller = page.getByRole('log', { name: 'Agent 对话' });
@@ -235,7 +333,7 @@ try {
   await material.getByRole('button', { name: '继续读取材料' }).click();
   await expect(material.getByRole('button', { name: '继续读取材料' })).toHaveCount(0);
   await page.screenshot({ path: join(screenshots, 'research-material-mobile.png') });
-  await material.getByRole('button', { name: '关闭材料' }).click();
+  await material.getByRole('button', { name: '关闭', exact: true }).click();
   for (const [name, width, height, theme] of [
     ['research-mobile-light', 390, 844, 'light'],
     ['research-desktop-dark', 1440, 1000, 'dark'],
@@ -246,7 +344,7 @@ try {
   await research.getByRole('button', { name: '执行详情', exact: true }).click();
   const details = page.getByRole('dialog', { name: '任务详情', exact: true });
   await expect(details.getByRole('heading', { name: '材料与来源', exact: true })).toBeVisible();
-  await expect(details.getByText('模型请求', { exact: true })).toBeVisible();
+  await expect(details.getByLabel('本次处理请求次数').getByText('模型请求', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: join(screenshots, 'task-details-mobile-dark.png') });
   await details.getByRole('button', { name: '关闭任务详情' }).click();
@@ -280,14 +378,16 @@ try {
   await send('将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + editDocument);
   await state(rows(page).last(), 'waiting_confirmation');
   let approval = rows(page).last().getByRole('region', { name: '文章修改提案' });
-  await expect(approval.getByRole('region', { name: '提案文字差异' })).toBeVisible();
-  await expect(approval.locator('[data-change="removed"]').filter({ hasText: '审批原文' })).toBeVisible();
-  await expect(approval.locator('[data-change="added"]').filter({ hasText: '审批新文' })).toBeVisible();
-  const compare = approval.getByRole('button', { name: '查看全文对比' });
+  await expect(approval.getByRole('region', { name: '提案文字差异' })).toHaveCount(0);
+  await expect(approval.getByRole('button', { name: '保存修改' })).toHaveCount(0);
+  const compare = approval.getByRole('button', { name: '查看并确认' });
   await compare.click();
-  const comparison = page.getByRole('dialog', { name: '全文对比' });
-  await expect(comparison.getByLabel('修改前', { exact: true })).toContainText('审批原文');
-  await expect(comparison.getByLabel('修改后', { exact: true })).toContainText('审批新文');
+  const review = page.getByRole('region', { name: '审阅文章', exact: true });
+  await expect(review.getByRole('region', { name: '候选正文预览' })).toContainText('审批新文');
+  await review.getByRole('tab', { name: '查看差异', exact: true }).click();
+  await expect(review.getByRole('region', { name: '提案文字差异' })).toBeVisible();
+  await expect(review.locator('[data-change="removed"]').filter({ hasText: '审批原文' })).toBeVisible();
+  await expect(review.locator('[data-change="added"]').filter({ hasText: '审批新文' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(compare).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -299,20 +399,36 @@ try {
   await approval.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(screenshots, 'approval-pending-desktop-dark.png') });
   await page.setViewportSize({ width: 390, height: 844 });
+  await approval.getByRole('button', { name: '查看并确认' }).click();
+  await expect(review.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled();
   await context.setOffline(true);
-  await approval.getByRole('button', { name: '应用到页面', exact: true }).click();
-  await expect(approval.getByText('结果未知', { exact: true })).toBeVisible();
+  await review.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(review.getByText('结果尚未确认，原操作已保留。', { exact: true })).toBeVisible();
   await page.screenshot({ path: join(screenshots, 'approval-unknown-mobile-dark.png') });
   await context.setOffline(false);
   await page.reload();
   approval = rows(page).last().getByRole('region', { name: '文章修改提案' });
-  await expect(approval.getByText('结果未知', { exact: true })).toBeVisible();
-  await approval.getByRole('button', { name: '核实结果' }).click();
-  await expect(approval.getByText(/已写入第/)).toBeVisible();
+  await expect(approval.getByText('结果尚未确认，原操作已保留。', { exact: true })).toBeVisible();
+  await approval.getByRole('button', { name: '查看原提案' }).click();
+  await review.getByRole('button', { name: '核实结果' }).click();
+  await expect(approval.getByText('已保存修改', { exact: true })).toBeVisible();
   await state(rows(page).last(), 'completed');
+  const completedEdit = rows(page).last();
+  const completedId = await completedEdit.getAttribute('data-row-key');
+  const snapshot = await call(page, `conversations/${conversation}/snapshot`);
+  const completedUsage = snapshot.tasks.find(task => task.id === completedId).executionUsage;
+  assert.equal(completedUsage.toolAttempts, completedUsage.toolCharges + 1);
+  const completedSteps = completedEdit.getByRole('group', { name: '执行步骤' });
+  const completedProcess = completedSteps.locator(':scope > details');
+  const wasOpen = (await completedProcess.getAttribute('open')) !== null;
+  if (!wasOpen) await completedProcess.locator(':scope > summary').click();
+  await expect(completedSteps.getByText(`工具调用 ${completedUsage.toolAttempts} 次`, { exact: true })).toBeVisible();
+  await page.screenshot({ path: join(screenshots, 'execution-attempts-mobile.png') });
+  if (!wasOpen) await completedProcess.locator(':scope > summary').click();
   checks.push(
     'history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt',
   );
+  checks.push('execution steps display real attempts while a resumed native ASK is charged only once');
 
   await send('将审批原文改为审批新文。EDIT_DOCUMENT:' + conflictDocument);
   await state(rows(page).last(), 'waiting_confirmation');
@@ -330,12 +446,23 @@ try {
   await title.blur();
   await saved;
   approval = rows(page).last().getByRole('region', { name: '文章修改提案' });
-  await approval.getByRole('button', { name: '应用到页面' }).click();
-  await expect(approval.getByText('冲突', { exact: true })).toBeVisible();
+  await approval.getByRole('button', { name: '查看并确认' }).click();
+  await review.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(review.getByRole('alert')).toContainText('文章已更新，此次修改尚未保存');
+  await expect(review.getByRole('button', { name: '保存修改', exact: true })).toHaveCount(0);
+  await expect(review.getByRole('link', { name: '查看当前文章' })).toHaveAttribute(
+    'href',
+    '/documents/' + conflictDocument,
+  );
+  await review.getByRole('button', { name: '返回对话' }).click();
   await article.keyboard.press('Meta+j');
   const contextual = article.getByRole('region', { name: 'Agent 面板' });
   await contextual.getByRole('button', { name: '附加当前文章' }).click();
   await expect(contextual.getByRole('button', { name: /移除上下文 浏览器并发保存的标题/ })).toBeVisible();
+  await expect(contextual.getByRole('link', { name: /查看当前文章 浏览器并发保存的标题/ })).toHaveAttribute(
+    'href',
+    '/documents/' + conflictDocument,
+  );
   await article.screenshot({ path: join(screenshots, 'article-context-sidebar.png') });
   await contextual.getByRole('button', { name: '关闭 Agent', exact: true }).click();
   await expect(title).toHaveValue('浏览器并发保存的标题');
@@ -351,6 +478,10 @@ try {
   const captureSide = page.getByRole('region', { name: 'Agent 面板' });
   await captureSide.getByRole('button', { name: '附加当前卡片' }).click();
   await expect(captureSide.getByRole('button', { name: /移除卡片/ })).toBeVisible();
+  await expect(captureSide.getByRole('link', { name: /查看当前收集项/ })).toHaveAttribute(
+    'href',
+    '/captures/' + captureId,
+  );
   await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
   let collect = captureSide.locator('article[data-row-key]').last();
   await state(collect, 'waiting_confirmation');
@@ -392,14 +523,18 @@ try {
 
   await settings('agent');
   const memory = page.getByRole('group', { name: '长期记忆', exact: true });
+  await memory.getByRole('button', { name: '添加记忆', exact: true }).click();
   await memory.getByRole('textbox', { name: '新增记忆' }).fill('浏览器确认的回答偏好');
   await memory.getByRole('button', { name: '确认保存记忆', exact: true }).click();
   await expect(memory.getByText('浏览器确认的回答偏好', { exact: true })).toBeVisible();
-  await memory.getByRole('button', { name: '纠正', exact: true }).last().click();
+  await memory.getByRole('button', { name: '管理记忆 浏览器确认的回答偏好', exact: true }).click();
+  await page.getByRole('menuitem', { name: '纠正', exact: true }).click();
   await memory.getByRole('textbox', { name: '纠正内容' }).fill('浏览器纠正后的偏好');
   await memory.getByRole('button', { name: '确认保存记忆' }).click();
   await expect(memory.getByText('浏览器纠正后的偏好', { exact: true })).toBeVisible();
-  await memory.getByRole('button', { name: '撤销记忆' }).last().click();
+  await memory.getByRole('button', { name: '管理记忆 浏览器纠正后的偏好', exact: true }).click();
+  await page.getByRole('menuitem', { name: '撤销记忆', exact: true }).click();
+  await memory.getByRole('button', { name: '确认撤销记忆', exact: true }).click();
   await expect(memory.getByText('浏览器纠正后的偏好', { exact: true })).toHaveCount(0);
   checks.push('real confirmed memory creation, CAS correction and revocation');
 
@@ -450,7 +585,7 @@ try {
   await action.getByRole('button', { name: '核实结果' }).click();
   await expect(action.getByText('服务结果已核实', { exact: true })).toBeVisible();
   await state(rows(page).last(), 'completed');
-  await page.screenshot({ path: join(screenshots, 'mcp-action-receipt-mobile-dark.png') });
+  await layout('mcp-action-receipt-mobile-dark', 390, 844, 'dark');
   checks.push(
     'real remote ASK approval, full parameters, asynchronous receipt, unknown result reload and read-only reconciliation',
   );
@@ -459,13 +594,8 @@ try {
   await send('EDIT_DOCUMENT:' + adjustDocument + ' 修改审批原文');
   await state(rows(page).last(), 'waiting_confirmation');
   const adjust = rows(page).last().getByRole('region', { name: '文章修改提案' });
-  // 窄宽度下“调整要求”收进“更多提案操作”菜单。
-  const adjustButton = adjust.getByRole('button', { name: '调整要求' });
-  if (await adjustButton.isVisible()) await adjustButton.click();
-  else {
-    await adjust.getByRole('button', { name: '更多提案操作' }).click();
-    await page.getByRole('menuitem', { name: '调整要求' }).click();
-  }
+  await adjust.getByRole('button', { name: '查看并确认' }).click();
+  await review.getByRole('button', { name: '调整要求' }).click();
   await expect(input).toHaveValue('请调整：');
   await expect(input).toBeFocused();
   await state(rows(page).last(), 'waiting_confirmation');
@@ -520,6 +650,17 @@ try {
     ),
   );
 } catch (error) {
+  if (observedConversationId) {
+    try {
+      const snapshot = await call(page, `conversations/${observedConversationId}/snapshot`);
+      await writeFile(
+        join(evidence, 'browser-authoritative-failure-state.json'),
+        JSON.stringify(snapshotState(snapshot), null, 2),
+      );
+    } catch {
+      /* Preserve the original browser failure. */
+    }
+  }
   if (new URL(page.url()).pathname !== '/login') {
     await page.screenshot({ path: join(screenshots, 'browser-failure.png') }).catch(() => {});
     await writeFile(

@@ -63,7 +63,6 @@ export function useCaptureSubmission(options: SubmissionOptions) {
     if (!store || !enabled || !sessionGuard.current() || busy.current) return 'rejected';
     if (
       value.assetRecoveryRequired ||
-      value.unresolvedAssetIds?.length ||
       value.uploads.length ||
       (!value.rawText.trim() && !value.assetIds.length)
     )

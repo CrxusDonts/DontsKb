@@ -25,7 +25,7 @@ const task: PersonalTask = {
   kind: 'research',
   requestedKind: 'agent',
   modelId: 'm',
-  partialText: '',
+
   answer:
     '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
   materials,
@@ -105,7 +105,7 @@ it('renders associated material chips and a motion-safe streaming cursor', () =>
   expect(screen.getByLabelText('正在输出')).toHaveClass('motion-safe:animate-pulse');
 });
 it('shows materials even before the answer arrives', async () => {
-  render(<TaskMessage {...props} task={{ ...task, answer: '', partialText: '', status: 'running' }} />);
+  render(<TaskMessage {...props} task={{ ...task, answer: '', status: 'running' }} />);
   expect(await screen.findByRole('region', { name: '来源' })).toBeVisible();
 });
 it('keeps the original unknown edit frozen when closing and reopening immediately', async () => {
@@ -160,7 +160,7 @@ it.each(['footnote', 'card'])(
     expect(trigger).not.toHaveFocus();
     fireEvent.click(trigger);
     await screen.findByRole('dialog', { name: '文章乙' });
-    fireEvent.click(screen.getByRole('button', { name: '关闭材料' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(trigger).toHaveFocus());
   },
 );
@@ -247,7 +247,7 @@ it.each([
   ['prepare_document_create', '生成文章候选'],
   ['prepare_document_edit', '生成修改候选'],
   ['inspect_document_candidate', '检查文章候选'],
-  ['request_document_approval', '请求文章确认'],
+  ['apply_document_candidate', '保存文章'],
 ])('shows the real candidate action %s as %s', (currentAction, label) => {
   render(
     <TaskMessage
@@ -265,7 +265,7 @@ it('shows thinking deltas immediately instead of still claiming it is waiting fo
     kind: 'agent',
     status: 'running',
     answer: '',
-    partialText: '',
+
     materials: [],
     currentAction: 'model',
     activityEvents: [],
@@ -317,10 +317,87 @@ it('keeps current response separate from earlier execution commentary', () => {
     status: 'running',
     currentAction: 'model',
     answer: null,
-    partialText: '旧执行说明。现在的正文。',
+
     currentText: '现在的正文。',
   } as unknown as PersonalTask;
   render(<TaskMessage {...props} task={value} />);
   expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('现在的正文。');
   expect(screen.getByLabelText('Agent 回答')).not.toHaveTextContent('旧执行说明');
+});
+it('preserves the authoritative explanation when the goal was not satisfied', () => {
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'completed',
+        answer: '旧回答',
+        outcome: { goalSatisfied: false, answer: '没有找到足够资料', blocker: 'no_progress' },
+      }}
+    />,
+  );
+  expect(screen.getByText('没有找到足够资料')).toBeVisible();
+  expect(screen.getByText('这次还没有完成目标。')).toBeVisible();
+  expect(screen.queryByText('旧回答')).not.toBeInTheDocument();
+});
+it('presents a blocked outcome without technical status language', () => {
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'blocked',
+        blocker: 'agent_budget_exhausted',
+        outcome: { goalSatisfied: false, answer: '已整理现有资料' },
+      }}
+    />,
+  );
+  expect(screen.getByText('已整理现有资料')).toBeVisible();
+  expect(screen.getByText('本次处理已达到执行上限，当前结果已保留。')).toBeVisible();
+  expect(screen.queryByText(/执行预算|受阻|框架/)).not.toBeInTheDocument();
+});
+it('keeps the concrete interruption reason and one recovery action when an unsatisfied outcome exists', () => {
+  const resume = vi.fn();
+  render(
+    <TaskMessage
+      {...props}
+      resume={resume}
+      task={{
+        ...task,
+        materials: [],
+        status: 'blocked',
+        answer: '旧的成功回答',
+        outcome: { goalSatisfied: false, answer: '已准备文章摘要。', blocker: 'model_output_incomplete' },
+      }}
+    />,
+  );
+  expect(screen.getByText('模型未能完整返回，本次处理已暂停。')).toBeVisible();
+  expect(screen.getByText('已准备文章摘要。')).toBeVisible();
+  expect(screen.queryByText('旧的成功回答')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('status').filter(node => node.textContent?.trim())).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: '继续任务' }));
+  expect(resume).toHaveBeenCalledOnce();
+});
+it('does not present an old success answer when an unsatisfied outcome has no explanation', () => {
+  render(
+    <TaskMessage {...props} task={{ ...task, answer: '已经完成', outcome: { goalSatisfied: false, answer: null } }} />,
+  );
+  expect(screen.getByText('这次还没有完成目标。')).toBeVisible();
+  expect(screen.queryByText('已经完成')).not.toBeInTheDocument();
+});
+
+it('does not repeat a closed message as the current response', () => {
+  const { answer: _answer, ...withoutAnswer } = task;
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...withoutAnswer,
+        status: 'running',
+
+        messageHistory: { snapshotSequence: 3, items: [{ id: 'old', text: '旧消息' }] },
+      }}
+    />,
+  );
+  expect(screen.queryByLabelText('Agent 回答')).not.toBeInTheDocument();
 });

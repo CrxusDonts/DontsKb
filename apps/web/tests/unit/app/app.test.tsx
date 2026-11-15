@@ -106,7 +106,7 @@ function navigationDocument(id: string, title: string) {
     workspaceId: 'workspace-1',
     title,
     content: createEmptyDocument(`${id}-block`),
-    contentSchemaVersion: 1 as const,
+    contentSchemaVersion: 10 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -558,7 +558,7 @@ it('mounts the interactive document editor in the workspace writing slot', async
     workspaceId: 'workspace-1',
     title: 'Loaded from API',
     content: createEmptyDocument('block-test'),
-    contentSchemaVersion: 2 as const,
+    contentSchemaVersion: 10 as const,
     revision: 3,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -613,7 +613,7 @@ it('opens the created page without waiting for the document tree refresh', async
     workspaceId: 'workspace-1',
     title: '未命名页面',
     content: createEmptyDocument('created-block'),
-    contentSchemaVersion: 2 as const,
+    contentSchemaVersion: 10 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -1044,13 +1044,13 @@ it('opens existing documents ready to edit without mode controls', async () => {
   expect(editor).not.toHaveFocus();
 });
 
-it('strips the legacy edit intent and keeps subsequent documents editable', async () => {
+it('keeps subsequent documents editable', async () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   seedNavigationDocuments(queryClient);
   const appRouter = createAppRouter({
-    history: createMemoryHistory({ initialEntries: ['/documents/history-a?mode=edit'] }),
+    history: createMemoryHistory({ initialEntries: ['/documents/history-a'] }),
     sessionAuth: { hasSession: async () => true },
   });
   render(
@@ -1061,7 +1061,6 @@ it('strips the legacy edit intent and keeps subsequent documents editable', asyn
   await waitFor(() =>
     expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
   );
-  await waitFor(() => expect(appRouter.state.location.search).not.toContain('mode'));
 
   await userEvent.click(await screen.findByRole('button', { name: 'History B' }));
   await waitFor(() => expect(appRouter.state.location.pathname).toBe('/documents/history-b'));
@@ -1071,7 +1070,7 @@ it('strips the legacy edit intent and keeps subsequent documents editable', asyn
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('History B');
 });
 
-it('navigates a newly created page into edit mode through the one-time intent', async () => {
+it('creates an editable page without an edit-mode query', async () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
@@ -1082,6 +1081,8 @@ it('navigates a newly created page into edit mode through the one-time intent', 
     documentApi: documents.api,
     sessionAuth: { hasSession: async () => true },
   });
+  const locations: string[] = [];
+  const unsubscribe = appRouter.history.subscribe(({ location }) => locations.push(location.href));
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={appRouter} />
@@ -1095,7 +1096,8 @@ it('navigates a newly created page into edit mode through the one-time intent', 
   );
   expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('');
   await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveFocus());
-  await waitFor(() => expect(appRouter.state.location.search).not.toContain('mode'));
+  expect(locations.some(href => href.includes('mode=edit'))).toBe(false);
+  unsubscribe();
 });
 
 it('opens the capture inbox with URL filters and marks its workspace navigation active', async () => {

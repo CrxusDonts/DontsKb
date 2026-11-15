@@ -74,3 +74,13 @@ it('shows a quiet retry when reading pending metadata fails, without emitting an
   expect(screen.getByRole('button', { name: '重试' })).toBeEnabled();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+it('keeps metadata description without repeating the current card title', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CaptureUrlPreviewPanel capture={{ ...capture, displayTitle: '同一个标题', previewTitle: '同一个标题', previewDescription: '网页摘要', previewStatus: 'ready' }} api={{} as CaptureDetailApi} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('网页摘要')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: '同一个标题' })).not.toBeInTheDocument();
+});

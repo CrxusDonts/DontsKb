@@ -10,7 +10,7 @@ DontsKb 是客户端 monorepo，同级 DontsKb-server 是 Java25/SpringMVC 模�
 flowchart LR
   Clients[Web / Tauri / CLI / 扩展] --> Entry[统一网页入口]
   Entry --> API[Java Spring MVC API]
-  Entry --> Reader[Astro reader]
+  Entry --> Reader[Java 博客页面]
   Reader --> API
   API --> PG[(PostgreSQL / Flyway)]
   API --> Redis[(Redis)]
@@ -23,7 +23,7 @@ flowchart LR
 - packages/editor 是本地 Tiptap 模型、Markdown 与编辑操作；本地编辑版本与 Java schemaVersion=4 传输封装分离。document-contract 只做明确适配，不建立第二套服务端兼容协议。
 - packages/api-client 保存唯一 Java OpenAPI 镜像与生成类型；backend-client 统一业务 envelope，附件原始下载保留二进制。
 - packages/sdk 通过根入口 `@dontskb/sdk` 导出 `createClient` 及客户端类型；apps/cli 与浏览器扩展使用同一协议和既有 java-v1 存储命名空间，不认领旧凭据或待发送队列。
-- apps/blog 展示 Java 返回的公开 HTML、目录和下载信息，并提供独立预览；不接收应用 Bearer。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
+- apps/blog 在打包时构建博客浏览器资源；Java 渲染已发布快照与预览并提供资源，Caddy 代理公开路径时去除应用凭据。原生壳只承接安全存储、文件、桥接和系统集成，不运行后端。无生产消费者的旧 `blog-content` 渲染包已移除。
 
 ## Feature 内部组织与公开入口
 
@@ -47,8 +47,10 @@ flowchart LR
 
 ## 保存、审批与数据
 
-正文、blockId、baseRevision、不可变历史和事务投影由 Java 校验与提交。Web 先持久化本地草稿，再提交；服务器确认只清理相应草稿，未知结果先核实。个人 Agent 的框架执行状态不等于业务提交，正式修改需提案、授权和回执；生产开关保持关闭，见 [Agent 运行](agent-runtime.md)。
+正文、blockId、baseRevision、不可变历史和事务投影由 Java 校验与提交。Web 先持久化本地草稿，再提交；服务器确认只清理相应草稿，未知结果先核实。个人 Agent 的框架执行状态不等于业务提交，正式修改需提案、授权和回执，见 [Agent 运行](agent-runtime.md)。
 
 ## 运行与维护
 
-开发入口委托服务端 workspace.py；客户端 compose.yaml 仅构建 Web/Astro，显式配置 JAVA_API_UPSTREAM。Java 镜像由服务端 Dockerfile 构建，数据库迁移只归 Flyway。旧 Nest/Pi、Drizzle、旧自动部署和旧备份恢复链已删除；当前没有自动 SSH 生产切换。数据服务、停写联合备份和空目标恢复见 [运维说明](operations.md)。
+开发入口委托服务端 workspace.py；客户端 compose.yaml 仅构建 Web，显式配置 JAVA_API_UPSTREAM。Java 镜像由服务端 Dockerfile 构建，数据库迁移只归 Flyway。旧 Nest/Pi、Drizzle、旧自动部署和旧备份恢复链已删除；当前没有自动 SSH 生产切换。数据服务、停写联合备份和空目标恢复见 [运维说明](operations.md)。
+
+当前本地文档草稿只读写当前版本的 sessions 表，旧 drafts 表保留但不再参与合并。账号、编辑会话和版本不匹配时保留原始行；未来版本不可被当前保存或确认响应覆盖。收集草稿继续使用原数据库命名空间；现行 owner、指纹和附件结构在事务内复验。打开低于 Dexie v3 的旧库会被拒绝，避免触发已存在的 v3 receipts 删除迁移；当前库照常恢复，不为清理兼容代码另建 namespace。

@@ -11,10 +11,10 @@ afterEach(cleanup);
 function setup() {
   const document: DocumentSnapshot = {
     id: 'doc',
-    workspaceId: 'workspace',
+    ownerId: 'workspace',
     title: 'Before',
     revision: 1,
-    contentSchemaVersion: 5,
+    contentSchemaVersion: 10,
     content: createEmptyDocument('block'),
     updatedAt: '',
   };

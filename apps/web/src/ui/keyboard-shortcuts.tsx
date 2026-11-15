@@ -1,5 +1,4 @@
 import { Kbd } from '@dontskb/ui/kit/kbd';
-import { personalAgentEnabled } from '../app/capabilities';
 import { SettingsGroup } from '../features/settings/settings-layout';
 
 export const shortcutGroups = [
@@ -59,7 +58,6 @@ export function KeyboardShortcutsContent() {
         <SettingsGroup key={group.title} title={group.title}>
           <dl className="m-0">
             {group.shortcuts
-              .filter(([, action]) => action !== 'Agent 面板' || personalAgentEnabled())
               .map(([keys, action]) => (
                 <div
                   key={action}

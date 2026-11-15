@@ -1,4 +1,6 @@
-import type { BlogPostSummary } from './api';
+import type { BackendComponents } from '@dontskb/api-client';
+
+type BlogPostSummary = Omit<BackendComponents['schemas']['PublicBlogSummary'], 'cover'> & { cover: string | null };
 
 type BlogPage = { items: BlogPostSummary[]; total: number; page: number; pageSize: number };
 
@@ -100,13 +102,14 @@ export function initializeSearch() {
     status.textContent = nextPage === 1 ? '正在搜索…' : '正在加载更多文章…';
     try {
       const params = new URLSearchParams({ q: text, page: String(nextPage) });
-      const response = await fetch(`${sitePath}/-/search/results.json?${params}`, {
+      const response = await fetch(`/api/v1/public/blog/${encodeURIComponent(dialog.dataset.siteKey ?? '')}/search?${params}`, {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
         cache: 'no-store',
         credentials: 'omit',
       });
       if (!response.ok) throw new Error('Search unavailable');
-      const data = (await response.json()) as BlogPage;
+      const envelope = (await response.json()) as { data?: BlogPage };
+      const data = envelope.data!;
       if (!data || !Array.isArray(data.items) || !Number.isFinite(data.total) || data.page !== nextPage)
         throw new Error('Invalid search response');
       if (current !== generation || !dialog.open || closing) return;

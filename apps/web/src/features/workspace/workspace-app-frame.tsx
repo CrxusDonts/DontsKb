@@ -1,18 +1,17 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { personalAgentEnabled } from '../../app/capabilities';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { AppShell } from '../shell/app-shell';
 import { CommandPalette } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
+import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
+import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
-import { shellCommands } from '../shell/shell-commands';
 
-export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'settings';
+export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 
 export function WorkspaceAppFrame(props: {
   active: WorkspaceArea;
@@ -54,14 +53,13 @@ function StandaloneFrame({
   useWorkspaceShortcuts({
     closeDrawerOnPanelToggle: false,
     disabled: navigationDisabled,
-    agentEnabled: active !== 'settings' && personalAgentEnabled(),
+    agentPanelEnabled: active !== 'settings',
     dispatch,
     onSearch: () => setSearchOpen(true),
     onShortcuts: () => navigate(utilityHref('shortcuts')),
     dialogSelector: '[aria-modal="true"], dialog[open]',
   });
   const commands = shellCommands({
-    agentEnabled: personalAgentEnabled(),
     settingsHref,
     theme,
     changeTheme,
@@ -92,7 +90,7 @@ function StandaloneFrame({
     <>
       <AppShell
         rightPanel={
-          active !== 'settings' && personalAgentEnabled() && layout.rightPanel === 'agent' ? (
+          active !== 'settings' && layout.rightPanel === 'agent' ? (
             <ShellAgentPanel visible onClose={() => dispatch({ type: 'closePanel' })} />
           ) : undefined
         }
@@ -104,11 +102,13 @@ function StandaloneFrame({
               title={
                 active === 'agent'
                   ? 'Agent'
-                  : active === 'settings'
-                    ? null
-                    : active === 'captures'
-                      ? '收集箱'
-                      : '知识库'
+                  : active === 'blog'
+                    ? '博客'
+                    : active === 'settings'
+                      ? null
+                      : active === 'captures'
+                        ? '收集箱'
+                        : '知识库'
               }
             />
           </div>

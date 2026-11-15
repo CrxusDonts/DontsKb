@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { settingsCategories, type SettingsSection } from './settings-categories';
 
 export type { SettingsSection } from './settings-categories';
-export const settingsSections = settingsCategories.map(category => category.label);
+const navigationCategories = settingsCategories.filter(category => category.slug !== 'trash');
+export const settingsSections = navigationCategories.map(category => category.label);
 
 export function SettingsNavigation({
   value,
@@ -23,7 +24,7 @@ export function SettingsNavigation({
     query?.addEventListener('change', update);
     return () => query?.removeEventListener('change', update);
   }, [query]);
-  const categories = settingsCategories.filter(category => category.visible());
+  const categories = navigationCategories;
   const guardCompositionKey = (event: KeyboardEvent) => {
     if ((composing.current || isImeComposing(event)) && (event.key === 'Escape' || event.key === 'Enter')) {
       event.preventDefault();
@@ -51,7 +52,7 @@ export function SettingsNavigation({
             }}
             onKeyDownCapture={guardCompositionKey}
           >
-            <SelectValue />
+            <SelectValue>{value}</SelectValue>
           </SelectTrigger>
           <SelectContent
             onCompositionStart={() => {

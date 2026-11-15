@@ -31,7 +31,7 @@ export function createCodeArtifactApi(client: ReturnType<typeof createBackendCli
         }),
       );
     },
-    async revokeSkill(skill: CodeSkill, operationId: string) {
+    async revokeSkill(skill: Pick<CodeSkill, 'id' | 'revision'>, operationId: string) {
       return backendData(
         await client.POST('/api/v1/agent/code-skills/{id}/revoke', {
           params: { path: { id: skill.id } },

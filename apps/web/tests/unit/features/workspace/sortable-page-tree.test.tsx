@@ -22,7 +22,7 @@ function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
     workspaceId: 'workspace-1',
     title: 'alpha',
     content: createEmptyDocument('block-1'),
-    contentSchemaVersion: 2 as const,
+    contentSchemaVersion: 10 as const,
     revision: 1,
     updatedAt: '2026-09-05T00:00:00.000Z',
   };
@@ -280,7 +280,7 @@ it('invalidates the document-tree query after a successful move', async () => {
       ...beta,
       sortOrder: '0',
       content: createEmptyDocument('beta-block'),
-      contentSchemaVersion: 2 as const,
+      contentSchemaVersion: 10 as const,
       updatedAt: '2026-09-05T00:01:00.000Z',
       revision: 1,
     },
@@ -407,7 +407,7 @@ it('uses a cold public preview then cached content for unnamed labels without bo
     view.queryClient.setQueryData(['document', 'unnamed'], {
       id: 'unnamed',
       title: '未命名页面',
-      workspaceId: 'workspace-1',
+      ownerId: 'workspace-1',
       revision: 1,
       content: {
         type: 'doc',

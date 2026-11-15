@@ -104,7 +104,7 @@ P1 表示应优先修复的数据保护、关键恢复或完成状态问题。P2
 
 ### R11 博客聚合读取放大单次请求
 
-[apps/blog/src/lib/api.ts](../../apps/blog/src/lib/api.ts#L76) 的 allPosts 每页 20 条，串行获取全部文章，被归档、RSS、sitemap 共用。上限 10000 篇仍允许一次入口请求产生 500 次内部请求；每次有独立 6 秒 timeout，没有整条链的截止时间。超过 10000 篇直接使三个入口返回 503。
+[apps/blog/src/lib/api.ts](https://github.com/CrxusDonts/DontsKb/blob/dd4c3b1f6fa632d604ec78d19349460cdf1a3838/apps/blog/src/lib/api.ts#L76) 的 allPosts 每页 20 条，串行获取全部文章，被归档、RSS、sitemap 共用。上限 10000 篇仍允许一次入口请求产生 500 次内部请求；每次有独立 6 秒 timeout，没有整条链的截止时间。超过 10000 篇直接使三个入口返回 503。
 
 列表 offset 分页也没有跨页一致的快照；发布状态在读取途中变化时可能重复或遗漏文章。当前统一 no-store 有撤回及时生效的明确目的，不能通过永久缓存解决。
 

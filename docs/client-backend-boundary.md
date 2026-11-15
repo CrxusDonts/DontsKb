@@ -18,6 +18,8 @@ apps/api 的 Nest/Pi、Drizzle 与 Node 业务任务；Web 旧 Agent/provider、
 
 删除仅针对受 Git 跟踪的退役源码和配置。原 .env、忽略的本地产物、数据库、附件、容器、卷和其他工作树不被删除；其他未提交改动继续保留。旧目录可能仍含忽略的 node_modules/dist 等产物，它们不再是 workspace 或运行入口。
 
+2026-11-15 经本地清理授权，已移除 `apps/api/src/db`、`apps/api/tests/unit/db`、`apps/api/tests/integration/db` 的空目录，以及 `apps/api/dist/db` 的旧编译文件。这些目录没有受 Git 跟踪的文件，也没有当前运行入口引用；数据库结构与 Flyway 迁移由同级 DontsKb-server 维护。包缓存中的同名 `db` 分片属于依赖缓存，按缓存用途保留。
+
 ## 运行、镜像与维护
 
 开发仍运行 corepack pnpm dev，委托 Java workspace.py。根 compose.yaml 的新项目名为 dontskb-java-clients，只编排 Web/Astro，必须显式给出容器可达的 JAVA_API_UPSTREAM 和浏览器可达的 APP_ORIGIN；它不创建 Java 数据服务，也不认领旧栈的卷。应用 /api 与 /health 代理 Java，/blog、/blog-preview 与 /_astro 代理 reader，reader 不接收应用凭据。

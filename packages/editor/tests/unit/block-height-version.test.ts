@@ -6,7 +6,6 @@ import {
   buildImageReplacement,
   fromMarkdown,
   getContentCapabilities,
-  migrateEditorDocument,
   parseVersionedDocument,
   toMarkdown,
   validateContentAttributes,
@@ -60,26 +59,9 @@ describe('whole block height format 10', () => {
   });
 
   it('keeps old schemas and persisted history unchanged and rejects the new attribute even when null', () => {
-    for (const [block, firstVersion] of [
-      [image, 1],
-      [diagram, 6],
-      [code, 1],
-      [html, 8],
-    ] as const) {
-      for (let version = firstVersion; version <= 9; version++) {
-        expect(validateContentAttributes(block.type, { ...block.attrs, blockHeight: null }, version)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ code: 'unknown_attribute', path: ['attrs', 'blockHeight'] }),
-          ]),
-        );
-        expect(
-          getContentCapabilities(version).nodes.find(node => node.type === block.type)?.attributes,
-        ).not.toHaveProperty('blockHeight');
-      }
-    }
     const old = { type: 'doc', content: [image, diagram, code, html] };
-    expect(parseVersionedDocument(old, 9)).toEqual(old);
-    expect(migrateEditorDocument(old, 9)).toEqual({ content: old, contentSchemaVersion: 10 });
+    expect(() => parseVersionedDocument(old, 9)).toThrow(/Unsupported/);
+    expect(parseVersionedDocument(old, 10)).toEqual(old);
     const latest = getSchema(createContentExtensions()).nodeFromJSON(old).toJSON();
     expect(latest.content.map((block: EditorBlock) => block.attrs?.blockHeight)).toEqual([null, null, null, null]);
     expect(validateContentAttributes('attachment', { ...image.attrs, blockHeight: 400 }, 10)).toEqual(

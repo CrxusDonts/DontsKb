@@ -1,8 +1,3 @@
-vi.mock('../../../../src/app/capabilities', () => ({
-  backendCapabilities: { agent: true },
-  legacyAgentEnabled: true,
-  personalAgentEnabled: () => false,
-}));
 
 import { confirmAction } from '../../../../src/ui/confirm-action';
 
@@ -214,10 +209,10 @@ function documentWithText(blockId: string, text: string): EditorDocument {
 function documentSnapshot(overrides: Partial<DocumentSnapshot> = {}): DocumentSnapshot {
   return {
     id: 'doc-1',
-    workspaceId: 'workspace-1',
+    ownerId: 'workspace-1',
     title: 'Today',
     content: serverContent,
-    contentSchemaVersion: 2,
+    contentSchemaVersion: 10,
     revision: 3,
     updatedAt: '2026-09-05T00:00:00.000Z',
     ...overrides,
@@ -327,7 +322,7 @@ class TestVersionApi implements DocumentVersionApi {
     id: 'version-1',
     documentId: 'doc-1',
     revision: 1,
-    contentSchemaVersion: 1,
+    contentSchemaVersion: 10,
     title: 'Historical title',
     actorId: 'user-1',
     source: 'web',
@@ -474,11 +469,12 @@ function renderPage({
 
 async function seedDraft(drafts: DraftStore, draft: Partial<DocumentDraft> = {}) {
   await drafts.put({
+    sessionId: 'test-session',
     documentId: 'doc-1',
     baseRevision: 3,
     draftRevision: 'draft-local',
     content: localContent,
-    contentSchemaVersion: 2,
+    contentSchemaVersion: 10,
     updatedAt: Date.parse('2026-09-05T00:01:00.000Z'),
     ...draft,
   });
@@ -1473,7 +1469,7 @@ describe('DocumentPage', () => {
       baseRevision: 2,
       draftRevision: 'child-local',
       content: documentWithText('child-local-block', 'Child local draft'),
-      contentSchemaVersion: 2,
+      contentSchemaVersion: 10,
       updatedAt: Date.now(),
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

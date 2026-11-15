@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -11,8 +10,15 @@ import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
-import { AgentConversation, type AgentConversationProps } from './conversation/agent-conversation';
+import { lazy, Suspense } from 'react';
+import { isImeComposing } from '../../ui/ime';
+import type { AgentConversationProps } from './conversation/agent-conversation';
+import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { usePersonalAgent } from './runtime/use-personal-agent';
+
+const AgentConversation = lazy(() =>
+  import('./conversation/agent-conversation').then(module => ({ default: module.AgentConversation })),
+);
 
 export function AgentPanel({
   onClose,
@@ -72,7 +78,9 @@ export function AgentPanel({
             <IconButton label="关闭 Agent" icon={<X aria-hidden />} onClick={onClose} />
           </Tooltip>
         </header>
-        <AgentConversation agent={agent} {...props} />
+        <Suspense fallback={<AgentRouteLoading />}>
+          <AgentConversation agent={agent} {...props} embeddedReview />
+        </Suspense>
       </section>
     </TooltipProvider>
   );

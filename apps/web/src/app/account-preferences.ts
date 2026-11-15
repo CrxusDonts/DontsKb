@@ -7,7 +7,7 @@ export type PreferencePatch = Partial<Preferences>;
 export type PreferenceResponse = Preferences & { userId: string; updatedAt?: string | null };
 export interface PreferencesApi {
   read(): Promise<PreferenceResponse>;
-  update(patch: PreferencePatch & { initializeOnly?: boolean }): Promise<PreferenceResponse>;
+  update(patch: PreferencePatch): Promise<PreferenceResponse>;
 }
 export interface PreferencesSnapshot {
   preferences: Preferences;
@@ -15,8 +15,6 @@ export interface PreferencesSnapshot {
   status: 'loading' | 'saving' | 'saved' | 'error';
   error: string | null;
 }
-const defaults: Preferences = { theme: 'system', readingFont: 'sans', readingWidth: 'standard' };
-const legacyOwnerKey = 'dontskb:preferences:legacy-owner';
 const pendingKey = (id: string) => `dontskb:preferences:pending:${id}`;
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 function preferences(value: unknown): PreferencePatch {
@@ -34,7 +32,6 @@ export class AccountPreferencesStore {
   private userId: string | null = null;
   private pending: PreferencePatch = {};
   private inFlight: PreferencePatch = {};
-  private initializeOnly = false;
   private active = false;
   private generation = 0;
   private edits = 0;
@@ -43,10 +40,10 @@ export class AccountPreferencesStore {
   constructor(
     private readonly api: PreferencesApi,
     private readonly storage: StoragePort,
-    private readonly legacy: Preferences,
+    initial: Preferences,
     private readonly apply: (value: Preferences) => void,
   ) {
-    this.snapshot = { preferences: legacy, ready: false, status: 'loading', error: null };
+    this.snapshot = { preferences: initial, ready: false, status: 'loading', error: null };
   }
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -75,11 +72,7 @@ export class AccountPreferencesStore {
   }
   private persistPending() {
     const patch = { ...this.inFlight, ...this.pending };
-    if (this.userId)
-      this.write(
-        pendingKey(this.userId),
-        Object.keys(patch).length ? JSON.stringify({ patch, initializeOnly: this.initializeOnly }) : null,
-      );
+    if (this.userId) this.write(pendingKey(this.userId), Object.keys(patch).length ? JSON.stringify({ patch }) : null);
   }
   async start() {
     this.active = true;
@@ -93,21 +86,16 @@ export class AccountPreferencesStore {
       this.userId = response.userId;
       this.pending = {};
       this.inFlight = {};
-      this.initializeOnly = false;
+      let currentCache = false;
       try {
         const cache = JSON.parse(this.read(pendingKey(response.userId)) ?? 'null');
-        this.pending = preferences(cache?.patch);
-        this.initializeOnly = cache?.initializeOnly === true;
+        currentCache =
+          cache === null || (typeof cache === 'object' && Object.keys(cache).every(key => key === 'patch'));
+        if (currentCache) this.pending = preferences(cache?.patch);
       } catch {
         /* Ignore malformed browser cache. */
       }
-      const owner = this.read(legacyOwnerKey);
-      if (response.updatedAt === null && !Object.keys(this.pending).length) {
-        this.pending = owner === null ? this.legacy : defaults;
-        this.initializeOnly = true;
-      }
-      if (owner === null) this.write(legacyOwnerKey, response.userId);
-      this.persistPending();
+      if (currentCache) this.persistPending();
       this.publish({
         preferences: { ...(preferences(response) as Preferences), ...this.pending },
         ready: true,
@@ -128,8 +116,6 @@ export class AccountPreferencesStore {
     if (!this.active || !this.snapshot.ready) return Promise.resolve();
     this.edits++;
     this.pending = { ...this.pending, ...patch };
-    // A deliberate new choice supersedes an unconfirmed legacy initialization.
-    this.initializeOnly = false;
     this.persistPending();
     this.publish({ preferences: { ...this.snapshot.preferences, ...patch }, status: 'saving', error: null });
     return this.flush();
@@ -140,15 +126,13 @@ export class AccountPreferencesStore {
     const run = async () => {
       while (this.active && generation === this.generation && Object.keys(this.pending).length) {
         const patch = this.pending;
-        const initializeOnly = this.initializeOnly;
         this.inFlight = patch;
         this.pending = {};
         try {
-          const response = await this.api.update({ ...patch, ...(initializeOnly ? { initializeOnly: true } : {}) });
+          const response = await this.api.update(patch);
           if (!this.active || generation !== this.generation) return;
           if (response.userId !== this.userId) throw new Error('Account changed');
           this.inFlight = {};
-          this.initializeOnly = false;
           this.persistPending();
           this.publish({
             preferences: { ...(preferences(response) as Preferences), ...this.pending },

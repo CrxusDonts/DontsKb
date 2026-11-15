@@ -10,17 +10,30 @@ it('offers edit and cancellation for queued tasks', () => {
   fireEvent.click(screen.getByRole('button', { name: '撤销' }));
   expect(props.cancel).toHaveBeenCalledTimes(1);
 });
-it('resumes blocked tasks with explicit new budget notice', () => {
+it('explains an interrupted task without execution jargon', () => {
   render(<TaskBanner {...props} status="blocked" blocker="execution_interrupted" />);
-  expect(screen.getByRole('status')).toHaveTextContent('新预算');
+  expect(screen.getByRole('status')).toHaveTextContent('上次处理意外中断。');
+  expect(screen.getByRole('status')).not.toHaveTextContent(/受阻|预算|派发/);
   fireEvent.click(screen.getByRole('button', { name: '继续任务' }));
   expect(props.resume).toHaveBeenCalledTimes(1);
 });
-it('states an unspecified budget truthfully and allows resuming', () => {
+it('states the processing limit truthfully without inventing an exhausted category', () => {
   render(<TaskBanner {...props} status="blocked" blocker="agent_budget_exhausted" />);
-  expect(screen.getByRole('status')).toHaveTextContent('执行预算已用尽');
+  expect(screen.getByRole('status')).toHaveTextContent('本次处理已达到执行上限，当前结果已保留。');
   expect(screen.getByRole('status')).not.toHaveTextContent('服务端');
   expect(screen.getByRole('status')).not.toHaveTextContent('具体耗尽项');
+});
+it.each([
+  ['model_output_incomplete', '模型未能完整返回，本次处理已暂停。'],
+  ['budget_exhausted_before_dispatch', '本次处理已达到执行上限，这项操作尚未执行。'],
+  ['payload_too_large', '生成内容已达到本次长度上限，当前结果已保留。'],
+  ['session_revoked', '登录已失效，请重新登录后继续。'],
+  ['scope_required', '材料可能超过当前模型的处理范围，请减少材料或更换模型后继续。'],
+  ['unrecognized_failure', '处理已暂停，请稍后继续。'],
+])('shows a concrete reason for %s without redundant budget advice', (blocker, message) => {
+  render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
+  expect(screen.getByRole('status')).toHaveTextContent(message);
+  expect(screen.getByRole('status')).not.toHaveTextContent(/受阻|预算|派发/);
 });
 it('shows stopped content retention and no decision buttons', () => {
   render(<TaskBanner {...props} status="cancelled" />);

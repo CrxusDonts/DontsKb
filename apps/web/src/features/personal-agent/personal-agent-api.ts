@@ -1,13 +1,36 @@
 import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { parseTaskEvents, TaskResyncRequired } from './runtime/task-stream';
 
-export type AgentModels = BackendComponents['schemas']['AgentModel'][];
+// The server sends a heartbeat within 15 seconds and rotates observations after 24 seconds.
+function awaitObservation<T>(operation: Promise<T>, controller: AbortController): Promise<T> {
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout>;
+  let onAbort: () => void;
+  return new Promise<T>((resolve, reject) => {
+    onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    timer = setTimeout(() => controller.abort(new TaskResyncRequired()), 30000);
+    operation.then(resolve, reject);
+  }).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  });
+}
 export function createPersonalAgentApi(
   client: ReturnType<typeof createBackendClient>,
   transport: typeof fetch,
   origin: string,
 ) {
   return {
+    async messagePage(id: string, cursor: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/tasks/{id}/messages', {
+          params: { path: { id }, query: { cursor } },
+          signal: signal ?? null,
+        }),
+      );
+    },
     async executionItems(id: string, cursor?: string, signal?: AbortSignal) {
       return backendData(
         await client.GET('/api/v1/agent/tasks/{id}/execution-items', {
@@ -24,14 +47,34 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async models(signal?: AbortSignal) {
-      return backendData(await client.GET('/api/v1/agent/models', { signal: signal ?? null }));
-    },
     async list(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/conversations', { signal: signal ?? null }));
     },
-    async create(operationId: string) {
-      return backendData(await client.POST('/api/v1/agent/conversations', { body: { operationId } }));
+    async create(operationId: string, initialModelSelection?: BackendComponents['schemas']['AgentModelSelection']) {
+      return backendData(
+        await client.POST('/api/v1/agent/conversations', {
+          body: { operationId, ...(initialModelSelection ? { initialModelSelection } : {}) },
+        }),
+      );
+    },
+    async conversationModel(conversation: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/conversations/{conversation}/model', {
+          params: { path: { conversation } },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async selectConversationModel(
+      conversation: string,
+      body: BackendComponents['schemas']['AgentConversationModelMutation'],
+    ) {
+      return backendData(
+        await client.PUT('/api/v1/agent/conversations/{conversation}/model', {
+          params: { path: { conversation } },
+          body,
+        }),
+      );
     },
     async snapshot(id: string, signal?: AbortSignal) {
       return backendData(
@@ -48,6 +91,7 @@ export function createPersonalAgentApi(
       contextDocumentIds: string[] = [],
       contextCaptureIds: string[] = [],
       executionInputs?: BackendComponents['schemas']['AgentExecutionInputs'],
+      expectedSelectionRevision?: number,
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
@@ -59,6 +103,7 @@ export function createPersonalAgentApi(
             contextDocumentIds,
             contextCaptureIds,
             ...(executionInputs ? { executionInputs } : {}),
+            ...(expectedSelectionRevision !== undefined ? { expectedSelectionRevision } : {}),
           } as BackendComponents['schemas']['AgentCreateTask'],
         }),
       );
@@ -157,10 +202,11 @@ export function createPersonalAgentApi(
     async searchContext(q: string) {
       return backendData(await client.GET('/api/v1/agent/context-documents', { params: { query: { q } } }));
     },
-    async material(id: string, materialId: string, offset: number) {
+    async material(id: string, materialId: string, offset: number, signal?: AbortSignal) {
       return backendData(
         await client.GET('/api/v1/agent/tasks/{id}/materials/{materialId}', {
           params: { path: { id, materialId }, query: { offset } },
+          ...(signal ? { signal } : {}),
         }),
       );
     },
@@ -207,25 +253,45 @@ export function createPersonalAgentApi(
     async *observe(id: string, after: number, signal: AbortSignal) {
       const url = new URL(`/api/v1/agent/conversations/${encodeURIComponent(id)}/events`, origin);
       url.searchParams.set('after', String(after));
-      const response = await transport(url, { signal, headers: { Accept: 'text/event-stream' } });
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
-        await response.body?.cancel();
-        throw new TaskResyncRequired();
-      }
-      const reader = response.body.getReader();
-      async function* chunks() {
-        try {
+      const observation = new AbortController();
+      const abort = () => observation.abort(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        if (observation.signal.aborted) throw observation.signal.reason;
+        const response = await awaitObservation(
+          transport(url, { signal: observation.signal, headers: { Accept: 'text/event-stream' } }).then(response => {
+            if (observation.signal.aborted) {
+              void response.body?.cancel().catch(() => {});
+              throw observation.signal.reason;
+            }
+            return response;
+          }),
+          observation,
+        );
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+          await response.body?.cancel();
+          throw new TaskResyncRequired();
+        }
+        reader = response.body.getReader();
+        const bodyReader = reader;
+        async function* chunks() {
           for (;;) {
-            const next = await reader.read();
+            const next = await awaitObservation(bodyReader.read(), observation);
             if (next.done) return;
             yield next.value;
           }
-        } finally {
+        }
+        yield* parseTaskEvents(chunks(), id);
+      } finally {
+        signal.removeEventListener('abort', abort);
+        observation.abort();
+        if (reader) {
           await reader.cancel().catch(() => {});
           reader.releaseLock();
         }
       }
-      yield* parseTaskEvents(chunks(), id);
     },
   };
 }

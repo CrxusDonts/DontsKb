@@ -1,0 +1,273 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  owner: 'owner-a',
+  selectionCleared: false,
+  backend: {},
+  select: vi.fn(),
+  create: vi.fn(),
+  submit: vi.fn(),
+  snapshot: vi.fn(),
+  readModel: vi.fn(),
+  getQueryData: vi.fn(),
+  modelQuery: null as null | ((context: { signal: AbortSignal }) => Promise<unknown>),
+  setQueryData: vi.fn(),
+}));
+vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => state.backend }));
+vi.mock('../../../../../src/features/auth/auth-client', () => ({ authenticatedFetch: vi.fn() }));
+vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => state.owner }));
+vi.mock('../../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOrigin: 'https://example.test' }) }));
+vi.mock('../../../../../src/features/personal-agent/personal-agent-api', () => ({
+  createPersonalAgentApi: () => ({
+    snapshot: state.snapshot,
+    create: state.create,
+    submit: state.submit,
+    selectConversationModel: state.select,
+    conversationModel: state.readModel,
+    observe: async function* () {
+      await new Promise(() => {});
+    },
+  }),
+}));
+vi.mock('../../../../../src/features/personal-agent/code/code-artifact-api', () => ({
+  createCodeArtifactApi: () => ({}),
+}));
+vi.mock('../../../../../src/features/settings/model-profiles-api', () => ({ createModelProfilesApi: () => ({}) }));
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: (input: { queryKey: unknown[]; queryFn?: (context: { signal: AbortSignal }) => Promise<unknown> }) =>
+    input.queryKey.includes('model-catalog')
+      ? {
+          refetch: vi.fn(),
+          data: {
+            revision: 5,
+            items: [
+              { id: 'b', name: '模型 B', enabled: true, archived: false, revision: 2, configurationVersionId: 'vb' },
+            ],
+          },
+        }
+      : input.queryKey.includes('conversation-model')
+        ? ((state.modelQuery = input.queryFn ?? null),
+          {
+            data: {
+              revision: 3,
+              selection: state.selectionCleared
+                ? null
+                : {
+                    source: 'personal',
+                    profileId: 'b',
+                    expectedModelVersion: 'vb',
+                    expectedRevision: 2,
+                    catalogRevision: 5,
+                  },
+            },
+          })
+        : {},
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    setQueryData: state.setQueryData,
+    getQueryData: state.getQueryData,
+  }),
+}));
+
+import { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
+
+beforeEach(() => {
+  localStorage.clear();
+  state.owner = 'owner-a';
+  state.selectionCleared = false;
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.select.mockReset();
+  state.create.mockReset();
+  state.setQueryData.mockReset();
+});
+it('preserves the original choice operation across a lost response and retries it', async () => {
+  state.select
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await act(async () => {
+    await view.result.current.chooseModel('b');
+  });
+  const first = state.select.mock.calls[0]![1];
+  expect(view.result.current.pendingModel?.operationId).toBe(first.operationId);
+  await act(async () => {
+    await view.result.current.retryModel();
+  });
+  expect(state.select.mock.calls[1]![1]).toEqual(first);
+  expect(view.result.current.pendingModel).toBeUndefined();
+});
+it('does not apply a late choice response after changing owners', async () => {
+  let finish!: (value: unknown) => void;
+  state.select.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const view = renderHook(() => usePersonalAgent('c'));
+  let pending!: Promise<unknown>;
+  await act(async () => {
+    pending = view.result.current.chooseModel('b');
+  });
+  state.owner = 'owner-b';
+  view.rerender();
+  await act(async () => {
+    finish({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+    await pending;
+  });
+  expect(state.setQueryData).not.toHaveBeenCalled();
+  expect(view.result.current.pendingModel).toBeUndefined();
+});
+
+it('does not let a late model read replace a newer confirmed revision', async () => {
+  let finish!: (value: unknown) => void;
+  state.readModel.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  state.getQueryData.mockReturnValue({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+  renderHook(() => usePersonalAgent('c'));
+  const pending = state.modelQuery!({ signal: new AbortController().signal });
+  finish({
+    revision: 3,
+    selection: {
+      source: 'personal',
+      profileId: 'b',
+      expectedModelVersion: 'vb',
+      expectedRevision: 2,
+      catalogRevision: 5,
+    },
+  });
+  expect(await pending).toEqual({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+});
+
+it('retries an unknown new conversation with its original atomic model selection', async () => {
+  state.create.mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({ id: 'new-conversation' });
+  const selection = {
+    source: 'personal' as const,
+    profileId: 'b',
+    expectedModelVersion: 'vb',
+    expectedRevision: 2,
+    catalogRevision: 5,
+  };
+  const view = renderHook(() => usePersonalAgent());
+  await act(async () => {
+    await view.result.current.create(selection);
+  });
+  const first = state.create.mock.calls[0]!;
+  expect(view.result.current.pendingCreate?.initialModelSelection).toEqual(selection);
+  await act(async () => {
+    await view.result.current.create();
+  });
+  expect(state.create.mock.calls[1]).toEqual(first);
+});
+it('keeps an in-flight model choice busy across a same-scope reconnect', async () => {
+  let finish!: (value: unknown) => void;
+  state.select.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const view = renderHook(() => usePersonalAgent('c'));
+  let pending!: Promise<unknown>;
+  await act(async () => {
+    pending = view.result.current.chooseModel('b');
+  });
+  expect(view.result.current.modelBusy).toBe(true);
+  act(() => view.result.current.retry());
+  expect(view.result.current.modelBusy).toBe(true);
+  await act(async () => {
+    finish({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+    await pending;
+  });
+});
+it('does not expose the previous owner model busy or error on the first render', async () => {
+  state.select.mockRejectedValueOnce(Error('offline'));
+  const seen: Array<[string, boolean, string | null]> = [];
+  const view = renderHook(() => {
+    const result = usePersonalAgent('c');
+    seen.push([result.owner!, result.modelBusy, result.modelError]);
+    return result;
+  });
+  await act(async () => {
+    await view.result.current.chooseModel('b');
+  });
+  expect(view.result.current.modelError).not.toBeNull();
+  state.owner = 'owner-b';
+  view.rerender();
+  expect(seen.filter(([owner, busy, error]) => owner === 'owner-b' && (busy || error))).toHaveLength(0);
+});
+it('hides the prior owner model busy on the first new-owner render', async () => {
+  let finish!: (value: unknown) => void;
+  state.select.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const seen: Array<[string, boolean]> = [];
+  const view = renderHook(() => {
+    const result = usePersonalAgent('c');
+    seen.push([result.owner!, result.modelBusy]);
+    return result;
+  });
+  let pending!: Promise<unknown>;
+  await act(async () => {
+    pending = view.result.current.chooseModel('b');
+  });
+  expect(view.result.current.modelBusy).toBe(true);
+  state.owner = 'owner-b';
+  view.rerender();
+  expect(seen.filter(([owner, busy]) => owner === 'owner-b' && busy)).toHaveLength(0);
+  await act(async () => {
+    finish({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+    await pending;
+  });
+});
+it.each([
+  [409, 'revision_conflict'],
+  [503, 'agent_model_unavailable'],
+])('releases an initial choice rejected with %s/%s so another model can be selected', async (status, code) => {
+  const { BackendApiError } = await import('@dontskb/api-client');
+  state.create
+    .mockRejectedValueOnce(new BackendApiError(status as number, code as string, 'changed'))
+    .mockResolvedValueOnce({ id: 'new-conversation' });
+  const old = {
+    source: 'personal' as const,
+    profileId: 'b',
+    expectedModelVersion: 'old',
+    expectedRevision: 1,
+    catalogRevision: 1,
+  };
+  const fresh = { ...old, expectedModelVersion: 'new', expectedRevision: 2, catalogRevision: 2 };
+  const view = renderHook(() => usePersonalAgent());
+  await act(async () => {
+    await view.result.current.create(old);
+  });
+  expect(view.result.current.pendingCreate).toBeNull();
+  await act(async () => {
+    await view.result.current.create(fresh);
+  });
+  expect(state.create).toHaveBeenCalledTimes(2);
+  expect(state.create.mock.calls[1]![1]).toEqual(fresh);
+});
+
+it('uses the retained revision when confirming a personal model after its old choice was cleared', async () => {
+  state.selectionCleared = true;
+  state.select.mockResolvedValue({ revision: 4, selection: { source: 'personal', profileId: 'b' } });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await act(async () => {
+    await view.result.current.chooseModel('b');
+  });
+  expect(state.select).toHaveBeenCalledWith(
+    'c',
+    expect.objectContaining({
+      baseSelectionRevision: 3,
+      selection: expect.objectContaining({ source: 'personal', profileId: 'b' }),
+    }),
+  );
+});

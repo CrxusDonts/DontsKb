@@ -8,8 +8,9 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
-import { Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { getPlatform } from '../../../platform/runtime';
 
 type Conversation = BackendComponents['schemas']['AgentConversation'];
 export function AgentHistory({
@@ -23,6 +24,7 @@ export function AgentHistory({
   loading = false,
   error = false,
   retry,
+  scope,
 }: {
   conversations: Conversation[];
   selectedId: string | null;
@@ -34,8 +36,11 @@ export function AgentHistory({
   loading?: boolean;
   error?: boolean;
   retry?: () => void;
+  scope?: string;
 }) {
   const [query, setQuery] = useState('');
+  const [searchGroups, setSearchGroups] = useState<Record<number, boolean>>({});
+  const contentId = useId();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset).getTime();
   const groups = ['今天', '昨天', '过去 7 天', '更早'];
@@ -46,6 +51,32 @@ export function AgentHistory({
     const time = Date.parse(c.updatedAt);
     return time >= day(0) ? 0 : time >= day(1) ? 1 : time >= day(6) ? 2 : 3;
   };
+  const selected = conversations.find(c => c.id === selectedId);
+  const selectedGroup = selected ? groupIndex(selected) : null;
+  const storageKey = scope ? JSON.stringify(['dontskb:agent-history:groups', scope]) : null;
+  const [preferences, setPreferences] = useState(() => ({ storageKey, open: readGroups(storageKey) }));
+  if (preferences.storageKey !== storageKey) {
+    setPreferences({ storageKey, open: readGroups(storageKey) });
+  }
+  useEffect(() => {
+    if (selectedGroup !== null)
+      setPreferences(previous => ({ ...previous, open: { ...previous.open, [selectedGroup]: true } }));
+  }, [storageKey, selectedId, selectedGroup]);
+  function toggleGroup(index: number) {
+    if (query) {
+      setSearchGroups(previous => ({ ...previous, [index]: !(previous[index] ?? true) }));
+      return;
+    }
+    const open = { ...preferences.open, [index]: !preferences.open[index] };
+    setPreferences({ storageKey, open });
+    if (storageKey) {
+      try {
+        getPlatform().storage.setItem(storageKey, JSON.stringify(open));
+      } catch {
+        // 折叠偏好写入失败时仍保留本次页面内的选择。
+      }
+    }
+  }
   return (
     <nav aria-label="Agent 会话" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]">
       <Button variant="ghost" disabled={busy} className="w-full justify-start bg-kb-surface/55" onClick={onCreate}>
@@ -59,36 +90,62 @@ export function AgentHistory({
             aria-label="搜索会话"
             placeholder="搜索会话"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => {
+              setQuery(e.target.value);
+              setSearchGroups({});
+            }}
             className="my-2"
           />
         </>
       )}
       {groups.map((label, i) => {
         const entries = visible.filter(c => groupIndex(c) === i);
+        const expanded = query ? (searchGroups[i] ?? true) : !!preferences.open[i];
         return entries.length ? (
           <section key={label} aria-label={label}>
-            <p className="mb-1 mt-3 px-2 text-xs text-kb-fg-muted">{label}</p>
-            {entries.map(c => (
-              <div key={c.id} className={cn('rounded-kb-control', selectedId === c.id && 'bg-kb-surface/90')}>
-                <Button
-                  variant="ghost"
-                  className={cn('w-full justify-start px-2 font-normal', selectedId === c.id && 'font-semibold')}
-                  aria-current={selectedId === c.id ? 'page' : undefined}
-                  onClick={() => onSelect(c.id)}
-                >
-                  <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
-                </Button>
-                {(['task', 'approval'] as const).map(kind => (
-                  <AttentionHint
-                    key={kind}
-                    targets={c.attention.filter(a => a.kind === kind)}
-                    kind={kind}
-                    onLocate={target => onLocate(c.id, target)}
-                  />
-                ))}
-              </div>
-            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={label}
+              aria-expanded={expanded}
+              aria-controls={`${contentId}-${i}`}
+              onClick={() => toggleGroup(i)}
+              className="mb-1 mt-2 w-full justify-start gap-1 px-1.5 text-xs font-normal text-kb-fg-muted"
+            >
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'size-3 transition-transform duration-150 motion-reduce:transition-none',
+                  expanded && 'rotate-90',
+                )}
+              />
+              {label}
+              <span aria-hidden className="ml-auto pr-1 text-[11px] tabular-nums">
+                {entries.length}
+              </span>
+            </Button>
+            <div id={`${contentId}-${i}`} hidden={!expanded}>
+              {entries.map(c => (
+                <div key={c.id} className={cn('rounded-kb-control', selectedId === c.id && 'bg-kb-surface/90')}>
+                  <Button
+                    variant="ghost"
+                    className={cn('w-full justify-start px-2 font-normal', selectedId === c.id && 'font-semibold')}
+                    aria-current={selectedId === c.id ? 'page' : undefined}
+                    onClick={() => onSelect(c.id)}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
+                  </Button>
+                  {(['task', 'approval'] as const).map(kind => (
+                    <AttentionHint
+                      key={kind}
+                      targets={c.attention.filter(a => a.kind === kind)}
+                      kind={kind}
+                      onLocate={target => onLocate(c.id, target)}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
           </section>
         ) : null;
       })}
@@ -119,6 +176,22 @@ export function AgentHistory({
       ) : null}
     </nav>
   );
+}
+
+function readGroups(key: string | null): Record<number, boolean> {
+  const defaults = { 0: true, 1: false, 2: false, 3: false };
+  if (!key) return defaults;
+  try {
+    const saved: unknown = JSON.parse(getPlatform().storage.getItem(key) ?? 'null');
+    if (saved && typeof saved === 'object')
+      for (const index of [0, 1, 2, 3] as const) {
+        const value = (saved as Record<number, unknown>)[index];
+        if (typeof value === 'boolean') defaults[index] = value;
+      }
+  } catch {
+    return defaults;
+  }
+  return defaults;
 }
 
 type Attention = Conversation['attention'][number];

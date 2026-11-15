@@ -78,29 +78,40 @@ export function createSocialLinks(links: { label: string; url: string }[]) {
   const container = document.createElement('div');
   container.className = 'socials';
   for (const link of links) {
-    const icon = socialIconForUrl(link.url);
     const anchor = document.createElement('a');
     anchor.href = link.url;
     anchor.rel = 'noopener noreferrer';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    svg.setAttribute('data-social-icon', icon.name);
-    svg.setAttribute('fill', icon.stroke ? 'none' : 'currentColor');
-    if (icon.stroke) {
-      svg.setAttribute('stroke', 'currentColor');
-      svg.setAttribute('stroke-width', '1.8');
-      svg.setAttribute('stroke-linecap', 'round');
-      svg.setAttribute('stroke-linejoin', 'round');
-    }
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', icon.path);
-    svg.append(path);
+    const svg = createSocialIcon(link.url);
     const label = document.createElement('span');
     label.textContent = link.label;
     anchor.append(svg, label);
     container.append(anchor);
   }
   return container;
+}
+
+function createSocialIcon(url: string) {
+  const icon = socialIconForUrl(url);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('data-social-icon', icon.name);
+  svg.setAttribute('fill', icon.stroke ? 'none' : 'currentColor');
+  if (icon.stroke) {
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+  }
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', icon.path);
+  svg.append(path);
+  return svg;
+}
+
+export function enhanceSocialLinks(root: ParentNode = document) {
+  for (const anchor of root.querySelectorAll<HTMLAnchorElement>('.socials a[href]')) {
+    if (!anchor.querySelector('svg[data-social-icon]')) anchor.prepend(createSocialIcon(anchor.href));
+  }
 }

@@ -5,7 +5,6 @@ import {
   fromMarkdown,
   toMarkdown,
   parseVersionedDocument,
-  migrateEditorDocument,
   extractPlainText,
   extractSearchBlocks,
 } from '../../../src';
@@ -17,8 +16,8 @@ describe('versioned tables', () => {
     expect(imported.contentSchemaVersion).toBe(10);
     expect(imported.content.content?.[0]?.type).toBe('table');
     expect(imported.warnings).toEqual([]);
-    expect(() => parseVersionedDocument(imported.content, 2)).toThrow(/unknown node type/);
-    expect(parseVersionedDocument(imported.content, 3)).toEqual(imported.content);
+    expect(() => parseVersionedDocument(imported.content, 2)).toThrow(/Unsupported/);
+    expect(parseVersionedDocument(imported.content, 10)).toEqual(imported.content);
     expect(extractPlainText(imported.content)).toContain('名称\t用途');
     expect(extractSearchBlocks(imported.content).map(block => block.text)).toContain('MinIO');
     const exported = toMarkdown(imported.content, { assetHref: () => '', documentHref: () => '' });
@@ -27,7 +26,7 @@ describe('versioned tables', () => {
   });
   it('migrates old paragraphs without changing IDs or content', () => {
     const old = { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'keep' } }] };
-    expect(migrateEditorDocument(old, 2)).toEqual({ content: old, contentSchemaVersion: 10 });
+    expect(parseVersionedDocument(old, 10)).toEqual(old);
   });
   it('rejects malformed table geometry and invalid widths', () => {
     const schema = getSchema(createEditorExtensions());
@@ -35,12 +34,12 @@ describe('versioned tables', () => {
     const imported = fromMarkdown(markdown).content;
     const malformed = structuredClone(imported);
     malformed.content![0]!.content![1]!.content!.pop();
-    expect(() => parseVersionedDocument(malformed, 3)).toThrow(/table/i);
+    expect(() => parseVersionedDocument(malformed, 10)).toThrow(/table/i);
     const unsafe = structuredClone(imported);
     unsafe.content![0]!.content![0]!.content![0]!.attrs = {
       ...unsafe.content![0]!.content![0]!.content![0]!.attrs,
       colwidth: [-1],
     };
-    expect(() => parseVersionedDocument(unsafe, 3)).toThrow(/table/i);
+    expect(() => parseVersionedDocument(unsafe, 10)).toThrow(/table/i);
   });
 });

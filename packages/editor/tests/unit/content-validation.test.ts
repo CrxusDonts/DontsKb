@@ -85,10 +85,7 @@ describe('layered content validation', () => {
     ).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'invalid_structure' })]));
   });
   it('honors version-specific node and attribute availability', () => {
-    expect(validateContentAttributes('diagram', { blockId: 'd' }, 5)[0]?.code).toBe('unknown_node');
-    expect(validateContentAttributes('assetImage', { ...image, widthPercent: 50 }, 5)).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'unknown_attribute', path: ['attrs', 'widthPercent'] })]),
-    );
+    expect(validateContentAttributes('diagram', { blockId: 'd' }, 5)[0]?.code).toBe('unsupported_version');
     expect(validateDocumentContent({}, 999)[0]?.code).toBe('unsupported_version');
   });
   it('reports malformed JSON without throwing or normalizing input', () => {
@@ -109,10 +106,7 @@ describe('layered content validation', () => {
     const imageType = getContentCapabilities().nodes.find(node => node.type === 'assetImage')!;
     expect(imageType.assetAttributes).toEqual(['assetId']);
     expect(imageType.attributes).toHaveProperty('widthPercent');
-    expect(getContentCapabilities(5).nodes.find(node => node.type === 'assetImage')!.attributes).not.toHaveProperty(
-      'widthPercent',
-    );
-    expect(getContentCapabilities(5).nodes.some(node => node.type === 'diagram')).toBe(false);
+    expect(() => getContentCapabilities(5)).toThrow(/Unsupported/);
     imageType.assetAttributes.push('bad');
     expect(getContentCapabilities().nodes.find(node => node.type === 'assetImage')!.assetAttributes).toEqual([
       'assetId',

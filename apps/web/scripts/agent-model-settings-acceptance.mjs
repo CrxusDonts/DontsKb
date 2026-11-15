@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
@@ -18,6 +18,18 @@ await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
+await page.addInitScript(() => {
+  const original = window.fetch.bind(window);
+  window.__profileWrites = [];
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.method === 'POST' && new URL(request.url).pathname === '/api/v1/agent/model-profiles') {
+      const body = await request.clone().json();
+      window.__profileWrites.push({ operationId: body.operationId, name: body.name });
+    }
+    return original(input, init);
+  };
+});
 page.setDefaultTimeout(25000);
 const checks = [];
 const errors = [];
@@ -80,23 +92,52 @@ try {
   await login(page);
   await page.goto(origin + '/settings?section=models&returnTo=/agent');
   await expect(page.getByRole('heading', { name: '模型服务', exact: true })).toBeVisible();
-  const form = page.getByRole('form', { name: '模型服务配置' });
-  await expect(form.getByText('Responses API', { exact: true })).toBeVisible();
-  await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('');
-  await form.getByLabel('模型名称', { exact: true }).fill('ui-personal');
-  await form.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
-  await form.getByRole('switch', { name: '显示推理摘要', exact: true }).click();
-  const saved = page.waitForResponse(
-    response =>
-      response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/v1/agent/model-settings',
-  );
-  await form.getByRole('button', { name: '保存配置', exact: true }).click();
-  const result = (await (await saved).json()).data;
-  assert.equal(result.hasApiKey, true);
-  assert.equal(result.reasoningSummary, true);
-  assert.ok(!('apiKey' in result) && !('credential' in result));
-  await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('');
-  await expect(form.getByText('已保存，新的任务将使用此配置。')).toBeVisible();
+  const provider = JSON.parse(
+    await readFile(join(evidence, 'model-settings-report.json'), 'utf8'),
+  ).syntheticProviderOrigin;
+  assert.equal(new URL(provider).hostname, '127.0.0.1');
+  const add = page.getByRole('button', { name: '添加模型', exact: true });
+  await expect(add).toBeEnabled();
+  const fillProfile = async name => {
+    await page.getByLabel('名称', { exact: true }).fill(name);
+    await page.getByLabel('API 基础地址', { exact: true }).fill(provider);
+    await page.getByLabel('模型标识', { exact: true }).fill(name);
+    await page.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
+  };
+  await add.click();
+  await fillProfile('ui-profile-a');
+  await page.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(add).toBeEnabled();
+  await expect(page.getByText('ui-profile-a', { exact: true })).toBeVisible();
+  let dropped = false;
+  await page.route('**/api/v1/agent/model-profiles', async route => {
+    if (route.request().method() === 'POST' && !dropped) {
+      dropped = true;
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await add.click();
+  await fillProfile('ui-profile-b');
+  await page.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(page.getByRole('button', { name: '核实并重试', exact: true })).toBeVisible();
+  const writes = await page.evaluate(() => window.__profileWrites);
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('synthetic-ui-key')), false);
+  await page.reload();
+  await page.getByRole('button', { name: '恢复未确认保存' }).click();
+  await expect(page.getByLabel('名称', { exact: true })).toHaveValue('ui-profile-b');
+  await expect(page.getByRole('button', { name: '核实并重试', exact: true })).toBeDisabled();
+  await page.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
+  await page.getByRole('button', { name: '核实并重试', exact: true }).click();
+  await expect(add).toBeEnabled();
+  writes.push(...(await page.evaluate(() => window.__profileWrites)));
+  const bWrites = writes.filter(write => write.name === 'ui-profile-b');
+  assert.equal(bWrites.length, 2);
+  assert.equal(bWrites[0].operationId, bWrites[1].operationId);
+  const bRow = page.getByText('ui-profile-b', { exact: true }).locator('..').locator('..');
+  await bRow.getByRole('button', { name: '设为默认', exact: true }).click();
+  await expect(bRow.getByText(/· 默认/)).toBeVisible();
   for (const [name, width, height, theme] of [
     ['model-settings-desktop-light', 1440, 1000, 'light'],
     ['model-settings-desktop-dark', 1440, 1000, 'dark'],
@@ -104,47 +145,70 @@ try {
     ['model-settings-mobile-dark', 390, 844, 'dark'],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.evaluate(theme => {
-      document.documentElement.dataset.theme = theme;
+    await page.evaluate(value => {
+      document.documentElement.dataset.theme = value;
     }, theme);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'light';
-  });
-  await form.getByLabel('模型名称', { exact: true }).fill('local-unsaved-model');
-  await form.getByLabel('API Key', { exact: true }).fill('ui-unsaved-private-key');
-  const current = await call(page, 'model-settings');
-  await call(
-    page,
-    'model-settings',
-    {
-      operationId: crypto.randomUUID(),
-      baseRevision: current.revision,
-      baseUrl: current.baseUrl,
-      modelName: 'ui-remote',
-      enabled: true,
-      reasoningSummary: current.reasoningSummary,
-      apiKey: null,
-    },
-    'PUT',
+  await bRow.getByRole('button', { name: '编辑', exact: true }).click();
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  const saved = page.waitForRequest(
+    request => request.method() === 'PUT' && /\/model-profiles\/[^/]+$/.test(new URL(request.url()).pathname),
   );
-  await form.getByRole('button', { name: '保存配置', exact: true }).click();
-  await expect(form.getByRole('alert')).toContainText('其他设备');
-  await expect(form.getByLabel('模型名称', { exact: true })).toHaveValue('local-unsaved-model');
+  await page.getByLabel('名称', { exact: true }).fill('ui-profile-b-edited');
+  await page.getByRole('button', { name: '保存配置', exact: true }).click();
+  assert.equal((await saved).postDataJSON().apiKey, null);
+  await expect(add).toBeEnabled();
+  const editedRow = page.getByText('ui-profile-b-edited', { exact: true }).locator('..').locator('..');
+  await editedRow.getByRole('button', { name: '编辑', exact: true }).click();
+  await page.getByLabel('模型标识', { exact: true }).fill('local-unsaved-model');
+  await page.getByLabel('API Key', { exact: true }).fill('ui-unsaved-private-key');
+  const secondContext = await browser.newContext();
+  try {
+    const secondPage = await secondContext.newPage();
+    await login(secondPage);
+    const catalog = await call(secondPage, 'model-profiles');
+    const profile = catalog.items.find(item => item.name === 'ui-profile-b-edited');
+    assert.ok(profile && !('apiKey' in profile) && !('credential' in profile));
+    await call(
+      secondPage,
+      `model-profiles/${profile.id}`,
+      {
+        operationId: crypto.randomUUID(),
+        baseRevision: profile.revision,
+        name: profile.name,
+        baseUrl: profile.baseUrl,
+        modelName: 'ui-remote',
+        apiKey: null,
+        enabled: profile.enabled,
+        reasoningSummary: profile.reasoningSummary,
+        reasoningEffort: profile.options.reasoningEffort,
+        maxOutputTokens: profile.options.maxOutputTokens,
+        requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
+        supportedEfforts: profile.supportedEfforts,
+        supportsVision: profile.supportsVision,
+      },
+      'PUT',
+    );
+  } finally {
+    await secondContext.close();
+  }
+  await page.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('其他设备');
+  await expect(page.getByLabel('模型标识', { exact: true })).toHaveValue('local-unsaved-model');
   await page.screenshot({ path: join(screenshots, 'model-settings-conflict.png'), animations: 'disabled' });
   await context.setOffline(true);
-  await form.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
-  await expect(form.getByRole('alert')).toContainText('重新加载失败');
-  await expect(form.getByLabel('模型名称', { exact: true })).toHaveValue('local-unsaved-model');
-  await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('ui-unsaved-private-key');
+  await page.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '读取失败' })).toBeVisible();
+  await expect(page.getByLabel('模型标识', { exact: true })).toHaveValue('local-unsaved-model');
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('ui-unsaved-private-key');
   await page.screenshot({ path: join(screenshots, 'model-settings-reload-offline.png'), animations: 'disabled' });
   await context.setOffline(false);
-  await form.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
-  await expect(form.getByLabel('模型名称', { exact: true })).toHaveValue('ui-remote');
-  await expect(form.getByLabel('API Key', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
+  await expect(page.getByLabel('模型标识', { exact: true })).toHaveValue('ui-remote');
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   await page.goto(origin + '/agent');
   await page
     .getByRole('navigation', { name: 'Agent 会话' })
@@ -163,10 +227,10 @@ try {
     'completed',
     { timeout: 45000 },
   );
-  const model = (await call(page, 'models'))[0];
-  assert.equal(model.name, 'ui-remote');
+  const catalog = await call(page, 'model-profiles');
+  const model = catalog.items.find(item => item.modelName === 'ui-remote');
+  assert.ok(model);
   assert.equal(task.modelId, model.id);
-  assert.equal(model.apiStyle, 'responses');
   const conversation = new URL(page.url()).searchParams.get('c');
   const snapshot = await call(page, `conversations/${conversation}/snapshot`);
   assert.ok(!JSON.stringify(snapshot).includes('synthetic-ui-key'));

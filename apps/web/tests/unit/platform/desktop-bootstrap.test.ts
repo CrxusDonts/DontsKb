@@ -140,3 +140,14 @@ it('releases native input and allows exit when a router blocker leaves navigatio
   await waitFor(() => expect(root.inert).toBe(false));
   root.remove();
 });
+it('keeps publishing management links in the native workspace', async () => {
+  const listeners = new Map<string, (event: { payload: string }) => void>();
+  listen.mockImplementation(async (name, handler) => {
+    listeners.set(name, handler);
+    return () => {};
+  });
+  invoke.mockImplementation(async command => (command === 'desktop_config' ? config : null));
+  await initializeDesktop();
+  listeners.get('desktop:open-url')!({ payload: `${location.origin}/publishing?tab=posts` });
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/publishing?tab=posts' }));
+});

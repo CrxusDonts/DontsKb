@@ -37,7 +37,13 @@ corepack pnpm test:agent     # test_agent.py
 
 后端非相邻路径时设置 DONTS_BACKEND_ROOT。脚本自建本轮 PostgreSQL/Redis/S3、随机账号和冻结 JAR，数据库测试只使用显式 TEST_DATABASE_URL，不回退日常或生产连接。只回收自身临时进程/容器，证据保留在服务端 .local/client-tests 与 .local/agent-tests；不碰已有数据库、附件、用户账号或预览服务。
 
+博客专项可从客户端根执行 `python3 ../DontsKb-server/scripts/test_blog.py --client-root "$PWD" --caddy`。该入口创建专用中间件，验证发布、预览和撤回，并停止本轮 Vite 后用真实 Caddy 和 Java 核验同一 URL；截图位于服务端 `.local/blog-tests/<run-id>/screenshots`。浏览器测试驱动临时运行 Node，没有博客 Node HTTP 服务。
+
 Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执，不证明真实供应商质量。--skip-jdbc 仅在已经验证且没有改后端代码的 JAR 上重跑 HTTP/浏览器时显式使用，并在报告中写明没有重跑 JUnit。
+
+后端 `test_agent.py --scenario experience` 串行运行完整功能、历史和模型设置三个公开场景；第一场执行质量/JDBC并冻结JAR，后两场复用该构建。此汇总禁止跳过数据库或浏览器。流式性能另用 `agent_performance_acceptance.py --mode legacy|batched` 在独立数据库测量，不能用压测替代功能验收。
+
+真实图文任务通过后端 `test_agent_sandbox.py --real-e2b --real-model --model-supports-vision --env-file <私有配置> --scenario mysql --runs 3` 运行。图片能力声明必须先核实；入口为本次专用账号创建个人模型配置，不修改日常账号或凭据。模型与渲染服务均真实，原始请求不补人工结构参数、不手动继续，失败逐次保留；浏览器必须等正文图片与工具详情实际加载，业务成功和远端清理核实分开报告。当前证据见[第四批实施记录](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)；手机浏览器不等于真机或物理输入法。
 
 ## 浏览器与原生边界
 
@@ -49,4 +55,6 @@ Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执
 
 ## 镜像和交付检查
 
-客户端 Dockerfile 不包含 apps/api。工具测试用本次专用临时镜像/容器验证非 root Caddy、静态资源权限、Java/reader 代理边界；只删除自己的资源。根 Compose 需显式 JAVA_API_UPSTREAM，--env-file /dev/null 可避免加载旧 .env。生产切换、公开发行和实际备份/恢复分别需要授权。
+客户端 Dockerfile 不包含 apps/api。工具测试用本次专用临时镜像/容器验证非 root Caddy、静态资源权限、Java 公开博客与业务 API 代理边界；只删除自己的资源。根 Compose 需显式 JAVA_API_UPSTREAM，--env-file /dev/null 可避免加载旧 .env。生产切换、公开发行和实际备份/恢复分别需要授权。
+
+当前版本清理测试覆盖：编辑器仅接受版本 10；旧文档 drafts 表不再读取，当前 sessions 可恢复；收集旧库与旧格式行保留，未来版本拒绝覆盖。旧缓存迁移测试随路径退役，当前未决操作恢复、账号隔离、附件恢复与明确拒绝后的事务保护继续验证。

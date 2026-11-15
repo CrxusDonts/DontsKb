@@ -1,29 +1,30 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQueryClient } from '@tanstack/react-query';
+import { FileText, MoreHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
-import { DraftStore } from '../../documents/editing/draft-store';
 import { documentTreeQueryKey } from '../../documents/creation/use-create-page';
+import { DraftStore } from '../../documents/editing/draft-store';
 import { type ApprovalDecision, decisionRecord } from '../approval/approval-decision';
-import type { PersonalAgentApi } from '../personal-agent-api';
+import { useReviewHost } from '../approval/review-host';
+import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
+import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalCard } from './proposal-card';
 
 const approvalDrafts = new DraftStore();
 type Proposal = BackendComponents['schemas']['AgentProposal'];
-export function ProposalViewer({
-  proposal,
-  api,
-  scope,
-  close,
-  refresh,
-  beforeConfirm,
-  presentation = 'dialog',
-  onAdjust,
-}: {
+type ProposalViewerProps = {
   presentation?: 'dialog' | 'inline' | 'responsive';
   sourceCount?: number | undefined;
   onAdjust?: ((text: string) => void) | undefined;
@@ -33,8 +34,56 @@ export function ProposalViewer({
   close: () => void;
   refresh: () => void;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
-}) {
+};
+export function ProposalViewer(props: ProposalViewerProps) {
+  const owner = useAccountId();
+  const origin = getPlatform().apiOrigin;
+  const identity = JSON.stringify([origin, owner, props.scope, props.proposal.id]);
+  const generation = useRef({ identity, epoch: 0 });
+  if (generation.current.identity !== identity) {
+    generation.current = { identity, epoch: generation.current.epoch + 1 };
+  }
+  const epoch = generation.current.epoch;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const latest = useRef(props.proposal);
+  latest.current = props.proposal;
+  return (
+    <ProposalViewerInstance
+      key={identity}
+      {...props}
+      isCurrent={() => mounted.current && generation.current.epoch === epoch}
+      canDispatch={digest =>
+        mounted.current &&
+        generation.current.epoch === epoch &&
+        latest.current.status === 'pending' &&
+        latest.current.digest === digest
+      }
+    />
+  );
+}
+function ProposalViewerInstance({
+  proposal,
+  api,
+  scope,
+  close,
+  refresh,
+  beforeConfirm,
+  presentation = 'dialog',
+  onAdjust,
+  isCurrent,
+  canDispatch,
+}: ProposalViewerProps & { isCurrent: () => boolean; canDispatch: (digest: string) => boolean }) {
   const cache = useQueryClient();
+  const reviewHost = useReviewHost();
+  const [localReview, setLocalReview] = useState(false);
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const reviewFromMenu = useRef(false);
   const document = proposal.kind === 'document_edit' || proposal.kind === 'document_create';
   const wide = useSyncExternalStore(
     listen => {
@@ -77,36 +126,47 @@ export function ProposalViewer({
     }
   });
   const reconcileKey = key + ':reconcile';
+  const [reconciled, setReconciled] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const current = detail?.proposal ?? proposal;
+  const current = reconciled?.receipt
+    ? reconciled
+    : detail?.proposal &&
+        (proposal.status === 'pending' || (detail.proposal.status === 'applied' && detail.proposal.receipt))
+      ? detail.proposal
+      : proposal;
   useEffect(() => {
     let active = true;
     void api
       .proposal(proposal.id)
       .then(value => {
-        if (active) setDetail(previous => (previous?.proposal.receipt && !value.proposal.receipt ? previous : value));
+        if (active && isCurrent())
+          setDetail(previous => (previous?.proposal.receipt && !value.proposal.receipt ? previous : value));
       })
       .catch(() => {
-        if (active) setError('未能读取完整提案，请重新读取。');
+        if (active && isCurrent()) setError('未能读取完整提案，请重新读取。');
       });
     return () => {
       active = false;
     };
   }, [api, proposal.id, proposal.status]);
-  function acknowledged(value: Proposal) {
-    if (
-      document &&
-      owner &&
-      pending?.action === 'confirm' &&
-      value.status !== 'pending' &&
-      (value.kind !== 'document_create' || value.receipt)
-    )
+  function acknowledged(value: Proposal, reviewSession: number | undefined) {
+    const settled =
+      ['rejected', 'expired', 'cancelled', 'conflicted'].includes(value.status) ||
+      (value.status === 'applied' && !!value.receipt);
+    if (document && value.status === 'applied' && value.receipt) {
+      if (reviewHost && reviewSession !== undefined) reviewHost.closeIfCurrent(proposal.id, reviewSession);
+      else if (!reviewHost) {
+        setLocalReview(false);
+        requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
+      }
+    }
+    if (document && owner && pending?.action === 'confirm' && settled)
       publishAgentWrite(origin, owner, value.receipt?.targetId ?? value.targetId, {
         operationId: value.id,
         status: value.status === 'applied' ? 'applied' : 'finished',
       });
-    if (value.status !== 'pending') {
+    if (settled) {
       localStorage.removeItem(key);
       setPending(null);
     }
@@ -116,14 +176,23 @@ export function ProposalViewer({
         void cache.invalidateQueries({ queryKey: documentTreeQueryKey });
     }
   }
+  useEffect(() => {
+    if (!pending || !isCurrent()) return;
+    const terminal =
+      ['rejected', 'expired', 'cancelled', 'conflicted'].includes(proposal.status) ||
+      (proposal.status === 'applied' && !!proposal.receipt);
+    if (terminal) acknowledged(proposal, undefined);
+  }, [proposal.status, proposal.receipt, pending, key]);
   async function reload() {
+    const reviewSession = reviewHost?.session;
     setBusy(true);
     setError(null);
     try {
       if (pending) await api.operation(pending.operationId).catch(() => null);
       const value = await api.proposal(proposal.id);
+      if (!isCurrent()) return;
       setDetail(value);
-      acknowledged(value.proposal);
+      acknowledged(value.proposal, reviewSession);
       if (pending && value.proposal.status === 'pending')
         setError('尚无正式回执。可按原操作重试；不会重新生成写入指令。');
     } catch {
@@ -133,20 +202,25 @@ export function ProposalViewer({
     }
   }
   async function decide(action: ApprovalDecision['action']) {
+    const reviewSession = reviewHost?.session;
     setBusy(true);
     setError(null);
     if (current.kind === 'document_edit' && action === 'confirm' && !pending) {
       try {
         if (beforeConfirm && !(await beforeConfirm(current.targetId))) throw new Error('目标文章尚未安全保存。');
+        if (!canDispatch(current.digest)) return;
         if (await approvalDrafts.get(current.targetId))
           throw new Error('目标文章有本地草稿，请先打开文章并保存或处理冲突。');
+        if (!canDispatch(current.digest)) return;
       } catch (error) {
+        if (!canDispatch(current.digest)) return;
         setError(error instanceof Error ? error.message : '目标文章尚未安全保存。');
         setBusy(false);
         return;
       }
     }
     try {
+      if (!canDispatch(current.digest)) return;
       const record = decisionRecord(localStorage.getItem(key), action, current.digest);
       localStorage.setItem(key, JSON.stringify(record));
       setPending(record);
@@ -155,18 +229,19 @@ export function ProposalViewer({
         publishAgentWrite(origin, owner, current.targetId, { operationId: current.id, status: 'pending' });
       }
       const result = await api.decide(current.id, action, record.operationId, record.digest);
+      if (!isCurrent()) return;
       if (
         document &&
         action === 'confirm' &&
         owner &&
-        result.status !== 'pending' &&
-        (result.kind !== 'document_create' || result.receipt)
+        (['rejected', 'expired', 'cancelled', 'conflicted'].includes(result.status) ||
+          (result.status === 'applied' && !!result.receipt))
       )
         publishAgentWrite(origin, owner, result.receipt?.targetId ?? result.targetId, {
           operationId: result.id,
           status: result.status === 'applied' ? 'applied' : 'finished',
         });
-      acknowledged(result);
+      acknowledged(result, reviewSession);
       setDetail(value =>
         value?.proposal.receipt && !result.receipt ? value : value ? { ...value, proposal: result } : value,
       );
@@ -188,7 +263,9 @@ export function ProposalViewer({
         throw new Error('原核实操作无效');
       localStorage.setItem(reconcileKey, JSON.stringify(intent));
       const result = await api.reconcile(current.id, intent.operationId, intent.digest);
+      if (!isCurrent()) return;
       localStorage.removeItem(reconcileKey);
+      setReconciled(result);
       setDetail(value =>
         value?.proposal.receipt && !result.receipt ? value : value ? { ...value, proposal: result } : value,
       );
@@ -206,13 +283,161 @@ export function ProposalViewer({
     const timeout = setTimeout(() => setNow(Date.now()), Math.min(remaining, 86400000));
     return () => clearTimeout(timeout);
   }, [current.status, current.expiresAt, now]);
-  const status = pending
-    ? busy
-      ? 'executing'
-      : 'unknown'
-    : current.status === 'pending' && Date.parse(current.expiresAt) <= now
-      ? 'expired'
-      : current.status;
+  const status =
+    pending &&
+    (['pending', 'executing', 'unknown'].includes(current.status) || (current.status === 'applied' && !current.receipt))
+      ? busy
+        ? 'executing'
+        : 'unknown'
+      : current.status === 'pending' && Date.parse(current.expiresAt) <= now
+        ? 'expired'
+        : current.status;
+  if (document && inline) {
+    const open = reviewHost ? reviewHost.selected === proposal.id : localReview;
+    const closeReview = (restoreFocus = true) => {
+      if (reviewHost) reviewHost.close(restoreFocus);
+      else setLocalReview(false);
+      if (restoreFocus) requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
+    };
+    const review = (
+      <ReviewPanel
+        proposal={current}
+        detail={detail}
+        status={status}
+        busy={busy}
+        onConfirm={() => void decide('confirm')}
+        onReject={() => void decide('reject')}
+        onAdjust={
+          onAdjust
+            ? () => {
+                closeReview(false);
+                requestAnimationFrame(() => onAdjust('请调整：'));
+              }
+            : undefined
+        }
+        onVerify={() =>
+          void (pending && proposal.status === 'pending' && current.status === 'pending'
+            ? decide(pending.action)
+            : reload())
+        }
+        onClose={closeReview}
+        error={error}
+        onReload={() => void reload()}
+      />
+    );
+    return (
+      <>
+        <section
+          ref={panel}
+          data-proposal-id={proposal.id}
+          data-location-ready={detail !== null || error !== null}
+          tabIndex={-1}
+          aria-label={label}
+          role="region"
+          data-state={status}
+          onBlur={event => {
+            delete event.currentTarget.dataset.locationFocus;
+          }}
+          className="my-3 min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-3.5 text-sm text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2"
+        >
+          {current.status === 'applied' && current.receipt ? (
+            <div className="flex items-center gap-2">
+              <a
+                href={`/documents/${current.receipt.targetId}`}
+                aria-label={detail?.afterTitle || current.summary}
+                className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+              >
+                <FileText aria-hidden className="size-5 shrink-0 text-kb-fg-muted" />
+                <div className="min-w-0">
+                  <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-primary">
+                    {detail?.afterTitle || current.summary}
+                  </h3>
+                  <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">
+                    {current.kind === 'document_create' ? '已创建文章' : '已保存修改'}
+                  </p>
+                </div>
+              </a>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton ref={reviewTrigger} label="文章操作" icon={<MoreHorizontal aria-hidden />} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={event => {
+                    if (!reviewFromMenu.current) return;
+                    reviewFromMenu.current = false;
+                    event.preventDefault();
+                    reviewTrigger.current?.focus({ preventScroll: true });
+                    if (reviewHost) reviewHost.open(proposal.id);
+                    else setLocalReview(true);
+                  }}
+                >
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      reviewFromMenu.current = true;
+                    }}
+                  >
+                    查看本次变更
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : (
+            <>
+              <h3 className="m-0 font-semibold">
+                {detail
+                  ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
+                  : current.summary}
+              </h3>
+              <p className="text-kb-fg-muted">{current.summary}</p>
+              {status === 'conflicted' && (
+                <p role="alert" className="text-kb-warning">
+                  文章已更新，此次修改尚未保存。
+                </p>
+              )}
+              {status === 'unknown' && <p role="status">结果尚未确认，原操作已保留。</p>}
+              {status !== 'pending' && status !== 'unknown' && status !== 'conflicted' && (
+                <p role="status">
+                  {status === 'expired'
+                    ? '提案已过期'
+                    : status === 'rejected' || status === 'cancelled'
+                      ? '提案已拒绝'
+                      : '正在处理'}
+                </p>
+              )}
+              <Button
+                ref={reviewTrigger}
+                size="sm"
+                variant="secondary"
+                onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
+              >
+                {status === 'pending' ? '查看并确认' : '查看原提案'}
+              </Button>
+            </>
+          )}
+          {error && !open && (
+            <p role="alert" className="text-kb-danger">
+              {error}
+            </p>
+          )}
+        </section>
+        {open && reviewHost?.target && createPortal(review, reviewHost.target)}
+        {!reviewHost && (
+          <Dialog
+            open={open}
+            onOpenChange={value => {
+              if (!value) closeReview();
+            }}
+          >
+            <DialogContent size="xl" aria-describedby={undefined} className="p-0">
+              <DialogTitle className="sr-only">审阅文章</DialogTitle>
+              {review}
+            </DialogContent>
+          </Dialog>
+        )}
+      </>
+    );
+  }
   const content = (
     <>
       <ProposalCard
@@ -224,7 +449,11 @@ export function ProposalViewer({
         onReject={() => void decide('reject')}
         onAdjust={onAdjust ? () => onAdjust('请调整：') : undefined}
         onVerify={() =>
-          void (pending ? decide(pending.action) : current.kind === 'mcp_action' ? reconcile() : reload())
+          void (pending && proposal.status === 'pending' && current.status === 'pending'
+            ? decide(pending.action)
+            : current.kind === 'mcp_action'
+              ? reconcile()
+              : reload())
         }
       />
       {error && (

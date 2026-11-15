@@ -23,11 +23,6 @@ function parse(raw: string): ConfirmedExternalWrite & { updatedAt: number } {
 export function readAgentWrite(origin: string, owner: string, document: string): ConfirmedExternalWrite | null {
   const prefix = key(origin, owner, document);
   const entries = new Map<string, ReturnType<typeof parse>>();
-  const legacy = localStorage.getItem(prefix);
-  if (legacy) {
-    const entry = parse(legacy);
-    entries.set(entry.operationId, entry);
-  }
   for (let index = 0; index < localStorage.length; index++) {
     const item = localStorage.key(index);
     if (!item?.startsWith(prefix + ':')) continue;

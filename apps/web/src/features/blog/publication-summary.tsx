@@ -21,7 +21,7 @@ export function PublicationSummary({
     <aside className="grid min-w-0 gap-3.5" aria-label={confirmation ? '公开信息与许可' : '文章卡片示意'}>
       <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
         <h3>{confirmation ? '将公开的版本' : '文章卡片'}</h3>
-        <span>{confirmation ? '确认后生效' : '信息呈现示意'}</span>
+        <span>{confirmation ? '确认后生成页面' : '信息呈现示意'}</span>
       </div>
       <article className="overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface [&>img]:h-30 [&>img]:w-full [&>img]:rounded-none [&>[role=img]]:h-30 [&>[role=img]]:w-full [&>[role=img]]:rounded-none">
         {!confirmation && metadata.coverAssetId && (

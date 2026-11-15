@@ -18,3 +18,11 @@ it('never lets an old terminal response hide a different pending operation', () 
   publishAgentWrite('origin', 'owner', 'document', { operationId: 'new', status: 'finished' });
   expect(readAgentWrite('origin', 'owner', 'document')?.status).toBe('applied');
 });
+
+it('ignores obsolete single-operation records without changing stored data', () => {
+  const key = JSON.stringify(['dontskb:agent-document-write:v1', 'origin', 'owner', 'document']);
+  const value = JSON.stringify({ operationId: 'obsolete', status: 'pending' });
+  localStorage.setItem(key, value);
+  expect(readAgentWrite('origin', 'owner', 'document')).toBeNull();
+  expect(localStorage.getItem(key)).toBe(value);
+});

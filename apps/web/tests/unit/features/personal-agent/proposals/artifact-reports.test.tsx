@@ -99,3 +99,40 @@ it('labels HTML limits and does not execute HTML or create an iframe', () => {
   expect(screen.getByText('仅校验结构，未执行脚本')).toBeInTheDocument();
   expect(container.querySelector('iframe')).toBeNull();
 });
+it('keeps every draw.io page available while suppressing only the page already in native content', async () => {
+  const available = vi.fn();
+  render(
+    <ArtifactReports
+      compact
+      previewInBody
+      bodyAssetIds={['one']}
+      onAvailabilityChange={available}
+      reports={[
+        {
+          artifactId: 'draw',
+          artifactVersion: 1,
+          kind: 'drawio',
+          status: 'ready',
+          sourceAssetId: 'source',
+          sourceHash: 'hash',
+          pages: [
+            { name: '第一页', assetId: 'one', width: 120, height: 60 },
+            { name: '第二页', assetId: 'two', width: 120, height: 60 },
+          ],
+          warnings: [],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+    />,
+  );
+  expect(screen.queryByRole('img', { name: '第一页' })).not.toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '第二页' })).toBeVisible();
+  fireEvent.load(screen.getByAltText('第一页'));
+  fireEvent.error(screen.getByAltText('第二页'));
+  expect(available).not.toHaveBeenLastCalledWith(true);
+  fireEvent.load(screen.getByAltText('第二页'));
+  await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
+  expect(screen.queryByText('校验记录')).not.toBeInTheDocument();
+});

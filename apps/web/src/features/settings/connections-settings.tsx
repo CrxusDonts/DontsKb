@@ -1,15 +1,17 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
+import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
+import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
 import { CapturePermissions } from '../personal-agent/settings/capture-permissions';
 import { ConnectionSettingsPanel } from '../personal-agent/settings/connection-settings';
-import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
+import { ToolServiceSettingsPanel } from './tool-service-settings';
+import { createToolServiceSettingsApi } from './tool-service-settings-api';
 
 export function ConnectionsSettings({
   conversation,
@@ -21,6 +23,7 @@ export function ConnectionsSettings({
   close: () => void;
 }) {
   const client = useBackendClient();
+  const services = useMemo(() => createToolServiceSettingsApi(client), [client]);
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
   const api = useMemo(() => createPersonalAgentApi(client, authenticatedFetch, origin), [client, origin]);
@@ -42,6 +45,7 @@ export function ConnectionsSettings({
   const active = conversations.data?.some(item => item.id === selected) ? selected : undefined;
   return (
     <>
+      <ToolServiceSettingsPanel key={`services:${scope}`} api={services} scope={scope} />
       <ConnectionSettingsPanel
         key={scope}
         api={api}

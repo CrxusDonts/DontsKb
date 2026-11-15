@@ -37,11 +37,11 @@ items.push({
 });
 const snapshot: DocumentSnapshot = {
   id: 'target',
-  workspaceId: 'fixture',
+  ownerId: 'fixture',
   title: '未命名页面',
   revision: 1,
   updatedAt: '2026-10-06T00:00:00Z',
-  contentSchemaVersion: 2,
+  contentSchemaVersion: 10,
   content: {
     type: 'doc',
     content: [

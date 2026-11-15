@@ -1,7 +1,14 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
+
+type Page = Awaited<ReturnType<PersonalAgentApi['material']>>;
+type State =
+  | { kind: 'loading' | 'initial_error' }
+  | { kind: 'ready' | 'empty' | 'loading_more' | 'more_error'; page: Page; text: string };
+
 export function MaterialViewer({
   taskId,
   materialId,
@@ -14,39 +21,62 @@ export function MaterialViewer({
   close: () => void;
 }) {
   const trigger = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const [page, setPage] = useState<Awaited<ReturnType<PersonalAgentApi['material']>> | null>(null);
-  const [text, setText] = useState('');
-  const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
+  const controller = useRef<AbortController | null>(null);
+  const owner = useRef({ taskId, materialId, read });
+  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [retry, setRetry] = useState(0);
+
   useEffect(() => {
-    let active = true;
-    void read(taskId, materialId, 0)
+    const current = ++request.current;
+    owner.current = { taskId, materialId, read };
+    const abort = new AbortController();
+    controller.current = abort;
+    setState({ kind: 'loading' });
+    void read(taskId, materialId, 0, abort.signal)
       .then(value => {
-        if (active) {
-          setPage(value);
-          setText(value.text);
-        }
+        if (request.current === current)
+          setState({ kind: value.text ? 'ready' : 'empty', page: value, text: value.text });
       })
       .catch(() => {
-        if (active) setError(true);
+        if (request.current === current) setState({ kind: 'initial_error' });
       });
     return () => {
-      active = false;
+      request.current++;
+      controller.current?.abort();
     };
-  }, [taskId, materialId, read]);
+  }, [taskId, materialId, read, retry]);
+
   async function more() {
-    setBusy(true);
-    setError(false);
+    if (!('page' in state) || state.page.nextOffset === undefined || state.kind === 'loading_more') return;
+    const previous = state;
+    const offset = state.page.nextOffset;
+    const current = ++request.current;
+    const abort = new AbortController();
+    controller.current = abort;
+    setState({ ...previous, kind: 'loading_more' });
     try {
-      const value = await read(taskId, materialId, page?.nextOffset ?? 0);
-      setPage(value);
-      setText(previous => (page ? previous + value.text : value.text));
+      const value = await read(taskId, materialId, offset, abort.signal);
+      if (request.current !== current) return;
+      if (
+        value.offset !== offset ||
+        value.material.id !== previous.page.material.id ||
+        value.material.revision !== previous.page.material.revision ||
+        value.material.sha256 !== previous.page.material.sha256
+      )
+        throw new Error('Material version changed');
+      const text = previous.text + value.text;
+      setState({ kind: text ? 'ready' : 'empty', page: value, text });
     } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
+      if (request.current === current) setState({ ...previous, kind: 'more_error' });
     }
   }
+
+  const visible: State =
+    owner.current.taskId === taskId && owner.current.materialId === materialId && owner.current.read === read
+      ? state
+      : { kind: 'loading' };
+  const content = 'page' in visible ? visible : null;
   return (
     <Dialog
       open
@@ -61,39 +91,48 @@ export function MaterialViewer({
           trigger.current?.focus({ preventScroll: true });
         }}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <DialogTitle>{page?.material.title ?? '读取材料'}</DialogTitle>
-            {page ? (
-              <DialogDescription>
-                冻结版本 {page.material.revision} · {page.material.characters} 字符
-              </DialogDescription>
-            ) : null}
-          </div>
-          <Button onClick={close}>关闭材料</Button>
+        <div>
+          <DialogTitle>{content?.page.material.title ?? '读取材料'}</DialogTitle>
+          <DialogDescription>{content ? '任务开始时的材料版本' : '查看任务使用的材料'}</DialogDescription>
         </div>
-        <pre className="min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-7">
-          {text || '正在读取…'}
-        </pre>
-        {error ? (
-          <p role="alert" className="text-sm">
-            材料未能读取，已有内容已保留。
+        {visible.kind === 'loading' ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-kb-fg-muted">
+            <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+            正在读取…
           </p>
         ) : null}
-        {error || page?.nextOffset !== undefined ? (
-          <Button disabled={busy} aria-busy={busy} onClick={() => void more()}>
-            {error ? '重试读取材料' : '继续读取材料'}
-          </Button>
-        ) : null}
-        {page ? (
-          <details className="mt-3 text-xs text-kb-fg-muted">
-            <summary>来源与完整性</summary>
-            <p className="break-all">
-              {page.material.captureId ? '收集卡片' : page.material.externalSource ? '外部来源' : '文章'}{' '}
-              {page.material.captureId ?? page.material.documentId ?? page.material.externalSource} · SHA256{' '}
-              {page.material.sha256}
+        {visible.kind === 'initial_error' ? (
+          <>
+            <p role="alert" className="text-sm">
+              无法加载这份材料
             </p>
-          </details>
+            <Button onClick={() => setRetry(value => value + 1)}>重试</Button>
+          </>
+        ) : null}
+        {content ? (
+          <>
+            {content.text ? (
+              <pre className="min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-7">
+                {content.text}
+              </pre>
+            ) : (
+              <p className="text-sm text-kb-fg-muted">这份材料暂无可显示内容</p>
+            )}
+            {visible.kind === 'loading_more' ? (
+              <p role="status" className="flex items-center gap-2 text-sm text-kb-fg-muted">
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                正在读取…
+              </p>
+            ) : null}
+            {visible.kind === 'more_error' ? (
+              <p role="alert" className="text-sm">
+                剩余内容未能加载
+              </p>
+            ) : null}
+            {content.page.nextOffset !== undefined && visible.kind !== 'loading_more' ? (
+              <Button onClick={() => void more()}>{visible.kind === 'more_error' ? '重试' : '继续读取材料'}</Button>
+            ) : null}
+          </>
         ) : null}
       </DialogContent>
     </Dialog>

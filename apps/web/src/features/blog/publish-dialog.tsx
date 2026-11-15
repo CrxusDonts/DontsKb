@@ -1,6 +1,10 @@
-import { isImeComposing } from '../../ui/ime';
-import { Button } from '@dontskb/ui/kit/button';
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Input } from '@dontskb/ui/kit/input';
+import { Switch } from '@dontskb/ui/kit/switch';
+import { Textarea } from '@dontskb/ui/kit/textarea';
+import { useBlocker } from '@tanstack/react-router';
 import {
   ArrowLeft as ArrowLeftIcon,
   ArrowRight as ArrowRightIcon,
@@ -14,18 +18,14 @@ import {
   Upload as UploadSimpleIcon,
   X as XIcon,
 } from 'lucide-react';
-import { useBlocker } from '@tanstack/react-router';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { useBackendClient } from '../../app/providers';
-import { InlineNotice } from '../../ui/inline-notice';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
-import { Switch } from '@dontskb/ui/kit/switch';
 import { Field } from '../../ui/field';
-import { Input } from '@dontskb/ui/kit/input';
+import { isImeComposing } from '../../ui/ime';
+import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { Textarea } from '@dontskb/ui/kit/textarea';
 import { createAssetApi } from '../assets/asset-api';
+import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
 import { PreviewFrame } from './preview-frame';
@@ -298,7 +298,7 @@ export function PublishAction({
                 <DialogTitle id="publish-title">{isUpdate ? '更新博客文章' : '发布到博客'}</DialogTitle>
                 <DialogDescription id="publish-description">
                   {step === 'complete'
-                    ? '本次确认的版本已公开。'
+                    ? '本次公开版本已确认，可以查看博客页面。'
                     : unknown
                       ? '确认本次发布请求的结果。'
                       : step === 'preview'

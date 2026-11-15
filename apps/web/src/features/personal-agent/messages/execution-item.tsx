@@ -1,11 +1,12 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
-import { Check, ChevronRight, Circle, TriangleExclamationPoint } from 'lucide-react';
+import { Check, ChevronRight, Circle, LoaderCircle, TriangleExclamationPoint } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
 
 export type ExecutionItem = BackendComponents['schemas']['AgentExecutionItem'];
-export type ExecutionApi = Pick<PersonalAgentApi, 'executionItems' | 'executionItem'>;
+export type ExecutionApi = Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> &
+  Partial<Pick<PersonalAgentApi, 'messagePage'>>;
 const states: Record<ExecutionItem['status'], string> = {
   running: '执行中',
   waiting_confirmation: '待确认',
@@ -36,29 +37,40 @@ export function ExecutionItemView({
   item,
   api,
   label,
+  visible = true,
 }: {
   item: ExecutionItem;
   api?: ExecutionApi | undefined;
   label: string;
+  visible?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [detail, setDetail] = useState<BackendComponents['schemas']['AgentExecutionItemDetail']>();
+  const [loaded, setLoaded] = useState<{
+    taskId: string;
+    id: string;
+    revision: number;
+    value: BackendComponents['schemas']['AgentExecutionItemDetail'];
+  }>();
+  const detail =
+    loaded?.taskId === item.taskId && loaded.id === item.id && loaded.revision === item.revision
+      ? loaded.value
+      : undefined;
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!open || !api?.executionItem) return;
+    if (!open || !visible || !api?.executionItem) return;
     const abort = new AbortController();
     setError(false);
     void api
       .executionItem(item.taskId, item.id, abort.signal)
       .then(value => {
-        if (!abort.signal.aborted) setDetail(value);
+        if (!abort.signal.aborted) setLoaded({ taskId: item.taskId, id: item.id, revision: item.revision, value });
       })
       .catch(() => {
         if (!abort.signal.aborted) setError(true);
       });
     return () => abort.abort();
-  }, [open, api, item.taskId, item.id, item.revision, retry]);
+  }, [open, visible, api, item.taskId, item.id, item.revision, retry]);
   if (item.kind === 'message')
     return (
       <div className="my-3 text-sm leading-6 text-kb-fg-muted">
@@ -110,7 +122,16 @@ export function ExecutionItemView({
             </Button>
           </div>
         ) : !detail ? (
-          <p role="status">{api?.executionItem ? '正在读取详情…' : '详情暂不可用'}</p>
+          <p role="status" className="flex items-center gap-2">
+            {api?.executionItem ? (
+              <>
+                <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                正在读取详情…
+              </>
+            ) : (
+              '详情暂不可用'
+            )}
+          </p>
         ) : (
           <>
             <h4 className="mb-1 mt-2 font-medium text-kb-fg">输入</h4>

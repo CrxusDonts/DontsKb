@@ -5,11 +5,11 @@ import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { CodeArtifactApi } from '../code/code-artifact-api';
 import type { ReuseCodeArtifact } from '../code/code-artifact-card';
-import { MaterialViewer } from './material-viewer';
-import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
+import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
+import { MaterialViewer } from './material-viewer';
 import { TaskMessage, taskKindLabels } from './task-message';
 
 const sandboxStatusLabels: Record<string, string> = {
@@ -61,7 +61,10 @@ export function TaskRow({
       data-row-key={task.id}
       tabIndex={-1}
       aria-label={`任务：${task.goal.slice(0, 120)}`}
-      className="mb-7 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus:ring-2 focus:ring-kb-primary"
+      className="mb-7 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-kb-primary"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.locationFocus;
+      }}
       data-kind={task.kind}
       data-state={task.status}
     >
@@ -149,12 +152,14 @@ export function TaskRow({
             </header>
             <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
               <section>
-                <h3>用量</h3>
-                <dl className="grid grid-cols-3 gap-2">
+                <h3>{task.executionUsage ? '本次处理用量' : '用量'}</h3>
+                <dl
+                  aria-label={task.executionUsage ? '本次处理请求次数' : '任务用量'}
+                  className="grid grid-cols-2 gap-2"
+                >
                   {[
-                    ['模型请求', `${task.modelRequests} 次`],
-                    ['工具调用', `${task.toolCalls} 次`],
-                    ['用时', `${Math.ceil(task.activeMillis / 1000)} 秒`],
+                    ['模型请求', `${task.executionUsage?.modelAttempts ?? task.modelRequests} 次`],
+                    ['工具调用', `${task.executionUsage?.toolAttempts ?? task.toolCalls} 次`],
                   ].map(([label, value]) => (
                     <div key={label} className="rounded-kb-control bg-kb-subtle px-3 py-2">
                       <dt className="text-xs text-kb-fg-muted">{label}</dt>
@@ -162,11 +167,48 @@ export function TaskRow({
                     </div>
                   ))}
                 </dl>
-                <p className="mt-2 text-xs text-kb-fg-faint">
-                  {task.sandbox != null
-                    ? '代码任务每轮最多 30 次模型请求、80 次工具调用、600 秒。'
-                    : '每轮执行最多 12 次模型请求、32 次工具调用、300 秒。'}
-                </p>
+                {task.executionUsage && typeof task.executionUsage.outputTokensReserved === 'number' && (
+                  <div role="group" aria-label="输出用量" className="mt-3">
+                    <dl className="m-0 divide-y divide-kb-line text-xs">
+                      {[
+                        ['保留额度', `${task.executionUsage.outputTokensReserved.toLocaleString('zh-CN')} tokens`],
+                        task.executionUsage.outputUsageUnknownAttempts > 0
+                          ? ['用量未知', `${task.executionUsage.outputUsageUnknownAttempts} 次请求`]
+                          : ['已核对输出', `${task.executionUsage.outputTokensUsed.toLocaleString('zh-CN')} tokens`],
+                      ].map(([label, value]) => (
+                        <div key={label} className="flex justify-between gap-4 py-2">
+                          <dt className="text-kb-fg-muted">{label}</dt>
+                          <dd className="m-0 tabular-nums">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-kb-fg-muted">任务累计用时 {Math.ceil(task.activeMillis / 1000)} 秒</p>
+                {task.executionPolicy ? (
+                  <div className="mt-4">
+                    <h3>执行上限</h3>
+                    <dl className="m-0 divide-y divide-kb-line text-xs">
+                      {[
+                        ['模型请求', `${task.executionPolicy.limits.modelRequests} 次`],
+                        ['工具调用', `${task.executionPolicy.limits.toolCalls} 次`],
+                        ['主动执行时间', `${task.executionPolicy.limits.activeMillis / 60000} 分钟`],
+                        ['输出 tokens', task.executionPolicy.limits.outputTokens.toLocaleString('zh-CN')],
+                      ].map(([label, value]) => (
+                        <div key={label} className="flex justify-between gap-4 py-2">
+                          <dt className="text-kb-fg-muted">{label}</dt>
+                          <dd className="m-0 tabular-nums">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-kb-fg-faint">
+                    {task.sandbox != null
+                      ? '每轮执行最多 30 次模型请求、80 次工具调用、600 秒。'
+                      : '每轮执行最多 12 次模型请求、32 次工具调用、300 秒。'}
+                  </p>
+                )}
               </section>
               {task.sandbox != null && (
                 <section>

@@ -2,7 +2,10 @@ import type { BackendComponents } from '@dontskb/api-client';
 
 export type TaskSnapshot = Omit<BackendComponents['schemas']['AgentSnapshot'], 'tasks'> & { tasks: PersonalTask[] };
 export type TaskEvent = BackendComponents['schemas']['AgentEvent'];
-export type PersonalTask = BackendComponents['schemas']['AgentTask'] & { activityEvents?: TaskEvent[] };
+export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
+  activityEvents?: TaskEvent[];
+  closedMessages?: BackendComponents['schemas']['AgentStreamMessage'][];
+};
 export class TaskResyncRequired extends Error {
   constructor() {
     super('任务状态需要重新同步。');
@@ -28,6 +31,7 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     ![
       'task',
       'message_delta',
+      'message_closed',
       'result',
       'error',
       'activity',
@@ -43,10 +47,20 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     value.payload === null
   )
     throw new TaskResyncRequired();
-  return value as TaskEvent;
+  const event = value as TaskEvent;
+  requireMessageIdentity(event);
+  return event;
 }
 
-/** Incremental UTF-8/SSE parser for the new Java product protocol, independent of legacy Pi DTOs. */
+function requireMessageIdentity(event: TaskEvent) {
+  if (
+    (event.kind === 'message_delta' || event.kind === 'message_closed') &&
+    (typeof event.payload.messageId !== 'string' || !event.payload.messageId)
+  )
+    throw new TaskResyncRequired();
+}
+
+/** Incremental UTF-8/SSE parser for the Java product protocol. */
 export async function* parseTaskEvents(
   chunks: AsyncIterable<Uint8Array>,
   conversationId: string,
@@ -95,6 +109,7 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
   if (event.conversationId !== snapshot.conversation.id) throw new TaskResyncRequired();
   if (event.sequence <= snapshot.sequence) return snapshot;
   if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
+  requireMessageIdentity(event);
   const current = snapshot.tasks.find(task => task.id === event.taskId);
   const update = event.payload.task;
   let tasks = snapshot.tasks;
@@ -113,19 +128,40 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       !Number.isSafeInteger(update.goalRevision)
     )
       throw new TaskResyncRequired();
+    if (current?.messageHistory && current.goalRevision !== update.goalRevision) throw new TaskResyncRequired();
     const activityEvents = current?.activityEvents ?? [];
     const next: PersonalTask = {
       ...update,
+      ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
+      ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
+      ...(current?.currentMessageId && !update.currentMessageId
+        ? { currentMessageId: current.currentMessageId, currentText: current.currentText }
+        : {}),
       activityEvents: event.kind === 'activity' ? [...activityEvents, event] : activityEvents,
     };
     tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
-  } else if (event.kind === 'message_delta' && current && typeof event.payload.text === 'string') {
+  } else if (event.kind === 'message_closed' && current && typeof event.payload.messageId === 'string') {
+    const id = event.payload.messageId;
+    if (current.currentMessageId !== id) throw new TaskResyncRequired();
+    const { currentMessageId: _id, currentText: _text, ...rest } = current;
+    const closedMessages = [...(current.closedMessages ?? []), { id, text: current.currentText ?? '' }];
+    tasks = tasks.map(task => (task.id === current.id ? { ...rest, closedMessages } : task));
+  } else if (
+    event.kind === 'message_delta' &&
+    current &&
+    typeof event.payload.text === 'string' &&
+    event.payload.messageId
+  ) {
+    if (current.currentMessageId && current.currentMessageId !== event.payload.messageId)
+      throw new TaskResyncRequired();
+    const text = event.payload.text;
+    const id = event.payload.messageId;
     tasks = tasks.map(task =>
       task.id === current.id
         ? {
             ...task,
-            partialText: task.partialText + event.payload.text,
-            ...(typeof task.currentText === 'string' ? { currentText: task.currentText + event.payload.text } : {}),
+            currentMessageId: id,
+            currentText: task.currentMessageId === id ? (task.currentText ?? '') + text : text,
           }
         : task,
     );
@@ -143,16 +179,17 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
   if (fresh.conversation.id !== previous?.conversation.id) return fresh;
   return {
     ...fresh,
-    tasks: fresh.tasks.map(task => ({
-      ...task,
-      activityEvents: [
-        ...new Map(
-          [
-            ...(previous.tasks.find(old => old.id === task.id)?.activityEvents ?? []),
-            ...(task.activityEvents ?? []),
-          ].map(event => [event.eventId, event]),
-        ).values(),
-      ],
-    })),
+    tasks: fresh.tasks.map(task => {
+      const old = previous.tasks.find(item => item.id === task.id);
+      return {
+        ...task,
+        ...(old?.closedMessages ? { closedMessages: old.closedMessages } : {}),
+        activityEvents: [
+          ...new Map(
+            [...(old?.activityEvents ?? []), ...(task.activityEvents ?? [])].map(event => [event.eventId, event]),
+          ).values(),
+        ],
+      };
+    }),
   };
 }

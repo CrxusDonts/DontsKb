@@ -31,21 +31,21 @@ it('schedules cache notifications created during another component render and up
     expect(errors.mock.calls.flat().join(' ')).not.toContain('Cannot update a component');
     act(() =>
       client.setQueryData(queryKeys.documents.detail('page'), {
-        workspaceId: 'workspace',
+        ownerId: 'workspace',
         content: { type: 'doc', content: [{ type: 'paragraph', text: '缓存正文。' }] },
       }),
     );
     await screen.findByText('缓存正文。');
     act(() =>
       client.setQueryData(queryKeys.documents.detail('page'), {
-        workspaceId: 'other',
+        ownerId: 'other',
         content: { type: 'doc', content: [{ type: 'paragraph', text: '其他工作区。' }] },
       }),
     );
     await screen.findByText('冷预览。');
     act(() =>
       client.setQueryData(queryKeys.documents.detail('page'), {
-        workspaceId: 'workspace',
+        ownerId: 'workspace',
         content: { type: 'doc', content: [{ type: 'paragraph', text: '缓存恢复。' }] },
       }),
     );

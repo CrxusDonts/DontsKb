@@ -13,7 +13,7 @@ import TaskList from '@tiptap/extension-task-list';
 import StarterKit from '@tiptap/starter-kit';
 import { Extension, type AnyExtension, type Extensions } from '@tiptap/core';
 
-import { CURRENT_CONTENT_SCHEMA_VERSION, type ContentSchemaVersion } from '../content-schema-version';
+import { requireSupportedContentSchemaVersion, type ContentSchemaVersion } from '../content-schema-version';
 import { normalizeSafeLink } from '../safe-link';
 import { BLOCK_ID_NODE_TYPES } from './block-id';
 import { AssetImage, Attachment } from './asset-block';
@@ -31,19 +31,7 @@ export interface ContentExtensionOptions {
 }
 
 export function createContentExtensions(options: ContentExtensionOptions = {}): Extensions {
-  const contentSchemaVersion = options.contentSchemaVersion ?? CURRENT_CONTENT_SCHEMA_VERSION;
-  const versionedExtensions =
-    contentSchemaVersion >= 2
-      ? [options.callout ?? Callout, Highlight.configure({ multicolor: contentSchemaVersion >= 4 })]
-      : [];
-  const addressableTypes =
-    contentSchemaVersion >= 2
-      ? BLOCK_ID_NODE_TYPES.filter(
-          type => contentSchemaVersion >= 3 || !['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type),
-        )
-      : BLOCK_ID_NODE_TYPES.filter(
-          type => !['callout', 'table', 'tableRow', 'tableCell', 'tableHeader'].includes(type),
-        );
+  if (options.contentSchemaVersion !== undefined) requireSupportedContentSchemaVersion(options.contentSchemaVersion);
 
   return [
     StarterKit.configure({
@@ -64,41 +52,29 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    ...(contentSchemaVersion >= 5
-      ? [
-          TextAlign.configure({
-            types: ['paragraph', 'heading', 'detailsSummary'],
-            alignments: ['left', 'center', 'right'],
-          }),
-          EditorDetails,
-          DetailsSummary.extend({ content: 'inline*' }),
-          DetailsContent,
-        ]
-      : []),
-    ...(contentSchemaVersion >= 6
-      ? [
-          options.diagram ?? Diagram,
-          options.columns ?? Columns,
-          Column,
-          ImagePresentation.configure({
-            blockHeight: contentSchemaVersion >= 10,
-            types:
-              contentSchemaVersion >= 9
-                ? ['assetImage', 'diagram', 'codeBlock', 'htmlEmbed']
-                : contentSchemaVersion >= 7
-                  ? ['assetImage', 'diagram']
-                  : ['assetImage'],
-          }),
-        ]
-      : []),
-    ...(contentSchemaVersion >= 8 ? [options.htmlEmbed ?? HtmlEmbed] : []),
+    TextAlign.configure({
+      types: ['paragraph', 'heading', 'detailsSummary'],
+      alignments: ['left', 'center', 'right'],
+    }),
+    EditorDetails,
+    DetailsSummary.extend({ content: 'inline*' }),
+    DetailsContent,
+    options.diagram ?? Diagram,
+    options.columns ?? Columns,
+    Column,
+    ImagePresentation.configure({
+      blockHeight: true,
+      types: ['assetImage', 'diagram', 'codeBlock', 'htmlEmbed'],
+    }),
+    options.htmlEmbed ?? HtmlEmbed,
     InternalLink,
     AssetImage,
     Attachment,
     ...(options.codeBlock === undefined ? [] : [options.codeBlock]),
-    ...versionedExtensions,
-    ...(contentSchemaVersion >= 4 ? [TextColor] : []),
-    ...(contentSchemaVersion >= 3 ? [EditorTableKit] : []),
+    options.callout ?? Callout,
+    Highlight.configure({ multicolor: true }),
+    TextColor,
+    EditorTableKit,
     // 持久化属性不依赖 UniqueID 扩展在浏览器中的生命周期。
     Extension.create({
       name: 'blockIdAttributes',
@@ -106,12 +82,7 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
       addGlobalAttributes() {
         return [
           {
-            types: addressableTypes
-              .filter(type => contentSchemaVersion >= 8 || type !== 'htmlEmbed')
-              .filter(type => contentSchemaVersion >= 6 || !['diagram', 'columns', 'column'].includes(type))
-              .filter(
-                type => contentSchemaVersion >= 5 || !['details', 'detailsContent', 'detailsSummary'].includes(type),
-              ),
+            types: [...BLOCK_ID_NODE_TYPES],
             attributes: {
               blockId: {
                 default: null,

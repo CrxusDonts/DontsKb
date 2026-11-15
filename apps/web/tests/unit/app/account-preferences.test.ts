@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { AccountPreferencesStore, type PreferenceResponse } from '../../../src/app/account-preferences';
+
 const saved: PreferenceResponse = {
   userId: 'a',
   theme: 'dark',
@@ -45,14 +46,15 @@ it('restores database preferences without uploading stale browser defaults', asy
   });
   expect(writes).toHaveLength(0);
 });
-it('only initializes an empty account and accepts the winner of a concurrent initialization', async () => {
-  const { store, api, writes } = setup({ ...saved, updatedAt: null });
+it('keeps server preferences without migrating browser defaults or recording a legacy owner', async () => {
+  const { store, api, writes, values } = setup({ ...saved, updatedAt: null });
   api.update = async patch => {
     writes.push(patch);
     return saved;
   };
   await store.start();
-  expect(writes).toEqual([{ theme: 'light', readingFont: 'sans', readingWidth: 'standard', initializeOnly: true }]);
+  expect(writes).toEqual([]);
+  expect(values.has('dontskb:preferences:legacy-owner')).toBe(false);
   expect(store.getSnapshot().preferences.theme).toBe('dark');
 });
 it('serializes rapid changes and never restores an older save response over a newer choice', async () => {
@@ -120,7 +122,7 @@ it('does not upload another account pending changes or legacy cache', async () =
     () => {},
   );
   await other.start();
-  expect(writes).toEqual([{ theme: 'system', readingFont: 'sans', readingWidth: 'standard', initializeOnly: true }]);
+  expect(writes).toEqual([]);
   expect(other.getSnapshot().preferences.theme).toBe('system');
 });
 it('ignores an in-flight response after the authenticated session ends', async () => {
@@ -191,4 +193,15 @@ it('ignores older refresh responses after another device changes its preferences
   pending[0]!(saved);
   await first;
   expect(store.getSnapshot().preferences.theme).toBe('light');
+});
+
+it('leaves an obsolete initialization intent untouched instead of replaying it as a current edit', async () => {
+  const { store, values, writes } = setup();
+  const key = 'dontskb:preferences:pending:a';
+  const raw = JSON.stringify({ patch: { theme: 'light' }, initializeOnly: true });
+  values.set(key, raw);
+  await store.start();
+  expect(writes).toEqual([]);
+  expect(store.getSnapshot().preferences.theme).toBe('dark');
+  expect(values.get(key)).toBe(raw);
 });

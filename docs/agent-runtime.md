@@ -2,7 +2,7 @@
 
 [文档导航](README.md) · [方案 A](superpowers/specs/2026-11-07-agent-redesign-design.md)
 
-当前实现位于同级 `DontsKb-server/agent`，采用 AgentScope Java **2.0.4**、Java 25、Spring MVC。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需单独验收，生产 `backendCapabilities.agent=false` 保持关闭。旧 Pi Provider 通过独立且永久关闭的 legacy 开关隔离，不随新 Agent 开关恢复；不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
+当前实现位于同级 `DontsKb-server/agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC。用户已于2026-11-15允许升级官方正式版，未保留SDK补丁或响应改写层。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需按具体构建单独验收，当前不再保留阶段门禁或开发预览开关。旧 Pi Provider 已删除，不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
 
 统一 Agent 的前端已按独立后端 `agent-unified` 契约适配，见[前端适配任务](redesign/tasks/09-04-unified-agent-frontend.md)。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
 
@@ -52,7 +52,7 @@ MCP使用2.0.4正式`McpAsyncClientWrapper/McpTool`及其0.17.2 SDK；传输沿�
 
 个人记忆默认关闭，只保存用户主动确认的稳定事实和偏好。支持查看来源会话/时间、纠正、撤销和清空；CAS与操作UUID处理冲突和未知响应。服务端拒绝常见凭据与签名URL，撤销同时清除正文及旧操作回执中的正文。2.0.4已废弃旧`LongTermMemory`接口；实现使用原生Harness `MemoryGetTool`和只读虚拟`WorkspaceManager`，不打开宿主文件或SQLite。每次provider请求实时读取PG确认内容，临时注入而不写入框架checkpoint；纠正/撤销不会由旧框架记忆副本重新注入。已经生成的回答及用户自己写过的历史消息仍属于会话历史，删除记忆不会删除这些业务记录。
 
-共享Web客户端提供桌面及移动视口的发送、排队、引导、停止、材料、审批及设置。原生桥复用同一认证fetch、流式Response和AbortSignal，生产开关仍关闭；本地Vite可用`VITE_AGENT_PREVIEW=true`验证。Android debug构建与不同浏览器登录会话的共享快照不等于真机、物理输入法、原生软键盘或屏幕阅读器验收。
+共享Web客户端提供桌面及移动视口的发送、排队、引导、停止、材料、审批及设置。原生桥复用同一认证fetch、流式Response和AbortSignal，入口与工作区统一，不再需要开发预览环境变量。Android debug构建与不同浏览器登录会话的共享快照不等于真机、物理输入法、原生软键盘或屏幕阅读器验收。
 
 ## 经审批的外部服务操作
 
@@ -109,7 +109,7 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。原生壳报告的底部安全区与键盘重叠高度用于对话容器底部避让，不把浏览器模拟当成真机验收。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区保存为芯片并绑定原页面；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。发送时每行选区加 `> `，空一行后接用户输入，所在页面作为上下文；页面与收集卡片合计最多 5 个。
 
-任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。生产开关保持关闭。
+任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。
 
 完整页与面板共用消息、四种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；新建页面复用文章差异卡片，显示“新建《标题》”，不显示基准版本，对比左侧为“（新页面）”；只有正式回执到达后才显示“已创建新页面”和指向回执 `targetId` 的“打开文章”，同时刷新文档与侧栏树。新建提案自身的 `targetId` 为创建操作号，不作为已有文章做草稿检查或加写入锁。服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
 
@@ -127,7 +127,7 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 ## 本地验证与边界
 
-Vite DEV环境显式 `VITE_AGENT_PREVIEW=true` 可访问 `/agent`，不打开生产开关。后端模型配置仍只读进程的 `BACKEND_AGENT_*`，不读写 `.env`。在同级后端运行：
+可通过 `/agent` 访问当前界面。后端模型配置仍只读进程的 `BACKEND_AGENT_*`，不读写 `.env`。在同级后端运行：
 
 ```sh
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
@@ -141,7 +141,7 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
 
 新/替换作品必须引用当前目标READY作品；模型不能自行填写资产ID绕过证明。Mermaid和draw.io使用固定断网运行包实际渲染PNG；HTML只核实结构和外部资源声明，不在服务器执行脚本。提案卡展示全部页、按需完整源码和校验限制；HTML默认暂停，主动运行才创建既有隔离预览。私有源码/PNG沿统一鉴权资产客户端，预览失败禁用确认并允许重试。正式确认把作品绑定、正文CAS、历史资源与回执放在同一事务。
 
-后端实际图形准备需要配置固定镜像身份`BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE`；缺环境返回unavailable，不能伪造已渲染。Web生产开关仍关闭。
+后端实际图形准备需要配置固定镜像身份`BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE`；缺环境返回unavailable，不能伪造已渲染。
 
 `tests/e2e/redesign/agent.spec.ts` 使用合成会话与页面，拦截全部 `/api/**` 请求，未脚本化请求直接中止并使测试失败，无需账号密码、8080 或真实模型。覆盖思考回放、新建页面提案与回执链接、流式脚注、序列缺口重同步、排队编辑、受阻继续和响应式截图。先按[开发指南](development.md#已运行后端与-redesign-工作树)启动 5174 Agent 预览，再运行：
 
@@ -158,9 +158,25 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 ## 模型服务设置
 
-统一「设置 → 模型服务」（`/settings?section=models`）提供本人API基础地址、模型名和API Key配置；Agent模型标签和未就绪提示可直达。只使用Responses，删除Chat Completions选项与运行分支。个人Key不回显、不存浏览器，服务端独立主密钥AES-GCM保存；空框只保持已有个人Key，不能复用部署Key。保存后新任务使用新版本，已受理及审批恢复中的Responses任务保持旧版本；个人停用不自动回退部署默认。
+统一「设置 → 模型服务」（`/settings?section=models`）管理多个独立配置，包含名称、API基础地址、模型名和API Key；保存、选择默认、暂停及归档分别执行。只使用 Responses。Key不回显、不存浏览器，由服务端独立主密钥以AES-GCM保存；编辑时留空只保留同一配置已有Key，不能借用另一配置或部署Key。归档默认模型须同时选择可用替代，不能静默回退。
 
-保存采用操作UUID和baseRevision，未知结果沿同操作重试，多端冲突保留本地输入。显式重载只有成功时才替换表单；断网重载不会用旧查询缓存清空输入或Key。服务端密钥存储未就绪时明确提示并禁用保存，生产Agent开关不因此开放。真实模型质量、真机和物理输入法仍需独立验收。
+账号默认只用于新会话。已有会话通过输入区显式选择模型，服务端以选择revision确认；已经派发的请求保留原绑定，后续未派发请求、排队任务、审批后生成和继续处理使用最新已确认选择。切换不修改目标revision、原提案、业务回执或本轮用量。页面根据实际在途绑定表达待下次生效，不把浏览器本地选择当作保存成功。
+
+配置写入采用操作UUID与配置/目录revision，未知结果保留原操作和参数；不同操作分别保存不含Key的恢复记录。刷新后需重新输入原Key才可核实带Key的未决保存。明确冲突保留输入，明确不可用的初选允许重新选择，未知结果及operation_conflict不会丢掉原操作。新会话可原子提交initialModelSelection，任务提交携带expectedSelectionRevision；过期配置拒绝后保留草稿。保存配置不代表已验证提供方连接。生产Agent开关不因此开放，真实模型质量、真机和物理输入法仍需独立验收。
+
+## 当前执行、上下文与恢复切片
+
+新轮次默认主动执行60分钟、128次模型请求、512次逻辑工具调用和1,048,576输出token预留上限，由服务端冻结策略管理；高级设置只能在部署边界内调整。正式ASK恢复不重复扣同一逻辑调用，实际尝试另计；未知输出用量保守保留预留，切换模型不清零。没有策略快照的历史任务保留原限制。
+
+当前官方Responses返回的整数用量无法证明未发生转换溢出，因此统一按未知处理并保留每次输出预留，不用它显示可信消耗或退还额度。默认每次16384、总计1048576时最多可预留64次，实际还受其他限制约束；任务详情展示未知次数与保留的预留。
+
+近期历史最多12轮/24000字符，工作集最多16对象/8KiB，只保留真实读取、材料、提案状态、回执与未完成解释。工作集和实时个人记忆作为数据注入，不能授权工具；编辑前仍要重读当前修订。同目标恢复使用原冻结版本，不重复注入历史；新目标不能把旧目标正文冒充本次说明。
+
+模型上下文可按冻结能力折叠较早的只读结果，完整原字节先保存PG或私有S3再返回resultRef；最近四次结果、文章基准、审批、正式回执、未知写和图片保持完整。read_execution_result每页最多16KiB，S3以固定块摘要验证范围读取，旧无块摘要行首次完整校验后CAS回填。128KiB是软目标；纯文本已知窗口只做明确标注的近似判断，多模态/未知窗口不虚称精确计数。旧能力目录不增加reader。
+
+流式内容按独立消息保存，单消息仍限64KiB；历史过程消息不再累积到一个64KiB总串。快照的messageHistory首页与GET `/api/v1/agent/tasks/{id}/messages`的游标绑定固定sequence，后续SSE的messageId/message_closed按ID合并，保留跨目标历史；旧partialText投影已退役，只消费按ID保存的当前消息与历史。UI在执行详情中按需读取历史，不重复当前回复或最终答案。
+
+观察使用authenticated fetch，不把凭据放入URL。服务端15秒内发心跳、单次观察最多24秒；客户端30秒无数据会取消半开读取并按快照/sequence重连，不停止后台任务。初次读取失败、断线与重试加载互斥呈现，已提交内容仍可阅读。定向、专用PG及浏览器证据见[第三批报告](superpowers/reports/2026-11-15-agent-tools-third-slices.md)；流式分段、跨JVM恢复、多模型组合、三次真实图文任务及各冻结构建边界见[第四批报告](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)。
 
 ## 显式 E2B 代码任务
 
@@ -168,7 +184,7 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 个人代码技能从作品卡显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 sandbox_state/code_artifact_ready/code_artifact_failed/workspace_checkpointed 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
 
-生产的 backendCapabilities.agent 与 legacyAgentEnabled 仍为 false；本地预览仅沿既有 VITE_AGENT_PREVIEW=true 入口，且后端执行能力由部署配置控制。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在同级 DontsKb-server 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见同级 DontsKb-server 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在同级 DontsKb-server 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见同级 DontsKb-server 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
 
 按需执行移除旧sandbox.enabled协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用v2协议键，旧v1记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP正式写入仍须原审批。
 
@@ -196,7 +212,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 原生模型开始与工具调用片段会及时更新任务阶段。`currentAction=preparing:工具名` 表示正在生成该工具的调用参数，前端显示“正在准备：…”；它不增加工具调用次数，也不进入已经预留的执行尝试记录。完整 JSON 通过服务端校验后才允许执行，准备进度不等于成功、批准或正式业务回执。
 
-回答文本与原生推理摘要逐段到达，最终 raw reasoning 元数据不再被转换成看似实时的思考文本。authenticated fetch、快照/sequence续传和错误重同步保持；刷新时当前准备阶段来自权威快照。生产 `backendCapabilities.agent=false`、`legacyAgentEnabled=false` 均保持关闭，本地验收仅沿既有 preview 配置。
+回答文本与原生推理摘要逐段到达，最终 raw reasoning 元数据不再被转换成看似实时的思考文本。authenticated fetch、快照/sequence续传和错误重同步保持；刷新时当前准备阶段来自权威快照。当前入口不需要预览开关。
 
 ## 对话执行时间线
 
@@ -214,6 +230,31 @@ Web 的 Agent 交互按执行中、待审批、已完成和中断恢复组织。
 
 正文已经展示原生 Mermaid 时，审批不重复显示作品缩略图、像素尺寸或成功校验说明；源码和实际错误仍可展开。隐藏重复缩略图仍保留附件加载检查，资源不可读时禁用确认并提供重试。文章放大查看器使用工作区 surface token，浅色为浅色画布，深色随主题切换。
 
-`request_document_approval` 的执行项按相同 owner、task、goalRevision 与 callId 关联权威提案。未决为 `waiting_confirmation`；已应用且有正式回执才为 `completed`；拒绝、过期、取消、冲突分别保留实际提案状态；真实未知结果仍为 `unknown`。SSE、摘要、详情与刷新使用同一投影，审批卡变化会刷新已展开的执行记录。普通工具失租仍沿原有未知结果语义。
+`apply_document_candidate` 的执行项按相同 owner、task、goalRevision 与 callId 关联权威提案。未决为 `waiting_confirmation`；已应用且有正式回执才为 `completed`；拒绝、过期、取消、冲突分别保留实际提案状态；真实未知结果仍为 `unknown`。SSE、摘要、详情与刷新使用同一投影，审批卡变化会刷新已展开的执行记录。普通工具失租仍沿原有未知结果语义。
 
 真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。具体实测和人工介入见[反馈修复报告](superpowers/reports/2026-11-14-agent-visual-feedback-fixes.md)。
+
+会话首次读取期间展示加载状态；读取失败时保留已有消息，并在会话范围提供重新同步。切换账号或会话后，旧范围的快照与迟到操作提示不会覆盖当前视图。任务包含服务端 `outcome` 时，以其 `goalSatisfied` 和解释呈现目标是否达成；旧快照缺少该字段时继续沿用原有状态与回答，不推断新结果。
+
+文章提案在对话中先显示摘要，通过“查看并确认”进入同一审阅区域；情境侧栏在原面板内切换，完整页使用右侧审阅面板。新建查看正文，修改可在正文与差异间切换；确认结果未知时保留原操作号，附件无法读取时阻止确认。附件可达探测读取首个数据块，不代表已核验完整文件，正式写入仍由服务端校验。
+
+## 审批恢复与作品收口（2026-11-15）
+
+当前模型工具 `apply_document_candidate(candidateRef)` 表达执行所引用的精确候选。AgentScope Java 2.0.5 在执行前通过原生 ASK 暂停；产品建立不可变提案，用户在界面确认后由正式业务事务完成保存。Harness 恢复原调用，TOOL 结果按同一 callId 返回权威 `status` 与完整 `receipt`；只有 `applied` 表示业务写入已经持久化。暂停期间没有“已保存”返回，发起调用本身也不构成批准。框架不重复执行业务写入，模型负责解释原调用的实际结果。
+
+工具只保留这一执行语义，不再注册请求审批的旧名称或另加审批事实 SYSTEM 分支；动态业务回执仍是工具数据。产品权限、owner/设备校验、digest、baseRevision、正式事务及操作回执继续独立于框架状态。
+
+作品按同一 owner、任务和目标修订收口。只有当前目标已有正式绑定作品且没有其他待处理作品时，历史上显式放弃的中间稿才不再单独阻塞。仅放弃不能完成目标；待核实、准备中、需修正、尚未绑定的就绪作品仍保留对应阻塞。对未绑定图稿最多给模型一次检查用途、绑定或显式放弃的反馈，不自动删除、批准或重派操作。这是技术状态检查，不等于证明自然语言目标中的每个独立作品诉求均已满足。
+
+## 工具服务设置
+
+「设置 → 连接与授权」管理本人 Tavily/E2B 的启用状态、API Key 及 E2B 模板。Key不回显，只在输入表单/请求内存短暂持有；留空保留，清除需明确操作。未知保存沿原operation重试，修订冲突读取最新版后再单独确认。可用提示仅代表本地配置完整，不代表真实供应商连通性。任务绑定启动时的版本，停用后阻止新调用但允许清理旧沙箱。模型只使用个人页面配置，未配置时没有环境模型回退。
+
+
+## Agent 结果与会话入口
+
+文章保存成功后，以文章图标、实际标题和保存状态组成紧凑入口，点击标题打开回执对应的文章。“文章操作”菜单中的“查看本次变更”仍打开原审阅界面；关闭审阅后焦点返回菜单触发按钮。待确认、冲突与结果未知沿用各自的原有动作。
+
+会话按本地日期分组：今天默认展开，其余默认折叠。进入会话时展开它所在的分组，手动折叠状态按 API origin 与用户隔离保存在本地；列表更新保持用户选择。搜索临时展开匹配分组，清空搜索后恢复此前状态。
+
+回答由 Java Agent 的角色提示词约定：先说明用户目标的实际结果，内部引用、参数和回执字段留在执行详情；用户要求排查时提供相关证据。前端直接呈现模型回答。回收站从账户菜单进入，既有 `section=trash` 地址继续可用，设置分类列表不再重复提供入口。

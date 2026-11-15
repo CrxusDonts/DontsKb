@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../src/features/personal-agent/conversation/agent-conversation';
 import type { usePersonalAgent } from '../../../../src/features/personal-agent/runtime/use-personal-agent';
@@ -85,4 +85,56 @@ it('waits for approval content to settle before scrolling and focusing', async (
   expect(target).not.toHaveFocus();
   target.dataset.locationReady = 'true';
   await waitFor(() => expect(target).toHaveFocus());
+});
+
+it.each(['wheel', 'touch', 'pointer', 'keyboard'])(
+  'keeps a located approval visible until the user scrolls with %s',
+  async gesture => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          callbacks.push(callback);
+        }
+        observe(node: Element) {
+          observed.push(node);
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      render(<AgentConversation agent={agent()} focusTarget={location} />);
+      const target = screen.getByRole('region', { name: '审批内容' });
+      await waitFor(() => expect(target).toHaveFocus());
+      const log = screen.getByRole('log', { name: 'Agent 对话' });
+      vi.spyOn(log, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 400, height: 400 } as DOMRect);
+      const bounds = vi
+        .spyOn(target, 'getBoundingClientRect')
+        .mockReturnValue({ top: 250, bottom: 450, height: 200 } as DOMRect);
+      await act(async () => callbacks.forEach(callback => callback([], {} as ResizeObserver)));
+      expect(log.scrollTop).toBe(50);
+      expect(observed).toContain(log);
+      if (gesture === 'wheel') fireEvent.wheel(log);
+      else if (gesture === 'touch') fireEvent.touchStart(log);
+      else if (gesture === 'pointer') fireEvent.pointerDown(log);
+      else fireEvent.keyDown(log, { key: 'PageDown' });
+      bounds.mockReturnValue({ top: 300, bottom: 500, height: 200 } as DOMRect);
+      await act(async () => callbacks.forEach(callback => callback([], {} as ResizeObserver)));
+      expect(log.scrollTop).toBe(50);
+      expect(target).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it('keeps a cleared model selection readable so a personal model can be chosen', () => {
+  const cleared = {
+    ...agent(),
+    conversationModel: { data: { revision: 5, selection: null } },
+  } as unknown as ReturnType<typeof usePersonalAgent>;
+  expect(() => render(<AgentConversation agent={cleared} />)).not.toThrow();
+  expect(screen.getByRole('textbox', { name: '输入' })).toBeVisible();
 });

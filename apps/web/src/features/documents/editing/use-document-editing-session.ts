@@ -538,7 +538,7 @@ export function useDocumentEditingSession({
     const receipt = await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
     publishDocumentUndo(queryClient, {
       documentId: document.id,
-      accountId: document.ownerId ?? document.workspaceId,
+      accountId: document.ownerId,
       title,
       revision: receipt.revision,
     });

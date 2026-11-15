@@ -25,7 +25,7 @@ test('the client workspace has no runnable Node backend or retired protocol', ()
   assert.deepEqual(violations, []);
 });
 test('workspace verification and client images are independent of the deleted server', () => {
-  for (const file of ['package.json', 'apps/web/Dockerfile', 'apps/blog/Dockerfile'])
+  for (const file of ['package.json', 'apps/web/Dockerfile', 'deploy/compose.yaml'])
     assert.doesNotMatch(read(file), /@dontskb\/api\b(?!-client)|apps\/api/);
   assert.match(read('apps/web/Caddyfile'), /JAVA_API_UPSTREAM/);
   assert.doesNotMatch(read('apps/web/Caddyfile'), /api:3000/);

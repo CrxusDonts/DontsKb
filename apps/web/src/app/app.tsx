@@ -11,8 +11,11 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BlogPage } from '../features/blog/blog-page';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
+import { CaptureWorkbench } from '../features/captures/capture-workbench';
+import { MobileShareInbox } from '../features/captures/composing/mobile-share-inbox';
 import {
   CaptureFilterNavigationContext,
   captureFiltersFromState,
@@ -21,13 +24,12 @@ import {
   searchFromFilters,
   useCaptureFilterController,
 } from '../features/captures/listing/capture-filter-model';
-import { CaptureWorkbench } from '../features/captures/capture-workbench';
 import { InboxSidebar } from '../features/captures/listing/inbox-sidebar';
-import { MobileShareInbox } from '../features/captures/composing/mobile-share-inbox';
 import { useCreatePage } from '../features/documents/creation/use-create-page';
 import { useDocumentHistoryDepartureGuard } from '../features/documents/editing/use-document-history-departure';
 import { ImportDialog } from '../features/imports/import-dialog';
 import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
+import PersonalAgentPage from '../features/personal-agent/agent-page';
 import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
 import { SettingsPage } from '../features/settings/settings-page';
 import {
@@ -39,7 +41,6 @@ import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { ToolBridge } from '../features/tool-plugin/tool-bridge';
 import { ToolPage } from '../features/tool-plugin/tool-page';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
-import { backendCapabilities } from './capabilities';
 
 export { createPage } from '../features/documents/creation/use-create-page';
 
@@ -50,11 +51,11 @@ import type { AuthSession } from '../features/auth/auth-session';
 import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
 import { LoginPage } from '../features/auth/login-page';
 import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
-import type { DocumentDepartureGuard } from '../features/documents/editing/document-departure';
 import { DocumentPage } from '../features/documents/document-page';
+import type { DocumentDepartureGuard } from '../features/documents/editing/document-departure';
 import type { DraftStore } from '../features/documents/editing/draft-store';
-import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentVersionApi } from '../features/documents/history/use-document-versions';
+import { type DocumentApi } from '../features/documents/use-document';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { useDocumentTree } from '../features/workspace/tree/use-document-tree';
 import { WorkspaceHome } from '../features/workspace/workspace-home';
@@ -234,7 +235,15 @@ function ToolRoute() {
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
-  beforeLoad: requireSession,
+  beforeLoad: async args => {
+    await requireSession(args);
+    const url = new URL(args.location.href, window.location.origin);
+    if (url.searchParams.get('section') === 'blog') {
+      const tab = url.searchParams.get('tab');
+      const search = tab === 'site' || tab === 'posts' || tab === 'tags' ? `?tab=${tab}` : '';
+      throw redirect({ href: `/publishing${search}`, replace: true });
+    }
+  },
   validateSearch: parseSettingsSearch,
   component: SettingsRoute,
 });
@@ -259,6 +268,18 @@ function SettingsRoute() {
     />
   );
 }
+
+const publishingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/publishing',
+  beforeLoad: requireSession,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search.tab === 'site' || search.tab === 'posts' || search.tab === 'tags'
+      ? { tab: search.tab as 'site' | 'posts' | 'tags' }
+      : {}),
+  }),
+  component: () => <BlogPage initialTab={publishingRoute.useSearch().tab} />,
+});
 
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -454,14 +475,13 @@ const documentRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
-    ...(search.mode === 'edit' ? { mode: 'edit' as const } : {}),
   }),
   component: DocumentRoute,
 });
 
 function DocumentRoute() {
   const { documentId } = documentRoute.useParams();
-  const { block, q, mode } = documentRoute.useSearch();
+  const { block, q } = documentRoute.useSearch();
   const blockNavigationToken = useLocation({ select: location => location.state.blockNavigationToken });
   const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
   const { api, creating, createPage, error } = useCreatePage(documentApi);
@@ -483,22 +503,6 @@ function DocumentRoute() {
     getGuard: getDepartureGuard,
     registerHistoryGuard,
   });
-
-  // Legacy creation links keep their one-time URL cleanup.
-  useEffect(() => {
-    if (mode !== 'edit') return;
-    void navigate({
-      to: '/documents/$documentId',
-      params: { documentId },
-      search: {
-        ...(block === undefined ? {} : { block }),
-        ...(q === undefined ? {} : { q }),
-      },
-      replace: true,
-      state: state => state,
-      resetScroll: false,
-    });
-  }, [mode, documentId, block, q, navigate]);
 
   return (
     <DocumentWorkspace
@@ -585,29 +589,19 @@ function AuthorizeDeviceRoute() {
   return <AuthorizeDevicePage {...(userCode === undefined ? {} : { userCode })} />;
 }
 
-const PersonalAgentPage = lazy(() => import('../features/personal-agent/agent-page'));
 const personalAgentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/agent',
   validateSearch: agentSearch,
   beforeLoad: requireSession,
-  component: () =>
-    backendCapabilities.agent || (import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === 'true') ? (
-      <Suspense fallback={<p>正在加载 Agent…</p>}>
-        <PersonalAgentPage {...personalAgentRoute.useSearch()} />
-      </Suspense>
-    ) : (
-      <main className="p-8">
-        <p>Agent 尚未开放。</p>
-        <a href="/">返回知识库</a>
-      </main>
-    ),
+  component: () => <PersonalAgentPage {...personalAgentRoute.useSearch()} />,
 });
 
 const routeTree = rootRoute.addChildren([
   personalAgentRoute,
   toolRoute,
   settingsRoute,
+  publishingRoute,
   workspaceRoute,
   capturesRoute,
   captureDetailRoute,

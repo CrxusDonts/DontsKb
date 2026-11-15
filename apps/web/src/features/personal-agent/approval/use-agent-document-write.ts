@@ -1,6 +1,5 @@
 import { backendData } from '@dontskb/api-client';
 import { useEffect, useState } from 'react';
-import { personalAgentEnabled } from '../../../app/capabilities';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
@@ -13,7 +12,7 @@ export function useAgentDocumentWrite(documentId: string): ConfirmedExternalWrit
   const [write, setWrite] = useState<ConfirmedExternalWrite | null>(null);
   useEffect(() => {
     function read() {
-      if (!owner || !personalAgentEnabled()) {
+      if (!owner) {
         setWrite(null);
         return;
       }

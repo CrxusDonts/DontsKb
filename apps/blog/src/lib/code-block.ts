@@ -1,3 +1,10 @@
+/** Java snapshots use data-language; imported static code may use a language class. */
+export function codeBlockLanguage(code: HTMLElement): string | undefined {
+  const language =
+    code.dataset.language?.trim() || [...code.classList].find(name => /^language-/i.test(name))?.slice(9);
+  return language?.toLowerCase();
+}
+
 /** 增强代码块外观时，把布局属性留在完整的外层容器上。 */
 export function transferMediaPresentation(source: HTMLElement, target: HTMLElement) {
   if (!source.hasAttribute('data-width-percent') && !source.hasAttribute('data-block-height')) return;

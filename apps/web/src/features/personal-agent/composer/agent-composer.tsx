@@ -17,6 +17,7 @@ import { type Attachment, AttachmentPicker, type SearchAttachments } from './att
 
 export interface SendOptions {
   executionInputs?: ExecutionInputs | undefined;
+  expectedSelectionRevision?: number | undefined;
   captures?: Attachment[] | undefined;
   contexts?: Attachment[] | undefined;
   steer?: { id: string; goalRevision: number } | undefined;
@@ -63,6 +64,8 @@ export function AgentComposer({
   currentDocument,
   currentCapture,
   modelName,
+  modelChoice,
+  selectionRevision,
   onStop,
   starter,
   onStarterConsumed,
@@ -80,6 +83,15 @@ export function AgentComposer({
   currentDocument?: (Attachment & { revision: number }) | undefined;
   currentCapture?: (Attachment & { revision: number }) | undefined;
   modelName?: string | undefined;
+  selectionRevision?: number | undefined;
+  modelChoice?:
+    | {
+        label: string;
+        choices: { id: string; name: string }[];
+        onChoose: (id: string) => Promise<unknown>;
+        pending: boolean;
+      }
+    | undefined;
   onStop?: (() => void) | undefined;
   starter?:
     | {
@@ -212,7 +224,13 @@ export function AgentComposer({
   }
   async function send() {
     if (sendingNow.current || busy || !available || !draft.text.trim() || incompatibleAttachments) return;
-    const options = draft.operationId ? draft.options : { ...draft.options, steer: steering ? activeTask : undefined };
+    const options = draft.operationId
+      ? draft.options
+      : {
+          ...draft.options,
+          steer: steering ? activeTask : undefined,
+          expectedSelectionRevision: steering ? undefined : selectionRevision,
+        };
     const frozen = {
       ...draft,
       options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
@@ -256,7 +274,13 @@ export function AgentComposer({
         className="inline-flex max-w-full items-center gap-1.5 rounded-kb-control border border-kb-line bg-kb-subtle py-0.5 pl-2 text-xs"
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{item.title}</span>
+        <a
+          className="truncate text-kb-fg hover:underline"
+          href={`/${kind === 'page' ? 'documents' : 'captures'}/${encodeURIComponent(item.id)}`}
+          aria-label={`查看当前${kind === 'page' ? '文章' : '收集项'} ${item.title}`}
+        >
+          {item.title}
+        </a>
         <Tooltip content="移除附件">
           <IconButton
             size="sm"
@@ -390,17 +414,40 @@ export function AgentComposer({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {modelName && (
-              <Tooltip content="配置模型服务">
-                <a
-                  href="/settings?section=models&returnTo=/agent"
-                  aria-label="配置模型服务"
-                  title="配置模型服务"
-                  className="max-w-36 truncate rounded-full bg-kb-subtle px-2.5 py-1 text-xs text-kb-fg-muted"
-                >
-                  {modelName}
-                </a>
-              </Tooltip>
+            {modelChoice ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="选择会话模型"
+                    disabled={modelChoice.pending || frozenInput}
+                  >
+                    {modelChoice.label}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {modelChoice.choices.map(choice => (
+                    <DropdownMenuItem key={choice.id} onSelect={() => void modelChoice.onChoose(choice.id)}>
+                      {choice.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              modelName && (
+                <Tooltip content="配置模型服务">
+                  <a
+                    href="/settings?section=models&returnTo=/agent"
+                    aria-label="配置模型服务"
+                    title="配置模型服务"
+                    className="max-w-36 truncate rounded-full bg-kb-subtle px-2.5 py-1 text-xs text-kb-fg-muted"
+                  >
+                    {modelName}
+                  </a>
+                </Tooltip>
+              )
             )}
             <div className="ml-auto flex items-center gap-1">
               {activeTask && (
@@ -440,7 +487,7 @@ export function AgentComposer({
                   />
                 </Tooltip>
               )}
-              <Tooltip content={sendLabel}>
+              <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
                 <IconButton
                   type="submit"
                   label={sendLabel}
@@ -479,8 +526,6 @@ export function AgentComposer({
                 附加当前卡片
               </Button>
             )}
-            {currentDocument && <p>使用文章已保存版本，修订 {currentDocument.revision}；未提交编辑不作为上下文。</p>}
-            {currentCapture && <p>使用卡片已保存版本，修订 {currentCapture.revision}。</p>}
           </div>
         )}
         {incompatibleAttachments && (
@@ -528,9 +573,6 @@ export function AgentComposer({
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
         )}
-        <p className="mt-1.5 mb-0 text-center text-[11px] text-kb-fg-faint">
-          Enter 发送 · Shift+Enter 换行 · 关闭页面不会停止任务
-        </p>
       </form>
     </TooltipProvider>
   );

@@ -66,8 +66,8 @@ it('flattens columns in reading order while warning about layout, retaining imag
   expect(extractPlainText(doc)).toBe('第一列\n第二列图片说明');
   expect(extractSearchBlocks(doc).map(block => block.text)).toEqual(['第一列', '第二列图片说明']);
 });
-it('imports new content as version six and still reads legacy five paragraphs', () => {
+it('imports new content in the current schema', () => {
   const imported = fromMarkdown('旧正文');
   expect(imported.contentSchemaVersion).toBe(CURRENT_CONTENT_SCHEMA_VERSION);
-  expect(extractPlainText(parseVersionedDocument(imported.content, 5))).toBe('旧正文');
+  expect(extractPlainText(parseVersionedDocument(imported.content, CURRENT_CONTENT_SCHEMA_VERSION))).toBe('旧正文');
 });

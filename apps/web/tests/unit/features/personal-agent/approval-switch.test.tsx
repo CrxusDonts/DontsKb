@@ -63,7 +63,7 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     materials: [],
     proposals: [a, b],
     codeArtifacts: [],
-    partialText: '',
+
     modelRequests: 1,
     activeMillis: 1,
     toolCalls: 1,
@@ -91,20 +91,23 @@ it('never transfers an unknown decision to a different inline proposal or bypass
   );
   try {
     const regions = await screen.findAllByRole('region', { name: '文章修改提案' });
-    await within(regions[0]!).findByText('A完整候选');
-    await within(regions[1]!).findByText('B完整候选');
-    expect(within(regions[0]!).getByRole('button', { name: '核实结果' })).toBeVisible();
-    expect(within(regions[0]!).queryByRole('button', { name: '应用到页面' })).not.toBeInTheDocument();
-    const compare = within(regions[1]!).getByRole('button', { name: '查看全文对比' });
-    compare.focus();
-    fireEvent.click(compare);
-    await screen.findByRole('dialog', { name: '全文对比' });
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    await waitFor(() => expect(compare).toHaveFocus());
-    fireEvent.click(within(regions[1]!).getByRole('button', { name: '应用到页面' }));
+    fireEvent.click(within(regions[0]!).getByRole('button', { name: '查看原提案' }));
+    expect(await screen.findByText('A完整候选')).toBeVisible();
+    expect(screen.getByRole('button', { name: '核实结果' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '返回对话' }));
+    const review = within(regions[1]!).getByRole('button', { name: '查看并确认' });
+    review.focus();
+    fireEvent.click(review);
+    expect(await screen.findByText('B完整候选')).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
+    expect(screen.getByLabelText('审阅内容')).toHaveTextContent('B完整候选');
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
     await screen.findByText('目标文章尚未安全保存。');
     expect(beforeConfirm).toHaveBeenCalledWith(b.targetId);
     expect(decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '返回对话' }));
+    await waitFor(() => expect(review).toHaveFocus());
     expect(JSON.parse(localStorage.getItem(keyA)!)).toEqual(unknownA);
     expect(localStorage.getItem(JSON.stringify(['dontskb:agent-approval:v1', 'scope', b.id]))).toBeNull();
   } finally {

@@ -7,6 +7,8 @@
 .data
 .env
 .env.*
+**/.env
+**/.env.*
 backups
 node_modules
 **/node_modules

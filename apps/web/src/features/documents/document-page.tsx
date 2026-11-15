@@ -171,7 +171,7 @@ function LoadedDocumentPage({
 }: LoadedDocumentPageProps) {
   useLayoutEffect(onControllerMounted, [onControllerMounted]);
   useRecordDocumentVisit(document.id);
-  const documentTree = useDocumentTree(api, document.ownerId ?? document.workspaceId);
+  const documentTree = useDocumentTree(api, document.ownerId);
   const internalLinkItems = useMemo(() => createInternalLinkItems(documentTree.items), [documentTree.items]);
   const backlinks = useBacklinks(document.id, api);
   const externalWrite = useAgentDocumentWrite(document.id);
@@ -319,7 +319,7 @@ function LoadedDocumentPage({
         ) : null}
         <DocumentEditor
           documentId={document.id}
-          workspaceId={document.ownerId ?? document.workspaceId}
+          workspaceId={document.ownerId}
           content={content}
           onChange={edit}
           editable={!editingDisabled && !preparingCreation && !createPageBusy && externalWrite?.status !== 'pending'}
@@ -365,7 +365,7 @@ function LoadedDocumentPage({
       <WorkspaceContent
         editor={editor}
         api={api}
-        workspaceId={document.ownerId ?? document.workspaceId}
+        workspaceId={document.ownerId}
         currentDocumentId={document.id}
         documentPreparing={draftCheckState === 'checking'}
         documentRevision={saveState.revision}
@@ -580,7 +580,6 @@ function DocumentPageEntry({
         documentTitle={pendingTitle}
         workspaceId={
           documentQuery.data?.ownerId ??
-          documentQuery.data?.workspaceId ??
           targetPage?.ownerId ??
           targetPage?.workspaceId
         }

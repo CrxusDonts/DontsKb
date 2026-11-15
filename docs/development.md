@@ -4,16 +4,16 @@
 
 ## 当前Java开发入口
 
-本仓库是 Web、Astro reader、CLI、扩展及原生壳的客户端 monorepo。唯一业务后端为同级 DontsKb-server 的 Java25/SpringMVC 应用。Node >=22.22、Corepack 与 package.json 固定的 pnpm 用于客户端工具链，不再有 Node 业务 API。
+本仓库是 Web、博客静态资源、CLI、扩展及原生壳的客户端 monorepo。唯一业务后端为同级 DontsKb-server 的 Java25/SpringMVC 应用。Node >=22.22、Corepack 与 package.json 固定的 pnpm 用于客户端工具链，不再有 Node 业务 API。
 
-先在服务端按其开发指南运行 ./mvnw verify、python3 scripts/dev.py up，并用 python3 scripts/dev.py init-user owner 交互初始化账号；已有账号不重复初始化。后端拥有自己的 PostgreSQL/Redis/S3 和忽略的 .local 配置，不读取客户端旧 .env 或旧数据。
+先按服务端开发指南构建 JAR，再运行 python3 scripts/dev.py up，并用 python3 scripts/dev.py init-user owner 交互初始化账号；已有账号不重复初始化。后端拥有自己的 PostgreSQL/Redis/S3 和忽略的 .local 配置，不读取客户端旧 .env 或旧数据。
 
 ```sh
 corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-默认查找相邻后端；非相邻目录用 DONTS_BACKEND_ROOT 指定。入口委托后端 scripts/workspace.py，启动 Java8080、Web5173 和 Astro4321。Vite 的 /api 指向 Java，/blog、/blog-preview、/_astro 指向 reader。Ctrl+C 只停止本次进程，保留中间件与数据。Java 修改后重新构建；Web 保持热更新。
+默认查找相邻后端；非相邻目录用 DONTS_BACKEND_ROOT 指定。入口委托后端 scripts/workspace.py 启动 Java 8080 和 Web 5173。Vite 将 /api 及博客页面、预览、资源和 robots 请求转发 Java，公开博客请求不转发应用凭据。Ctrl+C 只停止本次进程，保留中间件与数据。Java 修改后重新构建 JAR；博客发布无需逐篇运行构建器，Web 保持热更新。
 
 ## 已运行后端与 redesign 工作树
 
@@ -24,13 +24,7 @@ cd apps/web
 corepack pnpm exec vite --port 5174 --strictPort
 ```
 
-需要查看 Agent 时，用以下命令替代上面的启动命令；修改 `VITE_AGENT_PREVIEW` 后须重启自己启动的 Vite。该开关只开启开发界面入口，不提供模型配置，也不证明真实模型可用；默认关闭。
-
-```sh
-VITE_AGENT_PREVIEW=true corepack pnpm exec vite --port 5174 --strictPort
-```
-
-以下回归命令在仓库根目录运行。`E2E_LAYOUT_FIXTURE=true` 由 Playwright 测试进程读取，用于启用纯布局 fixture 用例，不是 Vite 开关。全量重写回归需要先以上述命令启动 Agent 预览，再执行测试；默认环境回归则用不带 Agent 预览开关的 Vite。
+Agent 与其他一级模块共用当前入口，实际模型可用性由模型服务配置决定。`E2E_LAYOUT_FIXTURE=true` 由 Playwright 进程读取，用于启用纯布局 fixture 用例，不是 Vite 功能开关。以下回归在仓库根目录执行，Vite 仍使用上面的启动命令。
 
 ```sh
 E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test

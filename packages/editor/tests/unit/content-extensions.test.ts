@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createContentExtensions } from '../../src/tiptap/create-content-extensions';
 import { createEditorExtensions } from '../../src/tiptap/create-editor-extensions';
 import { SUPPORTED_CONTENT_SCHEMA_VERSIONS } from '../../src/content-schema-version';
-import { migrateEditorDocument, parseVersionedDocument } from '../../src/content-version';
+import { parseVersionedDocument } from '../../src/content-version';
 import { extractInternalDocumentLinks, extractSearchBlocks } from '../../src/projections';
 import { extractAssetReferences } from '../../src/asset-references';
 import { Diagram } from '../../src/tiptap/diagram';
@@ -157,18 +157,7 @@ describe.each(SUPPORTED_CONTENT_SCHEMA_VERSIONS)('content schema version %s', ve
     const content = getSchema(createContentExtensions({ contentSchemaVersion: version }));
     const browser = getSchema(createEditorExtensions({ contentSchemaVersion: version }));
     const contract = schemaContract(content);
-    // The v1 baseline plus each adjacent delta pins every supported schema without
-    // repeating unchanged nodes six times. Removed entries remain explicit.
-    const previousVersion = SUPPORTED_CONTENT_SCHEMA_VERSIONS[version - 2];
-    if (previousVersion === undefined) {
-      expect(contract).toMatchSnapshot();
-    } else {
-      const previous = schemaContract(getSchema(createContentExtensions({ contentSchemaVersion: previousVersion })));
-      expect({
-        nodes: changedEntries(previous.nodes, contract.nodes),
-        marks: changedEntries(previous.marks, contract.marks),
-      }).toMatchSnapshot();
-    }
+    expect(contract).toMatchSnapshot();
     expect(Object.keys(content.nodes)).toEqual(Object.keys(browser.nodes));
     expect(Object.keys(content.marks)).toEqual(Object.keys(browser.marks));
     for (const [name, node] of Object.entries(content.nodes)) {
@@ -196,7 +185,6 @@ describe.each(SUPPORTED_CONTENT_SCHEMA_VERSIONS)('content schema version %s', ve
     });
     const projections = project(parsed);
     expect(projections).toMatchSnapshot();
-    expect(project(migrateEditorDocument(fixture, version).content)).toEqual(projections);
     const invalid = structuredClone(fixture);
     Object.assign(invalid.content[0]!.attrs, { unsupportedAttribute: true });
     expect(() => parseVersionedDocument(invalid, version)).toThrow(/unknown attribute/);
@@ -213,7 +201,7 @@ it('preserves configured node options and NodeViews in the browser factory', () 
 it('keeps diagram presentation out of version six and validates version seven bounds', () => {
   const diagram = fixtures[6]!;
   expect(() => parseVersionedDocument(diagram, 6)).toThrow();
-  expect(parseVersionedDocument(diagram, 7)).toEqual(diagram);
+  expect(parseVersionedDocument(diagram, 10)).toEqual(diagram);
   const invalid = {
     type: 'doc',
     content: [
@@ -223,5 +211,5 @@ it('keeps diagram presentation out of version six and validates version seven bo
       },
     ],
   };
-  expect(() => parseVersionedDocument(invalid, 7)).toThrow();
+  expect(() => parseVersionedDocument(invalid, 10)).toThrow();
 });

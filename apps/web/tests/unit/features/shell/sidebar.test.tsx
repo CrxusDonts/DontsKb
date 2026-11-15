@@ -9,8 +9,7 @@ import { AreaNav } from '../../../../src/features/shell/area-nav';
 import { KnowledgeSidebar } from '../../../../src/features/shell/knowledge-sidebar';
 import { Sidebar } from '../../../../src/features/shell/sidebar';
 
-const mocks = vi.hoisted(() => ({ enabled: true, navigation: vi.fn() }));
-vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => mocks.enabled }));
+const mocks = vi.hoisted(() => ({ navigation: vi.fn() }));
 vi.mock('../../../../src/features/captures/capture-api', () => ({ useCaptureApi: () => undefined }));
 vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
   useDocumentNavigation: mocks.navigation,
@@ -19,7 +18,6 @@ function QueryWrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
 }
 beforeEach(() => {
-  mocks.enabled = true;
   mocks.navigation.mockReturnValue({ favorites: [], error: null, retry: vi.fn() });
 });
 
@@ -40,15 +38,14 @@ it.each([null, undefined])('omits the separator and scroll region when context i
 
 it('renders ordered business links, one active area and no settings link', () => {
   render(<AreaNav active="captures" onNavigate={vi.fn()} />);
-  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['知识库', '收集箱', 'Agent']);
+  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Agent', '知识库', '收集箱', '博客']);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
 });
-it('hides Agent when disabled and leaves settings outside business areas', () => {
-  mocks.enabled = false;
+it('keeps Agent visible and leaves settings outside business areas', () => {
   render(<AreaNav active="settings" onNavigate={vi.fn()} />);
-  expect(screen.queryByRole('link', { name: 'Agent' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Agent' })).toBeVisible();
   expect(document.querySelector('[aria-current]')).toBeNull();
 });
 it.each([

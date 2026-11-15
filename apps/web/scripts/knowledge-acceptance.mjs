@@ -36,9 +36,7 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
   );
 
   await page.goto(documentUrl);
-  await expect(page.getByRole('heading', { name: initial.title, exact: true })).toBeVisible();
-  const pages = page.getByRole('navigation', { name: '页面列表', exact: true });
-  if (!(await pages.isVisible())) await page.getByRole('button', { name: '展开页面列表', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(initial.title);
   const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
   await tree.getByRole('button', { name: `页面操作：${initial.title}`, exact: true }).click();
   await page.getByRole('menuitem', { name: '移动页面', exact: true }).click();
@@ -72,10 +70,8 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
       .getByRole('region', { name: '收藏页面', exact: true })
       .getByRole('button', { name: initial.title, exact: true }),
   ).toBeVisible();
-  await page.getByRole('link', { name: '工作区首页', exact: true }).click();
-  const recent = page
-    .locator('section.workspace-home-section')
-    .filter({ has: page.getByRole('heading', { name: '最近访问', exact: true }) });
+  await page.getByRole('link', { name: '首页', exact: true }).click();
+  const recent = page.getByRole('list', { name: '继续写', exact: true });
   await expect(recent.getByRole('button').filter({ hasText: initial.title }).first()).toBeVisible();
   checks.push('favorite controls and workspace recent visits reflect persisted navigation');
 
@@ -100,12 +96,12 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
 
   await page.goto(origin + '/settings');
   await page
-    .getByRole('group', { name: '正文宽度', exact: true })
-    .getByRole('button', { name: '宽版', exact: true })
+    .getByRole('radiogroup', { name: '正文宽度', exact: true })
+    .getByRole('radio', { name: '宽', exact: true })
     .click();
   await page
-    .getByRole('group', { name: '正文字体', exact: true })
-    .getByRole('button', { name: '衬线', exact: true })
+    .getByRole('radiogroup', { name: '正文字体', exact: true })
+    .getByRole('radio', { name: '衬线', exact: true })
     .click();
   await expect
     .poll(async () => {
@@ -115,11 +111,11 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
     .toBe(true);
   await page.reload();
   await expect(
-    page.getByRole('group', { name: '正文宽度', exact: true }).getByRole('button', { name: '宽版', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+    page.getByRole('radiogroup', { name: '正文宽度', exact: true }).getByRole('radio', { name: '宽', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
   await expect(
-    page.getByRole('group', { name: '正文字体', exact: true }).getByRole('button', { name: '衬线', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+    page.getByRole('radiogroup', { name: '正文字体', exact: true }).getByRole('radio', { name: '衬线', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
   checks.push('existing reading preferences save to the account and hydrate after reload');
 
   const referenceTitle = `关联来源-${suffix}`;
@@ -136,19 +132,21 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
     201,
   );
   await page.goto(origin + `/documents/${reference.id}`);
-  await page.getByRole('button', { name: '搜索页面', exact: true }).first().click();
-  const search = page.getByRole('dialog', { name: '搜索知识库', exact: true });
-  await search.getByRole('combobox', { name: '搜索页面和卡片', exact: true }).fill(`KnowledgeRelationNeedle-${suffix}`);
+  await page.getByRole('button', { name: '搜索或执行命令', exact: true }).click();
+  const search = page.getByRole('dialog', { name: '命令面板', exact: true });
+  await search
+    .getByRole('combobox', { name: '搜索页面、卡片或命令', exact: true })
+    .fill(`KnowledgeRelationNeedle-${suffix}`);
   await search.getByRole('option').filter({ hasText: referenceTitle }).first().click();
-  await expect(page.getByRole('heading', { name: referenceTitle, exact: true })).toBeVisible();
-  // The saved native atom renders as a real internal link in the existing browse editor.
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(referenceTitle);
+  // The saved native atom renders as a real internal link with its target in the editor.
   await page.locator(`.tiptap a[data-internal-link][data-target-document-id="${documentId}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/documents/${documentId}(?:\\?|$)`));
   const relations = await ensureDetails();
   await relations.getByRole('tab', { name: '反向链接', exact: true }).click();
   await expect(relations.getByRole('button', { name: referenceTitle, exact: true })).toBeVisible();
   await relations.getByRole('button', { name: referenceTitle, exact: true }).click();
-  await expect(page.getByRole('heading', { name: referenceTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(referenceTitle);
   checks.push(
     'global search opens a real native document, internal navigation and backlink panels follow persisted projections',
   );
@@ -161,7 +159,7 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
       new URL(response.url()).pathname === `/api/v1/documents/${documentId}/versions` &&
       response.request().method() === 'POST',
   );
-  await historyPanel.getByRole('button', { name: '创建检查点', exact: true }).click();
+  await historyPanel.getByRole('button', { name: '保存当前版本', exact: true }).click();
   const checkpointHttp = await checkpointResponse;
   assert.equal(checkpointHttp.status(), 201);
   const checkpoint = (await checkpointHttp.json()).data;
@@ -175,9 +173,7 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
   await page.reload();
   await ensureDetails();
   await page.getByRole('tab', { name: '历史', exact: true }).click();
-  const version = page.locator('button.version-item').filter({
-    has: page.locator('.version-revision').filter({ hasText: new RegExp(`^修订 ${checkpoint.revision}$`) }),
-  });
+  const version = historyPanel.getByRole('button', { name: new RegExp(` · 修订 ${checkpoint.revision}$`) });
   await version.click();
   await expect(page.getByRole('button', { name: '恢复此版本', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '恢复此版本', exact: true }).click();
@@ -194,8 +190,8 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
   checks.push('history UI checkpoints saved native content and restores through a new CAS revision');
 
   await page.goto(documentUrl);
-  await page.getByRole('button', { name: '页面操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '移入回收站', exact: true }).click();
+  await page.getByRole('button', { name: '更多页面操作', exact: true }).click();
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   const trashResponse = page.waitForResponse(
     response =>
       response.request().method() === 'POST' &&
@@ -208,9 +204,9 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
   assert.equal((await trashResponse).status(), 200);
   await call('GET', `/api/v1/documents/${documentId}`, undefined, token, 404);
   await page.goto(origin + '/');
-  await page.getByRole('button', { name: '设置与帮助', exact: true }).first().click();
+  await page.getByRole('button', { name: '账户与设置', exact: true }).first().click();
   await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
-  const trash = page.getByRole('dialog', { name: '回收站', exact: true });
+  const trash = page.getByRole('region', { name: '回收站内容', exact: true });
   await trash.getByRole('button', { name: `恢复${restored.title}`, exact: true }).click();
   await expect
     .poll(async () => {
@@ -228,6 +224,6 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
     null,
   );
   await page.goto(documentUrl);
-  await expect(page.getByRole('heading', { name: restored.title, exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(restored.title);
   checks.push('current-page trash and existing recycle-bin restore retain content/tags and return the page to root');
 }

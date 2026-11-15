@@ -6,7 +6,7 @@ it('preserves a standalone shell drawer when its Agent shortcut toggles the pane
   const dispatch = vi.fn();
   renderHook(() =>
     useWorkspaceShortcuts({
-      agentEnabled: true,
+      agentPanelEnabled: true,
       closeDrawerOnPanelToggle: false,
       dispatch,
       onSearch: vi.fn(),

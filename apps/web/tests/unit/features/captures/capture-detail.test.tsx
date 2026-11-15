@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { LogoutButton, SessionBoundary } from '../../../../src/features/auth/logout-button';
 import {
@@ -14,8 +15,8 @@ import { captureFixture } from './capture-fixture';
 
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn().mockResolvedValue(false) }));
 
-function setup(overrides: Partial<CaptureDetailApi> = {}) {
-  const capture = captureFixture();
+function setup(overrides: Partial<CaptureDetailApi> = {}, compact = false, capture = captureFixture()) {
+  const actions = { onAppend: vi.fn(), onAgent: vi.fn(), onArchive: vi.fn() };
   const api: CaptureDetailApi = {
     get: vi.fn().mockResolvedValue(capture),
     update: vi.fn().mockResolvedValue({
@@ -47,12 +48,19 @@ function setup(overrides: Partial<CaptureDetailApi> = {}) {
     <QueryClientProvider client={client}>
       <SessionBoundary session={session}>
         <LogoutButton />
-        <CaptureDetail id={id} api={api} onBack={vi.fn()} />
+        <CaptureDetail id={id} api={api} onBack={vi.fn()} compact={compact} {...(compact ? actions : {})} />
       </SessionBoundary>
     </QueryClientProvider>
   );
   const rendered = render(view(capture.id));
-  return { api, client, session, unmount: rendered.unmount, open: (id: string) => rendered.rerender(view(id)) };
+  return {
+    api,
+    client,
+    session,
+    actions,
+    unmount: rendered.unmount,
+    open: (id: string) => rendered.rerender(view(id)),
+  };
 }
 it('shows immutable source and preview separately, focuses h1 and submits only user fields with baseRevision', async () => {
   const { api } = setup();
@@ -262,4 +270,57 @@ it('does not republish a late detail reload after unmount and clearing session c
   await act(async () => pending.resolve(captureFixture({ revision: 3, note: '晚到的服务器版本' })));
   expect(client.getQueryData(captureKeys.detail('capture-1'))).toBeUndefined();
   expect(client.getQueryCache().getAll()).toHaveLength(0);
+});
+
+it('shows text once in a quiet reading view, then explicitly edits and saves annotations', async () => {
+  const capture = captureFixture({
+    kind: 'note',
+    sourceUrl: null,
+    previewStatus: null,
+    displayTitle: '关于锚定效应',
+    rawText: '估计数值会受到先前信息的影响。',
+  });
+  const { api } = setup({}, true, capture);
+  await screen.findByRole('heading', { level: 1, name: '关于锚定效应' });
+  expect(screen.getAllByText(capture.rawText, { exact: true })).toHaveLength(1);
+  expect(screen.queryByRole('textbox', { name: '我的备注' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '添加备注' }));
+  await userEvent.type(screen.getByRole('textbox', { name: '我的备注' }), '可以与心理学文章关联。');
+  await userEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await waitFor(() =>
+    expect(api.update).toHaveBeenCalledWith(capture.id, {
+      baseRevision: 1,
+      userTitle: null,
+      note: '可以与心理学文章关联。',
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: '我的备注' })).not.toBeInTheDocument());
+  expect(screen.getByText('可以与心理学文章关联。', { selector: 'p' })).toBeVisible();
+});
+
+it('cancels compact annotation editing without a write and restores the reading view and focus', async () => {
+  const { api } = setup({}, true, captureFixture({ note: '原来的备注' }));
+  await userEvent.click(await screen.findByRole('button', { name: '编辑标题和备注' }));
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '还没确定的想法' } });
+  await userEvent.click(screen.getByRole('button', { name: '取消修改' }));
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: '我的备注' })).not.toBeInTheDocument());
+  expect(screen.getByText('原来的备注', { selector: 'p' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '编辑标题和备注' })).toHaveFocus();
+  expect(api.update).not.toHaveBeenCalled();
+});
+
+it('keeps compact input visible when saving fails and puts secondary workflows in the menu', async () => {
+  const { api, actions } = setup({ update: vi.fn().mockRejectedValue(new Error('保存失败')) }, true);
+  await screen.findByRole('heading', { level: 1, name: '站点标题' });
+  expect(screen.queryByRole('button', { name: '关联已有页面' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '归档' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '追加到…' }));
+  expect(actions.onAppend).toHaveBeenCalledOnce();
+  expect(api.update).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: '编辑标题和备注' }));
+  fireEvent.change(screen.getByLabelText('我的备注'), { target: { value: '不能丢失' } });
+  await userEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  await screen.findByText('保存失败');
+  expect(screen.getByRole('textbox', { name: '我的备注' })).toHaveValue('不能丢失');
 });

@@ -1,9 +1,3 @@
-vi.mock('../../../../src/app/capabilities', () => ({
-  backendCapabilities: { agent: true },
-  legacyAgentEnabled: true,
-  personalAgentEnabled: () => false,
-}));
-
 import type { EditorDocument } from '@dontskb/editor';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -156,8 +150,8 @@ it('shows a separate success receipt with the authoritative article URL and a fo
   const { api } = fixture();
   await readyPreview();
   fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
-  await screen.findByRole('heading', { name: '文章已发布' });
-  expect(screen.getByRole('link', { name: /查看博客文章/ })).toHaveAttribute(
+  await screen.findByRole('heading', { name: '文章公开版本已确认' });
+  expect(await screen.findByRole('link', { name: /查看博客页面/ })).toHaveAttribute(
     'href',
     'https://blog.example.test/blog/confirmed',
   );
@@ -173,8 +167,8 @@ it('does not mask an accepted publication if reading source information afterwar
   await readyPreview();
   api.source.mockRejectedValueOnce(new Error('刷新失败'));
   fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
-  await screen.findByRole('heading', { name: '文章已发布' });
-  expect(screen.getByRole('link', { name: /查看博客文章/ })).toHaveAttribute(
+  await screen.findByRole('heading', { name: '文章公开版本已确认' });
+  expect(await screen.findByRole('link', { name: /查看博客页面/ })).toHaveAttribute(
     'href',
     'https://blog.example.test/blog/confirmed',
   );
@@ -187,8 +181,8 @@ it('copies the authoritative receipt URL without publishing again', async () => 
   const { api } = fixture();
   await readyPreview();
   fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
-  await screen.findByRole('heading', { name: '文章已发布' });
-  expect(screen.getByLabelText('已发布文章网址')).toHaveValue('https://blog.example.test/blog/confirmed');
+  await screen.findByRole('heading', { name: '文章公开版本已确认' });
+  expect(screen.getByLabelText('博客文章网址')).toHaveValue('https://blog.example.test/blog/confirmed');
   fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
   await screen.findByText('链接已复制');
   expect(writeText).toHaveBeenCalledWith('https://blog.example.test/blog/confirmed');
@@ -202,12 +196,12 @@ it('keeps publication successful and the URL selectable when clipboard permissio
   fixture();
   await readyPreview();
   fireEvent.click(screen.getByRole('button', { name: '确认发布这个版本' }));
-  await screen.findByRole('heading', { name: '文章已发布' });
+  await screen.findByRole('heading', { name: '文章公开版本已确认' });
   fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
   await screen.findByText('无法复制，请选中网址手动复制。');
-  expect(screen.getByLabelText('已发布文章网址')).toHaveAttribute('readonly');
+  expect(screen.getByLabelText('博客文章网址')).toHaveAttribute('readonly');
   expect(screen.getByRole('button', { name: '完成' })).toBeEnabled();
-  expect(screen.getByRole('heading', { name: '文章已发布' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '文章公开版本已确认' })).toBeInTheDocument();
 });
 it('keeps an unknown result guarded and retries the same publication operation', async () => {
   const { api } = fixture();
@@ -218,7 +212,7 @@ it('keeps an unknown result guarded and retries the same publication operation',
   expect(screen.getByRole('alert')).toHaveTextContent('模拟响应丢失');
   expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: '重试并确认发布结果' }));
-  await screen.findByRole('heading', { name: '文章已发布' });
+  await screen.findByRole('heading', { name: '文章公开版本已确认' });
   expect(api.publish.mock.calls).toHaveLength(2);
   expect(api.publish.mock.calls[1]?.[0]).toEqual(api.publish.mock.calls[0]?.[0]);
   expect(api.prepare).toHaveBeenCalledOnce();

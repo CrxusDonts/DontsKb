@@ -9,8 +9,6 @@ import {
 export interface DocumentSnapshot {
   id: string;
   ownerId?: string;
-  /** Only injected legacy fixtures may carry a workspace; the Java adapter never manufactures one. */
-  workspaceId?: string;
   title: string;
   content: EditorDocument;
   /** Local editor format, distinct from the Java envelope schema version 4. */

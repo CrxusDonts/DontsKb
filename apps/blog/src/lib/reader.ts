@@ -1,4 +1,4 @@
-import { enhanceCodeBlock, transferMediaPresentation } from './code-block';
+import { codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -90,10 +90,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
     if (code.dataset.readerEnhanced) continue;
     code.dataset.readerEnhanced = 'true';
     const source = code.textContent ?? '';
-    const language = [...code.classList]
-      .find(name => /^language-/i.test(name))
-      ?.slice(9)
-      .toLowerCase();
+    const language = codeBlockLanguage(code);
     if (language === 'mermaid') {
       const pre = code.parentElement!;
       const figure = document.createElement('figure');

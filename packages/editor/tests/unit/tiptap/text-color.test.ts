@@ -4,7 +4,6 @@ import {
   CURRENT_CONTENT_SCHEMA_VERSION,
   parseEditorDocument,
   parseVersionedDocument,
-  migrateEditorDocument,
   toMarkdown,
 } from '../../../src';
 import { createTestEditor } from '../../support/create-test-editor';
@@ -34,10 +33,7 @@ it('upgrades old highlights without rewriting them and rejects arbitrary CSS', (
       },
     ],
   };
-  expect(migrateEditorDocument(old, 3)).toEqual({
-    content: old,
-    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-  });
+  expect(parseVersionedDocument(old, CURRENT_CONTENT_SCHEMA_VERSION)).toEqual(old);
   const invalid = structuredClone(old);
   invalid.content[0]!.content[0]!.marks = [
     { type: 'textColor', attrs: { color: 'red; background:url(https://example.com)' } } as never,

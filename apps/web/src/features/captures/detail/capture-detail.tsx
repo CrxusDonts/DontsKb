@@ -1,5 +1,5 @@
 import { isImeComposing } from '../../../ui/ime';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
@@ -7,11 +7,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Input } from '@dontskb/ui/kit/input';
-import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowLeft, Ellipsis, FileText, Sparkles, X } from 'lucide-react';
+import {
+  Archive,
+  ArrowLeft,
+  ArrowRightToLine,
+  Ellipsis,
+  FileText,
+  Link2,
+  LoaderCircle,
+  Pencil,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { confirmAction } from '../../../ui/confirm-action';
@@ -32,6 +41,8 @@ import {
   updateCaptureCaches,
 } from '../capture-cache';
 import { CaptureImage } from '../listing/capture-card';
+import { captureSourceLabels } from '../listing/capture-copy';
+import { type AnnotationField, CaptureAnnotations } from './capture-annotations';
 import { createCaptureDocumentApi } from '../workflow/capture-document-api';
 import { CaptureDocumentDialog } from '../workflow/capture-document-dialog';
 import { type CaptureUndo, CaptureUndoNotice, captureUndoKey } from '../workflow/capture-undo';
@@ -69,7 +80,14 @@ export function CaptureDetail({
     refetchOnWindowFocus: false,
   });
   return (
-    <section className="min-w-0 text-kb-fg [overflow-wrap:anywhere]" aria-label="卡片详情">
+    <section
+      className={
+        compact
+          ? 'flex min-h-full min-w-0 flex-1 flex-col text-kb-fg [overflow-wrap:anywhere]'
+          : 'min-w-0 text-kb-fg [overflow-wrap:anywhere]'
+      }
+      aria-label="卡片详情"
+    >
       {!compact && (
         <Button variant="ghost" type="button" aria-label="返回收集箱" disabled={workflowDisabled} onClick={onBack}>
           <ArrowLeft size={18} aria-hidden="true" />
@@ -135,6 +153,20 @@ function CaptureDetailForm({
   captureRef.current = capture;
   const [title, setTitle] = useState(initial.userTitle ?? '');
   const [note, setNote] = useState(initial.note ?? '');
+  const [annotationField, setAnnotationField] = useState<AnnotationField | null>(compact ? null : 'title');
+  const editTrigger = useRef<HTMLButtonElement>(null);
+  const previouslyEditing = useRef(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const menuAction = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (compact && !annotationField && previouslyEditing.current) editTrigger.current?.focus({ preventScroll: true });
+    previouslyEditing.current = annotationField !== null;
+  }, [compact, annotationField]);
+  function cancelAnnotations() {
+    setTitle(capture.userTitle ?? '');
+    setNote(capture.note ?? '');
+    if (compact) setAnnotationField(null);
+  }
   const [formBusy, setBusy] = useState(false);
   const busy = formBusy || workflowDisabled;
   const [undoBusy, setUndoBusy] = useState(false);
@@ -296,6 +328,7 @@ function CaptureDetailForm({
       const fields = { userTitle: title || null, note: note || null };
       await received(await api.update(capture.id, { baseRevision: capture.revision, ...fields }), fields);
       setStatus('修改已保存');
+      if (compact && alive.current) setAnnotationField(null);
     } catch (cause) {
       failed(cause);
     } finally {
@@ -356,25 +389,36 @@ function CaptureDetailForm({
     }
   }
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="overflow-hidden rounded-xl border border-kb-line p-2.5">
-        <h1 className="m-0 text-[13px] font-semibold outline-none" ref={heading} tabIndex={-1}>
-          {capture.displayTitle}
-        </h1>
-        <CaptureUrlPreviewPanel capture={capture} api={api} />
-        {capture.assetIds.map((assetId, index) => (
-          <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
-        ))}
-        {!capture.sourceUrl && !capture.assetIds.length && (
-          <p className="mb-0 line-clamp-3 text-kb-fg-muted">{capture.rawText}</p>
-        )}
+    <div className={compact ? 'flex min-h-full flex-1 flex-col gap-5 px-4 pt-5' : 'flex min-w-0 flex-col gap-5'}>
+      <div>
+        <div className="flex items-start gap-2">
+          <h1 className="m-0 min-w-0 flex-1 text-base font-semibold leading-7 outline-none" ref={heading} tabIndex={-1}>
+            {capture.displayTitle}
+          </h1>
+          {compact && !capture.trashedAt && (
+            <IconButton
+              ref={editTrigger}
+              label="编辑标题和备注"
+              icon={<Pencil aria-hidden />}
+              size="sm"
+              disabled={busy || annotationField !== null}
+              onClick={() => setAnnotationField('title')}
+            />
+          )}
+        </div>
+        <p className="mb-0 mt-2 text-xs text-kb-fg-muted">
+          <time dateTime={capture.createdAt}>
+            {new Date(capture.createdAt).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })}
+          </time>
+          <span aria-hidden> · </span>
+          {captureSourceLabels[capture.source]}
+        </p>
       </div>
       {capture.trashedAt && <p className="m-0 text-kb-fg-muted">这张卡片在回收站中</p>}
-      <section aria-label="原始输入">
-        <h2 className="mb-1 mt-0 text-[11.5px] font-normal text-kb-fg-muted">原始内容</h2>
+      <section aria-label="原始输入" className="space-y-3">
         {capture.sourceUrl && (
           <a
-            className="text-kb-tint-fg"
+            className="block break-all text-xs leading-5 text-kb-primary underline-offset-4 hover:underline"
             href={capture.sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -383,59 +427,29 @@ function CaptureDetailForm({
             {capture.sourceUrl}
           </a>
         )}
-        {capture.rawText !== capture.sourceUrl && (
-          <p className="m-0 whitespace-pre-wrap leading-relaxed">
-            {capture.rawText || (capture.assetIds.length ? `${capture.assetIds.length} 个文件` : '无文字输入')}
+        {capture.rawText !== capture.sourceUrl && capture.rawText !== capture.displayTitle && (
+          <p className="m-0 whitespace-pre-wrap text-sm leading-7">
+            {capture.rawText || (capture.assetIds.length ? null : '无文字输入')}
           </p>
         )}
+        <CaptureUrlPreviewPanel capture={capture} api={api} />
+        {capture.assetIds.map((assetId, index) => (
+          <CaptureImage key={assetId} assetId={assetId} alt={`收集的图片 ${index + 1}`} />
+        ))}
       </section>
-      <details open={!compact || dirty} className="rounded-[10px] bg-kb-subtle px-2.5 py-2">
-        <summary className="cursor-pointer text-kb-fg-muted" aria-label="编辑标题和备注">
-          备注{compact && <span className="block whitespace-pre-wrap text-kb-fg">{capture.note || '添加备注…'}</span>}
-        </summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <label className="flex flex-col gap-1">
-            我的标题
-            <Input
-              value={title}
-              disabled={busy || Boolean(capture.trashedAt)}
-              onChange={e => setTitle(e.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            我的备注
-            <Textarea
-              className="resize-y"
-              rows={3}
-              value={note}
-              disabled={busy || Boolean(capture.trashedAt)}
-              onChange={e => setNote(e.target.value)}
-            />
-          </label>
-          {!capture.trashedAt && dirty && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                disabled={busy || [...title].length > 300 || [...note].length > 10000}
-                onClick={() => void save()}
-              >
-                {busy ? '正在处理…' : '保存修改'}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  setTitle(capture.userTitle ?? '');
-                  setNote(capture.note ?? '');
-                }}
-              >
-                取消修改
-              </Button>
-            </div>
-          )}
-        </div>
-      </details>
+      <CaptureAnnotations
+        capture={capture}
+        compact={compact}
+        field={annotationField}
+        title={title}
+        note={note}
+        busy={busy}
+        dirty={dirty}
+        onEdit={setAnnotationField}
+        onChange={(field, value) => (field === 'title' ? setTitle(value) : setNote(value))}
+        onSave={() => void save()}
+        onCancel={cancelAnnotations}
+      />
       {([...title].length > 300 || [...note].length > 10000) && (
         <p role="alert">标题最多 300 字，备注最多 10,000 字。</p>
       )}
@@ -522,57 +536,174 @@ function CaptureDetailForm({
           ))}
         </div>
       </section>
-      <div className="flex flex-wrap gap-1.5">
-        {capture.trashedAt ? (
-          <Button size="sm" disabled={busy} onClick={() => void lifecycle(true)}>
-            恢复到收集箱
-          </Button>
-        ) : capture.organizationState === 'archived' ? (
-          <Button size="sm" disabled={busy} onClick={onRestore}>
-            恢复
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" variant="primary" disabled={busy || dirty} onClick={() => setDocumentMode('create')}>
-              整理成文章
+      {compact ? (
+        <footer
+          aria-label="卡片操作"
+          className="sticky bottom-0 -mx-4 mt-auto flex items-center gap-2 border-t border-kb-line bg-kb-surface px-4 py-3"
+        >
+          {annotationField !== null ? (
+            <>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={cancelAnnotations}>
+                取消修改
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                className="ml-auto"
+                busy={busy}
+                disabled={!dirty || [...title].length > 300 || [...note].length > 10000}
+                onClick={() => void save()}
+              >
+                {busy && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}保存修改
+              </Button>
+            </>
+          ) : capture.trashedAt ? (
+            <Button variant="primary" disabled={busy} onClick={() => void lifecycle(true)}>
+              恢复到收集箱
             </Button>
-            {onAppend && (
-              <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={onAppend}>
-                追加到…
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
-              关联已有页面
+          ) : capture.organizationState === 'archived' ? (
+            <Button variant="primary" disabled={busy} onClick={onRestore}>
+              恢复到收集箱
             </Button>
-            {onAgent && (
-              <Button size="sm" variant="secondary" disabled={busy} onClick={onAgent}>
-                <Sparkles size={14} aria-hidden="true" />
-                交给 Agent
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                className="flex-1"
+                disabled={busy || dirty}
+                onClick={() => setDocumentMode('create')}
+              >
+                <FileText aria-hidden />
+                整理成文章
               </Button>
-            )}
-            {onArchive && (
-              <Button size="sm" variant="secondary" disabled={busy} onClick={onArchive}>
-                归档
+              {onAgent && (
+                <IconButton
+                  label="交给 Agent"
+                  title="交给 Agent"
+                  icon={<Sparkles aria-hidden />}
+                  disabled={busy}
+                  onClick={onAgent}
+                />
+              )}
+            </>
+          )}
+          {!capture.trashedAt && annotationField === null && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton ref={menuTrigger} label="更多操作" icon={<Ellipsis aria-hidden />} disabled={busy} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={event => {
+                  const action = menuAction.current;
+                  if (!action) return;
+                  menuAction.current = null;
+                  event.preventDefault();
+                  menuTrigger.current?.focus({ preventScroll: true });
+                  action();
+                }}
+              >
+                {capture.organizationState !== 'archived' && (
+                  <>
+                    {onAppend && (
+                      <DropdownMenuItem
+                        disabled={busy || dirty}
+                        onSelect={() => {
+                          menuAction.current = onAppend;
+                        }}
+                      >
+                        <ArrowRightToLine aria-hidden />
+                        追加到…
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      disabled={busy || dirty}
+                      onSelect={() => {
+                        menuAction.current = () => setDocumentMode('link');
+                      }}
+                    >
+                      <Link2 aria-hidden />
+                      关联已有页面
+                    </DropdownMenuItem>
+                    {onArchive && (
+                      <DropdownMenuItem
+                        disabled={busy}
+                        onSelect={() => {
+                          menuAction.current = onArchive;
+                        }}
+                      >
+                        <Archive aria-hidden />
+                        归档
+                      </DropdownMenuItem>
+                    )}
+                  </>
+                )}
+                <DropdownMenuItem
+                  tone="danger"
+                  disabled={busy}
+                  onSelect={() => {
+                    menuAction.current = () => void lifecycle(false);
+                  }}
+                >
+                  移入回收站
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </footer>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {capture.trashedAt ? (
+            <Button size="sm" disabled={busy} onClick={() => void lifecycle(true)}>
+              恢复到收集箱
+            </Button>
+          ) : capture.organizationState === 'archived' ? (
+            <Button size="sm" disabled={busy} onClick={onRestore}>
+              恢复
+            </Button>
+          ) : (
+            <>
+              <Button size="sm" variant="primary" disabled={busy || dirty} onClick={() => setDocumentMode('create')}>
+                整理成文章
               </Button>
-            )}
-          </>
-        )}
-        {!capture.trashedAt && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label="更多操作" disabled={busy}>
-                <Ellipsis size={18} aria-hidden="true" />
+              {onAppend && (
+                <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={onAppend}>
+                  追加到…
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" disabled={busy || dirty} onClick={() => setDocumentMode('link')}>
+                关联已有页面
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem tone="danger" disabled={busy} onSelect={() => void lifecycle(false)}>
-                移入回收站
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {dirty && <p className="m-0 text-xs text-kb-fg-muted">先保存修改，再关联或整理成文章。</p>}
+              {onAgent && (
+                <Button size="sm" variant="secondary" disabled={busy} onClick={onAgent}>
+                  <Sparkles size={14} aria-hidden="true" />
+                  交给 Agent
+                </Button>
+              )}
+              {onArchive && (
+                <Button size="sm" variant="secondary" disabled={busy} onClick={onArchive}>
+                  归档
+                </Button>
+              )}
+            </>
+          )}
+          {!capture.trashedAt && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="ghost" aria-label="更多操作" disabled={busy}>
+                  <Ellipsis size={18} aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem tone="danger" disabled={busy} onSelect={() => void lifecycle(false)}>
+                  移入回收站
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
+      {!compact && dirty && <p className="m-0 text-xs text-kb-fg-muted">先保存修改，再关联或整理成文章。</p>}
       <Dialog
         open={Boolean(confirmation)}
         onOpenChange={open => {

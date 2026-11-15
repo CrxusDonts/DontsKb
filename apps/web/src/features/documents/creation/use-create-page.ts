@@ -58,7 +58,6 @@ export function useCreatePage(providedApi?: DocumentApi) {
             await navigate({
               to: '/documents/$documentId',
               params: { documentId },
-              search: { mode: 'edit' },
             });
           },
         });

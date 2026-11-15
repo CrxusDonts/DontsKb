@@ -1,5 +1,15 @@
 # Java 后端运行与客户端交付边界
 
+## 生产构建与部署流水线
+
+前端使用 [deploy-web.yml](../.github/workflows/deploy-web.yml) 构建带 SHA 的 Docker Web 镜像和匹配的博客构建材料，校验后通过 SSH 交给 [激活脚本](../deploy/activate.py)。后端由独立私有仓库 `CrxusDonts/DontsKb-server` 的对应工作流部署。完整宿主初始化、数据库和首次切换步骤以服务端 `docs/production-deployment.md` 为准。
+
+main 推送运行构建，首次切换验证通过后再将两仓库 `AUTO_DEPLOY` 设为 `true`，启用自动部署；当前均为 false。手动入口默认只构建，只有显式 `deploy=true` 才部署 main。原客户端 Verify 保留 PR/手动触发，部署流水线不跑测试，也不依赖 Verify。Docker 的 Web/博客构建层使用独立 Actions 缓存；生产构建使用官方 npm registry，避免 GitHub runner 绕行国内镜像。
+
+两个 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。默认新根为 `/home/ubuntu/dontskb-java`，Web 仅监听宿主 `127.0.0.1:18081`，连接独立 Java 网络；不覆盖旧生产栈。镜像与博客依赖都在 CI 构建，宿主只加载和运行；Java 镜像提供实际博客生成所需的 Node/Python/pnpm。
+
+不保留本机历史版本，不自动回退。激活前清理旧受管包和闲置组件镜像，健康通过后只留下当前运行镜像和 Compose；已经消费的传输包也删除。清理不涉及数据库、卷、附件或 `shared/blog-static` 已发布内容。失败停止失败组件并报告，不伪造成功 SHA。首次数据导入、路由切换和 GitHub Actions 实际执行尚待后续提交、推送及生产操作授权。
+
 [文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
 ## 唯一后端与数据服务
@@ -10,14 +20,14 @@
 
 ## 客户端镜像与显式 Java 上游
 
-根 compose.yaml 仅包含 Web 与 Astro reader，项目名 dontskb-java-clients 不复用旧生产栈。先确保独立 Java API、数据库、Redis 和私有 S3 已按服务端规范运行，并配置实际网页 origin 与 S3 CORS。JAVA_API_UPSTREAM 是容器可达的 host:port，不含凭据；不要将容器内的 localhost 当作宿主机。
+根 compose.yaml 仅包含 Web，项目名 dontskb-java-clients 不复用旧生产栈。先确保独立 Java API、数据库、Redis 和私有 S3 已按服务端规范运行，并配置实际网页 origin 与 S3 CORS。JAVA_API_UPSTREAM 是容器可达的 host:port，不含凭据；不要将容器内的 localhost 当作宿主机。
 
 ```sh
-JAVA_API_UPSTREAM=java-api.internal:8080 APP_ORIGIN=https://kb.example.com docker compose --env-file /dev/null config --quiet
+JAVA_API_UPSTREAM=java-api.internal:8080 docker compose --env-file /dev/null config --quiet
 # 实际构建和启动只在单独获得目标环境交付授权后执行。
 ```
 
-Web 默认仅绑定宿主回环 8081。/api 和 /health 转发 Java；/blog、/blog-preview、/_astro 转发 reader，去除应用 Authorization/Cookie。SSE 使用即时刷新代理与 authenticated fetch，应用凭据不进入 URL。域名、TLS、回源及 Java 的容器网络应按实际目标环境配置；本轮没有远程配置或生产交付。
+Web 默认仅绑定宿主回环 8081。/api、/health 和博客页面、预览、资源及 robots 转发 Java；公开博客请求去除 Authorization/Cookie。SSE 使用即时刷新代理与 authenticated fetch，应用凭据不进入 URL。域名、TLS、回源及 Java 容器网络按目标环境配置。
 
 <a id="authentication-lifecycle"></a>
 ## 认证生命周期
@@ -39,4 +49,4 @@ Java 认证为用户名与有限期 opaque Bearer，最长十二小时、设备�
 
 连接与 SSL 配置以 Java 服务端文档为准，数据库角色、迁移权限与对象桶由目标环境管理员预先配置。没有自动将旧 Node DATABASE_URL 或旧卷交给 Java 的兼容模式。
 
-APP_ORIGIN 为实际 Web origin；BLOG_ORIGIN 默认与它相同，可显式配置独立公开博客 origin。APP_ORIGINS 默认 APP_ORIGIN，使用原生预览时应列出明确的受信 origin，不使用通配符，不放松 iframe CSP 或消息来源检查。
+预览可信父页面 origin 由 Java 的 BACKEND_BLOG_APP_ORIGINS 配置；使用明确的可信来源，不使用通配符。

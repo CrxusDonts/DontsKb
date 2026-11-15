@@ -227,3 +227,78 @@ it('enforces the combined five-item context limit without discarding existing at
   expect(screen.getByRole('button', { name: '附加当前卡片' })).toBeDisabled();
   expect(JSON.parse(localStorage.getItem('dontskb:personal-agent-draft:v2:limit')!).options.captures).toEqual(captures);
 });
+it('shows the confirmed conversation model and changes it independently of sending', async () => {
+  const choose = vi.fn().mockResolvedValue(true);
+  const modelChoice = {
+    label: '模型 A',
+    choices: [
+      { id: 'a', name: '模型 A' },
+      { id: 'b', name: '模型 B' },
+    ],
+    onChoose: choose,
+    pending: false,
+  };
+  const send = vi.fn();
+  render(
+    <AgentComposer
+      scope="model-choice"
+      running={false}
+      available
+      busy={false}
+      onSend={send}
+      modelChoice={modelChoice}
+    />,
+  );
+  fireEvent.keyDown(screen.getByRole('button', { name: '选择会话模型' }), { key: 'ArrowDown' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '模型 B' }));
+  await waitFor(() => expect(choose).toHaveBeenCalledWith('b'));
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('模型 A');
+});
+it('shows attached current document once without persistent version explanations', () => {
+  render(
+    <AgentComposer
+      scope="context-chip"
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      currentDocument={{ id: 'doc', title: '示例文章', revision: 3 }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '附加当前文章' }));
+  expect(screen.getByRole('button', { name: '移除上下文 示例文章' })).toBeVisible();
+  expect(screen.queryByText(/使用文章已保存版本/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/关闭页面不会停止任务/)).not.toBeInTheDocument();
+});
+it('freezes the confirmed model selection revision with an unknown queued submission', async () => {
+  const send = vi.fn().mockResolvedValue(false);
+  const view = render(
+    <AgentComposer scope="selection-freeze" running available busy={false} onSend={send} selectionRevision={4} />,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '问题' } });
+  fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0]![2].expectedSelectionRevision).toBe(4);
+  view.rerender(
+    <AgentComposer scope="selection-freeze" running available busy={false} onSend={send} selectionRevision={5} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+});
+it('opens the current source from the draft chip without claiming it is frozen', () => {
+  render(
+    <AgentComposer
+      scope="source-link"
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      currentDocument={{ id: 'doc', title: '示例文章', revision: 3 }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '附加当前文章' }));
+  expect(screen.getByRole('link', { name: '查看当前文章 示例文章' })).toHaveAttribute('href', '/documents/doc');
+  expect(screen.queryByText(/冻结/)).not.toBeInTheDocument();
+});

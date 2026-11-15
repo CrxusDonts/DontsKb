@@ -944,6 +944,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/blog/{siteKey}/-/search/results.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 旧公开搜索地址的原始分页 JSON */
+        get: operations["publicBlogSearchResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publishing/site": {
         parameters: {
             query?: never;
@@ -1726,17 +1743,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/model-settings": {
+    "/api/v1/agent/execution-settings": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 当前账号的非秘密模型设置；固定Responses协议 */
-        get: operations["getAgentModelSettings"];
-        /** 幂等保存个人新版本；只影响新任务，旧任务按原版本恢复 */
-        put: operations["updateAgentModelSettings"];
+        /** 读取本人执行额度、有效值与部署上限 */
+        get: operations["getAgentExecutionSettings"];
+        /** 以修订和操作标识保存后续预算轮次使用的额度 */
+        put: operations["updateAgentExecutionSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/service-settings/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "tavily" | "e2b";
+            };
+            cookie?: never;
+        };
+        /** 读取本人工具服务配置（不返回凭据） */
+        get: operations["getAgentToolServiceSettings"];
+        /** 按revision保存本人服务配置；同operationId精确重放 */
+        put: operations["saveAgentToolServiceSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页读取本人模型目录及默认选择 */
+        get: operations["listAgentModelProfiles"];
+        put?: never;
+        /** 创建独立个人模型配置；不改变默认 */
+        post: operations["createAgentModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-profiles/{profileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 按配置修订保存不可变新版本，不改变默认 */
+        put: operations["updateAgentModelProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-profiles/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 按目录修订独立选择默认模型 */
+        put: operations["selectAgentDefaultModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-profiles/{profileId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 归档配置；若为默认须原子选择有效替代 */
+        post: operations["archiveAgentModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{conversation}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        /** 读取会话模型选择；未初始化时为空 */
+        get: operations["getAgentConversationModel"];
+        /** 按会话选择修订切换后续尚未派发的模型请求 */
+        put: operations["selectAgentConversationModel"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1804,23 +1934,6 @@ export interface paths {
         };
         /** 本人不可变作品版本历史；冲突候选不冒充正式版本 */
         get: operations["listAgentCodeArtifactVersions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 服务端非秘密模型绑定；available仅表示配置可受理 */
-        get: operations["listAgentModels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1961,6 +2074,23 @@ export interface paths {
         };
         /** agentContextDocuments */
         get: operations["agentContextDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/tasks/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按固定会话序号读取已闭合消息 */
+        get: operations["agentMessages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2477,7 +2607,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4107,47 +4237,188 @@ export interface components {
             /** @enum {string} */
             status: "queued" | "running" | "stopping" | "pending";
         };
-        AgentModelSettings: {
+        AgentExecutionSettingsValues: {
+            /** Format: int64 */
+            activeMillis: number;
+            modelRequests: number;
+            toolCalls: number;
+            outputTokens: number;
+        };
+        AgentExecutionSettings: {
             /** Format: int64 */
             revision: number;
-            baseUrl: string;
-            modelName: string;
-            enabled: boolean;
-            /**
-             * @description 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
-             * @default false
-             */
-            reasoningSummary: boolean;
-            hasApiKey: boolean;
-            /** @enum {string} */
-            source: "personal" | "deployment";
-            credentialStorageReady: boolean;
-            /** @enum {string} */
-            apiStyle: "responses";
+            requested: components["schemas"]["AgentExecutionSettingsValues"];
+            effective: components["schemas"]["AgentExecutionSettingsValues"];
+            deploymentBounds: components["schemas"]["AgentExecutionSettingsValues"];
+            /** @description 因部署上限下调而受限的字段名 */
+            limitedFields: ("activeMillis" | "modelRequests" | "toolCalls" | "outputTokens")[];
         };
-        AgentModelSettingsMutation: {
+        AgentExecutionSettingsMutation: {
             /** Format: uuid */
             operationId: string;
             /** Format: int64 */
             baseRevision: number;
-            /** @description API基础地址，不包含/responses；HTTPS或部署明确允许的回环HTTP */
-            baseUrl: string;
-            modelName: string;
-            /** @description 新Key；缺省或null保持已保存个人Key，初次不可省略；不读取部署Key */
-            apiKey?: string | null;
-            enabled: boolean;
-            /**
-             * @description 显式启用模型支持的原生推理摘要；不支持时失败，不自动重发
-             * @default false
-             */
-            reasoningSummary: boolean;
+            requested: components["schemas"]["AgentExecutionSettingsValues"];
         };
-        AgentModelSettingsResponse: {
+        AgentExecutionSettingsResponse: {
             /** @constant */
             code: "success";
             /** @constant */
             desc: "成功";
-            data: components["schemas"]["AgentModelSettings"];
+            data: components["schemas"]["AgentExecutionSettings"];
+        };
+        AgentInFlightModelRequest: {
+            /** Format: uuid */
+            requestId: string;
+            selectionRevision: number;
+            model: {
+                id: string;
+                name: string;
+                version: string;
+            };
+        };
+        AgentToolServiceSettings: {
+            /** @enum {string} */
+            provider: "tavily" | "e2b";
+            revision: number;
+            enabled: boolean;
+            credentialConfigured: boolean;
+            templateId: string | null;
+            credentialStorageReady: boolean;
+            /** @description 仅表示配置完整且可解密，不代表远端连通性 */
+            available: boolean;
+        };
+        AgentToolServiceSettingsMutation: {
+            /** Format: uuid */
+            operationId: string;
+            baseRevision: number;
+            enabled: boolean;
+            /** @description null保留原Key；清除需clearCredential */
+            apiKey?: string | null;
+            /** @description E2B启用时必填；Tavily必须为空 */
+            templateId?: string | null;
+            clearCredential: boolean;
+        };
+        AgentToolServiceSettingsResponse: {
+            code: string;
+            desc: string;
+            data: components["schemas"]["AgentToolServiceSettings"];
+        };
+        AgentModelSelection: {
+            /** @enum {string} */
+            source: "personal";
+            /** Format: uuid */
+            profileId: string;
+            expectedModelVersion: string;
+            expectedRevision: number;
+            catalogRevision: number;
+        };
+        AgentModelProfileOptions: {
+            reasoningEffort?: string | null;
+            maxOutputTokens: number;
+            requestTimeoutSeconds: number;
+        };
+        AgentModelProfile: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: uuid */
+            configurationVersionId: string;
+            name: string;
+            baseUrl: string;
+            modelName: string;
+            enabled: boolean;
+            archived: boolean;
+            hasApiKey: boolean;
+            reasoningSummary: boolean;
+            options: components["schemas"]["AgentModelProfileOptions"];
+            supportedEfforts: string[];
+            /** @description 用户声明的图片能力；null 表示未知 */
+            supportsVision?: boolean | null;
+        };
+        AgentModelProfileMutation: {
+            /** Format: uuid */
+            operationId: string;
+            baseRevision: number;
+            name: string;
+            baseUrl: string;
+            modelName: string;
+            apiKey?: string | null;
+            enabled: boolean;
+            reasoningSummary?: boolean;
+            reasoningEffort?: string | null;
+            maxOutputTokens?: number | null;
+            requestTimeoutSeconds?: number | null;
+            supportedEfforts?: string[] | null;
+            /** @description 未声明时为未知，带图请求在派发前暂停 */
+            supportsVision?: boolean | null;
+        };
+        AgentModelCatalog: {
+            revision: number;
+            /** @enum {string|null} */
+            defaultSource: "personal" | null;
+            /** Format: uuid */
+            defaultProfileId?: string | null;
+            items: components["schemas"]["AgentModelProfile"][];
+            /** Format: uuid */
+            nextCursor?: string | null;
+        };
+        AgentModelCatalogHead: {
+            /** @enum {string|null} */
+            source: "personal" | null;
+            /** Format: uuid */
+            profileId?: string | null;
+        };
+        AgentModelDefaultMutation: {
+            /** Format: uuid */
+            operationId: string;
+            catalogRevision: number;
+            selection: components["schemas"]["AgentModelSelection"];
+        };
+        AgentModelArchiveMutation: {
+            /** Format: uuid */
+            operationId: string;
+            baseRevision: number;
+            catalogRevision: number;
+            replacement?: components["schemas"]["AgentModelSelection"] | null;
+        };
+        AgentConversationModel: {
+            revision: number;
+            selection: components["schemas"]["AgentModelSelection"] | null;
+        };
+        AgentConversationModelMutation: {
+            /** Format: uuid */
+            operationId: string;
+            baseSelectionRevision: number;
+            selection: components["schemas"]["AgentModelSelection"];
+        };
+        AgentModelProfileResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelProfile"];
+        };
+        AgentModelCatalogResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelCatalog"];
+        };
+        AgentModelCatalogHeadResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelCatalogHead"];
+        };
+        AgentConversationModelResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentConversationModel"] | null;
         };
         AgentModel: {
             id: string;
@@ -4176,9 +4447,14 @@ export interface components {
             /** Format: int64 */
             maxArtifactBytes: number;
             maxOwnerSandboxes: number;
+            /** @description 当前账号后续新预算轮次的生效模型次数 */
             modelRequests: number;
+            /** @description 当前账号后续新预算轮次的生效工具额度 */
             toolCalls: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 当前账号后续新预算轮次的生效主动执行时长，不表示单实例租期
+             */
             activeMillis: number;
         };
         AgentSandboxTask: {
@@ -4256,6 +4532,49 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentCodeArtifactPage"];
         };
+        AgentExecutionPolicySnapshot: {
+            ownerId: string;
+            taskId: string;
+            budgetEpoch: number;
+            modelId: string;
+            modelVersion: string;
+            limitedFields: string[];
+            limits: {
+                /** Format: int64 */
+                activeMillis: number;
+                modelRequests: number;
+                toolCalls: number;
+                outputTokens: number;
+                candidateRepairs: number;
+                targetRepairs: number;
+            };
+            initialOptions: {
+                reasoningEffort?: string | null;
+                maxOutputTokens: number;
+                requestTimeoutSeconds: number;
+            };
+        };
+        /** @description 当前预算轮次用量；预留输出包含尚无可信 usage 的模型尝试 */
+        AgentExecutionUsage: {
+            /** Format: int64 */
+            modelCharges: number;
+            /** Format: int64 */
+            modelAttempts: number;
+            /** Format: int64 */
+            toolCharges: number;
+            /** Format: int64 */
+            toolAttempts: number;
+            /** Format: int64 */
+            outputTokensUsed: number;
+            /** Format: int64 */
+            outputTokensReserved: number;
+            /** Format: int64 */
+            outputUsageUnknownAttempts: number;
+            /** Format: int64 */
+            inputTokens?: number | null;
+            /** Format: int64 */
+            cachedTokens?: number | null;
+        };
         AgentTask: {
             id: string;
             conversationId: string;
@@ -4266,9 +4585,17 @@ export interface components {
             status: "queued" | "running" | "stopping" | "waiting_confirmation" | "completed" | "blocked" | "cancelled";
             modelId: string;
             answer?: string;
-            /** @description 当前模型响应的独立文本，不包含早前工具循环说明；旧快照可缺省 */
+            /** @description 当前打开模型消息的独立文本；消息间及关闭后可为空 */
             currentText?: string;
-            partialText: string;
+            /** @description 当前打开消息的稳定标识；消息间及关闭后可为空 */
+            currentMessageId?: string;
+            messageHistory?: components["schemas"]["AgentStreamMessagePage"];
+            /** @description 本轮执行的权威达成状态；未达成时 answer 是解释，不代表成功回执 */
+            outcome?: {
+                answer?: string | null;
+                goalSatisfied: boolean;
+                blocker?: string | null;
+            } | null;
             blocker?: string;
             modelRequests: number;
             /** Format: int64 */
@@ -4289,8 +4616,15 @@ export interface components {
             plan: string;
             /** @description 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功 */
             currentAction?: string;
+            /** @description 所有预算轮次工具额度扣减与额外核实请求的累计数；实际尝试见 executionUsage.toolAttempts */
             toolCalls: number;
             authorization: number;
+            /** @description 当前轮冻结策略；旧轮次缺少快照时为 null */
+            executionPolicy?: components["schemas"]["AgentExecutionPolicySnapshot"] | null;
+            /** @description 已提交派发且尚未结束的安全模型身份；没有在途请求时省略，不代表请求成功 */
+            inFlightModelRequest?: components["schemas"]["AgentInFlightModelRequest"];
+            /** @description 当前轮的额度和实际尝试；旧轮次为 null */
+            executionUsage?: components["schemas"]["AgentExecutionUsage"] | null;
             materials: components["schemas"]["AgentMaterial"][];
             rubric?: components["schemas"]["AgentRubric"];
             proposals: components["schemas"]["AgentProposal"][];
@@ -4339,9 +4673,29 @@ export interface components {
             items: components["schemas"]["AgentExecutionItem"][];
             nextCursor?: string;
         };
+        AgentStreamMessage: {
+            id: string;
+            /** @description 单条消息最多 65536 UTF-8 字节 */
+            text: string;
+        };
+        AgentStreamMessagePage: {
+            /** Format: int64 */
+            snapshotSequence: number;
+            items: components["schemas"]["AgentStreamMessage"][];
+            nextCursor?: string;
+        };
+        AgentStreamMessagePageResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentStreamMessagePage"];
+        };
         AgentEventPayload: {
             executionItem?: components["schemas"]["AgentExecutionItem"];
             task?: components["schemas"]["AgentTask"];
+            /** @description 已提交片段或消息闭合事件的稳定消息标识 */
+            messageId?: string;
             /** @description message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。 */
             text?: string;
             code?: string;
@@ -4367,12 +4721,14 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed";
+            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
             /** Format: uuid */
             operationId: string;
+            /** @description 可选用户确认的初始选择，与会话创建及操作回执原子提交 */
+            initialModelSelection?: components["schemas"]["AgentModelSelection"];
         };
         AgentCreateTask: {
             /** Format: uuid */
@@ -4388,6 +4744,8 @@ export interface components {
             contextDocumentIds?: string[];
             contextCaptureIds?: string[];
             executionInputs?: components["schemas"]["AgentExecutionInputs"];
+            /** @description 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿 */
+            expectedSelectionRevision?: number;
         };
         AgentConversationResponse: {
             /** @constant */
@@ -4402,13 +4760,6 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["AgentConversation"][];
-        };
-        AgentModelListResponse: {
-            /** @constant */
-            code: "success";
-            /** @constant */
-            desc: "成功";
-            data: components["schemas"]["AgentModel"][];
         };
         AgentTaskResponse: {
             /** @constant */
@@ -6787,6 +7138,44 @@ export interface operations {
                 };
             };
             default: components["responses"]["Failure"];
+        };
+    };
+    publicBlogSearchResults: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: string;
+            };
+            header?: never;
+            path: {
+                siteKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 原始分页结果，无 API 响应包装 */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBlogPostsPage"];
+                };
+            };
+            /** @description 博客无法读取 */
+            503: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                    };
+                };
+            };
         };
     };
     publishingSite: {
@@ -9380,7 +9769,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    getAgentModelSettings: {
+    getAgentExecutionSettings: {
         parameters: {
             query?: never;
             header?: never;
@@ -9389,20 +9778,20 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 个人配置或部署默认，不含Key或密文 */
+            /** @description 当前设置 */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentModelSettingsResponse"];
+                    "application/json": components["schemas"]["AgentExecutionSettingsResponse"];
                 };
             };
             default: components["responses"]["Failure"];
         };
     };
-    updateAgentModelSettings: {
+    updateAgentExecutionSettings: {
         parameters: {
             query?: never;
             header?: never;
@@ -9411,18 +9800,253 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentModelSettingsMutation"];
+                "application/json": components["schemas"]["AgentExecutionSettingsMutation"];
             };
         };
         responses: {
-            /** @description 原操作精确重放或新修订；Key仅服务端加密存储 */
+            /** @description 已保存或操作重放 */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentModelSettingsResponse"];
+                    "application/json": components["schemas"]["AgentExecutionSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentToolServiceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "tavily" | "e2b";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 配置状态；available仅表示本地配置完整，不代表远端连通性 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentToolServiceSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    saveAgentToolServiceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "tavily" | "e2b";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentToolServiceSettingsMutation"];
+            };
+        };
+        responses: {
+            /** @description 原始保存回执；Key加密保存且不回显 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentToolServiceSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAgentModelProfiles: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 目录页，游标绑定账号及目录修订 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelCatalogResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    createAgentModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelProfileMutation"];
+            };
+        };
+        responses: {
+            /** @description 新配置或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProfileResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelProfileMutation"];
+            };
+        };
+        responses: {
+            /** @description 新版本或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProfileResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    selectAgentDefaultModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelDefaultMutation"];
+            };
+        };
+        responses: {
+            /** @description 默认来源及个人配置身份 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelCatalogHeadResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    archiveAgentModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelArchiveMutation"];
+            };
+        };
+        responses: {
+            /** @description 已归档配置或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProfileResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentConversationModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前选择或空 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationModelResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    selectAgentConversationModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConversationModelMutation"];
+            };
+        };
+        responses: {
+            /** @description 更新后的选择或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationModelResponse"];
                 };
             };
             default: components["responses"]["Failure"];
@@ -9523,28 +10147,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentCodeArtifactPageResponse"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    listAgentModels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 服务端非秘密模型绑定；available仅表示配置可受理 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentModelListResponse"];
                 };
             };
             default: components["responses"]["Failure"];
@@ -9779,6 +10381,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentDocumentCandidateListResponse"];
+                };
+            };
+            400: components["responses"]["Failure"];
+            401: components["responses"]["Failure"];
+            404: components["responses"]["Failure"];
+            409: components["responses"]["Failure"];
+        };
+    };
+    agentMessages: {
+        parameters: {
+            query: {
+                /** @description 快照首页返回的游标；绑定所有者、任务、当前目标版本和快照序号 */
+                cursor: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStreamMessagePageResponse"];
                 };
             };
             400: components["responses"]["Failure"];

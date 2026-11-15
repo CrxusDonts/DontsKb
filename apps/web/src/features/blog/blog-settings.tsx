@@ -1,13 +1,14 @@
 import { extractPlainText } from '@dontskb/editor';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { useBlocker } from '@tanstack/react-router';
+import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { Button, buttonVariants } from '@dontskb/ui/kit/button';
 import { confirmAction } from '../../ui/confirm-action';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@dontskb/ui/kit/tabs';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
 import { BlogSettingsPosts } from './blog-settings-posts';
@@ -34,13 +35,33 @@ const siteSteps = [
   { value: 'about', label: '关于' },
   { value: 'preview', label: '预览' },
 ] as const;
-export function BlogSettings() {
+export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementTab; viewKey?: string } = {}) {
+  const viewStorageKey = viewKey ? `dontskb:blog-view:v1:${viewKey}` : null;
+  const restored = useMemo(() => {
+    if (!viewStorageKey) return null;
+    try {
+      const value = JSON.parse(sessionStorage.getItem(viewStorageKey) ?? 'null');
+      return value && typeof value === 'object' ? value : null;
+    } catch {
+      return null;
+    }
+  }, [viewStorageKey]);
   const client = useBackendClient();
   const assetClient = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
   const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
-  const [tab, setTab] = useState<ManagementTab>('site');
-  const [step, setStep] = useState<SiteStep>('basic');
+  const [tab, setTab] = useState<ManagementTab>(
+    initialTab ?? (['site', 'posts', 'tags'].includes(restored?.tab) ? restored.tab : 'site'),
+  );
+  const [step, setStep] = useState<SiteStep>(restored?.step === 'about' ? 'about' : 'basic');
+  useEffect(() => {
+    if (!viewStorageKey) return;
+    try {
+      sessionStorage.setItem(viewStorageKey, JSON.stringify({ tab, step: step === 'about' ? 'about' : 'basic' }));
+    } catch {
+      /* optional view state */
+    }
+  }, [viewStorageKey, tab, step]);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const resultButton = useRef<HTMLButtonElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -62,6 +83,15 @@ export function BlogSettings() {
   const [tagBusy, setTagBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const [departureOpen, setDepartureOpen] = useState(false);
+  const [departureSaving, setDepartureSaving] = useState(false);
+  const departure = useRef<((blocked: boolean) => void) | null>(null);
+  const finishDeparture = (blocked: boolean) => {
+    const resolve = departure.current;
+    departure.current = null;
+    setDepartureOpen(false);
+    resolve?.(blocked);
+  };
   const state = useRef({ draft, revision });
   state.current = { draft, revision };
   const active = useRef(false);
@@ -84,8 +114,14 @@ export function BlogSettings() {
   useBlocker({
     disabled: !dirty && !unknown && !tagBusy,
     enableBeforeUnload: dirty || unknown || tagBusy,
-    shouldBlockFn: async () =>
-      tagBusy || unknown || (dirty && !(await confirmAction('站点草稿尚未保存，离开后将丢失这些更改。'))),
+    shouldBlockFn: () => {
+      if (tagBusy || unknown || busy || departure.current) return true;
+      if (!dirty) return false;
+      return new Promise<boolean>(resolve => {
+        departure.current = resolve;
+        setDepartureOpen(true);
+      });
+    },
   });
   useEffect(() => {
     if (step === 'complete') resultButton.current?.focus();
@@ -260,6 +296,41 @@ export function BlogSettings() {
     }, '正在重新读取…');
   return (
     <div className="min-w-0" data-blog-settings>
+      <Dialog
+        open={departureOpen}
+        onOpenChange={open => {
+          if (!open && !departureSaving) finishDeparture(true);
+        }}
+      >
+        <DialogContent showCloseButton={false} aria-describedby={undefined}>
+          <DialogTitle>站点资料尚未保存</DialogTitle>
+          <p>保存草稿后可以离开，也可以继续编辑或放弃本次修改。</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" disabled={departureSaving} onClick={() => finishDeparture(true)}>
+              继续编辑
+            </Button>
+            <Button variant="ghost" disabled={departureSaving} onClick={() => finishDeparture(false)}>
+              放弃并离开
+            </Button>
+            <Button
+              disabled={departureSaving}
+              onClick={() => {
+                setDepartureSaving(true);
+                void save()
+                  .then(() => finishDeparture(false))
+                  .catch(() => {
+                    setNoticeTone('error');
+                    setNotice('保存草稿失败，请重试。');
+                    finishDeparture(true);
+                  })
+                  .finally(() => setDepartureSaving(false));
+              }}
+            >
+              保存草稿并离开
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <header
         className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-solid border-kb-line px-3.5 py-2.75"
         aria-label="站点状态"
@@ -338,19 +409,14 @@ export function BlogSettings() {
           ) : null}
           {step === 'complete' ? (
             <section className="grid justify-items-start gap-3 py-8" aria-label="站点发布结果">
-              <h3 className="m-0 text-xl font-semibold">站点资料已发布</h3>
-              <p className="m-0 text-sm leading-7 text-kb-fg-muted" role="status">
-                读者现在可以看到本次确认的站点资料。之后的修改需要再次预览并确认。
-              </p>
+              <h3 className="m-0 text-xl font-semibold">站点公开版本已确认</h3>
+              <p className="m-0 text-sm text-kb-fg-muted">公开页面已更新。</p>
               {resultUrl && (
-                <a
-                  href={resultUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: 'primary' })}
-                >
-                  访问博客 <ExternalLink size={16} aria-hidden="true" />
-                </a>
+                <Button asChild variant="primary">
+                  <a href={resultUrl} target="_blank" rel="noopener noreferrer">
+                    查看博客页面
+                  </a>
+                </Button>
               )}
             </section>
           ) : loaded ? (
@@ -450,7 +516,7 @@ export function BlogSettings() {
           <div className="flex flex-wrap items-center justify-end gap-3">
             {step === 'complete' ? (
               <>
-                <span className="text-xs text-kb-fg-muted">站点发布完成</span>
+                <span className="text-xs text-kb-fg-muted">站点公开版本已确认</span>
                 <Button ref={resultButton} onClick={() => moveTo('basic')}>
                   继续编辑
                 </Button>

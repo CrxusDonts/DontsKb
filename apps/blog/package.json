@@ -4,26 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev --host 127.0.0.1",
-    "build": "astro build",
-    "check": "astro check",
-    "test": "vitest run tests",
-    "test:browser": "node tests/browser.acceptance.mjs",
-    "test:publishing": "node tests/publishing.acceptance.mjs",
-    "preview:sample": "node scripts/preview-sample.mjs"
+    "build": "vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run tests"
   },
   "dependencies": {
-    "@astrojs/node": "10.1.4",
-    "@dontskb/api-client": "workspace:*",
-    "astro": "6.4.8",
     "highlight.js": "11.11.2",
-    "mermaid": "11.17.2"
+    "mermaid": "11.17.2",
+    "@dontskb/api-client": "workspace:*"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.9",
-    "@playwright/test": "1.62.1",
     "@types/node": "22.19.15",
     "typescript": "5.9.3",
-    "vitest": "5.0.0"
+    "vitest": "5.0.0",
+    "vite": "8.2.2"
   }
 }

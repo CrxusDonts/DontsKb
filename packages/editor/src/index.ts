@@ -4,7 +4,6 @@ export { contentNodeShapeSchema } from './content-shape';
 export {
   CURRENT_CONTENT_SCHEMA_VERSION,
   SUPPORTED_CONTENT_SCHEMA_VERSIONS,
-  migrateEditorDocument,
   parseVersionedDocument,
   requireSupportedContentSchemaVersion,
   type ContentSchemaVersion,

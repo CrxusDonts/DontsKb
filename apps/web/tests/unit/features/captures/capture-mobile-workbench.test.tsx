@@ -15,11 +15,6 @@ const runtime = vi.hoisted(() => ({ kind: 'mobile' }));
 const auth = vi.hoisted(() => ({ generation: 0 }));
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const backend = vi.hoisted(() => ({ GET: vi.fn() }));
-vi.mock('../../../../src/app/capabilities', () => ({
-  backendCapabilities: { agent: true },
-  legacyAgentEnabled: true,
-  personalAgentEnabled: () => false,
-}));
 vi.mock('../../../../src/platform/runtime', () => ({
   getPlatform: () => ({ kind: runtime.kind, apiOrigin: 'https://test.example' }),
 }));
@@ -110,12 +105,12 @@ it('opens quick collection through the shared event without mutating or reorderi
   }
 });
 
-it('retains desktop search and collection controls without adding mobile handoff', async () => {
+it('retains desktop search and collection controls with Agent handoff', async () => {
   runtime.kind = 'web';
   const view = setup(true);
   await screen.findByRole('searchbox', { name: '搜索收集' });
   expect(await screen.findByRole('button', { name: '添加图片或文件' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '交给 Agent' })).toBeInTheDocument();
   expect(view.container.querySelector('.capture-mobile-collect')).not.toBeInTheDocument();
 });
 
@@ -168,11 +163,11 @@ it.each([false, true])('keeps quick collection reachable outside hidden list str
   }
 });
 
-it('keeps unsupported Agent handoff out of the compact plugin inspector', async () => {
+it('shows Agent handoff in the compact plugin inspector', async () => {
   setup(true, captureFixture(), true);
   await screen.findByRole('button', { name: '返回收集箱' });
   await screen.findByRole('heading', { level: 1, name: '站点标题' });
-  expect(screen.queryByRole('button', { name: '交给 Agent' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '交给 Agent' })).toBeInTheDocument();
 });
 
 it('routes sidebar filters through the real detail departure guard and clears selection on acceptance', async () => {

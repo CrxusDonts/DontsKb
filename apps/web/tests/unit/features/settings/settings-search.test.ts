@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settingsSections } from '../../../../src/features/settings/settings-navigation';
 import {
   agentSettingsHref,
@@ -7,9 +7,11 @@ import {
   settingsSectionSearch,
 } from '../../../../src/features/settings/settings-search';
 
-vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => true }));
-
 describe('settings navigation search', () => {
+  it('keeps the account menu trash destination available without adding a settings category', () => {
+    expect(initialSettingsSection(parseSettingsSearch({ section: 'trash' }).section)).toBe('回收站');
+    expect(settingsSections).not.toContain('回收站');
+  });
   it('opens the model service category directly', () => {
     expect(initialSettingsSection(parseSettingsSearch({ section: 'models' }).section)).toBe('模型服务');
   });
@@ -35,10 +37,11 @@ describe('settings navigation search', () => {
     );
   });
   it.each([
-    ['connections', 'connections', '连接与授权'],
-    ['permissions', 'connections', '连接与授权'],
+    ['connections', 'agent', 'Agent'],
+    ['permissions', 'agent', 'Agent'],
     ['memory', 'agent', 'Agent'],
-  ] as const)('maps legacy Agent tab %s to its category', (tab, section, label) => {
+    ['skills', 'agent', 'Agent'],
+  ] as const)('keeps the requested category for Agent tab %s', (tab, section, label) => {
     const search = parseSettingsSearch({ section: 'agent', tab });
     expect(search.section).toBe(section);
     expect(search.tab).toBe(tab);

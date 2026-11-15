@@ -147,3 +147,108 @@ it('keeps the immutable approval operation when a desktop inline preview becomes
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: original });
   }
 });
+it('reconciles authoritative unknown MCP operation even with an earlier local confirmation intent', async () => {
+  const proposal = {
+    id: 'late-mcp',
+    taskId: 'task',
+    kind: 'mcp_action' as const,
+    targetId: 'connection',
+    baseRevision: 3,
+    goalRevision: 1,
+    summary: '外部操作',
+    digest: 'a'.repeat(64),
+    status: 'unknown' as const,
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  };
+  const key = JSON.stringify(['dontskb:agent-approval:v1', 'scope', proposal.id]);
+  localStorage.setItem(
+    key,
+    JSON.stringify({ action: 'confirm', digest: proposal.digest, operationId: '11111111-1111-4111-8111-111111111111' }),
+  );
+  const reconcile = vi.fn().mockResolvedValue({ ...proposal, status: 'executing' });
+  const decide = vi.fn();
+  const api = {
+    proposal: vi.fn().mockResolvedValue({
+      proposal,
+      beforeTitle: '',
+      beforeMarkdown: '',
+      afterTitle: '',
+      afterMarkdown: '参数',
+      beforeContent: null,
+      afterContent: null,
+      changedBlockIds: [],
+      warnings: [],
+    }),
+    reconcile,
+    decide,
+  } as unknown as PersonalAgentApi;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProposalViewer proposal={proposal} api={api} scope="scope" close={vi.fn()} refresh={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText('参数');
+  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
+  await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(1));
+  expect(decide).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).not.toBeNull();
+});
+
+it('keeps a reconciled receipt when the initial proposal read completes later', async () => {
+  const proposal = {
+    id: 'delayed-mcp',
+    taskId: 'task',
+    kind: 'mcp_action' as const,
+    targetId: 'connection',
+    baseRevision: 3,
+    goalRevision: 1,
+    summary: '外部操作',
+    digest: 'a'.repeat(64),
+    status: 'unknown' as const,
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  };
+  let finishRead!: (value: unknown) => void;
+  const read = new Promise(resolve => {
+    finishRead = resolve;
+  });
+  const receipt = {
+    action: 'mcp_action',
+    targetId: 'connection',
+    operationId: 'op',
+    revision: 3,
+    resultHash: 'hash',
+    changedBlockIds: [],
+  };
+  const api = {
+    proposal: vi.fn().mockReturnValue(read),
+    reconcile: vi.fn().mockResolvedValue({ ...proposal, status: 'applied', receipt }),
+  } as unknown as PersonalAgentApi;
+  const client = new QueryClient();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <ProposalViewer proposal={proposal} api={api} scope="scope" close={vi.fn()} refresh={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
+  await screen.findByText('服务结果已核实');
+  await act(async () =>
+    finishRead({
+      proposal,
+      beforeTitle: '',
+      beforeMarkdown: '',
+      afterTitle: '',
+      afterMarkdown: '参数',
+      beforeContent: null,
+      afterContent: null,
+      changedBlockIds: [],
+      warnings: [],
+    }),
+  );
+  expect(screen.getByText('服务结果已核实')).toBeVisible();
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <ProposalViewer proposal={proposal} api={api} scope="other-owner" close={vi.fn()} refresh={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByText('服务结果已核实')).not.toBeInTheDocument();
+});

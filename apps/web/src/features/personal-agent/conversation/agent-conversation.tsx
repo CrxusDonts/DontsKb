@@ -1,16 +1,18 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { ArrowDown } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { ArrowDown, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createCaptureApi } from '../../captures/capture-api';
+import { ReviewHost } from '../approval/review-host';
 import type { CodeArtifact } from '../code/code-artifact-api';
 import { AgentComposer } from '../composer/agent-composer';
-import type { ConversationFocusTarget } from './conversation-location';
 import { TaskRow } from '../messages/task-row';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
-
 import type { AgentSelection } from './agent-selection';
+import type { ConversationFocusTarget } from './conversation-location';
 export interface AgentConversationProps {
+  embeddedReview?: boolean;
   agent: ReturnType<typeof usePersonalAgent>;
   focusTarget?: ConversationFocusTarget | undefined;
   onClearFocus?: (() => void) | undefined;
@@ -20,7 +22,18 @@ export interface AgentConversationProps {
   selection?: AgentSelection | undefined;
   onSelectionConsumed?: (() => void) | undefined;
 }
-export function AgentConversation({
+export function AgentConversation(props: AgentConversationProps) {
+  return (
+    <ReviewHost
+      embedded={props.embeddedReview}
+      scope={JSON.stringify([props.agent.origin, props.agent.owner, props.agent.conversationId])}
+    >
+      <AgentConversationContent {...props} />
+    </ReviewHost>
+  );
+}
+
+function AgentConversationContent({
   agent,
   focusTarget,
   onClearFocus,
@@ -43,11 +56,34 @@ export function AgentConversation({
     };
   }, [backend]);
   const tasks = agent.snapshot?.tasks ?? [];
-  const available = agent.models.data?.some(model => model.available) ?? false;
+  const available = agent.catalog?.data?.items.some(model => model.enabled && !model.archived) || false;
   const currentTask =
     tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
     tasks.find(task => task.status === 'waiting_confirmation');
+  const catalog = agent.catalog?.data;
+  const choice = agent.conversationModel?.data;
+  const selectedId = choice?.selection?.profileId;
+  const selectedProfile = catalog?.items.find(item => item.id === selectedId);
+  const modelLabel = choice?.selection ? (selectedProfile?.name ?? '已选模型') : '选择模型';
+  const modelChoices = catalog
+    ? catalog.items.filter(item => item.enabled && !item.archived).map(item => ({ id: item.id, name: item.name }))
+    : [];
   const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
+  const initialScope = JSON.stringify([agent.origin, agent.owner]);
+  const [initialChoice, setInitialChoice] = useState({ scope: initialScope, value: '' });
+  const initialModel = initialChoice.scope === initialScope ? initialChoice.value : '';
+  const setInitialModel = (value: string) => setInitialChoice({ scope: initialScope, value });
+  const initialProfile = catalog?.items.find(item => item.id === initialModel && item.enabled && !item.archived);
+  const initialSelection =
+    catalog && initialProfile
+      ? {
+          source: 'personal' as const,
+          profileId: initialProfile.id,
+          expectedRevision: initialProfile.revision,
+          expectedModelVersion: initialProfile.configurationVersionId,
+          catalogRevision: catalog.revision,
+        }
+      : undefined;
   const [starter, setStarter] = useState<{
     id: string;
     text: string;
@@ -68,6 +104,7 @@ export function AgentConversation({
   const content = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const located = useRef<string | undefined>(undefined);
+  const alignedTarget = useRef<HTMLElement | null>(null);
   const wantsLocation = !!focusTarget && focusTarget.conversationId === agent.conversationId;
   const snapshotReady = wantsLocation && agent.snapshot?.conversation.id === focusTarget.conversationId;
   const targetTask = snapshotReady ? tasks.find(task => task.id === focusTarget.taskId) : undefined;
@@ -95,6 +132,7 @@ export function AgentConversation({
   }, [agent.conversationId, wantsLocation]);
   useEffect(() => {
     located.current = undefined;
+    alignedTarget.current = null;
   }, [agent.conversationId, focusTarget?.requestKey]);
   useEffect(() => {
     if (
@@ -128,9 +166,11 @@ export function AgentConversation({
         follow.current = false;
         returning.current = false;
         setAway(true);
+        element.dataset.locationFocus = 'true';
         element.focus({ preventScroll: true });
         element.scrollIntoView({ block: 'start', behavior: 'instant' });
         if (document.activeElement === element) {
+          alignedTarget.current = element;
           located.current = focusTarget.requestKey;
           observer.disconnect();
         }
@@ -156,8 +196,17 @@ export function AgentConversation({
     if (typeof ResizeObserver === 'undefined' || !content.current) return;
     const observer = new ResizeObserver(() => {
       if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+      const target = alignedTarget.current;
+      const viewport = scroll.current;
+      if (!target || !viewport || !target.isConnected || document.activeElement !== target) return;
+      const bounds = target.getBoundingClientRect();
+      const view = viewport.getBoundingClientRect();
+      if (!view.height || bounds.height > view.height) return;
+      if (bounds.bottom > view.bottom) viewport.scrollTop += Math.ceil(bounds.bottom - view.bottom);
+      else if (bounds.top < view.top) viewport.scrollTop += Math.floor(bounds.top - view.top);
     });
     observer.observe(content.current);
+    if (scroll.current) observer.observe(scroll.current);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -190,12 +239,12 @@ export function AgentConversation({
     }
   }, [selection?.id, agent.conversationId, agent.selectionReady, agent.owner]);
   async function suggest(text: string) {
-    const id = agent.conversationId ?? (await agent.create());
+    const id = agent.conversationId ?? (await agent.create(initialSelection));
     if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
   }
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
-      {locationNotice && (
+      {locationNotice && !(agent.error && !snapshotReady) && (
         <div
           role="status"
           className="flex items-center gap-2 border-b border-kb-line px-4 py-2 text-xs text-kb-fg-muted"
@@ -212,17 +261,27 @@ export function AgentConversation({
         <div role="alert" className="flex items-center gap-2 border-b border-kb-line p-3 text-xs">
           <span className="flex-1">{agent.error}</span>
           <Button size="sm" onClick={agent.retry}>
-            重新同步
+            重试
           </Button>
         </div>
       )}
-      {!available && !agent.models.isPending && (
+      {agent.connected === false && agent.snapshot && !agent.error && (
+        <div
+          role="status"
+          aria-label="正在连接对话"
+          className="flex items-center gap-2 px-4 py-2 text-xs text-kb-fg-muted"
+        >
+          <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+          正在连接…
+        </div>
+      )}
+      {!available && !agent.catalog?.isPending && (
         <div role="status" className="border-b border-kb-line p-3 text-xs text-kb-fg-muted">
           模型尚未就绪，输入会保留在本机。
           <Button size="sm" variant="ghost" asChild>
             <a href="/settings?section=models&returnTo=/agent">配置模型服务</a>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void agent.models.refetch()}>
+          <Button size="sm" variant="ghost" onClick={() => void agent.catalog.refetch()}>
             重新检查模型
           </Button>
         </div>
@@ -235,18 +294,26 @@ export function AgentConversation({
           className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
           onClickCapture={event => {
             if (event.target instanceof Element && event.target.closest('summary')) {
+              alignedTarget.current = null;
               follow.current = false;
               returning.current = false;
               setAway(true);
             }
           }}
           onWheel={() => {
+            alignedTarget.current = null;
             returning.current = false;
           }}
+          onPointerDown={() => {
+            alignedTarget.current = null;
+          }}
           onTouchStart={() => {
+            alignedTarget.current = null;
             returning.current = false;
           }}
           onKeyDown={e => {
+            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key))
+              alignedTarget.current = null;
             if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) returning.current = false;
           }}
           onScroll={e => {
@@ -258,7 +325,18 @@ export function AgentConversation({
           }}
         >
           <div ref={content}>
-            {tasks.length ? (
+            {agent.conversationId && !agent.snapshot ? (
+              !agent.error && (
+                <div
+                  role="status"
+                  aria-label="正在读取对话"
+                  className="flex min-h-56 items-center justify-center gap-2 text-sm text-kb-fg-muted"
+                >
+                  <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                  正在读取对话…
+                </div>
+              )
+            ) : tasks.length ? (
               tasks.map(task => (
                 <TaskRow
                   key={task.id}
@@ -313,9 +391,25 @@ export function AgentConversation({
                   ))}
                 </div>
                 {!agent.conversationId && (
-                  <Button disabled={agent.busy} onClick={() => void agent.create()}>
-                    新对话
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {modelChoices.length > 0 && (
+                      <Select value={initialModel} onValueChange={setInitialModel}>
+                        <SelectTrigger aria-label="新会话模型">
+                          <SelectValue placeholder="使用默认模型" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {modelChoices.map(item => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                    <Button disabled={agent.busy} onClick={() => void agent.create(initialSelection)}>
+                      新对话
+                    </Button>
+                  </div>
                 )}
               </div>
             )}
@@ -344,17 +438,59 @@ export function AgentConversation({
           </div>
         )}
       </div>
+      {currentTask?.inFlightModelRequest &&
+        choice &&
+        currentTask.inFlightModelRequest.selectionRevision < choice.revision && (
+          <p role="status" className="px-3 text-xs text-kb-fg-muted">
+            当前请求仍使用 {currentTask.inFlightModelRequest.model.name}，新选择将在下一次请求生效。
+          </p>
+        )}
+      {(agent.catalog?.isError || agent.conversationModel?.isError) && (
+        <p role="alert" className="px-3 text-xs text-kb-warning">
+          无法读取会话模型。
+          <Button
+            size="sm"
+            onClick={() => {
+              void agent.catalog.refetch();
+              void agent.conversationModel.refetch();
+            }}
+          >
+            重试读取模型
+          </Button>
+        </p>
+      )}
+      {agent.pendingModel && (
+        <p role="status" className="px-3 text-xs text-kb-warning">
+          模型切换尚未确认。
+          <Button size="sm" disabled={agent.modelBusy} onClick={() => void agent.retryModel()}>
+            核实模型切换
+          </Button>
+        </p>
+      )}
+      {agent.modelError && (
+        <p role="alert" className="px-3 text-xs text-kb-warning">
+          {agent.modelError}
+        </p>
+      )}
       {agent.owner && agent.conversationId && (
         <AgentComposer
-          key={`${agent.owner}:${agent.conversationId}`}
+          key={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
           scope={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
           running={running}
-          available={available && !!agent.snapshot}
+          available={
+            !!available && !!agent.snapshot && (!agent.conversationModel || agent.conversationModel.data !== undefined)
+          }
           busy={agent.busy}
           onSend={agent.send}
           codeApi={agent.codeApi}
           activeTask={currentTask}
-          modelName={agent.models.data?.find(model => model.available)?.name}
+          modelName={modelLabel}
+          selectionRevision={agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined}
+          modelChoice={
+            catalog && agent.conversationModel?.data !== undefined
+              ? { label: modelLabel, choices: modelChoices, onChoose: agent.chooseModel, pending: agent.modelBusy }
+              : undefined
+          }
           starter={starter?.conversationId === agent.conversationId ? starter : undefined}
           onStarterConsumed={() => {
             if (starter?.selection) onSelectionConsumed?.();

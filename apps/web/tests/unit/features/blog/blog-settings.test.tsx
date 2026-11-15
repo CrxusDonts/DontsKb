@@ -180,7 +180,7 @@ it('allows an unknown publication to be retried with the same operation even whe
   await screen.findByText('无法读取博客配置，请重试。');
   fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
   await waitFor(() => expect(api.POST).toHaveBeenCalledWith('/api/v1/publishing/publications', { body: pending }));
-  await screen.findByRole('heading', { name: '站点资料已发布' });
+  await screen.findByRole('heading', { name: '站点公开版本已确认' });
 });
 
 async function prepareSite() {
@@ -224,8 +224,11 @@ it('shows a separate authoritative site success result and focuses continue edit
   const readCount = api.GET.mock.calls.length;
   api.GET.mockRejectedValue(new Error('模拟后续读取失败'));
   fireEvent.click(screen.getByRole('button', { name: '确认发布站点资料' }));
-  await screen.findByRole('heading', { name: '站点资料已发布' });
-  expect(screen.getByRole('link', { name: '访问博客' })).toHaveAttribute('href', `${location.origin}/blog/alice`);
+  await screen.findByRole('heading', { name: '站点公开版本已确认' });
+  expect(screen.getByRole('link', { name: '查看博客页面' })).toHaveAttribute(
+    'href',
+    'http://localhost:3000/blog/alice',
+  );
   expect(screen.queryByRole('button', { name: '确认发布站点资料' })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: '继续编辑' })).toHaveFocus());
   expect(api.GET).toHaveBeenCalledTimes(readCount);
@@ -244,7 +247,7 @@ it('keeps an unknown publication visible and disables tab changes until retry co
   expect(screen.getByRole('tab', { name: '标签管理' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: '返回修改' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '重试并确认站点发布结果' }));
-  await screen.findByRole('heading', { name: '站点资料已发布' });
+  await screen.findByRole('heading', { name: '站点公开版本已确认' });
   const attempts = api.POST.mock.calls.filter(call => call[0] === '/api/v1/publishing/publications');
   expect(attempts).toHaveLength(2);
   expect(attempts[1]?.[1]).toEqual(attempts[0]?.[1]);
@@ -554,10 +557,18 @@ it('blocks a settings category change until local site edits are discarded or le
   fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '本地未保存' } });
   expect(screen.getByText('有未保存的修改')).toBeVisible();
   expect(blocker.mock.lastCall?.[0].enableBeforeUnload).toBe(true);
-  expect(await blocker.mock.lastCall?.[0].shouldBlockFn()).toBe(true);
+  let decision!: Promise<boolean>;
+  act(() => {
+    decision = blocker.mock.lastCall?.[0].shouldBlockFn();
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
+  await expect(decision).resolves.toBe(true);
   expect(screen.getByLabelText('站点名称')).toHaveValue('本地未保存');
-  confirmation.mockResolvedValueOnce(true);
-  expect(await blocker.mock.lastCall?.[0].shouldBlockFn()).toBe(false);
+  act(() => {
+    decision = blocker.mock.lastCall?.[0].shouldBlockFn();
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '放弃并离开' }));
+  await expect(decision).resolves.toBe(false);
   confirmation.mockResolvedValueOnce(true);
   fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
   await waitFor(() => expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客'));
@@ -581,4 +592,60 @@ it('ignores composing Enter and Escape in the article status select', async () =
   fireEvent.keyDown(list, { key: 'Escape', keyCode: 229, isComposing: true });
   expect(list).toBeVisible();
   fireEvent.compositionEnd(list);
+});
+it('offers to keep editing, save the server draft, or discard when leaving dirty site settings', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '已修改' } });
+  let decision!: Promise<boolean>;
+  act(() => {
+    decision = blocker.mock.lastCall?.[0].shouldBlockFn();
+  });
+  expect(await screen.findByRole('dialog', { name: '站点资料尚未保存' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+  await expect(decision).resolves.toBe(true);
+  expect(screen.getByLabelText('站点名称')).toHaveValue('已修改');
+  act(() => {
+    decision = blocker.mock.lastCall?.[0].shouldBlockFn();
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '保存草稿并离开' }));
+  await expect(decision).resolves.toBe(false);
+  expect(api.PUT).toHaveBeenCalledOnce();
+  expect(api.POST).not.toHaveBeenCalled();
+});
+it('restores the saved management step after leaving and isolates another owner', async () => {
+  const first = render(<BlogSettings viewKey="owner-a" />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  expect(screen.getByRole('heading', { name: '关于页' })).toBeVisible();
+  first.unmount();
+  const second = render(<BlogSettings viewKey="owner-a" />);
+  await screen.findByDisplayValue('我的博客');
+  expect(screen.getByRole('heading', { name: '关于页' })).toBeVisible();
+  second.unmount();
+  render(<BlogSettings viewKey="owner-b" />);
+  await screen.findByDisplayValue('我的博客');
+  expect(screen.getByRole('button', { name: '下一步' })).toBeVisible();
+});
+it('keeps the user on the same dirty form when saving before departure fails', async () => {
+  api.PUT.mockRejectedValueOnce(Error('offline'));
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '尚未保存' } });
+  let decision!: Promise<boolean>;
+  act(() => {
+    decision = blocker.mock.lastCall?.[0].shouldBlockFn();
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '保存草稿并离开' }));
+  await expect(decision).resolves.toBe(true);
+  expect(screen.getByLabelText('站点名称')).toHaveValue('尚未保存');
+  await waitFor(() => expect(screen.getByText('保存草稿失败，请重试。')).toBeVisible());
+});
+
+it('opens published management without a separate build-status request', async () => {
+  render(<BlogSettings />);
+  await screen.findByLabelText('站点名称');
+  await waitFor(() => expect(api.GET.mock.calls.length).toBeGreaterThan(0));
+  expect(api.GET.mock.calls.some(call => String(call[0]).includes('/site/build'))).toBe(false);
+  expect(screen.queryByRole('button', { name: '重试页面构建' })).not.toBeInTheDocument();
 });

@@ -42,13 +42,7 @@ test('compact navigation opens search with reachable touch targets', async ({ pa
   for (const button of await navigation.getByRole('link').or(navigation.getByRole('button')).all()) {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  const agentEnabled = await page.evaluate(async () => {
-    const modulePath = '/src/app/capabilities.ts';
-    return (await import(modulePath)).personalAgentEnabled();
-  });
-  await expect(navigation.getByRole('link')).toHaveText(
-    agentEnabled ? ['知识库', '收集箱', 'Agent'] : ['知识库', '收集箱'],
-  );
+  await expect(navigation.getByRole('link')).toHaveText(['Agent', '知识库', '收集箱', '博客']);
   await navigation.getByRole('button', { name: '搜索', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });

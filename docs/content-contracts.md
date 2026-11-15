@@ -1,6 +1,6 @@
 # 内容定义与分层校验
 
-本专题描述客户端本地编辑器模型，当前版本为 10。本地版本不是 Java HTTP 的 schemaVersion：Java 权威传输封装固定为 {schemaVersion:4,editor:...}，通过 document-contract 显式适配；不将旧 Node 数据或版本库迁移给 Java。下文历史版本解释仅属于本地编辑/草稿库，不构成旧服务端兼容 API。
+本专题描述客户端本地编辑器模型，当前版本为 10。本地版本不是 Java HTTP 的 schemaVersion：Java 权威传输封装固定为 {schemaVersion:4,editor:...}，通过 document-contract 显式适配；不将旧 Node 数据或版本库迁移给 Java。客户端只解析当前编辑器版本 10，不再升级 1–9 版内容；原始旧/未来草稿保留，不覆盖或清理。
 
 ## 职责
 
@@ -9,7 +9,7 @@
 | `createContentExtensions` | 按版本构建节点结构、允许属性、默认值和 marks 的权威 schema |
 | `content-definitions.ts` | 节点专属属性规则、文本输出、搜索角色和资源引用字段；复用既有属性解析器 |
 | `content-validation.ts` | 将 schema 与节点规则组合为属性、子树和全文校验，输出结构化问题 |
-| `content-version.ts` | 历史版本解释和显式升级，复用全文校验 |
+| `content-version.ts` | 当前版本解析与不支持版本拒绝，复用全文校验 |
 | `content-operations.ts` | 在副本上执行批次，最终校验，保持块身份和失败原子性 |
 | API 持久化边界 | 验证当前工作区的资源可用性、修订与事务一致性；从最终正文生成所有投影 |
 

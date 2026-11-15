@@ -1,7 +1,7 @@
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
-import { type Ref, useState } from 'react';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Check, Copy } from 'lucide-react';
+import { type Ref, useState } from 'react';
 
 export function PublicationResult({
   url,
@@ -30,18 +30,17 @@ export function PublicationResult({
         <Check size={26} aria-hidden="true" />
       </span>
       <h3 ref={headingRef} tabIndex={-1}>
-        {isUpdate ? '博客文章已更新' : '文章已发布'}
+        {isUpdate ? '文章更新已确认' : '文章公开版本已确认'}
       </h3>
-      <p role="status">读者现在可以看到这个版本。之后的修改需要再次确认发布。</p>
+      <p>公开页面已更新，可以通过下方链接查看。</p>
       <Button asChild variant="primary">
         <a href={url} target="_blank" rel="noopener noreferrer">
-          查看博客文章
-          <ArrowUpRight size={16} aria-hidden="true" />
+          查看博客页面
         </a>
       </Button>
       <div className="flex w-full min-w-0 items-center gap-1 rounded-kb-control border border-kb-line bg-kb-subtle p-1 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ellipsis [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-xs">
         <Input
-          aria-label="已发布文章网址"
+          aria-label="博客文章网址"
           value={url}
           readOnly
           onFocus={event => event.currentTarget.select()}

@@ -1,9 +1,0 @@
----
-const siteKey = Astro.params.siteKey!;
-import SocialLinks from '../../../../components/SocialLinks.astro';
-import BlogLayout from '../../../../layouts/BlogLayout.astro';
-import { blogReader } from '../../../../lib/api';
-
-const site = await blogReader(siteKey).site();
----
-<BlogLayout siteKey={siteKey} site={site} title="关于"><section class="reading-page"><div class="eyebrow">A LITTLE ABOUT ME</div><h1>About</h1><p class="summary">{site.introduction}</p><div class="prose" set:html={site.aboutHtml} /><SocialLinks links={site.links} /></section></BlogLayout>

@@ -1,14 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ShortcutsSettings } from '../../../../src/features/settings/shortcuts-settings';
-const enabled = vi.hoisted(() => ({ value: false }));
-vi.mock('../../../../src/app/capabilities', () => ({ personalAgentEnabled: () => enabled.value }));
 afterEach(() => {
-  enabled.value = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-it('shows current navigation and writing help, hiding Agent when unavailable', () => {
+it('shows current navigation and writing help including Agent', () => {
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
   render(<ShortcutsSettings />);
   for (const action of [
@@ -22,13 +19,12 @@ it('shows current navigation and writing help, hiding Agent when unavailable', (
   ]) {
     expect(screen.getByText(action)).toBeVisible();
   }
-  expect(screen.queryByText('Agent 面板')).not.toBeInTheDocument();
+  expect(screen.getByText('Agent 面板')).toBeVisible();
   expect(screen.getByText('命令面板').parentElement).toHaveTextContent('⌘');
   expect(screen.getByText('折叠侧栏').parentElement!.querySelectorAll('kbd')[1]).toHaveTextContent(/^\\$/);
   expect(screen.getByText('选中文字出现格式工具条').parentElement!.querySelector('kbd')).toBeNull();
 });
-it('uses Ctrl on Windows and exposes Agent only when enabled', () => {
-  enabled.value = true;
+it('uses Ctrl on Windows for Agent', () => {
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
   render(<ShortcutsSettings />);
   const navigation = screen.getByRole('group', { name: '导航' });

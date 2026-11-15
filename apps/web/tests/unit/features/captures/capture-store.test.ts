@@ -1,11 +1,10 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
-import { seedLegacyFrozenDraft } from './legacy-capture-draft';
 
-const owner = { userId: 'fixture-user', workspaceId: 'fixture-workspace' };
+const owner = { userId: 'fixture-user' };
 const stores: CaptureStore[] = [];
 const names: string[] = [];
 function setup() {
@@ -43,8 +42,9 @@ it('restores the operation id, immutable pending request and upload bytes', asyn
 });
 it('preserves future-version drafts on read, overwrite and cleanup', async () => {
   const { store, name } = setup();
+  await store.latest();
   const db = new Dexie(name);
-  db.version(1).stores({ drafts: 'id, updatedAt' });
+  db.version(1).stores({ drafts: 'id, updatedAt, [owner.userId+updatedAt]' });
   const future = { ...newCaptureDraft(owner), schemaVersion: 999, extra: 'untouched' };
   await db.table('drafts').put(future);
   await expect(store.latest()).rejects.toThrow(/999/);
@@ -148,71 +148,12 @@ it('rolls back deletion and rejection retirement when the request identity chang
   expect(await store.get(saved.id)).toEqual(saved);
 });
 
-it('upgrades old local drafts with snapshot provenance and removes the receipt table', async () => {
-  const { store, name } = setup();
-  const legacy = new Dexie(name);
-  legacy.version(1).stores({ drafts: 'id, updatedAt' });
-  legacy.version(2).stores({ drafts: 'id, updatedAt', receipts: 'id' });
-  const draft = newCaptureDraft(owner);
-  await legacy.table('drafts').put(draft);
-  await legacy.table('receipts').put({ id: 'retired', fingerprint: 'old-digest' });
-  legacy.close();
-  const restored = (await store.get(draft.id))!;
-  expect(restored.savedFingerprint).toMatch(/^[a-f0-9]{64}$/u);
-  await store.clearIfUnchanged(restored.id, restored.updatedAt);
-  const fork = await store.save({ ...restored, rawText: '旧快照的新内容' });
-  expect(fork.id).not.toBe(draft.id);
-  const upgraded = new Dexie(name);
-  await upgraded.open();
-  expect(upgraded.tables.map(table => table.name)).toEqual(['drafts']);
-  upgraded.close();
-});
-
-it.each(['initial', 'asset-recovery', 'unresolved-empty'] as const)(
-  'does not resurrect an acknowledged historical %s frozen draft after an unchanged second-store checkpoint',
-  async algorithm => {
-    const { store, name } = setup();
-    const legacy = await seedLegacyFrozenDraft(name, algorithm);
-    const other = new CaptureStore(name, owner);
-    stores.push(other);
-    const first = (await store.get(legacy.id))!;
-    const stale = (await other.latest())!;
-    const raw = new Dexie(name);
-    await raw.open();
-    expect(await raw.table('drafts').get(legacy.id)).toEqual(legacy);
-    expect(raw.table('drafts').schema.indexes.map(index => index.name)).toContain(
-      '[owner.userId+owner.workspaceId+updatedAt]',
-    );
-    raw.close();
-    expect(await store.clearIfUnchanged(first.id, first.updatedAt)).toBe(true);
-    const checkpoint = await other.save(stale);
-    expect(checkpoint.id).toBe(legacy.id);
-    expect(checkpoint.clientOperationId).toBe(legacy.clientOperationId);
-    expect(await other.latest()).toBeUndefined();
-    expect(await store.get(legacy.id)).toBeUndefined();
-    const edited = await other.save({ ...stale, rawText: '真实新编辑' });
-    expect(edited.id).not.toBe(legacy.id);
-    expect(edited.clientOperationId).not.toBe(legacy.clientOperationId);
-    expect(edited.submission?.rawText).toBe('真实新编辑');
-    const unresolved = await other.save({ ...stale, unresolvedAssetIds: ['legacy-image'] });
-    expect(unresolved.id).not.toBe(legacy.id);
-    expect(unresolved.id).not.toBe(edited.id);
-    expect(unresolved.clientOperationId).not.toBe(legacy.clientOperationId);
-    expect((await store.get(unresolved.id))?.unresolvedAssetIds).toEqual(['legacy-image']);
-    await store.clearIfUnchanged(unresolved.id, unresolved.updatedAt);
-    const resolved = await other.save({ ...unresolved, unresolvedAssetIds: [] });
-    expect(resolved.id).not.toBe(unresolved.id);
-    expect(resolved.clientOperationId).not.toBe(unresolved.clientOperationId);
-  },
-);
-
-it('isolates content, frozen submissions and upload bytes by user and workspace', async () => {
+it('isolates content, frozen submissions and upload bytes by user', async () => {
   const { name } = setup();
-  const owner = { userId: 'a', workspaceId: 'one' };
+  const owner = { userId: 'a' };
   const a = new CaptureStore(name, owner);
-  const b = new CaptureStore(name, { userId: 'b', workspaceId: 'one' });
-  const otherWorkspace = new CaptureStore(name, { userId: 'a', workspaceId: 'two' });
-  stores.push(a, b, otherWorkspace);
+  const b = new CaptureStore(name, { userId: 'b' });
+  stores.push(a, b);
   const draft = {
     ...newCaptureDraft(owner),
     owner,
@@ -224,7 +165,6 @@ it('isolates content, frozen submissions and upload bytes by user and workspace'
     submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText, source: 'web' },
   });
   expect(await b.latest()).toBeUndefined();
-  expect(await otherWorkspace.latest()).toBeUndefined();
   expect(await b.get(saved.id)).toBeUndefined();
   await expect(b.save(saved)).rejects.toThrow(/归属/);
   await expect(b.releaseRejected(saved)).rejects.toThrow(/归属/);
@@ -238,7 +178,7 @@ it('leaves unowned historical rows untouched and never automatically restores th
   const { owner: _owner, ...unowned } = newCaptureDraft(owner);
   const legacy = { ...unowned, rawText: 'unowned legacy' };
   await db.table('drafts').put(legacy);
-  const owned = new CaptureStore(name, { userId: 'a', workspaceId: 'one' });
+  const owned = new CaptureStore(name, { userId: 'a' });
   stores.push(owned);
   expect(await owned.latest()).toBeUndefined();
   expect(await owned.get(legacy.id)).toBeUndefined();
@@ -247,26 +187,115 @@ it('leaves unowned historical rows untouched and never automatically restores th
   db.close();
 });
 
-it('scopes new backend drafts by the public account ID without adopting a legacy workspace draft', async () => {
-  const name = `java-capture-${crypto.randomUUID()}`;
-  const java = new CaptureStore(name, { userId: 'alice' });
-  const other = new CaptureStore(name, { userId: 'bob' });
-  const legacy = new CaptureStore(name, { userId: 'alice', workspaceId: 'legacy-workspace' });
+it('does not adopt a frozen draft with an obsolete fingerprint', async () => {
+  const { store, name } = setup();
+  const saved = await store.save({ ...newCaptureDraft(owner), rawText: 'keep' });
+  const db = new Dexie(name);
+  db.version(1).stores({ drafts: 'id, updatedAt, [owner.userId+updatedAt]' });
+  const old = { ...saved, savedFingerprint: 'old-algorithm' };
+  await db.table('drafts').put(old);
+  expect(await store.get(saved.id)).toBeUndefined();
+  await expect(store.save({ ...saved, rawText: 'replacement' })).rejects.toThrow(/旧草稿/);
+  expect(await store.clearIfUnchanged(saved.id, old.updatedAt)).toBe(false);
+  expect(await db.table('drafts').get(saved.id)).toEqual(old);
+  db.close();
+});
+
+it('does not open or migrate a database older than v3', async () => {
+  const name = `capture-old-${crypto.randomUUID()}`;
+  names.push(name);
+  const old = new Dexie(name);
+  old.version(1).stores({ drafts: 'id, updatedAt', receipts: 'id' });
+  await old.table('receipts').put({ id: 'keep' });
+  old.close();
+  const store = new CaptureStore(name, owner);
+  stores.push(store);
+  await expect(store.latest()).rejects.toThrow(/旧草稿/);
+  const check = new Dexie(name);
+  check.version(1).stores({ drafts: 'id, updatedAt', receipts: 'id' });
+  expect(await check.table('receipts').get('keep')).toEqual({ id: 'keep' });
+  check.close();
+});
+
+it('leaves legacy workspace and missing-file drafts untouched', async () => {
+  const { store, name } = setup();
+  await store.latest();
+  const db = new Dexie(name);
+  await db.open();
+  const workspace = { ...newCaptureDraft(owner), owner: { ...owner, workspaceId: 'old' }, rawText: 'old workspace' };
+  const missing = { ...newCaptureDraft(owner), rawText: 'missing file', uploads: [{ id: 'lost', status: 'failed' }] };
+  await db.table('drafts').bulkPut([workspace, missing]);
+  expect(await store.get(workspace.id)).toBeUndefined();
+  expect(await store.get(missing.id)).toBeUndefined();
+  expect(await store.clearIfUnchanged(workspace.id, workspace.updatedAt)).toBe(false);
+  expect(await store.clearIfUnchanged(missing.id, missing.updatedAt)).toBe(false);
+  expect(await db.table('drafts').get(workspace.id)).toEqual(workspace);
+  expect(await db.table('drafts').get(missing.id)).toEqual(missing);
+  db.close();
+});
+
+it('restores current drafts when database enumeration is unavailable', async () => {
+  const { store, name } = setup();
+  const saved = await store.save({ ...newCaptureDraft(owner), rawText: 'current' });
+  store.close();
+  const original = indexedDB.databases;
+  Object.defineProperty(indexedDB, 'databases', { configurable: true, value: undefined });
+  const reopened = new CaptureStore(name, owner);
+  stores.push(reopened);
   try {
-    const first = newCaptureDraft(java.owner);
-    first.rawText = 'Java raw material';
-    const old = newCaptureDraft(legacy.owner);
-    old.rawText = 'Legacy raw material';
-    await java.save(first);
-    await legacy.save(old);
-    expect((await java.latest())!.rawText).toBe('Java raw material');
-    expect((await legacy.latest())!.rawText).toBe('Legacy raw material');
-    expect(await other.latest()).toBeUndefined();
-    expect((await java.get(first.id))!.owner).toEqual({ userId: 'alice' });
+    expect((await reopened.latest())?.rawText).toBe(saved.rawText);
   } finally {
-    java.close();
-    other.close();
-    legacy.close();
-    await Dexie.delete(name);
+    Object.defineProperty(indexedDB, 'databases', { configurable: true, value: original });
   }
+});
+
+
+it('does not upgrade an old database created between inspection and opening', async () => {
+  const name = `capture-race-${crypto.randomUUID()}`;
+  names.push(name);
+  const open = indexedDB.open.bind(indexedDB);
+  let injected = false;
+  const spy = vi.spyOn(indexedDB, 'open').mockImplementation((databaseName, version) => {
+    const request = version === undefined ? open(databaseName) : open(databaseName, version);
+    if (databaseName === name && version === undefined && !injected) {
+      injected = true;
+      request.addEventListener('error', () => {
+        const old = open(name, 10);
+        old.onupgradeneeded = () => {
+          old.result.createObjectStore('drafts', { keyPath: 'id' });
+          old.result.createObjectStore('receipts', { keyPath: 'id' }).put({ id: 'keep' });
+        };
+        old.onsuccess = () => old.result.close();
+      });
+    }
+    return request;
+  });
+  const store = new CaptureStore(name, owner);
+  stores.push(store);
+  try {
+    await expect(store.latest()).rejects.toThrow(/旧草稿/);
+    const old = new Dexie(name);
+    old.version(1).stores({ drafts: 'id', receipts: 'id' });
+    expect(await old.table('receipts').get('keep')).toEqual({ id: 'keep' });
+    old.close();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('does not retire a replaced old-format row after the server rejects a request', async () => {
+  const { store, name } = setup();
+  const initial = newCaptureDraft(owner);
+  const submitted = await store.save({
+    ...initial,
+    rawText: 'pending',
+    submission: { clientOperationId: initial.clientOperationId, rawText: 'pending', source: 'web' },
+  });
+  const db = new Dexie(name);
+  await db.open();
+  const old = { ...submitted, savedFingerprint: 'old-format' };
+  await db.table('drafts').put(old);
+  await expect(store.releaseRejected(submitted)).rejects.toThrow(/旧草稿/);
+  expect(await db.table('drafts').get(old.id)).toEqual(old);
+  db.close();
 });

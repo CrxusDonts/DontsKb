@@ -20,14 +20,15 @@ const reasons: Record<string, string> = {
   code_artifact_incomplete: '代码作品尚未完整保存，不能作为已交付结果。',
   code_version_conflict: '其他任务已发布新版本，本次候选没有覆盖它。请同步后明确选择版本。',
   code_skill_revoked: '本次任务使用的代码技能已撤销，执行已停止。',
-  budget_exhausted_before_dispatch: '派发前预算已耗尽，操作没有执行。',
+  budget_exhausted_before_dispatch: '本次处理已达到执行上限，这项操作尚未执行。',
   tavily_research_pending: 'Tavily 研究仍在运行，可稍后继续原任务获取报告。',
   tavily_research_unknown: 'Tavily 研究提交结果未知，不能自动重发；请先核实远端状态。',
   tavily_research_failed: 'Tavily 研究失败，已有材料已保留。',
   agent_model_unavailable: '模型配置已变化或暂不可用。',
-  session_revoked: '设备会话已撤销或到期。',
-  execution_interrupted: '上次执行被中断。',
-  model_output_incomplete: '模型回答被截断或未正常结束。',
+  scope_required: '材料可能超过当前模型的处理范围，请减少材料或更换模型后继续。',
+  session_revoked: '登录已失效，请重新登录后继续。',
+  execution_interrupted: '上次处理意外中断。',
+  model_output_incomplete: '模型未能完整返回，本次处理已暂停。',
   model_execution_failed: '模型未能完成回答。',
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
   research_check_failed: '研究结果未通过完成自检。',
@@ -69,12 +70,12 @@ export function TaskBanner({
           ? '已排队 · 当前任务完成后开始'
           : limit
             ? blocker === 'payload_too_large'
-              ? '回答大小超过上限，已停止。已生成的内容保留。'
-              : '执行预算已用尽，已有内容已保留。'
+              ? '生成内容已达到本次长度上限，当前结果已保留。'
+              : '本次处理已达到执行上限，当前结果已保留。'
             : stopped
               ? '已停止 · 已生成的内容保留'
               : blocked
-                ? `受阻 · ${(blocker && reasons[blocker]) || '任务尚未完成。'}继续任务会使用新预算，保留已有内容。`
+                ? (blocker && reasons[blocker]) || '处理已暂停，请稍后继续。'
                 : '已停止 · 已生成的内容保留'}
       </span>
       {queued && (

@@ -106,11 +106,11 @@ for (const [label, action] of [
 }
 const parent: DocumentSnapshot = {
   id: 'fixture-parent',
-  workspaceId: 'fixture-workspace',
+  ownerId: 'fixture-workspace',
   title: '原页面',
   revision: 1,
   updatedAt: new Date().toISOString(),
-  contentSchemaVersion: 5,
+  contentSchemaVersion: 10,
   content: createEmptyDocument('fixture-parent-block'),
 };
 const other = { ...parent, id: 'fixture-other', title: '另一页面', content: createEmptyDocument('other-block') };
@@ -182,7 +182,7 @@ const versions: DocumentVersionApi = {
       id: crypto.randomUUID(),
       documentId,
       revision,
-      contentSchemaVersion: 5,
+      contentSchemaVersion: 10,
       title: documents.get(documentId)!.title,
       actorId: 'fixture',
       source: 'web',

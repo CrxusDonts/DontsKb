@@ -7,7 +7,6 @@ import {
   extractSearchBlocks,
   toMarkdown,
   parseVersionedDocument,
-  migrateEditorDocument,
   extractInternalDocumentLinks,
   extractAssetReferences,
 } from '../../../src';
@@ -80,11 +79,8 @@ it('keeps folded summaries, links and assets in projections and rejects an older
       },
     ],
   });
-  expect(() => parseVersionedDocument(content, 4)).toThrow(/unknown node type/);
-  expect(migrateEditorDocument(content, 5)).toEqual({
-    content,
-    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-  });
+  expect(() => parseVersionedDocument(content, 4)).toThrow(/Unsupported/);
+  expect(parseVersionedDocument(content, CURRENT_CONTENT_SCHEMA_VERSION)).toEqual(content);
   expect(extractSearchBlocks(content)).toEqual([
     { blockId: 'summary', text: '关联页面' },
     { blockId: 'file', text: 'notes.txt' },
@@ -112,16 +108,13 @@ it('keeps version-four content unchanged and rejects version-five alignment misl
     type: 'doc',
     content: [{ type: 'paragraph', attrs: { blockId: 'old' }, content: [{ type: 'text', text: 'keep' }] }],
   };
-  expect(migrateEditorDocument(old, 4)).toEqual({
-    content: old,
-    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
-  });
+  expect(parseVersionedDocument(old, CURRENT_CONTENT_SCHEMA_VERSION)).toEqual(old);
   expect(() =>
     parseVersionedDocument(
       { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'aligned', textAlign: 'center' } }] },
       4,
     ),
-  ).toThrow(/unknown attribute/);
+  ).toThrow(/Unsupported/);
 });
 
 it('splits a merged cell into distinct identities and restores the merged content on undo', () => {

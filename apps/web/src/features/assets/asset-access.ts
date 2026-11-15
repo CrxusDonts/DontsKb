@@ -44,6 +44,67 @@ export function createAssetAccess(deps: AssetAccessDependencies) {
   return {
     scope,
     load,
+    async probe(assetId: string, callerSignal: AbortSignal) {
+      const scoped = scope(callerSignal);
+      const deadline = new AbortController();
+      const timeout = setTimeout(() => deadline.abort(), 15000);
+      const signal = AbortSignal.any([scoped, deadline.signal]);
+      const wait = <T>(promise: Promise<T>): Promise<T> =>
+        new Promise((resolve, reject) => {
+          if (signal.aborted) {
+            reject(new DOMException('读取已中止。', 'AbortError'));
+            return;
+          }
+          const abort = () => reject(new DOMException('读取已中止。', 'AbortError'));
+          signal.addEventListener('abort', abort, { once: true });
+          promise.then(
+            value => {
+              signal.removeEventListener('abort', abort);
+              resolve(value);
+            },
+            error => {
+              signal.removeEventListener('abort', abort);
+              reject(error);
+            },
+          );
+        });
+      try {
+        signal.throwIfAborted();
+        const url = new URL(`/api/v1/assets/${encodeURIComponent(assetId)}/content`, deps.origin).href;
+        const response = await wait(
+          deps.fetch(url, { signal, cache: 'no-store', credentials: 'omit', redirect: 'error' }),
+        );
+        if (!response.ok) {
+          void response.body?.cancel();
+          throw new Error('无法读取文件，请重试。');
+        }
+        const reader = response.body?.getReader();
+        let empty = true;
+        if (reader) {
+          try {
+            for (;;) {
+              const first = await wait(reader.read());
+              if (first.done) break;
+              if (first.value.byteLength > 0) {
+                empty = false;
+                break;
+              }
+            }
+          } finally {
+            void reader.cancel().catch(() => {});
+          }
+        }
+        if (empty) {
+          const metadata = backendData(
+            await wait(deps.apiClient.GET('/api/v1/assets/{id}', { params: { path: { id: assetId } }, signal })),
+          );
+          if (metadata.size !== 0) throw new Error('文件内容不完整，请重试。');
+        }
+        signal.throwIfAborted();
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
     dispose() {
       blocked = true;
       generation.abort();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrateEditorDocument, parseVersionedDocument } from '../../src/content-version';
+import { parseVersionedDocument } from '../../src/content-version';
 import { validateContentAttributes } from '../../src/content-validation';
 import { toMarkdown, fromMarkdown } from '../../src/markdown/markdown-codec';
 
@@ -26,15 +26,15 @@ const mermaid = {
 describe('media layout format 9', () => {
   it('keeps format 8 unchanged, explicitly upgrades, and rejects new attributes on old versions', () => {
     const old = { type: 'doc', content: [html, mermaid] };
-    expect(parseVersionedDocument(old, 8)).toEqual(old);
-    expect(migrateEditorDocument(old, 8)).toEqual({ content: old, contentSchemaVersion: 10 });
+    expect(() => parseVersionedDocument(old, 8)).toThrow(/Unsupported/);
+    expect(parseVersionedDocument(old, 10)).toEqual(old);
     for (const block of [html, mermaid]) {
       const attrs = { ...block.attrs, widthPercent: 55, alignment: 'center' };
-      expect(validateContentAttributes(block.type, attrs, 9)).toEqual([]);
-      expect(validateContentAttributes(block.type, attrs, 8).map(issue => issue.code)).toContain('unknown_attribute');
+      expect(validateContentAttributes(block.type, attrs, 10)).toEqual([]);
+      expect(validateContentAttributes(block.type, attrs, 8).map(issue => issue.code)).toContain('unsupported_version');
       for (const widthPercent of [0, 19, 101, 42.5, '50'])
-        expect(validateContentAttributes(block.type, { ...attrs, widthPercent }, 9).length).toBeGreaterThan(0);
-      expect(validateContentAttributes(block.type, { ...attrs, alignment: 'float' }, 9).length).toBeGreaterThan(0);
+        expect(validateContentAttributes(block.type, { ...attrs, widthPercent }, 10).length).toBeGreaterThan(0);
+      expect(validateContentAttributes(block.type, { ...attrs, alignment: 'float' }, 10).length).toBeGreaterThan(0);
     }
   });
 

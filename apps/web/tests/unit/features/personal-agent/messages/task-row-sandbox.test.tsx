@@ -67,3 +67,96 @@ it('leaves stopping to the composer instead of duplicating it in the message', (
   expect(screen.queryByRole('button', { name: /^停止$/ })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '执行详情' })).toBeVisible();
 });
+
+it('shows the task frozen limits and current-round actual attempts instead of legacy constants', () => {
+  const task = {
+    id: 'task',
+    goal: '架构图',
+    kind: 'agent',
+    status: 'completed',
+    goalRevision: 1,
+    materials: [],
+    proposals: [],
+    modelRequests: 200,
+    toolCalls: 300,
+    activeMillis: 2000,
+    historyTurns: 0,
+    historyOmitted: 0,
+    executionPolicy: {
+      budgetEpoch: 2,
+      limits: { modelRequests: 128, toolCalls: 512, activeMillis: 3600000, outputTokens: 1048576 },
+    },
+    executionUsage: { modelAttempts: 3, toolAttempts: 5 },
+  } as unknown as PersonalTask;
+  render(
+    <TaskRow
+      task={task}
+      busy={false}
+      cancel={vi.fn()}
+      action={vi.fn()}
+      material={vi.fn()}
+      pendingEdit={() => null}
+      proposalApi={{} as never}
+      approvalScope="scope"
+      refreshAfterWrite={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
+  const details = screen.getByRole('dialog', { name: '任务详情' });
+  expect(within(details).getByText('本次处理用量')).toBeVisible();
+  expect(within(details).getByLabelText('本次处理请求次数')).not.toHaveTextContent('用时');
+  expect(within(details).getByText('任务累计用时 2 秒')).toBeVisible();
+  expect(within(details).getByText('3 次')).toBeVisible();
+  expect(within(details).getByText('5 次')).toBeVisible();
+  expect(within(details).getByText('128 次')).toBeVisible();
+  expect(within(details).getByText('512 次')).toBeVisible();
+  expect(within(details).getByText('60 分钟')).toBeVisible();
+  expect(within(details).queryByText(/32 次工具调用|300 秒/)).not.toBeInTheDocument();
+});
+
+it('shows retained output allowance and unknown requests without presenting zero as verified consumption', () => {
+  const task = {
+    id: 'task',
+    goal: '架构图',
+    kind: 'agent',
+    status: 'completed',
+    goalRevision: 1,
+    materials: [],
+    proposals: [],
+    modelRequests: 3,
+    toolCalls: 4,
+    activeMillis: 1000,
+    historyTurns: 0,
+    historyOmitted: 0,
+    executionUsage: {
+      modelAttempts: 3,
+      toolAttempts: 4,
+      modelCharges: 3,
+      toolCharges: 4,
+      outputTokensUsed: 0,
+      outputTokensReserved: 49152,
+      outputUsageUnknownAttempts: 3,
+    },
+  } as unknown as PersonalTask;
+  render(
+    <TaskRow
+      task={task}
+      busy={false}
+      cancel={vi.fn()}
+      action={vi.fn()}
+      material={vi.fn()}
+      pendingEdit={() => null}
+      proposalApi={{} as never}
+      approvalScope="scope"
+      refreshAfterWrite={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
+  const usage = within(screen.getByRole('dialog', { name: '任务详情' })).getByRole('group', { name: '输出用量' });
+  expect(within(usage).getByText('保留额度')).toBeVisible();
+  expect(within(usage).getByText('49,152 tokens')).toBeVisible();
+  expect(within(usage).getByText('用量未知')).toBeVisible();
+  expect(within(usage).getByText('3 次请求')).toBeVisible();
+  expect(within(usage).queryByText('已核对输出')).not.toBeInTheDocument();
+  expect(within(usage).queryByText('0 tokens')).not.toBeInTheDocument();
+});

@@ -7,7 +7,7 @@ import { useCaptureApi } from '../captures/capture-api';
 import { AreaNav } from './area-nav';
 import { useCaptureInboxCount } from './use-capture-inbox-count';
 
-export type ShellArea = 'knowledge' | 'captures' | 'agent' | 'settings';
+export type ShellArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 export interface SidebarProps {
   active: ShellArea;
   onNavigate: (href: string) => void;

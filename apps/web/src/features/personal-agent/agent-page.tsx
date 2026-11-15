@@ -3,13 +3,17 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { WorkspaceShell } from '../workspace/workspace-shell';
-import { AgentConversation } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
+import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { usePersonalAgent } from './runtime/use-personal-agent';
+
+const AgentConversation = lazy(() =>
+  import('./conversation/agent-conversation').then(module => ({ default: module.AgentConversation })),
+);
 
 export default function AgentPage({ c, task, proposal }: AgentSearch) {
   const [locationRequest, setLocationRequest] = useState(0);
@@ -31,6 +35,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
   const duration = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   const history = (closeSidebar: () => void) => (
     <AgentHistory
+      scope={agent.approvalScope}
       conversations={(agent.list.data ?? []).map(item =>
         item.id === agent.snapshot?.conversation.id ? { ...item, attention: conversationAttention(tasks) } : item,
       )}
@@ -85,22 +90,24 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       editor={
         <section className="flex min-h-0 flex-1 flex-col" aria-label="Agent 完整页">
           <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-            <AgentConversation
-              agent={agent}
-              focusTarget={
-                c && task
-                  ? {
-                      conversationId: c,
-                      taskId: task,
-                      proposalId: proposal,
-                      requestKey: JSON.stringify([c, task, proposal, locationRequest]),
-                    }
-                  : undefined
-              }
-              onClearFocus={() =>
-                void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
-              }
-            />
+            <Suspense fallback={<AgentRouteLoading />}>
+              <AgentConversation
+                agent={agent}
+                focusTarget={
+                  c && task
+                    ? {
+                        conversationId: c,
+                        taskId: task,
+                        proposalId: proposal,
+                        requestKey: JSON.stringify([c, task, proposal, locationRequest]),
+                      }
+                    : undefined
+                }
+                onClearFocus={() =>
+                  void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
+                }
+              />
+            </Suspense>
           </div>
         </section>
       }

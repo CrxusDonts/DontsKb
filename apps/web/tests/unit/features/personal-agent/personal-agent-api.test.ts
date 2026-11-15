@@ -1,6 +1,8 @@
 import { createBackendClient } from '@dontskb/api-client';
 import { expect, it, vi } from 'vitest';
 import { createPersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
+import { TaskResyncRequired } from '../../../../src/features/personal-agent/runtime/task-stream';
+
 it('submits attached identities without a task kind', async () => {
   const POST = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: {} } });
   const api = createPersonalAgentApi(
@@ -18,4 +20,62 @@ it('submits attached identities without a task kind', async () => {
       contextCaptureIds: ['capture'],
     },
   });
+});
+
+it.each([false, true])('expires a silent observation while respecting heartbeats=%s', async heartbeat => {
+  vi.useFakeTimers();
+  let source!: ReadableStreamDefaultController<Uint8Array>;
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      source = controller;
+    },
+    cancel,
+  });
+  const transport = vi.fn().mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+  const api = createPersonalAgentApi({} as ReturnType<typeof createBackendClient>, transport, 'http://local');
+  let failure: unknown;
+  const pending = api
+    .observe('c', 0, new AbortController().signal)
+    .next()
+    .catch(error => {
+      failure = error;
+    });
+  try {
+    if (heartbeat) {
+      await vi.advanceTimersByTimeAsync(20000);
+      source.enqueue(new TextEncoder().encode('event: heartbeat\ndata: {"sequence":0}\n\n'));
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(failure).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(10001);
+    } else await vi.advanceTimersByTimeAsync(30001);
+    expect(failure).toBeInstanceOf(TaskResyncRequired);
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally {
+    try {
+      source.close();
+    } catch {
+      /* The deadline already cancelled the stream. */
+    }
+    await pending;
+    vi.useRealTimers();
+  }
+});
+
+it('cancels a pending body read immediately when its owner aborts', async () => {
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({ cancel });
+  const transport = vi.fn().mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+  const controller = new AbortController();
+  const api = createPersonalAgentApi({} as ReturnType<typeof createBackendClient>, transport, 'http://local');
+  const pending = api
+    .observe('c', 0, controller.signal)
+    .next()
+    .catch(error => error);
+  await Promise.resolve();
+  await Promise.resolve();
+  controller.abort();
+  await pending;
+  expect(cancel).toHaveBeenCalledOnce();
 });

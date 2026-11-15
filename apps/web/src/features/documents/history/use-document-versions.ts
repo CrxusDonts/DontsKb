@@ -1,5 +1,5 @@
 import { backendData, createBackendClient } from '@dontskb/api-client';
-import { type ContentSchemaVersion, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
+import { type EditorDocument, parseEditorDocument } from '@dontskb/editor';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
@@ -18,7 +18,7 @@ export type DocumentVersionReason =
 export interface DocumentVersionMetadata {
   revision: number;
   title: string;
-  contentSchemaVersion: ContentSchemaVersion;
+  contentSchemaVersion: number;
   savedAt?: string;
   checkpointedAt?: string;
   summary?: string;

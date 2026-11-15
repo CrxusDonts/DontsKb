@@ -1,8 +1,8 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { BookOpen, Inbox, Search, Sparkles } from 'lucide-react';
-import { personalAgentEnabled } from '../../app/capabilities';
+import { Search } from 'lucide-react';
 import { navigateFromLink } from './area-nav';
 import type { ShellArea } from './sidebar';
+import { workspaceAreas } from './workspace-areas';
 
 export function MobileNav({
   active,
@@ -13,11 +13,7 @@ export function MobileNav({
   onNavigate: (href: string) => void;
   onSearch: () => void;
 }) {
-  const items = [
-    { area: 'knowledge', href: '/', label: '知识库', icon: BookOpen },
-    { area: 'captures', href: '/captures', label: '收集箱', icon: Inbox },
-    ...(personalAgentEnabled() ? [{ area: 'agent', href: '/agent', label: 'Agent', icon: Sparkles }] : []),
-  ];
+  const items = workspaceAreas();
   const itemClass = (area: string) =>
     cn(
       'flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 border-0 bg-transparent text-[10.5px] no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring',

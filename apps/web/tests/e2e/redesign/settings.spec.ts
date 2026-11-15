@@ -1,5 +1,5 @@
-import { loginAsOwner } from '../support/auth';
 import { expect, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the existing Java test backend.');
@@ -105,11 +105,6 @@ test('Agent, connections and devices use independent settings groups without acc
   });
   const settings = page.getByRole('region', { name: '设置', exact: true });
   await expect(settings.getByRole('heading').first()).toBeVisible();
-  // 只有后端启用 Agent，或开发服务器设置 VITE_AGENT_PREVIEW=true，才会显示 Agent 分类。
-  test.skip(
-    !(await settings.getByRole('heading', { name: 'Agent', exact: true }).isVisible()),
-    'Agent 未启用：需要后端 Agent 能力或以 VITE_AGENT_PREVIEW=true 启动开发服务器。',
-  );
   const memory = settings.getByRole('group', { name: '长期记忆', exact: true });
   await expect(memory.getByRole('switch', { name: '长期记忆' })).toBeEnabled();
   await expect(settings.getByRole('tab')).toHaveCount(0);
@@ -199,7 +194,7 @@ test('Agent, connections and devices use independent settings groups without acc
     route.fulfill({ json: { code: 'success', desc: '成功', data: [] } }),
   );
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto('/settings?section=agent&tab=permissions');
+  await page.goto('/settings?section=connections&tab=permissions');
   await expect(settings.getByRole('heading', { name: '连接与授权', exact: true })).toBeVisible();
   releaseConnections();
   await expect(connections.getByText('只读布局测试连接 7', { exact: true })).toBeAttached();
@@ -311,7 +306,6 @@ test('blog settings guard category navigation and expose all available categorie
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  const returnPath = new URL(page.url()).pathname;
   await page.getByRole('button', { name: '账户与设置', exact: true }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   const settings = page.getByRole('region', { name: '设置', exact: true });
@@ -335,18 +329,17 @@ test('blog settings guard category navigation and expose all available categorie
     document.documentElement.dataset.theme = 'light';
   });
   const categories = settings.getByRole('navigation', { name: '设置分类' });
-  const agentEnabled = await categories.getByRole('button', { name: 'Agent', exact: true }).count();
   const allCategories = [
     ['general', '通用'],
     ['agent', 'Agent'],
+    ['models', '模型服务'],
     ['data', '数据管理'],
     ['connections', '连接与授权'],
-    ['blog', '博客'],
     ['devices', '设备与会话'],
     ['trash', '回收站'],
     ['shortcuts', '快捷键'],
   ];
-  const available = allCategories.filter(([slug]) => agentEnabled || !['agent', 'connections'].includes(slug!));
+  const available = allCategories;
   await expect(categories.getByRole('button')).toHaveText(available.map(([, label]) => label!));
   for (const [slug, label] of available) {
     await categories.getByRole('button', { name: label!, exact: true }).click();
@@ -366,37 +359,30 @@ test('blog settings guard category navigation and expose all available categorie
   await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
   await expect(page).toHaveURL(/section=trash/);
   await expect(page.getByRole('dialog', { name: '回收站', exact: true })).toHaveCount(0);
-  await categories.getByRole('button', { name: '博客', exact: true }).click();
-  const field = settings.getByRole('textbox', { name: '站点名称', exact: true });
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '博客' }).first().click();
+  await expect(page).toHaveURL(/\/publishing/);
+  const blog = page.getByRole('region', { name: '博客管理' });
+  const field = blog.getByRole('textbox', { name: '站点名称', exact: true });
   await expect(field).toBeVisible();
-  await expect(categories.getByRole('button', { name: '博客', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(categories.getByRole('button', { name: '博客', exact: true })).toHaveCSS(
-    'background-color',
-    'rgb(237, 243, 239)',
-  );
   await expect(field).toBeEnabled();
-  await expect(settings.getByRole('button', { name: '重新读取', exact: true })).toBeEnabled();
+  await expect(blog.getByRole('button', { name: '重新读取', exact: true })).toBeEnabled();
   await page.screenshot({ path: `${shots}/settings-blog.png` });
-  await expect(settings.getByRole('textbox', { name: '关于页正文', includeHidden: true })).toBeHidden();
+  await expect(blog.getByRole('textbox', { name: '关于页正文', includeHidden: true })).toBeHidden();
   const original = await field.inputValue();
   await field.fill(`redesign-settings-${Date.now()}`);
-  await expect(settings.getByText('有未保存的修改')).toBeVisible();
-  await categories.getByRole('button', { name: '通用', exact: true }).click();
+  await expect(blog.getByText('有未保存的修改')).toBeVisible();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '知识库' }).first().click();
   const confirmation = page.getByRole('dialog');
-  await expect(confirmation).toContainText('站点草稿尚未保存');
+  await expect(confirmation).toContainText('站点资料尚未保存');
   await confirmation.getByRole('button', { name: '继续编辑', exact: true }).click();
-  await expect(page).toHaveURL(/section=blog/);
+  await expect(page).toHaveURL(/\/publishing/);
   await expect(field).not.toHaveValue(original);
-  await settings.getByRole('button', { name: '重新读取', exact: true }).click();
+  await blog.getByRole('button', { name: '重新读取', exact: true }).click();
   await confirmation.getByRole('button', { name: '重新读取', exact: true }).click();
   await expect(field).toHaveValue(original);
-  await expect(settings.getByText('有未保存的修改')).toHaveCount(0);
-  // 隐藏但未卸载的博客设置页再次打开时应保留本地草稿。
-  await categories.getByRole('button', { name: '通用', exact: true }).click();
-  await categories.getByRole('button', { name: '博客', exact: true }).click();
-  await expect(field).toHaveValue(original);
-  await settings.getByRole('tab', { name: '文章管理', exact: true }).click();
-  const status = settings.getByRole('combobox', { name: '文章状态' });
+  await expect(blog.getByText('有未保存的修改')).toHaveCount(0);
+  await blog.getByRole('tab', { name: '文章管理', exact: true }).click();
+  const status = blog.getByRole('combobox', { name: '文章状态' });
   await status.dispatchEvent('compositionstart');
   await status.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
   await expect(page.getByRole('listbox')).toHaveCount(0);
@@ -428,9 +414,9 @@ test('blog settings guard category navigation and expose all available categorie
       },
     });
   });
-  await settings.getByRole('tab', { name: '标签管理', exact: true }).click();
-  await settings.getByRole('button', { name: '重新读取标签', exact: true }).click();
-  const editTag = settings.getByRole('button', { name: '重命名 设置验收', exact: true });
+  await blog.getByRole('tab', { name: '标签管理', exact: true }).click();
+  await blog.getByRole('button', { name: '重新读取标签', exact: true }).click();
+  const editTag = blog.getByRole('button', { name: '重命名 设置验收', exact: true });
   await expect(editTag).toBeEnabled();
   await editTag.click();
   const tagDialog = page.getByRole('dialog', { name: '重命名标签 · 设置验收' });
@@ -444,6 +430,8 @@ test('blog settings guard category navigation and expose all available categorie
   await page.keyboard.press('Escape');
   await expect(tagDialog).toHaveCount(0);
   await expect(editTag).toBeFocused();
+  await page.getByRole('button', { name: '账户与设置', exact: true }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await page.setViewportSize({ width: 375, height: 800 });
   const select = settings.getByRole('combobox', { name: '设置分类' });
   await expect(select).toBeVisible();
@@ -455,6 +443,6 @@ test('blog settings guard category navigation and expose all available categorie
   await page.screenshot({ path: `${shots}/settings-mobile.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await settings.getByRole('link', { name: '返回', exact: true }).click();
-  await expect(page).toHaveURL(url => url.pathname === returnPath);
+  await expect(page).toHaveURL(url => url.pathname === '/publishing');
   expect(writes).toBe(0);
 });

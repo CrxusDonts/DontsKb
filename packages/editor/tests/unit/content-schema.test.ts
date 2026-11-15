@@ -265,7 +265,7 @@ describe('editor document contract', () => {
         },
         1,
       ),
-    ).toThrow(/unknown node type/);
+    ).toThrow(/Unsupported/);
   });
 
   it('rejects version 2 highlight marks when validating the version 1 schema', () => {
@@ -283,7 +283,7 @@ describe('editor document contract', () => {
         },
         1,
       ),
-    ).toThrow(/unknown mark type/);
+    ).toThrow(/Unsupported/);
   });
 
   it.each([

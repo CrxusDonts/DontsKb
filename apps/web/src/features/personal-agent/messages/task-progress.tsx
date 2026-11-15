@@ -1,7 +1,9 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
+import { MessageHistory } from './message-history';
 
 const tools: Record<string, string> = {
   prepare_document_artifact: '生成图表作品',
@@ -30,7 +32,7 @@ const tools: Record<string, string> = {
   read_document_blocks: '读取文章结构',
   get_document_capabilities: '了解文章格式',
   inspect_document_candidate: '检查文章候选',
-  request_document_approval: '请求文章确认',
+  apply_document_candidate: '保存文章',
   prepare_document_edit: '生成修改候选',
   prepare_document_create: '生成文章候选',
   read_capture: '读取收集条目',
@@ -52,11 +54,13 @@ export function TaskProgress({
   hasText,
   executionActions,
   api,
+  scope,
 }: {
   task: PersonalTask;
   hasText: boolean;
   executionActions?: ReactNode | undefined;
   api?: ExecutionApi | undefined;
+  scope?: string | undefined;
 }) {
   const [showAll, setShowAll] = useState(false);
   const active = task.status === 'running' || task.status === 'stopping';
@@ -66,11 +70,18 @@ export function TaskProgress({
   const [expanded, setExpanded] = useState(active && live.length > 0);
   const [saved, setSaved] = useState<ExecutionItem[]>([]);
   const [cursor, setCursor] = useState<string>();
-  const [historyError, setHistoryError] = useState(false);
+  const [historyError, setHistoryError] = useState<'initial' | 'more' | null>(null);
+  const historyRequest = useRef(0);
+  const earlierAbort = useRef<AbortController | null>(null);
+  const [savedTask, setSavedTask] = useState(task.id);
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
   const approvalRevision = (task.proposals ?? []).map(proposal => `${proposal.id}:${proposal.status}`).join('|');
   const autoOpened = useRef(false);
+  const manuallyClosed = useRef(false);
+  useEffect(() => {
+    manuallyClosed.current = false;
+  }, [task.id]);
   useEffect(() => {
     if (!active) {
       setExpanded(false);
@@ -78,27 +89,38 @@ export function TaskProgress({
     }
   }, [active]);
   useEffect(() => {
-    if ((!expanded && !active) || !api?.executionItems) return;
+    if ((!expanded && (!active || manuallyClosed.current)) || !api?.executionItems) return;
     const abort = new AbortController();
+    const request = ++historyRequest.current;
+    earlierAbort.current?.abort();
+    if (savedTask !== task.id) {
+      setSaved([]);
+      setCursor(undefined);
+      setSavedTask(task.id);
+    }
     setLoading(true);
-    setHistoryError(false);
+    setHistoryError(null);
     void api
       .executionItems(task.id, undefined, abort.signal)
       .then(page => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || request !== historyRequest.current) return;
         setSaved(page.items);
         setCursor(page.nextCursor);
       })
       .catch(() => {
-        if (!abort.signal.aborted) setHistoryError(true);
+        if (!abort.signal.aborted && request === historyRequest.current) setHistoryError('initial');
       })
       .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
+        if (!abort.signal.aborted && request === historyRequest.current) setLoading(false);
       });
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      earlierAbort.current?.abort();
+      historyRequest.current++;
+    };
   }, [task.id, expanded, active, api, reload, approvalRevision]);
   const merged = new Map<string, ExecutionItem>();
-  for (const item of [...[...saved].reverse(), ...live]) {
+  for (const item of [...[...(savedTask === task.id ? saved : [])].reverse(), ...live]) {
     const previous = merged.get(item.id);
     if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
   }
@@ -113,16 +135,20 @@ export function TaskProgress({
   }, [active, hasItems]);
   async function earlier() {
     if (!api || !cursor || loading) return;
+    const abort = new AbortController();
+    earlierAbort.current = abort;
+    const request = ++historyRequest.current;
     setLoading(true);
-    setHistoryError(false);
+    setHistoryError(null);
     try {
-      const page = await api.executionItems(task.id, cursor);
+      const page = await api.executionItems(task.id, cursor, abort.signal);
+      if (abort.signal.aborted || request !== historyRequest.current) return;
       setSaved(old => [...page.items, ...old]);
       setCursor(page.nextCursor);
     } catch {
-      setHistoryError(true);
+      if (!abort.signal.aborted && request === historyRequest.current) setHistoryError('more');
     } finally {
-      setLoading(false);
+      if (!abort.signal.aborted && request === historyRequest.current) setLoading(false);
     }
   }
 
@@ -130,6 +156,8 @@ export function TaskProgress({
     active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
   const seconds = Math.floor(task.activeMillis / 1000);
   const elapsed = `用时 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+  const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
+  const attemptScope = task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1 ? '本次处理' : '';
   const title =
     task.status === 'stopping'
       ? '正在停止'
@@ -141,8 +169,8 @@ export function TaskProgress({
           ? '正在回复'
           : seconds > 0
             ? elapsed
-            : task.toolCalls > 0
-              ? `调用了 ${task.toolCalls} 次工具`
+            : toolAttempts > 0
+              ? `${attemptScope}调用了 ${toolAttempts} 次工具`
               : '查看步骤';
   const groups: { key: string; action: string; count: number }[] = [];
   const seen = new Set<string>();
@@ -167,7 +195,19 @@ export function TaskProgress({
         onToggle={event => setExpanded(event.currentTarget.open)}
         className="group/process min-w-0"
       >
-        <summary className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-kb-control py-1 pr-2 transition-colors hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&::-webkit-details-marker]:hidden">
+        <summary
+          onClick={event => {
+            event.preventDefault();
+            manuallyClosed.current = expanded;
+            setExpanded(!expanded);
+            if (expanded) {
+              earlierAbort.current?.abort();
+              historyRequest.current++;
+              setLoading(false);
+            }
+          }}
+          className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-kb-control py-1 pr-2 transition-colors hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&::-webkit-details-marker]:hidden"
+        >
           {moving ? (
             <LoaderCircle
               data-testid="agent-activity-indicator"
@@ -186,15 +226,20 @@ export function TaskProgress({
           )}
         </summary>
         <div className="mt-1 ml-2 max-w-[70ch] border-l border-kb-line py-1 pl-4">
+          <MessageHistory key={`${scope ?? ''}:${task.id}:${task.goalRevision}`} task={task} api={api} />
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
             {read.length > 0 && <span>已阅读 {read.length} 个来源</span>}
-            {task.toolCalls > 0 && <span>工具调用 {task.toolCalls} 次</span>}
+            {toolAttempts > 0 && (
+              <span>
+                {attemptScope}工具调用 {toolAttempts} 次
+              </span>
+            )}
             {executionActions && <span className="ml-auto flex items-center">{executionActions}</span>}
           </div>
           {hasItems ? (
             <div className="min-w-0">
               {(active && !showAll ? visibleItems.slice(-6) : visibleItems).map(item => (
-                <ExecutionItemView key={item.id} item={item} api={api} label={label(item.name)} />
+                <ExecutionItemView key={item.id} item={item} api={api} label={label(item.name)} visible={expanded} />
               ))}
               {active && visibleItems.length > 6 && (
                 <button
@@ -225,9 +270,11 @@ export function TaskProgress({
                 </li>
               ))}
             </ol>
-          ) : (
-            <p className="my-2">{task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}</p>
-          )}
+          ) : !historyError && !loading ? (
+            <p className="my-2">
+              {toolAttempts > 0 || task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
+            </p>
+          ) : null}
           {!hasItems && groups.length > 4 && (
             <button
               type="button"
@@ -237,30 +284,26 @@ export function TaskProgress({
               {showAll ? '收起更早的步骤' : '展开更早的步骤'}
             </button>
           )}
-          {cursor && (
-            <button
-              type="button"
-              disabled={loading}
-              className="min-h-9 cursor-pointer border-0 bg-transparent p-0 text-xs text-kb-fg-muted hover:text-kb-fg"
-              onClick={() => void earlier()}
-            >
+          {cursor && !historyError && !loading && (
+            <Button size="sm" variant="ghost" onClick={() => void earlier()}>
               加载更早的步骤
-            </button>
+            </Button>
           )}
           {historyError && (
             <div role="alert" className="mt-2 text-xs">
-              执行详情暂时无法同步。
-              <button
-                type="button"
-                className="min-h-9 cursor-pointer border-0 bg-transparent px-2 text-kb-primary"
-                onClick={() => setReload(value => value + 1)}
+              {historyError === 'more' || hasItems ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => (historyError === 'more' ? void earlier() : setReload(value => value + 1))}
               >
-                重试同步
-              </button>
+                重试
+              </Button>
             </div>
           )}
-          {loading && !hasItems && (
-            <p role="status" className="text-xs">
+          {loading && (
+            <p role="status" className="flex items-center gap-2 text-xs">
+              <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
               正在读取执行详情…
             </p>
           )}
