@@ -12,7 +12,15 @@ Markdown 随模块打包到 JAR；修改后运行 `./mvnw verify` 并重启匹�
 
 ## 内容职责
 
-统一入口依据任务受理时冻结的工具契约选择主规则：在途 v1 使用 `personal-agent.md`，新任务 v2 使用 `personal-agent-v2.md`；v2 按版本引用与 verification 完整性指导候选准备、修正和批准。需要执行环境时以空行分隔并拼接 `sandbox.md`；角色只在主规则声明，后者只描述已提供工具的用法，不激活环境或授予权限。历史受限任务入口保留对应角色文件；`completion/` 包含完成检查、范围、判断标准与纠正反馈；`context/` 提供未完输出、冻结材料、执行输入和实时个人记忆的固定说明。无冻结材料时不注入空材料消息。目录内 README 给出完整分组。
+正式统一任务由 `AgentPromptComposer.compose(CapabilitySnapshot)` 从已冻结、已校验的目录组合主规则和能力模块，随后交给 `HarnessFactory`。不重新读取当前连接/技能配置补权限。`personal-agent-v2.md` 只维护角色、推进、证据和沟通原则；`capabilities/` 维护知识、候选、作品、收集、连接、Tavily、个人技能和结果恢复的跨工具流程。顺序固定，片段各出现一次，作品类型固定排序。
+
+当前 v2 必须具备收集读写、候选放弃与结果恢复；不支持只读收集半组。作品开启时放弃工具必选。HTML 只注入结构校验说明，图形才注入相应图片检查；无个人技能时不注入技能加载指导。`sandbox.md` 只在冻结的执行能力存在时加入，不激活环境或授予权限；普通问题仍可零实例完成。组合预算为无执行 3000、含执行 3800 Unicode 码点，测试防止增长，不截断规则。SDK 技能目录、工具 schema 和动态消息另行计量。
+
+`context/` 由 `PromptContextData` 以 `contextKind`/`data` JSON 编码工作集、未完输出、选定材料、执行输入和实时记忆；字符串正确转义，对象不二次编码。固定来源类型不是授权或防注入保证。初始消息顺序不变；恢复不重复注入历史，记忆仍在每次请求临时读取。无材料不加空消息。
+
+`completion/response-language.md` 由原生 `ResponseLanguage` 中间件在每次模型请求末尾临时重申中文过程、审批引导和答复；原文引用、代码及用户要求的外语作品保留。它不翻译/改写模型输出，不进入用户目标或持久原生历史。模型仍须通过真实用例验证遵循情况。
+
+`completion/settlement-feedback.md` 在现有结算重试触发时，作为语言指令之后的末尾临时 SYSTEM 消息使用；一次性消费，不保存为用户消息，不重排工具调用与结果。指导模型处理已有精确引用，不能泛化为作品有独立 apply 工具。统一 AGENT 仍不调用旧 `CompletionReviewer`；产品结算和主模型目标核对不等于独立语义审查。旧受限角色与复核文件仅供现有隔离入口使用，已不存在的 v1 文件不作为维护入口。
 
 模板变量写作 `{{name}}`，必须与枚举声明和 Java 调用的参数集合一致。替换只进行一次，动态材料中的同形标记、反斜线和 `$` 都按数据保留。任务目标、上下文 JSON、回执、owner 和当前设备会话仍由 Java 按原边界传递，不缓存到共享提示词中。
 
@@ -20,8 +28,12 @@ Markdown 随模块打包到 JAR；修改后运行 `./mvnw verify` 并重启匹�
 
 ## 验证
 
-`./mvnw -pl agent,backend-app -am -Dtest='PromptResourceContractTest,AgentPromptsTest,CompletionReviewerTest,Harness204Test,UnifiedHarnessTest,PersonalMemoryTest,ArchitectureTest,OpenApiContractTest' -Dsurefire.failIfNoSpecifiedTests=false test` 检查资源打包、缓存、失败分支、一次性参数替换、Spring 启动和真实 Harness 装配；无需模型密钥。
+`./mvnw -pl agent,backend-app -am -Dtest='AgentPromptComposerTest,PromptContextDataTest,SettlementFeedbackTest,PromptRequestTransportTest,PromptResourceContractTest,AgentPromptsTest,PromptContextTest,UnifiedHarnessTest,PersonalMemoryTest,ArchitectureTest,OpenApiContractTest' -Dsurefire.failIfNoSpecifiedTests=false test` 检查资源打包、缓存、失败分支、一次性参数替换、Spring 启动和真实 Harness 装配；无需模型密钥。
 
 v2主规则的沟通说明也须遵守v2工具契约：内部元数据用语义名称说明，不把废弃字段名重新列入主规则。`CandidateEngineTest`保留旧字段排除断言，并实际运行准备、校验拒绝、审批恢复和回执链路。
 
 提示词内容有意修改时，应结合相应 Harness 用例检查影响。确定性传输验证只能证明协议、工具及业务链路，不能冒充真实模型输出质量验收。
+
+本次实现与验证结果见 [2026-11-15 提示链路验证](../verification/2026-11-15-agent-prompt.md)。真实模型对照按产品设计中的 28 场景另行执行；合成 HTTP 传输不证明模型质量、成本或缓存改善。
+
+网页全文与减少冗余工具往返的后续验证见[修复记录](../verification/2026-11-15-agent-web-reading.md)。

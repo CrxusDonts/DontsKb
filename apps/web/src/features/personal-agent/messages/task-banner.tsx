@@ -29,6 +29,7 @@ const reasons: Record<string, string> = {
   session_revoked: '登录已失效，请重新登录后继续。',
   execution_interrupted: '上次处理意外中断。',
   model_output_incomplete: '模型未能完整返回，本次处理已暂停。',
+  document_candidate_pending: '文章或作品尚未完成，当前结果已保留。',
   model_execution_failed: '模型未能完成回答。',
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
   research_check_failed: '研究结果未通过完成自检。',

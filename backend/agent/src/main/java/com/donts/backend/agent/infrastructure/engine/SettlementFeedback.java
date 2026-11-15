@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
@@ -15,6 +16,11 @@ import reactor.core.publisher.Flux;
 
 /** 在下一次模型调用注入服务端确定的收口反馈，不持久化为用户消息。 */
 public final class SettlementFeedback implements MiddlewareBase {
+  @Override
+  public int order() {
+    return -101;
+  }
+
   /** 每个执行上下文独有的一次性提示标记。 */
   public static final class Signal {
     /** 是否需要在下一次模型请求中反馈。 */
@@ -49,10 +55,9 @@ public final class SettlementFeedback implements MiddlewareBase {
       Msg feedback =
           Msg.builder()
               .role(MsgRole.SYSTEM)
-              .textContent(
-                  "服务端核对：已有候选或作品尚未完成。请逐个检查已准备的候选和作品，根据用户目标请求批准、完成绑定，或对不再需要的对象使用工具明确放弃；不得假定未绑定对象已交付。")
+              .textContent(AgentPrompt.SETTLEMENT_FEEDBACK.text())
               .build();
-      messages.addFirst(feedback);
+      messages.add(feedback);
     }
     ModelCallInput revised =
         new ModelCallInput(messages, input.tools(), input.options(), input.model());

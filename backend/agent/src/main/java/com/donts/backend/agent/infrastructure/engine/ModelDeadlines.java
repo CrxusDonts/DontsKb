@@ -1,11 +1,12 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import io.agentscope.core.event.ModelCallStartEvent;
 import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** 对模型事件分别施加空闲和不随事件重置的总期限。 */
+/** 首个内容事件等待总期限，输出开始后检查空闲；总期限不随事件重置。 */
 final class ModelDeadlines {
   private ModelDeadlines() {}
 
@@ -15,6 +16,10 @@ final class ModelDeadlines {
             .flatMap(
                 ignored ->
                     Mono.error(new TimeoutException("Model request total deadline exceeded")));
-    return stream.timeout(idle).takeUntilOther(end);
+    return stream
+        .timeout(
+            Mono.delay(total),
+            event -> Mono.delay(event instanceof ModelCallStartEvent ? total : idle))
+        .takeUntilOther(end);
   }
 }

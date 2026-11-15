@@ -4786,6 +4786,7 @@ export interface components {
             sha256: string;
             characters: number;
             readCharacters: number;
+            /** @description UTF-8字节数；网页提取材料最多1MiB，普通知识与连接材料仍最多64KiB，任务累计最多1MiB。 */
             byteSize: number;
             /** Format: uuid */
             captureId: string | null;

@@ -1,0 +1,86 @@
+package com.donts.backend.agent;
+
+import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
+import com.donts.backend.agent.application.mcp.dto.McpScope;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
+import io.agentscope.core.tool.Toolkit;
+import java.util.*;
+
+/** 当前有效快照与正式业务工具夹具，不读取外部配置。 */
+public final class PromptFixtures {
+  private PromptFixtures() {}
+
+  public static CapabilitySnapshot snapshot(
+      Set<String> kinds, boolean sandbox, boolean skills, boolean external) {
+    Set<String> names = new HashSet<>(AgentToolCatalog.ALL_NAMES);
+    if (kinds.isEmpty()) {
+      names.removeAll(
+          Set.of(
+              "prepare_document_artifact",
+              "inspect_document_artifact",
+              "revise_document_artifact",
+              "discard_document_artifact"));
+    }
+    if (!external) {
+      names.removeAll(TavilyOperation.NAMES);
+      names.removeAll(
+          Set.of(
+              "list_connection_tools",
+              "query_connection",
+              "list_connection_actions",
+              "prepare_connection_action"));
+    }
+    if (sandbox) {
+      names.addAll(AgentToolCatalog.SANDBOX_NAMES);
+      if (!skills) names.remove("load_skill_through_path");
+    }
+    Set<String> asks = new HashSet<>(names);
+    asks.retainAll(AgentToolCatalog.WRITES);
+    CodeSkillView skill = CodeSkillView.builder().id("skill").name("fixture").revision(1).build();
+    return CapabilitySnapshot.builder()
+        .schemaVersion(1)
+        .taskId("task")
+        .admissionGoalRevision(1)
+        .kind(TaskKind.AGENT)
+        .toolNames(names)
+        .askToolNames(asks)
+        .artifactKinds(kinds)
+        .mcpScopes(external ? List.of(org.mockito.Mockito.mock(McpScope.class)) : List.of())
+        .skills(skills ? List.of(skill) : List.of())
+        .sandboxEnabled(sandbox)
+        .executionInputs(ExecutionInputs.empty())
+        .toolContractVersion(2)
+        .build();
+  }
+
+  static Toolkit businessToolkit(CapabilitySnapshot snapshot, UnifiedHarnessTest fixture) {
+    Toolkit toolkit = fixture.toolkit();
+    if (!snapshot.artifactKinds().isEmpty()) {
+      for (String name :
+          Set.of(
+              "prepare_document_artifact",
+              "inspect_document_artifact",
+              "revise_document_artifact",
+              "discard_document_artifact")) {
+        toolkit.removeTool(name);
+      }
+      Toolkit artifacts =
+          fixture
+              .currentArtifactTools()
+              .toolkit(fixture.lease, () -> true, snapshot.artifactKinds());
+      for (String name : artifacts.getToolNames()) {
+        toolkit.registerAgentTool(artifacts.getTool(name));
+      }
+    }
+    for (String name : Set.copyOf(toolkit.getToolNames())) {
+      if (!snapshot.toolNames().contains(name)) {
+        toolkit.removeTool(name);
+      }
+    }
+    return toolkit;
+  }
+}

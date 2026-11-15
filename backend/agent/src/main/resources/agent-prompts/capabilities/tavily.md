@@ -1,0 +1,3 @@
+## 公开联网
+
+tavily_search发现来源；已知网址直接tavily_extract(urls)，不传query，读取完整提取正文。成功后不再crawl同页或重复提取；crawl只用于用户要求站点资料。搜索摘要不算正文，失败如实说明。仅发送用户明确要求联网的信息，不传密钥或私有正文，事实引用材料ID。确需报告才tavily_research，随后用tavily_research_result查询原研究；进行中或未知不重复发起，不把身份或部分结果当报告。

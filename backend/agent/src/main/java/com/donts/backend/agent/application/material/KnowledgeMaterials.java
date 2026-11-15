@@ -143,8 +143,23 @@ public class KnowledgeMaterials {
 
   public MaterialContent external(
       ExecutionLease lease, String id, String source, String title, String body) {
-    // 1. 外部工具返回正文也遵循同一材料预算，并先保存不可变材料身份。
     ResearchPolicy.materialBytes(body);
+    return saveExternal(lease, id, source, title, body);
+  }
+
+  /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
+  public MaterialContent webpage(
+      ExecutionLease lease, String id, String source, String title, String body) {
+    if (!source.startsWith("tavily:extract:") && !source.startsWith("tavily:crawl:")) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    ResearchPolicy.webMaterialBytes(body);
+    return saveExternal(lease, id, source, title, body);
+  }
+
+  private MaterialContent saveExternal(
+      ExecutionLease lease, String id, String source, String title, String body) {
+    // 1. 先保存不可变材料身份，存储端统一检查全任务累计预算。
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
       String digest =

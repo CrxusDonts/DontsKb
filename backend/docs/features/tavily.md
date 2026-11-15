@@ -21,7 +21,7 @@ Key只在页面输入和后端请求内存短暂持有，不放入浏览器持�
 | 工具 | 输入与硬边界 | 结果 |
 | --- | --- | --- |
 | tavily_search | query最多400码点；maxResults为1..5，缺省5；可选timeRange为day/week/month/year；basic/general，关闭auto_parameters与自动答案 | 摘要、来源URL、限制 |
-| tavily_extract | urls为1..3个公开HTTP(S) URL，每个最多2048字符；可选query最多400码点；basic/markdown、timeout20秒 | 正文节选与部分失败标记 |
+| tavily_extract | urls为1..3个公开HTTP(S) URL，每个最多2048字符；不接收query；basic/markdown、timeout20秒 | 完整提取正文、来源与部分失败标记 |
 | tavily_crawl | url；可选instructions最多500码点；limit为1..5，缺省3；固定深度1、分支5、不跨域、basic、timeout45秒 | 实际站内页面 |
 | tavily_research | input最多3000码点；固定mini/short/非流式；每任务目标修订最多一笔研究 | 本地researchId和状态，不是完成报告 |
 | tavily_research_result | 原工具返回的本地researchId | 按绑定的原始供应商ID查询；完成后保存实际报告 |
@@ -48,7 +48,11 @@ V36新增agent_tavily_research，保存本地ID、owner/task/goalRevision、输�
 
 ## 材料与引用
 
-结果复用KnowledgeMaterials.external与现有PG/S3，具有材料ID、摘要和字节预算。模型用dontskb-material引用，Web沿原来源卡与查看器展示。清理无效来源/控制字符并限制内容长度：普通正文最多3000 UTF-8字节、最多5来源；研究报告最多16000字节及10来源。节选和部分失败显式标注limitations，不将节选称作完整报告。最终仍由材料服务执行单份64KiB硬校验。大量无效来源可能使重复limitations超限而拒绝保存，此异常响应边界见验证记录的后置问题。
+结果复用KnowledgeMaterials.external与现有PG/S3，具有材料ID、摘要和字节预算。模型用dontskb-material引用，Web沿原来源卡与查看器展示。Search保留最多3000 UTF-8字节的搜索摘要、最多5来源；Research报告仍最多16000字节及10来源，节选与部分失败显式标注limitations。Extract/Crawl清理控制字符后保留供应商返回的完整正文，不再做3000字节裁短。Extract仅接受urls，避免query把完整提取改成相关性分块；已读到正文时无需再用Crawl补同页。
+
+网页正文保存走专用材料入口，单份最多1MiB，任务仍最多20份/1MiB；其他知识/连接材料仍最多64KiB。超过16KiB复用既有私有S3保存、SHA-256完整性校验及owner隔离。V3增量迁移只提高Tavily Extract/Crawl材料的数据库容量，V1不变；公开AgentMaterial.byteSize上限与生成客户端同步。超出供应商512KiB响应或材料/任务预算时明确失败，不静默截断。
+
+“完整提取正文”表示本地不裁短Tavily返回的raw_content，不代表供应商能获取所有动态、登录或受限页面；空正文、失败来源和搜索摘要不能冒充全文。
 
 ## 验证
 
@@ -65,3 +69,5 @@ python3 scripts/test_tavily.py --live --agent-env agent-model.env
 ```
 
 TavilyLiveTest默认跳过；真实接口必须单独启用，不把测试定义当作供应商验收。真实模型如何选择工具、物理设备/输入法/屏幕阅读器和生产发布仍需分别验收。本轮结果与限制见[验证记录](../verification/2026-11-11-tavily-tools.md)。
+
+本轮全文、中文交互与减少往返的验证见[修复记录](../verification/2026-11-15-agent-web-reading.md)。

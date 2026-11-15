@@ -2,13 +2,13 @@ package com.donts.backend.agent.infrastructure.engine.memory;
 
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
+import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.harness.agent.tool.MemoryGetTool;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -39,7 +39,7 @@ public class PersonalMemoryContext {
       Msg memoryMessage =
           Msg.builder()
               .role(MsgRole.USER)
-              .textContent(AgentPrompt.PERSONAL_MEMORY.render(Map.of("memory", memory)))
+              .textContent(PromptContextData.render(AgentPrompt.PERSONAL_MEMORY, memory))
               .build();
       int insertion = 0;
       for (int i = ephemeral.size() - 1; i >= 0; i--) {

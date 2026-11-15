@@ -103,10 +103,26 @@ class WorkspaceMutationCheckpointTest {
     var asks = new java.util.HashSet<String>(expected);
     asks.retainAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.WRITES);
     var snapshot =
-        org.mockito.Mockito.mock(
-            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
-    org.mockito.Mockito.when(snapshot.toolNames()).thenReturn(expected);
-    org.mockito.Mockito.when(snapshot.askToolNames()).thenReturn(asks);
+        com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
+            .schemaVersion(1)
+            .toolContractVersion(2)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .kind(com.donts.backend.agent.domain.task.model.TaskKind.AGENT)
+            .toolNames(expected)
+            .askToolNames(asks)
+            .artifactKinds(
+                Set.copyOf(
+                    com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
+            .mcpScopes(
+                List.of(
+                    org.mockito.Mockito.mock(
+                        com.donts.backend.agent.application.mcp.dto.McpScope.class)))
+            .skills(List.of())
+            .sandboxEnabled(true)
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
     try (var harness =
         execution.harness(
             org.mockito.Mockito.mock(io.agentscope.core.model.Model.class),

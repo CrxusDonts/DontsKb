@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -12,12 +13,42 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
+import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.Model;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 class SelectedTaskModelBoundaryTest {
+  @Test
+  void firstResponseUsesTheBoundTotalDeadlineInsteadOfTheIdleWindow() {
+    var selections = mock(TaskModelSelections.class);
+    var factory = mock(AgentModelFactory.class);
+    var options = mock(ModelExecutionOptions.class);
+    when(options.requestDeadline(anyLong())).thenReturn(Duration.ofSeconds(2));
+    when(options.idleDeadline(anyLong())).thenReturn(Duration.ofMillis(50));
+    when(options.maxOutputTokens()).thenReturn(16384);
+    var binding =
+        ModelRequestBinding.builder()
+            .requestId("delayed-first-response")
+            .dispatchAllowed(true)
+            .options(options)
+            .remaining(new ExecutionBudgetRemaining(600000, 100))
+            .build();
+    when(selections.beginRequest(any(), anyString(), anyBoolean())).thenReturn(binding);
+    var expected = new ChatResponse("response", List.of(), null, null, null);
+    var raw = mock(Model.class);
+    when(raw.stream(anyList(), any(), any()))
+        .thenReturn(Mono.delay(Duration.ofMillis(200)).map(ignored -> expected).flux());
+    when(factory.createBound(binding)).thenReturn(raw);
+    var model = new SelectedTaskModel(selections, factory, ExecutionLease.builder().build());
+    model.setModelGate(new AgentModelGate());
+    assertThat(model.stream(List.of(), List.of(), null).collectList().block(Duration.ofSeconds(3)))
+        .containsExactly(expected);
+  }
+
   @Test
   void missingSharedGateCannotDispatchOrReserve() {
     var selections = mock(TaskModelSelections.class);

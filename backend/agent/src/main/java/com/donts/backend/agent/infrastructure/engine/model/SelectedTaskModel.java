@@ -145,7 +145,7 @@ public class SelectedTaskModel implements Model {
         Mono.delay(total)
             .flatMap(
                 ignored -> Mono.error(new TimeoutException("Model request deadline exceeded")));
-    return response.timeout(idle).takeUntilOther(end);
+    return response.timeout(Mono.delay(total), part -> Mono.delay(idle)).takeUntilOther(end);
   }
 
   private Throwable classifyContextError(Throwable error) {

@@ -48,6 +48,8 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 保存配置的 HTTP 请求显式传入 `reasoningSummary` 布尔值；初始开关关闭表示传 false。严格 JSON 不为缺失的原始布尔值补值，OpenAPI 将其列为必填，保持运行时与公开契约一致。
 
+单次请求的总期限取个人设置与任务剩余时间的较小值。首个模型响应事件可等待到该总期限，框架的“开始调用”事件不提前启动 90 秒空闲倒计时；内容开始后才按至多 90 秒检查事件空闲。持续输出也不能延长总期限。
+
 ## 模型目录与会话选择
 
 `GET/POST /api/v1/agent/model-profiles`读取或创建本人配置，`PUT /api/v1/agent/model-profiles/{profileId}`更新，`PUT /api/v1/agent/model-profiles/default`独立切换默认，`POST /api/v1/agent/model-profiles/{profileId}/archive`归档。写请求携带operationId和相关revision；同操作异输入冲突，精确重放原回执。配置和Key只在保存时验证格式，不自动探测连接或视觉能力。`supportsVision`由用户声明，未声明为未知；包含图片（包括工具结果中嵌套的图片或数据块）的请求在未知/不支持时派发前暂停。

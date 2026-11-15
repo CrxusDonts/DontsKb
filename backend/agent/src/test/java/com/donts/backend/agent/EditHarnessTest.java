@@ -53,7 +53,14 @@ class EditHarnessTest {
                             .defaults())
                     .build())
             .build();
+    var snapshot = PromptFixtures.snapshot(java.util.Set.of(), false, false, false);
     var toolkit = new Toolkit();
+    for (String name : snapshot.toolNames()) {
+      if (!"apply_document_candidate".equals(name)) {
+        toolkit.registerTool(
+            new SchemaOnlyTool(name, name, Map.of("type", "object", "properties", Map.of())));
+      }
+    }
     toolkit.registerTool(
         new SchemaOnlyTool(
             "apply_document_candidate",
@@ -70,14 +77,14 @@ class EditHarnessTest {
             assertThat(messages.getFirst().getTextContent()).contains("candidateRef");
             assertThat(tools)
                 .extracting(ToolSchema::getName)
-                .containsExactly("apply_document_candidate");
+                .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
             if (messages.stream()
                 .anyMatch(
                     message ->
                         message.getContentBlocks(ToolResultBlock.class).stream()
                             .anyMatch(block -> block.getId().equals("propose")))) {
               assertThat(messages.getFirst().getTextContent())
-                  .contains("批准前不能说明已保存", "status=applied", "正式回执", "其他状态不得声称已保存");
+                  .contains("批准前只说已准备", "status=applied", "正式回执", "不再等待确认");
               return Flux.just(
                   ChatResponse.builder()
                       .content(List.of(TextBlock.builder().text("检查剩余目标后交付").build()))
@@ -111,13 +118,7 @@ class EditHarnessTest {
             org.mockito.Mockito.mock(
                 com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
     try (var harness =
-        HarnessFactory.agent(
-            model,
-            new InMemoryAgentStateStore(),
-            toolkit,
-            middleware,
-            java.util.Set.of("apply_document_candidate"),
-            java.util.Set.of("apply_document_candidate"))) {
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot)) {
       var events =
           harness
               .streamEvents("修改", RuntimeContext.builder().userId("owner").sessionId("run").build())

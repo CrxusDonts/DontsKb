@@ -27,6 +27,15 @@ public final class ResearchPolicy {
     return bytes;
   }
 
+  /** 网页正文保持完整；仍受单次供应商响应与任务累计预算约束。 */
+  public static int webMaterialBytes(String body) {
+    int bytes = body.getBytes(StandardCharsets.UTF_8).length;
+    if (bytes > 1048576) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    return bytes;
+  }
+
   public static void materialBudget(int count, long bytes) {
     if (count > 20 || bytes > 1048576L) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);

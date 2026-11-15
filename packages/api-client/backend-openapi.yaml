@@ -12437,7 +12437,8 @@ components:
           type: integer
         byteSize:
           type: integer
-          maximum: 65536
+          maximum: 1048576
+          description: UTF-8字节数；网页提取材料最多1MiB，普通知识与连接材料仍最多64KiB，任务累计最多1MiB。
         captureId:
           type:
             - string

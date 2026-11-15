@@ -10,6 +10,28 @@ import org.junit.jupiter.api.Test;
 
 class TavilyResponseReaderTest {
   @Test
+  void extractionAndCrawlRetainTheWholeBodyIncludingLargeUnicodeTail() {
+    String original = "开头\n" + "正文😀与引号\"\n".repeat(6000) + "\n网页最后一段-END";
+    String body =
+        JsonUtils.toJson(
+            Map.of(
+                "results",
+                List.of(Map.of("url", "https://example.org/article", "raw_content", original)),
+                "failed_results",
+                List.of(
+                    Map.of("url", "https://example.org/missing", "error", "private diagnostic"))));
+    for (TavilyOperation operation : List.of(TavilyOperation.EXTRACT, TavilyOperation.CRAWL)) {
+      Map<?, ?> evidence =
+          JsonUtils.fromJson(TavilyResponseReader.read(operation, body).text(), Map.class);
+      Map<?, ?> source = (Map<?, ?>) ((List<?>) evidence.get("sources")).getFirst();
+      assertThat(source.get("content")).isEqualTo(original);
+      assertThat(source.get("url")).isEqualTo("https://example.org/article");
+      assertThat(evidence.get("limitations").toString()).contains("部分网页提取失败");
+      assertThat(evidence.toString()).doesNotContain("private diagnostic", "3000字节");
+    }
+  }
+
+  @Test
   void researchMustContainAnActualNonblankReport() {
     String body =
         JsonUtils.toJson(

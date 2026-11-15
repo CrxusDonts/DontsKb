@@ -16,4 +16,16 @@ class MaterialBudgetTest {
         .isInstanceOf(RuntimeException.class);
     ResearchPolicy.materialBudget(20, 1048576L);
   }
+
+  @Test
+  void wholeWebBodiesHaveTheirOwnLimitWithoutIncreasingOrdinaryMaterialOrTaskBudgets() {
+    String body = "中文😀".repeat(10000);
+    assertThat(ResearchPolicy.webMaterialBytes(body)).isEqualTo(100000);
+    assertThatThrownBy(() -> ResearchPolicy.materialBytes(body))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(() -> ResearchPolicy.webMaterialBytes("x".repeat(1048577)))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(() -> ResearchPolicy.materialBudget(2, 1048577L))
+        .isInstanceOf(RuntimeException.class);
+  }
 }

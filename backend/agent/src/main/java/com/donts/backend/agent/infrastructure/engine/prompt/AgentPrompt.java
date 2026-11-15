@@ -11,6 +11,32 @@ public enum AgentPrompt {
   ANSWER("answer.md"),
   /** personal-agent-v2.md。 */
   PERSONAL_AGENT_V2("personal-agent-v2.md"),
+  /** 按实际目录装配的跨工具指导。 */
+  KNOWLEDGE("capabilities/knowledge.md"),
+  /** capabilities/document.md。 */
+  DOCUMENT("capabilities/document.md"),
+  /** capabilities/document-artifact.md。 */
+  DOCUMENT_ARTIFACT("capabilities/document-artifact.md", "artifact_kinds"),
+  /** capabilities/document-artifact-html.md。 */
+  DOCUMENT_ARTIFACT_HTML("capabilities/document-artifact-html.md"),
+  /** capabilities/document-artifact-visual.md。 */
+  DOCUMENT_ARTIFACT_VISUAL("capabilities/document-artifact-visual.md", "graphic_kinds"),
+  /** capabilities/capture.md。 */
+  CAPTURE_CAPABILITY("capabilities/capture.md"),
+  /** capabilities/connection-read.md。 */
+  CONNECTION_READ("capabilities/connection-read.md"),
+  /** capabilities/connection-write.md。 */
+  CONNECTION_WRITE("capabilities/connection-write.md"),
+  /** capabilities/tavily.md。 */
+  TAVILY("capabilities/tavily.md"),
+  /** capabilities/sandbox-skills.md。 */
+  SANDBOX_SKILLS("capabilities/sandbox-skills.md"),
+  /** capabilities/result-recovery.md。 */
+  RESULT_RECOVERY("capabilities/result-recovery.md"),
+  /** completion/settlement-feedback.md。 */
+  SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
+  /** completion/response-language.md。 */
+  RESPONSE_LANGUAGE("completion/response-language.md"),
   /** sandbox.md。 */
   SANDBOX("sandbox.md"),
   /** research.md。 */

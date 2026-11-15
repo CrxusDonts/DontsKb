@@ -79,7 +79,7 @@ public record TavilyRequest(TavilyOperation operation, Map<String, Object> param
     Set<String> allowed =
         switch (operation) {
           case SEARCH -> Set.of(QUERY, "maxResults", TIME_RANGE);
-          case EXTRACT -> Set.of(URLS, QUERY);
+          case EXTRACT -> Set.of(URLS);
           case CRAWL -> Set.of(URL, INSTRUCTIONS, LIMIT);
           case RESEARCH -> Set.of(INPUT);
           case RESULT -> Set.of(PARAM_RESEARCH_ID);
@@ -137,9 +137,6 @@ public record TavilyRequest(TavilyOperation operation, Map<String, Object> param
     values.put("format", "markdown");
     values.put(INCLUDE_IMAGES, false);
     values.put("timeout", 20);
-    if (input.containsKey(QUERY)) {
-      values.put(QUERY, text(input, QUERY, 400));
-    }
   }
 
   private static void crawl(Map<String, Object> input, Map<String, Object> values) {

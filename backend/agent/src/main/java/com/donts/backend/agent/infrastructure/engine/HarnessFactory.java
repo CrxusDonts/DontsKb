@@ -1,9 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
 import com.donts.backend.agent.infrastructure.engine.research.ResearchPlanMode;
 import com.donts.backend.agent.infrastructure.engine.research.TrustedSkills;
@@ -89,6 +91,30 @@ public final class HarnessFactory {
       TaskExecutionMiddleware execution,
       Set<String> expected,
       Set<String> asks) {
+    return agent(
+        model, state, toolkit, execution, expected, asks, AgentPrompt.PERSONAL_AGENT_V2.text());
+  }
+
+  /** 正式任务只使用受理时冻结的能力，不从当前服务配置补充规则。 */
+  public static HarnessAgent agent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      CapabilitySnapshot snapshot) {
+    String prompt = AgentPromptComposer.compose(snapshot);
+    return agent(
+        model, state, toolkit, execution, snapshot.toolNames(), snapshot.askToolNames(), prompt);
+  }
+
+  private static HarnessAgent agent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      Set<String> expected,
+      Set<String> asks,
+      String prompt) {
     Set<String> requiredAsks = new HashSet<>(expected);
     requiredAsks.retainAll(AgentToolCatalog.WRITES);
     if (!AgentToolCatalog.ALL_NAMES.containsAll(expected)
@@ -115,7 +141,7 @@ public final class HarnessFactory {
         agentBuilder
             .permissionContext(permissionContext)
             .middleware(execution)
-            .sysPrompt(AgentPrompt.PERSONAL_AGENT_V2.text())
+            .sysPrompt(prompt)
             .build();
     agent.getToolkit().removeTool(WAIT_ASYNC);
     if (!agent.getToolkit().getToolNames().equals(expected)) {
@@ -192,6 +218,58 @@ public final class HarnessFactory {
       List<AgentSkillRepository> repositories,
       Set<String> expected,
       Set<String> asks) {
+    String prompt = AgentPrompt.PERSONAL_AGENT_V2.text() + "\n\n" + AgentPrompt.SANDBOX.text();
+    return sandboxAgent(
+        model,
+        state,
+        toolkit,
+        execution,
+        sandbox,
+        delivery,
+        beforeMutation,
+        repositories,
+        expected,
+        asks,
+        prompt);
+  }
+
+  public static HarnessAgent sandboxAgent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ManagedSandbox sandbox,
+      ArtifactDeliveryTarget delivery,
+      Consumer<ToolCallParam> beforeMutation,
+      List<AgentSkillRepository> repositories,
+      CapabilitySnapshot snapshot) {
+    String prompt = AgentPromptComposer.compose(snapshot);
+    return sandboxAgent(
+        model,
+        state,
+        toolkit,
+        execution,
+        sandbox,
+        delivery,
+        beforeMutation,
+        repositories,
+        snapshot.toolNames(),
+        snapshot.askToolNames(),
+        prompt);
+  }
+
+  private static HarnessAgent sandboxAgent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ManagedSandbox sandbox,
+      ArtifactDeliveryTarget delivery,
+      Consumer<ToolCallParam> beforeMutation,
+      List<AgentSkillRepository> repositories,
+      Set<String> expected,
+      Set<String> asks,
+      String prompt) {
     HarnessSkillMiddleware skills =
         repositories.isEmpty() ? null : new HarnessSkillMiddleware(repositories, toolkit);
     Set<String> allowed =
@@ -232,7 +310,7 @@ public final class HarnessFactory {
             .artifactDeliveryTarget(delivery)
             .permissionContext(context)
             .middleware(execution)
-            .sysPrompt(AgentPrompt.PERSONAL_AGENT_V2.text() + "\n\n" + AgentPrompt.SANDBOX.text())
+            .sysPrompt(prompt)
             .build();
     filesystem.constructed();
     agent.getToolkit().removeTool(WAIT_ASYNC);
@@ -402,6 +480,7 @@ public final class HarnessFactory {
             .model(model)
             .stateStore(state)
             .toolkit(toolkit)
+            .middleware(new ResponseLanguage())
             .middleware(new SettlementFeedback())
             .maxIters(remaining == null ? (sandbox ? 30 : 12) : remaining.maxIterations())
             .maxRetries(1);

@@ -23,6 +23,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
@@ -344,8 +345,7 @@ class UnifiedHarnessTest {
         ModelToolCallFixtures.memory());
   }
 
-  private com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2
-      currentArtifactTools() {
+  com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2 currentArtifactTools() {
     var artifacts = ArtifactFixtures.tools();
     return new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
         artifacts,
@@ -731,15 +731,9 @@ class UnifiedHarnessTest {
             model(
                 (messages, tools) -> {
                   if (requests.incrementAndGet() == 2) {
-                    assertThat(
-                            messages.stream()
-                                .filter(message -> message.getRole() == MsgRole.SYSTEM)
-                                .map(Msg::getTextContent))
-                        .anyMatch(
-                            value ->
-                                value.contains("候选或作品尚未完成")
-                                    && value.contains("逐个")
-                                    && value.contains("明确放弃"));
+                    assertThat(messages.getLast().getRole()).isEqualTo(MsgRole.SYSTEM);
+                    assertThat(messages.getLast().getTextContent())
+                        .isEqualTo(AgentPrompt.SETTLEMENT_FEEDBACK.text());
                   }
                   return text();
                 }));

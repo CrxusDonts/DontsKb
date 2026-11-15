@@ -33,6 +33,7 @@ import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
+import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxLeaseWatch;
@@ -488,9 +489,7 @@ public class AgentScopeEngine implements AgentEngine {
         Msg facts =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent(
-                    AgentPrompt.WORKING_SET.render(
-                        Map.of("working_set", JsonUtils.toJson(lease.workingSet()))))
+                .textContent(PromptContextData.render(AgentPrompt.WORKING_SET, lease.workingSet()))
                 .build();
         input.add(facts);
       }
@@ -500,20 +499,17 @@ public class AgentScopeEngine implements AgentEngine {
           Msg.builder()
               .role(MsgRole.USER)
               .textContent(
-                  AgentPrompt.PREVIOUS_OUTPUT.render(
-                      Map.of("previous_output", lease.previousOutput())))
+                  PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, lease.previousOutput()))
               .build();
       input.add(previousOutput);
     }
     if (lease.requireKind() != TaskKind.ANSWER) {
       List<MaterialView> materials = tasks.materialViews(lease);
       if (!materials.isEmpty()) {
-        String materialsJson = JsonUtils.toJson(materials);
         Msg context =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent(
-                    AgentPrompt.MATERIAL_CONTEXT.render(Map.of("materials", materialsJson)))
+                .textContent(PromptContextData.render(AgentPrompt.MATERIAL_CONTEXT, materials))
                 .build();
         input.add(context);
       }
@@ -525,8 +521,7 @@ public class AgentScopeEngine implements AgentEngine {
           Msg.builder()
               .role(MsgRole.USER)
               .textContent(
-                  AgentPrompt.EXECUTION_INPUTS.render(
-                      Map.of("inputs", JsonUtils.toJson(session.getInputs()))))
+                  PromptContextData.render(AgentPrompt.EXECUTION_INPUTS, session.getInputs()))
               .build();
       input.add(executionInputs);
     }
@@ -559,12 +554,7 @@ public class AgentScopeEngine implements AgentEngine {
           snapshot);
     }
     return HarnessFactory.agent(
-        model,
-        guarded,
-        unifiedToolkit(lease, keepRunning, snapshot),
-        execution,
-        snapshot.toolNames(),
-        snapshot.askToolNames());
+        model, guarded, unifiedToolkit(lease, keepRunning, snapshot), execution, snapshot);
   }
 
   private Toolkit unifiedToolkit(

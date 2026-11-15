@@ -170,16 +170,7 @@ public class SandboxExecution {
         };
     List<AgentSkillRepository> repositories = repository == null ? List.of() : List.of(repository);
     return HarnessFactory.sandboxAgent(
-        model,
-        state,
-        attached,
-        execution,
-        session,
-        target,
-        beforeMutation,
-        repositories,
-        snapshot.toolNames(),
-        snapshot.askToolNames());
+        model, state, attached, execution, session, target, beforeMutation, repositories, snapshot);
   }
 
   public void authorize(ExecutionLease lease, DemandSandbox session) {

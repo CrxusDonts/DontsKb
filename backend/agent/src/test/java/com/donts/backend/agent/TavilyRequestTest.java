@@ -10,6 +10,16 @@ import org.junit.jupiter.api.Test;
 
 class TavilyRequestTest {
   @Test
+  void extractionCannotUseQueryToReplaceFullTextWithRankedSnippets() {
+    assertThatThrownBy(
+            () ->
+                TavilyRequest.parse(
+                    TavilyOperation.EXTRACT,
+                    Map.of("urls", List.of("https://example.org/article"), "query", "key points")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void fourOperationsUseBoundedServerOwnedParameters() {
     assertThat(TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "Java 25")).parameters())
         .containsEntry("search_depth", "basic")

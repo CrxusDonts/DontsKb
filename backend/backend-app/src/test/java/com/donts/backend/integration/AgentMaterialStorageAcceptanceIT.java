@@ -50,6 +50,62 @@ class AgentMaterialStorageAcceptanceIT {
   }
 
   @Test
+  void wholeWebBodyBeyond64KiBSurvivesStorageAndUnicodePagination() {
+    String owner =
+        identity
+            .initialize(
+                "web-" + UUID.randomUUID().toString().substring(0, 10),
+                "isolated-material-password-2026")
+            .id();
+    PersonalModelFixture.select(modelProfiles, owner);
+    var session = AgentPersistenceAcceptanceIT.activeSession(owner);
+    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    tasks.enqueue(
+        session, conversation, UUID.randomUUID().toString(), "网页全文持久化", TaskKind.AGENT, List.of());
+    var lease = tasks.claim().orElseThrow();
+    String body = "网页开头\n" + "中文😀与引号\"\n".repeat(8000) + "\n网页最后一段-END";
+    var saved =
+        materials.webpage(
+            lease,
+            UUID.randomUUID().toString(),
+            "tavily:extract:" + UUID.randomUUID(),
+            "完整网页",
+            body);
+    assertThat(saved.metadata().byteSize()).isGreaterThan(65536);
+    assertThat(saved.body()).isNull();
+    assertThat(saved.assetId()).isNotBlank();
+    var reloaded = tasks.readMaterial(owner, lease.taskId(), saved.metadata().id());
+    assertThat(materials.content(owner, reloaded)).isEqualTo(body);
+    StringBuilder joined = new StringBuilder();
+    int offset = 0;
+    while (true) {
+      var page = materials.page(owner, reloaded, offset);
+      joined.append(page.text());
+      if (page.nextOffset() == null) break;
+      offset = page.nextOffset();
+    }
+    assertThat(joined.toString()).isEqualTo(body);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE agent_task_materials SET external_source=? WHERE id=?",
+                    "mcp:ordinary",
+                    saved.metadata().id()))
+        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                materials.external(
+                    lease, UUID.randomUUID().toString(), "mcp:ordinary", "普通材料", body))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                tasks.readMaterial(
+                    UUID.randomUUID().toString(), lease.taskId(), saved.metadata().id()))
+        .isInstanceOf(BusinessException.class);
+    tasks.finish(lease, null, "acceptance_finished");
+  }
+
+  @Test
   void staleWorkerUploadRemainsRecoverableByOriginalMaterialKeyWithoutDuplicateObject() {
     var owner =
         identity

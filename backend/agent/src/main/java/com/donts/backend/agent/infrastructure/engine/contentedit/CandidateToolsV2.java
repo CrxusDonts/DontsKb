@@ -140,7 +140,7 @@ public class CandidateToolsV2 {
     toolkit.registerTool(
         new SchemaOnlyTool(
             "apply_document_candidate",
-            "提交并执行精确候选版本；执行前暂停供用户审阅确认。恢复结果 status=applied 且包含正式回执时，文章已保存；不得重复派发。",
+            "向用户展示审批卡片，请求确认精确候选。用户要求确认后保存时也必须调用；首次调用只暂停请求确认，不提前保存。用户批准恢复后 status=applied 和正式回执才表示已保存；不得重复派发。",
             ToolSchemas.object(
                 Map.of(FIELD_CANDIDATE_REF, ToolSchemas.string()), List.of(FIELD_CANDIDATE_REF))));
     Map<String, Object> properties = new LinkedHashMap<>();
@@ -150,7 +150,8 @@ public class CandidateToolsV2 {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name("prepare_document_create")
-            .description("准备新文章，不保存；标题、格式和正文必填，不提供候选身份。")
+            .description(
+                "准备新文章，不保存；标题、格式和正文必填，不提供候选身份。正文用实际来源URL；dontskb-material引用只用于聊天，不能写入文章正文。")
             .readOnly(false)
             .concurrencySafe(false)
             .inputSchema(
@@ -189,7 +190,7 @@ public class CandidateToolsV2 {
     ToolBase.Builder inspect =
         ToolBase.builder()
             .name("inspect_document_candidate")
-            .description("检查引用的精确候选版本。")
+            .description("准备结果已含summary校验回执；回执省略正文或变化范围时直接view=native核对精确候选，不先重复读summary。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(

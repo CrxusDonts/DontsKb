@@ -131,10 +131,15 @@ final class TavilyResponseReader {
       source.put("title", cut(text(node, "title", url), 200));
       if (!contentKey.isEmpty()) {
         String original = text(node, contentKey, "");
-        String content = cut(original, 3000);
+        String content = CONTENT.equals(contentKey) ? cut(original, 3000) : clean(original);
         source.put(CONTENT, content);
-        if (!content.equals(original)) {
+        source.put(
+            "contentScope", CONTENT.equals(contentKey) ? "search_excerpt" : "extracted_body");
+        if (CONTENT.equals(contentKey) && !content.equals(original)) {
           limitations.add("来源正文经过3000字节和控制字符限制，仅返回受控节选。");
+        }
+        if (!CONTENT.equals(contentKey) && content.isBlank()) {
+          limitations.add("来源未返回正文，不能视为已读取网页。");
         }
       }
       results.add(source);
@@ -190,12 +195,7 @@ final class TavilyResponseReader {
   }
 
   private static String cut(String original, int maxBytes) {
-    StringBuilder clean = new StringBuilder();
-    original
-        .codePoints()
-        .filter(cp -> cp == '\n' || cp == '\t' || !Character.isISOControl(cp))
-        .forEach(clean::appendCodePoint);
-    String text = clean.toString();
+    String text = clean(original);
     if (text.getBytes(StandardCharsets.UTF_8).length <= maxBytes) {
       return text;
     }
@@ -213,5 +213,14 @@ final class TavilyResponseReader {
       offset += Character.charCount(cp);
     }
     return result.toString();
+  }
+
+  private static String clean(String original) {
+    StringBuilder clean = new StringBuilder();
+    original
+        .codePoints()
+        .filter(cp -> cp == '\n' || cp == '\t' || !Character.isISOControl(cp))
+        .forEach(clean::appendCodePoint);
+    return clean.toString();
   }
 }
