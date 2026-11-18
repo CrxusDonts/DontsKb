@@ -13,10 +13,12 @@ import { useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { CodeArtifact, CodeArtifactApi, ExecutionInputs } from '../code/code-artifact-api';
 import { CodeArtifactPicker } from '../code/code-artifact-picker';
+import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 
 export interface SendOptions {
+  workflow?: AgentDocumentWorkflow | undefined;
   executionInputs?: ExecutionInputs | undefined;
   expectedSelectionRevision?: number | undefined;
   captures?: Attachment[] | undefined;
@@ -95,7 +97,7 @@ export function AgentComposer({
         reuse?: CodeArtifact | undefined;
         selection?: boolean;
         document?: Attachment | undefined;
-        capture?: Attachment | undefined;
+        workflow?: AgentDocumentWorkflow | undefined;
         autoSend?: boolean | undefined;
       }
     | undefined;
@@ -111,7 +113,7 @@ export function AgentComposer({
   const composing = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedStarter = useRef<string | undefined>(undefined);
-  const autoSendStarter = useRef<{ text: string; captureId: string } | null>(null);
+  const autoSendStarter = useRef<{ text: string; workflow: AgentDocumentWorkflow } | null>(null);
   const [codePicker, setCodePicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const frozenInput = !!draft.operationId || sending;
@@ -121,6 +123,7 @@ export function AgentComposer({
   const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
   const steering = !!activeTask && sendMode === 'steer';
   const executionInputs = draft.options?.executionInputs;
+  const workflow = draft.options?.workflow;
   const incompatibleAttachments =
     !draft.operationId && steering && (contexts.length + captures.length > 0 || !!executionInputs);
   function chooseCode(artifact: CodeArtifact) {
@@ -150,30 +153,24 @@ export function AgentComposer({
   }
   useEffect(() => {
     if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
-    if (starter.capture) {
-      const attached = captures.some(item => item.id === starter.capture?.id);
-      if (!attached && full) {
+    if (starter.workflow) {
+      if (contexts.length || captures.length || executionInputs || draft.selection) {
         setSelectionError(true);
         return;
       }
-      const canStart =
-        (!draft.text || draft.text === starter.text) &&
-        !contexts.length &&
-        captures.every(item => item.id === starter.capture?.id);
       if (
         !persist({
           ...draft,
           text: draft.text || starter.text,
           sendMode: 'queue',
-          options: {
-            ...draft.options,
-            steer: undefined,
-            captures: attached ? captures : [...captures, starter.capture],
-          },
+          options: { workflow: starter.workflow },
         })
       )
         return;
-      if (canStart && starter.autoSend) autoSendStarter.current = { text: starter.text, captureId: starter.capture.id };
+      if ((!draft.text || draft.text === starter.text) && starter.autoSend) {
+        autoSendStarter.current = { text: starter.text, workflow: starter.workflow };
+      }
+      setSelectionError(false);
       input.current?.focus({ preventScroll: true });
     } else if (starter.selection) {
       const source = starter.document ?? currentDocument;
@@ -302,7 +299,7 @@ export function AgentComposer({
       return;
     const initial = autoSendStarter.current;
     autoSendStarter.current = null;
-    if (draft.text !== initial.text || !draft.options?.captures?.some(item => item.id === initial.captureId)) return;
+    if (draft.text !== initial.text || workflow !== initial.workflow) return;
     input.current?.form?.requestSubmit();
   }, [available, busy, sending, storageError, draft.text, draft.operationId, draft.options, selectionRevision]);
   function chip(item: Attachment, kind: 'page' | 'capture') {
@@ -386,7 +383,13 @@ export function AgentComposer({
             readOnly={frozenInput}
             className="min-h-9 max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0.5 py-1 text-[13px] leading-[22px] focus-visible:ring-0 pointer-coarse:min-h-11"
             placeholder={
-              steering ? '补充当前任务的要求…' : running ? '当前任务结束后，再处理这个问题…' : '给 Agent 发送消息…'
+              workflow?.type === 'replace_article_diagram'
+                ? '描述你想怎样修改这张图…'
+                : steering
+                  ? '补充当前任务的要求…'
+                  : running
+                    ? '当前任务结束后，再处理这个问题…'
+                    : '给 Agent 发送消息…'
             }
             onChange={event => {
               persist({ ...draft, text: event.target.value });
@@ -439,15 +442,18 @@ export function AgentComposer({
                   if (picker || codePicker) event.preventDefault();
                 }}
               >
-                <DropdownMenuItem disabled={full || !onSearch} onSelect={() => setPicker('page')}>
+                <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
                   <FileText aria-hidden />
                   添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={full || !onSearchCaptures} onSelect={() => setPicker('capture')}>
+                <DropdownMenuItem
+                  disabled={!!workflow || full || !onSearchCaptures}
+                  onSelect={() => setPicker('capture')}
+                >
                   <Inbox aria-hidden />
                   添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!codeApi} onSelect={() => setCodePicker(true)}>
+                <DropdownMenuItem disabled={!!workflow || !codeApi} onSelect={() => setCodePicker(true)}>
                   <FileText aria-hidden />
                   添加代码作品
                 </DropdownMenuItem>
@@ -470,7 +476,7 @@ export function AgentComposer({
               )
             )}
             <div className="ml-auto flex items-center gap-1">
-              {activeTask && (
+              {activeTask && !workflow && (
                 <Select
                   value={sendMode}
                   onValueChange={value =>
@@ -523,7 +529,19 @@ export function AgentComposer({
             </div>
           </div>
         </div>
-        {(currentDocument || currentCapture || steering) && (
+        {workflow && (
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-kb-fg-muted">
+            <span>{workflow.type === 'organize_capture' ? '整理当前卡片' : '修改选定图表'}</span>
+            <IconButton
+              size="sm"
+              label="移除任务目标"
+              icon={<X aria-hidden />}
+              disabled={frozenInput}
+              onClick={() => persist({ ...draft, options: undefined })}
+            />
+          </div>
+        )}
+        {!workflow && (currentDocument || currentCapture || steering) && (
           <div className="mt-1.5 text-[11.5px] text-kb-fg-muted">
             {steering && <p>引导将更新当前任务目标，保留已有材料和用量，不扩大权限。</p>}
             {currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
@@ -572,7 +590,9 @@ export function AgentComposer({
         )}
         {selectionError && (
           <p role="alert" className="mt-2 text-xs text-kb-warning">
-            最多 5 个页面或收集卡片，请移除一个后再附加选区。
+            {starter?.workflow
+              ? '请先移除其他材料，再开始处理当前目标。'
+              : '最多 5 个页面或收集卡片，请移除一个后再附加选区。'}
           </p>
         )}
         {storageError && (

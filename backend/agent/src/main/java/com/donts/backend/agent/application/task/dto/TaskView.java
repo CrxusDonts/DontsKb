@@ -30,7 +30,6 @@ import lombok.Builder;
  * @param toolCalls      任务各轮工具额度扣减与外部核实请求的累计次数
  * @param authorization  任务预算授权轮次，用于区分续跑预算
  * @param materials      当前任务冻结并记录读取进度的材料列表
- * @param rubric         最新完成检查，尚未检查时为 null
  * @param proposals      任务关联的审批提案列表
  * @param sandbox        显式代码任务的安全快照，普通任务为null
  * @param codeArtifacts  正式发布的代码作品引用，不包含临时上传
@@ -42,6 +41,7 @@ import lombok.Builder;
  * @param outcome 本轮权威执行结果和未达成解释
  * @param messageHistory 固定快照中的已闭合消息首页
  * @param currentMessageId 当前消息标识
+ * @param workflow 明确选择的工作流目标和进度
  * @param inFlightModelRequest 当前实际派发且未结束的安全模型身份
  */
 @Builder(toBuilder = true)
@@ -66,7 +66,6 @@ public record TaskView(
     int toolCalls,
     int authorization,
     List<MaterialView> materials,
-    RubricCheck rubric,
     List<ProposalSummary> proposals,
     SandboxTaskView sandbox,
     List<CodeArtifactSummary> codeArtifacts,
@@ -76,6 +75,7 @@ public record TaskView(
     InFlightModelRequest inFlightModelRequest,
     StreamMessagePage messageHistory,
     String currentMessageId,
+    DocumentWorkflowView workflow,
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {

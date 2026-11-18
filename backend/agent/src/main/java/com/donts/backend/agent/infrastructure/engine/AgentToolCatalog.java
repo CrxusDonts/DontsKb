@@ -95,26 +95,6 @@ public final class AgentToolCatalog {
               TAVILY_RESEARCH_RESULT));
 
   /**
-   * 历史任务共用的研究范围，沿用现有ACL，不改变历史任务权限。
-   */
-  private static final Set<AgentTool> RESEARCH =
-      union(
-          EnumSet.of(
-              PLAN_ENTER,
-              PLAN_WRITE,
-              LOAD_SKILL,
-              SEARCH_KNOWLEDGE,
-              READ_DOCUMENT,
-              LIST_CONNECTION_TOOLS,
-              QUERY_CONNECTION),
-          TAVILY);
-
-  /**
-   * SDK研究装配/权限规则所需的名称适配，和中间件共用同一枚举集合。
-   */
-  public static final Set<String> RESEARCH_NAMES = codes(RESEARCH);
-
-  /**
    * 通用任务的最大已实现目录，不包含历史框架计划工具。
    */
   private static final Set<AgentTool> UNIFIED =
@@ -135,39 +115,14 @@ public final class AgentToolCatalog {
   /** 受版本快照约束的所有已实现模型工具。 */
   public static final Set<String> ALL_NAMES = codes(UNIFIED);
 
-  /**
-   * 历史编辑任务的附加工具范围。
-   */
-  private static final Set<AgentTool> EDIT =
-      Collections.unmodifiableSet(EnumSet.of(READ_DOCUMENT_STRUCTURE, PREPARE_DOCUMENT_EDIT));
-
-  /**
-   * 历史收集任务的附加工具范围。
-   */
-  private static final Set<AgentTool> COLLECT =
-      Collections.unmodifiableSet(EnumSet.of(READ_CAPTURE, CREATE_CAPTURE));
-
-  /**
-   * 历史外部操作任务的附加工具范围。
-   */
-  private static final Set<AgentTool> ACTION =
-      Collections.unmodifiableSet(EnumSet.of(LIST_CONNECTION_ACTIONS, PREPARE_CONNECTION_ACTION));
-
   private AgentToolCatalog() {}
 
   static boolean allows(TaskKind kind, String code) {
+    if (kind != TaskKind.AGENT) {
+      return false;
+    }
     return AgentTool.find(code)
-        .map(
-            tool ->
-                kind == TaskKind.AGENT
-                    ? (UNIFIED.contains(tool) || SANDBOX_NAMES.contains(code))
-                    : RESEARCH.contains(tool)
-                        || switch (kind) {
-                          case EDIT -> EDIT.contains(tool);
-                          case COLLECT -> COLLECT.contains(tool);
-                          case ACTION -> ACTION.contains(tool);
-                          default -> false;
-                        })
+        .map(tool -> UNIFIED.contains(tool) || SANDBOX_NAMES.contains(code))
         .orElse(false);
   }
 

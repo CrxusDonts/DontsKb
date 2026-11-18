@@ -54,6 +54,7 @@ export function ReviewPanel({
   onClose,
   error,
   onReload,
+  diagramBlockId,
 }: {
   proposal: Proposal;
   detail: Detail | null;
@@ -66,6 +67,7 @@ export function ReviewPanel({
   onClose: () => void;
   error: string | null;
   onReload: () => void;
+  diagramBlockId?: string | undefined;
 }) {
   const [mode, setMode] = useState<'preview' | 'diff'>('preview');
   const [artifactReady, setArtifactReady] = useState(false);
@@ -75,7 +77,18 @@ export function ReviewPanel({
     status: 'loading',
   });
   const [attachmentAttempt, setAttachmentAttempt] = useState(0);
-  const attachments = useMemo(() => attachmentIds(detail?.afterContent), [detail?.afterContent]);
+  const native = useMemo(
+    () => parseNativeProposal(detail?.afterContent, diagramBlockId),
+    [detail?.afterContent, diagramBlockId],
+  );
+  const beforeDiagram = useMemo(
+    () => (diagramBlockId ? parseNativeProposal(detail?.beforeContent, diagramBlockId) : null),
+    [detail?.beforeContent, diagramBlockId],
+  );
+  const attachments = useMemo(
+    () => attachmentIds(diagramBlockId ? (native.status === 'valid' ? native.document : null) : detail?.afterContent),
+    [detail?.afterContent, diagramBlockId, native],
+  );
   const attachmentsKey = JSON.stringify(attachments);
   const attachmentState = attachmentCheck.key === attachmentsKey ? attachmentCheck.status : 'loading';
   useEffect(() => {
@@ -98,7 +111,6 @@ export function ReviewPanel({
     );
     return () => controller.abort();
   }, [attachments, attachmentsKey, attachmentAttempt]);
-  const native = useMemo(() => parseNativeProposal(detail?.afterContent), [detail?.afterContent]);
   const create = proposal.kind === 'document_create';
   const title = detail
     ? `${create ? '新建' : '修改'}《${create ? detail.afterTitle : detail.beforeTitle}》`
@@ -155,8 +167,8 @@ export function ReviewPanel({
             ) : (
               <Tabs value={mode} onValueChange={value => setMode(value as 'preview' | 'diff')}>
                 <TabsList aria-label="审阅视图">
-                  <TabsTrigger value="preview">正文预览</TabsTrigger>
-                  <TabsTrigger value="diff">查看差异</TabsTrigger>
+                  <TabsTrigger value="preview">{diagramBlockId ? '修改后' : '正文预览'}</TabsTrigger>
+                  <TabsTrigger value="diff">{diagramBlockId ? '原图' : '查看差异'}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="preview">
                   <main aria-label="审阅内容" className="min-w-0">
@@ -180,10 +192,18 @@ export function ReviewPanel({
                 </TabsContent>
                 <TabsContent value="diff">
                   <main aria-label="审阅内容" className="min-w-0">
-                    <ProposalDiffView
-                      before={`# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
-                      after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
-                    />
+                    {diagramBlockId ? (
+                      beforeDiagram?.status === 'valid' ? (
+                        <NativeProposalContent content={beforeDiagram.document} label="原图预览" />
+                      ) : (
+                        <p role="alert">原图暂时无法读取。</p>
+                      )
+                    ) : (
+                      <ProposalDiffView
+                        before={`# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
+                        after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
+                      />
+                    )}
                   </main>
                 </TabsContent>
               </Tabs>
@@ -245,6 +265,7 @@ export function ReviewPanel({
               disabled={
                 busy ||
                 native.status === 'invalid' ||
+                (!!diagramBlockId && native.status !== 'valid') ||
                 (native.status === 'valid' && !previewReady) ||
                 attachmentState !== 'ready' ||
                 (!!detail.artifacts?.length && !artifactReady)

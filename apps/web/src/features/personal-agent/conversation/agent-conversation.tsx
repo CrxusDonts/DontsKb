@@ -9,7 +9,7 @@ import type { CodeArtifact } from '../code/code-artifact-api';
 import { AgentComposer } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
-import type { AgentSelection } from './agent-selection';
+import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
 export interface AgentConversationProps {
   embeddedReview?: boolean;
@@ -93,7 +93,7 @@ function AgentConversationContent({
     append?: boolean;
     reuse?: CodeArtifact | undefined;
     document?: { id: string; title: string } | undefined;
-    capture?: { id: string; title: string } | undefined;
+    workflow?: AgentDocumentWorkflow | undefined;
     autoSend?: boolean | undefined;
     conversationId: string;
   }>();
@@ -232,6 +232,7 @@ function AgentConversationContent({
         id: selection.id,
         text: selection.text,
         selection: true,
+        workflow: selection.workflow,
         document: selectionSource.current?.document,
         conversationId: agent.conversationId,
       });
@@ -249,7 +250,12 @@ function AgentConversationContent({
   async function organizeCapture() {
     if (!currentCapture || creating.current || agent.busy) return;
     creating.current = true;
-    const source = { id: currentCapture.id, title: currentCapture.title };
+    const workflow: AgentDocumentWorkflow = {
+      type: 'organize_capture',
+      captureId: currentCapture.id,
+      captureRevision: currentCapture.revision,
+      sourceMode: 'auto',
+    };
     const id = agent.conversationId ?? (await agent.create(initialSelection));
     if (!id) {
       creating.current = false;
@@ -258,10 +264,27 @@ function AgentConversationContent({
     setStarter({
       id: crypto.randomUUID(),
       conversationId: id,
-      capture: source,
+      workflow,
       autoSend: true,
-      text: '请整理附加的这张收集卡片：提炼要点，准备一篇结构清楚的文章供我确认。若卡片包含网页链接，请先尝试读取网页正文，保留来源；读取失败时如实说明，不把链接或预览摘要当作网页全文。等我确认后再保存文章。',
+      text: '把这张收集卡片整理成一篇文章。',
     });
+  }
+  async function loadCapture(captureId: string) {
+    const capture = await createCaptureApi(backend).get?.(captureId);
+    if (!capture) throw new Error('当前卡片无法读取。');
+    return capture;
+  }
+  async function restartCapture(captureId: string, text: string, providedText: string | undefined, autoSend: boolean) {
+    if (!agent.conversationId) return;
+    const capture = await loadCapture(captureId);
+    const workflow: AgentDocumentWorkflow = {
+      type: 'organize_capture',
+      captureId,
+      captureRevision: capture.revision,
+      sourceMode: providedText ? 'provided_text' : 'auto',
+      ...(providedText ? { providedText } : {}),
+    };
+    setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, workflow, text, autoSend });
   }
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
@@ -385,6 +408,26 @@ function AgentConversationContent({
                   approvalScope={agent.approvalScope}
                   refreshAfterWrite={agent.refreshAfterWrite}
                   beforeConfirm={beforeConfirm}
+                  onRestartCapture={
+                    task.workflow?.captureId
+                      ? text =>
+                          restartCapture(
+                            task.workflow!.captureId!,
+                            task.goal,
+                            text,
+                            (task.outcome?.blocker ?? task.blocker) !== 'proposal_rejected',
+                          )
+                      : undefined
+                  }
+                  onReadCaptureText={
+                    task.workflow?.captureId
+                      ? async () => {
+                          const capture = await loadCapture(task.workflow!.captureId!);
+                          const raw = capture.rawText.trim();
+                          return capture.kind === 'link' && /^https?:\/\/\S+$/i.test(raw) ? '' : raw;
+                        }
+                      : undefined
+                  }
                   onAdjust={text => {
                     if (agent.conversationId)
                       setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, text, append: true });
@@ -510,7 +553,7 @@ function AgentConversationContent({
           busy={agent.busy}
           onSend={agent.send}
           codeApi={agent.codeApi}
-          activeTask={currentTask}
+          activeTask={currentTask?.workflow ? undefined : currentTask}
           modelName={modelLabel}
           selectionRevision={agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined}
           modelChoice={
@@ -529,7 +572,7 @@ function AgentConversationContent({
           }
           starter={starter?.conversationId === agent.conversationId ? starter : undefined}
           onStarterConsumed={() => {
-            if (starter?.capture) creating.current = false;
+            if (starter?.workflow?.type === 'organize_capture') creating.current = false;
             if (starter?.selection) onSelectionConsumed?.();
             setStarter(undefined);
           }}

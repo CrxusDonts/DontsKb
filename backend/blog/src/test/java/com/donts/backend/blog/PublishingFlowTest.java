@@ -9,7 +9,7 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.blog.application.*;
-import com.donts.backend.blog.application.cache.BlogPageCache;
+import com.donts.backend.blog.application.cache.port.BlogPageCache;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.render.BlogRenderer;

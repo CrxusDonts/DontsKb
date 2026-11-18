@@ -3,10 +3,12 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.*;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -37,6 +39,9 @@ final class BudgetReservations {
   /** 顺序闭合先前模型消息。 */
   private final StreamMessages streamMessages;
 
+  /** 结合临时对象维护边界投影任务视图的映射器。 */
+  private final Function<TaskRow, TaskView> taskViews;
+
   private void incrementModel(ExecutionLease lease) {
     lifecycle.assertFence(lease);
     if (mapper.reserve(lease.runId()) != 1) {
@@ -45,7 +50,8 @@ final class BudgetReservations {
     streamMessages.close(lease);
     mapper.activity(lease.taskId(), MODEL_ACTIVITY);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(
+        row, ConversationEventKind.ACTIVITY, new EventPayload(taskViews.apply(row), null, null));
   }
 
   public void reserveModel(ExecutionLease lease, String operation, int output) {

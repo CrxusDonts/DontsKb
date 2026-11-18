@@ -15,7 +15,6 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
@@ -199,22 +198,21 @@ class SandboxFatalToolTest {
             knowledge,
             CurrentEngineFixtures.mcp(fixture.lease),
             CurrentEngineFixtures.action(fixture.lease),
-            fixture.edit,
-            fixture.candidateTools,
-            ArtifactFixtures.tools(),
+            CurrentEngineFixtures.candidate(fixture.lease),
+            CurrentEngineFixtures.artifact(fixture.lease),
             capture,
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),
-            mock(CompletionReviewer.class),
             state,
             fixture.tasks,
             Schedulers.immediate(),
             factory,
             execution,
             CurrentEngineFixtures.capabilities(fixture.lease, true, false),
-            CurrentEngineFixtures.candidate(fixture.lease),
-            CurrentEngineFixtures.artifact(fixture.lease));
-    CurrentEngineFixtures.model(engine, fixture.lease);
+            CurrentEngineFixtures.selections(fixture.lease),
+            CurrentEngineFixtures.gate(),
+            null,
+            CurrentEngineFixtures.resultReader());
     Throwable error =
         catchThrowable(() -> engine.execute(fixture.lease, ignored -> {}, () -> true));
     if (!shell) {

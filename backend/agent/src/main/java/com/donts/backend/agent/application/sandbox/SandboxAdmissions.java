@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactVersion;
 import com.donts.backend.agent.application.codeartifact.port.CodeArtifactStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
+import com.donts.backend.agent.application.sandbox.port.SandboxTemplateResolver;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.*;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @RequiredArgsConstructor
-public class SandboxAdmissions {
+public class SandboxAdmissions implements SandboxTemplateResolver {
   /**
    * 附件公开边界。
    */
@@ -56,6 +57,7 @@ public class SandboxAdmissions {
     }
   }
 
+  @Override
   public String template(String owner, String taskId, ExecutionInputs options) {
     String template = availability.taskTemplate(owner, taskId);
     template = template == null || template.isBlank() ? null : template;

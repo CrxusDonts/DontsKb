@@ -6,9 +6,11 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
+import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +22,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 调用者继续负责归属校验和会话锁；这里不另开事务，避免状态提交与事件脱节。
  */
 @Component
-@RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ConversationEvents {
   /**
@@ -32,6 +33,23 @@ public class ConversationEvents {
    * 事务提交后唤醒本进程的会话观察者。
    */
   private final EventSignal signal;
+
+  /**
+   * 可选注入的临时对象维护边界，用于投影任务视图时的 {@code resumable} 状态核验。
+   */
+  private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
+
+  public ConversationEvents(AgentMapper mapper, EventSignal signal) {
+    this(mapper, signal, null);
+  }
+
+  @Autowired
+  public ConversationEvents(
+      AgentMapper mapper, EventSignal signal, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    this.mapper = mapper;
+    this.signal = signal;
+    this.temporaryAssets = temporaryAssets;
+  }
 
   /**
    * 追加核心会话生命周期事件。
@@ -111,6 +129,6 @@ public class ConversationEvents {
    */
   public void appendTask(TaskRow task, ConversationEventKind kind) {
     TaskRow saved = mapper.task(task.getOwnerId(), task.getId());
-    append(task, kind, new EventPayload(saved.view(), null, null));
+    append(task, kind, new EventPayload(TaskRow.resolveView(saved, temporaryAssets), null, null));
   }
 }

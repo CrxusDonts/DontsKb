@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.task.port.TaskExecutionContext;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
@@ -14,8 +15,10 @@ import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.dto.TavilyTimeRange;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
+import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -43,6 +46,9 @@ public class TavilyTools {
    * 搜索与网页提取共用的查询词字段名。
    */
   private static final String QUERY = "query";
+
+  /** 网页提取的链接列表。 */
+  private static final String URLS = "urls";
 
   /**
    * 证据卡片与材料引用的内容字段名。
@@ -124,8 +130,8 @@ public class TavilyTools {
         required = List.of(QUERY);
       }
       case EXTRACT -> {
-        properties.put("urls", ToolSchemas.arrayRange(text, 1, 3));
-        required = List.of("urls");
+        properties.put(URLS, ToolSchemas.arrayRange(text, 1, 3));
+        required = List.of(URLS);
       }
       case CRAWL -> {
         properties.put("url", text);
@@ -173,6 +179,73 @@ public class TavilyTools {
 
   public void requireSettled(ExecutionLease lease) {
     research.requireSettled(lease);
+  }
+
+  /** 读取工作流已冻结的单个 URL；成功材料以稳定来源身份复用。 */
+  public Optional<String> captureExtract(
+      ExecutionLease lease, String url, BooleanSupplier active, TaskExecutionContext execution) {
+    Map<String, Object> input = Map.of(URLS, List.of(url));
+    TavilyRequest request = TavilyRequest.parse(TavilyOperation.EXTRACT, input);
+    String source = "tavily:extract:capture:" + hash(url);
+    Optional<MaterialContent> saved = tasks.material(lease, source);
+    if (saved.isPresent()) {
+      authorize(lease, active);
+      return Optional.of(materials.content(lease.ownerId(), saved.orElseThrow()));
+    }
+    if (!gateway.available(lease.ownerId(), lease.taskId())) {
+      return Optional.empty();
+    }
+    authorize(lease, active);
+    String tool = TavilyOperation.EXTRACT.getCode();
+    String call = UUID.randomUUID().toString();
+    execution.reserveTool(lease, tool, call, hash(url), false, false);
+    ToolExecutionTrace trace =
+        new ToolExecutionTrace(
+            execution,
+            lease,
+            List.of(ToolUseBlock.builder().name(tool).id(call).input(input).build()));
+    try {
+      String result = storeCaptureExtract(lease, active, request, source);
+      trace.finishDirect(call, result, null);
+      return Optional.of(result);
+    } catch (TavilyCallException failure) {
+      trace.finishDirect(call, "", failure.getReason());
+      throw failure;
+    } catch (RuntimeException failure) {
+      trace.failed(failure);
+      throw failure;
+    }
+  }
+
+  private String storeCaptureExtract(
+      ExecutionLease lease, BooleanSupplier active, TavilyRequest request, String source) {
+    TavilyResponse response =
+        gateway.execute(
+            lease.ownerId(),
+            gateway.credentialVersion(lease.ownerId(), lease.taskId()),
+            request,
+            () -> authorize(lease, active),
+            active);
+    authorize(lease, active);
+    Object evidence = JsonUtils.fromJson(response.text(), Object.class);
+    if (!(evidence instanceof Map<?, ?> map)
+        || !(map.get("sources") instanceof List<?> sources)
+        || sources.stream()
+            .noneMatch(
+                item ->
+                    item instanceof Map<?, ?> entry
+                        && entry.get("content") instanceof String body
+                        && !body.isBlank())) {
+      throw new TavilyCallException("empty_content", false);
+    }
+    MaterialContent material =
+        materials.webpage(
+            lease,
+            UUID.randomUUID().toString(),
+            source,
+            title(TavilyOperation.EXTRACT),
+            response.text());
+    return materials.content(lease.ownerId(), material);
   }
 
   private ToolResultBlock invoke(

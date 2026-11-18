@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
+import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
@@ -22,11 +24,8 @@ import reactor.core.scheduler.Schedulers;
 
 class ConversationReadToolTest {
   @Test
-  void realReadRecordsOwnerScopedActualIdentityAndRevision() throws Exception {
-    var store =
-        mock(
-            com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore
-                .class);
+  void realReadRecordsOwnerScopedActualIdentityAndRevision() {
+    var store = mock(ConversationWorkingSetStore.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
     var api = mock(KnowledgeApi.class);
@@ -47,18 +46,10 @@ class ConversationReadToolTest {
                                 "00000000-0000-4000-8000-000000000001", List.of())))))
             .build();
     when(api.readSnapshot("owner", "doc")).thenReturn(snapshot);
+    var facts = new ConversationDocumentReads(store, fence);
     var tools =
-        new CandidateTools(mock(DocumentCandidates.class), api, fence, Schedulers.immediate());
-    Class<?> factType =
-        Class.forName("com.donts.backend.agent.application.conversation.ConversationDocumentReads");
-    Object facts =
-        factType
-            .getConstructor(
-                com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore
-                    .class,
-                TaskFence.class)
-            .newInstance(store, fence);
-    CandidateTools.class.getMethod("setDocumentReads", factType).invoke(tools, facts);
+        new DocumentReadTools(
+            mock(DocumentCandidates.class), api, fence, Schedulers.immediate(), facts);
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -70,7 +61,7 @@ class ConversationReadToolTest {
     var call = ToolUseBlock.builder().id("read").name("read_document_blocks").input(input).build();
     var result =
         tools
-            .readToolkit(lease, () -> true)
+            .toolkit(lease, () -> true)
             .getTool("read_document_blocks")
             .callAsync(ToolCallParam.builder().toolUseBlock(call).input(input).build())
             .block();

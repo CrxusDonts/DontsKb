@@ -14,6 +14,7 @@ import com.donts.backend.asset.infrastructure.persistence.directupload.MybatisDi
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,15 +38,20 @@ class DirectUploadPersistenceTest {
   private final AssetRepository assets = mock(AssetRepository.class);
 
   /**
+   * 模拟跨模块咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks = mock(OwnerLockApi.class);
+
+  /**
    * 被测上传会话仓储。
    */
   private final MybatisDirectUploads repository =
-      new MybatisDirectUploads(mapper, assets, Clock.fixed(now, ZoneOffset.UTC));
+      new MybatisDirectUploads(mapper, assets, ownerLocks, Clock.fixed(now, ZoneOffset.UTC));
 
   @Test
   void sameOwnerOperationReturnsOriginalAndConflictingInputCannotAllocateNewAsset() {
     Asset first = Asset.create("alice", "file", "text/plain", new byte[] {1}, now);
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("asset.direct-upload", "alice")).thenReturn(true);
     when(mapper.findOperation("alice", "operation"))
         .thenReturn(row(first, "pending", now.plusSeconds(600)));
     Asset retry = Asset.create("alice", "file", "text/plain", new byte[] {1}, now.plusSeconds(5));
@@ -62,9 +68,21 @@ class DirectUploadPersistenceTest {
   }
 
   @Test
+  void missingOwnerAdvisoryLockRejectsReservationBeforeQueryingDirectUploads() {
+    Asset asset = Asset.create("missing", "file", null, new byte[0], now);
+    when(ownerLocks.lockOwner("asset.direct-upload", "missing")).thenReturn(false);
+
+    assertThatThrownBy(() -> repository.reserve("operation", asset, now.plusSeconds(600), now))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    verifyNoInteractions(mapper);
+  }
+
+  @Test
   void twentiethPendingTicketBlocksNewReservationButNineteenAllowsIt() {
     Asset asset = Asset.create("alice", "file", null, new byte[0], now);
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("asset.direct-upload", "alice")).thenReturn(true);
     when(mapper.pendingCount("alice", now)).thenReturn(20);
     assertThatThrownBy(() -> repository.reserve("operation", asset, now.plusSeconds(600), now))
         .isInstanceOfSatisfying(

@@ -22,7 +22,7 @@ const task: PersonalTask = {
   goal: '原目标',
   goalRevision: 1,
   status: 'completed',
-  kind: 'research',
+  kind: 'agent',
   requestedKind: 'agent',
   modelId: 'm',
 

@@ -5,8 +5,7 @@
 - `personal-agent-v2.md`：统一助手公共角色、推进、证据与沟通规则。
 - `capabilities/`：根据冻结目录确定性装配的跨工具规则；HTML、图形和个人技能有独立片段。
 - `sandbox.md`：执行能力存在时加入的环境和代码作品交付规则；不创建沙箱或授予权限。
-- `answer.md`、`research.md`、`document-edit.md`、`capture.md`、`mcp-action.md`：既有受限执行入口的角色提示。
-- `completion/`：旧入口完成复核及纠正；response-language.md 是每次请求的临时中文交互约束；settlement-feedback.md 是统一入口的一次性末置 SYSTEM 收口反馈，排在语言约束之后。
+- `completion/`：`response-language.md` 是每次请求的临时中文交互约束；`settlement-feedback.md` 是统一入口的一次性末置 SYSTEM 收口反馈，排在语言约束之后。
 - `context/`：未完输出、材料、工作集、执行输入和实时记忆的来源说明；PromptContextData 统一编码 JSON 包络。
 - `code-artifact-correction.md`：代码作品缺少正式保存回执时的纠正提示。
 

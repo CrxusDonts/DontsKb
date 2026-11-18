@@ -2,8 +2,8 @@
 
 [文档导航](../README.md) · [公开契约片段](../contracts/exchange-openapi.yaml) · [原生正文](rich-content.md) · [Markdown](markdown.md)
 
-导入导出归 `knowledge`，分别位于 application/domain/infrastructure 下的 importexport 功能包及
-interfaces.http.importexport，启用附件功能时注册入口。HTTP继续使用 `/api/v1/exchange/**`
+导入导出归 `knowledge`，统一位于 `application/domain/infrastructure` 下的 `exchange` 功能包树（`application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}`）及
+`interfaces.http.exchange.WorkspaceExchangeController`，启用附件功能时注册入口。HTTP继续使用 `/api/v1/exchange/**`
 ，操作状态、幂等回执和事务规则保持不变。所有接口要求登录，归属只取服务端账号。通过 KnowledgeApi 读取一致快照与批量创建，文件仅通过
 AssetApi 上传/读取，不访问其他业务的持久化实现。
 

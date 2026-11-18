@@ -2,7 +2,7 @@ package com.donts.backend.identity.infrastructure.device;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
-import com.donts.backend.identity.application.device.DeviceSessionGateway;
+import com.donts.backend.identity.application.device.port.DeviceSessionGateway;
 import com.donts.backend.identity.infrastructure.session.SaTokenDeviceTypes;
 import org.springframework.stereotype.Component;
 

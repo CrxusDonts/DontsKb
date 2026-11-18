@@ -2,7 +2,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { CirclePause, Clock, Square, TriangleExclamationPoint } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
 
@@ -37,6 +37,10 @@ const reasons: Record<string, string> = {
   revision_conflict: '文章已更新，原提案未应用。',
   proposal_expired: '提案已过期。',
   proposal_rejected: '提案已拒绝。',
+  tavily_not_configured: '连接网页读取服务后，可以重新整理这张卡片。',
+  capture_source_unavailable: '这次未能取得网页正文。',
+  diagram_preview_unavailable: '图表预览暂不可用。',
+  diagram_visual_review_failed: '这张图还需要调整。',
   execution_stopped: '本次执行已停止。',
 };
 export function TaskBanner({
@@ -46,6 +50,8 @@ export function TaskBanner({
   onEdit,
   cancel,
   resume,
+  workflow,
+  recovery,
 }: {
   status: PersonalTask['status'];
   blocker?: string | undefined;
@@ -53,6 +59,8 @@ export function TaskBanner({
   onEdit: () => void;
   cancel: () => void;
   resume?: (() => void) | undefined;
+  workflow?: PersonalTask['workflow'];
+  recovery?: ReactNode;
 }) {
   const queued = status === 'queued',
     blocked = status === 'blocked';
@@ -60,6 +68,17 @@ export function TaskBanner({
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
   const stopped = blocked && blocker === 'execution_stopped';
   const Icon = queued ? Clock : limit ? TriangleExclamationPoint : blocked ? CirclePause : Square;
+  const resumeLabel = !workflow
+    ? '继续任务'
+    : blocker === 'proposal_expired'
+      ? '重新审阅'
+      : {
+          read_source: '重试读取',
+          draft: '重试生成',
+          render: '重试渲染',
+          visual_review: '重新检查图',
+          prepare_review: '重试准备审阅',
+        }[workflow.step];
   return (
     <div
       role="status"
@@ -76,14 +95,18 @@ export function TaskBanner({
             : stopped
               ? '已停止 · 已生成的内容保留'
               : blocked
-                ? (blocker && reasons[blocker]) || '处理已暂停，请稍后继续。'
+                ? workflow?.step === 'visual_review' && blocker === 'agent_model_unavailable'
+                  ? '选择支持图像的模型后，可以重新检查这张图。'
+                  : (blocker && reasons[blocker]) || '处理已暂停，请稍后继续。'
                 : '已停止 · 已生成的内容保留'}
       </span>
       {queued && (
         <>
-          <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
-            编辑
-          </Button>
+          {!workflow && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+              编辑
+            </Button>
+          )}
           <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>
             撤销
           </Button>
@@ -91,9 +114,10 @@ export function TaskBanner({
       )}
       {blocked && resume && (
         <Button size="sm" disabled={busy} onClick={resume}>
-          继续任务
+          {resumeLabel}
         </Button>
       )}
+      {recovery}
     </div>
   );
 }

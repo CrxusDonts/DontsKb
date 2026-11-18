@@ -20,12 +20,16 @@ final class ArtifactFixtures {
           new SchemaOnlyTool(
               tool.getCode(), tool.getDesc(), Map.of("type", "object", "properties", Map.of())));
     }
+    toolkit.registerTool(
+        new SchemaOnlyTool(
+            "revise_document_artifact", "修正作品", Map.of("type", "object", "properties", Map.of())));
+    toolkit.registerTool(
+        new SchemaOnlyTool(
+            "discard_document_artifact", "放弃作品", Map.of("type", "object", "properties", Map.of())));
     when(tools.settlement(any()))
         .thenReturn(
             new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
-    when(tools.executionTool(any(), any(), anySet(), any()))
-        .thenAnswer(
-            invocation -> toolkit.getTool(((ArtifactTool) invocation.getArgument(3)).getCode()));
+    when(tools.toolkit(any(), any(), anySet())).thenReturn(toolkit);
     return tools;
   }
 

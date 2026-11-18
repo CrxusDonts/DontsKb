@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.events;
 
+import com.donts.backend.agent.application.conversation.port.ConversationEventObserver;
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -9,7 +10,7 @@ import org.springframework.stereotype.Component;
  * 进程内唤醒提示；事件与续传序号仍以数据库为准。
  */
 @Component
-public class EventSignal {
+public class EventSignal implements ConversationEventObserver {
   /**
    * 仅保留有观察者的会话通道，最后一位观察者注销即移除。
    */
@@ -18,6 +19,7 @@ public class EventSignal {
   /**
    * 在第一次读取积压之前注册，保留读取与等待之间到达的通知。
    */
+  @Override
   public Subscription register(String id) {
     Channel channel =
         channels.compute(
@@ -60,7 +62,7 @@ public class EventSignal {
   /**
    * 单条观察连接的等待游标与关闭状态。
    */
-  public final class Subscription implements AutoCloseable {
+  public final class Subscription implements ConversationEventObserver.Subscription {
     /**
      * 所属通道的会话标识。
      */
@@ -87,6 +89,7 @@ public class EventSignal {
       this.observed = observed;
     }
 
+    @Override
     public boolean await(Duration timeout) throws InterruptedException {
       long remaining = timeout.toNanos();
       long deadline = System.nanoTime() + remaining;

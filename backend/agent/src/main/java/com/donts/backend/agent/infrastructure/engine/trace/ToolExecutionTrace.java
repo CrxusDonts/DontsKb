@@ -94,6 +94,20 @@ public final class ToolExecutionTrace {
     }
   }
 
+  /** 记录由工作流直接发起的实际工具调用。 */
+  public void finishDirect(String callId, String result, String errorCode) {
+    Call call = calls.get(callId);
+    call.output.append(TraceText.limit(result, 16384));
+    call.truncated = result.length() > 16384;
+    save(
+        call,
+        errorCode == null
+            ? ExecutionItemStatus.COMPLETED.getCode()
+            : ExecutionItemStatus.FAILED.getCode(),
+        errorCode,
+        true);
+  }
+
   private static boolean correction(String output) {
     try {
       Object value = JsonUtils.fromJson(output, Object.class);

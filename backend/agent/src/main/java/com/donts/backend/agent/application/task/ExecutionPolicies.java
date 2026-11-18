@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.task;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.common.error.BusinessException;
@@ -15,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-public class ExecutionPolicies {
+public class ExecutionPolicies implements ExecutionPolicyAccess {
   /** BETWEEN_SUFFIX 的可信配置或持久化入口。 */
   private static final String BETWEEN_SUFFIX = " 之间";
 

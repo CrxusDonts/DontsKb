@@ -28,7 +28,7 @@ class PromptContextTest {
             .runId("run")
             .taskId("task")
             .goalRevision(1)
-            .kind(TaskKind.RESEARCH)
+            .kind(TaskKind.AGENT)
             .goal("目标")
             .history(HistoryWindow.freeze(List.of()))
             .previousOutput("")

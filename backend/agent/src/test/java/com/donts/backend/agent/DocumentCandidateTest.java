@@ -15,7 +15,7 @@ import com.donts.backend.common.error.*;
 import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.application.contentdraft.ContentDrafts;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.infrastructure.content.markdown.CommonMarkMarkdownCodec;
 import java.util.*;
 import java.util.function.Supplier;
@@ -390,6 +390,19 @@ class DocumentCandidateTest {
     public void save(DocumentCandidate v) {
       data.put(v.id(), v);
       versions.putIfAbsent(v.id() + ":" + v.version(), v);
+    }
+
+    public void renewExpiredProposal(
+        ExecutionLease lease, String id, int version, String expired, String replacement) {
+      var candidate =
+          find(lease, id)
+              .filter(
+                  v ->
+                      v.state() == CandidateState.SUBMITTED
+                          && v.version() == version
+                          && expired.equals(v.proposalId()))
+              .orElseThrow();
+      save(candidate.toBuilder().proposalId(replacement).build());
     }
 
     public Optional<CandidateCall> call(ExecutionLease l, String id) {

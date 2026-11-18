@@ -129,7 +129,7 @@ class AgentMcpAcceptanceIT {
     }
     connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var toolkit = tools.attachV2(new Toolkit(), lease);
+    var toolkit = tools.attach(new Toolkit(), lease);
     String directory =
         text(
             toolkit
@@ -147,7 +147,7 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var toolkit = tools.attachV2(new Toolkit(), lease);
+    var toolkit = tools.attach(new Toolkit(), lease);
     var tool = toolkit.getTool(McpTools.QUERY);
     var input =
         Map.<String, Object>of(
@@ -172,7 +172,7 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     var grant = connections.grant(session, c.id(), op(), "lookup", 3600);
     var lease = lease();
-    var tool = tools.attachV2(new Toolkit(), lease).getTool(McpTools.QUERY);
+    var tool = tools.attach(new Toolkit(), lease).getTool(McpTools.QUERY);
     try (var client = HttpClient.newHttpClient()) {
       control(client, "arm");
       var future =

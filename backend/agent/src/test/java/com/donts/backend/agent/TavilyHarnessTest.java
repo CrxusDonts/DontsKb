@@ -18,9 +18,6 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
@@ -153,8 +150,6 @@ class TavilyHarnessTest {
     when(knowledge.toolkit(any())).thenReturn(core);
     McpTools mcp = CurrentEngineFixtures.mcp(lease);
     McpActionTools action = CurrentEngineFixtures.action(lease);
-    EditTools edit = mock(EditTools.class);
-    when(edit.toolkit(any())).thenReturn(new Toolkit());
     CaptureTools capture = mock(CaptureTools.class);
     when(capture.toolkit(any())).thenReturn(new Toolkit());
     ApprovalResumption approval = mock(ApprovalResumption.class);
@@ -166,31 +161,22 @@ class TavilyHarnessTest {
             knowledge,
             mcp,
             action,
-            edit,
-            candidateTools(),
-            ArtifactFixtures.tools(),
+            CurrentEngineFixtures.candidate(lease),
+            CurrentEngineFixtures.artifact(lease),
             capture,
             tavily,
             approval,
-            mock(CompletionReviewer.class),
             new InMemoryAgentStateStore(),
             tasks,
             Schedulers.immediate(),
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             CurrentEngineFixtures.capabilities(lease, false, true),
-            CurrentEngineFixtures.candidate(lease),
-            CurrentEngineFixtures.artifact(lease));
-    CurrentEngineFixtures.model(engine, lease);
+            CurrentEngineFixtures.selections(lease),
+            CurrentEngineFixtures.gate(),
+            null,
+            CurrentEngineFixtures.resultReader());
     return engine;
-  }
-
-  CandidateTools candidateTools() {
-    CandidateTools tools = mock(CandidateTools.class);
-    when(tools.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
-    return tools;
   }
 
   @Test

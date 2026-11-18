@@ -1,9 +1,9 @@
 package com.donts.backend.capture.infrastructure.persistence.workflow;
 
-import com.donts.backend.capture.application.workflow.CaptureWorkflowStore;
 import com.donts.backend.capture.application.workflow.dto.BatchReceipt;
 import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
 import com.donts.backend.capture.application.workflow.dto.PreviewResponse;
+import com.donts.backend.capture.application.workflow.port.CaptureWorkflowStore;
 import com.donts.backend.capture.domain.workflow.model.WorkflowReceiptKind;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.Optional;

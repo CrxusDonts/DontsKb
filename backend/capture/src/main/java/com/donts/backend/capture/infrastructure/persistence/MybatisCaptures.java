@@ -3,6 +3,7 @@ package com.donts.backend.capture.infrastructure.persistence;
 import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
@@ -15,13 +16,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisCaptures implements CaptureRepository {
   /**
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "capture";
+
+  /**
    * 卡片与引用、创建回执的事务内 SQL 边界。
    */
   private final CaptureMapper mapper;
 
+  /**
+   * 账号存在性与串行化咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
   @Override
   public boolean lockOwner(String ownerId) {
-    return mapper.lockOwner(ownerId) != null;
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
   }
 
   @Override

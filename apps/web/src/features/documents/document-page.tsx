@@ -210,6 +210,7 @@ function LoadedDocumentPage({
     beforePublish,
     beforeTrash,
     beforeExternalWrite: beforeAgentApply,
+    prepareAgentEdit,
     exportDisabledReason,
     retryDraftRead,
     continueWithServer,
@@ -436,6 +437,7 @@ function LoadedDocumentPage({
         exportApi={exportApi}
         beforeExport={beforeExport}
         beforeAgentApply={beforeAgentApply}
+        beforeAgentEdit={() => prepareAgentEdit({ title, content })}
         exportDisabledReason={exportDisabledReason}
         importApi={importApi}
         trashApi={trashApi}
@@ -578,11 +580,7 @@ function DocumentPageEntry({
         api={api}
         currentDocumentId={documentId}
         documentTitle={pendingTitle}
-        workspaceId={
-          documentQuery.data?.ownerId ??
-          targetPage?.ownerId ??
-          targetPage?.workspaceId
-        }
+        workspaceId={documentQuery.data?.ownerId ?? targetPage?.ownerId ?? targetPage?.workspaceId}
         tagsApi={tagsApi}
         documentEditingDisabled
         onCreatePage={onCreatePage}

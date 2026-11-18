@@ -27,7 +27,8 @@
 [GlobalSearchService](../../backend-app/src/main/java/com/donts/backend/application/search/GlobalSearchService.java) 位于
 backend-app 的 application.search，HTTP入口在
 http.search；只组合知识与收集的公开查询API，不导入其他模块仓储或执行跨模块SQL。[SearchMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/search/SearchMapper.java)
-执行字面匹配、标签、递归子树、时间和keyset筛选。当前个人规模使用受归属约束的子串查询，没有中文分词或高容量性能验收声明。
+与 [CaptureSearchMapper](../../capture/src/main/java/com/donts/backend/capture/infrastructure/search/CaptureSearchMapper.java)
+均先按 `Locale.ROOT` 转小写并依次转义 `\`、`%`、`_` 构造 `pattern`，在 `WHERE` 与 lateral 过滤中使用 `lower(...) LIKE #{pattern} ESCAPE '\'`（仅评分与片段偏移保留 `strpos`），并由 `V4__architecture_evolution.sql` 启用 `pg_trgm`、为 `knowledge_documents`（`lower(title)`、`lower(search_text)`，`WHERE trashed_at IS NULL`）、`knowledge_document_blocks`（`lower(text)`）、`knowledge_tags`（`lower((name)::text)`）以及 `captures`（`lower(raw_text)` 与 `lower(COALESCE(user_title/note/source_hostname, ''))`，`WHERE trashed_at IS NULL`）建立匹配的 `gin_trgm_ops` 索引。当前个人规模仍基于字面子串过滤，没有中文分词或高容量性能验收声明。
 
 保留的 `GET /api/v1/documents/search?q=...&limit=50`
 是仅返回有界文档摘要的基础查询；完整工作区使用上述统一入口。功能回归见[合并与游标测试](../../backend-app/src/test/java/com/donts/backend/application/search/GlobalSearchFlowTest.java)

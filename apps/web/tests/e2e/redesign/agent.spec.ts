@@ -514,7 +514,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     status: 'completed',
     modelId: 'fixture',
     requestedKind: 'agent',
-    kind: 'research',
+    kind: 'agent',
     plan: '',
 
     answer:
@@ -702,7 +702,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     status: 'waiting_confirmation',
     modelId: 'fixture',
     requestedKind: 'agent',
-    kind: 'edit',
+    kind: 'agent',
     plan: '',
 
     answer: '已准备好修改建议，请核对后确认。',
@@ -906,7 +906,7 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     goalRevision: 1,
     modelId: 'fixture',
     requestedKind: 'agent',
-    kind: 'research',
+    kind: 'agent',
     plan: '',
 
     toolCalls: 0,
@@ -1000,7 +1000,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   };
   const current = {
     ...task(firstId),
-    kind: 'research',
+    kind: 'agent',
     plan: '检查流式来源',
     answer: null,
     currentMessageId: 'stream-live',

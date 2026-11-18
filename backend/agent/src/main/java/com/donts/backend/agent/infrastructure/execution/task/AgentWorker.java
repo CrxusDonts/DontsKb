@@ -1,15 +1,17 @@
 package com.donts.backend.agent.infrastructure.execution.task;
 
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
+import com.donts.backend.agent.application.content.dto.PreparedWorkflowReview;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskRunContext;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchIncompleteException;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
-import com.donts.backend.agent.infrastructure.engine.completion.ResearchCheckException;
+import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflowExecutor;
+import com.donts.backend.agent.infrastructure.engine.workflow.WorkflowBlocked;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.Set;
@@ -67,6 +69,14 @@ public class AgentWorker implements SmartLifecycle {
 
   /** 独立于工具和模型执行器的租约控制通道。 */
   private AgentLeaseKeeper leaseKeeper;
+
+  /** 处理已有明确文章目标的任务。 */
+  private DocumentWorkflowExecutor documentWorkflows;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setDocumentWorkflows(DocumentWorkflowExecutor workflows) {
+    this.documentWorkflows = workflows;
+  }
 
   @org.springframework.beans.factory.annotation.Autowired
   public void setLeaseKeeper(AgentLeaseKeeper keeper) {
@@ -140,6 +150,20 @@ public class AgentWorker implements SmartLifecycle {
     }
     BatchedStream stream = new BatchedStream(tasks, lease);
     try {
+      DocumentWorkflowSource workflow =
+          documentWorkflows == null ? null : documentWorkflows.source(lease);
+      if (workflow != null) {
+        PreparedWorkflowReview review =
+            documentWorkflows.prepare(lease, workflow, () -> active(lease, reason));
+        beginFinish(control);
+        if (!identity.isActive(
+            new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+          tasks.finish(lease, null, TaskBlockerCode.SESSION_REVOKED.getCode());
+        } else {
+          documentWorkflows.publishReview(lease, workflow, review);
+        }
+        return;
+      }
       // 1. 模型执行在数据库事务外进行；增量、续租与每次写入各自核对持久租约。
       com.donts.backend.agent.application.task.dto.AgentExecutionOutcome outcome =
           engine.execute(lease, stream, () -> active(lease, reason));
@@ -211,18 +235,6 @@ public class AgentWorker implements SmartLifecycle {
     if (code == null && error instanceof ApprovalRequiredException) {
       code = TaskBlockerCode.APPROVAL_REQUIRED.getCode();
     }
-    if (code == null && error instanceof ResearchCheckException) {
-      String resolvedKind =
-          tasks.snapshot(lease.ownerId(), lease.conversationId()).tasks().stream()
-              .filter(task -> task.id().equals(lease.taskId()))
-              .findFirst()
-              .orElseThrow()
-              .kind();
-      code =
-          TaskKind.fromCode(resolvedKind) == TaskKind.EDIT
-              ? TaskBlockerCode.EDIT_CHECK_FAILED.getCode()
-              : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
-    }
     if (code == null && error instanceof TavilyResearchIncompleteException research) {
       code = research.code();
     }
@@ -233,6 +245,7 @@ public class AgentWorker implements SmartLifecycle {
       code =
           switch (error) {
             case SandboxFailure sandbox -> sandbox.getCode();
+            case WorkflowBlocked workflow -> workflow.getCode();
             case BusinessException business -> business.getCode().getCode();
             default -> TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
           };

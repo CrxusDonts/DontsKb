@@ -1,14 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
-import com.donts.backend.agent.infrastructure.engine.research.PlanFilesystem;
-import com.donts.backend.agent.infrastructure.engine.research.ResearchPlanMode;
-import com.donts.backend.agent.infrastructure.engine.research.TrustedSkills;
 import com.donts.backend.agent.infrastructure.engine.sandbox.AdmissionSandboxFilesystem;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxToolBindings;
 import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
@@ -30,7 +24,6 @@ import io.agentscope.harness.agent.bus.WorkspaceMessageBus;
 import io.agentscope.harness.agent.filesystem.remote.RemoteFilesystem;
 import io.agentscope.harness.agent.filesystem.remote.store.InMemoryStore;
 import io.agentscope.harness.agent.middleware.HarnessSkillMiddleware;
-import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -322,138 +315,6 @@ public final class HarnessFactory {
     return agent;
   }
 
-  public static HarnessAgent research(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      PlanFilesystem plans,
-      TaskExecutionMiddleware execution) {
-    // 1. 权限仅覆盖本任务工具：读取可直接执行，副作用工具停在产品审批边界。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    for (String tool : AgentToolCatalog.RESEARCH_NAMES) {
-      permissions.addAllowRule(
-          tool,
-          new PermissionRule(tool, null, PermissionBehavior.ALLOW, "server-read-only-scope-v1"));
-    }
-    HarnessSkillMiddleware skills =
-        HarnessSkillMiddleware.frozen(
-            List.of(new TrustedSkills()), toolkit, null, null, null, ShellPathPolicy.noShell());
-    // 2. 在禁用宿主能力的基础配置上装配任务工具，再校验最终目录没有隐式扩权。
-    ResearchPlanMode planMode = ResearchPlanMode.attach(toolkit, plans);
-    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
-    PermissionContextState permissionContext = permissions.build();
-    HarnessAgent agent =
-        agentBuilder
-            .permissionContext(permissionContext)
-            .abstractFilesystem(plans)
-            .middleware(planMode)
-            .skillsEnabled(true)
-            .middleware(skills)
-            .middleware(execution)
-            .sysPrompt(AgentPrompt.RESEARCH.text())
-            .build();
-    agent.getToolkit().removeTool(WAIT_ASYNC);
-    if (!AgentToolCatalog.RESEARCH_NAMES.containsAll(agent.getToolkit().getToolNames())) {
-      agent.close();
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    return agent;
-  }
-
-  public static HarnessAgent edit(
-      Model model, AgentStateStore state, Toolkit toolkit, TaskExecutionMiddleware execution) {
-    // 1. 权限仅覆盖本任务工具：读取可直接执行，副作用工具停在产品审批边界。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    permissions.addAllowRule(
-        EditTools.READ,
-        new PermissionRule(EditTools.READ, null, PermissionBehavior.ALLOW, "server-owner-read-v1"));
-    permissions.addAskRule(
-        EditTools.PREPARE,
-        new PermissionRule(
-            EditTools.PREPARE, null, PermissionBehavior.ASK, "immutable-product-proposal-v1"));
-    // 2. 在禁用宿主能力的基础配置上装配任务工具，再校验最终目录没有隐式扩权。
-    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
-    PermissionContextState permissionContext = permissions.build();
-    HarnessAgent agent =
-        agentBuilder
-            .permissionContext(permissionContext)
-            .middleware(execution)
-            .sysPrompt(AgentPrompt.DOCUMENT_EDIT.text())
-            .build();
-    agent.getToolkit().removeTool(WAIT_ASYNC);
-    if (!Set.of(EditTools.READ, EditTools.PREPARE).containsAll(agent.getToolkit().getToolNames())) {
-      agent.close();
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    return agent;
-  }
-
-  public static HarnessAgent collect(
-      Model model, AgentStateStore state, Toolkit toolkit, TaskExecutionMiddleware execution) {
-    // 1. 权限仅覆盖本任务工具：读取可直接执行，副作用工具停在产品审批边界。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    permissions.addAllowRule(
-        CaptureTools.READ,
-        new PermissionRule(
-            CaptureTools.READ, null, PermissionBehavior.ALLOW, "server-owner-capture-v1"));
-    permissions.addAskRule(
-        CaptureTools.CREATE,
-        new PermissionRule(
-            CaptureTools.CREATE,
-            null,
-            PermissionBehavior.ASK,
-            "server-capture-grant-or-proposal-v1"));
-    // 2. 在禁用宿主能力的基础配置上装配任务工具，再校验最终目录没有隐式扩权。
-    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
-    PermissionContextState permissionContext = permissions.build();
-    HarnessAgent agent =
-        agentBuilder
-            .permissionContext(permissionContext)
-            .middleware(execution)
-            .sysPrompt(AgentPrompt.CAPTURE.text())
-            .build();
-    agent.getToolkit().removeTool(WAIT_ASYNC);
-    if (!Set.of(CaptureTools.READ, CaptureTools.CREATE)
-        .containsAll(agent.getToolkit().getToolNames())) {
-      agent.close();
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    return agent;
-  }
-
-  public static HarnessAgent action(
-      Model model, AgentStateStore state, Toolkit toolkit, TaskExecutionMiddleware execution) {
-    // 1. 权限仅覆盖本任务工具：读取可直接执行，副作用工具停在产品审批边界。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    permissions.addAllowRule(
-        McpActionTools.LIST,
-        new PermissionRule(
-            McpActionTools.LIST, null, PermissionBehavior.ALLOW, "server-action-directory-v1"));
-    permissions.addAskRule(
-        McpActionTools.PREPARE,
-        new PermissionRule(
-            McpActionTools.PREPARE,
-            null,
-            PermissionBehavior.ASK,
-            "external-immutable-approval-v1"));
-    // 2. 在禁用宿主能力的基础配置上装配任务工具，再校验最终目录没有隐式扩权。
-    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
-    PermissionContextState permissionContext = permissions.build();
-    HarnessAgent agent =
-        agentBuilder
-            .permissionContext(permissionContext)
-            .middleware(execution)
-            .sysPrompt(AgentPrompt.MCP_ACTION.text())
-            .build();
-    agent.getToolkit().removeTool(WAIT_ASYNC);
-    if (!Set.of(McpActionTools.LIST, McpActionTools.PREPARE)
-        .containsAll(agent.getToolkit().getToolNames())) {
-      agent.close();
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    return agent;
-  }
-
   private static HarnessAgent.Builder base(Model model, AgentStateStore state, Toolkit toolkit) {
     return base(model, state, toolkit, false, null);
   }
@@ -505,7 +366,7 @@ public final class HarnessFactory {
     }
     return builder
         .permissionContext(permissionContext)
-        .sysPrompt(AgentPrompt.ANSWER.text())
+        .sysPrompt(AgentPrompt.PERSONAL_AGENT_V2.text())
         .disableWebTools()
         .disableSubagents()
         .disableDynamicSubagents()

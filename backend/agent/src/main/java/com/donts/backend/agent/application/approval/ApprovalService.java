@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.approval;
 
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
@@ -9,6 +10,7 @@ import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.FencedConversation;
@@ -86,9 +88,8 @@ public class ApprovalService {
 
   public ProposalSummary prepareEdit(
       ExecutionLease lease, String call, String document, ContentEditPlan plan) {
-    // 1. 通用任务和历史编辑任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
-    TaskKind taskKind = lease.requireKind();
-    if (taskKind != TaskKind.EDIT && taskKind != TaskKind.AGENT) {
+    // 1. 通用任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
+    if (lease.requireKind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Optional<ProposalSummary> existing =
@@ -179,6 +180,36 @@ public class ApprovalService {
   public ProposalSummary offloadCandidate(ExecutionLease lease, ProposalSummary proposal) {
     tasks.fenced(lease, () -> true);
     return offload(lease, proposal);
+  }
+
+  public PreparedProposalBody stageWorkflowBody(ExecutionLease lease, String id, Object content) {
+    tasks.fenced(lease, () -> true);
+    String json = JsonUtils.toJson(content);
+    byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+    if (bytes.length > 4 * 1024 * 1024) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    String assetId = null;
+    if (bytes.length > 16384) {
+      AssetUploadApi api = uploads.getIfAvailable();
+      if (api == null) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+      }
+      assetId =
+          api.uploadOnce(
+                  lease.ownerId(),
+                  id,
+                  "agent-proposal.json",
+                  MediaType.APPLICATION_JSON_VALUE,
+                  bytes)
+              .id();
+    }
+    return new PreparedProposalBody(id, DocumentWorkflowInput.sha256(json), assetId);
+  }
+
+  public ProposalSummary freezeWorkflow(
+      ExecutionLease lease, String target, Object content, PreparedProposalBody body) {
+    return approvals.freezeWorkflow(lease, target, content, body);
   }
 
   public ProposalSummary prepareAction(

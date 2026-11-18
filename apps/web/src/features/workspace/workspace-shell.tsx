@@ -95,6 +95,7 @@ export interface WorkspaceShellProps {
   trashApi?: TrashApi | undefined;
   currentPageAction?: ReactNode | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
+  beforeAgentEdit?: (() => Promise<number>) | undefined;
 }
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 export function WorkspaceShell({
@@ -136,6 +137,7 @@ export function WorkspaceShell({
   trashApi,
   currentPageAction,
   beforeAgentApply,
+  beforeAgentEdit,
   importApi,
   exportApi,
   beforeExport,
@@ -143,6 +145,8 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const [layout, dispatch] = useShellLayout();
   const [agentSelection, setAgentSelection] = useState<AgentSelection>();
+  const agentDocument = useRef(currentDocumentId);
+  agentDocument.current = currentDocumentId;
   const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
   const [collectionContainer] = useState(() => {
     const container = globalThis.document?.createElement('div') ?? null;
@@ -889,6 +893,26 @@ export function WorkspaceShell({
                               setAgentSelection({ ...selection, id: crypto.randomUUID() });
                               if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
                             },
+                            ...(currentDocumentId && beforeAgentEdit
+                              ? {
+                                  askAgentDiagram: async (blockId: string) => {
+                                    const baseRevision = await beforeAgentEdit();
+                                    if (agentDocument.current !== currentDocumentId) return;
+                                    setAgentSelection({
+                                      id: crypto.randomUUID(),
+                                      text: '',
+                                      workflow: {
+                                        type: 'replace_article_diagram',
+                                        documentId: currentDocumentId,
+                                        baseRevision,
+                                        blockId,
+                                      },
+                                    });
+                                    if (layout.rightPanel !== 'agent')
+                                      dispatch({ type: 'togglePanel', panel: 'agent' });
+                                  },
+                                }
+                              : {}),
                           }
                         : null
                     }

@@ -291,6 +291,7 @@ export function usePersonalAgent(
           options?.captures?.map(item => item.id),
           options?.executionInputs,
           options?.expectedSelectionRevision,
+          options?.workflow,
         );
       if (isCurrentAction() && selection.current === id) setReconnect(value => value + 1);
       void cache.invalidateQueries({ queryKey: [...scope, 'conversations'] });
@@ -298,7 +299,12 @@ export function usePersonalAgent(
     } catch (error) {
       if (!isCurrentAction()) return definitelyRejected(error) ? 'rejected' : false;
       if (definitelyRejected(error)) {
-        if (error instanceof BackendApiError && ['agent_model_unavailable', 'revision_conflict'].includes(error.code)) {
+        if (options?.workflow && error instanceof BackendApiError && error.code === 'revision_conflict') {
+          setError('来源已更新，请重新选择材料。输入已保留。');
+        } else if (
+          error instanceof BackendApiError &&
+          ['agent_model_unavailable', 'revision_conflict'].includes(error.code)
+        ) {
           setError('模型或会话选择已变化，请重新确认模型；输入已保留。');
           void catalog.refetch();
           void conversationModel.refetch();

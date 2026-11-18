@@ -8,9 +8,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface TagMapper {
-  @Select("SELECT id FROM identity_accounts WHERE id = #{ownerId} FOR NO KEY UPDATE")
-  String lockOwner(@Param("ownerId") String ownerId);
-
   @Select(
       """
       SELECT id, owner_id, name, created_at FROM knowledge_tags

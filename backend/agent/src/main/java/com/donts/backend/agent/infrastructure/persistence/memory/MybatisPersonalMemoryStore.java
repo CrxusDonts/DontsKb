@@ -8,6 +8,7 @@ import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,6 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   /**
+   * 跨模块账号串行化咨询锁作用域。
+   */
+  private static final String LOCK_SCOPE = "agent.memory";
+
+  /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
   private final PersonalMemoryMapper mapper;
@@ -32,6 +38,11 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
    * 读取任务和会话，用于校验归属、状态和锁。
    */
   private final AgentMapper agents;
+
+  /**
+   * 账号存在性与事务级咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
 
   private static String uuid(String value) {
     try {
@@ -171,7 +182,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   }
 
   private void lock(String owner) {
-    if (mapper.lock(owner) == null) {
+    if (!ownerLocks.lockOwner(LOCK_SCOPE, owner)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
   }

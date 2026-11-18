@@ -1,10 +1,12 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.capability.dto.FrozenMcpScope;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -28,5 +30,24 @@ public class MybatisCapabilityStore implements CapabilityStore {
   public Optional<CapabilitySnapshot> find(String ownerId, String taskId) {
     return Optional.ofNullable(mapper.find(ownerId, taskId))
         .map(json -> JsonUtils.fromJson(json, CapabilitySnapshot.class));
+  }
+
+  @Override
+  public List<FrozenMcpScope> frozenScopes(String ownerId, String taskId, String sessionDigest) {
+    return mapper.frozenScopes(ownerId, taskId, sessionDigest).stream()
+        .map(
+            row -> {
+              FrozenMcpScope scope =
+                  FrozenMcpScope.builder()
+                      .connectionId(row.connectionId())
+                      .connectionName(row.connectionName())
+                      .toolName(row.toolName())
+                      .catalogHash(row.catalogHash())
+                      .grantId(row.grantId())
+                      .resourceScope(row.resourceScope())
+                      .build();
+              return scope;
+            })
+        .toList();
   }
 }

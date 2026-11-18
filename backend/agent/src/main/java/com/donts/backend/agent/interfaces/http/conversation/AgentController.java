@@ -57,7 +57,8 @@ public class AgentController {
             request.contextDocumentIds(),
             request.contextCaptureIds(),
             request.executionInputs(),
-            request.expectedSelectionRevision());
+            request.expectedSelectionRevision(),
+            request.workflow());
     return ApiResponse.success(task);
   }
 

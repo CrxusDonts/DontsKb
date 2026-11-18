@@ -7,9 +7,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface TrashMapper {
-  @Select("SELECT id FROM identity_accounts WHERE id = #{ownerId} FOR NO KEY UPDATE")
-  String lockOwner(@Param("ownerId") String ownerId);
-
   @Select(
       """
       <script>

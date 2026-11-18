@@ -6,9 +6,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface DocumentAttachmentMapper {
-  @Select("SELECT id FROM identity_accounts WHERE id = #{ownerId} FOR NO KEY UPDATE")
-  String lockOwner(@Param("ownerId") String ownerId);
-
   @Select(
       """
       SELECT asset_id FROM knowledge_document_attachments

@@ -19,6 +19,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,6 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisMcpConnectionStore implements McpConnectionStore {
+  /**
+   * 跨模块账号串行化咨询锁作用域。
+   */
+  private static final String LOCK_SCOPE = "agent.mcp";
+
   /**
    * 当前功能的持久化访问入口，参与调用方事务。
    */
@@ -52,6 +58,11 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
    * 可信设备会话身份与撤销状态查询入口。
    */
   private final ExecutionIdentity identity;
+
+  /**
+   * 账号存在性与事务级咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
 
   private static List<McpToolView> tools(McpConnectionData c) {
     return List.of(JsonUtils.fromJson(c.catalog(), McpToolView[].class));
@@ -97,7 +108,7 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
     if (name == null || name.isBlank() || name.codePointCount(0, name.length()) > 80) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (mapper.owner(s.ownerId()) == null) {
+    if (!ownerLocks.lockOwner(LOCK_SCOPE, s.ownerId())) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     String fingerprint = hash(JsonUtils.toJson(Arrays.asList(name.strip(), profile, credential)));

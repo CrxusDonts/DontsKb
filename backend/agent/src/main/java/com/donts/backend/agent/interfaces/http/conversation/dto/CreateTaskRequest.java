@@ -1,6 +1,7 @@
 package com.donts.backend.agent.interfaces.http.conversation.dto;
 
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import java.util.List;
 import lombok.Builder;
 
@@ -13,6 +14,7 @@ import lombok.Builder;
  * @param contextDocumentIds 显式文章 UUID 列表，null 表示不选文章
  * @param executionInputs    可选执行材料及固定作品版本，不决定工具权限
  * @param expectedSelectionRevision 可选用户确认的会话模型选择修订
+ * @param workflow 可选明确文章目标
  * @param contextCaptureIds  显式收集卡片 UUID 列表，null 表示不选卡片；与文章合计最多五项
  */
 @Builder
@@ -23,4 +25,5 @@ public record CreateTaskRequest(
     List<String> contextDocumentIds,
     List<String> contextCaptureIds,
     ExecutionInputs executionInputs,
-    Long expectedSelectionRevision) {}
+    Long expectedSelectionRevision,
+    DocumentWorkflowInput workflow) {}

@@ -7,20 +7,6 @@ import org.junit.jupiter.api.Test;
 
 class ResearchPolicyTest {
   @Test
-  void citationsMustResolveToFrozenMaterialAndRubricMustCoverAllCriteria() {
-    assertThat(
-            ResearchPolicy.citationsValid("分析 [来源](dontskb-material:one)", java.util.Set.of("one")))
-        .isTrue();
-    assertThat(
-            ResearchPolicy.citationsValid(
-                "分析 [来源](dontskb-material:other)", java.util.Set.of("one")))
-        .isFalse();
-    assertThat(ResearchPolicy.passed(true, true, true, java.util.List.of())).isTrue();
-    assertThat(ResearchPolicy.passed(true, false, true, java.util.List.of())).isFalse();
-    assertThat(ResearchPolicy.passed(true, true, true, java.util.List.of("缺少对比"))).isFalse();
-  }
-
-  @Test
   void currentCitationsValidateOnlyActualMarkdownLinks() {
     var allowed = java.util.Set.of("one");
     assertThat(ResearchPolicy.currentCitationsValid("普通回答", allowed)).isTrue();

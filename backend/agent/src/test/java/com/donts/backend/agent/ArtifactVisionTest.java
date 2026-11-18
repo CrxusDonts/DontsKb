@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.*;
 import io.agentscope.core.message.*;
@@ -61,22 +62,21 @@ class ArtifactVisionTest {
   }
 
   ToolResultBlock call(String name, Map<String, Object> input) {
+    var sources = mock(BlockSources.class);
     var tools =
         new ArtifactTools(
+            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
             artifacts,
-            mock(BlockSources.class),
+            sources,
             mock(MaterialContentReader.class),
             tasks,
             Schedulers.immediate(),
-            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks));
-    var use = ToolUseBlock.builder().id("call").name(name).input(input).build();
-    return new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-            tools,
+            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
             refs,
-            artifacts,
-            Schedulers.immediate(),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-            ModelToolCallFixtures.memory())
+            ModelToolCallFixtures.memory());
+    var use = ToolUseBlock.builder().id("call").name(name).input(input).build();
+    return tools
         .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"))
         .getTool(name)
         .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())
@@ -118,20 +118,17 @@ class ArtifactVisionTest {
             .digest("source-hash")
             .build();
     when(refs.issue(lease, "artifact", "art", 1, "source-hash")).thenReturn(ref);
-    var legacy =
+    var sources = mock(BlockSources.class);
+    var tools =
         new ArtifactTools(
+            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
             artifacts,
-            mock(BlockSources.class),
+            sources,
             mock(MaterialContentReader.class),
             tasks,
             Schedulers.immediate(),
-            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks));
-    var tools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-            legacy,
+            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
             refs,
-            artifacts,
-            Schedulers.immediate(),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     var input = Map.<String, Object>of("kind", "mermaid", "source", "graph TD; A-->B");

@@ -20,7 +20,7 @@ import com.donts.backend.knowledge.api.edit.*;
 import com.donts.backend.knowledge.application.content.*;
 import com.donts.backend.knowledge.application.contentdraft.*;
 import com.donts.backend.knowledge.application.document.*;
-import com.donts.backend.knowledge.application.exchange.*;
+import com.donts.backend.knowledge.application.exchange.markdown.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.model.*;
 import com.donts.backend.knowledge.infrastructure.content.markdown.*;

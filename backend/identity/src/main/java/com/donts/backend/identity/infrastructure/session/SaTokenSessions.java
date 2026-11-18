@@ -2,7 +2,7 @@ package com.donts.backend.identity.infrastructure.session;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.donts.backend.identity.api.CurrentActor;
-import com.donts.backend.identity.application.SessionGateway;
+import com.donts.backend.identity.application.port.SessionGateway;
 import org.springframework.stereotype.Component;
 
 @Component

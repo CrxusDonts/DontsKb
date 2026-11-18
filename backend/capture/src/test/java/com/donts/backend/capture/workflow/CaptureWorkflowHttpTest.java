@@ -11,9 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.capture.application.workflow.CaptureWorkflowService;
-import com.donts.backend.capture.application.workflow.CaptureWorkflowStore;
-import com.donts.backend.capture.application.workflow.CaptureWorkflowStore.ConfirmationReplay;
 import com.donts.backend.capture.application.workflow.dto.ConfirmationReceipt;
+import com.donts.backend.capture.application.workflow.port.CaptureWorkflowStore;
+import com.donts.backend.capture.application.workflow.port.CaptureWorkflowStore.ConfirmationReplay;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureInput;
 import com.donts.backend.capture.domain.model.CaptureSource;

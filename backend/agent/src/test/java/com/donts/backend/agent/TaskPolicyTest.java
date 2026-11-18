@@ -54,11 +54,9 @@ class TaskPolicyTest {
   }
 
   @Test
-  void rejectsOldAndAutoSubmissionsButReadsHistoricalKinds() {
+  void rejectsOldAndAutoSubmissionsAndOnlyReadsAgentKind() {
     String operation = "00000000-0000-0000-0000-000000000001";
-    for (String kind : List.of("answer", "research", "edit", "collect", "action")) {
-      assertThat(TaskKind.fromCode(kind).getCode()).isEqualTo(kind);
-    }
+    assertThat(TaskKind.fromCode("agent").getCode()).isEqualTo("agent");
     for (String kind :
         List.of("auto", "answer", "research", "edit", "collect", "action", "unknown", "")) {
       assertThatThrownBy(() -> TaskSubmission.normalize(operation, "目标", kind, null, null))
@@ -67,8 +65,6 @@ class TaskPolicyTest {
               error ->
                   assertThat(error.getCode())
                       .isEqualTo(com.donts.backend.common.error.ErrorCode.INVALID_INPUT));
-    }
-    for (String kind : List.of("auto", "unknown")) {
       assertThatThrownBy(() -> TaskKind.fromCode(kind))
           .isInstanceOfSatisfying(
               BusinessException.class,

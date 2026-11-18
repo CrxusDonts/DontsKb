@@ -1,5 +1,6 @@
 package com.donts.backend.identity.infrastructure.device;
 
+import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.identity.domain.device.model.DeviceAuthorization;
 import com.donts.backend.identity.domain.device.model.DeviceSession;
 import com.donts.backend.identity.domain.device.model.DeviceState;
@@ -14,9 +15,19 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisDeviceAuthorizations implements DeviceAuthorizationRepository {
   /**
+   * 账号存在性与串行化咨询锁契约。
+   */
+  private static final String LOCK_SCOPE = "identity.device";
+
+  /**
    * 行锁和状态持久化加入当前应用事务，数据库永不存原始设备代码或访问令牌。
    */
   private final DeviceAuthorizationMapper mapper;
+
+  /**
+   * 基于事务级咨询锁核验账号并串行化设备授权发放。
+   */
+  private final OwnerLockApi ownerLocks;
 
   @Override
   public boolean insertRequest(DeviceAuthorization request) {
@@ -48,7 +59,7 @@ public class MybatisDeviceAuthorizations implements DeviceAuthorizationRepositor
 
   @Override
   public boolean lockOwner(String ownerId) {
-    return mapper.lockOwner(ownerId) != null;
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
   }
 
   @Override

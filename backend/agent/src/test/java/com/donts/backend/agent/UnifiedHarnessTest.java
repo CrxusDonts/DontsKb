@@ -18,9 +18,9 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
+import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
@@ -45,51 +45,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class UnifiedHarnessTest {
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.EnumSource(
-      value = TaskKind.class,
-      names = {"ANSWER", "RESEARCH", "EDIT", "COLLECT", "ACTION"})
-  void historicalTaskKindsAreRejected(TaskKind kind) {
-    var current = lease.toBuilder().kind(kind).build();
-    var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any())).thenReturn(model((messages, tools) -> text()));
-    var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
-    var reviewer = mock(CompletionReviewer.class);
-    when(reviewer.review(any(), eq(current), anyString(), any(), any()))
-        .thenReturn(new RubricCheck(true, true, true, List.of()));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
-    var engine =
-        new AgentScopeEngine(
-            new AgentModelProperties(),
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            reviewer,
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
-            factory,
-            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
-            currentCandidateTools(),
-            currentArtifactTools());
-    assertThatThrownBy(() -> engine.execute(current, ignored -> {}, () -> true))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Invalid task execution snapshot");
-    verifyNoInteractions(factory);
-  }
-
   @Test
   void engineReadsFrozenCatalogAndNeverStartsUnadmittedSandbox() {
     Set<String> frozen = new HashSet<>(EXPECTED);
@@ -144,29 +99,7 @@ class UnifiedHarnessTest {
         .when(tasks)
         .fenced(eq(lease), any());
     var engine =
-        new AgentScopeEngine(
-            new AgentModelProperties(),
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
-            factory,
-            sandbox,
-            store,
-            currentCandidateTools(),
-            currentArtifactTools());
-    configureEngine(engine);
+        engine(factory, sandbox, store, memory, currentCandidateTools(), currentArtifactTools());
     assertThat(engine.execute(lease, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
     verifyNoInteractions(sandbox);
     Toolkit newlyAvailable = new Toolkit();
@@ -243,11 +176,10 @@ class UnifiedHarnessTest {
   final KnowledgeSearchApi search = mock(KnowledgeSearchApi.class);
   final TavilyTools tavily = mock(TavilyTools.class);
   final KnowledgeTools knowledge = new KnowledgeTools(search, materials, Schedulers.immediate());
-  final EditTools edit = new EditTools(mock(KnowledgeApi.class), approvals, Schedulers.immediate());
   final DocumentCandidates documentCandidates = mock(DocumentCandidates.class);
-  final CandidateTools candidateTools =
-      new CandidateTools(
-          documentCandidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate());
+  final DocumentReadTools readTools =
+      new DocumentReadTools(
+          documentCandidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate(), null);
   final CaptureTools capture =
       new CaptureTools(mock(CaptureAgentApi.class), materials, approvals, Schedulers.immediate());
   final McpTools mcp = new McpTools(connections, gateway, tasks, materials, Schedulers.immediate());
@@ -332,11 +264,17 @@ class UnifiedHarnessTest {
     return store;
   }
 
-  private com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2
-      currentCandidateTools() {
-    return new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-        candidateTools,
-        documentCandidates,
+  CandidateTools currentCandidateTools() {
+    return currentCandidateTools(documentCandidates);
+  }
+
+  private CandidateTools currentCandidateTools(DocumentCandidates candidates) {
+    var readTools =
+        new DocumentReadTools(
+            candidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate(), null);
+    return new CandidateTools(
+        readTools,
+        candidates,
         mock(com.donts.backend.agent.application.content.ModelReferences.class),
         tasks,
         Schedulers.immediate(),
@@ -345,18 +283,34 @@ class UnifiedHarnessTest {
         ModelToolCallFixtures.memory());
   }
 
-  com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2 currentArtifactTools() {
-    var artifacts = ArtifactFixtures.tools();
-    return new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
+  ArtifactTools currentArtifactTools() {
+    var sources = mock(com.donts.backend.agent.application.content.artifact.BlockSources.class);
+    var artifacts =
+        mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class);
+    when(artifacts.settlement(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
+    return new ArtifactTools(
+        new com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool(
+            sources, tasks, Schedulers.immediate()),
         artifacts,
-        mock(com.donts.backend.agent.application.content.ModelReferences.class),
-        mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
+        sources,
+        mock(com.donts.backend.agent.application.material.MaterialContentReader.class),
+        tasks,
         Schedulers.immediate(),
+        mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class),
+        mock(com.donts.backend.agent.application.content.ModelReferences.class),
         mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
         ModelToolCallFixtures.memory());
   }
 
-  private void configureEngine(AgentScopeEngine engine) {
+  private AgentScopeEngine engine(
+      AgentModelFactory factory,
+      com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
+      com.donts.backend.agent.application.capability.port.CapabilityStore capabilityStore,
+      PersonalMemoryStore memory,
+      CandidateTools candidates,
+      ArtifactTools artifacts) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
         .thenAnswer(
@@ -373,9 +327,27 @@ class UnifiedHarnessTest {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
-    engine.setModelSelections(selections);
-    engine.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
-    engine.setResultReadTool(
+    return new AgentScopeEngine(
+        new AgentModelProperties(),
+        memory,
+        knowledge,
+        mcp,
+        action,
+        candidates,
+        artifacts,
+        capture,
+        tavily,
+        new ApprovalResumption(
+            mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
+        new InMemoryAgentStateStore(),
+        tasks,
+        Schedulers.immediate(),
+        factory,
+        sandbox,
+        capabilityStore,
+        selections,
+        new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+        null,
         new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
             mock(com.donts.backend.agent.application.material.ExecutionResults.class),
             Schedulers.immediate()));
@@ -394,8 +366,8 @@ class UnifiedHarnessTest {
                         com.donts.backend.agent.application.content.artifact.dto.ArtifactKind
                             .CODES)),
             capture.toolkit(lease),
-            mcp.toolkitV2(lease),
-            action.toolkitV2(lease),
+            mcp.toolkit(lease),
+            action.toolkit(lease),
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                     mock(com.donts.backend.agent.application.material.ExecutionResults.class),
                     Schedulers.immediate())
@@ -655,8 +627,7 @@ class UnifiedHarnessTest {
         .thenReturn(
             new com.donts.backend.agent.application.content.dto.CandidateSettlement(
                 "incomplete", "候选已停止"));
-    var candidate =
-        new CandidateTools(docs, mock(KnowledgeApi.class), tasks, Schedulers.immediate());
+    var candidate = currentCandidateTools(docs);
     var artifact = ArtifactFixtures.tools();
     when(artifact.settlement(current))
         .thenReturn(
@@ -666,29 +637,13 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidate,
-            artifact,
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
-            currentCandidateTools(),
-            currentArtifactTools());
-    configureEngine(engine);
+            memory,
+            candidate,
+            artifact);
     AgentExecutionOutcome outcome = engine.execute(current, ignored -> {}, () -> true);
     assertThat(outcome.goalSatisfied()).isFalse();
     assertThat(outcome.answer()).isEqualTo("统一回答");
@@ -718,8 +673,7 @@ class UnifiedHarnessTest {
               new com.donts.backend.agent.application.content.dto.CandidateSettlement(
                   "clear", null));
     }
-    var candidate =
-        new CandidateTools(docs, mock(KnowledgeApi.class), tasks, Schedulers.immediate());
+    var candidate = currentCandidateTools(docs);
     var artifact = ArtifactFixtures.tools();
     if (artifactPending) {
       when(artifact.settlement(current)).thenReturn(pending);
@@ -740,29 +694,13 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidate,
-            artifact,
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
-            currentCandidateTools(),
-            currentArtifactTools());
-    configureEngine(engine);
+            memory,
+            candidate,
+            artifact);
     AgentExecutionOutcome outcome = engine.execute(current, ignored -> {}, () -> true);
     assertThat(requests).hasValue(2);
     verify(tasks, times(1)).retryAnswer(current);
@@ -771,8 +709,7 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void directModelAnswerUsesOneRequestAndNeverCallsCompletionReviewer() {
-    var properties = new AgentModelProperties();
+  void directModelAnswerUsesOneRequest() {
     var current = lease.toBuilder().modelVersion("fixture-version").build();
     when(tasks.snapshot("owner", "conversation"))
         .thenReturn(
@@ -793,37 +730,18 @@ class UnifiedHarnessTest {
                       .containsExactlyInAnyOrderElementsOf(currentNames());
                   return text();
                 }));
-    var reviewer = mock(CompletionReviewer.class);
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            reviewer,
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
+            memory,
             currentCandidateTools(),
             currentArtifactTools());
-    configureEngine(engine);
     assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
     assertThat(count).hasValue(1);
-    verifyNoInteractions(reviewer);
-    verify(tasks, never()).rubric(any(), any());
     assertThat(
             mockingDetails(tasks).getInvocations().stream()
                 .filter(invocation -> invocation.getMethod().getName().equals("progress"))
@@ -882,29 +800,13 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
+            memory,
             currentCandidateTools(),
             currentArtifactTools());
-    configureEngine(engine);
     assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
     verify(tasks)
         .reserveTool(
@@ -958,29 +860,13 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
+            memory,
             currentCandidateTools(),
             currentArtifactTools());
-    configureEngine(engine);
     var answerDeltas = new StringBuilder();
     String answer =
         engine
@@ -1040,29 +926,13 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
+            memory,
             currentCandidateTools(),
             currentArtifactTools());
-    configureEngine(engine);
     var answerDeltas = new StringBuilder();
     String answer =
         engine
@@ -1121,33 +991,16 @@ class UnifiedHarnessTest {
                                 TextBlock.builder().text("统一回答").build()))
                         .finishReason("stop")
                         .build()));
-    var reviewer = mock(CompletionReviewer.class);
     var memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            knowledge,
-            mcp,
-            action,
-            edit,
-            candidateTools,
-            ArtifactFixtures.tools(),
-            capture,
-            tavily,
-            new ApprovalResumption(
-                mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            reviewer,
-            new InMemoryAgentStateStore(),
-            tasks,
-            Schedulers.immediate(),
+        engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             currentCapabilities(),
+            memory,
             currentCandidateTools(),
             currentArtifactTools());
-    configureEngine(engine);
     assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
     verify(tasks).thinking(current, "先看材料");
   }

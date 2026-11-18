@@ -73,7 +73,7 @@ Pi Codemode 可以编排多个工具，只把筛选后的输出交给模型。�
 | 完成检查 | `requiresReview` 明确排除 `ANSWER` 和 `AGENT`；统一入口有候选、异步研究、代码作品结算 | [AgentScopeEngine.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentScopeEngine.java)，321–399 行 |
 | 结算纠正 | 主模型过早结束且存在未完成候选时，临时加入服务端收口提示 | [SettlementFeedback.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/SettlementFeedback.java) |
 | 旧结果恢复 | 只折叠指定旧只读成功结果；保留引用，可按 UTF-8 字节恢复读取 | [ToolResultProjection.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/context/ToolResultProjection.java)、[ResultReadTool.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/context/ResultReadTool.java) |
-| 研究技能 | `TrustedSkills` 接入旧 research 装配；统一执行入口使用冻结的个人代码技能仓库 | [TrustedSkills.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/research/TrustedSkills.java)、[SandboxExecution.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/sandbox/SandboxExecution.java) |
+| 研究技能 | `TrustedSkills` 接入旧 research 装配；统一执行入口使用冻结的个人代码技能仓库 | [TrustedSkills.java](https://github.com/CrxusDonts/DontsKb/blob/71897a57c508e505f00e4ffad18ab9fe99bbff9a/backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/research/TrustedSkills.java)、[SandboxExecution.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/sandbox/SandboxExecution.java) |
 | 资源加载 | 启动加载类型化目录，UTF-8 校验，单次参数替换；缺件失败 | [AgentPrompts.java](../../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/prompt/AgentPrompts.java) |
 
 ### 已有优点

@@ -144,22 +144,5 @@ class AgentCapabilityStoreIT {
               status.setRollbackOnly();
             });
     assertThat(capabilities.find(owner, rolledBack[0])).isEmpty();
-    for (TaskKind kind :
-        List.of(
-            TaskKind.ANSWER, TaskKind.RESEARCH, TaskKind.EDIT, TaskKind.COLLECT, TaskKind.ACTION)) {
-      String legacyConversation =
-          tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-      assertThatThrownBy(
-              () ->
-                  tasks.enqueue(
-                      session,
-                      legacyConversation,
-                      UUID.randomUUID().toString(),
-                      "旧类型",
-                      kind,
-                      List.of(),
-                      ExecutionInputs.empty()))
-          .isInstanceOf(BusinessException.class);
-    }
   }
 }

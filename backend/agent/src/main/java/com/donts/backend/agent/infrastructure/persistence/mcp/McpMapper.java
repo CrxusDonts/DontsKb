@@ -27,9 +27,6 @@ public interface McpMapper {
   @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
   McpConnectionData lock(String owner, String id);
 
-  @Select("SELECT id FROM identity_accounts WHERE id=#{owner} FOR UPDATE")
-  String owner(String owner);
-
   @Insert(
       "INSERT INTO agent_mcp_connections(id,owner_id,name,profile,credential,fingerprint) VALUES(#{id},#{ownerId},#{name},#{profile},#{credential},#{fingerprint})")
   void insert(McpConnectionData data);

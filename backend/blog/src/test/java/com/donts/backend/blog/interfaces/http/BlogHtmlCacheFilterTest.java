@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.blog.application.PublicBlogService;
-import com.donts.backend.blog.application.cache.BlogPageCache;
+import com.donts.backend.blog.application.cache.port.BlogPageCache;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;

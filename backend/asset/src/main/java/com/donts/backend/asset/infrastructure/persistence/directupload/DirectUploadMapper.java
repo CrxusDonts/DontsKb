@@ -17,9 +17,6 @@ public interface DirectUploadMapper {
       "SELECT owner_id, operation_id, asset_id, prepared::text, status, expires_at, claimed_at "
           + "FROM asset_direct_uploads";
 
-  @Select("SELECT id FROM identity_accounts WHERE id=#{ownerId} FOR UPDATE")
-  String lockOwner(String ownerId);
-
   @Select(PROJECTION + " WHERE owner_id=#{ownerId} AND operation_id=#{operationId}")
   DirectUploadRow findOperation(String ownerId, String operationId);
 

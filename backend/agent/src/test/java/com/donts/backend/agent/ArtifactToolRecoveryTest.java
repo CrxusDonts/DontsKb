@@ -8,6 +8,8 @@ import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
 import com.donts.backend.common.error.*;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.*;
@@ -19,15 +21,20 @@ import reactor.core.scheduler.Schedulers;
 class ArtifactToolRecoveryTest {
   final TaskStore tasks = mock(TaskStore.class);
   final DocumentArtifacts artifacts = mock(DocumentArtifacts.class);
+  final BlockSources sources = mock(BlockSources.class);
+  final com.donts.backend.agent.application.content.ModelReferences refs = references(tasks);
   final ArtifactTools tools =
       new ArtifactTools(
+          new BlockSourceTool(sources, tasks, Schedulers.immediate()),
           artifacts,
-          mock(BlockSources.class),
+          sources,
           mock(MaterialContentReader.class),
           tasks,
           Schedulers.immediate(),
-          mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
-  final com.donts.backend.agent.application.content.ModelReferences refs = references(tasks);
+          mock(ArtifactVisuals.class),
+          refs,
+          mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+          ModelToolCallFixtures.memory());
   final ExecutionLease lease =
       ExecutionLease.builder()
           .ownerId("owner")
@@ -75,13 +82,7 @@ class ArtifactToolRecoveryTest {
   ToolResultBlock call(String name, Map<String, Object> input) {
     var use =
         ToolUseBlock.builder().id(UUID.randomUUID().toString()).name(name).input(input).build();
-    return new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-            tools,
-            refs,
-            artifacts,
-            Schedulers.immediate(),
-            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-            ModelToolCallFixtures.memory())
+    return tools
         .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"))
         .getTool(name)
         .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())

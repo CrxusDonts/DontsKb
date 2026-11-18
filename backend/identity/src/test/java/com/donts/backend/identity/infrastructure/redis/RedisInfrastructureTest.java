@@ -9,7 +9,7 @@ import static org.mockito.Mockito.*;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisson;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.identity.application.device.DeviceThrottleOperation;
+import com.donts.backend.identity.application.device.port.DeviceThrottleOperation;
 import java.time.Duration;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;

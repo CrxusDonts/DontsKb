@@ -63,14 +63,21 @@ class ArtifactHarnessTest {
             mock(ArtifactRenderer.class),
             ArtifactFixtures.uploads(uploads),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
+    var sources = mock(BlockSources.class);
+    var visuals = mock(ArtifactVisuals.class);
+    var refs = references(tasks);
     var tools =
         new ArtifactTools(
+            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
             artifacts,
-            mock(BlockSources.class),
+            sources,
             mock(MaterialContentReader.class),
             tasks,
             Schedulers.immediate(),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
+            visuals,
+            refs,
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -92,15 +99,7 @@ class ArtifactHarnessTest {
                             .defaults())
                     .build())
             .build();
-    var toolkit =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-                tools,
-                references(tasks),
-                artifacts,
-                Schedulers.immediate(),
-                mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-                ModelToolCallFixtures.memory())
-            .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
+    var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
@@ -235,14 +234,21 @@ class ArtifactHarnessTest {
             mock(ArtifactRenderer.class),
             ArtifactFixtures.uploads(uploads),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
+    var sources = mock(BlockSources.class);
+    var visuals = mock(ArtifactVisuals.class);
+    var refs = references(tasks);
     var tools =
         new ArtifactTools(
+            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
             artifacts,
-            mock(BlockSources.class),
+            sources,
             mock(MaterialContentReader.class),
             tasks,
             Schedulers.immediate(),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class));
+            visuals,
+            refs,
+            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
+            ModelToolCallFixtures.memory());
     var lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -264,15 +270,7 @@ class ArtifactHarnessTest {
                             .defaults())
                     .build())
             .build();
-    var toolkit =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-                tools,
-                references(tasks),
-                artifacts,
-                Schedulers.immediate(),
-                mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-                ModelToolCallFixtures.memory())
-            .toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
+    var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(

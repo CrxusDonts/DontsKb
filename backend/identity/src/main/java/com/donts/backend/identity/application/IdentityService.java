@@ -4,6 +4,8 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.identity.application.device.DeviceAuthorizationService;
+import com.donts.backend.identity.application.port.LoginThrottle;
+import com.donts.backend.identity.application.port.SessionGateway;
 import com.donts.backend.identity.domain.model.Account;
 import com.donts.backend.identity.domain.repository.AccountRepository;
 import java.nio.charset.StandardCharsets;

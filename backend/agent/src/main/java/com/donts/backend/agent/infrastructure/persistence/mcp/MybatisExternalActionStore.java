@@ -102,8 +102,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   @Override
   @Transactional
   public ProposalSummary prepare(ExecutionLease l, String call, McpActionContent content) {
-    TaskKind kind = l.requireKind();
-    if ((kind != TaskKind.ACTION && kind != TaskKind.AGENT)
+    if (l.requireKind() != TaskKind.AGENT
         || call == null
         || call.isBlank()
         || call.length() > 200) {

@@ -3,7 +3,6 @@ package com.donts.backend.agent.application.task.port;
 import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import java.util.Optional;
 
@@ -20,8 +19,6 @@ public interface TaskExecutionStore {
   void plan(ExecutionLease lease, String text);
 
   void retryAnswer(ExecutionLease lease);
-
-  void rubric(ExecutionLease lease, RubricCheck check);
 
   Optional<ExecutionLease> claim();
 

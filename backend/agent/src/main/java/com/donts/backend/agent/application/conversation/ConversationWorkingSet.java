@@ -5,8 +5,10 @@ import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.WorkingSetEntry;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
+import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -19,9 +21,14 @@ import org.springframework.stereotype.Component;
 /** 从本人会话已持久业务事实构造有界、不可授权的引用。 */
 @Component
 @RequiredArgsConstructor
-public class ConversationWorkingSet {
+public class ConversationWorkingSet implements TaskContextFreezer {
   /** 本人会话的持久业务事实。 */
   private final ConversationWorkingSetStore store;
+
+  @Override
+  public HistoryWindow freezeHistory(List<TaskView> tasks) {
+    return ConversationHistory.freeze(tasks);
+  }
 
   public ConversationContextSnapshot freeze(String owner, String conversation) {
     List<WorkingSetEntry> entries = new ArrayList<>();

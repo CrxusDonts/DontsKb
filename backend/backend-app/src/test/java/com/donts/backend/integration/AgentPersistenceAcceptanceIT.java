@@ -3,19 +3,25 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.application.content.dto.CandidateCommand;
+import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.model.dto.ModelView;
-import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
+import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflowExecutor;
+import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.State;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +53,7 @@ class AgentPersistenceAcceptanceIT {
   @Autowired com.donts.backend.knowledge.api.KnowledgeEditApi edits;
   @Autowired com.donts.backend.agent.application.approval.ApprovalService approvals;
   @Autowired com.donts.backend.agent.application.content.DocumentCandidates documentCandidates;
+  @Autowired DocumentWorkflowExecutor documentWorkflows;
 
   @Autowired
   com.donts.backend.agent.application.content.artifact.DocumentArtifacts documentArtifacts;
@@ -185,6 +192,83 @@ class AgentPersistenceAcceptanceIT {
 
   TaskView submit(String conversation, String operation, String goal) {
     return tasks.enqueue(session, conversation, operation, goal);
+  }
+
+  @Test
+  void documentWorkflowRenewsExpiredReviewAndCompletesOnce() {
+    var capture =
+        captures.createNote(
+            owner, UUID.randomUUID().toString(), new CaptureAgentApi.Note("会议", "周五核对记录"));
+    var input =
+        DocumentWorkflowInput.builder()
+            .type(DocumentWorkflowInput.ORGANIZE_CAPTURE)
+            .captureId(capture.id())
+            .captureRevision(capture.revision())
+            .build()
+            .normalized();
+    assertThatThrownBy(() -> materials.freezeWorkflow("outsider", input))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                materials.freezeWorkflow(
+                    owner, input.toBuilder().captureRevision(capture.revision() + 1).build()))
+        .isInstanceOf(BusinessException.class);
+    var admission = materials.freezeWorkflow(owner, input);
+    String conversation = conversation();
+    var task =
+        tasks.enqueue(
+            session,
+            conversation,
+            UUID.randomUUID().toString(),
+            "整理会议",
+            TaskKind.AGENT,
+            List.of(admission.material()),
+            ExecutionInputs.empty(),
+            null,
+            admission.source());
+    var lease = tasks.claim().orElseThrow();
+    assertThat(lease.taskId()).isEqualTo(task.id());
+    var candidate =
+        documentCandidates.prepareV2(
+            lease,
+            "draft",
+            CandidateCommand.builder()
+                .mode(CandidateMode.CREATE)
+                .title("会议记录")
+                .format("markdown")
+                .body("周五核对记录。")
+                .build());
+    var staged = documentCandidates.stageWorkflowReview(lease, admission.source(), candidate);
+    documentWorkflows.publishReview(lease, admission.source(), staged);
+    var waiting = tasks.snapshot(owner, conversation).tasks().getFirst();
+    assertThat(waiting.status()).isEqualTo("waiting_confirmation");
+    var initial = waiting.proposals().getFirst();
+    assertThatThrownBy(() -> documentWorkflows.publishReview(lease, admission.source(), staged))
+        .isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "UPDATE agent_proposals SET expires_at=now() - interval '1 minute' WHERE id=?",
+        initial.id());
+    var expired =
+        approvals.confirm(session, initial.id(), UUID.randomUUID().toString(), initial.digest());
+    assertThat(expired.status()).isEqualTo("expired");
+    assertThat(expired.receipt()).isNull();
+    tasks.resume(session, task.id(), UUID.randomUUID().toString(), task.goalRevision());
+    var resumed = tasks.claim().orElseThrow();
+    var renewed = documentCandidates.stageWorkflowReview(resumed, admission.source(), candidate);
+    documentWorkflows.publishReview(resumed, admission.source(), renewed);
+    assertThat(renewed.body().id()).isNotEqualTo(initial.id());
+    assertThat(renewed.body().digest()).isEqualTo(initial.digest());
+    var confirmed =
+        approvals.confirm(
+            session, renewed.body().id(), UUID.randomUUID().toString(), renewed.body().digest());
+    assertThat(confirmed.status()).isEqualTo("applied");
+    var complete = tasks.snapshot(owner, conversation).tasks().getFirst();
+    assertThat(complete.status()).isEqualTo("completed");
+    assertThat(complete.answer()).isEqualTo("文章已创建。");
+    assertThat(complete.modelRequests()).isZero();
+    assertThat(complete.proposals()).hasSize(2);
+    assertThat(knowledge.readSnapshot(owner, confirmed.receipt().targetId()).title())
+        .isEqualTo("会议记录");
   }
 
   @org.junit.jupiter.api.AfterEach
@@ -982,7 +1066,6 @@ class AgentPersistenceAcceptanceIT {
     tasks.finish(lease, "直接回答即可完成", null);
     var saved = tasks.snapshot(owner, c).tasks().getFirst();
     assertThat(saved.status()).isEqualTo("completed");
-    assertThat(saved.rubric()).isNull();
     assertThat(
             tasks
                 .admitted(owner, c, op, "统一任务", TaskKind.AGENT, java.util.List.of())
@@ -1314,7 +1397,6 @@ class AgentPersistenceAcceptanceIT {
     assertThat(page.material().revision()).isEqualTo(doc.revision());
     assertThat(page.text()).contains("原始知识正文").doesNotContain("新的正文");
     tasks.plan(lease, "核对资料并综合结论");
-    tasks.rubric(lease, new RubricCheck(true, true, true, java.util.List.of()));
     tasks.finish(lease, "研究结论 [来源](dontskb-material:" + frozen.id() + ")；未核验外网。", null);
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("completed");
     String c2 = conversation();
@@ -1328,7 +1410,6 @@ class AgentPersistenceAcceptanceIT {
             java.util.List.of(materials.freeze(owner, doc.id())));
     var second = tasks.claim().orElseThrow();
     tasks.plan(second, "计划");
-    tasks.rubric(second, new RubricCheck(true, true, true, java.util.List.of()));
     tasks.finish(
         second, "伪造依据 [来源](dontskb-material:" + notRead.materials().getFirst().id() + ")", null);
     assertThat(tasks.snapshot(owner, c2).tasks().getFirst().status()).isEqualTo("blocked");

@@ -126,7 +126,10 @@ class OpenApiContractTest {
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
       assertThat((List<?>) ((Map<?, ?>) taskProperties.get("kind")).get("enum"))
           .extracting(Object::toString)
-          .containsExactlyInAnyOrder("agent", "answer", "research", "edit", "collect", "action");
+          .containsExactly("agent");
+      assertThat((List<?>) ((Map<?, ?>) taskProperties.get("requestedKind")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("agent");
       Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
       assertThat((List<?>) taskSchema.get("required"))
           .extracting(Object::toString)

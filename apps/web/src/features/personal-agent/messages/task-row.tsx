@@ -1,6 +1,7 @@
-import { IconButton } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Textarea } from '@dontskb/ui/kit/textarea';
 import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { CodeArtifactApi } from '../code/code-artifact-api';
@@ -36,6 +37,8 @@ export function TaskRow({
   onAdjust,
   codeApi,
   onReuse,
+  onRestartCapture,
+  onReadCaptureText,
 }: {
   task: PersonalTask;
   codeApi?: CodeArtifactApi | undefined;
@@ -50,11 +53,44 @@ export function TaskRow({
   refreshAfterWrite: () => void;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   onAdjust?: ((text: string) => void) | undefined;
+  onRestartCapture?: ((providedText?: string) => Promise<void>) | undefined;
+  onReadCaptureText?: (() => Promise<string>) | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const row = useRef<HTMLElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [supplement, setSupplement] = useState(false);
+  const [providedText, setProvidedText] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState(false);
+  const blocker = task.outcome?.blocker ?? task.blocker;
+  const captureRecovery =
+    task.status === 'blocked' &&
+    task.workflow?.type === 'organize_capture' &&
+    ['capture_source_unavailable', 'tavily_not_configured', 'scope_required'].includes(blocker ?? '');
+  async function restartCapture(text?: string) {
+    if (!onRestartCapture || recoveryBusy) return;
+    setRecoveryBusy(true);
+    setRecoveryError(false);
+    try {
+      await onRestartCapture(text);
+      setSupplement(false);
+      setProvidedText('');
+    } catch {
+      setRecoveryError(true);
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+  function toggleSupplement() {
+    setSupplement(!supplement);
+    if (!supplement && !providedText && onReadCaptureText) {
+      void onReadCaptureText()
+        .then(text => setProvidedText(current => current || text))
+        .catch(() => {});
+    }
+  }
   return (
     <article
       ref={row}
@@ -79,7 +115,75 @@ export function TaskRow({
         save={goal => action(task, 'edit', goal)}
         read={material}
         cancel={() => void cancel(task.id)}
-        resume={() => void action(task, 'resume')}
+        resume={
+          task.workflow && ['revision_conflict', 'tavily_not_configured', 'proposal_rejected'].includes(blocker ?? '')
+            ? undefined
+            : () => void action(task, 'resume')
+        }
+        recovery={
+          captureRecovery && onRestartCapture ? (
+            <>
+              {blocker === 'tavily_not_configured' && (
+                <>
+                  <a className="text-kb-primary hover:underline" href="/settings?section=connections">
+                    连接网页读取
+                  </a>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || recoveryBusy}
+                    onClick={() => void restartCapture()}
+                  >
+                    重新整理
+                  </Button>
+                </>
+              )}
+              <Button variant="ghost" size="sm" onClick={toggleSupplement}>
+                补充正文
+              </Button>
+              {supplement && (
+                <div className="grid w-full gap-2">
+                  <Textarea
+                    aria-label="补充正文"
+                    value={providedText}
+                    maxLength={20000}
+                    onChange={event => setProvidedText(event.target.value)}
+                  />
+                  <Button
+                    className="justify-self-end"
+                    size="sm"
+                    disabled={!providedText.trim() || recoveryBusy}
+                    onClick={() => void restartCapture(providedText)}
+                  >
+                    用这段正文整理
+                  </Button>
+                </div>
+              )}
+              {recoveryError && <span role="alert">未能读取当前卡片，请重试。</span>}
+            </>
+          ) : task.status === 'blocked' && blocker === 'revision_conflict' && task.workflow?.documentId ? (
+            <a
+              className="text-kb-primary hover:underline"
+              href={`/documents/${encodeURIComponent(task.workflow.documentId)}`}
+            >
+              查看最新版本
+            </a>
+          ) : task.status === 'blocked' && blocker === 'proposal_rejected' && onRestartCapture ? (
+            <>
+              <Button variant="ghost" size="sm" disabled={recoveryBusy} onClick={() => void restartCapture()}>
+                重新整理
+              </Button>
+              {recoveryError && <span role="alert">未能读取当前卡片，请重试。</span>}
+            </>
+          ) : task.status === 'blocked' && blocker === 'proposal_rejected' && task.workflow?.documentId ? (
+            <a
+              className="text-kb-primary hover:underline"
+              href={`/documents/${encodeURIComponent(task.workflow.documentId)}?block=${encodeURIComponent(task.workflow.blockId ?? '')}`}
+            >
+              回到文章重新选图
+            </a>
+          ) : undefined
+        }
         executionActions={
           <TooltipProvider>
             <Tooltip content="执行详情">
@@ -104,7 +208,8 @@ export function TaskRow({
           close={() => {}}
           refresh={refreshAfterWrite}
           beforeConfirm={beforeConfirm}
-          onAdjust={onAdjust}
+          workflow={task.workflow}
+          onAdjust={task.workflow ? undefined : onAdjust}
         />
       ))}
       {task.rubric ? (

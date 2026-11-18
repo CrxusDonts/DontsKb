@@ -11,6 +11,7 @@ import com.donts.backend.common.error.ErrorCode;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -57,9 +58,21 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
       }
     }
 
-    // 2. 返回排序后的实际命中，摘要保持码点边界，来源不携带 query 或 fragment。
-    List<CaptureSearchRow> rows = mapper.search(ownerId, query, updatedAfter, after, limit);
+    // 2. 构造字面小写包含模式以命中 pg_trgm GIN 索引，同时保持通配符字面精确匹配与码点截断语义。
+    String pattern = containsPattern(query);
+    List<CaptureSearchRow> rows =
+        mapper.search(ownerId, query, pattern, updatedAfter, after, limit);
     return rows.stream().map(this::searchHit).toList();
+  }
+
+  private static String containsPattern(String query) {
+    String escaped =
+        query
+            .toLowerCase(Locale.ROOT)
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_");
+    return "%" + escaped + "%";
   }
 
   private SearchHit searchHit(CaptureSearchRow row) {

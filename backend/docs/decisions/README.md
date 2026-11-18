@@ -21,5 +21,6 @@ ADR 记录会影响后续实现的选择。每条写背景、候选、理由、�
 | [0013](0013-consolidate-business-modules.md)           | accepted                                               | 七模块边界、blog命名、导入导出归knowledge、账号偏好归identity、全局搜索归app、纯错误包归common |
 
 | [0014](0014-responses-controlled-client.md) | superseded（采用官方公开 Builder） | 历史受控客户端桥接，已删除 |
+| [0015](0015-architecture-hardening-and-single-track-agent.md) | accepted | 跨模块咨询锁、零跨模块 SQL、单轨 Agent、pg_trgm 索引化与零豁免架构守卫 |
 
 状态使用 proposed、accepted、superseded。改变 accepted 决定时建立新 ADR，并在旧记录中标注替代关系；不抹去原始取舍。文档“已接受”不能代替代码与测试的完成证据。

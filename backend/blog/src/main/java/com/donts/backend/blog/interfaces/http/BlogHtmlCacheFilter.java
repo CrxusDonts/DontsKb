@@ -1,6 +1,6 @@
 package com.donts.backend.blog.interfaces.http;
 
-import com.donts.backend.blog.application.cache.BlogPageCache;
+import com.donts.backend.blog.application.cache.port.BlogPageCache;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

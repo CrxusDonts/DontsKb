@@ -1,6 +1,6 @@
 package com.donts.backend.capture.infrastructure.preview;
 
-import com.donts.backend.capture.application.preview.CapturePreviewService;
+import com.donts.backend.capture.application.preview.port.CapturePreviewWorkerPort;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +19,9 @@ import org.springframework.stereotype.Component;
     matchIfMissing = true)
 public class CapturePreviewRunner {
   /**
-   * 单任务短租约与有界抓取用例。
+   * 单任务短租约与有界抓取用例入站端口。
    */
-  private final CapturePreviewService service;
+  private final CapturePreviewWorkerPort service;
 
   /**
    * 单个虚拟线程等待数据库与抓取结果；不创建排队任务或扩大预览并发。

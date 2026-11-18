@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.*;
 import java.util.Map;
@@ -20,15 +20,15 @@ import reactor.core.scheduler.Schedulers;
 class CandidateV2ToolsTest {
   @Test
   void firstPrepareRejectsInventedIdentity() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -63,15 +63,15 @@ class CandidateV2ToolsTest {
 
   @Test
   void createAndReviseRejectWrongBodyShapesBeforePreparing() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -126,8 +126,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void createReturnsExactReferenceAndVerification() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -160,8 +160,8 @@ class CandidateV2ToolsTest {
     when(references.issue(eq(lease), eq("candidate"), eq("id"), eq(1), anyString()))
         .thenReturn(ref);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -184,7 +184,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void approvalResolvesReferenceAndFreezesItsExactVersion() {
-    var old = mock(CandidateTools.class);
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -205,8 +206,8 @@ class CandidateV2ToolsTest {
         new com.donts.backend.agent.application.content.dto.CandidateDecision(null, null);
     when(candidates.request(lease, "ask", "id", 2, "digest")).thenReturn(expected);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -227,8 +228,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void reviseToolUsesTheResolvedVersion() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -263,8 +264,8 @@ class CandidateV2ToolsTest {
     var call =
         ToolUseBlock.builder().id("revise").name("revise_document_candidate").input(input).build();
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -285,8 +286,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void createCompilesArtifactReferencesBeforePreparingCandidate() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -315,8 +316,8 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.prepareV2(eq(lease), eq("call"), any())).thenReturn(view);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -341,8 +342,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void inspectReadsOnlyTheReferencedCandidateVersion() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -374,8 +375,8 @@ class CandidateV2ToolsTest {
     when(references.resolve(lease, "opaque", "candidate")).thenReturn(ref);
     when(candidates.inspect(lease, "id", 1)).thenReturn(inspection);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             references,
             fence,
@@ -403,8 +404,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void editPrepareUsesStructuredOperationsAndActualRevision() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var refs = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -423,8 +424,8 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.prepareV2(eq(lease), eq("edit"), any())).thenReturn(view);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             refs,
             fence,
@@ -450,8 +451,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void repeatedCompilerDiagnosticReturnsPersistedNoProgressStop() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var refs = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -494,8 +495,8 @@ class CandidateV2ToolsTest {
     var stopped = view.toBuilder().status("repair_stopped").build();
     when(candidates.stopAfterNoProgress(lease, "id", 1)).thenReturn(stopped);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             refs,
             fence,
@@ -518,11 +519,11 @@ class CandidateV2ToolsTest {
 
   @Test
   void operationsSchemaDeclaresRealDiscriminatorsAndCommonFields() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             mock(DocumentCandidates.class),
             mock(ModelReferences.class),
             mock(TaskFence.class),
@@ -551,28 +552,20 @@ class CandidateV2ToolsTest {
 
   @Test
   void capabilitiesAdvertiseOnlyV2ReferenceNames() {
-    var old = mock(CandidateTools.class);
-    Toolkit legacy = new Toolkit();
-    var definition =
-        ToolBase.builder()
-            .name("get_document_capabilities")
-            .description("legacy")
-            .inputSchema(Map.of("type", "object", "properties", Map.of()));
-    legacy.registerTool(
-        new ToolBase(definition) {
-          public reactor.core.publisher.Mono<io.agentscope.core.message.ToolResultBlock> callAsync(
-              ToolCallParam call) {
-            return reactor.core.publisher.Mono.just(
-                io.agentscope.core.message.ToolResultBlock.text(
-                    "{\"candidateTools\":[\"prepare_document_create\"],\"artifactPreparation\":{\"reference\":{\"type\":\"artifact\",\"artifactId\":\"READY identity\"}}}"));
-          }
-        });
-    when(old.readToolkit(any(), any())).thenReturn(legacy);
+    var candidates = mock(DocumentCandidates.class);
+    when(candidates.capabilities(null)).thenReturn(Map.of());
+    var reads =
+        new DocumentReadTools(
+            candidates,
+            mock(com.donts.backend.knowledge.api.KnowledgeApi.class),
+            mock(TaskFence.class),
+            Schedulers.immediate(),
+            null);
     var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var tools =
-        new CandidateToolsV2(
-            old,
-            mock(DocumentCandidates.class),
+        new CandidateTools(
+            reads,
+            candidates,
             mock(ModelReferences.class),
             mock(TaskFence.class),
             Schedulers.immediate(),
@@ -595,8 +588,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void candidateCreateReplaysBeforeResolvingNowStaleArtifactReference() {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var refs = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -650,8 +643,8 @@ class CandidateV2ToolsTest {
             .build();
     when(refs.issue(eq(lease), eq("candidate"), eq("id"), eq(1), eq("digest"))).thenReturn(ref);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             refs,
             fence,
@@ -689,8 +682,8 @@ class CandidateV2ToolsTest {
   @org.junit.jupiter.params.provider.ValueSource(
       strings = {"prepare_document_edit", "revise_document_candidate"})
   void editAndReviseReplayBeforeResolvingStaleArtifact(String name) {
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var candidates = mock(DocumentCandidates.class);
     var refs = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
@@ -740,8 +733,8 @@ class CandidateV2ToolsTest {
     when(candidates.recordedV2(lease, "same-call"))
         .thenReturn(java.util.Optional.empty(), java.util.Optional.of(view));
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             refs,
             fence,
@@ -779,8 +772,8 @@ class CandidateV2ToolsTest {
 
   @Test
   void discardToolUsesExactCandidateReference() {
-    CandidateTools old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    DocumentReadTools reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     DocumentCandidates candidates = mock(DocumentCandidates.class);
     ModelReferences refs = mock(ModelReferences.class);
     TaskFence fence = mock(TaskFence.class);
@@ -807,8 +800,8 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.discard(lease, "discard-call", ref, "cannot use")).thenReturn(abandoned);
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             candidates,
             refs,
             fence,

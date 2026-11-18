@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.ApprovalAction;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -12,6 +13,7 @@ import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskKind;
@@ -149,6 +151,22 @@ public class MybatisApprovalStore implements ApprovalStore {
 
   private ProposalSummary freeze(
       ExecutionLease lease, String call, String document, Object content) {
+    return freeze(lease, call, document, content, null);
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary freezeWorkflow(
+      ExecutionLease lease, String target, Object content, PreparedProposalBody body) {
+    return freeze(lease, body.id(), target, content, body);
+  }
+
+  private ProposalSummary freeze(
+      ExecutionLease lease,
+      String call,
+      String document,
+      Object content,
+      PreparedProposalBody staged) {
     // 在有效租约和会话锁覆盖的事务中准备提案，不在准备阶段执行业务修改。
     return tasks.fenced(
         lease,
@@ -162,6 +180,9 @@ public class MybatisApprovalStore implements ApprovalStore {
             throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
           }
           String digest = sha(body);
+          if (staged != null && !digest.equals(staged.digest())) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
           ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
           if (previous != null) {
             if (!previous.getDigest().equals(digest) || !previous.getTargetId().equals(document)) {
@@ -174,7 +195,7 @@ public class MybatisApprovalStore implements ApprovalStore {
           }
           // 2. 保存不可变提案及目标修订，后续确认只能执行用户看到的内容。
           ProposalRow row = new ProposalRow();
-          row.setId(UUID.randomUUID().toString());
+          row.setId(staged == null ? UUID.randomUUID().toString() : staged.id());
           row.setTaskId(lease.taskId());
           row.setOwnerId(lease.ownerId());
           row.setRunId(lease.runId());
@@ -194,6 +215,9 @@ public class MybatisApprovalStore implements ApprovalStore {
           row.setDigest(digest);
           row.setBody(body);
           mapper.insert(row);
+          if (staged != null && staged.assetId() != null) {
+            mapper.offload(row.getId(), staged.assetId());
+          }
           ProposalRow saved = mapper.get(lease.ownerId(), row.getId());
           return saved.view();
         });
@@ -202,8 +226,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   @Override
   @Transactional
   public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
-    TaskKind taskKind = lease.requireKind();
-    if (taskKind != TaskKind.COLLECT && taskKind != TaskKind.AGENT) {
+    if (lease.requireKind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     Note checked = captures.validateNote(note.title(), note.text());
@@ -318,6 +341,15 @@ public class MybatisApprovalStore implements ApprovalStore {
     events.appendTask(task, ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);
     return resolved.view();
+  }
+
+  private void completeWorkflow(TaskRow task, ProposalKind kind, OperationReceipt receipt) {
+    String answer = kind == ProposalKind.DOCUMENT_CREATE ? "文章已创建。" : "图表已更新。";
+    String evidence = JsonUtils.toJson(Map.of("policy", "document_workflow", "receipt", receipt));
+    agents.result(task.getId(), task.getGoalRevision(), answer, evidence);
+    agents.executionOutcome(
+        task.getId(), JsonUtils.toJson(new AgentExecutionOutcome(answer, true, null)));
+    agents.finishTask(task.getId(), TaskStatus.COMPLETED.getCode(), answer, null);
   }
 
   private void applyCapture(ProposalRow row) {
@@ -479,13 +511,15 @@ public class MybatisApprovalStore implements ApprovalStore {
     String receiptJson = JsonUtils.toJson(receipt);
     mapper.resolve(id, ProposalStatus.APPLIED.getCode(), receiptJson);
     mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-    if (!mapper.pending(task.getId(), task.getGoalRevision())) {
+    if (task.workflowSource() != null) {
+      completeWorkflow(task, kind, receipt);
+    } else if (!mapper.pending(task.getId(), task.getGoalRevision())) {
       agents.requeue(task.getId());
       if (queueSignal != null) {
         queueSignal.afterCommitWake();
       }
     }
-    events.appendTask(task, ConversationEventKind.RESULT);
+    events.appendTask(agents.task(session.ownerId(), task.getId()), ConversationEventKind.RESULT);
     ProposalRow resolved = require(session.ownerId(), id);
     return resolved.view();
   }

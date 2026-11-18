@@ -121,7 +121,7 @@ class LargeEditCompletionTest {
             .modelId("model")
             .modelVersion("v1")
             .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.EDIT)
+            .kind(TaskKind.AGENT)
             .previousOutput("")
             .build();
     assertThat(JsonUtils.toJson(prepared).length()).isGreaterThan(48000);

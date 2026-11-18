@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.model;
 
 import com.donts.backend.agent.application.model.dto.*;
+import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 会话模型选择按操作回执和修订原子更新。 */
 @Component
-public class TaskModelSelections {
+public class TaskModelSelections implements SessionModelAdmission {
   /** 会话选择持久化入口。 */
   private final TaskModelSelectionStore store;
 

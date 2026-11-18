@@ -18,7 +18,6 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
-import com.donts.backend.agent.infrastructure.engine.completion.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
@@ -29,7 +28,7 @@ import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.application.content.*;
 import com.donts.backend.knowledge.application.contentdraft.*;
 import com.donts.backend.knowledge.application.document.*;
-import com.donts.backend.knowledge.application.exchange.*;
+import com.donts.backend.knowledge.application.exchange.markdown.*;
 import com.donts.backend.knowledge.infrastructure.content.markdown.*;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
@@ -98,7 +97,8 @@ class CandidateEngineTest {
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
             tasks);
-    var legacy = new CandidateTools(candidates, knowledge, tasks, Schedulers.immediate());
+    var readTools =
+        new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
     var rows = new java.util.HashMap<String, ModelReference>();
     var refStore =
         new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
@@ -116,9 +116,9 @@ class CandidateEngineTest {
         new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
             references,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class));
-    var v2 =
-        new CandidateToolsV2(
-            legacy,
+    var candidateTools =
+        new CandidateTools(
+            readTools,
             candidates,
             references,
             tasks,
@@ -126,8 +126,9 @@ class CandidateEngineTest {
             compiler,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
-    var artifactV2 = mock(ArtifactToolsV2.class);
-    when(artifactV2.toolkit(any(), any(), anySet())).thenReturn(new Toolkit());
+    var artifactTools = mock(ArtifactTools.class);
+    when(artifactTools.toolkit(any(), any(), anySet())).thenReturn(new Toolkit());
+    when(artifactTools.settlement(any())).thenReturn(new CandidateSettlement("clear", null));
     AgentModelProperties properties = new AgentModelProperties();
     ExecutionLease lease =
         ExecutionLease.builder()
@@ -292,37 +293,15 @@ class CandidateEngineTest {
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
     when(reads.toolkit(any())).thenReturn(core);
     McpTools mcp = mock(McpTools.class);
-    when(mcp.toolkitV2(any())).thenReturn(new Toolkit());
+    when(mcp.toolkit(any())).thenReturn(new Toolkit());
     McpActionTools actions = mock(McpActionTools.class);
-    when(actions.toolkitV2(any())).thenReturn(new Toolkit());
+    when(actions.toolkit(any())).thenReturn(new Toolkit());
     CaptureTools captures = mock(CaptureTools.class);
     when(captures.toolkit(any())).thenReturn(new Toolkit());
     TavilyTools tavily = mock(TavilyTools.class);
     when(tavily.toolkit(any(), any())).thenReturn(new Toolkit());
     var approvalStore = mock(ApprovalStore.class);
     var stateStore = new InMemoryAgentStateStore();
-    var engine =
-        new AgentScopeEngine(
-            properties,
-            memory,
-            reads,
-            mcp,
-            actions,
-            mock(EditTools.class),
-            legacy,
-            ArtifactFixtures.tools(),
-            captures,
-            tavily,
-            new ApprovalResumption(approvalStore),
-            mock(CompletionReviewer.class),
-            stateStore,
-            tasks,
-            Schedulers.immediate(),
-            factory,
-            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            caps,
-            v2,
-            artifactV2);
     when(tasks.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
@@ -340,12 +319,30 @@ class CandidateEngineTest {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
-    engine.setModelSelections(selections);
-    engine.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
-    engine.setResultReadTool(
-        new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-            mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-            Schedulers.immediate()));
+    var engine =
+        new AgentScopeEngine(
+            properties,
+            memory,
+            reads,
+            mcp,
+            actions,
+            candidateTools,
+            artifactTools,
+            captures,
+            tavily,
+            new ApprovalResumption(approvalStore),
+            stateStore,
+            tasks,
+            Schedulers.immediate(),
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            caps,
+            selections,
+            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
+            new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
+                mock(com.donts.backend.agent.application.material.ExecutionResults.class),
+                Schedulers.immediate()));
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> false))
           .isInstanceOf(java.util.concurrent.CancellationException.class);
@@ -376,8 +373,8 @@ class CandidateEngineTest {
     } else if (invalidMode != null) assertThat(store.decisions).containsKey("invalid-ask");
     verify(approvals, times(1)).freezeCreate(any(), any(), any());
     verify(approvals, never()).confirm(any(), any(), any(), any());
-    verify(mcp, times("receipt".equals(invalidMode) ? 2 : 1)).toolkitV2(lease);
-    verify(actions, times("receipt".equals(invalidMode) ? 2 : 1)).toolkitV2(lease);
+    verify(mcp, times("receipt".equals(invalidMode) ? 2 : 1)).toolkit(lease);
+    verify(actions, times("receipt".equals(invalidMode) ? 2 : 1)).toolkit(lease);
     assertThat(store.data.values())
         .singleElement()
         .satisfies(c -> assertThat(c.state()).isEqualTo(CandidateState.SUBMITTED));

@@ -2,9 +2,9 @@ package com.donts.backend.identity.infrastructure.redis;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.identity.application.LoginThrottle;
-import com.donts.backend.identity.application.device.DeviceThrottleOperation;
-import com.donts.backend.identity.application.device.IdentityRequestThrottle;
+import com.donts.backend.identity.application.device.port.DeviceThrottleOperation;
+import com.donts.backend.identity.application.device.port.IdentityRequestThrottle;
+import com.donts.backend.identity.application.port.LoginThrottle;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

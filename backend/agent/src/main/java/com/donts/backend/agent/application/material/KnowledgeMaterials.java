@@ -4,6 +4,10 @@ import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskMaterialContext;
@@ -16,6 +20,9 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
+import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode;
+import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -61,34 +68,75 @@ public class KnowledgeMaterials {
     // 1. 按来源通过公开 API 校验归属并读取快照；收集条目保留用户备注。
     if (documentId.startsWith(MaterialView.CAPTURE_PREFIX)) {
       Snapshot c = captures.read(owner, documentId.substring(MaterialView.CAPTURE_PREFIX.length()));
-      String text = c.text() + (c.note() == null ? "" : "\n\n用户备注：" + c.note());
-      ResearchPolicy.materialBytes(text);
-      try {
-        byte[] b = text.getBytes(StandardCharsets.UTF_8);
-        String materialId = UUID.randomUUID().toString();
-        String digest =
-            HexFormat.of()
-                .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(b));
-        MaterialView metadata =
-            MaterialView.builder()
-                .id(materialId)
-                .documentId(null)
-                .title(c.title())
-                .revision(c.revision())
-                .sha256(digest)
-                .characters(text.length())
-                .readCharacters(0)
-                .byteSize(b.length)
-                .captureId(c.id())
-                .build();
-        return new MaterialContent(metadata, text, null);
-      } catch (NoSuchAlgorithmException error) {
-        throw new IllegalStateException(error);
-      }
+      return captureMaterial(c, c.text());
     }
     // 2. 文档渲染为交换正文，校验单份材料预算并冻结版本、字节数与摘要。
     DocumentSnapshot doc = knowledge.readSnapshot(owner, documentId);
-    String body = knowledge.renderMarkdown(doc.content()).markdown();
+    return frozenMaterial(
+        doc.id(),
+        null,
+        doc.title(),
+        doc.revision(),
+        knowledge.renderMarkdown(doc.content()).markdown());
+  }
+
+  public DocumentWorkflowAdmission freezeWorkflow(String owner, DocumentWorkflowInput input) {
+    DocumentWorkflowView target = input.view("read_source");
+    if (DocumentWorkflowInput.ORGANIZE_CAPTURE.equals(input.type())) {
+      Snapshot capture = captures.read(owner, input.captureId());
+      checkRevision(input.captureRevision(), capture.revision());
+      String body = input.providedText() == null ? capture.text() : input.providedText();
+      DocumentWorkflowSource source =
+          new DocumentWorkflowSource(
+              target, input.digest(), capture.kind(), capture.sourceUrl(), input.sourceMode());
+      return new DocumentWorkflowAdmission(source, captureMaterial(capture, body));
+    }
+    DocumentSnapshot doc = knowledge.readSnapshot(owner, input.documentId());
+    checkRevision(input.baseRevision(), doc.revision());
+    EditorNode node = findBlock(doc.content().editor(), input.blockId());
+    String format =
+        switch (node) {
+          case DiagramNode diagram when diagram.attributes().sourceAssetId().value() != null ->
+              "drawio";
+          case CodeBlockNode code
+              when "mermaid".equalsIgnoreCase(code.attributes().language().value()) ->
+              "mermaid";
+          case null, default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+        };
+    DocumentWorkflowSource source =
+        new DocumentWorkflowSource(target, input.digest(), format, null, null);
+    MaterialContent material =
+        frozenMaterial(doc.id(), null, doc.title(), doc.revision(), "选定图块：" + input.blockId());
+    return new DocumentWorkflowAdmission(source, material);
+  }
+
+  private static void checkRevision(long expected, long actual) {
+    if (expected != actual) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  private static EditorNode findBlock(EditorNode node, String id) {
+    if (id.equals(node.blockId())) {
+      return node;
+    }
+    for (EditorNode child : node.children()) {
+      EditorNode found = findBlock(child, id);
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  private static MaterialContent captureMaterial(Snapshot capture, String text) {
+    String body =
+        (text == null ? "" : text) + (capture.note() == null ? "" : "\n\n用户备注：" + capture.note());
+    return frozenMaterial(null, capture.id(), capture.title(), capture.revision(), body);
+  }
+
+  private static MaterialContent frozenMaterial(
+      String document, String capture, String title, long revision, String body) {
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
     ResearchPolicy.materialBytes(body);
     String digest;
@@ -102,9 +150,10 @@ public class KnowledgeMaterials {
     MaterialView metadata =
         MaterialView.builder()
             .id(UUID.randomUUID().toString())
-            .documentId(doc.id())
-            .title(doc.title())
-            .revision(doc.revision())
+            .documentId(document)
+            .captureId(capture)
+            .title(title)
+            .revision(revision)
             .sha256(digest)
             .characters(body.length())
             .readCharacters(0)

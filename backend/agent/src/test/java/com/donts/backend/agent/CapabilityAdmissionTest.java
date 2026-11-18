@@ -3,6 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.capability.CapabilityAdmission;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.codeskill.port.CodeSkillStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -10,8 +11,6 @@ import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
-import com.donts.backend.agent.infrastructure.persistence.task.CapabilityAdmission;
-import com.donts.backend.agent.infrastructure.persistence.task.CapabilityMapper;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,13 +19,11 @@ import org.springframework.beans.factory.ObjectProvider;
 class CapabilityAdmissionTest {
   @Test
   void unconfiguredProvidersAreFrozenForTheOwnerAndDoNotExposeNetworkOrSandboxTools() {
-    var mapper = mock(CapabilityMapper.class);
     var store = mock(CapabilityStore.class);
     var connections =
         mock(com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
     var admission =
         new CapabilityAdmission(
-            mapper,
             store,
             mock(SandboxAvailability.class),
             mock(CodeSkillStore.class),
@@ -55,41 +52,13 @@ class CapabilityAdmissionTest {
         .doesNotContain("execute", "tavily_search", "tavily_research");
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.EnumSource(
-      value = TaskKind.class,
-      names = {"ANSWER", "RESEARCH", "EDIT", "COLLECT", "ACTION"})
-  void historicalKindsCannotBeAdmitted(TaskKind kind) {
-    CapabilityStore store = mock(CapabilityStore.class);
-    CapabilityAdmission admission =
-        new CapabilityAdmission(
-            mock(CapabilityMapper.class),
-            store,
-            mock(SandboxAvailability.class),
-            mock(CodeSkillStore.class),
-            com.donts.backend.agent.ToolServiceFixtures.connections(),
-            mock(ObjectProvider.class));
-    assertThatThrownBy(
-            () ->
-                admission.freeze(
-                    new SessionReference("owner", "session"),
-                    "task",
-                    kind,
-                    ExecutionInputs.empty(),
-                    null))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-    verifyNoInteractions(store);
-  }
-
   @Test
   void sandboxWithoutSkillsDoesNotExposeSkillLoader() {
-    CapabilityMapper mapper = mock(CapabilityMapper.class);
     CapabilityStore store = mock(CapabilityStore.class);
     SandboxAvailability sandbox = mock(SandboxAvailability.class);
     when(sandbox.available("owner")).thenReturn(true);
     CapabilityAdmission admission =
         new CapabilityAdmission(
-            mapper,
             store,
             sandbox,
             mock(CodeSkillStore.class),

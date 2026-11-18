@@ -9,7 +9,7 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.edit.*;
 import com.donts.backend.knowledge.application.contentedit.ContentEditCompiler;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
@@ -93,12 +93,13 @@ class ArtifactReferenceRecoveryTest {
   void malformedSourceReferencesReturnCandidateToolIssuesWithoutCreatingApproval() {
     var fixture = new DocumentCandidateTest();
     fixture.setup();
-    var tools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+    var readTools =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools(
             fixture.candidates,
             fixture.knowledge,
             fixture.tasks,
-            reactor.core.scheduler.Schedulers.immediate());
+            reactor.core.scheduler.Schedulers.immediate(),
+            null);
     var rows =
         new HashMap<String, com.donts.backend.agent.application.content.dto.ModelReference>();
     var referenceStore =
@@ -118,8 +119,8 @@ class ArtifactReferenceRecoveryTest {
         new com.donts.backend.agent.application.content.ModelReferences(
             referenceStore, fixture.tasks);
     var currentTools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-            tools,
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+            readTools,
             fixture.candidates,
             references,
             fixture.tasks,

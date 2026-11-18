@@ -1,5 +1,6 @@
 package com.donts.backend.blog.domain.model;
 
+import com.donts.backend.blog.api.PublicBlogPaths;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.model.ContentLinkRules;
@@ -15,12 +16,12 @@ public final class PublishingRules {
   /**
    * 公开博客文章页面路由前缀。
    */
-  public static final String PUBLIC_BLOG_PATH_PREFIX = "/blog/";
+  public static final String PUBLIC_BLOG_PATH_PREFIX = PublicBlogPaths.PUBLIC_BLOG_PATH_PREFIX;
 
   /**
    * 公开博客只读接口与媒体访问前缀。
    */
-  public static final String PUBLIC_BLOG_API_PREFIX = "/api/v1/public/blog/";
+  public static final String PUBLIC_BLOG_API_PREFIX = PublicBlogPaths.PUBLIC_BLOG_API_PREFIX;
 
   public static String text(String value, int max, boolean empty) {
     if (value == null

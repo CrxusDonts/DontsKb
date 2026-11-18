@@ -51,25 +51,16 @@ class AgentToolPolicyTest {
           "tavily_research_result");
 
   /**
-   * 各历史任务类型共用的允许范围，用于独立核对工具目录。
+   * 仅单轨个人助手保留的可信技能加载工具名。
    */
-  static final Set<String> LEGACY =
-      Set.of(
-          "plan_enter",
-          "plan_write",
-          "load_skill_through_path",
-          "search_knowledge",
-          "read_document",
-          "list_connection_tools",
-          "query_connection");
+  static final Set<String> SKILL = Set.of("load_skill_through_path");
 
   @Test
   void enumCodesAreUniqueAndDescriptionsArePresentWithoutChangingWireNames() {
     Set<String> expected = new HashSet<>(CORE);
     expected.addAll(TAVILY);
-    expected.addAll(LEGACY);
+    expected.addAll(SKILL);
     expected.add("read_execution_result");
-    expected.add("read_document_structure");
     expected.add("revise_document_candidate");
     expected.add("revise_document_artifact");
     expected.add("discard_document_candidate");
@@ -101,7 +92,7 @@ class AgentToolPolicyTest {
   void currentTaskAdmissionMetersTheOriginalToolCode() {
     Set<String> all = new HashSet<>(CORE);
     all.addAll(TAVILY);
-    all.addAll(LEGACY);
+    all.addAll(SKILL);
     all.addAll(
         List.of(
             "read_document_structure",
@@ -112,86 +103,74 @@ class AgentToolPolicyTest {
             "read_execution_result",
             "unknown_tool",
             "shell",
+            "plan_enter",
+            "plan_write",
             "plan_exit"));
-    for (TaskKind kind : List.of(TaskKind.AGENT)) {
-      Set<String> allowed = new HashSet<>(kind == TaskKind.AGENT ? CORE : LEGACY);
-      allowed.addAll(TAVILY);
-      if (kind == TaskKind.AGENT) {
-        allowed.addAll(
-            com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
-        allowed.addAll(
-            List.of(
-                "revise_document_candidate",
-                "revise_document_artifact",
-                "discard_document_candidate",
-                "discard_document_artifact"));
-      }
-      switch (kind) {
-        case EDIT -> allowed.addAll(List.of("read_document_structure", "prepare_document_edit"));
-        case COLLECT -> allowed.addAll(List.of("read_capture", "create_capture_note"));
-        case ACTION ->
-            allowed.addAll(List.of("list_connection_actions", "prepare_connection_action"));
-        default -> {}
-      }
-      for (String code : all) {
-        TaskStore store = mock(TaskStore.class);
-        when(store.remaining(any()))
-            .thenReturn(
-                new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                    600_000, 128));
-        ExecutionLease lease =
-            ExecutionLease.builder()
-                .kind(kind)
-                .policy(
-                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                        .ownerId("owner")
-                        .taskId("task")
-                        .budgetEpoch(1)
-                        .limits(
-                            com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                        .modelId("model")
-                        .modelVersion("v1")
-                        .initialOptions(
-                            com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                                .defaults())
-                        .build())
-                .build();
-        var middleware =
-            new TaskExecutionMiddleware(
-                store,
-                lease,
-                () -> true,
-                Schedulers.immediate(),
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
-        ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();
-        var input = new ActingInput(List.of(call));
-        AtomicInteger dispatches = new AtomicInteger();
-        Runnable execute =
-            () ->
-                middleware
-                    .onActing(
-                        null,
-                        io.agentscope.core.agent.RuntimeContext.empty(),
-                        input,
-                        next -> {
-                          dispatches.incrementAndGet();
-                          return Flux.empty();
-                        })
-                    .blockLast();
-        if (allowed.contains(code)) {
-          assertThatCode(execute::run).doesNotThrowAnyException();
-          assertThat(dispatches).hasValue(1);
-          verify(store)
-              .reserveTool(
-                  eq(lease), eq(code), anyString(), anyString(), anyBoolean(), anyBoolean());
-        } else {
-          assertThatThrownBy(execute::run)
-              .isInstanceOf(IllegalStateException.class)
-              .hasMessage("Tool ACL denied");
-          assertThat(dispatches).hasValue(0);
-          verifyNoInteractions(store);
-        }
+    Set<String> allowed = new HashSet<>(CORE);
+    allowed.addAll(TAVILY);
+    allowed.addAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
+    allowed.addAll(
+        List.of(
+            "revise_document_candidate",
+            "revise_document_artifact",
+            "discard_document_candidate",
+            "discard_document_artifact"));
+    for (String code : all) {
+      TaskStore store = mock(TaskStore.class);
+      when(store.remaining(any()))
+          .thenReturn(
+              new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                  600_000, 128));
+      ExecutionLease lease =
+          ExecutionLease.builder()
+              .kind(TaskKind.AGENT)
+              .policy(
+                  com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
+                      .ownerId("owner")
+                      .taskId("task")
+                      .budgetEpoch(1)
+                      .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                      .modelId("model")
+                      .modelVersion("v1")
+                      .initialOptions(
+                          com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                              .defaults())
+                      .build())
+              .build();
+      var middleware =
+          new TaskExecutionMiddleware(
+              store,
+              lease,
+              () -> true,
+              Schedulers.immediate(),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+      ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();
+      var input = new ActingInput(List.of(call));
+      AtomicInteger dispatches = new AtomicInteger();
+      Runnable execute =
+          () ->
+              middleware
+                  .onActing(
+                      null,
+                      io.agentscope.core.agent.RuntimeContext.empty(),
+                      input,
+                      next -> {
+                        dispatches.incrementAndGet();
+                        return Flux.empty();
+                      })
+                  .blockLast();
+      if (allowed.contains(code)) {
+        assertThatCode(execute::run).doesNotThrowAnyException();
+        assertThat(dispatches).hasValue(1);
+        verify(store)
+            .reserveTool(eq(lease), eq(code), anyString(), anyString(), anyBoolean(), anyBoolean());
+      } else {
+        assertThatThrownBy(execute::run)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Tool ACL denied");
+        assertThat(dispatches).hasValue(0);
+        verifyNoInteractions(store);
       }
     }
   }

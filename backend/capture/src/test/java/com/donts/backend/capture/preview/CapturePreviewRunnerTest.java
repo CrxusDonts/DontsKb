@@ -3,7 +3,7 @@ package com.donts.backend.capture.preview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.capture.application.preview.CapturePreviewService;
+import com.donts.backend.capture.application.preview.port.CapturePreviewWorkerPort;
 import com.donts.backend.capture.infrastructure.preview.CapturePreviewRunner;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class CapturePreviewRunnerTest {
   @Test
   void runsOneVirtualJobAndStopsItsBlockingWait() throws Exception {
-    CapturePreviewService service = mock(CapturePreviewService.class);
+    CapturePreviewWorkerPort service = mock(CapturePreviewWorkerPort.class);
     CountDownLatch entered = new CountDownLatch(1);
     CountDownLatch waiting = new CountDownLatch(1);
     CountDownLatch interrupted = new CountDownLatch(1);
@@ -50,7 +50,7 @@ class CapturePreviewRunnerTest {
 
   @Test
   void continuesSeriallyAfterAFailedJobWithoutDuplicatingTheWorker() throws Exception {
-    CapturePreviewService service = mock(CapturePreviewService.class);
+    CapturePreviewWorkerPort service = mock(CapturePreviewWorkerPort.class);
     CountDownLatch recovered = new CountDownLatch(1);
     AtomicInteger calls = new AtomicInteger();
     AtomicReference<Thread> first = new AtomicReference<>();

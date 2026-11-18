@@ -8,7 +8,10 @@ import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.*;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +58,19 @@ public class TemporaryAssets implements AssetMaintenanceApi {
         log.warn("临时对象过期待重试 ({})", failure.getClass().getSimpleName());
       }
     }
+  }
+
+  @Override
+  public Set<String> filterStoredTemporaryIds(String owner, Collection<String> temporaryIds) {
+    if (owner == null || owner.isBlank() || temporaryIds == null || temporaryIds.isEmpty()) {
+      return Set.of();
+    }
+    List<String> ids =
+        temporaryIds.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+    if (ids.isEmpty()) {
+      return Set.of();
+    }
+    return objects.filterStoredIds(owner, ids, clock.instant());
   }
 
   @Override

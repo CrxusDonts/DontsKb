@@ -8,6 +8,9 @@ import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceEx
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
@@ -634,6 +637,17 @@ public class DocumentCandidates {
 
   public CandidateDecision request(
       ExecutionLease lease, String call, String id, int version, String digest) {
+    return request(lease, call, id, version, digest, null, null);
+  }
+
+  private CandidateDecision request(
+      ExecutionLease lease,
+      String call,
+      String id,
+      int version,
+      String digest,
+      DocumentWorkflowSource workflow,
+      PreparedWorkflowReview staged) {
     CandidateDecision decision =
         tasks.fenced(
             lease,
@@ -664,7 +678,7 @@ public class DocumentCandidates {
               }
               DocumentCandidate candidate = found.get();
               if (candidate.version() != version
-                  || candidate.state() != CandidateState.READY
+                  || !reviewable(lease, candidate, staged)
                   || digest == null
                   || !digest.equals(candidate.view().digest())) {
                 CandidateView diagnostic =
@@ -706,26 +720,125 @@ public class DocumentCandidates {
                 store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
                 return new CandidateDecision(null, diagnostic);
               }
-              ProposalSummary proposal =
-                  payload.create() != null
-                      ? approvals.freezeCreate(lease, call, payload.create())
-                      : approvals.freezeEdit(lease, call, candidate.targetKey(), payload.edit());
-              DocumentCandidate submitted =
-                  candidate.toBuilder()
-                      .state(CandidateState.SUBMITTED)
-                      .proposalId(proposal.id())
-                      .build();
+              ProposalSummary proposal;
+              if (staged != null) {
+                requireWorkflowScope(workflow, payload);
+                String target =
+                    payload.create() == null
+                        ? candidate.targetKey()
+                        : payload.create().operationId();
+                proposal =
+                    approvals.freezeWorkflow(
+                        lease, target, proposalContent(payload), staged.body());
+              } else {
+                proposal =
+                    payload.create() != null
+                        ? approvals.freezeCreate(lease, call, payload.create())
+                        : approvals.freezeEdit(lease, call, candidate.targetKey(), payload.edit());
+              }
               artifacts.link(
                   lease,
                   proposal.id(),
                   payload.artifacts().stream().map(DocumentArtifact::id).toList());
-              store.save(submitted);
+              if (staged != null && staged.expiredProposalId() != null) {
+                store.renewExpiredProposal(
+                    lease, id, version, staged.expiredProposalId(), proposal.id());
+              } else {
+                store.save(
+                    candidate.toBuilder()
+                        .state(CandidateState.SUBMITTED)
+                        .proposalId(proposal.id())
+                        .build());
+              }
               return new CandidateDecision(proposal, null);
             });
-    if (decision.proposal() != null) {
+    if (decision.proposal() != null && staged == null) {
       approvals.offloadCandidate(lease, decision.proposal());
     }
     return decision;
+  }
+
+  public PreparedWorkflowReview stageWorkflowReview(
+      ExecutionLease lease, DocumentWorkflowSource workflow, CandidateView view) {
+    DocumentCandidate candidate = tasks.fenced(lease, () -> require(lease, view.candidateId()));
+    String expired = candidate.state() == CandidateState.SUBMITTED ? candidate.proposalId() : null;
+    if (candidate.version() != view.candidateVersion()
+        || !Objects.equals(candidate.view().digest(), view.digest())
+        || !(candidate.state() == CandidateState.READY || isExpired(lease, expired))) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    CandidatePayload payload = JsonUtils.fromJson(candidate.payload(), CandidatePayload.class);
+    requireWorkflowScope(workflow, payload);
+    String key =
+        String.join(
+            ":",
+            lease.taskId(),
+            view.candidateId(),
+            Integer.toString(view.candidateVersion()),
+            Objects.toString(expired, "first"));
+    String id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+    PreparedProposalBody body = approvals.stageWorkflowBody(lease, id, proposalContent(payload));
+    return new PreparedWorkflowReview(view, expired, body);
+  }
+
+  public ProposalSummary publishWorkflowReview(
+      ExecutionLease lease, DocumentWorkflowSource workflow, PreparedWorkflowReview staged) {
+    CandidateView view = staged.candidate();
+    CandidateDecision decision =
+        request(
+            lease,
+            staged.body().id(),
+            view.candidateId(),
+            view.candidateVersion(),
+            view.digest(),
+            workflow,
+            staged);
+    if (decision.proposal() == null) {
+      boolean conflict =
+          decision.diagnostic().issues().stream()
+              .anyMatch(
+                  issue -> CandidateIssueCode.REVISION_CONFLICT.getCode().equals(issue.code()));
+      throw new BusinessException(
+          conflict ? ErrorCode.REVISION_CONFLICT : ErrorCode.OPERATION_CONFLICT);
+    }
+    return decision.proposal();
+  }
+
+  private boolean reviewable(
+      ExecutionLease lease, DocumentCandidate candidate, PreparedWorkflowReview staged) {
+    return candidate.state() == CandidateState.READY
+        || (staged != null
+            && candidate.state() == CandidateState.SUBMITTED
+            && Objects.equals(candidate.proposalId(), staged.expiredProposalId())
+            && isExpired(lease, staged.expiredProposalId()));
+  }
+
+  private boolean isExpired(ExecutionLease lease, String id) {
+    return id != null
+        && ProposalStatus.EXPIRED.getCode().equals(approvals.inspect(lease.ownerId(), id).status());
+  }
+
+  private static Object proposalContent(CandidatePayload payload) {
+    return payload.create() == null ? payload.edit() : payload.create();
+  }
+
+  private static void requireWorkflowScope(
+      DocumentWorkflowSource workflow, CandidatePayload payload) {
+    DocumentWorkflowView target = workflow.target();
+    if (DocumentWorkflowInput.ORGANIZE_CAPTURE.equals(target.type()) && payload.create() != null) {
+      return;
+    }
+    EditProposalContent edit = payload.edit();
+    if (DocumentWorkflowInput.REPLACE_DIAGRAM.equals(target.type())
+        && edit != null
+        && target.documentId().equals(edit.prepared().before().id())
+        && target.baseRevision() == edit.plan().baseRevision()
+        && edit.plan().title() == null
+        && edit.prepared().preview().changedBlockIds().equals(List.of(target.blockId()))
+        && payload.artifacts().size() == 1) {
+      return;
+    }
+    throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
   }
 
   public CandidateView invalidInput(

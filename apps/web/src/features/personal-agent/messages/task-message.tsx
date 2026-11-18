@@ -147,9 +147,11 @@ export function TaskMessage({
   codeApi,
   onReuse,
   approvalScope,
+  recovery,
 }: {
   task: PersonalTask;
   approvalScope?: string | undefined;
+  recovery?: ReactNode;
   codeApi?: CodeArtifactApi | undefined;
   onReuse?: ReuseCodeArtifact | undefined;
   busy: boolean;
@@ -231,6 +233,20 @@ export function TaskMessage({
   });
   const ordered = [...task.materials].sort((a, b) => (numbers.get(a.id) ?? Infinity) - (numbers.get(b.id) ?? Infinity));
   for (const material of ordered) if (!numbers.has(material.id)) numbers.set(material.id, numbers.size + 1);
+  const sources = ordered.length > 0 && (
+    <section aria-label="来源" className="mt-3 grid grid-cols-2 gap-2">
+      {ordered.map(m => (
+        <SourceCard
+          key={m.id}
+          material={m}
+          taskId={task.id}
+          number={numbers.get(m.id)!}
+          read={read}
+          open={() => setSelected(m.id)}
+        />
+      ))}
+    </section>
+  );
   return (
     <>
       <div className="group flex flex-col items-end gap-1.5">
@@ -257,7 +273,7 @@ export function TaskMessage({
             {task.goal}
           </p>
         )}
-        {task.status === 'queued' && (
+        {task.status === 'queued' && !task.workflow && (
           <div hidden={!editing} className="w-full">
             <QueuedTaskEditor
               key={task.goalRevision}
@@ -272,7 +288,7 @@ export function TaskMessage({
           </div>
         )}
         <div className="flex min-h-8 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
-          {task.status === 'queued' && !editing && (
+          {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
               variant="ghost"
@@ -298,6 +314,8 @@ export function TaskMessage({
           busy={busy}
           cancel={() => cancel?.()}
           resume={resume}
+          workflow={task.workflow}
+          recovery={recovery}
           onEdit={() => setEditing(true)}
         />
       )}
@@ -307,6 +325,7 @@ export function TaskMessage({
         executionActions={executionActions}
         api={executionApi}
         scope={approvalScope}
+        sources={task.workflow ? sources : undefined}
       />
       <div className="group min-w-0">
         {text ? (
@@ -339,20 +358,7 @@ export function TaskMessage({
               scope={approvalScope}
             />
           ))}
-        {!!ordered.length && (
-          <section aria-label="来源" className="mt-3 grid grid-cols-2 gap-2">
-            {ordered.map(m => (
-              <SourceCard
-                key={m.id}
-                material={m}
-                taskId={task.id}
-                number={numbers.get(m.id)!}
-                read={read}
-                open={() => setSelected(m.id)}
-              />
-            ))}
-          </section>
-        )}
+        {!task.workflow && sources}
         {text && (
           <div className="mt-1 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
             <CopyButton text={text} label="复制回答" />

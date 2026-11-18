@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.infrastructure.persistence.tag;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
@@ -15,13 +16,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisTags implements TagRepository {
   /**
-   * 真实标签 SQL 与账号行锁入口，不自行开启独立事务。
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "knowledge";
+
+  /**
+   * 真实标签 SQL 入口，不自行开启独立事务。
    */
   private final TagMapper mapper;
 
+  /**
+   * 账号存在性与事务级咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
   @Override
   public boolean lockOwner(String ownerId) {
-    return mapper.lockOwner(ownerId) != null;
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
   }
 
   @Override

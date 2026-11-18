@@ -10,7 +10,6 @@ import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.dto.CandidatePayload;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
@@ -84,11 +83,12 @@ class CandidateVerificationToolTest {
             .digest(DocumentCandidates.referenceDigest(view))
             .build();
     when(refs.resolve(fixture.lease, "opaque", "candidate")).thenReturn(reference);
-    var old = mock(CandidateTools.class);
-    when(old.readToolkit(any(), any())).thenReturn(new Toolkit());
+    var reads =
+        mock(com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools.class);
+    when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var tools =
-        new CandidateToolsV2(
-            old,
+        new CandidateTools(
+            reads,
             fixture.candidates,
             refs,
             fixture.tasks,

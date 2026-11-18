@@ -33,7 +33,7 @@ class FrameworkResumeTest {
             .modelId("model")
             .modelVersion("v1")
             .history(HistoryWindow.freeze(java.util.List.of()))
-            .kind(TaskKind.RESEARCH)
+            .kind(TaskKind.AGENT)
             .previousOutput("")
             .build();
     var guarded = new FencedAgentStateStore(store, mock(TaskStore.class), lease);

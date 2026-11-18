@@ -58,6 +58,14 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
   }
 
   @Override
+  public void renewExpiredProposal(
+      ExecutionLease lease, String id, int version, String expired, String replacement) {
+    if (mapper.renewExpiredProposal(lease, id, version, expired, replacement) != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+  }
+
+  @Override
   public Optional<CandidateCall> call(ExecutionLease lease, String id) {
     return Optional.ofNullable(mapper.call(lease, id));
   }

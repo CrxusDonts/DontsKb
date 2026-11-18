@@ -1,22 +1,49 @@
 package com.donts.backend.agent.infrastructure.engine.contentedit;
 
-import com.donts.backend.agent.application.content.artifact.*;
-import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.content.ModelReferences;
+import com.donts.backend.agent.application.content.ModelToolCalls;
+import com.donts.backend.agent.application.content.artifact.BlockSources;
+import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactCommand;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactIssueCode;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
+import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
 import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.InspectionView;
+import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
-import com.donts.backend.common.error.*;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
-import io.agentscope.core.message.*;
-import io.agentscope.core.tool.*;
+import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
+import io.agentscope.core.tool.ToolBase;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -24,113 +51,696 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
-/**
- * 将作品准备及诊断接入 AgentScope 工具循环；文章仍通过文档工具请求审批。
- */
+/** 统一的作品准备、修正、视觉/源码检查及放弃工具；文章仍通过文档工具请求审批。 */
 @Component
 @RequiredArgsConstructor
 public class ArtifactTools {
-  /**
-   * 诊断根路径指针。
-   */
+  /** 诊断根路径指针。 */
   private static final String POINTER_ROOT = "/";
 
-  /**
-   * 目标文档标识参数名。
-   */
-  private static final String FIELD_DOCUMENT_ID = "documentId";
+  /** 作品引用诊断路径。 */
+  private static final String ARTIFACT_REF_PATH = "/artifactRef";
 
-  /**
-   * 目标块标识参数名。
-   */
-  private static final String FIELD_BLOCK_ID = "blockId";
+  /** 协议字段 artifactRef。 */
+  private static final String FIELD_ARTIFACT_REF = "artifactRef";
 
-  /**
-   * 期望文档修订号参数名。
-   */
-  private static final String FIELD_EXPECTED_REVISION = "expectedRevision";
+  /** 引用类别：作品。 */
+  private static final String ARTIFACT_KIND = "artifact";
 
-  /**
-   * 分页游标参数名。
-   */
-  private static final String FIELD_CURSOR = "cursor";
-
-  /**
-   * 作品标识参数名。
-   */
+  /** 协议字段 artifactId。 */
   private static final String FIELD_ARTIFACT_ID = "artifactId";
 
-  /**
-   * 内联源码参数名。
-   */
-  private static final String FIELD_SOURCE = "source";
+  /** 协议字段 artifactVersion。 */
+  private static final String FIELD_ARTIFACT_VERSION = "artifactVersion";
 
-  /**
-   * 冻结材料引用参数名。
-   */
-  private static final String FIELD_SOURCE_MATERIAL_ID = "sourceMaterialId";
+  /** 协议字段 sourceHash。 */
+  private static final String FIELD_SOURCE_HASH = "sourceHash";
 
-  /**
-   * 作品类型参数名。
-   */
+  /** 协议字段 kind。 */
   private static final String FIELD_KIND = "kind";
 
-  /**
-   * 是否允许声明外部资源的参数名。
-   */
+  /** 协议字段 source。 */
+  private static final String FIELD_SOURCE = "source";
+
+  /** 协议字段 sourceMaterialId。 */
+  private static final String FIELD_SOURCE_MATERIAL_ID = "sourceMaterialId";
+
+  /** 协议字段 externalResources。 */
   private static final String FIELD_EXTERNAL_RESOURCES = "externalResources";
 
-  /**
-   * 作品期望版本参数名。
-   */
+  /** 协议字段 expectedVersion。 */
   private static final String FIELD_EXPECTED_VERSION = "expectedVersion";
 
-  /**
-   * 检查视图模式参数名。
-   */
+  /** 协议字段 view。 */
   private static final String FIELD_VIEW = "view";
 
-  /**
-   * 作品标题参数名。
-   */
+  /** 协议字段 title。 */
   private static final String FIELD_TITLE = "title";
 
-  /** 实际渲染图的起始页码。 */
+  /** 协议字段 cursor。 */
+  private static final String FIELD_CURSOR = "cursor";
+
+  /** 协议字段 page。 */
   private static final String FIELD_PAGE = "page";
 
-  /**
-   * 已定稿的作品状态编码集合，不作为工具错误返回。
-   */
+  /** 协议字段 reason。 */
+  private static final String FIELD_REASON = "reason";
+
+  /** 协议字段 status。 */
+  private static final String FIELD_STATUS = "status";
+
+  /** 协议字段 issues。 */
+  private static final String FIELD_ISSUES = "issues";
+
+  /** 协议字段 code。 */
+  private static final String FIELD_CODE = "code";
+
+  /** 协议字段 path。 */
+  private static final String FIELD_PATH = "path";
+
+  /** 协议字段 repairAttemptsRemaining。 */
+  private static final String FIELD_REPAIR_ATTEMPTS = "repairAttemptsRemaining";
+
+  /** 需要修正的状态编码。 */
+  private static final String NEEDS_CORRECTION = "needs_correction";
+
+  /** 参数不合法诊断码。 */
+  private static final String INVALID_ARGUMENT = "invalid_argument";
+
+  /** 调用冲突诊断码。 */
+  private static final String CALL_CONFLICT = "call_conflict";
+
+  /** 作品视图：摘要。 */
+  private static final String VIEW_SUMMARY = "summary";
+
+  /** 作品视图：预览图。 */
+  private static final String VIEW_PREVIEW = "preview";
+
+  /** Mermaid 作品类型编码。 */
+  private static final String KIND_MERMAID = "mermaid";
+
+  /** 已定稿的作品状态编码集合，不作为工具错误返回。 */
   private static final Set<String> SETTLED_STATUSES =
       Set.of(ArtifactState.READY.getCode(), ArtifactState.BOUND.getCode());
 
-  /**
-   * 准备和检查作品。
-   */
+  /** 允许的检查视图枚举。 */
+  private static final Set<InspectionView> INSPECT_VIEWS =
+      Set.of(InspectionView.SUMMARY, InspectionView.SOURCE, InspectionView.PREVIEW);
+
+  /** 允许放弃操作的入参字段。 */
+  private static final Set<String> DISCARD_FIELDS = Set.of(FIELD_ARTIFACT_REF, FIELD_REASON);
+
+  /** 文章特殊块与文本附件源码读取工具。 */
+  private final BlockSourceTool blockSourceTool;
+
+  /** 准备和检查作品。 */
   private final DocumentArtifacts artifacts;
 
-  /**
-   * 读取当前账号的文章源码。
-   */
+  /** 读取当前账号的附加材料内容。 */
   private final BlockSources sources;
 
-  /**
-   * 校验并读取冻结材料。
-   */
+  /** 校验并读取冻结材料。 */
   private final MaterialContentReader materials;
 
-  /**
-   * 校验任务归属、预算和租约。
-   */
+  /** 校验任务归属、预算和租约。 */
   private final FencedTaskMaterials tasks;
 
-  /**
-   * 将数据库和渲染调用调度到后台，避免阻塞 Servlet 线程。
-   */
+  /** 将数据库和渲染调用调度到后台，避免阻塞 Servlet 线程。 */
   private final Scheduler agentBlockingScheduler;
 
   /** 按可信归属读取实际渲染图，供模型视觉检查。 */
   private final ArtifactVisuals visuals;
+
+  /** 不透明模型引用签发与解析。 */
+  private final ModelReferences references;
+
+  /** 修正无进展收敛追踪。 */
+  private final CorrectionProgress progress;
+
+  /** 原始输入的持久幂等账本。 */
+  private final ModelToolCalls calls;
+
+  /** 装配作品准备、修正、检查、放弃及源码读取工具箱。 */
+  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active, Set<String> kinds) {
+    Toolkit toolkit = new Toolkit();
+    toolkit.registerAgentTool(blockSourceTool.tool(lease, active));
+    Map<String, Object> create = createSchemaFields(kinds);
+    registerRefTool(
+        toolkit,
+        lease,
+        active,
+        kinds,
+        AgentToolNames.PREPARE_DOCUMENT_ARTIFACT,
+        create,
+        List.of(FIELD_KIND));
+    Map<String, Object> revise = new LinkedHashMap<>(create);
+    revise.remove(FIELD_KIND);
+    revise.put(FIELD_ARTIFACT_REF, ToolSchemas.string());
+    registerRefTool(
+        toolkit,
+        lease,
+        active,
+        kinds,
+        AgentToolNames.REVISE_DOCUMENT_ARTIFACT,
+        revise,
+        List.of(FIELD_ARTIFACT_REF));
+    Map<String, Object> view = inspectSchemaFields();
+    registerRefTool(
+        toolkit,
+        lease,
+        active,
+        kinds,
+        AgentToolNames.INSPECT_DOCUMENT_ARTIFACT,
+        view,
+        List.of(FIELD_ARTIFACT_REF));
+    registerDiscardTool(toolkit, lease, active);
+    return toolkit;
+  }
+
+  /** 查询当前任务下的作品结算状态。 */
+  public CandidateSettlement settlement(ExecutionLease lease) {
+    return artifacts.settlement(lease);
+  }
+
+  /** 校验当前任务下全部作品均已妥善结算。 */
+  public void requireSettled(ExecutionLease lease) {
+    artifacts.requireSettled(lease);
+  }
+
+  private static Map<String, Object> createSchemaFields(Set<String> kinds) {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put(FIELD_KIND, ToolSchemas.stringEnum(kinds.stream().sorted().toList()));
+    fields.put(FIELD_SOURCE, ToolSchemas.stringMax(50000));
+    fields.put(FIELD_SOURCE_MATERIAL_ID, ToolSchemas.string());
+    fields.put(FIELD_EXTERNAL_RESOURCES, ToolSchemas.bool());
+    fields.put(FIELD_TITLE, ToolSchemas.string());
+    return fields;
+  }
+
+  private static Map<String, Object> inspectSchemaFields() {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put(FIELD_ARTIFACT_REF, ToolSchemas.string());
+    fields.put(
+        FIELD_VIEW, ToolSchemas.stringEnum(List.of(VIEW_SUMMARY, FIELD_SOURCE, VIEW_PREVIEW)));
+    fields.put(FIELD_CURSOR, ToolSchemas.string());
+    fields.put(FIELD_PAGE, ToolSchemas.integerMin(1));
+    return fields;
+  }
+
+  private void registerRefTool(
+      Toolkit toolkit,
+      ExecutionLease lease,
+      BooleanSupplier active,
+      Set<String> kinds,
+      String name,
+      Map<String, Object> fields,
+      List<String> required) {
+    ToolBase.Builder definition =
+        ToolBase.builder()
+            .name(name)
+            .description("使用当前任务的精确作品版本。")
+            .readOnly(name.startsWith("inspect"))
+            .concurrencySafe(false)
+            .inputSchema(ToolSchemas.object(fields, required));
+    toolkit.registerTool(
+        new ToolBase(definition) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
+            return Mono.fromCallable(
+                    () -> runRefTool(lease, active, kinds, name, fields.keySet(), call))
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
+  }
+
+  private void registerDiscardTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+    ToolBase.Builder discard =
+        ToolBase.builder()
+            .name(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT)
+            .description("显式放弃未绑定且无未知上传的作品，保留历史与资产。")
+            .readOnly(false)
+            .concurrencySafe(false)
+            .inputSchema(
+                ToolSchemas.object(
+                    Map.of(
+                        FIELD_ARTIFACT_REF,
+                        ToolSchemas.string(),
+                        FIELD_REASON,
+                        ToolSchemas.string()),
+                    List.of(FIELD_ARTIFACT_REF, FIELD_REASON)));
+    toolkit.registerTool(
+        new ToolBase(discard) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
+            return Mono.fromCallable(() -> discard(lease, active, call))
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
+  }
+
+  private ToolResultBlock runRefTool(
+      ExecutionLease lease,
+      BooleanSupplier active,
+      Set<String> kinds,
+      String name,
+      Set<String> allowedFields,
+      ToolCallParam call) {
+    authorize(lease, active);
+    ToolResultBlock claimError = claimIfMutation(lease, name, call);
+    if (claimError != null) {
+      return claimError;
+    }
+    Map<String, Object> input = call.getInput();
+    ToolResultBlock inputError = validateFields(call, input, allowedFields);
+    if (inputError != null) {
+      return inputError;
+    }
+    Map<String, Object> translated = new LinkedHashMap<>(input);
+    if (!AgentToolNames.PREPARE_DOCUMENT_ARTIFACT.equals(name)) {
+      ToolResultBlock refError = resolveArtifactReference(lease, name, call, translated);
+      if (refError != null) {
+        return refError;
+      }
+    }
+    ArtifactTool action =
+        AgentToolNames.INSPECT_DOCUMENT_ARTIFACT.equals(name)
+            ? ArtifactTool.INSPECT
+            : ArtifactTool.PREPARE;
+    ToolResultBlock raw = executeAction(lease, active, action, call, translated, kinds);
+    return translate(lease, call, raw);
+  }
+
+  private ToolResultBlock claimIfMutation(ExecutionLease lease, String name, ToolCallParam call) {
+    if (AgentToolNames.INSPECT_DOCUMENT_ARTIFACT.equals(name)) {
+      return null;
+    }
+    try {
+      calls.claim(lease, call.getToolUseBlock().getId(), name, call.getInput());
+      return null;
+    } catch (BusinessException failure) {
+      if (failure.getCode() != ErrorCode.OPERATION_CONFLICT) {
+        throw failure;
+      }
+      return error(call, CALL_CONFLICT, POINTER_ROOT);
+    }
+  }
+
+  private ToolResultBlock validateFields(
+      ToolCallParam call, Map<String, Object> input, Set<String> allowedFields) {
+    if (input == null) {
+      return error(call, INVALID_ARGUMENT, POINTER_ROOT);
+    }
+    for (String key : input.keySet()) {
+      if (!allowedFields.contains(key)) {
+        return error(call, "unexpected_field", POINTER_ROOT + key);
+      }
+    }
+    return null;
+  }
+
+  private ToolResultBlock resolveArtifactReference(
+      ExecutionLease lease, String name, ToolCallParam call, Map<String, Object> translated) {
+    if (!(translated.remove(FIELD_ARTIFACT_REF) instanceof String ref) || ref.isBlank()) {
+      return error(call, INVALID_ARGUMENT, ARTIFACT_REF_PATH);
+    }
+    try {
+      ModelReference resolved = references.resolve(lease, ref, ARTIFACT_KIND);
+      DocumentArtifact current = artifacts.inspect(lease, resolved.objectId());
+      String digest = current.sourceHash() == null ? current.inputHash() : current.sourceHash();
+      Optional<DocumentArtifact> replay =
+          AgentToolNames.REVISE_DOCUMENT_ARTIFACT.equals(name)
+              ? artifacts.recordedV2(lease, call.getToolUseBlock().getId())
+              : Optional.empty();
+      if (replay.isPresent() && !replay.get().id().equals(resolved.objectId())) {
+        return error(call, CALL_CONFLICT, ARTIFACT_REF_PATH);
+      }
+      if (replay.isEmpty()
+          && (current.version() != resolved.version()
+              || !Objects.equals(digest, resolved.digest()))) {
+        return error(call, "stale_reference", ARTIFACT_REF_PATH);
+      }
+      translated.put(FIELD_ARTIFACT_ID, current.id());
+      if (AgentToolNames.REVISE_DOCUMENT_ARTIFACT.equals(name)) {
+        translated.put(FIELD_EXPECTED_VERSION, resolved.version());
+        translated.put(FIELD_KIND, current.kind().getCode());
+      }
+      return null;
+    } catch (BusinessException failure) {
+      if (failure.getCode() != ErrorCode.NOT_FOUND) {
+        throw failure;
+      }
+      return error(call, "invalid_reference", ARTIFACT_REF_PATH);
+    }
+  }
+
+  private ToolResultBlock executeAction(
+      ExecutionLease lease,
+      BooleanSupplier active,
+      ArtifactTool tool,
+      ToolCallParam call,
+      Map<String, Object> input,
+      Set<String> kinds) {
+    Object result;
+    List<ContentBlock> images = List.of();
+    boolean invalid = false;
+    try {
+      checkActionPayload(tool, input, kinds);
+      result =
+          tool == ArtifactTool.INSPECT
+              ? inspectArtifact(lease, input)
+              : prepareArtifact(lease, call, input);
+      if (result instanceof ArtifactReport report) {
+        invalid = !SETTLED_STATUSES.contains(report.status());
+        if (!invalid) {
+          images = visualOutput(lease, tool, input, report);
+        }
+      }
+    } catch (ArtifactSourceException failure) {
+      result = invalidReport(List.of(failure.getIssue()), "correct_tool_arguments");
+      invalid = true;
+    } catch (BusinessException failure) {
+      if (!isCorrectableBusinessFailure(failure)) {
+        throw failure;
+      }
+      DraftIssue issue =
+          new DraftIssue(
+              failure.getCode().name(),
+              POINTER_ROOT,
+              "请读取当前本人文章或作品，再修正身份、修订号与工具参数。",
+              null,
+              Map.of());
+      result = invalidReport(List.of(issue), "read_current_source_and_correct_arguments");
+      invalid = true;
+    }
+    authorize(lease, active);
+    return buildActionResult(call, result, images, invalid);
+  }
+
+  private static void checkActionPayload(
+      ArtifactTool tool, Map<String, Object> input, Set<String> kinds) {
+    if (JsonUtils.toJson(input).getBytes(StandardCharsets.UTF_8).length > 65536) {
+      throw problem(CandidateIssueCode.INVALID_ARGUMENT, POINTER_ROOT, "内联输入超过64KiB。");
+    }
+    if (tool == ArtifactTool.PREPARE && !kinds.contains(input.get(FIELD_KIND))) {
+      throw problem(CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_KIND), "作品类型未获任务授权。");
+    }
+  }
+
+  private Object inspectArtifact(ExecutionLease lease, Map<String, Object> input) {
+    DocumentArtifact artifact = artifacts.inspect(lease, text(input, FIELD_ARTIFACT_ID, true));
+    String rawView = text(input, FIELD_VIEW, false);
+    InspectionView requestedView = parseInspectView(rawView);
+    return requestedView == InspectionView.SOURCE
+        ? sources.artifact(lease, artifact, text(input, FIELD_CURSOR, false))
+        : ArtifactReport.of(artifact);
+  }
+
+  private static InspectionView parseInspectView(String rawView) {
+    if (rawView == null) {
+      return null;
+    }
+    return InspectionView.findByCode(rawView)
+        .filter(INSPECT_VIEWS::contains)
+        .orElseThrow(
+            () ->
+                problem(
+                    CandidateIssueCode.INVALID_ARGUMENT,
+                    pointer(FIELD_VIEW),
+                    "选择summary/source/preview。"));
+  }
+
+  private ToolResultBlock buildActionResult(
+      ToolCallParam call, Object result, List<ContentBlock> images, boolean invalid) {
+    List<ContentBlock> outputBlocks = new ArrayList<>();
+    TextBlock summaryBlock = TextBlock.builder().text(JsonUtils.toJson(result)).build();
+    outputBlocks.add(summaryBlock);
+    if (!invalid) {
+      outputBlocks.addAll(images);
+    }
+    ToolResultBlock output = ToolResultBlock.of(outputBlocks);
+    if (invalid) {
+      output = output.withState(ToolResultState.ERROR);
+    }
+    return output.withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
+  }
+
+  private List<ContentBlock> visualOutput(
+      ExecutionLease lease, ArtifactTool tool, Map<String, Object> input, ArtifactReport report) {
+    if (tool != ArtifactTool.PREPARE && !VIEW_PREVIEW.equals(input.get(FIELD_VIEW))) {
+      return List.of();
+    }
+    long page = input.containsKey(FIELD_PAGE) ? number(input, FIELD_PAGE) : 1;
+    if (page > Integer.MAX_VALUE) {
+      throw problem(CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_PAGE), "页码超出范围。");
+    }
+    return visuals.images(lease, report, (int) page);
+  }
+
+  private ArtifactReport prepareArtifact(
+      ExecutionLease lease, ToolCallParam call, Map<String, Object> input) {
+    String kind = text(input, FIELD_KIND, true);
+    ArtifactKind format =
+        ArtifactKind.findByCode(kind)
+            .orElseThrow(
+                () ->
+                    problem(
+                        CandidateIssueCode.INVALID_ARGUMENT,
+                        pointer(FIELD_KIND),
+                        "选择mermaid/drawio/html。"));
+    String source = resolveArtifactSource(lease, input);
+    if (input.containsKey(FIELD_EXTERNAL_RESOURCES)
+        && !(input.get(FIELD_EXTERNAL_RESOURCES) instanceof Boolean)) {
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXTERNAL_RESOURCES), "必须为boolean。");
+    }
+    String title = validateTitle(input);
+    Integer version = input.containsKey(FIELD_EXPECTED_VERSION) ? version(lease, input) : null;
+    ArtifactCommand command =
+        ArtifactCommand.builder()
+            .kind(format)
+            .source(source)
+            .externalResources(Boolean.TRUE.equals(input.get(FIELD_EXTERNAL_RESOURCES)))
+            .artifactId(text(input, FIELD_ARTIFACT_ID, false))
+            .expectedVersion(version)
+            .title(title)
+            .build();
+    return ArtifactReport.of(artifacts.prepareV2(lease, call.getToolUseBlock().getId(), command));
+  }
+
+  private String resolveArtifactSource(ExecutionLease lease, Map<String, Object> input) {
+    String source = text(input, FIELD_SOURCE, false);
+    String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
+    if ((source == null) == (material == null)) {
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT,
+          pointer(FIELD_SOURCE),
+          "source与本任务sourceMaterialId恰一项。");
+    }
+    if (material == null) {
+      return source;
+    }
+    MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material);
+    if (frozen.metadata().byteSize() > 5 * 1024 * 1024) {
+      throw problem(
+          ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED,
+          pointer(FIELD_SOURCE_MATERIAL_ID),
+          "冻结材料超过源码预算。");
+    }
+    return materials.content(lease.ownerId(), frozen);
+  }
+
+  private static String validateTitle(Map<String, Object> input) {
+    String title = text(input, FIELD_TITLE, false);
+    if (title != null
+        && (title.isBlank()
+            || title.codePointCount(0, title.length()) > 200
+            || title.codePoints().anyMatch(Character::isISOControl))) {
+      throw problem(CandidateIssueCode.TITLE_INVALID, pointer(FIELD_TITLE), "标题需1–200码点且不含控制符。");
+    }
+    return title;
+  }
+
+  private ToolResultBlock discard(
+      ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+    authorizeActive(active);
+    Map<String, Object> input = call.getInput();
+    if (!isValidDiscardInput(input)) {
+      return error(call, INVALID_ARGUMENT, POINTER_ROOT);
+    }
+    String ref = (String) input.get(FIELD_ARTIFACT_REF);
+    String reason = (String) input.get(FIELD_REASON);
+    try {
+      calls.claim(lease, call.getToolUseBlock().getId(), call.getToolUseBlock().getName(), input);
+      ModelReference reference = references.resolve(lease, ref, ARTIFACT_KIND);
+      DocumentArtifact abandoned =
+          artifacts.discard(lease, call.getToolUseBlock().getId(), reference, reason);
+      authorizeActive(active);
+      String encoded =
+          JsonUtils.toJson(
+              Map.of(
+                  FIELD_STATUS,
+                  abandoned.state().getCode(),
+                  FIELD_ARTIFACT_REF,
+                  ref,
+                  FIELD_REASON,
+                  reason));
+      return ToolResultBlock.text(encoded)
+          .withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
+    } catch (BusinessException failure) {
+      if (!isCorrectableBusinessFailure(failure)
+          && failure.getCode() != ErrorCode.OPERATION_CONFLICT) {
+        throw failure;
+      }
+      return error(call, "cannot_discard", ARTIFACT_REF_PATH);
+    }
+  }
+
+  private static boolean isValidDiscardInput(Map<String, Object> input) {
+    return input != null
+        && input.keySet().equals(DISCARD_FIELDS)
+        && input.get(FIELD_ARTIFACT_REF) instanceof String ref
+        && !ref.isBlank()
+        && input.get(FIELD_REASON) instanceof String reason
+        && !reason.isBlank();
+  }
+
+  private ToolResultBlock translate(
+      ExecutionLease lease, ToolCallParam call, ToolResultBlock output) {
+    List<ContentBlock> blocks = new ArrayList<>();
+    boolean stopped = false;
+    for (ContentBlock block : output.getOutput()) {
+      if (!(block instanceof TextBlock text)) {
+        blocks.add(block);
+        continue;
+      }
+      Map<String, Object> data = parseJsonObject(text.getText());
+      if (data == null) {
+        blocks.add(block);
+        continue;
+      }
+      if (translateArtifactPayload(lease, call, data)) {
+        stopped = true;
+      }
+      TextBlock translatedBlock = TextBlock.builder().text(JsonUtils.toJson(data)).build();
+      blocks.add(translatedBlock);
+    }
+    return ToolResultBlock.of(blocks, output.getMetadata())
+        .withState(stopped ? ToolResultState.ERROR : output.getState())
+        .withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
+  }
+
+  private static Map<String, Object> parseJsonObject(String json) {
+    try {
+      return new LinkedHashMap<>(JsonUtils.fromJson(json, Map.class));
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private boolean translateArtifactPayload(
+      ExecutionLease lease, ToolCallParam call, Map<String, Object> data) {
+    if (!(data.get(FIELD_ARTIFACT_ID) instanceof String id)
+        || !(data.get(FIELD_ARTIFACT_VERSION) instanceof Number version)) {
+      return false;
+    }
+    boolean stopped = false;
+    issueArtifactReference(lease, id, version.intValue(), data);
+    if (NEEDS_CORRECTION.equals(data.get(FIELD_STATUS))) {
+      stopped = stopIfNoProgress(lease, call, id, version.intValue(), data);
+    }
+    data.remove(FIELD_ARTIFACT_ID);
+    data.remove(FIELD_ARTIFACT_VERSION);
+    data.remove(FIELD_SOURCE_HASH);
+    enrichMermaidMetadata(data);
+    return stopped;
+  }
+
+  private void issueArtifactReference(
+      ExecutionLease lease, String id, int version, Map<String, Object> data) {
+    String digest = (String) data.get(FIELD_SOURCE_HASH);
+    if (digest == null) {
+      digest = artifacts.inspect(lease, id).inputHash();
+    }
+    if (digest != null) {
+      ModelReference ref = references.issue(lease, ARTIFACT_KIND, id, version, digest);
+      data.put(FIELD_ARTIFACT_REF, ref.ref());
+    }
+  }
+
+  private boolean stopIfNoProgress(
+      ExecutionLease lease, ToolCallParam call, String id, int version, Map<String, Object> data) {
+    DocumentArtifact current = artifacts.inspect(lease, id);
+    if (current.requestHash() == null
+        || current.issues().isEmpty()
+        || !progress.observe(
+            lease,
+            ARTIFACT_KIND,
+            id,
+            current.requestHash(),
+            hash(JsonUtils.toCanonicalJson(current.issues())),
+            call.getToolUseBlock().getId())) {
+      return false;
+    }
+    DocumentArtifact halted = artifacts.stopAfterNoProgress(lease, id, version);
+    data.put(FIELD_STATUS, halted.state().getCode());
+    List<Object> issues = new ArrayList<>(halted.issues());
+    if (halted.issues().stream().noneMatch(issue -> "no_progress".equals(issue.code()))) {
+      issues.add(Map.of(FIELD_CODE, "no_progress", FIELD_PATH, pointer(FIELD_SOURCE)));
+    }
+    data.put(FIELD_ISSUES, issues);
+    data.put(FIELD_REPAIR_ATTEMPTS, 0);
+    return true;
+  }
+
+  private static void enrichMermaidMetadata(Map<String, Object> data) {
+    if (!KIND_MERMAID.equals(data.get(FIELD_KIND))) {
+      return;
+    }
+    data.put("resolvedNodeType", "codeBlock");
+    data.put("language", KIND_MERMAID);
+    boolean ready = "ready".equals(data.get(FIELD_STATUS));
+    boolean hasPages = data.get("pages") instanceof List<?> pages && !pages.isEmpty();
+    data.put("previewable", ready && hasPages);
+  }
+
+  private static String hash(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private ToolResultBlock error(ToolCallParam call, String code, String path) {
+    String encoded =
+        JsonUtils.toJson(
+            Map.of(
+                FIELD_STATUS,
+                NEEDS_CORRECTION,
+                FIELD_ISSUES,
+                List.of(Map.of(FIELD_CODE, code, FIELD_PATH, path))));
+    return ToolResultBlock.text(encoded)
+        .withState(ToolResultState.ERROR)
+        .withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
+  }
+
+  private static Map<String, Object> invalidReport(List<DraftIssue> issues, String nextAction) {
+    return Map.of(
+        FIELD_STATUS,
+        ArtifactState.INVALID.getCode(),
+        FIELD_ISSUES,
+        issues,
+        "nextAction",
+        nextAction);
+  }
+
+  private static boolean isCorrectableBusinessFailure(BusinessException failure) {
+    return failure.getCode() == ErrorCode.NOT_FOUND
+        || failure.getCode() == ErrorCode.REVISION_CONFLICT
+        || failure.getCode() == ErrorCode.INVALID_INPUT;
+  }
 
   private static String pointer(String field) {
     return POINTER_ROOT + field;
@@ -148,7 +758,7 @@ public class ArtifactTools {
   }
 
   private static int version(ExecutionLease lease, Map<String, Object> input) {
-    long value = number(input, FIELD_EXPECTED_VERSION, true);
+    long value = number(input, FIELD_EXPECTED_VERSION);
     int maximum = lease.policy() != null ? lease.policy().limits().candidateRepairs() + 1 : 3;
     if (value > maximum) {
       throw problem(
@@ -157,7 +767,7 @@ public class ArtifactTools {
     return (int) value;
   }
 
-  private static long number(Map<String, Object> input, String key, boolean required) {
+  private static long number(Map<String, Object> input, String key) {
     Object value = input.get(key);
     if (!(value instanceof Integer || value instanceof Long) || ((Number) value).longValue() < 1) {
       throw problem(CandidateIssueCode.INVALID_ARGUMENT, pointer(key), "必须为正整数。");
@@ -167,261 +777,22 @@ public class ArtifactTools {
 
   private static ArtifactSourceException problem(
       CandidateIssueCode code, String path, String message) {
-    return problem(code.getCode(), path, message);
+    return BlockSourceTool.problem(code, path, message);
   }
 
   private static ArtifactSourceException problem(
       ArtifactIssueCode code, String path, String message) {
-    return problem(code.getCode(), path, message);
+    return BlockSourceTool.problem(code, path, message);
   }
 
-  private static ArtifactSourceException problem(String code, String path, String message) {
-    return new ArtifactSourceException(new DraftIssue(code, path, message, null, Map.of()));
-  }
-
-  private static Set<String> fields(ArtifactTool tool) {
-    return switch (tool) {
-      case SOURCE ->
-          Set.of(FIELD_DOCUMENT_ID, FIELD_BLOCK_ID, FIELD_EXPECTED_REVISION, FIELD_CURSOR);
-      case INSPECT -> Set.of(FIELD_ARTIFACT_ID, FIELD_VIEW, FIELD_CURSOR, FIELD_PAGE);
-      case PREPARE ->
-          Set.of(
-              FIELD_KIND,
-              FIELD_SOURCE,
-              FIELD_SOURCE_MATERIAL_ID,
-              FIELD_EXTERNAL_RESOURCES,
-              FIELD_ARTIFACT_ID,
-              FIELD_EXPECTED_VERSION,
-              FIELD_TITLE);
-    };
-  }
-
-  private static Map<String, Object> schema(ArtifactTool tool, Set<String> kinds) {
-    Map<String, Object> properties = new LinkedHashMap<>();
-    for (String field : fields(tool)) {
-      Object descriptor =
-          switch (field) {
-            case FIELD_KIND -> ToolSchemas.stringEnum(kinds.stream().sorted().toList());
-            case FIELD_EXPECTED_REVISION, FIELD_EXPECTED_VERSION, FIELD_PAGE ->
-                ToolSchemas.integerMin(1);
-            case FIELD_EXTERNAL_RESOURCES -> ToolSchemas.bool();
-            case FIELD_SOURCE -> ToolSchemas.stringMax(50000);
-            default -> ToolSchemas.string();
-          };
-      properties.put(field, descriptor);
-    }
-    List<String> required =
-        switch (tool) {
-          case SOURCE -> List.of(FIELD_DOCUMENT_ID, FIELD_BLOCK_ID, FIELD_EXPECTED_REVISION);
-          case INSPECT -> List.of(FIELD_ARTIFACT_ID);
-          case PREPARE -> List.of(FIELD_KIND);
-        };
-    return ToolSchemas.object(properties, required);
-  }
-
-  public AgentTool executionTool(
-      ExecutionLease lease, BooleanSupplier active, Set<String> kinds, ArtifactTool tool) {
-    ToolBase.Builder definition =
-        ToolBase.builder()
-            .name(tool.getCode())
-            .description(tool.getDesc())
-            .readOnly(tool != ArtifactTool.PREPARE)
-            .concurrencySafe(false)
-            .inputSchema(schema(tool, kinds));
-    return new ToolBase(definition) {
-      @Override
-      public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
-        return Mono.fromCallable(() -> invoke(lease, active, tool, parameter, kinds))
-            .subscribeOn(agentBlockingScheduler);
-      }
-    };
-  }
-
-  public CandidateSettlement settlement(ExecutionLease lease) {
-    return artifacts.settlement(lease);
-  }
-
-  public void requireSettled(ExecutionLease lease) {
-    artifacts.requireSettled(lease);
-  }
-
-  private ToolResultBlock invoke(
-      ExecutionLease lease,
-      BooleanSupplier active,
-      ArtifactTool tool,
-      ToolCallParam call,
-      Set<String> kinds) {
-    authorize(lease, active);
-    Object result;
-    List<ContentBlock> images = List.of();
-    boolean invalid = false;
-    try {
-      Map<String, Object> input = call.getInput();
-      if (input == null
-          || !fields(tool).containsAll(input.keySet())
-          || JsonUtils.toJson(input).getBytes(StandardCharsets.UTF_8).length > 65536) {
-        throw problem(CandidateIssueCode.INVALID_ARGUMENT, POINTER_ROOT, "字段未知或内联输入超过64KiB。");
-      }
-      if (tool == ArtifactTool.PREPARE && !kinds.contains(input.get(FIELD_KIND))) {
-        throw problem(CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_KIND), "作品类型未获任务授权。");
-      }
-      result =
-          switch (tool) {
-            case SOURCE ->
-                sources.read(
-                    lease,
-                    text(input, FIELD_DOCUMENT_ID, true),
-                    text(input, FIELD_BLOCK_ID, true),
-                    number(input, FIELD_EXPECTED_REVISION, true),
-                    text(input, FIELD_CURSOR, false));
-            case INSPECT -> {
-              DocumentArtifact artifact =
-                  artifacts.inspect(lease, text(input, FIELD_ARTIFACT_ID, true));
-              String rawView = text(input, FIELD_VIEW, false);
-              InspectionView requestedView = null;
-              if (rawView != null) {
-                requestedView =
-                    InspectionView.findByCode(rawView)
-                        .filter(
-                            v ->
-                                v == InspectionView.SUMMARY
-                                    || v == InspectionView.SOURCE
-                                    || v == InspectionView.PREVIEW)
-                        .orElseThrow(
-                            () ->
-                                problem(
-                                    CandidateIssueCode.INVALID_ARGUMENT,
-                                    pointer(FIELD_VIEW),
-                                    "选择summary/source/preview。"));
-              }
-              yield requestedView == InspectionView.SOURCE
-                  ? sources.artifact(lease, artifact, text(input, FIELD_CURSOR, false))
-                  : ArtifactReport.of(artifact);
-            }
-            case PREPARE -> prepare(lease, call, input);
-          };
-      if (result instanceof ArtifactReport report) {
-        invalid = !SETTLED_STATUSES.contains(report.status());
-        if (!invalid) {
-          images = visualOutput(lease, tool, input, report);
-        }
-      }
-    } catch (ArtifactSourceException failure) {
-      result =
-          Map.of(
-              "status",
-              ArtifactState.INVALID.getCode(),
-              "issues",
-              List.of(failure.getIssue()),
-              "nextAction",
-              "correct_tool_arguments");
-      invalid = true;
-    } catch (BusinessException failure) {
-      if (failure.getCode() != ErrorCode.NOT_FOUND
-          && failure.getCode() != ErrorCode.REVISION_CONFLICT
-          && failure.getCode() != ErrorCode.INVALID_INPUT) {
-        throw failure;
-      }
-      result =
-          Map.of(
-              "status",
-              ArtifactState.INVALID.getCode(),
-              "issues",
-              List.of(
-                  new DraftIssue(
-                      failure.getCode().name(),
-                      POINTER_ROOT,
-                      "请读取当前本人文章或作品，再修正身份、修订号与工具参数。",
-                      null,
-                      Map.of())),
-              "nextAction",
-              "read_current_source_and_correct_arguments");
-      invalid = true;
-    }
-    authorize(lease, active);
-    List<ContentBlock> outputBlocks = new ArrayList<>();
-    TextBlock reportText = TextBlock.builder().text(JsonUtils.toJson(result)).build();
-    outputBlocks.add(reportText);
-    if (!invalid) {
-      outputBlocks.addAll(images);
-    }
-    ToolResultBlock output = ToolResultBlock.of(outputBlocks);
-    if (invalid) {
-      output = output.withState(ToolResultState.ERROR);
-    }
-    return output.withIdAndName(call.getToolUseBlock().getId(), tool.getCode());
-  }
-
-  private List<ContentBlock> visualOutput(
-      ExecutionLease lease, ArtifactTool tool, Map<String, Object> input, ArtifactReport report) {
-    if (tool != ArtifactTool.PREPARE && !"preview".equals(input.get(FIELD_VIEW))) {
-      return List.of();
-    }
-    long page = input.containsKey(FIELD_PAGE) ? number(input, FIELD_PAGE, true) : 1;
-    if (page > Integer.MAX_VALUE) {
-      throw problem(CandidateIssueCode.INVALID_ARGUMENT, "/page", "页码超出范围。");
-    }
-    return visuals.images(lease, report, (int) page);
-  }
-
-  private ArtifactReport prepare(
-      ExecutionLease lease, ToolCallParam call, Map<String, Object> input) {
-    String kind = text(input, FIELD_KIND, true);
-    ArtifactKind format =
-        ArtifactKind.findByCode(kind)
-            .orElseThrow(
-                () ->
-                    problem(
-                        CandidateIssueCode.INVALID_ARGUMENT,
-                        pointer(FIELD_KIND),
-                        "选择mermaid/drawio/html。"));
-    String source = text(input, FIELD_SOURCE, false);
-    String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
-    if ((source == null) == (material == null)) {
-      throw problem(
-          CandidateIssueCode.INVALID_ARGUMENT,
-          pointer(FIELD_SOURCE),
-          "source与本任务sourceMaterialId恰一项。");
-    }
-    if (material != null) {
-      MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material);
-      if (frozen.metadata().byteSize() > 5 * 1024 * 1024) {
-        throw problem(
-            ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED,
-            pointer(FIELD_SOURCE_MATERIAL_ID),
-            "冻结材料超过源码预算。");
-      }
-      source = materials.content(lease.ownerId(), frozen);
-    }
-    if (input.containsKey(FIELD_EXTERNAL_RESOURCES)
-        && !(input.get(FIELD_EXTERNAL_RESOURCES) instanceof Boolean)) {
-      throw problem(
-          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXTERNAL_RESOURCES), "必须为boolean。");
-    }
-    String title = text(input, FIELD_TITLE, false);
-    if (title != null
-        && (title.isBlank()
-            || title.codePointCount(0, title.length()) > 200
-            || title.codePoints().anyMatch(Character::isISOControl))) {
-      throw problem(CandidateIssueCode.TITLE_INVALID, pointer(FIELD_TITLE), "标题需1–200码点且不含控制符。");
-    }
-    Integer version = input.containsKey(FIELD_EXPECTED_VERSION) ? version(lease, input) : null;
-    ArtifactCommand command =
-        ArtifactCommand.builder()
-            .kind(format)
-            .source(source)
-            .externalResources(Boolean.TRUE.equals(input.get(FIELD_EXTERNAL_RESOURCES)))
-            .artifactId(text(input, FIELD_ARTIFACT_ID, false))
-            .expectedVersion(version)
-            .title(title)
-            .build();
-    return ArtifactReport.of(artifacts.prepareV2(lease, call.getToolUseBlock().getId(), command));
-  }
-
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private static void authorizeActive(BooleanSupplier active) {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
     }
+  }
+
+  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+    authorizeActive(active);
     tasks.fenced(lease, () -> true);
   }
 }

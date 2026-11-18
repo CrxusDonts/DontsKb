@@ -10,7 +10,7 @@ import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.contentdraft.ContentDrafts;
 import com.donts.backend.knowledge.application.contentedit.ContentEditCompiler;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;

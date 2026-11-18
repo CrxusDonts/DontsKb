@@ -9,7 +9,7 @@ import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.api.edit.MarkdownWarningCode;
-import com.donts.backend.knowledge.application.exchange.MarkdownImportPlan;
+import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;

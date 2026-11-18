@@ -7,9 +7,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface NavigationMapper {
-  @Select("SELECT id FROM identity_accounts WHERE id = #{ownerId} FOR NO KEY UPDATE")
-  String lockOwner(@Param("ownerId") String ownerId);
-
   @Select(
       """
       SELECT d.id, d.title, n.parent_id, n.position

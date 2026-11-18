@@ -56,7 +56,8 @@ final class CurrentEngineFixtures {
     return store;
   }
 
-  static void model(AgentScopeEngine engine, ExecutionLease lease) {
+  static com.donts.backend.agent.application.model.TaskModelSelections selections(
+      ExecutionLease lease) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(eq(lease), anyString(), anyBoolean()))
         .thenAnswer(
@@ -73,12 +74,17 @@ final class CurrentEngineFixtures {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
-    engine.setModelSelections(selections);
-    engine.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
-    engine.setResultReadTool(
-        new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-            mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-            Schedulers.immediate()));
+    return selections;
+  }
+
+  static com.donts.backend.agent.infrastructure.execution.task.AgentModelGate gate() {
+    return new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate();
+  }
+
+  static com.donts.backend.agent.infrastructure.engine.context.ResultReadTool resultReader() {
+    return new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
+        mock(com.donts.backend.agent.application.material.ExecutionResults.class),
+        Schedulers.immediate());
   }
 
   static Toolkit core(ExecutionLease lease, boolean tavily) {
@@ -94,27 +100,33 @@ final class CurrentEngineFixtures {
     return toolkit;
   }
 
-  static CandidateToolsV2 candidate(ExecutionLease lease) {
-    var candidate = mock(CandidateToolsV2.class);
+  static CandidateTools candidate(ExecutionLease lease) {
+    var candidate = mock(CandidateTools.class);
     when(candidate.toolkit(eq(lease), any())).thenReturn(new Toolkit());
+    when(candidate.settlement(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
     return candidate;
   }
 
-  static ArtifactToolsV2 artifact(ExecutionLease lease) {
-    var artifact = mock(ArtifactToolsV2.class);
+  static ArtifactTools artifact(ExecutionLease lease) {
+    var artifact = mock(ArtifactTools.class);
     when(artifact.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
+    when(artifact.settlement(any()))
+        .thenReturn(
+            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
     return artifact;
   }
 
   static McpTools mcp(ExecutionLease lease) {
     var mcp = mock(McpTools.class);
-    when(mcp.toolkitV2(lease)).thenReturn(new Toolkit());
+    when(mcp.toolkit(lease)).thenReturn(new Toolkit());
     return mcp;
   }
 
   static McpActionTools action(ExecutionLease lease) {
     var action = mock(McpActionTools.class);
-    when(action.toolkitV2(lease)).thenReturn(new Toolkit());
+    when(action.toolkit(lease)).thenReturn(new Toolkit());
     return action;
   }
 }

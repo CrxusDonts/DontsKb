@@ -9,14 +9,14 @@ import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.api.edit.*;
 import com.donts.backend.knowledge.application.content.*;
 import com.donts.backend.knowledge.application.contentdraft.*;
 import com.donts.backend.knowledge.application.document.*;
-import com.donts.backend.knowledge.application.exchange.*;
+import com.donts.backend.knowledge.application.exchange.markdown.*;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.*;
 import com.donts.backend.knowledge.domain.content.model.*;
@@ -52,8 +52,8 @@ class CandidateReadTest {
           mock(ApprovalService.class),
           mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
           tasks);
-  final CandidateTools tools =
-      new CandidateTools(candidates, knowledge, tasks, Schedulers.immediate());
+  final DocumentReadTools readTools =
+      new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
   final ExecutionLease lease =
       ExecutionLease.builder()
           .ownerId("owner")
@@ -89,8 +89,8 @@ class CandidateReadTest {
             },
             tasks);
     var current =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-            tools,
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+            readTools,
             candidates,
             references,
             tasks,

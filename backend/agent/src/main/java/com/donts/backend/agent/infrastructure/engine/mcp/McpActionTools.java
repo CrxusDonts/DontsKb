@@ -101,7 +101,7 @@ public class McpActionTools {
         });
   }
 
-  public Toolkit toolkitV2(ExecutionLease lease) {
+  public Toolkit toolkit(ExecutionLease lease) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
@@ -203,7 +203,7 @@ public class McpActionTools {
   }
 
   @SuppressWarnings("unchecked")
-  public void prepareV2(ExecutionLease l, ToolUseBlock call) {
+  public void prepare(ExecutionLease l, ToolUseBlock call) {
     // 1. 校验提案参数与负载，不允许模型提供服务端幂等字段。
     if (!PREPARE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

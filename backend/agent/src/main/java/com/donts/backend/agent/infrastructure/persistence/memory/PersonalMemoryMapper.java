@@ -18,9 +18,6 @@ public interface PersonalMemoryMapper {
       "SELECT id,content,source_conversation_id,revision,created_at,updated_at,revoked_at FROM agent_memories WHERE owner_id=#{owner} AND id=#{id}")
   PersonalMemory get(String owner, String id);
 
-  @Select("SELECT id FROM identity_accounts WHERE id=#{owner} FOR UPDATE")
-  String lock(String owner);
-
   @Insert(
       "INSERT INTO agent_memories(id,owner_id,content,source_conversation_id) VALUES(#{id},#{owner},#{content},#{source})")
   void insert(String owner, String id, String content, String source);

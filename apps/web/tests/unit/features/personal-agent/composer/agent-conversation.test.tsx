@@ -164,5 +164,8 @@ it('starts a card-specific organization task after creating the conversation and
     />,
   );
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
-  expect(send.mock.calls[0]?.[2]).toMatchObject({ captures: [{ id: 'actual-card', title: '当前资料' }] });
+  expect(send.mock.calls[0]?.[2]).toMatchObject({
+    workflow: { type: 'organize_capture', captureId: 'actual-card', captureRevision: 7, sourceMode: 'auto' },
+  });
+  expect(send.mock.calls[0]?.[2]?.captures).toBeUndefined();
 });

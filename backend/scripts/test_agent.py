@@ -641,7 +641,7 @@ class AgentRuntime(ClientRuntime):
         self.database = 'agent_test_' + self.run_id
         pg, pg_port = self.start_container('agent-postgres', 'postgres:17.6-alpine', 5432,
                     {'POSTGRES_DB': self.database, 'POSTGRES_USER': 'agent_test', 'POSTGRES_PASSWORD': self.password}, [])
-        if self.scenario in ('sandbox', 'mysql'):self.sandbox_pg=pg
+        if self.scenario in ('sandbox', 'mysql', 'document-workflows'):self.sandbox_pg=pg
         _, redis_port = self.start_container('agent-redis', 'redis:7.4.2-alpine', 6379, {}, [])
         until(lambda: subprocess.run(['docker', 'exec', pg, 'pg_isready', '-U', 'agent_test'],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
@@ -675,7 +675,7 @@ class AgentRuntime(ClientRuntime):
                'BACKEND_ASSET_ENABLED': 'true', 'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}', 'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'agent-test', 'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret, 'BACKEND_APP_ORIGIN': web_origin,
                'BACKEND_AGENT_ALLOW_LOOPBACK_HTTP': 'true',
                'BACKEND_AGENT_CREDENTIAL_MASTER_KEY': base64.b64encode(secrets.token_bytes(32)).decode()}
-        if self.scenario in ('sandbox', 'mysql'):
+        if self.scenario in ('sandbox', 'mysql', 'document-workflows'):
             env.update({key: value for key, value in self.sandbox_environment.items() if key == 'BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY'})
         if self.scenario == 'artifacts':
             self.sandbox_environment = artifact_renderer_environment(os.environ)
@@ -725,6 +725,16 @@ class AgentRuntime(ClientRuntime):
                               'DONTS_TEST_MYSQL_CONVERSATION': conversation, 'DONTS_TEST_MYSQL_TASK': task,
                               'DONTS_TEST_MYSQL_RUN': str(index)}, self.client, 'mysql-browser-' + str(index), 240)
                 exercise_mysql(self, token, pg, self.mysql_runs, browser_mysql, self.sandbox_environment)
+                return
+            if self.scenario == 'document-workflows':
+                from scripts.acceptance.agent.document_workflows import exercise as exercise_workflows
+                client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': self.origin}
+                web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite',
+                                   '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
+                                  client_env, self.client, 'document-workflows-web')
+                self.wait_http(web_origin, web)
+                exercise_workflows(self, token, pg, web_origin, self.sandbox_environment,
+                                   self.mysql_runs, self.workflow_cases)
                 return
             if self.scenario == 'model-settings':
                 from scripts.acceptance.agent.model_settings import exercise as exercise_model_settings

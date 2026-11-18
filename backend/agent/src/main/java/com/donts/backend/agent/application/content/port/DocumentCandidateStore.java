@@ -18,6 +18,9 @@ public interface DocumentCandidateStore {
 
   void save(DocumentCandidate candidate);
 
+  void renewExpiredProposal(
+      ExecutionLease lease, String id, int version, String expired, String replacement);
+
   Optional<CandidateCall> call(ExecutionLease lease, String id);
 
   void record(ExecutionLease lease, String id, CandidateCall call);

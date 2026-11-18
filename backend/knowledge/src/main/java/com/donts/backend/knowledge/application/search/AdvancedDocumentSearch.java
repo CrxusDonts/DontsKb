@@ -46,7 +46,8 @@ public class AdvancedDocumentSearch implements KnowledgeSearchApi {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
     }
+    String pattern = SearchMapper.containsPattern(q);
     return mapper.detailed(
-        ownerId, q, tag, root, query.updatedAfter(), query.after(), query.limit());
+        ownerId, q, pattern, tag, root, query.updatedAfter(), query.after(), query.limit());
   }
 }

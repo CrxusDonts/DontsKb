@@ -8,9 +8,10 @@ import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskManagementStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskSubmission;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
@@ -127,11 +128,40 @@ public class AgentService {
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs,
       Long expectedSelectionRevision) {
+    return submit(
+        id,
+        operationId,
+        goal,
+        kind,
+        contextDocumentIds,
+        contextCaptureIds,
+        executionInputs,
+        expectedSelectionRevision,
+        null);
+  }
+
+  public TaskView submit(
+      String id,
+      String operationId,
+      String goal,
+      String kind,
+      List<String> contextDocumentIds,
+      List<String> contextCaptureIds,
+      ExecutionInputs executionInputs,
+      Long expectedSelectionRevision,
+      DocumentWorkflowInput workflow) {
     ExecutionInputs options = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
     // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
     SessionReference session = identity.capture();
     TaskSubmission submission =
         TaskSubmission.normalize(operationId, goal, kind, contextDocumentIds, contextCaptureIds);
+    if (workflow != null) {
+      if (!submission.contextIds().isEmpty() || !options.equals(ExecutionInputs.empty())) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      return submitWorkflow(
+          session, id, submission, expectedSelectionRevision, workflow.normalized());
+    }
 
     // 2. 优先回放已接纳的相同操作；重试不依赖当前模型可用性，也不重复读取外部材料。
     Optional<TaskView> existing =
@@ -148,9 +178,6 @@ public class AgentService {
       return existing.get();
     }
 
-    if (!options.equals(ExecutionInputs.empty()) && submission.kind() != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
     sandboxes.validate(session.ownerId(), options);
     // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
     List<MaterialContent> context =
@@ -166,6 +193,40 @@ public class AgentService {
         context,
         options,
         expectedSelectionRevision);
+  }
+
+  private TaskView submitWorkflow(
+      SessionReference session,
+      String conversation,
+      TaskSubmission submission,
+      Long expectedSelectionRevision,
+      DocumentWorkflowInput workflow) {
+    ExecutionInputs options = ExecutionInputs.empty();
+    Optional<TaskView> existing =
+        store.admitted(
+            session.ownerId(),
+            conversation,
+            submission.operationId(),
+            submission.goal(),
+            submission.kind(),
+            List.of(workflow.contextId()),
+            options,
+            expectedSelectionRevision,
+            workflow.digest());
+    if (existing.isPresent()) {
+      return existing.get();
+    }
+    DocumentWorkflowAdmission frozen = materials.freezeWorkflow(session.ownerId(), workflow);
+    return store.enqueue(
+        session,
+        conversation,
+        submission.operationId(),
+        submission.goal(),
+        submission.kind(),
+        List.of(frozen.material()),
+        options,
+        expectedSelectionRevision,
+        frozen.source());
   }
 
   public List<DocumentCandidate> contextDocuments(String query) {

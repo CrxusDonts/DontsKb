@@ -31,6 +31,26 @@ public interface DocumentCandidateMapper {
       "INSERT INTO agent_document_candidates(id,owner_id,task_id,goal_revision,target_key,version,state,snapshot) VALUES(#{c.id},#{c.ownerId},#{c.taskId},#{c.goalRevision},#{c.targetKey},#{c.version},#{c.state},CAST(#{json} AS jsonb)) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,snapshot=excluded.snapshot,updated_at=now() WHERE agent_document_candidates.owner_id=excluded.owner_id AND agent_document_candidates.task_id=excluded.task_id AND agent_document_candidates.goal_revision=excluded.goal_revision AND ((agent_document_candidates.version=excluded.version-1 AND agent_document_candidates.state IN ('INVALID','READY')) OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='READY' AND excluded.state='SUBMITTED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='INVALID' AND excluded.state='STOPPED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state IN ('INVALID','READY','STOPPED') AND excluded.state='ABANDONED'))")
   int save(@Param("c") DocumentCandidate candidate, @Param("json") String json);
 
+  @Update(
+      """
+      UPDATE agent_document_candidates c
+      SET snapshot=jsonb_set(c.snapshot, '{proposalId}', to_jsonb(CAST(#{replacement} AS text))),
+          updated_at=now()
+      WHERE c.id=#{id} AND c.owner_id=#{l.ownerId} AND c.task_id=#{l.taskId}
+        AND c.goal_revision=#{l.goalRevision} AND c.state='SUBMITTED' AND c.version=#{version}
+        AND c.snapshot->>'proposalId'=#{expired}
+        AND EXISTS (
+          SELECT 1 FROM agent_proposals p WHERE p.id=#{expired} AND p.status='expired'
+            AND p.owner_id=c.owner_id AND p.task_id=c.task_id AND p.goal_revision=c.goal_revision
+        )
+      """)
+  int renewExpiredProposal(
+      @Param("l") ExecutionLease lease,
+      @Param("id") String id,
+      @Param("version") int version,
+      @Param("expired") String expired,
+      @Param("replacement") String replacement);
+
   @Insert(
       "INSERT INTO agent_document_candidate_versions(candidate_id,version,snapshot) VALUES(#{id},#{version},CAST(#{json} AS jsonb)) ON CONFLICT(candidate_id,version) DO NOTHING")
   void version(String id, int version, String json);

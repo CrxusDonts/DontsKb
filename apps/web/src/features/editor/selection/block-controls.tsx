@@ -12,11 +12,21 @@ import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/d
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../../platform/runtime';
 import { useBlockDrag } from './block-drag';
 import { blockMenuIndex } from '../menus/block-menu-keyboard';
+import { AskAgentContext } from './ask-agent-context';
 
 type ProseMirrorNode = Editor['state']['doc'];
 
@@ -54,6 +64,7 @@ interface BlockActionsMenuProps {
   canConvert: boolean;
   onInsert: (side: 'before' | 'after') => void;
   onCopyLink: (() => void) | undefined;
+  onAskAgentDiagram?: (() => void) | undefined;
   onMove: (direction: BlockDirection) => void;
   onIndent: () => void;
   onOutdent: () => void;
@@ -105,6 +116,7 @@ export function BlockActionsMenu({
   canConvert,
   onInsert,
   onCopyLink,
+  onAskAgentDiagram,
   onMove,
   onIndent,
   onOutdent,
@@ -205,6 +217,11 @@ export function BlockActionsMenu({
           复制块链接
         </MenuItem>
       ) : null}
+      {onAskAgentDiagram && (
+        <MenuItem type="button" role="menuitem" onClick={onAskAgentDiagram}>
+          让 Agent 改图
+        </MenuItem>
+      )}
       <MenuItem type="button" role="menuitem" onClick={() => onMove('up')}>
         上移块
       </MenuItem>
@@ -264,6 +281,7 @@ export function BlockActionsMenu({
 }
 
 export function BlockControls({ editor, documentId, isComposing }: BlockControlsProps) {
+  const agent = useContext(AskAgentContext);
   const targetRef = useRef<BlockTarget | null>(null);
   const gripRef = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState('');
@@ -374,6 +392,24 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     if (mobile && changed) setMobileTarget(null);
   };
   const addBlock = () => runAction(() => editor.commands.insertSiblingBlock('after'));
+  const diagram = menuTarget?.node;
+  const canAskDiagram =
+    !!agent?.askAgentDiagram &&
+    !!documentId &&
+    ((diagram?.type.name === 'diagram' && typeof diagram.attrs.sourceAssetId === 'string') ||
+      (diagram?.type.name === 'codeBlock' && String(diagram.attrs.language).toLowerCase() === 'mermaid'));
+  async function askDiagram() {
+    const target = currentTarget(editor, targetRef.current);
+    const blockId = diagram?.attrs.blockId;
+    if (!target || typeof blockId !== 'string' || target.node.attrs.blockId !== blockId || isComposing()) return;
+    try {
+      await agent?.askAgentDiagram?.(blockId);
+      closeMenu();
+      setMessage('');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '无法准备这张图，请保存文章后重试。');
+    }
+  }
   const copyLink = async () => {
     const target = currentTarget(editor, targetRef.current);
     if (!target || !documentId) return;
@@ -468,6 +504,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
               onDismiss={closeMenu}
               onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
               onCopyLink={documentId ? () => void copyLink() : undefined}
+              onAskAgentDiagram={canAskDiagram ? () => void askDiagram() : undefined}
               onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
               onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
               onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}

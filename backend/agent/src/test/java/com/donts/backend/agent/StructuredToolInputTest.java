@@ -26,12 +26,13 @@ class StructuredToolInputTest {
     McpTools reads = new McpTools(null, null, null, null, null);
     McpActionTools actions = new McpActionTools(null, null, null, null, null);
     ExecutionLease lease = mock(ExecutionLease.class);
-    Method readV2 = McpTools.class.getMethod("toolkitV2", ExecutionLease.class);
-    Method actionV2 = McpActionTools.class.getMethod("toolkitV2", ExecutionLease.class);
-    Toolkit read = (Toolkit) readV2.invoke(reads, lease);
-    Toolkit action = (Toolkit) actionV2.invoke(actions, lease);
-    assertThat(property(read, McpTools.QUERY, "args")).containsEntry("type", "object");
-    assertThat(property(action, McpActionTools.PREPARE, "args")).containsEntry("type", "object");
+    Method read = McpTools.class.getMethod("toolkit", ExecutionLease.class);
+    Method action = McpActionTools.class.getMethod("toolkit", ExecutionLease.class);
+    Toolkit readToolkit = (Toolkit) read.invoke(reads, lease);
+    Toolkit actionToolkit = (Toolkit) action.invoke(actions, lease);
+    assertThat(property(readToolkit, McpTools.QUERY, "args")).containsEntry("type", "object");
+    assertThat(property(actionToolkit, McpActionTools.PREPARE, "args"))
+        .containsEntry("type", "object");
     assertThat(CodeArtifactTools.class.getMethods())
         .extracting(Method::getName)
         .contains("attachV2");

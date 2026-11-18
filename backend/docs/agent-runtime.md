@@ -19,11 +19,10 @@
 `TaskKind` 使用稳定 code/desc，公开 JSON 与存储仍使用既有 code。`MaterialContentReader` 负责正文加载、字节/hash 校验和
 UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料用例协调。
 
-`AgentScopeEngine` 负责模型与能力装配、断点/审批恢复、事件推进及一次补交。新目录任务由 `SelectedTaskModel` 在每次模型请求前核对当前会话选择、绑定不可变模型版本并预留预算；在途请求保留已绑定版本。`TaskExecutionMiddleware` 仍承担活动检查和临时记忆装配，当前任务必须具有当前能力与执行策略快照。`PersonalMemoryContext` 只生成请求上下文，不写框架历史。
-历史任务的 `CompletionReviewer` 复用同一请求绑定路径；统一 AGENT 任务不额外复核。
-`ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；不会单独提交、异步发送或取代归属及租约检查。
+`AgentScopeEngine` 通过纯构造注入装配模型与能力端口（无 `@Autowired` setter），统一使用 `TaskKind.AGENT` 单轨运行与断点/审批恢复。`SelectedTaskModel` 经 `SessionModelAdmission` 端口在每次模型请求前核对当前会话选择、绑定不可变模型版本并预留预算；`TaskExecutionMiddleware` 仍承担活动检查和临时记忆装配，准入事务中的能力由 `application.capability.CapabilityAdmission` 与 `TaskCapabilityAdmission` 端口冻结。`PersonalMemoryContext` 只生成请求上下文，不写框架历史；`CompletionReviewer`、`RubricCheck`、`EditTools`、`ResearchPlanMode`、`PlanFilesystem`、`TrustedSkills` 与旧阶段 prompt 均已删除，不再执行独立复核模型调用。
+`ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；`AgentEventsController` 通过 `ConversationEventObserver` 应用端口订阅唤醒通知，不再直接依赖 `EventSignal` 基础设施实现。
 
-存储实现以 `Mybatis<Store端口名>` 命名。MybatisTaskStore保留原公开构造与事务边界，包级TaskLifecycle接收状态、完成判定与fencing职责，BudgetReservations接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
+存储实现以 `Mybatis<Store端口名>` 命名。`MybatisPersonalMemoryStore`（`"agent.memory"`）与 `MybatisMcpConnectionStore`（`"agent.mcp"`）均委托 `OwnerLockApi` 获取账号咨询锁，删除 `identity_accounts` 跨模块 SQL；`MybatisTaskStore` 保留事务与围栏边界，配合 `AgentMapper.TASK` 从 `agent_workspace_checkpoints` 读取最新有效检查点的 `temporary_object_id`（已移除 `asset_ephemeral_objects` 跨模块 `JOIN`），并通过可选注入的 `ObjectProvider<AssetMaintenanceApi>` 批量调用 `filterStoredTemporaryIds` 精确判定 `sandbox.resumable`（缺省 Bean 时返回 `false`）。`TaskLifecycle` 接收状态、完成判定与 fencing 职责，`BudgetReservations` 接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
 
 McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进；当前零行为整理的限制和实际验证见[结构清理报告](verification/2026-11-08-agent-structure-cleanup.md)。
 
@@ -31,10 +30,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 ## 统一任务入口
 
-新任务只接受 `kind=agent`，省略类型也采用 `agent`；`auto`、五种旧类型及未知值返回400。
-显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 harness，不再调用分类模型或产生新的 `kind_resolved` 事件。
+任务模型使用 `TaskKind.AGENT`（`kind = "agent"`）。`V4__architecture_evolution.sql` 将停用的校验表改名为 `agent_completion_checks_history` 并保留历史记录。迁移同时统一历史任务的类型、默认值和约束，公开契约使用 `[agent]`。`auto`、五种旧类型和未知值返回 400。
+显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 `PERSONAL_AGENT_V2` harness，不再调用分类模型、不再产生 `kind_resolved` 事件，也不保留旧阶段分支或双轨工具。
 
-固定业务目录为 `search_knowledge`、`read_document`、`read_document_blocks`、`read_block_source`、
+权威工具目录由 `DocumentReadTools`（`read_document`）、`BlockSourceTool`（`read_block_source`）、`ArtifactTools`（`prepare_document_artifact`、`inspect_document_artifact`）、`CandidateTools`（`get_document_capabilities`、`read_document_blocks`、`prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`）、`McpTools`（`list_connection_tools`、`query_connection`）、`McpActionTools`（`list_connection_actions`、`prepare_connection_action`）及知识搜索/收集/沙箱/联网等固定目录构成：
+`search_knowledge`、`read_document`、`read_document_blocks`、`read_block_source`、
 `prepare_document_artifact`、`inspect_document_artifact`、`get_document_capabilities`、`prepare_document_create`、
 `prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`、`read_capture`、`create_capture_note`、
 `list_connection_tools`、`query_connection`、`list_connection_actions`、`prepare_connection_action`。
@@ -43,15 +43,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 新任务受理时冻结工具名、审批角色、作品类型、MCP 范围和个人技能版本；恢复与目标修订沿用同一任务快照，不继承之后新增的配置或授权。Tavily 配置就绪时加入对应联网工具；远端执行配置就绪时加入按需沙箱，仅有已冻结个人技能时加入技能加载工具。没有沙箱能力时不装配沙箱工具或附加沙箱提示词。作品准备需私有附件上传能力，图形渲染另需可用的渲染环境。执行时仍复核撤销和权限；受理后依赖不可用时不会扩权或静默替换。
 统一任务不强制研究计划，不开放宿主文件、宿主代码执行或未经目录装配的能力。
 
-`agent` 正常输出回答即可通过通用完成条件，不调用 `CompletionReviewer`，不要求研究计划、自检或业务回执；
+`agent` 正常输出回答即可通过通用完成条件（`answer_presence_v1`），不调用 `CompletionReviewer`，不要求研究计划、rubric 自检或业务回执；
 回答本身不代表正式写入。取消、无回答、目标修订变化、阻塞、等待确认和失租仍按原有规则处理。
 写入断点沿用产品审批恢复，目标修订变化时使用独立检查点，旧审批不会在新目标中复活。
 
-历史的 `answer/research/edit/collect/action` 保留原工具与完成路径。V33 仅把双列中的历史 `auto` 改为 `agent`；
-其余旧类型不转换。`requested_kind` 只保留历史投影，新任务不再显式写入或用它比较幂等输入，默认值为 `agent`。
-`kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。
-
-以下按类型切片说明历史任务行为及统一入口复用的工具边界。本次范围与验证见
+`kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。本次范围与验证见
 [统一执行入口验收](verification/2026-11-10-unified-harness.md)。
 
 ## 历史简单问答与知识研究

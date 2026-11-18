@@ -12,14 +12,11 @@ class PromptResourceContractTest {
   void rolePromptsAreEditableBundledMarkdownInsteadOfJavaLiterals() throws IOException {
     for (String path :
         List.of(
-            "answer.md",
             "personal-agent-v2.md",
             "sandbox.md",
-            "research.md",
-            "document-edit.md",
-            "capture.md",
-            "mcp-action.md",
-            "completion/review.md")) {
+            "code-artifact-correction.md",
+            "completion/settlement-feedback.md",
+            "completion/response-language.md")) {
       try (var stream = getClass().getResourceAsStream("/agent-prompts/" + path)) {
         assertThat(stream).as("bundled Markdown prompt %s", path).isNotNull();
         assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).isNotBlank();

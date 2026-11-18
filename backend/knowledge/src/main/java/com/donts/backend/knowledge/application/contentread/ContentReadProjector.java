@@ -8,8 +8,8 @@ import com.donts.backend.knowledge.application.contentread.cursor.ContentReadCur
 import com.donts.backend.knowledge.application.contentread.dto.ContentBlockResult;
 import com.donts.backend.knowledge.application.contentread.dto.ContentReadResult;
 import com.donts.backend.knowledge.application.contentread.model.ContentReadView;
-import com.donts.backend.knowledge.application.exchange.MarkdownCodec;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
+import com.donts.backend.knowledge.application.exchange.port.MarkdownCodec;
 import com.donts.backend.knowledge.domain.content.editor.model.BlockNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;

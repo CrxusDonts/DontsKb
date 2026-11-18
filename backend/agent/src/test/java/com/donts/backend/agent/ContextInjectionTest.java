@@ -11,7 +11,6 @@ import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
@@ -50,22 +49,22 @@ class ContextInjectionTest {
             fixture.knowledge,
             fixture.mcp,
             fixture.action,
-            fixture.edit,
-            fixture.candidateTools,
+            fixture.currentCandidateTools(),
             ArtifactFixtures.tools(),
             fixture.capture,
             fixture.tavily,
             new ApprovalResumption(
                 mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
             new InMemoryAgentStateStore(),
             fixture.tasks,
             Schedulers.immediate(),
             mock(AgentModelFactory.class),
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             CapabilityFixtures.missingSnapshot(),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2.class),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2.class));
+            mock(com.donts.backend.agent.application.model.TaskModelSelections.class),
+            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
+            null);
     var method =
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",
@@ -116,22 +115,22 @@ class ContextInjectionTest {
             fixture.knowledge,
             fixture.mcp,
             fixture.action,
-            fixture.edit,
-            fixture.candidateTools,
+            fixture.currentCandidateTools(),
             ArtifactFixtures.tools(),
             fixture.capture,
             fixture.tavily,
             new ApprovalResumption(
                 mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
             checkpoint,
             fixture.tasks,
             Schedulers.immediate(),
             mock(AgentModelFactory.class),
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             CapabilityFixtures.missingSnapshot(),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2.class),
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2.class));
+            mock(com.donts.backend.agent.application.model.TaskModelSelections.class),
+            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
+            null);
     var method =
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",

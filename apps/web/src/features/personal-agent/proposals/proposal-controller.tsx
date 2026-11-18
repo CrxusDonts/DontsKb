@@ -25,6 +25,7 @@ import { ProposalCard } from './proposal-card';
 const approvalDrafts = new DraftStore();
 type Proposal = BackendComponents['schemas']['AgentProposal'];
 type ProposalViewerProps = {
+  workflow?: BackendComponents['schemas']['AgentTask']['workflow'];
   presentation?: 'dialog' | 'inline' | 'responsive';
   sourceCount?: number | undefined;
   onAdjust?: ((text: string) => void) | undefined;
@@ -78,6 +79,7 @@ function ProposalViewerInstance({
   onAdjust,
   isCurrent,
   canDispatch,
+  workflow,
 }: ProposalViewerProps & { isCurrent: () => boolean; canDispatch: (digest: string) => boolean }) {
   const cache = useQueryClient();
   const reviewHost = useReviewHost();
@@ -150,7 +152,7 @@ function ProposalViewerInstance({
       active = false;
     };
   }, [api, proposal.id, proposal.status]);
-  function acknowledged(value: Proposal, reviewSession: number | undefined) {
+  function acknowledged(value: Proposal, reviewSession: number | undefined, decision = pending) {
     const settled =
       ['rejected', 'expired', 'cancelled', 'conflicted'].includes(value.status) ||
       (value.status === 'applied' && !!value.receipt);
@@ -161,7 +163,7 @@ function ProposalViewerInstance({
         requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
       }
     }
-    if (document && owner && pending?.action === 'confirm' && settled)
+    if (document && owner && decision?.action === 'confirm' && settled)
       publishAgentWrite(origin, owner, value.receipt?.targetId ?? value.targetId, {
         operationId: value.id,
         status: value.status === 'applied' ? 'applied' : 'finished',
@@ -169,6 +171,7 @@ function ProposalViewerInstance({
     if (settled) {
       localStorage.removeItem(key);
       setPending(null);
+      setError(null);
     }
     if (value.status !== 'pending') {
       refresh();
@@ -181,19 +184,18 @@ function ProposalViewerInstance({
     const terminal =
       ['rejected', 'expired', 'cancelled', 'conflicted'].includes(proposal.status) ||
       (proposal.status === 'applied' && !!proposal.receipt);
-    if (terminal) acknowledged(proposal, undefined);
+    if (terminal) acknowledged(proposal, reviewHost?.session);
   }, [proposal.status, proposal.receipt, pending, key]);
-  async function reload() {
-    const reviewSession = reviewHost?.session;
+  async function reload(decision = pending, reviewSession = reviewHost?.session) {
     setBusy(true);
     setError(null);
     try {
-      if (pending) await api.operation(pending.operationId).catch(() => null);
+      if (decision) await api.operation(decision.operationId).catch(() => null);
       const value = await api.proposal(proposal.id);
       if (!isCurrent()) return;
       setDetail(value);
-      acknowledged(value.proposal, reviewSession);
-      if (pending && value.proposal.status === 'pending')
+      acknowledged(value.proposal, reviewSession, decision);
+      if (decision && value.proposal.status === 'pending')
         setError('尚无正式回执。可按原操作重试；不会重新生成写入指令。');
     } catch {
       setError('结果仍待核实。请保留原操作并稍后重试。');
@@ -219,6 +221,7 @@ function ProposalViewerInstance({
         return;
       }
     }
+    let dispatched: ApprovalDecision | undefined;
     try {
       if (!canDispatch(current.digest)) return;
       const record = decisionRecord(localStorage.getItem(key), action, current.digest);
@@ -228,6 +231,7 @@ function ProposalViewerInstance({
         if (!owner) throw new Error('账号尚未就绪。');
         publishAgentWrite(origin, owner, current.targetId, { operationId: current.id, status: 'pending' });
       }
+      dispatched = record;
       const result = await api.decide(current.id, action, record.operationId, record.digest);
       if (!isCurrent()) return;
       if (
@@ -246,6 +250,11 @@ function ProposalViewerInstance({
         value?.proposal.receipt && !result.receipt ? value : value ? { ...value, proposal: result } : value,
       );
     } catch {
+      if (!canDispatch(current.digest)) return;
+      if (workflow && dispatched) {
+        await reload(dispatched, reviewSession);
+        return;
+      }
       setError('审批结果尚未确认，原操作已保留。请核实结果或按原操作重试。');
     } finally {
       setBusy(false);
@@ -302,6 +311,7 @@ function ProposalViewerInstance({
     const review = (
       <ReviewPanel
         proposal={current}
+        diagramBlockId={workflow?.type === 'replace_article_diagram' ? (workflow.blockId ?? undefined) : undefined}
         detail={detail}
         status={status}
         busy={busy}
@@ -411,7 +421,13 @@ function ProposalViewerInstance({
                 variant="secondary"
                 onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
               >
-                {status === 'pending' ? '查看并确认' : '查看原提案'}
+                {status === 'pending'
+                  ? workflow?.type === 'organize_capture'
+                    ? '审阅草稿'
+                    : workflow?.type === 'replace_article_diagram'
+                      ? '审阅图表'
+                      : '查看并确认'
+                  : '查看原提案'}
               </Button>
             </>
           )}

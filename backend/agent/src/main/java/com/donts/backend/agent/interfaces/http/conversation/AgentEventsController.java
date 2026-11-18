@@ -2,9 +2,9 @@ package com.donts.backend.agent.interfaces.http.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.port.ConversationEventObserver;
+import com.donts.backend.agent.application.conversation.port.ConversationEventObserver.Subscription;
 import com.donts.backend.agent.application.task.port.ConversationStore;
-import com.donts.backend.agent.infrastructure.events.EventSignal;
-import com.donts.backend.agent.infrastructure.events.EventSignal.Subscription;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -46,7 +46,7 @@ public class AgentEventsController {
   /**
    * 每会话共享的进程内唤醒通道。
    */
-  private final EventSignal signal;
+  private final ConversationEventObserver signal;
 
   /**
    * 本进程最多允许 64 个并发观察连接，断开后归还许可。

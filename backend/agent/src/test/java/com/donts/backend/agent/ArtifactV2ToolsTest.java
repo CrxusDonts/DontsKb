@@ -5,24 +5,34 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.ModelReferences;
+import com.donts.backend.agent.application.content.artifact.BlockSources;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactPage;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
+import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.ModelReference;
+import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2;
+import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
+import com.donts.backend.knowledge.api.draft.DraftIssue;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.*;
 import java.util.*;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 class ArtifactV2ToolsTest {
   @Test
   void prepareReturnsReferenceAndMermaidNodeSemantics() {
-    var legacy = mock(ArtifactTools.class);
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
+    var visuals = mock(ArtifactVisuals.class);
     var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         ModelReference.builder()
@@ -36,38 +46,22 @@ class ArtifactV2ToolsTest {
             .digest("hash")
             .build();
     when(refs.issue(lease, "artifact", "id", 1, "hash")).thenReturn(ref);
+    var ready =
+        DocumentArtifact.builder()
+            .id("id")
+            .version(1)
+            .kind(ArtifactKind.MERMAID)
+            .sourceHash("hash")
+            .state(ArtifactState.READY)
+            .pages(List.of(new ArtifactPage("Mermaid", "png", 1, 1)))
+            .build();
+    when(artifacts.prepareV2(eq(lease), eq("call"), any())).thenReturn(ready);
     var image =
         ImageBlock.builder()
             .source(new Base64Source("image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"))
             .build();
-    Toolkit toolkit = new Toolkit();
-    var definition =
-        ToolBase.builder()
-            .name("prepare_document_artifact")
-            .description("legacy")
-            .inputSchema(Map.of("type", "object", "properties", Map.of()));
-    toolkit.registerTool(
-        new ToolBase(definition) {
-          public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.just(
-                ToolResultBlock.of(
-                    List.of(
-                        TextBlock.builder()
-                            .text(
-                                "{\"artifactId\":\"id\",\"artifactVersion\":1,\"sourceHash\":\"hash\",\"kind\":\"mermaid\",\"status\":\"ready\"}")
-                            .build(),
-                        image)));
-          }
-        });
-    stubExecutionTools(legacy, toolkit);
-    var tools =
-        new ArtifactToolsV2(
-            legacy,
-            refs,
-            artifacts,
-            Schedulers.immediate(),
-            mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-            ModelToolCallFixtures.memory());
+    when(visuals.images(eq(lease), any(), eq(1))).thenReturn(List.of(image));
+    var tools = artifactTools(artifacts, visuals, refs, mock(CorrectionProgress.class));
     var input = Map.<String, Object>of("kind", "mermaid", "source", "graph TD; A-->B");
     var use =
         ToolUseBlock.builder().id("call").name("prepare_document_artifact").input(input).build();
@@ -84,24 +78,22 @@ class ArtifactV2ToolsTest {
 
   @Test
   void repeatedArtifactDiagnosticPersistsNoProgressStop() {
-    var legacy = mock(ArtifactTools.class);
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
-    var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
+    var progress = mock(CorrectionProgress.class);
     var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
-    var issue =
-        new com.donts.backend.knowledge.api.draft.DraftIssue(
-            "bad", "/source", "bad", null, Map.of());
+    var issue = new DraftIssue("bad", "/source", "bad", null, Map.of());
     var current =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
+        DocumentArtifact.builder()
             .id("id")
             .version(1)
             .inputHash("a".repeat(64))
             .requestHash("b".repeat(64))
-            .kind(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.HTML)
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.INVALID)
+            .kind(ArtifactKind.HTML)
+            .state(ArtifactState.INVALID)
             .issues(List.of(issue))
             .build();
+    when(artifacts.prepareV2(eq(lease), eq("call"), any())).thenReturn(current);
     when(artifacts.inspect(lease, "id")).thenReturn(current);
     var ref =
         ModelReference.builder()
@@ -119,34 +111,8 @@ class ArtifactV2ToolsTest {
             eq(lease), eq("artifact"), eq("id"), eq("b".repeat(64)), anyString(), eq("call")))
         .thenReturn(true);
     when(artifacts.stopAfterNoProgress(lease, "id", 1))
-        .thenReturn(
-            current.toBuilder()
-                .state(
-                    com.donts.backend.agent.application.content.artifact.dto.ArtifactState.STOPPED)
-                .build());
-    Toolkit toolkit = new Toolkit();
-    var definition =
-        ToolBase.builder()
-            .name("prepare_document_artifact")
-            .description("legacy")
-            .inputSchema(Map.of("type", "object", "properties", Map.of()));
-    toolkit.registerTool(
-        new ToolBase(definition) {
-          public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.just(
-                ToolResultBlock.text(
-                    "{\"artifactId\":\"id\",\"artifactVersion\":1,\"kind\":\"html\",\"status\":\"needs_correction\"}"));
-          }
-        });
-    stubExecutionTools(legacy, toolkit);
-    var tools =
-        new ArtifactToolsV2(
-            legacy,
-            refs,
-            artifacts,
-            Schedulers.immediate(),
-            progress,
-            ModelToolCallFixtures.memory());
+        .thenReturn(current.toBuilder().state(ArtifactState.STOPPED).build());
+    var tools = artifactTools(artifacts, mock(ArtifactVisuals.class), refs, progress);
     var input = Map.<String, Object>of("kind", "html", "source", "invalid");
     var use =
         ToolUseBlock.builder().id("call").name("prepare_document_artifact").input(input).build();
@@ -162,10 +128,9 @@ class ArtifactV2ToolsTest {
 
   @Test
   void completedRevisionReplaysAfterArtifactAdvancesButNewCallsRejectOldRef() {
-    var legacy = mock(ArtifactTools.class);
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
-    var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
+    var progress = mock(CorrectionProgress.class);
     var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var old =
         ModelReference.builder()
@@ -190,12 +155,12 @@ class ArtifactV2ToolsTest {
             .digest("new-hash")
             .build();
     var first =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
+        DocumentArtifact.builder()
             .id("id")
             .version(1)
-            .kind(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.HTML)
+            .kind(ArtifactKind.HTML)
             .sourceHash("old-hash")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.READY)
+            .state(ArtifactState.READY)
             .build();
     var current = first.toBuilder().version(2).sourceHash("new-hash").build();
     when(refs.resolve(lease, "old-ref", "artifact")).thenReturn(old);
@@ -203,29 +168,8 @@ class ArtifactV2ToolsTest {
     when(artifacts.inspect(lease, "id")).thenReturn(first, current, current, current);
     when(artifacts.recordedV2(lease, "same-call"))
         .thenReturn(Optional.empty(), Optional.of(current));
-    Toolkit toolkit = new Toolkit();
-    var definition =
-        ToolBase.builder()
-            .name("prepare_document_artifact")
-            .description("legacy")
-            .inputSchema(Map.of("type", "object", "properties", Map.of()));
-    toolkit.registerTool(
-        new ToolBase(definition) {
-          public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.just(
-                ToolResultBlock.text(
-                    "{\"artifactId\":\"id\",\"artifactVersion\":2,\"sourceHash\":\"new-hash\",\"kind\":\"html\",\"status\":\"ready\"}"));
-          }
-        });
-    stubExecutionTools(legacy, toolkit);
-    var tools =
-        new ArtifactToolsV2(
-            legacy,
-            refs,
-            artifacts,
-            Schedulers.immediate(),
-            progress,
-            ModelToolCallFixtures.memory());
+    when(artifacts.prepareV2(eq(lease), eq("same-call"), any())).thenReturn(current);
+    var tools = artifactTools(artifacts, mock(ArtifactVisuals.class), refs, progress);
     var v2tool =
         tools.toolkit(lease, () -> true, Set.of("html")).getTool("revise_document_artifact");
     var input = Map.<String, Object>of("artifactRef", "old-ref", "source", "fixed");
@@ -263,10 +207,9 @@ class ArtifactV2ToolsTest {
 
   @Test
   void discardToolUsesExactArtifactReference() {
-    var legacy = mock(ArtifactTools.class);
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
-    var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
+    var progress = mock(CorrectionProgress.class);
     var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         ModelReference.builder()
@@ -281,21 +224,9 @@ class ArtifactV2ToolsTest {
             .build();
     when(refs.resolve(lease, "opaque", "artifact")).thenReturn(ref);
     var abandoned =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
-            .id("id")
-            .version(1)
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.ABANDONED)
-            .build();
+        DocumentArtifact.builder().id("id").version(1).state(ArtifactState.ABANDONED).build();
     when(artifacts.discard(lease, "discard", ref, "cannot use")).thenReturn(abandoned);
-    stubExecutionTools(legacy, new Toolkit());
-    var tools =
-        new ArtifactToolsV2(
-            legacy,
-            refs,
-            artifacts,
-            Schedulers.immediate(),
-            progress,
-            ModelToolCallFixtures.memory());
+    var tools = artifactTools(artifacts, mock(ArtifactVisuals.class), refs, progress);
     var input = Map.<String, Object>of("artifactRef", "opaque", "reason", "cannot use");
     var use =
         ToolUseBlock.builder().id("discard").name("discard_document_artifact").input(input).build();
@@ -309,17 +240,24 @@ class ArtifactV2ToolsTest {
     verify(artifacts).discard(lease, "discard", ref, "cannot use");
   }
 
-  private static void stubExecutionTools(ArtifactTools tools, Toolkit delegates) {
-    when(tools.executionTool(any(), any(), anySet(), any()))
-        .thenAnswer(
-            invocation -> {
-              var tool =
-                  (com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool)
-                      invocation.getArgument(3);
-              var found = delegates.getTool(tool.getCode());
-              return found != null
-                  ? found
-                  : new SchemaOnlyTool(tool.getCode(), "test", Map.of("type", "object"));
-            });
+  private static ArtifactTools artifactTools(
+      DocumentArtifacts artifacts,
+      ArtifactVisuals visuals,
+      ModelReferences refs,
+      CorrectionProgress progress) {
+    TaskStore tasks = mock(TaskStore.class);
+    when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+    BlockSources sources = mock(BlockSources.class);
+    return new ArtifactTools(
+        new BlockSourceTool(sources, tasks, Schedulers.immediate()),
+        artifacts,
+        sources,
+        mock(MaterialContentReader.class),
+        tasks,
+        Schedulers.immediate(),
+        visuals,
+        refs,
+        progress,
+        ModelToolCallFixtures.memory());
   }
 }

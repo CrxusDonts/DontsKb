@@ -1,6 +1,7 @@
 package com.donts.backend.knowledge.infrastructure.persistence.trash;
 
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.trash.model.TrashSummary;
@@ -14,13 +15,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisTrash implements TrashRepository {
   /**
-   * 带归属与状态条件的SQL和账号锁入口。
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "knowledge";
+
+  /**
+   * 带归属与状态条件的 SQL 映射入口。
    */
   private final TrashMapper mapper;
 
+  /**
+   * 账号存在性与事务级咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
   @Override
   public boolean lockOwner(String ownerId) {
-    return mapper.lockOwner(ownerId) != null;
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
   }
 
   @Override

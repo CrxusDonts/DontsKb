@@ -19,10 +19,10 @@ public interface CaptureSearchMapper {
                ELSE 1 END AS score
         FROM captures c
         WHERE c.owner_id = #{ownerId} AND c.trashed_at IS NULL
-          AND (strpos(lower(COALESCE(c.user_title, '')), lower(#{q})) > 0
-            OR strpos(lower(COALESCE(c.note, '')), lower(#{q})) > 0
-            OR strpos(lower(c.raw_text), lower(#{q})) > 0
-            OR strpos(lower(COALESCE(c.source_hostname, '')), lower(#{q})) > 0)
+          AND (lower(COALESCE(c.user_title, '')) LIKE #{pattern} ESCAPE '\\'
+            OR lower(COALESCE(c.note, '')) LIKE #{pattern} ESCAPE '\\'
+            OR lower(c.raw_text) LIKE #{pattern} ESCAPE '\\'
+            OR lower(COALESCE(c.source_hostname, '')) LIKE #{pattern} ESCAPE '\\')
           <if test="updatedAfter != null">AND c.updated_at >= #{updatedAfter}</if>
       )
       SELECT * FROM ranked s
@@ -40,6 +40,7 @@ public interface CaptureSearchMapper {
   List<CaptureSearchRow> search(
       @Param("ownerId") String ownerId,
       @Param("q") String q,
+      @Param("pattern") String pattern,
       @Param("updatedAfter") Instant updatedAfter,
       @Param("after") SearchAfter after,
       @Param("limit") int limit);

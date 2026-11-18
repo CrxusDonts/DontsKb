@@ -12,5 +12,16 @@ public interface CaptureAgentApi {
 
   record Note(String title, String text) {}
 
-  record Snapshot(String id, String title, String text, String note, long revision) {}
+  record Snapshot(
+      String id,
+      String title,
+      String text,
+      String note,
+      long revision,
+      String kind,
+      String sourceUrl) {
+    public Snapshot(String id, String title, String text, String note, long revision) {
+      this(id, title, text, note, revision, null, null);
+    }
+  }
 }

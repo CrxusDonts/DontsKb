@@ -1,6 +1,6 @@
 package com.donts.backend.blog.infrastructure.cache;
 
-import com.donts.backend.blog.application.cache.BlogPageCache;
+import com.donts.backend.blog.application.cache.port.BlogPageCache;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;

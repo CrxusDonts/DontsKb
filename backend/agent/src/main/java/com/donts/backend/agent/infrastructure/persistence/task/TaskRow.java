@@ -4,13 +4,17 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
-import com.donts.backend.agent.application.task.dto.RubricCheck;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.beans.factory.ObjectProvider;
 
 @Getter
 @Setter
@@ -155,11 +159,6 @@ public class TaskRow {
   private String materialsJson;
 
   /**
-   * 最近一次完成度核验的 JSON；尚未核验时为空。
-   */
-  private String rubric;
-
-  /**
    * 审批提案摘要的 JSON 投影。
    */
   private String proposalsJson;
@@ -178,6 +177,11 @@ public class TaskRow {
    * 仅安全沙箱元数据，不查询完整SDK状态。
    */
   private String sandboxJson;
+
+  /**
+   * 最新有效沙箱检查点关联的临时对象标识，供应用层按批次核验存储状态。
+   */
+  private String sandboxTemporaryObjectId;
 
   /**
    * 只有已发布作品的正式回执和文件摘要。
@@ -202,6 +206,28 @@ public class TaskRow {
   /** 当前模型响应，不拼接此前的执行说明。 */
   private String currentText;
 
+  /** 受理时确定的工作流目标和来源元数据。 */
+  private String workflowInput;
+
+  /** 租约保护的工作流进度。 */
+  private String workflowCheckpoint;
+
+  public DocumentWorkflowSource workflowSource() {
+    return workflowInput == null
+        ? null
+        : JsonUtils.fromJson(workflowInput, DocumentWorkflowSource.class);
+  }
+
+  public DocumentWorkflowView workflowView() {
+    DocumentWorkflowSource source = workflowSource();
+    if (source == null || workflowCheckpoint == null) {
+      return source == null ? null : source.target();
+    }
+    DocumentWorkflowCheckpoint checkpoint =
+        JsonUtils.fromJson(workflowCheckpoint, DocumentWorkflowCheckpoint.class);
+    return source.target().toBuilder().step(checkpoint.step()).build();
+  }
+
   public TaskView view() {
     return TaskView.builder()
         .id(id)
@@ -212,6 +238,7 @@ public class TaskRow {
         .modelId(modelId)
         .answer(answer)
         .currentText(currentText)
+        .workflow(workflowView())
         .outcome(
             executionOutcome == null
                 ? null
@@ -251,7 +278,6 @@ public class TaskRow {
             List.of(
                 JsonUtils.fromJson(
                     materialsJson == null ? "[]" : materialsJson, MaterialView[].class)))
-        .rubric(rubric == null ? null : JsonUtils.fromJson(rubric, RubricCheck.class))
         .proposals(
             List.of(
                 JsonUtils.fromJson(
@@ -266,5 +292,75 @@ public class TaskRow {
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();
+  }
+
+  /**
+   * 结合跨模块核验后的有效临时对象集合投影任务视图。
+   *
+   * @param storedTemporaryIds 经 {@link AssetMaintenanceApi} 确认仍处于 {@code stored} 状态的临时对象集合
+   * @return 带准确 {@code sandbox.resumable} 标志的任务视图
+   */
+  public TaskView view(Set<String> storedTemporaryIds) {
+    TaskView base = view();
+    if (base.sandbox() == null
+        || sandboxTemporaryObjectId == null
+        || storedTemporaryIds == null
+        || !storedTemporaryIds.contains(sandboxTemporaryObjectId)) {
+      return base;
+    }
+    SandboxTaskView updatedSandbox =
+        SandboxTaskView.builder()
+            .status(base.sandbox().status())
+            .outcome(base.sandbox().outcome())
+            .resumable(true)
+            .deadline(base.sandbox().deadline())
+            .executionStatus(base.sandbox().executionStatus())
+            .build();
+    return base.toBuilder().sandbox(updatedSandbox).build();
+  }
+
+  /**
+   * 批量通过可选 {@link AssetMaintenanceApi} 核验并映射同一账号下的任务集合。
+   *
+   * @param owner 可信账号标识
+   * @param rows 待映射的任务行列表
+   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
+   * @return 与输入顺序一致的任务视图列表
+   */
+  public static List<TaskView> resolveViews(
+      String owner, List<TaskRow> rows, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    if (rows == null || rows.isEmpty()) {
+      return List.of();
+    }
+    List<String> candidateIds =
+        rows.stream()
+            .map(TaskRow::getSandboxTemporaryObjectId)
+            .filter(id -> id != null && !id.isBlank())
+            .distinct()
+            .toList();
+    Set<String> stored = Set.of();
+    if (!candidateIds.isEmpty() && temporaryAssets != null) {
+      AssetMaintenanceApi api = temporaryAssets.getIfAvailable();
+      if (api != null) {
+        stored = api.filterStoredTemporaryIds(owner, candidateIds);
+      }
+    }
+    Set<String> resolved = stored;
+    return rows.stream().map(row -> row.view(resolved)).toList();
+  }
+
+  /**
+   * 通过可选 {@link AssetMaintenanceApi} 核验并映射单个任务视图。
+   *
+   * @param row 待映射的任务行
+   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
+   * @return 映射后的任务视图；输入为 {@code null} 时返回 {@code null}
+   */
+  public static TaskView resolveView(
+      TaskRow row, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    if (row == null) {
+      return null;
+    }
+    return resolveViews(row.getOwnerId(), List.of(row), temporaryAssets).getFirst();
   }
 }

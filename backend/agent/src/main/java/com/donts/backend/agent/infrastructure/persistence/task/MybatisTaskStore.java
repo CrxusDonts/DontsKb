@@ -1,10 +1,12 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
@@ -12,20 +14,23 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.dto.ModelView;
-import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
+import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
+import com.donts.backend.agent.application.sandbox.port.SandboxTemplateResolver;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
-import com.donts.backend.agent.application.task.ExecutionPolicies;
 import com.donts.backend.agent.application.task.dto.DeltaPart;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.dto.RubricCheck;
 import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
@@ -37,6 +42,7 @@ import com.donts.backend.agent.infrastructure.persistence.conversation.EventRow;
 import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
 import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
 import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
+import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -44,6 +50,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,13 +105,19 @@ public class MybatisTaskStore implements TaskStore {
   /**
    * 不进行远端I/O的模板绑定用例。
    */
-  private final SandboxAdmissions sandboxAdmissions;
+  private final SandboxTemplateResolver sandboxAdmissions;
 
   /** 准入事务中的不可变工具能力。 */
-  private final CapabilityAdmission capabilityAdmission;
+  private final TaskCapabilityAdmission capabilityAdmission;
 
   /** executionPolicies 的可信配置或持久化入口。 */
-  private final ExecutionPolicies executionPolicies;
+  private final ExecutionPolicyAccess executionPolicies;
+
+  /** 会话模型选择与入队共同提交。 */
+  private final ObjectProvider<SessionModelAdmission> modelSelections;
+
+  /** 可选注入的临时对象维护边界，用于按批次核验沙箱检查点的可恢复状态。 */
+  private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
 
   public MybatisTaskStore(
       AgentMapper mapper,
@@ -114,28 +127,36 @@ public class MybatisTaskStore implements TaskStore {
       ModelBindingMapper models,
       ToolServiceConnections toolServices,
       SandboxStore sandboxes,
-      SandboxAdmissions sandboxAdmissions,
-      CapabilityAdmission capabilityAdmission,
-      ExecutionPolicies executionPolicies) {
+      SandboxTemplateResolver sandboxAdmissions,
+      TaskCapabilityAdmission capabilityAdmission,
+      ExecutionPolicyAccess executionPolicies,
+      TaskContextFreezer workingSets,
+      ObjectProvider<SessionModelAdmission> modelSelections,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
     this.sandboxes = sandboxes;
     this.sandboxAdmissions = sandboxAdmissions;
     this.capabilityAdmission = capabilityAdmission;
     this.executionPolicies = executionPolicies;
+    this.modelSelections = modelSelections;
+    this.temporaryAssets = temporaryAssets;
     this.mapper = mapper;
     this.events = events;
     this.approvals = approvals;
     this.connections = connections;
     this.models = models;
     this.toolServices = toolServices;
-    this.lifecycle = new TaskLifecycle(mapper, events, approvals, executionPolicies);
+    this.lifecycle =
+        new TaskLifecycle(
+            mapper,
+            events,
+            approvals,
+            executionPolicies,
+            workingSets,
+            modelSelections == null ? () -> null : modelSelections::getIfAvailable,
+            this::taskView);
     this.budgets =
-        new BudgetReservations(mapper, events, lifecycle, new StreamMessages(mapper, events));
-  }
-
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setWorkingSets(
-      com.donts.backend.agent.application.conversation.ConversationWorkingSet workingSets) {
-    lifecycle.setWorkingSets(workingSets);
+        new BudgetReservations(
+            mapper, events, lifecycle, new StreamMessages(mapper, events), this::taskView);
   }
 
   @Override
@@ -214,26 +235,19 @@ public class MybatisTaskStore implements TaskStore {
   @Override
   @Transactional
   public ConversationView createConversation(
-      SessionReference session,
-      String operationId,
-      com.donts.backend.agent.application.model.dto.ModelSelection initialSelection) {
+      SessionReference session, String operationId, ModelSelection initialSelection) {
     String encoded = initialSelection == null ? null : JsonUtils.toJson(initialSelection);
     int inserted =
         mapper.createConversationWithSelection(
             UUID.randomUUID().toString(), session.ownerId(), operationId, encoded);
     ConversationView conversation = mapper.byOperation(session.ownerId(), operationId).view();
-    com.donts.backend.agent.application.model.TaskModelSelections selections =
-        modelSelections.getObject();
+    SessionModelAdmission selections = modelSelections.getObject();
     if (inserted == 1) {
       selections.initializeForSession(session, conversation.id(), initialSelection);
     } else {
       selections.getForSession(session, conversation.id());
       String old = mapper.initialModelSelection(session.ownerId(), conversation.id());
-      com.donts.backend.agent.application.model.dto.ModelSelection original =
-          old == null
-              ? null
-              : JsonUtils.fromJson(
-                  old, com.donts.backend.agent.application.model.dto.ModelSelection.class);
+      ModelSelection original = old == null ? null : JsonUtils.fromJson(old, ModelSelection.class);
       if (!Objects.equals(original, initialSelection)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
@@ -252,20 +266,21 @@ public class MybatisTaskStore implements TaskStore {
     // 在同一可重复读快照中读取会话序号与任务投影，作为后续增量订阅基线。
     ConversationView c = requireConversation(owner, id);
     List<TaskRow> rows = mapper.tasks(id);
+    List<TaskView> resolved = TaskRow.resolveViews(owner, rows, temporaryAssets);
     StreamMessagePages pages = new StreamMessagePages(mapper);
-    List<TaskView> taskViews =
-        rows.stream()
-            .map(
-                row ->
-                    row.view().toBuilder()
-                        .messageHistory(
-                            pages.first(owner, row.getId(), row.getGoalRevision(), c.sequence()))
-                        .currentMessageId(
-                            mapper.openStreamMessageForGoal(
-                                owner, row.getId(), row.getGoalRevision()))
-                        .build())
-            .toList();
-    return new ConversationSnapshot(c, taskViews, c.sequence());
+    List<TaskView> taskViews = new ArrayList<>(rows.size());
+    for (int i = 0; i < rows.size(); i++) {
+      TaskRow row = rows.get(i);
+      TaskView base = resolved.get(i);
+      TaskView view =
+          base.toBuilder()
+              .messageHistory(pages.first(owner, row.getId(), row.getGoalRevision(), c.sequence()))
+              .currentMessageId(
+                  mapper.openStreamMessageForGoal(owner, row.getId(), row.getGoalRevision()))
+              .build();
+      taskViews.add(view);
+    }
+    return new ConversationSnapshot(c, List.copyOf(taskViews), c.sequence());
   }
 
   @Override
@@ -276,20 +291,6 @@ public class MybatisTaskStore implements TaskStore {
     ConversationView conversation = requireConversation(owner, row.getConversationId());
     StreamMessagePages pages = new StreamMessagePages(mapper);
     return pages.next(owner, task, row.getGoalRevision(), conversation.sequence(), cursor);
-  }
-
-  /** 会话模型选择与入队共同提交。 */
-  private org.springframework.beans.factory.ObjectProvider<
-          com.donts.backend.agent.application.model.TaskModelSelections>
-      modelSelections;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setModelSelections(
-      org.springframework.beans.factory.ObjectProvider<
-              com.donts.backend.agent.application.model.TaskModelSelections>
-          selections) {
-    this.modelSelections = selections;
-    this.lifecycle.setModelSelections(selections::getIfAvailable);
   }
 
   @Override
@@ -335,6 +336,30 @@ public class MybatisTaskStore implements TaskStore {
       List<MaterialContent> context,
       ExecutionInputs options,
       Long expectedSelectionRevision) {
+    return enqueue(
+        session,
+        conversation,
+        operation,
+        goal,
+        kind,
+        context,
+        options,
+        expectedSelectionRevision,
+        null);
+  }
+
+  @Override
+  @Transactional
+  public TaskView enqueue(
+      SessionReference session,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<MaterialContent> context,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      DocumentWorkflowSource workflow) {
     if (kind == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -350,12 +375,12 @@ public class MybatisTaskStore implements TaskStore {
             kind,
             contextIds,
             options,
-            expectedSelectionRevision);
+            expectedSelectionRevision,
+            workflow == null ? null : workflow.digest());
     if (duplicate.isPresent()) {
       return duplicate.get();
     }
-    com.donts.backend.agent.application.model.TaskModelSelections selections =
-        modelSelections.getObject();
+    SessionModelAdmission selections = modelSelections.getObject();
     selections.requireSelectionRevision(session.ownerId(), conversation, expectedSelectionRevision);
     ModelView model = selections.admitForSession(session, conversation);
     if (!model.available()) {
@@ -380,9 +405,12 @@ public class MybatisTaskStore implements TaskStore {
     row.setContextIds(contextIdsJson);
     row.setModelId(model.id());
     row.setModelVersion(model.version());
+    if (workflow != null) {
+      row.setWorkflowInput(JsonUtils.toJson(workflow));
+    }
     mapper.insertTask(row);
     mapper.expectedSelectionRevision(session.ownerId(), row.getId(), expectedSelectionRevision);
-    com.donts.backend.agent.application.model.dto.ModelExecutionOptions initialOptions =
+    ModelExecutionOptions initialOptions =
         selections.initialOptions(session.ownerId(), conversation);
     executionPolicies.forNewEpoch(session.ownerId(), row.getId(), 1, model, initialOptions);
     toolServices.freeze(session.ownerId(), row.getId(), ToolServiceProvider.E2B);
@@ -399,11 +427,12 @@ public class MybatisTaskStore implements TaskStore {
     // 3. 更新会话展示并追加任务事件；事件失败时回滚本次准入。
     mapper.title(conversation, goal);
     TaskRow saved = mapper.task(session.ownerId(), row.getId());
-    events.append(saved, ConversationEventKind.TASK, new EventPayload(saved.view(), null, null));
+    TaskView view = taskView(saved);
+    events.append(saved, ConversationEventKind.TASK, new EventPayload(view, null, null));
     if (queueSignal != null) {
       queueSignal.afterCommitWake();
     }
-    return saved.view();
+    return view;
   }
 
   /** 本进程提交后通知调度器；数据库领取仍是唯一权威。 */
@@ -636,6 +665,20 @@ public class MybatisTaskStore implements TaskStore {
       TaskKind kind,
       List<String> contextIds,
       ExecutionInputs options) {
+    return admitted(owner, conversation, operation, goal, kind, contextIds, options, null, null);
+  }
+
+  @Override
+  public Optional<TaskView> admitted(
+      String owner,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<String> contextIds,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      String workflowDigest) {
     if (kind == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -644,14 +687,18 @@ public class MybatisTaskStore implements TaskStore {
     if (row == null) {
       return Optional.empty();
     }
+    DocumentWorkflowSource existingWorkflow = row.workflowSource();
     if (!sandboxes.options(owner, row.getId()).equals(options)
         || !row.getOriginalGoal().equals(goal)
         || !row.getKind().equals(kind.getCode())
+        || !Objects.equals(row.getExpectedSelectionRevision(), expectedSelectionRevision)
+        || !Objects.equals(
+            existingWorkflow == null ? null : existingWorkflow.digest(), workflowDigest)
         || !Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class))
             .equals(contextIds)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    return Optional.of(row.view());
+    return Optional.of(taskView(row));
   }
 
   @Override
@@ -664,15 +711,16 @@ public class MybatisTaskStore implements TaskStore {
       List<String> contextIds,
       ExecutionInputs options,
       Long expectedSelectionRevision) {
-    Optional<TaskView> existing =
-        admitted(owner, conversation, operation, goal, kind, contextIds, options);
-    if (existing.isPresent()) {
-      TaskRow row = mapper.duplicate(conversation, operation);
-      if (!Objects.equals(row.getExpectedSelectionRevision(), expectedSelectionRevision)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-    }
-    return existing;
+    return admitted(
+        owner,
+        conversation,
+        operation,
+        goal,
+        kind,
+        contextIds,
+        options,
+        expectedSelectionRevision,
+        null);
   }
 
   @Override
@@ -713,7 +761,7 @@ public class MybatisTaskStore implements TaskStore {
     lifecycle.assertFence(lease);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
     EventPayload payload =
-        EventPayload.builder().task(row.view()).sandbox(event).code(event.code()).build();
+        EventPayload.builder().task(taskView(row)).sandbox(event).code(event.code()).build();
     events.append(row, event.kind(), payload);
   }
 
@@ -726,7 +774,7 @@ public class MybatisTaskStore implements TaskStore {
     }
     mapper.plan(lease.taskId(), text);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
   }
 
   @Override
@@ -739,7 +787,7 @@ public class MybatisTaskStore implements TaskStore {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
   }
 
   @Override
@@ -749,13 +797,7 @@ public class MybatisTaskStore implements TaskStore {
     StreamMessages streamMessages = new StreamMessages(mapper, events);
     streamMessages.close(lease);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
-  }
-
-  @Override
-  @Transactional
-  public void rubric(ExecutionLease lease, RubricCheck check) {
-    lifecycle.rubric(lease, check);
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
   }
 
   @Override
@@ -792,7 +834,7 @@ public class MybatisTaskStore implements TaskStore {
     // 材料与活动事件共同提交，正文转存继续使用该持久材料标识。
     mapper.materialInsert(lease.taskId(), lease.ownerId(), material);
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(row.view(), null, null));
+    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
     MaterialRow saved = mapper.material(lease.taskId(), material.metadata().sourceId());
     return saved.content();
   }
@@ -819,6 +861,10 @@ public class MybatisTaskStore implements TaskStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return row.content();
+  }
+
+  private TaskView taskView(TaskRow row) {
+    return TaskRow.resolveView(row, temporaryAssets);
   }
 
   private ConversationView requireConversation(String owner, String id) {

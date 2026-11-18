@@ -13,12 +13,13 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.contentdraft.ContentDrafts;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.infrastructure.content.markdown.CommonMarkMarkdownCodec;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.*;
@@ -90,7 +91,8 @@ class CandidateHarnessTest {
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
             tasks);
-    CandidateTools tools = new CandidateTools(candidates, knowledge, tasks, Schedulers.immediate());
+    DocumentReadTools readTools =
+        new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
     ExecutionLease lease =
         ExecutionLease.builder()
             .ownerId("owner")
@@ -125,8 +127,8 @@ class CandidateHarnessTest {
         };
     var references = new ModelReferences(refStore, tasks);
     var currentTools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-            tools,
+        new CandidateTools(
+            readTools,
             candidates,
             references,
             tasks,

@@ -92,6 +92,7 @@ export function createPersonalAgentApi(
       contextCaptureIds: string[] = [],
       executionInputs?: BackendComponents['schemas']['AgentExecutionInputs'],
       expectedSelectionRevision?: number,
+      workflow?: BackendComponents['schemas']['AgentDocumentWorkflowInput'],
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
@@ -104,6 +105,7 @@ export function createPersonalAgentApi(
             contextCaptureIds,
             ...(executionInputs ? { executionInputs } : {}),
             ...(expectedSelectionRevision !== undefined ? { expectedSelectionRevision } : {}),
+            ...(workflow ? { workflow } : {}),
           } as BackendComponents['schemas']['AgentCreateTask'],
         }),
       );

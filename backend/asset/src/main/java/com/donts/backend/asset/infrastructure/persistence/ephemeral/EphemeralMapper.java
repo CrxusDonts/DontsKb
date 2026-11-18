@@ -2,11 +2,27 @@ package com.donts.backend.asset.infrastructure.persistence.ephemeral;
 
 import com.donts.backend.asset.domain.model.EphemeralObject;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface EphemeralMapper {
+  @Select(
+      """
+      <script>
+      SELECT id FROM asset_ephemeral_objects
+      WHERE owner_id = #{owner} AND state = 'stored' AND expires_at &gt; #{now} AND id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">
+        #{id}
+      </foreach>
+      </script>
+      """)
+  List<String> filterStoredIds(
+      @Param("owner") String owner,
+      @Param("ids") Collection<String> ids,
+      @Param("now") Instant now);
+
   /** 单次查询返回完整有界行；snapshot由所属用例检查活动引用后清理。 */
   @Select(
       """

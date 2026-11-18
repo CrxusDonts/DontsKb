@@ -4,7 +4,6 @@ import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
@@ -166,21 +165,9 @@ public enum AgentTool {
    */
   TAVILY_RESEARCH_RESULT(TavilyOperation.RESULT.getCode(), "读取网络研究结果"),
   /**
-   * 历史研究任务进入框架计划。
+   * 加载受信任的固定个人技能。
    */
-  PLAN_ENTER("plan_enter", "进入研究计划"),
-  /**
-   * 历史研究任务更新框架计划。
-   */
-  PLAN_WRITE("plan_write", "更新研究计划"),
-  /**
-   * 加载受信任的固定研究技能。
-   */
-  LOAD_SKILL("load_skill_through_path", "加载可信技能"),
-  /**
-   * 历史编辑任务读取结构。
-   */
-  READ_DOCUMENT_STRUCTURE(EditTools.READ, "读取历史编辑结构");
+  LOAD_SKILL("load_skill_through_path", "加载可信技能");
 
   /**
    * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。

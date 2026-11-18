@@ -19,7 +19,7 @@ const task = {
   goalRevision: 1,
   status: 'running' as const,
   modelId: 'm',
-  kind: 'answer' as const,
+  kind: 'agent' as const,
   requestedKind: 'agent' as const,
   plan: '',
   toolCalls: 0,
@@ -313,6 +313,10 @@ it('distinguishes a valid identified delta, a sequence gap and a missing identit
   expect(missingIdentity.sequence).toBe(snapshot.sequence + 1);
   expect(() => applyTaskEvent(snapshot, missingIdentity)).toThrow(TaskResyncRequired);
   await expect(async () => {
-    for await (const _ of parseTaskEvents(frames(`event: message_delta\ndata: ${JSON.stringify(missingIdentity)}\n\n`), 'c')) {}
+    for await (const _ of parseTaskEvents(
+      frames(`event: message_delta\ndata: ${JSON.stringify(missingIdentity)}\n\n`),
+      'c',
+    )) {
+    }
   }).rejects.toThrow(TaskResyncRequired);
 });

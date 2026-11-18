@@ -4576,6 +4576,7 @@ export interface components {
             cachedTokens?: number | null;
         };
         AgentTask: {
+            workflow?: components["schemas"]["AgentDocumentWorkflowView"] | null;
             id: string;
             conversationId: string;
             goal: string;
@@ -4607,12 +4608,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             /** @enum {string} */
-            kind: "agent" | "answer" | "research" | "edit" | "collect" | "action";
+            kind: "agent";
             /**
              * @description 历史提交类型；新任务由数据库默认 agent，不再参与执行与幂等比较
              * @enum {string}
              */
-            requestedKind: "agent" | "answer" | "research" | "edit" | "collect" | "action";
+            requestedKind: "agent";
             plan: string;
             /** @description 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功 */
             currentAction?: string;
@@ -4730,7 +4731,42 @@ export interface components {
             /** @description 可选用户确认的初始选择，与会话创建及操作回执原子提交 */
             initialModelSelection?: components["schemas"]["AgentModelSelection"];
         };
+        AgentDocumentWorkflowInput: {
+            /** @enum {string} */
+            type: "organize_capture";
+            /** Format: uuid */
+            captureId: string;
+            captureRevision: number;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            sourceMode: "auto" | "provided_text";
+            /** @description 用户补充的正文，使用 provided_text 时必填 */
+            providedText?: string;
+        } | {
+            /** @enum {string} */
+            type: "replace_article_diagram";
+            /** Format: uuid */
+            documentId: string;
+            baseRevision: number;
+            blockId: string;
+        };
+        AgentDocumentWorkflowView: {
+            /** @enum {string} */
+            type: "organize_capture" | "replace_article_diagram";
+            /** @enum {string} */
+            step: "read_source" | "draft" | "render" | "visual_review" | "prepare_review";
+            /** Format: uuid */
+            captureId?: string | null;
+            captureRevision?: number | null;
+            /** Format: uuid */
+            documentId?: string | null;
+            baseRevision?: number | null;
+            blockId?: string | null;
+        };
         AgentCreateTask: {
+            workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
             /** Format: uuid */
             operationId: string;
             goal: string;

@@ -55,12 +55,14 @@ export function TaskProgress({
   executionActions,
   api,
   scope,
+  sources,
 }: {
   task: PersonalTask;
   hasText: boolean;
   executionActions?: ReactNode | undefined;
   api?: ExecutionApi | undefined;
   scope?: string | undefined;
+  sources?: ReactNode | undefined;
 }) {
   const [showAll, setShowAll] = useState(false);
   const active = task.status === 'running' || task.status === 'stopping';
@@ -162,9 +164,17 @@ export function TaskProgress({
     task.status === 'stopping'
       ? '正在停止'
       : moving
-        ? task.currentAction && task.currentAction !== 'model'
-          ? label(task.currentAction)
-          : '思考中'
+        ? task.workflow
+          ? {
+              read_source: '正在读取材料',
+              draft: task.workflow.type === 'organize_capture' ? '正在写草稿' : '正在生成新图',
+              render: '正在渲染图表',
+              visual_review: '正在检查图表',
+              prepare_review: '正在准备审阅',
+            }[task.workflow.step]
+          : task.currentAction && task.currentAction !== 'model'
+            ? label(task.currentAction)
+            : '思考中'
         : active
           ? '正在回复'
           : seconds > 0
@@ -270,7 +280,7 @@ export function TaskProgress({
                 </li>
               ))}
             </ol>
-          ) : !historyError && !loading ? (
+          ) : !task.workflow && !historyError && !loading ? (
             <p className="my-2">
               {toolAttempts > 0 || task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
             </p>
@@ -319,6 +329,7 @@ export function TaskProgress({
               <p className="whitespace-pre-wrap break-words leading-6">{task.plan}</p>
             </details>
           )}
+          {expanded && sources}
         </div>
       </details>
     </div>

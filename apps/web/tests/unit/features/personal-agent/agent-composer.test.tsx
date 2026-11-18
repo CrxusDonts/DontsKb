@@ -303,7 +303,7 @@ it('opens the current source from the draft chip without claiming it is frozen',
   expect(screen.queryByText(/冻结/)).not.toBeInTheDocument();
 });
 
-it('submits an explicitly started capture task once with the attached card and retains unknown input for manual replay', async () => {
+it('starts a capture workflow once and retains its target for manual replay', async () => {
   const send = vi.fn().mockResolvedValue(false);
   const props = {
     scope: 'capture-task-start',
@@ -316,7 +316,12 @@ it('submits an explicitly started capture task once with the attached card and r
   const starter = {
     id: 'capture-request',
     text: '读取这张卡片并准备文章',
-    capture: { id: 'card-a', title: '当前卡片' },
+    workflow: {
+      type: 'organize_capture' as const,
+      captureId: 'card-a',
+      captureRevision: 2,
+      sourceMode: 'auto' as const,
+    },
     autoSend: true,
   };
   const view = render(<AgentComposer {...props} starter={starter} />);
@@ -324,14 +329,14 @@ it('submits an explicitly started capture task once with the attached card and r
   expect(send).not.toHaveBeenCalled();
   view.rerender(<AgentComposer {...props} available starter={starter} />);
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-  expect(send.mock.calls[0]?.[2]).toMatchObject({ captures: [starter.capture], expectedSelectionRevision: 3 });
+  expect(send.mock.calls[0]?.[2]).toMatchObject({ workflow: starter.workflow, expectedSelectionRevision: 3 });
   const operation = send.mock.calls[0]?.[0];
   view.rerender(<AgentComposer {...props} available starter={starter} />);
   await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
   expect(send).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-  expect(send.mock.calls[1]?.[0]).toBe(operation);
+  expect(send.mock.calls[1]).toEqual([operation, starter.text, send.mock.calls[0]?.[2]]);
 });
 
 it('keeps a user draft when a capture task is started and does not send it automatically', async () => {
@@ -342,10 +347,15 @@ it('keeps a user draft when a capture task is started and does not send it autom
   view.rerender(
     <AgentComposer
       {...props}
-      starter={{ id: 'start', text: '整理当前卡片', capture: { id: 'card-a', title: '当前卡片' }, autoSend: true }}
+      starter={{
+        id: 'start',
+        text: '整理当前卡片',
+        workflow: { type: 'organize_capture', captureId: 'card-a', captureRevision: 1, sourceMode: 'auto' },
+        autoSend: true,
+      }}
     />,
   );
-  await waitFor(() => expect(screen.getByRole('button', { name: '移除卡片 当前卡片' })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('button', { name: '移除任务目标' })).toBeVisible());
   expect(screen.getByRole('textbox')).toHaveValue('我还没写完的要求');
   expect(send).not.toHaveBeenCalled();
 });
@@ -353,7 +363,12 @@ it('keeps a user draft when a capture task is started and does not send it autom
 it('does not automatically submit edits made while a capture task waits for readiness', async () => {
   const send = vi.fn();
   const props = { scope: 'capture-start-edited', running: false, available: false, busy: false, onSend: send };
-  const starter = { id: 'start', text: '整理当前卡片', capture: { id: 'a', title: '卡片 A' }, autoSend: true };
+  const starter = {
+    id: 'start',
+    text: '整理当前卡片',
+    workflow: { type: 'organize_capture' as const, captureId: 'a', captureRevision: 1, sourceMode: 'auto' as const },
+    autoSend: true,
+  };
   const view = render(<AgentComposer {...props} starter={starter} />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(starter.text));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '先等等，我想补充要求' } });

@@ -118,9 +118,14 @@ def full_acceptance(runtime,args):
     if scenario == 'mysql':
         from scripts.acceptance.agent.mysql import real_environment
         selected = real_environment(selected, args.runs)
+    if scenario == 'document-workflows':
+        if not raw.get('TEST_TAVILY_API_KEY'):
+            raise RuntimeError('Document workflow acceptance requires explicit TEST_TAVILY_API_KEY')
+        selected['TEST_TAVILY_API_KEY'] = raw['TEST_TAVILY_API_KEY']
     app=AgentRuntime(runtime.directory,runtime.client,runtime.run_id)
     app.api_style='responses';app.scenario=scenario;app.real_e2b=args.real_e2b;app.real_model=args.real_model;app.sandbox_environment=selected
     app.mysql_runs = getattr(args, 'runs', 3)
+    app.workflow_cases = getattr(args, 'workflow_case', None)
     completed=False
     cleanup={'verified':not args.real_e2b,'forced':0}
     try:
@@ -166,13 +171,18 @@ def main():
     parser.add_argument('--real-model',action='store_true')
     parser.add_argument('--skip-browser',action='store_true',help='Explicit provider-only rerun after the shared browser flow has passed')
     parser.add_argument('--env-file',type=Path)
-    parser.add_argument('--scenario', choices=['sandbox', 'mysql'], default='sandbox')
+    parser.add_argument('--scenario', choices=['sandbox', 'mysql', 'document-workflows'], default='sandbox')
+    parser.add_argument('--workflow-case', action='append', choices=['note', 'link', 'mermaid', 'drawio', 'chat'])
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--model-supports-vision', action='store_true',
                         help='Explicitly declare verified image support for the owned MySQL test profile')
     args=parser.parse_args()
     from scripts.acceptance.agent.mysql import validate_mode
     validate_mode(args)
+    if args.scenario == 'document-workflows' and (
+            not args.real_model or not args.real_e2b or not args.model_supports_vision
+            or args.skip_browser or not 1 <= args.runs <= 3 or not args.env_file):
+        parser.error('document-workflows requires real model, vision, E2B, browser, explicit credentials and 1–3 runs')
     if args.real_e2b:
         from agent_config import read_agent_file
         values=read_agent_file(args.env_file) if args.env_file else {}

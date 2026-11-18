@@ -16,7 +16,7 @@ import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.contentedit.ContentEditCompiler;
 import com.donts.backend.knowledge.application.contentedit.ContentEditService;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.FieldValue;
 import com.donts.backend.knowledge.domain.content.editor.model.list.ListItemNode;

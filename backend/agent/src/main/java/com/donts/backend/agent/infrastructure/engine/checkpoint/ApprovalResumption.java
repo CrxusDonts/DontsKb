@@ -6,7 +6,6 @@ import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.EditTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -95,12 +94,7 @@ public class ApprovalResumption {
     // 4. 外部执行阶段只注入匹配callId的正式回执，不在框架中重放业务写入。
     ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
     for (ToolUseBlock call : pending) {
-      if (!Set.of(
-              EditTools.PREPARE,
-              EditTools.CREATE,
-              CaptureTools.CREATE,
-              McpActionTools.PREPARE,
-              DocumentTool.REQUEST.getCode())
+      if (!Set.of(CaptureTools.CREATE, McpActionTools.PREPARE, DocumentTool.REQUEST.getCode())
           .contains(call.getName())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }

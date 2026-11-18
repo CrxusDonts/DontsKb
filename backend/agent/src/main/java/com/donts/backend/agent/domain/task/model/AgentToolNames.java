@@ -1,0 +1,196 @@
+package com.donts.backend.agent.domain.task.model;
+
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+/** 引擎与准入共用的稳定工具协议名常量；不含框架依赖。 */
+public final class AgentToolNames {
+  /** 远端工作区读取工具。 */
+  public static final String READ_FILE = "read_file";
+
+  /** 远端工作区写入工具。 */
+  public static final String WRITE_FILE = "write_file";
+
+  /** 远端工作区编辑工具。 */
+  public static final String EDIT_FILE = "edit_file";
+
+  /** 远端工作区检索工具。 */
+  public static final String GREP_FILES = "grep_files";
+
+  /** 远端工作区路径匹配工具。 */
+  public static final String GLOB_FILES = "glob_files";
+
+  /** 远端工作区目录工具。 */
+  public static final String LIST_FILES = "list_files";
+
+  /** 远端受控代码执行工具。 */
+  public static final String EXECUTE = "execute";
+
+  /** 远端框架交付工具。 */
+  public static final String DELIVER_ARTIFACT = "deliver_artifact";
+
+  /** 准备代码作品工具。 */
+  public static final String PREPARE_CODE_ARTIFACT = "prepare_code_artifact";
+
+  /** 提交代码作品工具。 */
+  public static final String COMMIT_CODE_ARTIFACT = "commit_code_artifact";
+
+  /** 查询代码作品工具。 */
+  public static final String FIND_CODE_ARTIFACTS = "find_code_artifacts";
+
+  /** 装载代码作品工具。 */
+  public static final String LOAD_CODE_ARTIFACT = "load_code_artifact";
+
+  /** 加载个人技能工具。 */
+  public static final String LOAD_SKILL_THROUGH_PATH = "load_skill_through_path";
+
+  /** 读取文章特殊块源码工具。 */
+  public static final String READ_BLOCK_SOURCE = "read_block_source";
+
+  /** 准备受控文档作品工具。 */
+  public static final String PREPARE_DOCUMENT_ARTIFACT = "prepare_document_artifact";
+
+  /** 检查受控文档作品工具。 */
+  public static final String INSPECT_DOCUMENT_ARTIFACT = "inspect_document_artifact";
+
+  /** 修正受控文档作品工具。 */
+  public static final String REVISE_DOCUMENT_ARTIFACT = "revise_document_artifact";
+
+  /** 放弃受控文档作品工具。 */
+  public static final String DISCARD_DOCUMENT_ARTIFACT = "discard_document_artifact";
+
+  /** 搜索知识库工具。 */
+  public static final String SEARCH_KNOWLEDGE = "search_knowledge";
+
+  /** 读取冻结知识材料工具。 */
+  public static final String READ_DOCUMENT = "read_document";
+
+  /** 读取收集条目工具。 */
+  public static final String READ_CAPTURE = "read_capture";
+
+  /** 创建收集条目提案工具。 */
+  public static final String CREATE_CAPTURE_NOTE = "create_capture_note";
+
+  /** 读取历史只读执行结果工具。 */
+  public static final String READ_EXECUTION_RESULT = "read_execution_result";
+
+  /** 查看已授权只读连接工具目录。 */
+  public static final String LIST_CONNECTION_TOOLS = "list_connection_tools";
+
+  /** 执行受控只读连接查询工具。 */
+  public static final String QUERY_CONNECTION = "query_connection";
+
+  /** 查看受控连接操作工具目录。 */
+  public static final String LIST_CONNECTION_ACTIONS = "list_connection_actions";
+
+  /** 准备受控连接操作提案工具。 */
+  public static final String PREPARE_CONNECTION_ACTION = "prepare_connection_action";
+
+  /** 查询文章原生能力工具。 */
+  public static final String GET_DOCUMENT_CAPABILITIES = "get_document_capabilities";
+
+  /** 读取文章目录和原生块工具。 */
+  public static final String READ_DOCUMENT_BLOCKS = "read_document_blocks";
+
+  /** 准备新建文档候选工具。 */
+  public static final String PREPARE_DOCUMENT_CREATE = "prepare_document_create";
+
+  /** 修正文档候选工具。 */
+  public static final String REVISE_DOCUMENT_CANDIDATE = "revise_document_candidate";
+
+  /** 放弃文档候选工具。 */
+  public static final String DISCARD_DOCUMENT_CANDIDATE = "discard_document_candidate";
+
+  /** 准备修改文档候选工具。 */
+  public static final String PREPARE_DOCUMENT_EDIT = "prepare_document_edit";
+
+  /** 检查文档候选工具。 */
+  public static final String INSPECT_DOCUMENT_CANDIDATE = "inspect_document_candidate";
+
+  /** 提交文章候选审批工具。 */
+  public static final String APPLY_DOCUMENT_CANDIDATE = "apply_document_candidate";
+
+  /** 框架在远端文件系统上注册的八个工具。 */
+  public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
+      Set.of(
+          READ_FILE,
+          WRITE_FILE,
+          EDIT_FILE,
+          GREP_FILES,
+          GLOB_FILES,
+          LIST_FILES,
+          EXECUTE,
+          DELIVER_ARTIFACT);
+
+  /** 通用任务按需使用的受限远端工具目录。 */
+  public static final Set<String> SANDBOX_NAMES =
+      Set.of(
+          READ_FILE,
+          WRITE_FILE,
+          EDIT_FILE,
+          GREP_FILES,
+          GLOB_FILES,
+          LIST_FILES,
+          EXECUTE,
+          DELIVER_ARTIFACT,
+          PREPARE_CODE_ARTIFACT,
+          COMMIT_CODE_ARTIFACT,
+          FIND_CODE_ARTIFACTS,
+          LOAD_CODE_ARTIFACT,
+          LOAD_SKILL_THROUGH_PATH);
+
+  /** 需产品审批或授权边界确认的正式写入工具。 */
+  public static final Set<String> WRITES =
+      Set.of(APPLY_DOCUMENT_CANDIDATE, CREATE_CAPTURE_NOTE, PREPARE_CONNECTION_ACTION);
+
+  /** 通用任务的基础必需业务工具集合。 */
+  public static final Set<String> CORE_NAMES =
+      Set.of(
+          READ_BLOCK_SOURCE,
+          PREPARE_DOCUMENT_ARTIFACT,
+          INSPECT_DOCUMENT_ARTIFACT,
+          SEARCH_KNOWLEDGE,
+          READ_DOCUMENT,
+          READ_CAPTURE,
+          CREATE_CAPTURE_NOTE,
+          LIST_CONNECTION_TOOLS,
+          QUERY_CONNECTION,
+          LIST_CONNECTION_ACTIONS,
+          PREPARE_CONNECTION_ACTION,
+          GET_DOCUMENT_CAPABILITIES,
+          READ_DOCUMENT_BLOCKS,
+          PREPARE_DOCUMENT_CREATE,
+          PREPARE_DOCUMENT_EDIT,
+          INSPECT_DOCUMENT_CANDIDATE,
+          APPLY_DOCUMENT_CANDIDATE);
+
+  /** 只读连接查询工具名集合。 */
+  public static final Set<String> MCP_READ_NAMES = Set.of(LIST_CONNECTION_TOOLS, QUERY_CONNECTION);
+
+  /** 外部连接操作提案工具名集合。 */
+  public static final Set<String> MCP_ACTION_NAMES =
+      Set.of(LIST_CONNECTION_ACTIONS, PREPARE_CONNECTION_ACTION);
+
+  /** 基础作品工具名集合。 */
+  public static final Set<String> DOCUMENT_ARTIFACT_BASE_NAMES =
+      Set.of(PREPARE_DOCUMENT_ARTIFACT, INSPECT_DOCUMENT_ARTIFACT);
+
+  /** 修正与恢复相关的统一增强工具名集合。 */
+  public static final Set<String> REFINEMENT_NAMES =
+      Set.of(
+          REVISE_DOCUMENT_CANDIDATE,
+          REVISE_DOCUMENT_ARTIFACT,
+          READ_EXECUTION_RESULT,
+          DISCARD_DOCUMENT_CANDIDATE,
+          DISCARD_DOCUMENT_ARTIFACT);
+
+  private AgentToolNames() {}
+
+  /** 合并两个不可变字符串集合。 */
+  public static Set<String> union(Set<String> first, Set<String> second) {
+    Set<String> combined = new LinkedHashSet<>(first);
+    combined.addAll(second);
+    return Collections.unmodifiableSet(combined);
+  }
+}

@@ -45,6 +45,16 @@ Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执
 
 真实图文任务通过后端 `test_agent_sandbox.py --real-e2b --real-model --model-supports-vision --env-file <私有配置> --scenario mysql --runs 3` 运行。图片能力声明必须先核实；入口为本次专用账号创建个人模型配置，不修改日常账号或凭据。模型与渲染服务均真实，原始请求不补人工结构参数、不手动继续，失败逐次保留；浏览器必须等正文图片与工具详情实际加载，业务成功和远端清理核实分开报告。当前证据见[第四批实施记录](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)；手机浏览器不等于真机或物理输入法。
 
+收集箱整理与文章改图使用同一隔离运行器。先为当前源码构建 Java JAR，在私有验收配置中提供已验证的图像模型、E2B 渲染模板和 `TEST_TAVILY_API_KEY`，再从仓库根目录运行：
+
+```sh
+python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
+  --scenario document-workflows --real-model --model-supports-vision --real-e2b \
+  --env-file "$DONTS_AGENT_ACCEPTANCE_ENV_FILE" --runs 3
+```
+
+可重复指定 `--workflow-case`，只运行 `note`、`link`、`mermaid`、`drawio` 或 `chat` 中相关用例。链接和 Mermaid 使用 `--runs` 的轮数，其余各一次。同一运行目录的 `document-workflows-report.json` 对比真实提案、正式回执和保存内容，`screenshots/` 留存浏览器审阅与最终文章。第二轮链接模拟丢失确认响应，核对任务刷新后的状态及唯一写入。临时数据库、浏览器账号和 E2B 操作限定于本次运行。
+
 ## 浏览器与原生边界
 
 现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。

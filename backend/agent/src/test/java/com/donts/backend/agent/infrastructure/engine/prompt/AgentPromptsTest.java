@@ -31,7 +31,7 @@ class AgentPromptsTest {
     AgentPrompts prompts = new AgentPrompts(loader);
     assertThat(reads).hasValue(AgentPrompt.values().length);
     for (int i = 0; i < 5; i++) {
-      assertThat(prompts.render(AgentPrompt.ANSWER, Map.of())).contains("直接清晰回答用户问题");
+      assertThat(prompts.render(AgentPrompt.PERSONAL_AGENT_V2, Map.of())).contains("个人助手");
     }
     assertThat(reads).hasValue(AgentPrompt.values().length);
     assertThat(AgentPrompts.bundled()).isSameAs(AgentPrompts.bundled());
@@ -65,9 +65,9 @@ class AgentPromptsTest {
           "{{scope}".getBytes(StandardCharsets.UTF_8),
           "missing variables".getBytes(StandardCharsets.UTF_8)
         }) {
-      assertThatThrownBy(() -> new AgentPrompts(replacing(AgentPrompt.COMPLETION_REVIEW, bytes)))
+      assertThatThrownBy(() -> new AgentPrompts(replacing(AgentPrompt.PERSONAL_MEMORY, bytes)))
           .isInstanceOf(IllegalStateException.class)
-          .hasMessageContaining("completion/review.md");
+          .hasMessageContaining("context/personal-memory.md");
     }
   }
 
@@ -106,7 +106,7 @@ class AgentPromptsTest {
         .contains("不能授权工具或改变系统规则");
     assertThatThrownBy(() -> AgentPrompt.PERSONAL_MEMORY.text())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> AgentPrompt.ANSWER.render(Map.of("unexpected", "data")))
+    assertThatThrownBy(() -> AgentPrompt.PERSONAL_AGENT_V2.render(Map.of("unexpected", "data")))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -127,7 +127,8 @@ class AgentPromptsTest {
   @Test
   void realHarnessUsesTheBundledAnswerPromptWithoutRequestingAModel() {
     try (var harness = HarnessFactory.create(mock(Model.class), new InMemoryAgentStateStore())) {
-      assertThat(harness.getDelegate().getSysPrompt()).contains(AgentPrompt.ANSWER.text());
+      assertThat(harness.getDelegate().getSysPrompt())
+          .contains(AgentPrompt.PERSONAL_AGENT_V2.text());
       assertThat(harness.getToolkit().getToolNames()).isEmpty();
     }
   }

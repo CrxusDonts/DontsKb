@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.application.contentdraft.ContentDrafts;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.MarkdownExchangeService;
+import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
 import com.donts.backend.knowledge.infrastructure.content.markdown.CommonMarkMarkdownCodec;
 import java.util.*;
 import org.junit.jupiter.api.Test;

@@ -132,7 +132,7 @@ class StructuredToolHarnessTest {
         .thenReturn(saved);
     McpTools tools = new McpTools(connections, gateway, fence, materials, Schedulers.immediate());
     Map<String, Object> args = Map.of("nested", Map.of("flag", true));
-    Toolkit toolkit = tools.toolkitV2(lease);
+    Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "read", "args", args);
     assertThat(run(toolkit, call(McpTools.QUERY, input), Set.of()))
         .anyMatch(AgentResultEvent.class::isInstance);
@@ -160,7 +160,7 @@ class StructuredToolHarnessTest {
     when(gateway.actionContent(connection, "write", args)).thenReturn(content);
     McpActionTools tools =
         new McpActionTools(connections, gateway, fence, approvals, Schedulers.immediate());
-    Toolkit toolkit = tools.toolkitV2(lease);
+    Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "write", "args", args);
     List<?> events =
         run(toolkit, call(McpActionTools.PREPARE, input), Set.of(McpActionTools.PREPARE));
@@ -172,7 +172,7 @@ class StructuredToolHarnessTest {
                 .orElseThrow();
     ToolUseBlock frozen = ask.getToolCalls().getFirst();
     assertThat(frozen.getInput()).isEqualTo(input);
-    tools.prepareV2(lease, frozen);
+    tools.prepare(lease, frozen);
     verify(gateway, times(1)).actionContent(connection, "write", args);
     verify(approvals, times(1)).prepareAction(lease, "call", content);
   }
@@ -186,7 +186,7 @@ class StructuredToolHarnessTest {
             mock(FencedTaskMaterials.class),
             mock(KnowledgeMaterials.class),
             Schedulers.immediate());
-    assertThat(tools.toolkitV2(lease).getTool(McpTools.QUERY).getParameters().toString())
+    assertThat(tools.toolkit(lease).getTool(McpTools.QUERY).getParameters().toString())
         .doesNotContain("argsJson");
   }
 
@@ -199,7 +199,7 @@ class StructuredToolHarnessTest {
             mock(TaskFence.class),
             mock(ApprovalService.class),
             Schedulers.immediate());
-    assertThat(tools.toolkitV2(lease).getTool(McpActionTools.PREPARE).getParameters().toString())
+    assertThat(tools.toolkit(lease).getTool(McpActionTools.PREPARE).getParameters().toString())
         .doesNotContain("argsJson");
   }
 
@@ -236,7 +236,7 @@ class StructuredToolHarnessTest {
     assertThatThrownBy(
             () ->
                 reads
-                    .toolkitV2(lease)
+                    .toolkit(lease)
                     .getTool(McpTools.QUERY)
                     .callAsync(ToolCallParam.builder().toolUseBlock(queryCall).input(query).build())
                     .block())
@@ -244,7 +244,7 @@ class StructuredToolHarnessTest {
     var action =
         Map.<String, Object>of(
             "connectionId", "c", "tool", "write", "args", Map.of(), "argsJson", "{}");
-    assertThatThrownBy(() -> actions.prepareV2(lease, call(McpActionTools.PREPARE, action)))
+    assertThatThrownBy(() -> actions.prepare(lease, call(McpActionTools.PREPARE, action)))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     var code = mock(CodeArtifacts.class);
     var sandbox = mock(ManagedSandbox.class);

@@ -1,11 +1,22 @@
 package com.donts.backend.asset.api;
 
 import com.donts.backend.asset.api.placement.TaskFilePlacement;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 /** 临时对象维护边界；不接受普通附件或已发布作品。 */
 public interface AssetMaintenanceApi {
   void expireDue();
+
+  /**
+   * 按归属者与未过期 {@code stored} 状态批量筛选仍然有效的临时对象标识。
+   *
+   * @param owner 可信服务端归属账号标识
+   * @param temporaryIds 待筛选的临时对象标识集合
+   * @return 仍归属该账号、处于 {@code stored} 状态且未过期的临时对象标识集合
+   */
+  Set<String> filterStoredTemporaryIds(String owner, Collection<String> temporaryIds);
 
   Optional<TemporaryAssetView> recoverTemporary(String owner, String operationId);
 

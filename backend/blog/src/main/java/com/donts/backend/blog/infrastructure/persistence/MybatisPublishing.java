@@ -9,6 +9,7 @@ import com.donts.backend.blog.infrastructure.persistence.PublishingMapper.SiteRo
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -20,13 +21,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisPublishing implements PublishingRepository {
   /**
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "blog";
+
+  /**
    * 本模块数据库适配，不访问其他业务的持久化对象。
    */
   private final PublishingMapper mapper;
 
+  /**
+   * 账号存在性与串行化咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
   @Override
   public void lockOwner(String ownerId) {
-    if (mapper.lockOwner(ownerId) == null) {
+    if (!ownerLocks.lockOwner(LOCK_SCOPE, ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
   }

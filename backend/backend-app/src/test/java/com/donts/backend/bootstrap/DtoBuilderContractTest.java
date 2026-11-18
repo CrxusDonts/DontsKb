@@ -62,7 +62,7 @@ class DtoBuilderContractTest {
         "com.donts.backend.knowledge.api.KnowledgeEditApi$EditReceipt",
         "com.donts.backend.knowledge.interfaces.http.navigationstate.dto.NavigationItemResponse",
         "com.donts.backend.knowledge.infrastructure.persistence.trash.TrashRow",
-        "com.donts.backend.knowledge.application.importexport.dto.ImportReceipt",
+        "com.donts.backend.knowledge.application.exchange.dto.ImportReceipt",
         "com.donts.backend.knowledge.application.contentread.dto.ContentReadResult",
         "com.donts.backend.knowledge.api.edit.ContentEditPreview");
   }

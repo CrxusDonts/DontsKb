@@ -49,12 +49,9 @@ public final class TaskSubmission {
       String kind,
       List<String> documentIds,
       List<String> captureIds) {
-    // 1. 按原有输入顺序校验目标与任务类型；未提供类型时采用通用助手。
+    // 1. 按原有输入顺序校验目标与任务类型；未提供类型时采用个人助手。
     String normalizedGoal = TaskPolicy.goal(goal);
     TaskKind mode = kind == null ? TaskKind.AGENT : TaskKind.fromCode(kind);
-    if (mode != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
 
     // 2. 规范化来源身份后合并、去重和排序，使幂等比较不受传入顺序影响。
     List<String> documents =

@@ -87,11 +87,11 @@ public class McpTools {
     return (String) p.getInput().get(key);
   }
 
-  public Toolkit toolkitV2(ExecutionLease lease) {
+  public Toolkit toolkit(ExecutionLease lease) {
     return attachTools(new Toolkit(), lease);
   }
 
-  public Toolkit attachV2(Toolkit toolkit, ExecutionLease lease) {
+  public Toolkit attach(Toolkit toolkit, ExecutionLease lease) {
     return readScopes(lease).isEmpty() ? toolkit : attachTools(toolkit, lease);
   }
 

@@ -6,8 +6,10 @@ import com.donts.backend.asset.domain.repository.EphemeralObjects;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -16,6 +18,19 @@ import org.springframework.stereotype.Repository;
 public class MybatisEphemeralObjects implements EphemeralObjects {
   /** 临时对象与删除操作行映射。 */
   private final EphemeralMapper mapper;
+
+  @Override
+  public Set<String> filterStoredIds(String owner, Collection<String> ids, Instant now) {
+    if (owner == null || owner.isBlank() || ids == null || ids.isEmpty()) {
+      return Set.of();
+    }
+    List<String> distinct =
+        ids.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+    if (distinct.isEmpty()) {
+      return Set.of();
+    }
+    return Set.copyOf(mapper.filterStoredIds(owner, distinct, now));
+  }
 
   @Override
   public List<EphemeralObject> expiredDue(Instant now, int limit) {

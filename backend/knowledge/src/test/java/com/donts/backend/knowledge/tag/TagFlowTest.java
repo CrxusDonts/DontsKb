@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.document.DocumentService;
@@ -40,6 +41,11 @@ class TagFlowTest {
   private final TagMapper mapper = mock(TagMapper.class);
 
   /**
+   * 模拟跨模块账号咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks = mock(OwnerLockApi.class);
+
+  /**
    * 模拟文档读写，保留归属和活动状态检查。
    */
   private final DocumentRepository documents = mock(DocumentRepository.class);
@@ -54,11 +60,13 @@ class TagFlowTest {
    */
   private final TagService service =
       new TagService(
-          new MybatisTags(mapper), new DocumentService(documents, clock, assetValidator), clock);
+          new MybatisTags(mapper, ownerLocks),
+          new DocumentService(documents, clock, assetValidator),
+          clock);
 
   @Test
   void createsNormalizedOwnedTagUsingServerTime() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.insert(any())).thenReturn(1);
 
     Tag created = service.create("alice", "  阅读  ");
@@ -80,15 +88,15 @@ class TagFlowTest {
     for (String name : invalidNames) {
       assertError(ErrorCode.INVALID_INPUT, () -> service.create("alice", name));
     }
-    verifyNoInteractions(mapper);
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    verifyNoInteractions(mapper, ownerLocks);
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.insert(any())).thenReturn(1);
     assertThat(service.create("alice", "😀".repeat(50)).name()).isEqualTo("😀".repeat(50));
   }
 
   @Test
   void mapsDatabaseNameUniquenessViolationToTagExists() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.insert(any())).thenThrow(new DuplicateKeyException("test-only duplicate"));
 
     assertError(ErrorCode.TAG_EXISTS, () -> service.create("alice", "重复名称"));
@@ -96,7 +104,7 @@ class TagFlowTest {
 
   @Test
   void renamesAfterOwnerLockAndKeepsIdentityAndCreationTime() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.findOwned("alice", "tag-a")).thenReturn(tag("tag-a", "Alpha"));
     when(mapper.rename(any())).thenReturn(1);
 
@@ -104,15 +112,15 @@ class TagFlowTest {
 
     assertThat(changed)
         .isEqualTo(new Tag("tag-a", "alice", "新名称", Instant.parse("2026-11-06T00:00:00Z")));
-    InOrder order = inOrder(mapper);
-    order.verify(mapper).lockOwner("alice");
+    InOrder order = inOrder(ownerLocks, mapper);
+    order.verify(ownerLocks).lockOwner("knowledge", "alice");
     order.verify(mapper).findOwned("alice", "tag-a");
     order.verify(mapper).rename(changed);
   }
 
   @Test
   void duplicateRenameIsConflictWithoutDeletingAssociations() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.findOwned("alice", "tag-a")).thenReturn(tag("tag-a", "Alpha"));
     when(mapper.rename(any())).thenThrow(new DuplicateKeyException("test-only duplicate"));
 
@@ -122,14 +130,14 @@ class TagFlowTest {
 
   @Test
   void deletesOnlyTheOwnedTagAfterOwnerLock() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(mapper.findOwned("alice", "tag-a")).thenReturn(tag("tag-a", "Alpha"));
     when(mapper.deleteOwned("alice", "tag-a")).thenReturn(1);
 
     service.delete("alice", "tag-a");
 
-    InOrder order = inOrder(mapper);
-    order.verify(mapper).lockOwner("alice");
+    InOrder order = inOrder(ownerLocks, mapper);
+    order.verify(ownerLocks).lockOwner("knowledge", "alice");
     order.verify(mapper).findOwned("alice", "tag-a");
     order.verify(mapper).deleteOwned("alice", "tag-a");
     verifyNoInteractions(documents);
@@ -147,8 +155,8 @@ class TagFlowTest {
     assertThat(service.replaceDocumentTags("alice", document.id(), List.of("tag-b", "tag-a")))
         .extracting(Tag::name)
         .containsExactly("Alpha", "Beta");
-    InOrder order = inOrder(mapper, documents);
-    order.verify(mapper).lockOwner("alice");
+    InOrder order = inOrder(ownerLocks, mapper, documents);
+    order.verify(ownerLocks).lockOwner("knowledge", "alice");
     order.verify(documents).findOwned("alice", document.id());
     order.verify(mapper).findOwnedByIds("alice", List.of("tag-b", "tag-a"));
     order.verify(mapper).activeDocumentExists("alice", document.id());
@@ -206,7 +214,7 @@ class TagFlowTest {
 
   @Test
   void missingOrTrashedDocumentRejectsReadsAndReplacementWithoutTagDisclosure() {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(documents.findOwned("alice", "unavailable")).thenReturn(Optional.empty());
 
     assertError(ErrorCode.NOT_FOUND, () -> service.listDocumentTags("alice", "unavailable"));
@@ -267,7 +275,7 @@ class TagFlowTest {
   }
 
   private void prepareDocument(Document document) {
-    when(mapper.lockOwner("alice")).thenReturn("alice");
+    when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
     when(documents.findOwned("alice", document.id())).thenReturn(Optional.of(document));
     when(mapper.activeDocumentExists("alice", document.id())).thenReturn(true);
   }

@@ -8,6 +8,7 @@ import com.donts.backend.asset.domain.repository.DirectUploads;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MybatisDirectUploads implements DirectUploads {
   /**
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "asset.direct-upload";
+
+  /**
    * 本人配额、幂等记录以及确认和清理的事务行锁。
    */
   private final DirectUploadMapper mapper;
@@ -31,6 +37,11 @@ public class MybatisDirectUploads implements DirectUploads {
   private final AssetRepository assets;
 
   /**
+   * 账号存在性与串行化咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
+  /**
    * 获得行锁后重新读取的可信时间，避免锁等待跨过有效期。
    */
   private final Clock clock;
@@ -39,7 +50,7 @@ public class MybatisDirectUploads implements DirectUploads {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public DirectUpload reserve(String operationId, Asset candidate, Instant expiresAt, Instant now) {
     // 1. 同账号准备串行化，先查重再计数，避免并发越过二十张有效票据限制。
-    if (mapper.lockOwner(candidate.ownerId()) == null) {
+    if (!ownerLocks.lockOwner(LOCK_SCOPE, candidate.ownerId())) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     DirectUploadRow existing = mapper.findOperation(candidate.ownerId(), operationId);

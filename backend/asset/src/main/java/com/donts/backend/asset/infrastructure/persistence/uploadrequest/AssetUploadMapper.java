@@ -15,7 +15,7 @@ public interface AssetUploadMapper {
       SELECT r.prepared::text AS asset_json,r.operation_id,'stored' AS state,
         NULL::timestamptz AS expires_at,NULL::varchar AS expired_operation_id,NULL::timestamptz AS expired_at
       FROM asset_upload_requests r
-      WHERE r.managed_state='pending' AND r.temporary_area='runs'
+      WHERE r.managed_state='pending' AND r.temporary_area IN ('runs', 'snapshots')
         AND r.temporary_after<=#{now} AND r.temporary_deadline<=#{now}
       ORDER BY r.temporary_after,r.asset_id LIMIT #{limit}
       """)

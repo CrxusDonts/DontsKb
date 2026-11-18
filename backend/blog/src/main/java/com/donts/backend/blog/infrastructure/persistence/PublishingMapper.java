@@ -55,9 +55,6 @@ public interface PublishingMapper {
       """)
   boolean publicPageExists(@Param("site") String site, @Param("slug") String slug);
 
-  @Select("SELECT id FROM identity_accounts WHERE id = #{owner} FOR NO KEY UPDATE")
-  String lockOwner(String owner);
-
   @Select(
       "SELECT id, owner_id, revision, draft::text, current_version_id FROM publishing_sites WHERE"
           + " owner_id = #{owner}")

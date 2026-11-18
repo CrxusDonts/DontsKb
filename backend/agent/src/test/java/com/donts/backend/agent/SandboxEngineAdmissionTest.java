@@ -9,7 +9,6 @@ import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
@@ -146,9 +145,9 @@ class SandboxEngineAdmissionTest {
     var references = mock(com.donts.backend.agent.application.content.ModelReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     var calls = ModelToolCallFixtures.memory();
-    var candidateV2 =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-            fixture.candidateTools,
+    var candidateTools =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+            fixture.readTools,
             fixture.documentCandidates,
             references,
             fixture.tasks,
@@ -157,14 +156,7 @@ class SandboxEngineAdmissionTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             progress,
             calls);
-    var artifactV2 =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-            artifacts,
-            references,
-            mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            Schedulers.immediate(),
-            progress,
-            calls);
+    var artifactTools = ArtifactFixtures.tools();
     var engine =
         new AgentScopeEngine(
             new AgentModelProperties(),
@@ -172,23 +164,24 @@ class SandboxEngineAdmissionTest {
             fixture.knowledge,
             fixture.mcp,
             fixture.action,
-            fixture.edit,
-            fixture.candidateTools,
-            artifacts,
+            candidateTools,
+            artifactTools,
             fixture.capture,
             fixture.tavily,
             new ApprovalResumption(
                 mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
             new InMemoryAgentStateStore(),
             fixture.tasks,
             Schedulers.immediate(),
             models,
             sandbox,
             capabilityStore,
-            candidateV2,
-            artifactV2);
-    configureModelAndReader(engine);
+            selections(),
+            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
+            new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
+                mock(com.donts.backend.agent.application.material.ExecutionResults.class),
+                Schedulers.immediate()));
     if (execute) {
       assertThatThrownBy(() -> engine.execute(fixture.lease, ignored -> {}, () -> true))
           .isInstanceOf(SandboxFailure.class)
@@ -299,9 +292,9 @@ class SandboxEngineAdmissionTest {
     var references = mock(com.donts.backend.agent.application.content.ModelReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     var calls = ModelToolCallFixtures.memory();
-    var candidateV2 =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2(
-            fixture.candidateTools,
+    var candidateTools =
+        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+            fixture.readTools,
             fixture.documentCandidates,
             references,
             fixture.tasks,
@@ -310,14 +303,7 @@ class SandboxEngineAdmissionTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             progress,
             calls);
-    var artifactV2 =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2(
-            artifacts,
-            references,
-            mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            Schedulers.immediate(),
-            progress,
-            calls);
+    var artifactTools = ArtifactFixtures.tools();
     var engine =
         new AgentScopeEngine(
             new AgentModelProperties(),
@@ -325,31 +311,35 @@ class SandboxEngineAdmissionTest {
             fixture.knowledge,
             fixture.mcp,
             fixture.action,
-            fixture.edit,
-            fixture.candidateTools,
-            artifacts,
+            candidateTools,
+            artifactTools,
             fixture.capture,
             fixture.tavily,
             new ApprovalResumption(
                 mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-            mock(CompletionReviewer.class),
             new InMemoryAgentStateStore(),
             fixture.tasks,
             Schedulers.immediate(),
             models,
             sandbox,
             capabilityStore,
-            candidateV2,
-            artifactV2);
-    configureModelAndReader(engine);
+            selections(),
+            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
+            new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
+                mock(com.donts.backend.agent.application.material.ExecutionResults.class),
+                Schedulers.immediate()));
     assertThat(engine.execute(fixture.lease, ignored -> {}, () -> true).goalSatisfied()).isTrue();
     assertThat(modelCalls.get()).isEqualTo(3);
     verify(fixture.tasks, times(2)).retryAnswer(fixture.lease);
   }
 
-  private void configureModelAndReader(AgentScopeEngine engine) {
+  private com.donts.backend.agent.application.model.TaskModelSelections selections() {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
-    when(selections.beginRequest(any(), anyString(), anyBoolean()))
+    when(selections.beginRequest(
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyBoolean()))
         .thenAnswer(
             invocation ->
                 com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
@@ -366,11 +356,6 @@ class SandboxEngineAdmissionTest {
                             600000, 128))
                     .dispatchAllowed(true)
                     .build());
-    engine.setModelSelections(selections);
-    engine.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
-    engine.setResultReadTool(
-        new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-            mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-            Schedulers.immediate()));
+    return selections;
   }
 }

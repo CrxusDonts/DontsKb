@@ -1,5 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { type EditorDocument, parseEditorDocument } from '@dontskb/editor';
+import { type EditorBlock, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
 import { useEffect, useRef } from 'react';
 import { DocumentEditor } from '../../editor/document-editor';
 import { HtmlPreviewPolicyProvider } from '../../html/html-preview-policy';
@@ -11,11 +11,22 @@ export type NativeProposalState =
   | { status: 'invalid' }
   | { status: 'valid'; document: EditorDocument };
 
-export function parseNativeProposal(content: NativeContent | null | undefined): NativeProposalState {
+function findBlock(block: EditorBlock, id: string): EditorBlock | undefined {
+  if (block.attrs?.blockId === id) return block;
+  for (const child of block.content ?? []) {
+    const found = findBlock(child, id);
+    if (found) return found;
+  }
+}
+
+export function parseNativeProposal(content: NativeContent | null | undefined, blockId?: string): NativeProposalState {
   if (content == null) return { status: 'absent' };
   try {
     if (content.schemaVersion !== 4) return { status: 'invalid' };
-    return { status: 'valid', document: parseEditorDocument(content.editor) };
+    const document = parseEditorDocument(content.editor);
+    if (!blockId) return { status: 'valid', document };
+    const block = findBlock(document, blockId);
+    return block ? { status: 'valid', document: { ...document, content: [block] } } : { status: 'invalid' };
   } catch {
     return { status: 'invalid' };
   }

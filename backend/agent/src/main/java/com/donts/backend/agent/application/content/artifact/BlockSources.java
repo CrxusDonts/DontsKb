@@ -125,6 +125,21 @@ public class BlockSources {
 
   public Map<String, Object> read(
       ExecutionLease lease, String document, String block, long revision, String cursor) {
+    return read(lease, document, block, revision, cursor, false);
+  }
+
+  public Map<String, Object> readForWorkflow(
+      ExecutionLease lease, String document, String block, long revision, String cursor) {
+    return read(lease, document, block, revision, cursor, true);
+  }
+
+  private Map<String, Object> read(
+      ExecutionLease lease,
+      String document,
+      String block,
+      long revision,
+      String cursor,
+      boolean includeContext) {
     KnowledgeApi.DocumentSnapshot snapshot = knowledge.readSnapshot(lease.ownerId(), document);
     if (snapshot.revision() != revision) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
@@ -167,7 +182,51 @@ public class BlockSources {
             cursor);
     String material = freeze(lease, document, block, revision, source, sourceAsset);
     result.put("sourceMaterialId", material);
+    if (includeContext && cursor == null) {
+      result.put("articleTitle", snapshot.title());
+      result.put("nearbyText", nearbyText(snapshot.content().editor(), node));
+    }
     return result;
+  }
+
+  private static String nearbyText(EditorNode parent, EditorNode selected) {
+    List<EditorNode> children = parent.children();
+    for (int index = 0; index < children.size(); index++) {
+      EditorNode child = children.get(index);
+      if (child == selected) {
+        StringBuilder text = new StringBuilder();
+        if (index > 0) {
+          appendText(children.get(index - 1), text, 600);
+        }
+        if (index + 1 < children.size()) {
+          text.append('\n');
+          appendText(children.get(index + 1), text, text.length() + 600);
+        }
+        return text.toString().strip();
+      }
+      String nested = nearbyText(child, selected);
+      if (nested != null) {
+        return nested;
+      }
+    }
+    return null;
+  }
+
+  private static void appendText(EditorNode node, StringBuilder text, int limit) {
+    if (node instanceof CodeBlockNode || text.length() >= limit) {
+      return;
+    }
+    if (node.text() != null) {
+      String value = node.text();
+      int end = Math.min(value.length(), limit - text.length());
+      if (end < value.length() && Character.isLowSurrogate(value.charAt(end))) {
+        end--;
+      }
+      text.append(value, 0, end);
+    }
+    for (EditorNode child : node.children()) {
+      appendText(child, text, limit);
+    }
   }
 
   private String freeze(

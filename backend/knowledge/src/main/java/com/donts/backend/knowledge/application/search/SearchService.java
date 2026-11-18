@@ -35,8 +35,9 @@ public class SearchService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
 
-    // 2. 将可信账号作为查询条件，只映射可公开的摘要；存储失败不能伪装为空结果。
-    List<SearchRow> rows = mapper.searchOwned(ownerId, normalized, limit);
+    // 2. 将可信账号与转义后的小写包含模式作为查询条件，只映射可公开的摘要；存储失败不能伪装为空结果。
+    String pattern = SearchMapper.containsPattern(normalized);
+    List<SearchRow> rows = mapper.searchOwned(ownerId, normalized, pattern, limit);
     return rows.stream()
         .map(row -> new DocumentSummary(row.id(), row.title(), row.revision(), row.updatedAt()))
         .toList();

@@ -94,10 +94,9 @@ Markdown 交换，不暴露知识仓储。私有附件、公开快照媒体及�
 feed/sitemap 可输出 XML，均为 JSON 包装的明确例外；不用 ResponseEntity 或 base64 JSON。健康和静态资源也不套业务响应。跨模块只使用明确公开
 API，架构测试约束知识不能依赖身份私有实现、领域不能依赖框架、模块不能循环。
 
-页面树由纯领域 `DocumentTree` 负责环检测、归属与同级顺序，导航元数据通过 V2 增量迁移独立存储。未组织文档通过左连接作为默认根；每账号读取完整活动文档的有界快照（上限
-10,000）。同账号移动先在事务内锁定账号行，再规范化并保存完整导航；不改变正文修订、修改时间或历史。查询输出广度优先的平铺数组；树不使用正文
-CAS，也没有单独的客户端版本。创建用例与树移动共享账号行 `FOR NO KEY UPDATE` 锁；该锁也兼容外键校验所需的 KEY
-SHARE。创建在同一事务校验 10000 篇上限和可选 parentId/position，保存正文、历史、全部投影、导航及可选 operationId
+页面树由纯领域 `DocumentTree` 负责环检测、归属与同级顺序，导航元数据通过独立表存储。未组织文档通过左连接作为默认根；每账号读取完整活动文档的有界快照（上限
+10,000）。同账号移动先在事务内通过 `identity.api.OwnerLockApi` 获取 `"knowledge"` 作用域事务级咨询锁并核验账号存在，再规范化并保存完整导航；不改变正文修订、修改时间或历史。查询输出广度优先的平铺数组；树不使用正文
+CAS，也没有单独的客户端版本。创建用例与树移动共享事务级咨询锁，不加 `identity_accounts` 行锁从而避免阻塞跨模块并发外键 `INSERT`。创建在同一事务校验 10000 篇上限和可选 parentId/position，保存正文、历史、全部投影、导航及可选 operationId
 回执。同账号相同标识/归一化输入重试返回首次不可变创建快照，不同输入复用标识为 409；省略标识不去重。
 
 ## 文档生命周期与附件
@@ -106,15 +105,15 @@ SHARE。创建在同一事务校验 10000 篇上限和可选 parentId/position�
 。正常读取、保存、搜索、历史、树和文档标签/附件入口都限定活动状态。回收站只软删除单篇，正文与关联保留；直接孩子提升为根、更深后代跟随。恢复目标成为根，不重挂旧孩子。删除/恢复均
 revision CAS、更新时间与新历史同事务提交。
 
-文档创建、页面树、回收站、标签和附件关系修改通过同一账号行 `FOR NO KEY UPDATE` 串行协调；普通正文保存继续使用文档 CAS。标签名由
+文档创建、页面树、回收站、标签、附件关系和导入回执修改通过 `OwnerLockApi` 的 `"knowledge"` 事务级咨询锁串行协调，身份设备授权（`"identity.device"`）、附件直传（`"asset.direct-upload"`）、博客发布（`"blog"`）、收集（`"capture"`）、Agent 记忆（`"agent.memory"`）与 MCP 连接（`"agent.mcp"`）同样统一委托 `OwnerLockApi`，全仓业务 SQL 禁止查询 `identity_accounts`；普通正文保存继续使用文档 CAS。标签名由
 `(owner_id, lower(name))` 唯一索引保护，每文档最多 20 个标签，整集合替换；标签删除只级联清关联。导航、标签与附件关系不是正文历史的一部分。
 
 asset 把原始字节放入私有 S3 兼容桶，PostgreSQL 只保存归属与摘要元数据。每次上传使用新随机键和条件新建，单次上传最多 6 MiB；远程 PUT
 在数据库事务外完成，元数据失败时先核对提交结果再补偿本次对象。私有下载先验证归属、字节长度与 SHA-256，再以附件头输出；未提供永久删除、GC
 或按私有 assetId 公开访问。发布媒体另以当前不可变快照的独立清单 key 授权。文档手工附件列表与正文引用分开维护；原生 v4
-的图片、附件、HTML 和图表资源节点已实际接入现有编辑器，工作区交换同时保留正文资源与手工附件关系。
+的图片、附件、HTML 和图表资源节点已实际接入现有编辑器，工作区交换同时保留正文资源与手工附件关系。`AssetMaintenanceApi.filterStoredTemporaryIds` 提供按 `owner` 与未过期 `'stored'` 状态的批量临时对象筛选，并由 `TemporaryAssetCleanup` 周期清理过期临时对象（不删除正式 `assets`）。
 
-附件持久化在 `infrastructure.persistence` 下按 `metadata`、`directupload`、`uploadrequest` 和 `ephemeral` 分组。每组集中维护对应 Mapper、Row 和适配器，MyBatis 扫描仍覆盖整个业务模块；跨业务调用只使用 `asset.api`。
+附件持久化在 `infrastructure.persistence` 下按 `metadata`、`directupload`、`uploadrequest` 和 `ephemeral` 分组。每组集中维护对应 Mapper、Row 和适配器，MyBatis 扫描仍覆盖整个业务模块；跨业务调用只使用 `asset.api`。blog 公开路径与站点元数据分别通过 `blog.api.PublicBlogPaths` 与 `identity.api.ApplicationMetadataApi` 暴露，不再向 `backend-app` 泄露内部实现。
 
 Redis 统一使用单一 RedissonClient，官方 Sa-Token Redisson DAO/Jackson3 插件保存会话，RRateLimiter OVERALL
 管理账号与地址额度。这里不使用手写 Lua 计数器或 RedisTemplate；文档写入仍使用数据库事务与行锁。readiness 探测数据库及
@@ -151,12 +150,12 @@ blog通过 KnowledgeApi 读取完整可信快照，站点/文章草稿和可检�
 key；私有 assetId、旧版本、撤回文章或关闭站点不能旁路读取。公开标签/归档/搜索/feed/sitemap 只读当前公开快照；私有发布标签目录和批量
 CAS 变更只改草稿，不改已发布版本。见[发布](features/publishing.md)。
 
-knowledge各层importexport功能通过 KnowledgeApi 的有界 REPEATABLE_READ 快照与原子批量入口协作。多 Markdown/HTML 或 ZIP
+knowledge各层 `exchange` 功能（含 `application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}` 与 `interfaces.http.exchange.WorkspaceExchangeController`）通过 KnowledgeApi 的有界 REPEATABLE_READ 快照与原子批量入口协作。多 Markdown/HTML 或 ZIP
 先无写入预检，确认绑定文件摘要和 operationId；对象上传在数据库事务外，随后页面、历史、投影、树、标签、手工附件和完成回执一次事务提交。失败可能保留已上传私有对象，不能自动删除或重试。ZIP
 v2 manifest 保存完整原生正文与手工附件，导入新建文档/块/资源标识并重映射内部链接，不覆盖已有页面；CommonMark、jsoup、Commons
 Compress 分别承担语法解析与归档读取，不执行输入 HTML 或访问导入链接。见[工作区交换](features/exchange.md)。
 
-公开KnowledgeApi提供批量页面关联与完整文档快照、幂等创建、CAS保存和原子导入。跨模块不得导入其他业务应用、仓储或基础设施。app内搜索编排也受相同公开契约约束，不能直接访问业务Mapper。content.model与content.editor.model中的DocumentContent、节点、marks及其资源引用/用途是明确公开的版本化纯值契约，收集、发布和交换可复用；不机械复制同构编辑器树。ArchUnit明确禁止跨业务依赖知识应用、正文算法服务、文档聚合或仓储实现。
+公开KnowledgeApi提供批量页面关联与完整文档快照、幂等创建、CAS保存和原子导入。跨模块不得导入其他业务应用、仓储或基础设施。app内`configuration`、`http`与`application`层全量受相同公开契约约束，不能直接访问业务内部类或Mapper。content.model与content.editor.model中的DocumentContent、节点、marks及其资源引用/用途是明确公开的版本化纯值契约，收集、发布和交换可复用；不机械复制同构编辑器树。ArchUnit在零豁免前提下明确禁止跨业务依赖内部实现、禁止持久化与基础业务基础设施层反向依赖应用服务（`.port.`/`.dto.` 除外）、禁止 `..interfaces..` 依赖 `..infrastructure..`，并逐表校验业务模块 MyBatis SQL 仅访问本模块物理表（见[ADR 0015](decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 
 当前正文协议收敛见 [ADR 0012](decisions/0012-native-content-only.md)，原型历史不会通过运行时适配继续解释。
 

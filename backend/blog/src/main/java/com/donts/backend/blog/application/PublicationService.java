@@ -1,6 +1,6 @@
 package com.donts.backend.blog.application;
 
-import com.donts.backend.blog.application.cache.BlogPageCache;
+import com.donts.backend.blog.application.cache.port.BlogPageCache;
 import com.donts.backend.blog.application.dto.*;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;

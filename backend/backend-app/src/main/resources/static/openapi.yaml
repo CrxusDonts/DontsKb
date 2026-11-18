@@ -11983,6 +11983,10 @@ components:
         - proposals
         - codeArtifacts
       properties:
+        workflow:
+          allOf:
+            - $ref: '#/components/schemas/AgentDocumentWorkflowView'
+          nullable: true
         id:
           type: string
         conversationId:
@@ -12044,15 +12048,10 @@ components:
           type: string
           enum:
             - agent
-            - answer
-            - research
-            - edit
-            - collect
-            - action
         requestedKind:
           type: string
           description: 历史提交类型；新任务由数据库默认 agent，不再参与执行与幂等比较
-          enum: [agent, answer, research, edit, collect, action]
+          enum: [agent]
         plan:
           type: string
         currentAction:
@@ -12296,6 +12295,40 @@ components:
         initialModelSelection:
           $ref: '#/components/schemas/AgentModelSelection'
           description: 可选用户确认的初始选择，与会话创建及操作回执原子提交
+    AgentDocumentWorkflowInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, captureId, captureRevision]
+          properties:
+            type: {type: string, enum: [organize_capture]}
+            captureId: {type: string, format: uuid}
+            captureRevision: {type: integer, minimum: 1}
+            sourceMode: {type: string, enum: [auto, provided_text], default: auto}
+            providedText:
+              type: string
+              maxLength: 20000
+              description: 用户补充的正文，使用 provided_text 时必填
+        - type: object
+          additionalProperties: false
+          required: [type, documentId, baseRevision, blockId]
+          properties:
+            type: {type: string, enum: [replace_article_diagram]}
+            documentId: {type: string, format: uuid}
+            baseRevision: {type: integer, minimum: 1}
+            blockId: {type: string, minLength: 1, maxLength: 200}
+    AgentDocumentWorkflowView:
+      type: object
+      additionalProperties: false
+      required: [type, step]
+      properties:
+        type: {type: string, enum: [organize_capture, replace_article_diagram]}
+        step: {type: string, enum: [read_source, draft, render, visual_review, prepare_review]}
+        captureId: {type: string, format: uuid, nullable: true}
+        captureRevision: {type: integer, nullable: true}
+        documentId: {type: string, format: uuid, nullable: true}
+        baseRevision: {type: integer, nullable: true}
+        blockId: {type: string, nullable: true}
     AgentCreateTask:
       type: object
       additionalProperties: false
@@ -12303,6 +12336,8 @@ components:
         - operationId
         - goal
       properties:
+        workflow:
+          $ref: '#/components/schemas/AgentDocumentWorkflowInput'
         operationId:
           type: string
           format: uuid

@@ -1,5 +1,6 @@
 package com.donts.backend.capture.application.preview;
 
+import com.donts.backend.capture.application.preview.port.CapturePreviewWorkerPort;
 import com.donts.backend.capture.application.preview.port.WebMetadataParser;
 import com.donts.backend.capture.application.preview.port.WebPageFetcher;
 import com.donts.backend.capture.application.preview.port.WebPageFetcher.FetchedPage;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class CapturePreviewService {
+public class CapturePreviewService implements CapturePreviewWorkerPort {
   /**
    * 活动归属卡片与可信原始来源。
    */
@@ -70,6 +71,7 @@ public class CapturePreviewService {
     return get(owner, id);
   }
 
+  @Override
   public boolean runOne() {
     Instant now = clock.instant();
     Optional<PreviewJob> claimed =

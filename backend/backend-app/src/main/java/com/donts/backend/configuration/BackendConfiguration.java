@@ -1,6 +1,6 @@
 package com.donts.backend.configuration;
 
-import com.donts.backend.blog.domain.model.PublishingRules;
+import com.donts.backend.blog.api.PublicBlogPaths;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.api.IdentityApi;
@@ -84,7 +84,7 @@ public class BackendConfiguration {
                     String path = request.getServletPath();
                     boolean publicRead =
                         (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
-                            && path.startsWith(PublishingRules.PUBLIC_BLOG_API_PREFIX);
+                            && path.startsWith(PublicBlogPaths.PUBLIC_BLOG_API_PREFIX);
                     boolean deviceHandshake =
                         HttpMethod.POST.matches(method)
                             && (DEVICE_AUTHORIZE_PATH.equals(path)

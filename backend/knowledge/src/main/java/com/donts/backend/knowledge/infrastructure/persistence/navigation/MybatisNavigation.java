@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.infrastructure.persistence.navigation;
 
+import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
@@ -11,14 +12,24 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class MybatisNavigation implements NavigationRepository {
   /**
-   * 归属 SQL、账号行锁和批量导航写入的 MyBatis 适配器。
+   * 跨模块账号串行化锁作用域。
+   */
+  private static final String LOCK_SCOPE = "knowledge";
+
+  /**
+   * 归属 SQL 与批量导航写入的 MyBatis 适配器。
    */
   private final NavigationMapper mapper;
 
+  /**
+   * 账号存在性与事务级咨询锁契约。
+   */
+  private final OwnerLockApi ownerLocks;
+
   @Override
   public boolean lockOwner(String ownerId) {
-    // 非键更新锁互斥同账号移动，兼容新建文档外键校验持有的 KEY SHARE 锁。
-    return mapper.lockOwner(ownerId) != null;
+    // 事务级咨询锁互斥同账号操作，不阻塞跨模块对账号外键的并发写入。
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
   }
 
   @Override

@@ -9,7 +9,6 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.completion.CompletionReviewer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.execution.task.AgentLeaseKeeper;
@@ -135,44 +134,21 @@ class AgentWorkerReactorCancellationTest {
         var knowledge =
             mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
         when(knowledge.toolkit(lease)).thenReturn(core);
-        var candidateV2 =
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.CandidateToolsV2.class);
-        when(candidateV2.toolkit(eq(lease), any()))
+        var candidateTools =
+            mock(com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools.class);
+        when(candidateTools.toolkit(eq(lease), any()))
             .thenReturn(new io.agentscope.core.tool.Toolkit());
-        var artifactV2 =
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactToolsV2.class);
-        when(artifactV2.toolkit(eq(lease), any(), any()))
+        var artifactTools =
+            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools.class);
+        when(artifactTools.toolkit(eq(lease), any(), any()))
             .thenReturn(new io.agentscope.core.tool.Toolkit());
         var capture =
             mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
         when(capture.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var mcp = mock(com.donts.backend.agent.infrastructure.engine.mcp.McpTools.class);
-        when(mcp.toolkitV2(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
+        when(mcp.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var action = mock(com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools.class);
-        when(action.toolkitV2(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
-        var engine =
-            new AgentScopeEngine(
-                properties,
-                mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class),
-                knowledge,
-                mcp,
-                action,
-                fixture.edit,
-                fixture.candidateTools,
-                ArtifactFixtures.tools(),
-                capture,
-                fixture.tavily,
-                new ApprovalResumption(
-                    mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
-                mock(CompletionReviewer.class),
-                new InMemoryAgentStateStore(),
-                tasks,
-                scheduler,
-                factory,
-                mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-                capabilities,
-                candidateV2,
-                artifactV2);
+        when(action.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var reader =
             mock(com.donts.backend.agent.infrastructure.engine.context.ResultReadTool.class);
         var readerTools = new io.agentscope.core.tool.Toolkit();
@@ -182,7 +158,6 @@ class AgentWorkerReactorCancellationTest {
                 "test",
                 java.util.Map.of("type", "object", "properties", java.util.Map.of())));
         when(reader.toolkit(lease)).thenReturn(readerTools);
-        engine.setResultReadTool(reader);
         var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
         var binding =
             com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
@@ -199,9 +174,29 @@ class AgentWorkerReactorCancellationTest {
                 .dispatchAllowed(true)
                 .build();
         when(selections.beginRequest(eq(lease), anyString(), anyBoolean())).thenReturn(binding);
-        engine.setModelSelections(selections);
-        engine.setModelGate(
-            new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
+        var engine =
+            new AgentScopeEngine(
+                properties,
+                mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class),
+                knowledge,
+                mcp,
+                action,
+                candidateTools,
+                artifactTools,
+                capture,
+                fixture.tavily,
+                new ApprovalResumption(
+                    mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
+                new InMemoryAgentStateStore(),
+                tasks,
+                scheduler,
+                factory,
+                mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+                capabilities,
+                selections,
+                new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+                null,
+                reader);
         AgentWorker worker = new AgentWorker(tasks, engine, identity);
         worker.setLeaseKeeper(keeper);
         worker.start();

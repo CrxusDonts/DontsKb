@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.approval.port;
 
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -15,6 +16,9 @@ public interface ApprovalStore {
       ExecutionLease lease, String call, String document, EditProposalContent content);
 
   ProposalSummary prepareCreate(ExecutionLease lease, String call, CreateProposalContent content);
+
+  ProposalSummary freezeWorkflow(
+      ExecutionLease lease, String target, Object content, PreparedProposalBody body);
 
   ProposalSummary confirmCreate(
       SessionReference session,

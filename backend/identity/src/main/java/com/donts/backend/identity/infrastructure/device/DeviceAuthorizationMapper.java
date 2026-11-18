@@ -45,9 +45,6 @@ public interface DeviceAuthorizationMapper {
       """)
   void saveRequest(DeviceAuthorization request);
 
-  @Select("SELECT id FROM identity_accounts WHERE id = #{ownerId} FOR NO KEY UPDATE")
-  String lockOwner(@Param("ownerId") String ownerId);
-
   @Select(
       """
       SELECT count(*) FROM identity_device_sessions
