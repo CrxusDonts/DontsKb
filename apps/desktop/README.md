@@ -1,6 +1,6 @@
 # macOS 客户端
 
-Tauri 壳加载现有 Web 工作区并提供原生凭据、窗口和文件能力。共用 Web 的非 Agent 功能已接入 Java API；新 opaque 会话使用独立钥匙串命名空间，不读取或发送旧刷新凭据。生产构建默认服务地址仍是既有 `https://kb.ddonts.com`，本轮没有将该线上服务切换到 Java，也没有发布新的 macOS 产物。
+Tauri 壳加载现有 Web 工作区并提供原生凭据、窗口和文件能力。共用 Web 的非 Agent 功能已接入 Java API；新 opaque 会话使用独立钥匙串命名空间，不读取或发送旧刷新凭据。线上 `https://kb.ddonts.com` 已切换到同仓 Java 后端，macOS 客户端自 `0.1.2` 起采用 Team `Q2K3CAKGG2` 的 Developer ID 证书签名并经 Apple 公证发布。
 
 先按[开发指南](../../docs/development.md)启动 Java、Web 与 reader，再执行：
 

@@ -15,7 +15,7 @@ permissions:
 jobs:
   package:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.97.1'
       DESKTOP_RELEASE_REPOSITORY: ${{ vars.DESKTOP_RELEASE_REPOSITORY || 'CrxusDonts/DontsKb-desktop-releases' }}
@@ -33,7 +33,23 @@ jobs:
         env:
           RELEASE_REF: ${{ github.ref_name }}
         run: |
-          node -e 'const fs=require("node:fs"); const version=JSON.parse(fs.readFileSync("apps/desktop/src-tauri/tauri.conf.json")).version; if(process.env.RELEASE_REF!==`desktop-v${version}` || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Select the matching stable desktop-v tag");'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const pkgVersion = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8')).version;
+          const tauriVersion = JSON.parse(fs.readFileSync('apps/desktop/src-tauri/tauri.conf.json', 'utf8')).version;
+          const cargoToml = fs.readFileSync('apps/desktop/src-tauri/Cargo.toml', 'utf8');
+          const packageSection = cargoToml.split(/\r?\n(?=\[)/).find(section => /^\[package\]\r?$/m.test(section.split(/\r?\n/, 1)[0])) ?? '';
+          const cargoVersion = /^version\s*=\s*"([^"]+)"/m.exec(packageSection)?.[1];
+          const cargoLock = fs.readFileSync('apps/desktop/src-tauri/Cargo.lock', 'utf8');
+          const lockVersion = /\[\[package\]\]\s+name = "dontskb-desktop"\s+version = "([^"]+)"/.exec(cargoLock)?.[1];
+          const versions = [pkgVersion, tauriVersion, cargoVersion, lockVersion];
+          if (versions.some(v => !v || !/^\d+\.\d+\.\d+$/.test(v) || v !== tauriVersion)) {
+            throw new Error(`Desktop versions must all match a stable X.Y.Z version: ${versions.join(', ')}`);
+          }
+          if (process.env.RELEASE_REF !== `desktop-v${tauriVersion}`) {
+            throw new Error(`Select the matching stable desktop-v tag (expected desktop-v${tauriVersion}, got ${process.env.RELEASE_REF})`);
+          }
+          JS
       - name: Install the pinned toolchains and dependencies
         run: |
           corepack enable
@@ -49,18 +65,120 @@ jobs:
           node --test apps/desktop/scripts/shell-artifact.test.mjs
           corepack pnpm --filter @dontskb/desktop desktop:test
           node --test apps/desktop/scripts/update-manifest.test.mjs
-      - name: Build ad-hoc universal app with Tauri update signatures
+      - name: Import Developer ID signing certificate
         env:
-          APPLE_SIGNING_IDENTITY: '-'
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          dt_kc_pass="$(openssl rand -base64 32)"
+          echo "::add-mask::$dt_kc_pass"
+          dt_keychain="$RUNNER_TEMP/dontskb-signing.keychain-db"
+          dt_p12="$RUNNER_TEMP/dontskb-certificate.p12"
+          rm -f "$dt_keychain" "$dt_p12"
+          trap 'rm -f "$dt_p12"' EXIT
+          security create-keychain -p "$dt_kc_pass" "$dt_keychain"
+          security set-keychain-settings -lut 21600 "$dt_keychain"
+          security unlock-keychain -p "$dt_kc_pass" "$dt_keychain"
+          printf 'DONTSKB_SIGNING_KEYCHAIN=%s\n' "$dt_keychain" >> "$GITHUB_ENV"
+
+          dt_xcode_dev="$(xcode-select -p)"
+          dt_g2=''
+          for dt_candidate in \
+            "$dt_xcode_dev/../SharedFrameworks/DVTFoundation.framework/Versions/A/Resources/DeveloperIDCA-G2.cer" \
+            "$dt_xcode_dev/../SharedFrameworks/AssetRuntime/DVTFoundation.framework/Versions/A/Resources/DeveloperIDCA-G2.cer"; do
+            if [[ -f "$dt_candidate" ]]; then
+              dt_g2="$dt_candidate"
+              break
+            fi
+          done
+          if [[ -n "$dt_g2" ]]; then
+            dt_g2_sha="$(shasum -a 256 "$dt_g2")"
+            if [[ "${dt_g2_sha%% *}" != 'f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a' ]]; then
+              echo 'Unexpected DeveloperIDCA-G2.cer checksum.' >&2
+              exit 1
+            fi
+            security import "$dt_g2" -k "$dt_keychain"
+          elif ! security find-certificate -c 'Developer ID Certification Authority' /Library/Keychains/System.keychain >/dev/null 2>&1; then
+            echo 'Developer ID G2 intermediate certificate not found in Xcode or System keychain.' >&2
+            exit 1
+          fi
+
+          python3 -c 'import base64, os, pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(os.environ["APPLE_CERTIFICATE"]))' "$dt_p12"
+          chmod 600 "$dt_p12"
+          security import "$dt_p12" -k "$dt_keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$dt_p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$dt_kc_pass" "$dt_keychain" >/dev/null
+
+          dt_existing=()
+          while IFS= read -r dt_line; do
+            dt_line="${dt_line#"${dt_line%%[![:space:]]*}"}"
+            dt_line="${dt_line%\"}"
+            dt_line="${dt_line#\"}"
+            [[ -n "$dt_line" && "$dt_line" != "$dt_keychain" ]] && dt_existing+=("$dt_line")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$dt_keychain" ${dt_existing[@]+"${dt_existing[@]}"}
+          security find-identity -v -p codesigning "$dt_keychain" | grep -F -q "$APPLE_SIGNING_IDENTITY"
+          security find-identity -v -p codesigning "$dt_keychain" | grep -F -q "($APPLE_TEAM_ID)"
+      - name: Build, sign, notarize and create updater archives
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
             if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
           done
           node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
           corepack pnpm --filter @dontskb/desktop desktop:build --ci --target universal-apple-darwin --config "$RUNNER_TEMP/desktop-updater.json"
+
+          bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          app_path="$bundle/macos/DontsKb.app"
+          exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_path/Contents/Info.plist")"
+          app_bin="$app_path/Contents/MacOS/$exec_name"
+          for arch in arm64 x86_64; do
+            lipo "$app_bin" -verify_arch "$arch"
+          done
+          codesign --verify --deep --strict --verbose=2 "$app_path"
+          app_sig="$(codesign -dv --verbose=4 "$app_path" 2>&1)"
+          grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" <<< "$app_sig"
+          grep -q '^Authority=Developer ID Application:' <<< "$app_sig"
+          grep -q '^Timestamp=' <<< "$app_sig"
+          grep -Eq '^CodeDirectory .* flags=.*\(runtime\)' <<< "$app_sig"
+          xcrun stapler validate "$app_path"
+          spctl --assess --type execute --verbose=4 "$app_path"
+
+          shopt -s nullglob
+          dmg_files=("$bundle"/dmg/*.dmg)
+          shopt -u nullglob
+          if [ "${#dmg_files[@]}" -ne 1 ]; then
+            echo "Expected exactly one DMG, found ${#dmg_files[@]}" >&2
+            exit 1
+          fi
+          dmg_path="${dmg_files[0]}"
+          dmg_sig="$(codesign -dv --verbose=4 "$dmg_path" 2>&1 || true)"
+          if ! grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" <<< "$dmg_sig"; then
+            codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg_path"
+          fi
+          codesign --verify --strict --verbose=2 "$dmg_path"
+          if ! xcrun stapler validate "$dmg_path" >/dev/null 2>&1; then
+            xcrun notarytool submit "$dmg_path" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait --timeout 30m
+            xcrun stapler staple "$dmg_path"
+          fi
+          xcrun stapler validate "$dmg_path"
       - name: Archive the app and calculate checksums
         working-directory: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
         run: |
@@ -74,7 +192,15 @@ jobs:
           version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           test "$RELEASE_REF" = "desktop-v$version"
           bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
-          node apps/desktop/scripts/update-manifest.mjs "$bundle" "https://github.com/$DESKTOP_RELEASE_REPOSITORY/releases/download/$RELEASE_REF/"
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          DontsKb macOS 桌面端 $version（Universal，支持 Apple Silicon 与 Intel，最低 macOS 14.4），启动时加载 $DONTSKB_DESKTOP_API_ORIGIN 的远端工作区。
+
+          - 已使用 Developer ID 证书签名、开启 Hardened Runtime，并通过 Apple 公证与离线票据钉票。
+          - 安装 \`DontsKb_${version}_universal.dmg\` 或解压 \`DontsKb-universal.zip\`，同时包含独立的 Tauri 更新签名以支持应用内自动更新。
+
+          源代码：${GITHUB_REPOSITORY}，提交 ${GITHUB_SHA}。
+          EOF
+          node apps/desktop/scripts/update-manifest.mjs "$bundle" "https://github.com/$DESKTOP_RELEASE_REPOSITORY/releases/download/$RELEASE_REF/" "$RUNNER_TEMP/release-notes.md"
           mkdir -p "$RUNNER_TEMP/desktop-release"
           cp "$bundle/latest.json" "$bundle/DontsKb-universal.zip" "$bundle"/dmg/*.dmg "$bundle"/macos/*.tar.gz "$bundle"/macos/*.sig "$RUNNER_TEMP/desktop-release/"
           (cd "$RUNNER_TEMP/desktop-release" && shasum -a 256 ./* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
@@ -97,8 +223,9 @@ jobs:
           # A rerun must never overwrite an already published update.
           if gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --json isDraft --jq .isDraft)" = true
+            gh release edit "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
-            gh release create "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft --title "DontsKb $RELEASE_REF" --notes 'macOS 自用版：ad-hoc 签名，未经 Apple 公证。'
+            gh release create "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
           gh release upload "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --clobber "$RUNNER_TEMP"/desktop-release/*
           # API failures are fatal; an empty list means this is the first public release.
@@ -107,3 +234,10 @@ jobs:
             CANDIDATE_VERSION="${RELEASE_REF#desktop-v}" CURRENT_VERSION="${latest_tag#desktop-v}" node --input-type=module -e 'import {assertNewerVersion} from "./apps/desktop/scripts/update-manifest.mjs"; assertNewerVersion(process.env.CANDIDATE_VERSION,process.env.CURRENT_VERSION);'
           fi
           gh release edit "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft=false --latest
+      - name: Clean up signing keychain
+        if: always()
+        run: |
+          if [[ -n "${DONTSKB_SIGNING_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$DONTSKB_SIGNING_KEYCHAIN" 2>/dev/null || true
+          fi
+          rm -f "$RUNNER_TEMP/dontskb-certificate.p12"

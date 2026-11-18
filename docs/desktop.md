@@ -77,15 +77,20 @@ Web UI、编辑器和业务逻辑迭代部署 Web 即可；Rust、原生插件�
 
 ## 签名、公证与更新
 
-`.github/workflows/build-desktop.yml` 只手动触发，默认生成 30 天 Artifact，不自动发布 Release 或部署服务。`signed=true` 时必须配置以下 GitHub Secrets：
+正式发布由 `.github/workflows/release-desktop.yml` 执行；自 `desktop-v0.1.2` 起，发布流水线使用 Team `Q2K3CAKGG2` 的 `Developer ID Application` 证书签名、开启 Hardened Runtime，并经 Apple 公证服务验证及 `xcrun stapler` 钉入离线票据（`DontsKb.app` 与 `.dmg` 均钉票），同时保留 Tauri 更新签名。发布由匹配版本的 `desktop-vX.Y.Z` 标签触发（手动触发也须选择同一标签），先在公开仓库 [DontsKb-desktop-releases](https://github.com/CrxusDonts/DontsKb-desktop-releases) 创建草稿 Release，上传全部资产与 `SHA256SUMS` 并校验后才公开为 Latest；已公开的版本禁止覆盖，失败的草稿可重跑补齐。
 
-- `APPLE_CERTIFICATE`：Developer ID Application 证书的 base64 `.p12`；`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`。
+`.github/workflows/build-desktop.yml` 仅支持手动触发，默认生成 30 天 Artifact，不发布 Release 或部署服务；`signed=true` 走与正式发布相同的签名与公证流程，同时保留 `unsigned` 与 `updates=true, signed=false`（ad-hoc + Tauri 更新签名）分支供无证书环境验证。
+
+签名、公证与发布依赖以下 GitHub Secrets：
+
+- `APPLE_CERTIFICATE`：Developer ID Application 证书（Team `Q2K3CAKGG2`）的 base64 `.p12`；`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`。
 - `APPLE_ID`、`APPLE_PASSWORD`（App 专用密码）、`APPLE_TEAM_ID`：Apple 公证凭据。
 - `TAURI_SIGNING_PRIVATE_KEY`、可选的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：Tauri 更新签名密钥。
+- `DESKTOP_RELEASE_TOKEN`：仅能访问发布仓库、具有 Contents 读写权限的 fine-grained PAT（原仓库默认 `GITHUB_TOKEN` 不能跨仓库写入）。
 
-Variables：`DONTSKB_DESKTOP_API_ORIGIN`（可选）、`DONTSKB_DESKTOP_UPDATE_URL`、`DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY`。后两个必须配套：一个可公开读取的 HTTPS Tauri 更新清单和对应公钥，私钥不能进入客户端。私有 GitHub 仓库 Release 不能直接作为无需登录的更新源，也不能把 GitHub token 内嵌应用。
+Variables：`DESKTOP_RELEASE_REPOSITORY`、`DONTSKB_DESKTOP_API_ORIGIN`（可选）、`DONTSKB_DESKTOP_UPDATE_URL`、`DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY`。默认更新清单地址为上述公开仓库的 `releases/latest/download/latest.json`，后两个必须配套且私钥不能进入客户端。
 
-“检查更新”使用原生插件校验签名，提示确认后下载和安装，退出重新打开生效；缺少端点或公钥的本地构建只提示本地版本。正式流水线额外验证公证票据，生成 `.app.zip`、DMG、更新 `.tar.gz`/签名与 SHA-256。需要在公开更新服务放置对应架构的清单及签名资源后，才可验收自动更新；本次代码不会自动创建该服务或发布资源。
+“检查更新”使用原生插件校验签名，提示确认后下载和安装，退出重新打开生效；缺少端点或公钥的本地构建只提示本地版本。正式流水线额外验证公证票据与 Gatekeeper 评估，生成 `DontsKb-universal.zip`、`.dmg`、更新 `.tar.gz`/签名、`latest.json` 与 `SHA256SUMS`。
 
 参考：[Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/)、[更新清单与签名](https://v2.tauri.app/plugin/updater/)。
 
@@ -115,18 +120,14 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corep
 
 搜狗组合输入的根因、修复和验证边界见[macOS 输入法修复记录](superpowers/reports/2026-09-19-macos-ime.md)。
 
-## 无 Apple 证书的自用更新
+## 无 Apple 证书的本地与 ad-hoc 构建
 
-可以使用 ad-hoc 应用签名和独立的 Tauri 更新签名。前者不是 Developer ID，也不提供 Apple 公证；从互联网下载的安装包仍可能需要用户在 macOS 中手动允许打开。后者必须保留，用于验证更新包来源。不要关闭 Gatekeeper，也不要把更新签名描述成 Apple 公证。
+在无 Apple 证书的环境下，本地或 `.github/workflows/build-desktop.yml`（`updates=true, signed=false`）仍可使用 ad-hoc 应用签名和独立的 Tauri 更新签名。前者不是 Developer ID，也不提供 Apple 公证；从互联网下载的安装包仍可能需要用户在 macOS 中手动允许打开。后者用于验证更新包来源。不要关闭 Gatekeeper，也不要把更新签名描述成 Apple 公证。
 
 当前发布目标是公开的 [DontsKb-desktop-releases](https://github.com/CrxusDonts/DontsKb-desktop-releases)，只放安装包、签名、校验和与更新清单，源码留在原仓库。
 
 Android APK 也发布到同一产物仓库，使用独立的 `android-vX.Y.Z` 标签。Android Release 必须设置 `latest=false`，保留 macOS 的 Latest 和上述 `latest.json` 下载入口。
 
-- `.github/workflows/build-desktop.yml` 的 `updates=true, signed=false` 构建 ad-hoc Universal 应用和 Tauri 签名更新包，不要求 Apple 凭据。
-- `.github/workflows/release-desktop.yml` 由匹配版本的 `desktop-vX.Y.Z` 标签触发；手动触发也必须选择同一标签。构建并验证后先上传草稿 Release，全部资源上传成功才公开。已经公开的版本禁止覆盖；失败的草稿可重跑补齐。
-- 原仓库 Variables：`DESKTOP_RELEASE_REPOSITORY`、`DONTSKB_DESKTOP_UPDATE_URL`、`DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY`。默认清单地址为上述公开仓库的 `releases/latest/download/latest.json`；改仓库时必须同步修改地址。
-- 原仓库 Secrets：`TAURI_SIGNING_PRIVATE_KEY`、可选的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，以及 `DESKTOP_RELEASE_TOKEN`。后者使用仅能访问发布仓库、具有 Contents 读写权限的 fine-grained PAT。原仓库默认 `GITHUB_TOKEN` 不能写入另一个仓库；不要复制本机完整 GitHub 登录令牌进 Actions。
 - 更新密钥用 `corepack pnpm --filter @dontskb/desktop exec tauri signer generate --ci -w /安全目录/desktop-updater.key` 生成。私钥需离线备份，不要提交到任何仓库，也不要覆盖现有密钥。客户端和构建工具均使用配对公钥。
 - Universal 更新包在清单中同时登记 `darwin-aarch64` 和 `darwin-x86_64`，两者指向同一个 Universal 归档。生成命令为 `node apps/desktop/scripts/update-manifest.mjs BUNDLE_DIRECTORY HTTPS_DOWNLOAD_DIRECTORY [NOTES_FILE]`。
 
