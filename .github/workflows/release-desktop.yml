@@ -193,7 +193,7 @@ jobs:
           test "$RELEASE_REF" = "desktop-v$version"
           bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          DontsKb macOS 桌面端 $version（Universal，支持 Apple Silicon 与 Intel，最低 macOS 14.4），启动时加载 $DONTSKB_DESKTOP_API_ORIGIN 的远端工作区。
+          DontsKb macOS 桌面端 ${version}（Universal，支持 Apple Silicon 与 Intel，最低 macOS 14.4），启动时加载 ${DONTSKB_DESKTOP_API_ORIGIN} 的远端工作区。
 
           - 已使用 Developer ID 证书签名、开启 Hardened Runtime，并通过 Apple 公证与离线票据钉票。
           - 安装 \`DontsKb_${version}_universal.dmg\` 或解压 \`DontsKb-universal.zip\`，同时包含独立的 Tauri 更新签名以支持应用内自动更新。
