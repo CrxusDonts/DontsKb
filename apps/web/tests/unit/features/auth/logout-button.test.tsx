@@ -254,3 +254,98 @@ it('busy work vetoes before a newer dirty guard requests discard confirmation', 
   expect(dirty).not.toHaveBeenCalled();
   expect(session.logout).not.toHaveBeenCalled();
 });
+
+it('shows login when the session was already revoked before SessionBoundary subscribed', async () => {
+  const data = new Map<string, string>();
+  const session = createAuthSession({
+    storage: {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => {
+        data.set(key, value);
+      },
+      removeItem: key => {
+        data.delete(key);
+      },
+    },
+    now: Date.now,
+    apiOrigin: 'https://kb.test',
+    lock: async run => run(),
+    fetch: async () =>
+      Response.json({
+        code: 'success',
+        desc: '成功',
+        data: {
+          tokenType: 'Bearer',
+          token: 'opaque',
+          expiresAt: '2099-01-01T00:00:00Z',
+          user: { id: 'alice', username: 'alice' },
+        },
+      }),
+  });
+  await session.signIn('owner@example.test', 'password');
+  await session.rejectToken('opaque');
+
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(['private'], 'document contents');
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SessionBoundary session={session}>
+        <p>Private document</p>
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
+  expect(screen.queryByText('Private document')).not.toBeInTheDocument();
+  expect(queryClient.getQueryData(['private'])).toBeUndefined();
+});
+
+it('subscribes before child effects run so a cold-start child expiry triggers login', async () => {
+  const data = new Map<string, string>();
+  let now = Date.parse('2026-11-20T06:00:00Z');
+  const session = createAuthSession({
+    storage: {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => {
+        data.set(key, value);
+      },
+      removeItem: key => {
+        data.delete(key);
+      },
+    },
+    now: () => now,
+    apiOrigin: 'https://kb.test',
+    lock: async run => run(),
+    fetch: async () =>
+      Response.json({
+        code: 'success',
+        desc: '成功',
+        data: {
+          tokenType: 'Bearer',
+          token: 'opaque',
+          expiresAt: '2026-11-20T06:00:01Z',
+          user: { id: 'alice', username: 'alice' },
+        },
+      }),
+  });
+  await session.signIn('owner@example.test', 'password');
+  now = Date.parse('2026-11-20T06:00:02Z');
+
+  function ColdStartChild() {
+    useEffect(() => {
+      void session.getAccessToken();
+    }, []);
+    return <p>Private document</p>;
+  }
+
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionBoundary session={session} enforceSession={false}>
+        <ColdStartChild />
+      </SessionBoundary>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('button', { name: '登录' })).toBeVisible();
+  expect(screen.queryByText('Private document')).not.toBeInTheDocument();
+});

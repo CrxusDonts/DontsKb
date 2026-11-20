@@ -157,10 +157,21 @@ function SessionRoot() {
     location.pathname === '/tool' ||
     (location.pathname === '/login' &&
       new URLSearchParams(window.location.search).get('redirect')?.startsWith('/tool'));
+  const publicRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/tool' ||
+    location.pathname === '/dev/design-system';
+  const loginRedirect =
+    location.pathname === '/login' && typeof (location.search as { redirect?: unknown }).redirect === 'string'
+      ? (location.search as { redirect: string }).redirect
+      : undefined;
   const content = (
     <SessionBoundary
       session={sessionAuth}
-      loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : undefined}
+      enforceSession={!publicRoute}
+      loginRedirectTo={
+        tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : loginRedirect
+      }
     >
       <PreferencesBoundary session={sessionAuth}>
         <Outlet />
@@ -285,8 +296,8 @@ const publishingRoute = createRoute({
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: args => {
-    requireSession(args);
+  beforeLoad: async args => {
+    await requireSession(args);
     if (getPlatform().kind === 'mobile' && args.search.home !== 'knowledge' && !args.search.q)
       throw redirect({ to: '/captures', replace: true });
   },

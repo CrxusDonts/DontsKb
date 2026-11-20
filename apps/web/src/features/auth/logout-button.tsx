@@ -6,7 +6,17 @@ import {
   Trash2 as TrashIcon,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { registerDesktopDeparture } from '../../platform/desktop-lifecycle';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -39,8 +49,10 @@ export function SessionBoundary({
   children,
   session,
   loginRedirectTo,
+  enforceSession = true,
 }: {
   loginRedirectTo?: string | undefined;
+  enforceSession?: boolean;
   children: ReactNode;
   session: Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 }) {
@@ -58,21 +70,37 @@ export function SessionBoundary({
       guards.current.delete(token);
     };
   }, []);
-  useEffect(
-    () =>
-      session.subscribe?.(event => {
-        if (event === 'signed-in') {
-          setSignedOut(false);
-          setMessage(null);
-          setRetryLogout(false);
-          return;
-        }
-        void queryClient.cancelQueries();
-        queryClient.clear();
-        setSignedOut(true);
-      }),
-    [queryClient, session],
-  );
+  useLayoutEffect(() => {
+    let active = true;
+    const markSignedOut = () => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      setSignedOut(true);
+    };
+    const unsubscribe = session.subscribe?.(event => {
+      if (event === 'signed-in') {
+        active = false;
+        setSignedOut(false);
+        setMessage(null);
+        setRetryLogout(false);
+        return;
+      }
+      active = false;
+      markSignedOut();
+    });
+    if (enforceSession) {
+      void session
+        .hasSession()
+        .then(has => {
+          if (active && !has) markSignedOut();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [enforceSession, queryClient, session]);
 
   useEffect(
     () =>
