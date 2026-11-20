@@ -199,6 +199,23 @@ class ArtifactVisionTest {
     verify(assets, never()).read(any(), any());
   }
 
+  @Test
+  void nonVisionModelOmitsImageBlocksInsteadOfCrashingNextModelTurn() {
+    var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
+    when(selections.supportsVision(lease)).thenReturn(false);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<
+            com.donts.backend.agent.application.model.TaskModelSelections>
+        provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(selections);
+    var visuals = new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks, provider);
+    var blocks = visuals.images(lease, ArtifactReport.of(artifact()), 1);
+    assertThat(blocks).hasSize(1);
+    assertThat(blocks).noneMatch(ImageBlock.class::isInstance);
+    assertThat(((TextBlock) blocks.getFirst()).getText()).contains("未声明支持图片输入");
+    verify(assets, never()).read(any(), any());
+  }
+
   private static com.donts.backend.agent.application.content.ModelReferences references(
       TaskStore tasks) {
     var rows =

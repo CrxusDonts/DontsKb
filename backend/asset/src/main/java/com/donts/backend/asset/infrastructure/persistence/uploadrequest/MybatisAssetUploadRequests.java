@@ -52,7 +52,9 @@ public class MybatisAssetUploadRequests implements AssetUploadRequests {
       String owner, String operation, Asset candidate, AssetPlacement placement) {
     String candidateJson = JsonUtils.toJson(candidate);
     String area =
-        placement instanceof TaskFilePlacement task && task.area() != TaskFileArea.INPUTS
+        placement instanceof TaskFilePlacement task
+                && task.area() != TaskFileArea.INPUTS
+                && task.area() != TaskFileArea.OUTPUTS
             ? task.area().getCode()
             : null;
     AssetUploadRequestRow row =

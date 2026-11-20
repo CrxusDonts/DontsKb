@@ -155,7 +155,7 @@ export function WorkspacePane({
             />
           </TabsContent>
 
-          <TabsContent value="inputs" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <TabsContent value="inputs" className="flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden">
             <InputsTab
               taskId={current?.taskId ?? ''}
               inputAssets={current?.inputAssets ?? []}
@@ -164,7 +164,7 @@ export function WorkspacePane({
             />
           </TabsContent>
 
-          <TabsContent value="files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <TabsContent value="files" className="flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden">
             <FilesTerminalTab
               files={current?.files ?? []}
               commands={current?.commands ?? []}

@@ -1,6 +1,7 @@
 package com.donts.backend.asset;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.TemporaryAssetState;
 import com.donts.backend.asset.api.placement.*;
@@ -120,5 +121,64 @@ class TemporaryAssetLifecycleTest {
                     "text/plain",
                     new byte[] {1}))
         .isInstanceOf(BusinessException.class);
+    var output =
+        new TaskFilePlacement(
+            AgentAssetPlacementTest.CONVERSATION,
+            AgentAssetPlacementTest.TASK,
+            TaskFileArea.OUTPUTS,
+            AgentAssetPlacementTest.SLOT,
+            "outputs/chart.png");
+    assertThatThrownBy(
+            () ->
+                service.putTemporary(
+                    AgentAssetPlacementTest.OWNER,
+                    UUID.randomUUID().toString(),
+                    output,
+                    "chart.png",
+                    "image/png",
+                    new byte[] {1}))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void outputsPlacementReservesPermanentManagedUploadWithoutTemporaryArea() {
+    var mapper =
+        mock(
+            com.donts.backend.asset.infrastructure.persistence.uploadrequest.AssetUploadMapper
+                .class);
+    var repo =
+        new com.donts.backend.asset.infrastructure.persistence.uploadrequest
+            .MybatisAssetUploadRequests(mapper);
+    var placement =
+        new TaskFilePlacement(
+            AgentAssetPlacementTest.CONVERSATION,
+            AgentAssetPlacementTest.TASK,
+            TaskFileArea.OUTPUTS,
+            AgentAssetPlacementTest.SLOT,
+            "outputs/chart.png");
+    var candidate =
+        Asset.preparePlaced(
+            AgentAssetPlacementTest.OWNER,
+            "chart.png",
+            "image/png",
+            new byte[] {1, 2, 3},
+            Instant.parse("2026-11-20T00:00:00Z"),
+            placement);
+    var operation = UUID.randomUUID().toString();
+    var captured =
+        org.mockito.ArgumentCaptor.forClass(
+            com.donts.backend.asset.infrastructure.persistence.uploadrequest.AssetUploadRequestRow
+                .class);
+    when(mapper.find(AgentAssetPlacementTest.OWNER, operation))
+        .thenReturn(com.donts.backend.common.json.JsonUtils.toJson(candidate));
+
+    Asset reserved =
+        repo.reservePlaced(AgentAssetPlacementTest.OWNER, operation, candidate, placement);
+
+    verify(mapper).reserve(captured.capture());
+    assertThat(captured.getValue().temporaryArea()).isNull();
+    assertThat(captured.getValue().temporaryDeadline()).isNull();
+    assertThat(captured.getValue().managedKey()).isEqualTo(candidate.objectKey());
+    assertThat(reserved.id()).isEqualTo(candidate.id());
   }
 }

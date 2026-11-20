@@ -62,7 +62,7 @@ export function TabsContent({ className, ...props }: React.ComponentProps<typeof
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn('flex-1 outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring', className)}
+      className={cn('flex-1 outline-none data-[state=inactive]:hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring', className)}
       {...props}
     />
   );

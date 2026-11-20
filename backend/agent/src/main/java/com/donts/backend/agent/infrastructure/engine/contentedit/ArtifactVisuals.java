@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.contentedit;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
+import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.AssetApi;
@@ -8,19 +9,35 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.message.*;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 从已归属的作品附件读取有界图片，交给模型而不是暴露签名URL。 */
 @Component
-@RequiredArgsConstructor
 public class ArtifactVisuals {
   /** 私有附件读取边界。 */
   private final ObjectProvider<AssetApi> assets;
 
   /** 读取前后复核当前租约。 */
   private final TaskFence tasks;
+
+  /** 当前会话模型视觉能力查询（可选；未注入时默认允许视觉回传）。 */
+  private final ObjectProvider<TaskModelSelections> modelSelections;
+
+  @Autowired
+  public ArtifactVisuals(
+      ObjectProvider<AssetApi> assets,
+      TaskFence tasks,
+      ObjectProvider<TaskModelSelections> modelSelections) {
+    this.assets = assets;
+    this.tasks = tasks;
+    this.modelSelections = modelSelections;
+  }
+
+  public ArtifactVisuals(ObjectProvider<AssetApi> assets, TaskFence tasks) {
+    this(assets, tasks, null);
+  }
 
   /** 每次最多四页、总计8MiB；先查元数据再取字节。 */
   private static final long MAX_BYTES = 8L * 1024 * 1024;
@@ -38,6 +55,15 @@ public class ArtifactVisuals {
     }
     if (page < 1 || page > report.pages().size()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    TaskModelSelections selections =
+        modelSelections == null ? null : modelSelections.getIfAvailable();
+    if (selections != null && !selections.supportsVision(lease)) {
+      TextBlock omitted =
+          TextBlock.builder()
+              .text("当前模型未声明支持图片输入，已省略预览图字节回传（作品与图片资产均已准备就绪，请依据上方元数据与 artifactRef 继续后续文章提案流程）。")
+              .build();
+      return List.of(omitted);
     }
     AssetApi api = assets.getIfAvailable();
     if (api == null) {

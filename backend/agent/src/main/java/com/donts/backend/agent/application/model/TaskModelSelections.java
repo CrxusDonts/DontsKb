@@ -288,6 +288,20 @@ public class TaskModelSelections implements SessionModelAdmission {
     return profiles.optionsForDispatch(owner, selected.selection());
   }
 
+  /** 判断当前会话选中的模型是否显式声明支持图片输入。 */
+  @Transactional(readOnly = true)
+  public boolean supportsVision(ExecutionLease lease) {
+    if (lease == null || lease.ownerId() == null || lease.conversationId() == null) {
+      return false;
+    }
+    Optional<ConversationModelSelection> choice =
+        store.current(lease.ownerId(), lease.conversationId());
+    if (choice.isEmpty() || choice.get().selection() == null) {
+      return false;
+    }
+    return Boolean.TRUE.equals(profiles.supportsVision(lease.ownerId(), choice.get().selection()));
+  }
+
   /** 只结算可信且完整的 usage；未知值保留原预留。 */
   public void settle(
       ExecutionLease lease, String requestId, io.agentscope.core.model.ChatUsage usage) {

@@ -126,7 +126,10 @@ public class TemporaryAssets implements AssetMaintenanceApi {
       String mediaType,
       byte[] input) {
     operation(operation);
-    if (placement == null || placement.area() == TaskFileArea.INPUTS || input == null) {
+    if (placement == null
+        || placement.area() == TaskFileArea.INPUTS
+        || placement.area() == TaskFileArea.OUTPUTS
+        || input == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     byte[] bytes = input.clone();
