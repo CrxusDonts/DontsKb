@@ -8,14 +8,17 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ArrowUp, FileText, Inbox, Plus, Square, TextQuote, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, FileText, Inbox, Paperclip, Plus, Square, TextQuote, X } from 'lucide-react';
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
+import type { AssetApi } from '../../assets/asset-api';
+import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
 import type { CodeArtifact, CodeArtifactApi, ExecutionInputs } from '../code/code-artifact-api';
 import { CodeArtifactPicker } from '../code/code-artifact-picker';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
+import { ComposerDropOverlay, ComposerFileChips, type ComposerInputAsset } from './file-upload-bar';
 
 export interface SendOptions {
   workflow?: AgentDocumentWorkflow | undefined;
@@ -37,6 +40,16 @@ interface Draft {
   options?: SendOptions | undefined;
   sendMode?: 'queue' | 'steer';
   selection?: Selection | undefined;
+  inputAssets?: ComposerInputAsset[] | undefined;
+}
+function mergeExecutionInputs(
+  current: ExecutionInputs | undefined,
+  patch: Partial<ExecutionInputs>,
+): ExecutionInputs | undefined {
+  const next: ExecutionInputs = { ...current, ...patch };
+  if (!next.inputAssetIds?.length) delete next.inputAssetIds;
+  if (!next.reuse) delete next.reuse;
+  return next.inputAssetIds?.length || next.reuse ? next : undefined;
 }
 function readDraft(key: string): Draft {
   try {
@@ -73,8 +86,14 @@ export function AgentComposer({
   starter,
   onStarterConsumed,
   codeApi,
+  assetApi,
+  maxInputAssets = 5,
+  maxFileBytes = 6 * 1024 * 1024,
 }: {
   codeApi?: CodeArtifactApi | undefined;
+  assetApi?: AssetApi | undefined;
+  maxInputAssets?: number | undefined;
+  maxFileBytes?: number | undefined;
   scope: string;
   running: boolean;
   available: boolean;
@@ -116,16 +135,42 @@ export function AgentComposer({
   const autoSendStarter = useRef<{ text: string; workflow: AgentDocumentWorkflow } | null>(null);
   const [codePicker, setCodePicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const uploadController = useMemo(
+    () => (assetApi ? new AssetUploadController(assetApi) : null),
+    [assetApi],
+  );
+  const [pendingUploads, setPendingUploads] = useState<readonly AssetUploadSnapshot[]>([]);
+  useEffect(() => {
+    if (!uploadController) {
+      setPendingUploads([]);
+      return;
+    }
+    setPendingUploads(uploadController.all());
+    const unsubscribe = uploadController.subscribe(() => setPendingUploads(uploadController.all()));
+    return () => {
+      unsubscribe();
+      uploadController.dispose();
+    };
+  }, [uploadController]);
   const frozenInput = !!draft.operationId || sending;
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
+  const inputAssets = draft.inputAssets ?? [];
   const full = contexts.length + captures.length >= 5;
+  const filesFull = inputAssets.length + pendingUploads.length >= maxInputAssets;
   const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
   const steering = !!activeTask && sendMode === 'steer';
   const executionInputs = draft.options?.executionInputs;
   const workflow = draft.options?.workflow;
+  const hasPendingUploads = pendingUploads.length > 0;
   const incompatibleAttachments =
-    !draft.operationId && steering && (contexts.length + captures.length > 0 || !!executionInputs);
+    !draft.operationId && steering && (contexts.length + captures.length + inputAssets.length > 0 || !!executionInputs);
   function chooseCode(artifact: CodeArtifact) {
     if (frozenInput) return;
     persist({
@@ -133,11 +178,112 @@ export function AgentComposer({
       codeTitle: `${artifact.title} · v${artifact.version}`,
       options: {
         ...draft.options,
-        executionInputs: { reuse: { artifactId: artifact.artifactId, version: artifact.version } },
+        executionInputs: mergeExecutionInputs(draft.options?.executionInputs, {
+          reuse: { artifactId: artifact.artifactId, version: artifact.version },
+        }),
       },
     });
     setCodePicker(false);
     input.current?.focus({ preventScroll: true });
+  }
+  function removeUploadedFile(id: string) {
+    if (frozenInput) return;
+    const latest = draftRef.current;
+    const nextAssets = (latest.inputAssets ?? []).filter(item => item.id !== id);
+    const nextIds = nextAssets.map(item => item.id);
+    persist({
+      ...latest,
+      inputAssets: nextAssets,
+      options: {
+        ...latest.options,
+        executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
+          inputAssetIds: nextIds,
+        }),
+      },
+    });
+  }
+  function startFileUploads(fileList: FileList | File[]) {
+    if (!uploadController || frozenInput || steering || !!workflow) return;
+    const incoming = Array.from(fileList);
+    if (!incoming.length) return;
+    setUploadError(null);
+    const existingCount = (draftRef.current.inputAssets ?? []).length + uploadController.all().length;
+    let remaining = maxInputAssets - existingCount;
+    const errors: string[] = [];
+
+    for (const file of incoming) {
+      if (remaining <= 0) {
+        errors.push(`单次任务最多附加 ${maxInputAssets} 个本地文件。`);
+        break;
+      }
+      if (file.size <= 0) {
+        errors.push(`「${file.name}」为空文件，无法上传。`);
+        continue;
+      }
+      if (file.size > maxFileBytes) {
+        const limitMb = Math.round((maxFileBytes / (1024 * 1024)) * 10) / 10;
+        errors.push(`「${file.name}」超过 ${limitMb} MB 上限。`);
+        continue;
+      }
+      remaining--;
+      const kind = file.type.startsWith('image/') ? 'image' : 'attachment';
+      uploadController.start(file, kind, (_uploadId, asset) => {
+        const latest = draftRef.current;
+        if (latest.operationId) return;
+        const currentAssets = latest.inputAssets ?? [];
+        if (currentAssets.some(item => item.id === asset.id)) return;
+        const nextAssets: ComposerInputAsset[] = [
+          ...currentAssets,
+          {
+            id: asset.id,
+            fileName: asset.filename,
+            contentType: asset.mimeType,
+            size: asset.size,
+            sha256: asset.sha256,
+          },
+        ];
+        const nextDraft: Draft = {
+          ...latest,
+          inputAssets: nextAssets,
+          options: {
+            ...latest.options,
+            executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
+              inputAssetIds: nextAssets.map(item => item.id),
+            }),
+          },
+        };
+        draftRef.current = nextDraft;
+        persist(nextDraft);
+      });
+    }
+    if (errors.length) setUploadError(errors[0]!);
+  }
+  function handleDragEnter(event: DragEvent<HTMLFormElement>) {
+    if (!uploadController || frozenInput || steering || !!workflow) return;
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dragDepth.current++;
+    setDragging(true);
+  }
+  function handleDragOver(event: DragEvent<HTMLFormElement>) {
+    if (!uploadController || frozenInput || steering || !!workflow) return;
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+  function handleDragLeave(event: DragEvent<HTMLFormElement>) {
+    if (!dragDepth.current) return;
+    event.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  }
+  function handleDrop(event: DragEvent<HTMLFormElement>) {
+    dragDepth.current = 0;
+    setDragging(false);
+    if (!uploadController || frozenInput || steering || !!workflow) return;
+    if (!event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    startFileUploads(event.dataTransfer.files);
   }
   function persist(next: Draft) {
     autoSendStarter.current = null;
@@ -154,7 +300,14 @@ export function AgentComposer({
   useEffect(() => {
     if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
     if (starter.workflow) {
-      if (contexts.length || captures.length || executionInputs || draft.selection) {
+      if (
+        contexts.length ||
+        captures.length ||
+        inputAssets.length ||
+        hasPendingUploads ||
+        executionInputs ||
+        draft.selection
+      ) {
         setSelectionError(true);
         return;
       }
@@ -213,9 +366,9 @@ export function AgentComposer({
                 options: {
                   ...draft.options,
                   steer: undefined,
-                  executionInputs: {
+                  executionInputs: mergeExecutionInputs(draft.options?.executionInputs, {
                     reuse: { artifactId: starter.reuse.artifactId, version: starter.reuse.version },
-                  },
+                  }),
                 },
               }
             : {}),
@@ -243,7 +396,15 @@ export function AgentComposer({
     input.current?.focus({ preventScroll: true });
   }
   async function send() {
-    if (sendingNow.current || busy || !available || !draft.text.trim() || incompatibleAttachments) return;
+    if (
+      sendingNow.current ||
+      busy ||
+      !available ||
+      !draft.text.trim() ||
+      incompatibleAttachments ||
+      hasPendingUploads
+    )
+      return;
     const options = draft.operationId
       ? draft.options
       : {
@@ -277,7 +438,7 @@ export function AgentComposer({
         return;
       }
       if (outcome === 'rejected') persist({ ...frozen, operationId: undefined });
-      if (outcome === true) persist({ text: '', sendMode, options: { contexts: [], captures: [] } });
+      if (outcome === true) persist({ text: '', sendMode, inputAssets: [], options: { contexts: [], captures: [] } });
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */
     } finally {
@@ -344,13 +505,33 @@ export function AgentComposer({
     <TooltipProvider>
       <form
         className="shrink-0 px-3 pb-3 pt-2 font-kb-ui text-kb-fg"
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
         onSubmit={event => {
           event.preventDefault();
           void send();
         }}
       >
-        <div className="rounded-kb-card border border-kb-line bg-kb-surface px-3 pt-2.5 pb-2 shadow-kb-card focus-within:border-kb-primary focus-within:ring-[3px] focus-within:ring-kb-ring">
-          {(contexts.length > 0 || captures.length > 0 || draft.selection) && (
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          aria-label="选择本地文件"
+          className="hidden"
+          onChange={event => {
+            if (event.target.files?.length) startFileUploads(event.target.files);
+            event.target.value = '';
+          }}
+        />
+        <div className="relative rounded-kb-card border border-kb-line bg-kb-surface px-3 pt-2.5 pb-2 shadow-kb-card focus-within:border-kb-primary focus-within:ring-[3px] focus-within:ring-kb-ring">
+          <ComposerDropOverlay visible={dragging} />
+          {(contexts.length > 0 ||
+            captures.length > 0 ||
+            inputAssets.length > 0 ||
+            pendingUploads.length > 0 ||
+            draft.selection) && (
             <div aria-label="已附加上下文" className="mb-1.5 flex flex-wrap gap-1.5">
               {contexts.map(item => chip(item, 'page'))}
               {draft.selection && (
@@ -372,6 +553,14 @@ export function AgentComposer({
                 </span>
               )}
               {captures.map(item => chip(item, 'capture'))}
+              <ComposerFileChips
+                uploaded={inputAssets}
+                pending={pendingUploads}
+                disabled={frozenInput}
+                onRemoveUploaded={removeUploadedFile}
+                onRetryPending={id => uploadController?.retry(id)}
+                onRemovePending={id => uploadController?.remove(id)}
+              />
             </div>
           )}
           <Textarea
@@ -419,7 +608,14 @@ export function AgentComposer({
                 icon={<X aria-hidden />}
                 disabled={frozenInput}
                 onClick={() =>
-                  persist({ ...draft, codeTitle: undefined, options: { ...draft.options, executionInputs: undefined } })
+                  persist({
+                    ...draft,
+                    codeTitle: undefined,
+                    options: {
+                      ...draft.options,
+                      executionInputs: mergeExecutionInputs(draft.options?.executionInputs, { reuse: null }),
+                    },
+                  })
                 }
               />
             </div>
@@ -442,6 +638,13 @@ export function AgentComposer({
                   if (picker || codePicker) event.preventDefault();
                 }}
               >
+                <DropdownMenuItem
+                  disabled={!!workflow || filesFull || !uploadController}
+                  onSelect={() => fileInput.current?.click()}
+                >
+                  <Paperclip aria-hidden />
+                  上传本地文件{filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
+                </DropdownMenuItem>
                 <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
                   <FileText aria-hidden />
                   添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
@@ -522,7 +725,13 @@ export function AgentComposer({
                   variant="primary"
                   className="rounded-full"
                   disabled={
-                    sending || busy || !available || !draft.text.trim() || storageError || incompatibleAttachments
+                    sending ||
+                    busy ||
+                    !available ||
+                    !draft.text.trim() ||
+                    storageError ||
+                    incompatibleAttachments ||
+                    hasPendingUploads
                   }
                 />
               </Tooltip>
@@ -582,6 +791,11 @@ export function AgentComposer({
             }}
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
+        )}
+        {uploadError && (
+          <p role="alert" className="mt-2 text-xs text-kb-danger">
+            {uploadError}
+          </p>
         )}
         {adjustmentTooLong && (
           <p role="alert" className="mt-2 text-xs text-kb-warning">

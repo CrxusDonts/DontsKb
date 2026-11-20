@@ -1,0 +1,66 @@
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { type ComponentProps, useState } from 'react';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { readableParagraphs } from '../../messages/readable-paragraphs';
+import { CodeTextPreview } from './code-text-preview';
+import { truncatePreviewText } from './file-loader';
+
+function SafeLink({ href, children }: ComponentProps<'a'>) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+      {children}
+    </a>
+  );
+}
+
+function SafeImage({ alt }: ComponentProps<'img'>) {
+  return <span className="text-xs text-kb-fg-muted">[图片：{alt || '未内联'}]</span>;
+}
+
+export function MarkdownArtifactPreview({
+  text,
+  fileName,
+}: {
+  text: string;
+  fileName: string;
+}) {
+  const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
+  const { slice, truncated } = truncatePreviewText(text);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <Segmented
+          aria-label="Markdown 显示方式"
+          size="sm"
+          value={mode}
+          onValueChange={setMode}
+          options={[
+            { value: 'rendered', label: '阅读' },
+            { value: 'source', label: '源码' },
+          ]}
+        />
+        {truncated && <span className="text-xs text-kb-fg-muted">内容较长，仅预览前半部分</span>}
+      </div>
+
+      {mode === 'rendered' ? (
+        <div
+          aria-label={`Markdown 预览 ${fileName}`}
+          className="min-h-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface px-5 py-4 text-[14px] leading-7 text-kb-fg [&_p]:my-3 [&_h1]:mb-3 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-3.5 [&_blockquote]:text-kb-fg-muted [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-subtle [&_pre]:p-3.5 [&_pre]:text-xs [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-subtle [&_th]:px-2.5 [&_th]:py-1.5 [&_a]:text-kb-primary [&_a]:underline"
+        >
+          <Markdown
+            skipHtml
+            remarkPlugins={[remarkGfm, readableParagraphs]}
+            urlTransform={defaultUrlTransform}
+            components={{ a: SafeLink, img: SafeImage }}
+          >
+            {slice}
+          </Markdown>
+        </div>
+      ) : (
+        <CodeTextPreview text={text} fileName={fileName} languageHint="markdown" />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,295 @@
+import type { BackendComponents } from '@dontskb/api-client';
+import { describe, expect, it } from 'vitest';
+import { applyTaskEvent, type PersonalTask, type TaskEvent, type TaskSnapshot } from '../../../../../src/features/personal-agent/runtime/task-stream';
+import {
+  buildWorkspaceTaskData,
+  computeAutoOpenSignature,
+  countWorkspaceItems,
+  taskHasWorkspaceContent,
+} from '../../../../../src/features/personal-agent/workspace/workspace-state';
+
+function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
+  const now = '2026-11-20T00:00:00Z';
+  return {
+    id: 'task-1',
+    conversationId: 'conv-1',
+    goal: '分析销售数据并生成交互图表',
+    goalRevision: 1,
+    status: 'completed',
+    modelId: 'm1',
+    requestedKind: 'agent',
+    kind: 'agent',
+    plan: '',
+    toolCalls: 2,
+    modelRequests: 1,
+    activeMillis: 1500,
+    authorization: 1,
+    materials: [],
+    proposals: [],
+    codeArtifacts: [],
+    historyTurns: 0,
+    historyOmitted: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+describe('workspace-state and SSE workspace events', () => {
+  it('merges workspace_output and sandbox_command SSE events into PersonalTask', () => {
+    const baseTask = makeTask({ status: 'running' });
+    const snapshot: TaskSnapshot = {
+      conversation: {
+        id: 'conv-1',
+        title: '数据分析',
+        sequence: 1,
+        attention: [],
+        createdAt: '2026-11-20T00:00:00Z',
+        updatedAt: '2026-11-20T00:00:00Z',
+      },
+      tasks: [baseTask],
+      sequence: 1,
+    };
+
+    const output: BackendComponents['schemas']['AgentWorkspaceOutput'] = {
+      id: 'out-1',
+      relativePath: 'outputs/report.html',
+      workspacePath: '/home/user/workspace/outputs/report.html',
+      fileName: 'report.html',
+      role: 'output',
+      contentType: 'text/html',
+      size: 2048,
+      sha256: 'a'.repeat(64),
+      assetId: 'asset-html-1',
+      sourceKind: 'explicit',
+      promotedCodeArtifactId: null,
+      createdAt: '2026-11-20T00:00:01Z',
+      updatedAt: '2026-11-20T00:00:01Z',
+    };
+
+    const outputEvent: TaskEvent = {
+      schemaVersion: 1,
+      eventId: 'ev-2',
+      conversationId: 'conv-1',
+      taskId: 'task-1',
+      sequence: 2,
+      occurredAt: '2026-11-20T00:00:01Z',
+      kind: 'workspace_output',
+      payload: {
+        sandbox: {
+          kind: 'workspace_output',
+          state: null,
+          artifact: null,
+          checkpointId: null,
+          code: null,
+          output,
+        },
+      },
+    };
+
+    const afterOutput = applyTaskEvent(snapshot, outputEvent);
+    expect(afterOutput.sequence).toBe(2);
+    expect(afterOutput.tasks[0]?.workspaceOutputs).toEqual([output]);
+
+    const command: BackendComponents['schemas']['AgentSandboxCommand'] = {
+      callId: 'call-1',
+      command: 'python analyze.py',
+      state: 'succeeded',
+      exitCode: 0,
+      stdout: 'Generated outputs/report.html',
+      stderr: '',
+      truncated: false,
+      durationMs: 420,
+      startedAt: '2026-11-20T00:00:00Z',
+      finishedAt: '2026-11-20T00:00:01Z',
+    };
+
+    const cmdEvent: TaskEvent = {
+      schemaVersion: 1,
+      eventId: 'ev-3',
+      conversationId: 'conv-1',
+      taskId: 'task-1',
+      sequence: 3,
+      occurredAt: '2026-11-20T00:00:02Z',
+      kind: 'sandbox_command',
+      payload: {
+        sandbox: {
+          kind: 'sandbox_command',
+          state: null,
+          artifact: null,
+          checkpointId: null,
+          code: null,
+          command,
+        },
+      },
+    };
+
+    const afterCmd = applyTaskEvent(afterOutput, cmdEvent);
+    expect(afterCmd.sequence).toBe(3);
+    expect(afterCmd.tasks[0]?.sandboxCommands).toEqual([command]);
+
+    const model = buildWorkspaceTaskData(afterCmd.tasks[0]!);
+    expect(taskHasWorkspaceContent(model)).toBe(true);
+    expect(countWorkspaceItems(model)).toBe(1);
+    expect(model.outputs[0]?.fileName).toBe('report.html');
+    expect(model.commands[0]?.command).toBe('python analyze.py');
+    expect(computeAutoOpenSignature([model])).toContain('out-1');
+  });
+
+  it('keeps idle plain-answer tasks quiet with no auto-open signature', () => {
+    const model = buildWorkspaceTaskData(makeTask());
+    expect(taskHasWorkspaceContent(model)).toBe(false);
+    expect(countWorkspaceItems(model)).toBe(0);
+    expect(computeAutoOpenSignature([model])).toBeNull();
+  });
+
+  it('sorts explicit outputs before auto outputs and source scripts and deduplicates by relativePath', () => {
+    const task = makeTask({
+      workspaceOutputs: [
+        {
+          id: 'src-1',
+          relativePath: 'analyze.py',
+          workspacePath: '/home/user/workspace/analyze.py',
+          fileName: 'analyze.py',
+          role: 'source',
+          contentType: 'text/x-python',
+          size: 120,
+          sha256: '1'.repeat(64),
+          assetId: 'asset-src',
+          sourceKind: 'auto_scan',
+          promotedCodeArtifactId: null,
+          createdAt: '2026-11-20T00:00:00Z',
+          updatedAt: '2026-11-20T00:00:00Z',
+        },
+        {
+          id: 'out-auto',
+          relativePath: 'outputs/data.csv',
+          workspacePath: '/home/user/workspace/outputs/data.csv',
+          fileName: 'data.csv',
+          role: 'output',
+          contentType: 'text/csv',
+          size: 320,
+          sha256: '2'.repeat(64),
+          assetId: 'asset-csv',
+          sourceKind: 'auto_scan',
+          promotedCodeArtifactId: null,
+          createdAt: '2026-11-20T00:00:00Z',
+          updatedAt: '2026-11-20T00:00:00Z',
+        },
+        {
+          id: 'out-explicit',
+          relativePath: 'outputs/chart.html',
+          workspacePath: '/home/user/workspace/outputs/chart.html',
+          fileName: 'chart.html',
+          role: 'output',
+          contentType: 'text/html',
+          size: 512,
+          sha256: '3'.repeat(64),
+          assetId: 'asset-html',
+          sourceKind: 'explicit',
+          promotedCodeArtifactId: null,
+          createdAt: '2026-11-20T00:00:00Z',
+          updatedAt: '2026-11-20T00:00:00Z',
+        },
+      ],
+    });
+    const model = buildWorkspaceTaskData(task);
+    expect(model.outputs.map(o => o.id)).toEqual(['out-explicit', 'out-auto', 'src-1']);
+  });
+
+  it('never downgrades a terminal command from detail.commands back to a stale dispatched SSE command', () => {
+    const task = makeTask({
+      sandboxCommands: [
+        {
+          callId: 'call-99',
+          command: 'python run.py',
+          state: 'dispatched',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          truncated: false,
+          durationMs: null,
+          startedAt: '2026-11-20T00:00:00Z',
+          finishedAt: null,
+        },
+      ],
+    });
+    const detail: BackendComponents['schemas']['AgentTaskWorkspace'] = {
+      taskId: task.id,
+      goalRevision: 1,
+      sandbox: null,
+      inputAssets: [],
+      outputs: [],
+      files: [],
+      commands: [
+        {
+          callId: 'call-99',
+          command: 'python run.py',
+          state: 'succeeded',
+          exitCode: 0,
+          stdout: 'done',
+          stderr: '',
+          truncated: false,
+          durationMs: 250,
+          startedAt: '2026-11-20T00:00:00Z',
+          finishedAt: '2026-11-20T00:00:01Z',
+        },
+      ],
+    };
+    const model = buildWorkspaceTaskData(task, detail);
+    expect(model.commands).toHaveLength(1);
+    expect(model.commands[0]).toMatchObject({ state: 'succeeded', exitCode: 0, stdout: 'done', durationMs: 250 });
+  });
+
+  it('preserves incremental workspaceOutputs and inputAssets when a subsequent task update omits those fields', () => {
+    const output: BackendComponents['schemas']['AgentWorkspaceOutput'] = {
+      id: 'out-keep',
+      relativePath: 'outputs/a.csv',
+      workspacePath: '/home/user/workspace/outputs/a.csv',
+      fileName: 'a.csv',
+      role: 'output',
+      contentType: 'text/csv',
+      size: 64,
+      sha256: 'f'.repeat(64),
+      assetId: 'asset-a',
+      sourceKind: 'auto_scan',
+      promotedCodeArtifactId: null,
+      createdAt: '2026-11-20T00:00:00Z',
+      updatedAt: '2026-11-20T00:00:00Z',
+    };
+    const inputAsset: BackendComponents['schemas']['AgentWorkspaceInputAsset'] = {
+      assetId: 'in-1',
+      fileName: 'raw.csv',
+      contentType: 'text/csv',
+      size: 32,
+      sha256: 'e'.repeat(64),
+    };
+    const snapshot: TaskSnapshot = {
+      conversation: {
+        id: 'conv-1',
+        title: 't',
+        sequence: 1,
+        attention: [],
+        createdAt: '2026-11-20T00:00:00Z',
+        updatedAt: '2026-11-20T00:00:00Z',
+      },
+      tasks: [makeTask({ status: 'running', workspaceOutputs: [output], inputAssets: [inputAsset] })],
+      sequence: 1,
+    };
+    const updatePayload = makeTask({ status: 'completed' });
+    delete updatePayload.workspaceOutputs;
+    delete updatePayload.inputAssets;
+    const next = applyTaskEvent(snapshot, {
+      schemaVersion: 1,
+      eventId: 'ev-2',
+      conversationId: 'conv-1',
+      taskId: 'task-1',
+      sequence: 2,
+      occurredAt: '2026-11-20T00:00:02Z',
+      kind: 'task',
+      payload: { task: updatePayload },
+    });
+    expect(next.tasks[0]?.workspaceOutputs).toEqual([output]);
+    expect(next.tasks[0]?.inputAssets).toEqual([inputAsset]);
+  });
+});

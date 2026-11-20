@@ -7,6 +7,7 @@ import { MessageHistory } from './message-history';
 
 const tools: Record<string, string> = {
   prepare_document_artifact: '生成图表作品',
+  revise_document_artifact: '修订图表作品',
   inspect_document_artifact: '检查图表作品',
   read_block_source: '读取图表源码',
   execute: '运行代码',
@@ -16,6 +17,8 @@ const tools: Record<string, string> = {
   list_files: '查看工作区',
   glob_files: '查找工作区文件',
   grep_files: '检索工作区内容',
+  sync_materials_to_sandbox: '同步材料到沙箱',
+  publish_workspace_output: '发布工作区产物',
   deliver_artifact: '保存作品文件',
   prepare_code_artifact: '准备代码作品',
   commit_code_artifact: '发布代码作品回执',
@@ -32,6 +35,7 @@ const tools: Record<string, string> = {
   read_document_blocks: '读取文章结构',
   get_document_capabilities: '了解文章格式',
   inspect_document_candidate: '检查文章候选',
+  revise_document_candidate: '修订文章候选',
   apply_document_candidate: '保存文章',
   prepare_document_edit: '生成修改候选',
   prepare_document_create: '生成文章候选',

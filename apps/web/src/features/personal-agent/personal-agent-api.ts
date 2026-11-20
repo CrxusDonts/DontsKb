@@ -47,6 +47,22 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async workspace(id: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/tasks/{id}/workspace', {
+          params: { path: { id } },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async promoteCodeArtifact(id: string, body: BackendComponents['schemas']['AgentPromoteCodeArtifactRequest']) {
+      return backendData(
+        await client.POST('/api/v1/agent/tasks/{id}/promote-code-artifact', {
+          params: { path: { id } },
+          body,
+        }),
+      );
+    },
     async list(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/conversations', { signal: signal ?? null }));
     },

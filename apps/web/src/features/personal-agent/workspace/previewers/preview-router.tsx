@@ -1,0 +1,147 @@
+import { Button } from '@dontskb/ui/kit/button';
+import { Download, File, LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { formatAssetSize } from '../../../assets/asset-node-view';
+import type { LoadedWorkspaceAsset } from '../workspace-types';
+import { CodeTextPreview } from './code-text-preview';
+import { CsvTablePreview } from './csv-table-preview';
+import {
+  decodeUtf8Text,
+  detectImageMimeFromBytes,
+  detectPreviewKind,
+  downloadAssetById,
+  loadVerifiedAssetBytes,
+  triggerBytesDownload,
+} from './file-loader';
+import { HtmlArtifactPreview } from './html-artifact-preview';
+import { ImageArtifactPreview } from './image-artifact-preview';
+import { MarkdownArtifactPreview } from './markdown-artifact-preview';
+
+export interface PreviewLoadedPayload {
+  bytes: Uint8Array;
+  text: string | null;
+}
+
+export function PreviewRouter({
+  asset,
+  title,
+  onLoaded,
+}: {
+  asset: LoadedWorkspaceAsset;
+  title?: string | undefined;
+  onLoaded?: ((payload: PreviewLoadedPayload | null) => void) | undefined;
+}) {
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    setBytes(null);
+    onLoaded?.(null);
+
+    void loadVerifiedAssetBytes(asset, controller.signal)
+      .then(loaded => {
+        if (controller.signal.aborted) return;
+        setBytes(loaded);
+        setLoading(false);
+        onLoaded?.({ bytes: loaded, text: decodeUtf8Text(loaded) });
+      })
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        setError(failure instanceof Error ? failure.message : '预览加载失败，请重试。');
+        onLoaded?.(null);
+      });
+
+    return () => controller.abort();
+  }, [asset.assetId, asset.size, asset.sha256, retry]);
+
+  async function handleDownload() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      if (bytes) triggerBytesDownload(bytes, asset.fileName);
+      else await downloadAssetById(asset);
+    } catch {
+      setError('文件下载失败，请重试。');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-48 flex-1 items-center justify-center gap-2 rounded-kb-control border border-kb-line bg-kb-surface text-xs text-kb-fg-muted"
+      >
+        <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+        正在加载预览…
+      </div>
+    );
+  }
+
+  if (error || !bytes) {
+    return (
+      <div
+        role="alert"
+        className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-5 text-center"
+      >
+        <p className="m-0 text-xs text-kb-danger">{error ?? '预览加载失败，请重试。'}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setRetry(value => value + 1)}>
+            重试
+          </Button>
+          <Button size="sm" variant="ghost" disabled={downloading} onClick={() => void handleDownload()}>
+            <Download aria-hidden />
+            下载原文件
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const kind = detectPreviewKind(asset.fileName, asset.contentType);
+  const text = decodeUtf8Text(bytes);
+
+  if (kind === 'html' && text !== null) {
+    return <HtmlArtifactPreview source={text} title={title || asset.fileName} fileName={asset.fileName} />;
+  }
+  if (kind === 'svg') {
+    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg />;
+  }
+  if (kind === 'image' || detectImageMimeFromBytes(bytes)) {
+    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg={false} />;
+  }
+  if (kind === 'markdown' && text !== null) {
+    return <MarkdownArtifactPreview text={text} fileName={asset.fileName} />;
+  }
+  if (kind === 'csv' && text !== null) {
+    return <CsvTablePreview text={text} fileName={asset.fileName} />;
+  }
+  if (text !== null) {
+    return <CodeTextPreview text={text} fileName={asset.fileName} />;
+  }
+
+  return (
+    <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-6 text-center">
+      <File aria-hidden className="size-8 text-kb-fg-faint" />
+      <div className="space-y-1">
+        <p className="m-0 break-all text-sm font-medium text-kb-fg">{asset.fileName}</p>
+        <p className="m-0 text-xs text-kb-fg-muted">
+          {asset.contentType || '二进制文件'} · {formatAssetSize(asset.size || bytes.byteLength)}
+        </p>
+        <p className="m-0 text-xs text-kb-fg-faint">此文件类型不支持在线预览，可下载原文件查看。</p>
+      </div>
+      <Button size="sm" variant="secondary" disabled={downloading} onClick={() => void handleDownload()}>
+        <Download aria-hidden />
+        下载原文件
+      </Button>
+    </div>
+  );
+}

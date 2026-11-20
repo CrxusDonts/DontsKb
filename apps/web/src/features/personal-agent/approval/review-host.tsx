@@ -2,6 +2,14 @@ import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 
+export interface ExternalReviewHost {
+  target: HTMLElement | null;
+  onOpen?: ((proposalId: string) => void) | undefined;
+  onClose?: (() => void) | undefined;
+  requestOpenId?: string | null | undefined;
+  requestOpenSeq?: number | undefined;
+}
+
 interface ReviewContextValue {
   selected: string | null;
   open: (id: string) => void;
@@ -17,26 +25,36 @@ export function ReviewHost({
   children,
   embedded = false,
   scope,
+  externalHost,
 }: {
   children: ReactNode;
   embedded?: boolean | undefined;
   scope?: string | undefined;
+  externalHost?: ExternalReviewHost | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [session, setSession] = useState(0);
   const active = useRef<{ id: string | null; session: number }>({ id: null, session: 0 });
-  const [target, setTarget] = useState<HTMLElement | null>(null);
+  const [internalTarget, setInternalTarget] = useState<HTMLElement | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const externalRef = useRef(externalHost);
+  externalRef.current = externalHost;
+
+  const usesExternal = externalHost !== undefined;
+  const target = usesExternal ? externalHost.target : internalTarget;
+
   const open = (id: string) => {
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const next = active.current.session + 1;
     active.current = { id, session: next };
     setSession(next);
     setSelected(id);
+    externalRef.current?.onOpen?.(id);
   };
   const close = (restoreFocus = true) => {
     active.current = { id: null, session: active.current.session };
     setSelected(null);
+    externalRef.current?.onClose?.();
     if (restoreFocus) requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   };
   const closeIfCurrent = (id: string, expected: number) => {
@@ -44,12 +62,34 @@ export function ReviewHost({
     close();
     return true;
   };
+
   useEffect(() => {
+    const wasOpen = active.current.id !== null;
     active.current = { id: null, session: active.current.session + 1 };
     setSelected(null);
+    if (wasOpen) externalRef.current?.onClose?.();
   }, [scope]);
+
+  // Allow WorkspacePane to programmatically open or close a proposal review.
+  const handledExternalSeq = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!embedded || !selected) return;
+    if (!usesExternal || externalHost?.requestOpenSeq === undefined) return;
+    if (handledExternalSeq.current === externalHost.requestOpenSeq) return;
+    handledExternalSeq.current = externalHost.requestOpenSeq;
+    if (externalHost.requestOpenId) {
+      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const next = active.current.session + 1;
+      active.current = { id: externalHost.requestOpenId, session: next };
+      setSession(next);
+      setSelected(externalHost.requestOpenId);
+    } else if (active.current.id !== null) {
+      active.current = { id: null, session: active.current.session };
+      setSelected(null);
+    }
+  }, [usesExternal, externalHost?.requestOpenId, externalHost?.requestOpenSeq]);
+
+  useEffect(() => {
+    if ((!embedded && !usesExternal) || !selected) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (isImeComposing(event)) {
@@ -67,21 +107,23 @@ export function ReviewHost({
       event.stopPropagation();
       active.current = { id: null, session: active.current.session };
       setSelected(null);
+      externalRef.current?.onClose?.();
       requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
     }
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [embedded, selected]);
+  }, [embedded, usesExternal, selected]);
+
   return (
     <ReviewContext.Provider value={{ selected, open, close, closeIfCurrent, session, target }}>
       <div className={embedded && selected ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>{children}</div>
-      {embedded ? (
-        <div ref={setTarget} className={selected ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'} />
+      {usesExternal ? null : embedded ? (
+        <div ref={setInternalTarget} className={selected ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'} />
       ) : (
         <Sheet
           open={!!selected}
-          onOpenChange={open => {
-            if (!open) close();
+          onOpenChange={isOpen => {
+            if (!isOpen) close();
           }}
         >
           <SheetContent
@@ -90,7 +132,7 @@ export function ReviewHost({
             className="w-full max-w-none gap-0 p-0 sm:w-[min(760px,90vw)] [&>button]:hidden"
           >
             <SheetTitle className="sr-only">审阅文章</SheetTitle>
-            <div ref={setTarget} className="flex min-h-0 flex-1 flex-col" />
+            <div ref={setInternalTarget} className="flex min-h-0 flex-1 flex-col" />
           </SheetContent>
         </Sheet>
       )}

@@ -483,6 +483,8 @@ export function usePersonalAgent(
     pendingModel,
     retryModel: () => chooseModel('__retry'),
     codeApi,
+    workspaceApi: api.workspace,
+    promoteCodeArtifact: api.promoteCodeArtifact,
     conversationId,
     selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,

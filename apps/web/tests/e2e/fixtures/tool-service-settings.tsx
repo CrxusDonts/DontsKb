@@ -19,6 +19,7 @@ const defaults = (provider: ToolServiceProvider): ToolServiceSettings => ({
   templateId: null,
   credentialStorageReady: true,
   available: false,
+  allowInternet: false,
 });
 let fail = new URLSearchParams(location.search).get('failure');
 const api: ToolServiceSettingsApi = {
@@ -45,6 +46,7 @@ const api: ToolServiceSettingsApi = {
         !body.clearCredential &&
         (!!body.apiKey || previous.credentialConfigured) &&
         (provider !== 'e2b' || !!body.templateId),
+      allowInternet: provider === 'e2b' && !body.clearCredential ? !!body.allowInternet : false,
     };
     values.set(provider, result);
     return result;

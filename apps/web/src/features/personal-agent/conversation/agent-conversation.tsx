@@ -3,8 +3,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowDown, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
+import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
-import { ReviewHost } from '../approval/review-host';
+import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import type { CodeArtifact } from '../code/code-artifact-api';
 import { AgentComposer } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
@@ -13,6 +14,11 @@ import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
 export interface AgentConversationProps {
   embeddedReview?: boolean;
+  externalReviewHost?: ExternalReviewHost | undefined;
+  onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
+  onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
+  externalStarter?: { id: string; text: string; append?: boolean } | undefined;
+  onExternalStarterConsumed?: (() => void) | undefined;
   agent: ReturnType<typeof usePersonalAgent>;
   focusTarget?: ConversationFocusTarget | undefined;
   onClearFocus?: (() => void) | undefined;
@@ -26,6 +32,7 @@ export function AgentConversation(props: AgentConversationProps) {
   return (
     <ReviewHost
       embedded={props.embeddedReview}
+      externalHost={props.externalReviewHost}
       scope={JSON.stringify([props.agent.origin, props.agent.owner, props.agent.conversationId])}
     >
       <AgentConversationContent {...props} />
@@ -42,8 +49,13 @@ function AgentConversationContent({
   beforeConfirm,
   selection,
   onSelectionConsumed,
+  onOpenWorkspaceOutput,
+  onOpenWorkspaceFiles,
+  externalStarter,
+  onExternalStarterConsumed,
 }: AgentConversationProps) {
   const backend = useBackendClient();
+  const assetApi = useMemo(() => createAssetApi(backend), [backend]);
   const searchCaptures = useMemo(() => {
     const api = createCaptureApi(backend);
     return async (query: string) => {
@@ -243,6 +255,18 @@ function AgentConversationContent({
       });
     }
   }, [selection?.id, agent.conversationId, agent.selectionReady, agent.owner]);
+  const handledExternalStarter = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!externalStarter || handledExternalStarter.current === externalStarter.id || !agent.conversationId) return;
+    handledExternalStarter.current = externalStarter.id;
+    setStarter({
+      id: externalStarter.id,
+      conversationId: agent.conversationId,
+      text: externalStarter.text,
+      append: externalStarter.append ?? true,
+    });
+    onExternalStarterConsumed?.();
+  }, [externalStarter?.id, agent.conversationId, onExternalStarterConsumed]);
   async function suggest(text: string) {
     const id = agent.conversationId ?? (await agent.create(initialSelection));
     if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
@@ -386,6 +410,10 @@ function AgentConversationContent({
                   key={task.id}
                   task={task}
                   codeApi={agent.codeApi}
+                  onOpenWorkspaceOutput={
+                    onOpenWorkspaceOutput ? outputId => onOpenWorkspaceOutput(task.id, outputId) : undefined
+                  }
+                  onOpenWorkspaceFiles={onOpenWorkspaceFiles ? () => onOpenWorkspaceFiles(task.id) : undefined}
                   onReuse={(artifact, mode) => {
                     if (agent.conversationId)
                       setStarter({
@@ -553,6 +581,7 @@ function AgentConversationContent({
           busy={agent.busy}
           onSend={agent.send}
           codeApi={agent.codeApi}
+          assetApi={assetApi}
           activeTask={currentTask?.workflow ? undefined : currentTask}
           modelName={modelLabel}
           selectionRevision={agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined}

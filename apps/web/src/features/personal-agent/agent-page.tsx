@@ -1,19 +1,49 @@
+import type { BackendComponents } from '@dontskb/api-client';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { Info } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Info, PanelRight } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 import { WorkspaceShell } from '../workspace/workspace-shell';
+import type { ExternalReviewHost } from './approval/review-host';
 import { AgentHistory } from './conversation/agent-history';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { usePersonalAgent } from './runtime/use-personal-agent';
+import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
+import { WorkspacePane } from './workspace/workspace-pane';
+import {
+  buildWorkspaceTaskData,
+  computeAutoOpenSignature,
+  countWorkspaceItems,
+  taskHasWorkspaceContent,
+} from './workspace/workspace-state';
+import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab } from './workspace/workspace-types';
 
 const AgentConversation = lazy(() =>
   import('./conversation/agent-conversation').then(module => ({ default: module.AgentConversation })),
 );
+
+function useIsSplitViewport() {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' ? (window.matchMedia?.('(min-width: 1024px)').matches ?? true) : true,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.('(min-width: 1024px)');
+    if (!query) return;
+    const update = () => setMatches(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return matches;
+}
 
 export default function AgentPage({ c, task, proposal }: AgentSearch) {
   const [locationRequest, setLocationRequest] = useState(0);
@@ -22,17 +52,255 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
   useEffect(() => {
     if (!c && agent.conversationId) void navigate({ to: '/agent', search: { c: agent.conversationId }, replace: true });
   }, [c, agent.conversationId, navigate]);
+
   const tasks = agent.snapshot?.tasks ?? [];
   const usage = tasks.reduce(
-    (sum, task) => ({
-      models: sum.models + task.modelRequests,
-      tools: sum.tools + task.toolCalls,
-      millis: sum.millis + task.activeMillis,
+    (sum, item) => ({
+      models: sum.models + item.modelRequests,
+      tools: sum.tools + item.toolCalls,
+      millis: sum.millis + item.activeMillis,
     }),
     { models: 0, tools: 0, millis: 0 },
   );
   const seconds = Math.floor(usage.millis / 1000);
   const duration = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
+  // Workspace pane state
+  const splitViewport = useIsSplitViewport();
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('outputs');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
+  const [activeReviewProposalId, setActiveReviewProposalId] = useState<string | null>(null);
+  const [reviewPortalTarget, setReviewPortalTarget] = useState<HTMLDivElement | null>(null);
+  const [externalReviewReq, setExternalReviewReq] = useState<{ id: string | null; seq: number }>({
+    id: null,
+    seq: 0,
+  });
+  const [externalStarter, setExternalStarter] = useState<{ id: string; text: string; append?: boolean } | undefined>();
+  const [workspaceDetails, setWorkspaceDetails] = useState<
+    Record<string, BackendComponents['schemas']['AgentTaskWorkspace']>
+  >({});
+  const [loadingWorkspaceTaskId, setLoadingWorkspaceTaskId] = useState<string | null>(null);
+  const dismissedSignature = useRef<string | null>(null);
+  const lastConversationRef = useRef<string | null>(agent.conversationId);
+
+  // Reset per-conversation workspace UI state when switching conversations
+  useEffect(() => {
+    if (lastConversationRef.current === agent.conversationId) return;
+    lastConversationRef.current = agent.conversationId;
+    setWorkspaceOpen(false);
+    setSelectedTaskId(null);
+    setSelection(null);
+    setActiveTab('outputs');
+    setActiveReviewProposalId(null);
+    dismissedSignature.current = null;
+  }, [agent.conversationId]);
+
+  const workspaceTasks = useMemo(
+    () => tasks.map(item => buildWorkspaceTaskData(item, workspaceDetails[item.id])),
+    [tasks, workspaceDetails],
+  );
+
+  const tasksWithContent = useMemo(
+    () => workspaceTasks.filter(taskHasWorkspaceContent),
+    [workspaceTasks],
+  );
+  const visibleWorkspaceTasks = tasksWithContent.length > 0 ? tasksWithContent : workspaceTasks;
+
+  const currentWorkspaceTask = useMemo(() => {
+    if (selectedTaskId) {
+      const matched = visibleWorkspaceTasks.find(item => item.taskId === selectedTaskId);
+      if (matched) return matched;
+    }
+    return visibleWorkspaceTasks.at(-1) ?? null;
+  }, [visibleWorkspaceTasks, selectedTaskId]);
+
+  // Smooth auto-open when workspace outputs / input assets appear on desktop,
+  // while respecting manual collapse until new outputs arrive.
+  const autoOpenSignature = useMemo(() => computeAutoOpenSignature(workspaceTasks), [workspaceTasks]);
+  const prevSplitRef = useRef(splitViewport);
+  useEffect(() => {
+    if (prevSplitRef.current && !splitViewport && !activeReviewProposalId) {
+      // Do not cover mobile conversation with an unexpected modal sheet when shrinking viewport.
+      setWorkspaceOpen(false);
+    }
+    prevSplitRef.current = splitViewport;
+  }, [splitViewport, activeReviewProposalId]);
+  useEffect(() => {
+    if (!autoOpenSignature || !splitViewport) return;
+    if (dismissedSignature.current === autoOpenSignature) return;
+    setWorkspaceOpen(true);
+    dismissedSignature.current = autoOpenSignature;
+  }, [autoOpenSignature, splitViewport]);
+
+  // Lazy-fetch full task workspace details (files + terminal commands) only when open and task uses sandbox.
+  const currentRawTask = tasks.find(item => item.id === currentWorkspaceTask?.taskId);
+  const shouldFetchWorkspace =
+    workspaceOpen &&
+    !!currentRawTask &&
+    !!agent.workspaceApi &&
+    ((currentRawTask.sandbox !== undefined && currentRawTask.sandbox.status !== 'not_started') ||
+      (currentRawTask.workspaceOutputs?.length ?? 0) > 0 ||
+      (currentRawTask.inputAssets?.length ?? 0) > 0);
+  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}`;
+
+  useEffect(() => {
+    if (!shouldFetchWorkspace || !currentRawTask || !agent.workspaceApi) return;
+    const controller = new AbortController();
+    setLoadingWorkspaceTaskId(currentRawTask.id);
+    void agent
+      .workspaceApi(currentRawTask.id, controller.signal)
+      .then(detail => {
+        if (controller.signal.aborted) return;
+        setWorkspaceDetails(prev => ({ ...prev, [currentRawTask.id]: detail }));
+      })
+      .catch(() => {
+        /* Fallback to snapshot projection if detail fetch fails. */
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingWorkspaceTaskId(prev => (prev === currentRawTask.id ? null : prev));
+        }
+      });
+    return () => controller.abort();
+  }, [shouldFetchWorkspace, workspaceRefreshKey, agent.workspaceApi]);
+
+  const resize = useWorkspacePaneResize(splitViewport && workspaceOpen);
+
+  const badgeCount = countWorkspaceItems(currentWorkspaceTask);
+
+  const closeWorkspace = useCallback(() => {
+    setWorkspaceOpen(false);
+    dismissedSignature.current = autoOpenSignature;
+    if (activeReviewProposalId) {
+      setActiveReviewProposalId(null);
+      setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+    }
+  }, [autoOpenSignature, activeReviewProposalId]);
+
+  const openWorkspaceOutput = useCallback((taskId: string, outputId: string) => {
+    setSelectedTaskId(taskId);
+    setActiveTab('outputs');
+    setSelection({ kind: 'output', id: outputId });
+    setActiveReviewProposalId(null);
+    setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+    setWorkspaceOpen(true);
+  }, []);
+
+  const openWorkspaceFiles = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    setActiveTab('files');
+    setWorkspaceOpen(true);
+  }, []);
+
+  const handleOpenProposalFromWorkspace = useCallback((proposalId: string) => {
+    setActiveTab('outputs');
+    setSelection({ kind: 'proposal', id: proposalId });
+    setActiveReviewProposalId(proposalId);
+    setExternalReviewReq(prev => ({ id: proposalId, seq: prev.seq + 1 }));
+    setWorkspaceOpen(true);
+  }, []);
+
+  const externalReviewHost: ExternalReviewHost = useMemo(
+    () => ({
+      target: reviewPortalTarget,
+      requestOpenId: externalReviewReq.id,
+      requestOpenSeq: externalReviewReq.seq,
+      onOpen: (proposalId: string) => {
+        const ownerTask = tasks.find(item => item.proposals?.some(p => p.id === proposalId));
+        if (ownerTask) setSelectedTaskId(ownerTask.id);
+        setActiveTab('outputs');
+        setSelection({ kind: 'proposal', id: proposalId });
+        setActiveReviewProposalId(proposalId);
+        setWorkspaceOpen(true);
+      },
+      onClose: () => {
+        setActiveReviewProposalId(null);
+        if (!autoOpenSignature) setWorkspaceOpen(false);
+      },
+    }),
+    [reviewPortalTarget, externalReviewReq, tasks, autoOpenSignature],
+  );
+
+  const handleArticleAction = useCallback((mode: 'create' | 'insert', output: WorkspaceOutputItem) => {
+    const prompt =
+      mode === 'create'
+        ? `请基于工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并生成一篇新文章草稿供我确认。`
+        : `请将工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并插入到目标文章中，生成修改提案供我确认：`;
+    setExternalStarter({ id: crypto.randomUUID(), text: prompt, append: true });
+  }, []);
+
+  const handlePromoteSkill = useCallback(
+    async (output: WorkspaceOutputItem) => {
+      if (!agent.promoteCodeArtifact) return null;
+      const ownerTask = workspaceTasks.find(item => item.taskId === output.taskId);
+      const outputSources = (ownerTask?.outputs ?? [])
+        .filter(item => item.role === 'source')
+        .map(item => item.relativePath);
+      const fileSources = (ownerTask?.files ?? [])
+        .filter(item => item.role === 'source' && !!item.assetId)
+        .map(item => item.path);
+      const sourcePaths = [...new Set([...outputSources, ...fileSources])];
+      const paths = [...new Set([...sourcePaths, output.relativePath])];
+      const entry =
+        sourcePaths.find(path => /\.(py|js|mjs|cjs|ts)$/i.test(path)) ??
+        sourcePaths[0] ??
+        output.relativePath;
+      const runtime: 'python' | 'node' = /\.(js|mjs|cjs|ts)$/i.test(entry) ? 'node' : 'python';
+      const title = output.fileName.replace(/\.[^.]+$/, '') || '沙箱脚本';
+      return agent.promoteCodeArtifact(output.taskId, {
+        operationId: crypto.randomUUID(),
+        title,
+        entrypoint: entry,
+        runtime,
+        paths,
+      });
+    },
+    [agent.promoteCodeArtifact, workspaceTasks],
+  );
+
+  const paneElement = (
+    <WorkspacePane
+      tasks={visibleWorkspaceTasks}
+      selectedTaskId={currentWorkspaceTask?.taskId ?? null}
+      onSelectTask={taskId => {
+        setSelectedTaskId(taskId);
+        setSelection(null);
+        if (activeReviewProposalId) {
+          setActiveReviewProposalId(null);
+          setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+        }
+      }}
+      activeTab={activeTab}
+      onTabChange={tab => {
+        setActiveTab(tab);
+        if (tab !== 'outputs' && activeReviewProposalId) {
+          setActiveReviewProposalId(null);
+          setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+        }
+      }}
+      selection={selection}
+      onSelectItem={next => {
+        setSelection(next);
+        if (next.kind === 'output' && activeReviewProposalId) {
+          setActiveReviewProposalId(null);
+          setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+        }
+      }}
+      activeReviewProposalId={activeReviewProposalId}
+      reviewPortalRef={setReviewPortalTarget}
+      onOpenProposalReview={handleOpenProposalFromWorkspace}
+      onClose={closeWorkspace}
+      loadingWorkspace={loadingWorkspaceTaskId !== null && loadingWorkspaceTaskId === currentWorkspaceTask?.taskId}
+      readMaterial={agent.material}
+      codeApi={agent.codeApi}
+      approvalScope={agent.approvalScope}
+      onArticleAction={handleArticleAction}
+      onPromoteSkill={typeof agent.promoteCodeArtifact === 'function' ? handlePromoteSkill : undefined}
+    />
+  );
+
   const history = (closeSidebar: () => void) => (
     <AgentHistory
       scope={agent.approvalScope}
@@ -62,6 +330,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       retry={() => void agent.list.refetch()}
     />
   );
+
   return (
     <WorkspaceShell
       contentLayout="agent"
@@ -72,6 +341,27 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
             <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold">
               {agent.snapshot?.conversation.title ?? 'Agent'}
             </h1>
+            <Tooltip content={workspaceOpen ? '收起任务工作台' : '展开任务工作台'}>
+              <button
+                type="button"
+                aria-label={workspaceOpen ? '收起任务工作台' : '打开任务工作台'}
+                aria-expanded={workspaceOpen}
+                onClick={() => {
+                  if (workspaceOpen) closeWorkspace();
+                  else setWorkspaceOpen(true);
+                }}
+                className={cn(
+                  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-kb-control border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                  workspaceOpen
+                    ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                )}
+              >
+                <PanelRight aria-hidden className="size-4 shrink-0" />
+                <span className="hidden sm:inline">工作台</span>
+                {!workspaceOpen && badgeCount > 0 && <Badge tone="primary">{badgeCount}</Badge>}
+              </button>
+            </Tooltip>
             <Popover>
               <Tooltip content="会话用量">
                 <PopoverTrigger asChild>
@@ -88,27 +378,85 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
         </TooltipProvider>
       }
       editor={
-        <section className="flex min-h-0 flex-1 flex-col" aria-label="Agent 完整页">
-          <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
-            <Suspense fallback={<AgentRouteLoading />}>
-              <AgentConversation
-                agent={agent}
-                focusTarget={
-                  c && task
-                    ? {
-                        conversationId: c,
-                        taskId: task,
-                        proposalId: proposal,
-                        requestKey: JSON.stringify([c, task, proposal, locationRequest]),
-                      }
-                    : undefined
-                }
-                onClearFocus={() =>
-                  void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
-                }
-              />
-            </Suspense>
+        <section className="flex min-h-0 flex-1 overflow-hidden" aria-label="Agent 完整页">
+          <div
+            className={cn(
+              'flex min-h-0 min-w-0 flex-1 flex-col',
+              splitViewport && workspaceOpen && 'min-w-[360px]',
+            )}
+          >
+            <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
+              <Suspense fallback={<AgentRouteLoading />}>
+                <AgentConversation
+                  agent={agent}
+                  externalReviewHost={externalReviewHost}
+                  onOpenWorkspaceOutput={openWorkspaceOutput}
+                  onOpenWorkspaceFiles={openWorkspaceFiles}
+                  externalStarter={externalStarter}
+                  onExternalStarterConsumed={() => setExternalStarter(undefined)}
+                  focusTarget={
+                    c && task
+                      ? {
+                          conversationId: c,
+                          taskId: task,
+                          proposalId: proposal,
+                          requestKey: JSON.stringify([c, task, proposal, locationRequest]),
+                        }
+                      : undefined
+                  }
+                  onClearFocus={() =>
+                    void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
+                  }
+                />
+              </Suspense>
+            </div>
           </div>
+
+          {splitViewport && workspaceOpen && (
+            <>
+              {resize.handle}
+              <div
+                style={{ width: resize.width }}
+                className={cn(
+                  'flex min-h-0 shrink-0 flex-col border-l border-kb-line bg-kb-surface',
+                  !resize.resizing &&
+                    'transition-[width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none',
+                )}
+              >
+                {paneElement}
+              </div>
+            </>
+          )}
+
+          {!splitViewport && (
+            <Sheet
+              open={workspaceOpen}
+              onOpenChange={open => {
+                if (!open) closeWorkspace();
+              }}
+            >
+              <SheetContent
+                side="right"
+                aria-describedby={undefined}
+                className="w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] [&>[data-slot=sheet-close]]:hidden"
+                onEscapeKeyDown={event => {
+                  if (isImeComposing(event)) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (
+                    event.target instanceof Element &&
+                    event.target.closest('[role="dialog"], dialog')?.getAttribute('data-slot') !== 'sheet-content'
+                  ) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                <SheetTitle className="sr-only">任务工作台</SheetTitle>
+                {paneElement}
+              </SheetContent>
+            </Sheet>
+          )}
         </section>
       }
     />

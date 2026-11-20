@@ -50,9 +50,13 @@ try {
   await expect(input).toBeVisible();
   await expect(page.getByRole('switch', { name: '代码沙箱' })).toHaveCount(0);
   if (process.env.DONTS_TEST_REAL_SANDBOX === 'true') {
-    const card = page.getByRole('region', { name: '代码作品 可复用绘图脚本' });
+    const card =
+      process.env.DONTS_TEST_REAL_MODEL === 'true'
+        ? page.getByRole('region', { name: /^代码作品 / }).first()
+        : page.getByRole('region', { name: '代码作品 可复用绘图脚本' });
     // section with an aria-label has the native region role.
     await expect(card).toBeVisible();
+    const artifactTitle = ((await card.getByRole('heading').first().textContent()) || '可复用绘图脚本').trim();
     await expect(card.getByText('已保存 · v2')).toBeVisible();
     await snap('code-desktop-light');
     await card.getByRole('button', { name: '查看源码' }).click();
@@ -81,27 +85,34 @@ try {
     checks.push(
       'real composer oversize reuse consumes starter; trimming preserves exact manual text and no execution mode is exposed',
     );
-    await page.getByRole('button', { name: '执行详情', exact: true }).click();
+    const detailsButton = page.getByRole('button', { name: '执行详情', exact: true });
+    if (!(await detailsButton.isVisible().catch(() => false))) {
+      await page.locator('details summary').first().click();
+    }
+    await detailsButton.click();
     await expect(page.getByRole('dialog', { name: '任务详情' })).toContainText('执行环境已释放');
     await snap('code-details-closed');
     await page.getByRole('button', { name: '关闭任务详情', exact: true }).click();
     await card.getByRole('button', { name: '再次使用' }).click();
     await expect(page.getByRole('switch', { name: '代码沙箱' })).toHaveCount(0);
-    await expect(page.getByText('代码：可复用绘图脚本 · v2')).toBeVisible();
+    await expect(page.getByText(`代码：${artifactTitle} · v2`)).toBeVisible();
     await page.reload();
-    await expect(page.getByText('代码：可复用绘图脚本 · v2')).toBeVisible();
+    await expect(page.getByText(`代码：${artifactTitle} · v2`)).toBeVisible();
     await page.getByRole('button', { name: '添加附件' }).click();
     await page.getByRole('menuitem', { name: '添加代码作品' }).click();
     await page.getByRole('button', { name: '历史版本' }).click();
     await page.getByRole('button', { name: '选择 v1', exact: true }).click();
-    await expect(page.getByText('代码：可复用绘图脚本 · v1')).toBeVisible();
+    await expect(page.getByText(`代码：${artifactTitle} · v1`)).toBeVisible();
     await context.setOffline(true);
     await page.reload().catch(() => {});
     await context.setOffline(false);
     await page.goto(origin + '/agent?c=' + conversation);
-    await expect(page.getByText('代码：可复用绘图脚本 · v1')).toBeVisible();
+    await expect(page.getByText(`代码：${artifactTitle} · v1`)).toBeVisible();
     await page.goto(origin + '/agent?c=' + process.env.DONTS_TEST_CODE_INITIAL_CONVERSATION);
-    const firstCard = page.getByRole('region', { name: '代码作品 可复用绘图脚本' });
+    const firstCard =
+      process.env.DONTS_TEST_REAL_MODEL === 'true'
+        ? page.getByRole('region', { name: /^代码作品 / }).first()
+        : page.getByRole('region', { name: '代码作品 可复用绘图脚本' });
     await expect(firstCard.getByText('已保存 · v1')).toBeVisible();
     await firstCard.getByRole('button', { name: '发布为技能' }).click();
     await page.getByRole('textbox', { name: '技能名称', exact: true }).fill('preview-code-skill');
@@ -146,16 +157,19 @@ try {
   checks.push('real browser narrow light/dark; composer remains in viewport; no horizontal overflow');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(origin + '/settings?section=agent&returnTo=/agent');
-  await expect(page.getByRole('region', { name: '个人代码技能' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '可复用技能' })).toBeVisible();
   if (process.env.DONTS_TEST_REAL_SANDBOX === 'true') {
     await expect(page.getByText('preview-code-skill', { exact: true })).toBeVisible();
     await snap('code-skill-settings');
-    await page.getByRole('button', { name: '撤销 preview-code-skill', exact: true }).click();
+    await page.getByRole('button', { name: '查看 preview-code-skill 详情', exact: true }).click();
+    await page.getByRole('button', { name: '撤销技能', exact: true }).click();
     await page.getByRole('button', { name: '确认撤销技能', exact: true }).click();
-    await expect(page.getByText('还没有发布个人代码技能。完成代码任务后，可从作品卡片发布。')).toBeVisible();
+    await expect(page.getByText('把完成的代码作品保存为技能，便于重复使用')).toBeVisible();
     await page.goto(origin + '/agent?c=' + conversation);
-    await page
-      .getByRole('region', { name: '代码作品 可复用绘图脚本' })
+    await (process.env.DONTS_TEST_REAL_MODEL === 'true'
+      ? page.getByRole('region', { name: /^代码作品 / }).first()
+      : page.getByRole('region', { name: '代码作品 可复用绘图脚本' })
+    )
       .getByRole('button', { name: '发布为技能' })
       .click();
     await page.getByRole('textbox', { name: '技能名称', exact: true }).fill('preview-code-skill');
@@ -166,6 +180,7 @@ try {
     await page.getByRole('button', { name: '完成', exact: true }).click();
     await page.goto(origin + '/settings?section=agent&returnTo=/agent');
     await expect(page.getByText('preview-code-skill', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '查看 preview-code-skill 详情', exact: true }).click();
     await expect(page.getByText(/固定版本 v2/)).toBeVisible();
     checks.push(
       'real browser unified settings revocation -> same-name explicit reactivation with current revoked revision -> fixed v2 server acknowledgement',

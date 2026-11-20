@@ -17,6 +17,7 @@ const sandboxStatusLabels: Record<string, string> = {
   not_started: '尚未使用执行环境',
   creating: '正在创建隔离环境',
   running: '正在隔离环境中运行',
+  idle: '执行环境热保持中',
   closing: '正在释放执行环境',
   closed: '执行环境已释放',
   failed: '执行环境启动失败',
@@ -39,10 +40,14 @@ export function TaskRow({
   onReuse,
   onRestartCapture,
   onReadCaptureText,
+  onOpenWorkspaceOutput,
+  onOpenWorkspaceFiles,
 }: {
   task: PersonalTask;
   codeApi?: CodeArtifactApi | undefined;
   onReuse?: ReuseCodeArtifact | undefined;
+  onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
+  onOpenWorkspaceFiles?: (() => void) | undefined;
   busy: boolean;
   cancel: (id: string) => Promise<void>;
   action: (task: PersonalTask, kind: 'resume' | 'edit', instruction?: string) => Promise<ActionOutcome>;
@@ -110,6 +115,7 @@ export function TaskRow({
         codeApi={codeApi}
         approvalScope={approvalScope}
         onReuse={onReuse}
+        onOpenWorkspaceOutput={onOpenWorkspaceOutput}
         busy={busy}
         pending={pendingEdit(task)}
         save={goal => action(task, 'edit', goal)}
@@ -186,6 +192,11 @@ export function TaskRow({
         }
         executionActions={
           <TooltipProvider>
+            {onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started' && (
+              <Button size="sm" variant="ghost" onClick={onOpenWorkspaceFiles}>
+                查看文件与终端
+              </Button>
+            )}
             <Tooltip content="执行详情">
               <IconButton
                 ref={detailsTrigger}

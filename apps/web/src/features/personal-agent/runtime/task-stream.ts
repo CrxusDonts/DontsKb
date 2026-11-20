@@ -5,6 +5,7 @@ export type TaskEvent = BackendComponents['schemas']['AgentEvent'];
 export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
   activityEvents?: TaskEvent[];
   closedMessages?: BackendComponents['schemas']['AgentStreamMessage'][];
+  sandboxCommands?: BackendComponents['schemas']['AgentSandboxCommand'][];
 };
 export class TaskResyncRequired extends Error {
   constructor() {
@@ -41,6 +42,8 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
       'code_artifact_ready',
       'code_artifact_failed',
       'workspace_checkpointed',
+      'workspace_output',
+      'sandbox_command',
     ].includes(String(value.kind)) ||
     !('payload' in value) ||
     typeof value.payload !== 'object' ||
@@ -121,6 +124,32 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     tasks = tasks.map(task =>
       task.id === current.id ? { ...task, activityEvents: [...(task.activityEvents ?? []), event] } : task,
     );
+  } else if (event.kind === 'workspace_output' && current && event.payload.sandbox?.output) {
+    const output = event.payload.sandbox.output;
+    tasks = tasks.map(task => {
+      if (task.id !== current.id) return task;
+      const existing = task.workspaceOutputs ?? [];
+      const index = existing.findIndex(item => item.relativePath === output.relativePath || item.id === output.id);
+      const workspaceOutputs =
+        index >= 0 ? existing.map((item, idx) => (idx === index ? output : item)) : [...existing, output];
+      return {
+        ...task,
+        ...(update ? { ...update, workspaceOutputs } : { workspaceOutputs }),
+      };
+    });
+  } else if (event.kind === 'sandbox_command' && current && event.payload.sandbox?.command) {
+    const command = event.payload.sandbox.command;
+    tasks = tasks.map(task => {
+      if (task.id !== current.id) return task;
+      const existing = task.sandboxCommands ?? [];
+      const index = existing.findIndex(item => item.callId === command.callId);
+      const sandboxCommands =
+        index >= 0 ? existing.map((item, idx) => (idx === index ? command : item)) : [...existing, command];
+      return {
+        ...task,
+        ...(update ? { ...update, sandboxCommands } : { sandboxCommands }),
+      };
+    });
   } else if (update !== undefined) {
     if (
       update.id !== event.taskId ||
@@ -134,6 +163,11 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       ...update,
       ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
       ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
+      ...(current?.sandboxCommands ? { sandboxCommands: current.sandboxCommands } : {}),
+      ...(current?.workspaceOutputs && update.workspaceOutputs === undefined
+        ? { workspaceOutputs: current.workspaceOutputs }
+        : {}),
+      ...(current?.inputAssets && update.inputAssets === undefined ? { inputAssets: current.inputAssets } : {}),
       ...(current?.currentMessageId && !update.currentMessageId
         ? { currentMessageId: current.currentMessageId, currentText: current.currentText }
         : {}),
@@ -184,6 +218,7 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
       return {
         ...task,
         ...(old?.closedMessages ? { closedMessages: old.closedMessages } : {}),
+        ...(old?.sandboxCommands ? { sandboxCommands: old.sandboxCommands } : {}),
         activityEvents: [
           ...new Map(
             [...(old?.activityEvents ?? []), ...(task.activityEvents ?? [])].map(event => [event.eventId, event]),

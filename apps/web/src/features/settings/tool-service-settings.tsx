@@ -11,7 +11,7 @@ import type {
   ToolServiceSettingsMutation,
 } from './tool-service-settings-api';
 
-type Draft = { enabled: boolean; apiKey: string; templateId: string; clearCredential: boolean };
+type Draft = { enabled: boolean; apiKey: string; templateId: string; clearCredential: boolean; allowInternet: boolean };
 type Conflict = 'read' | 'confirm' | null;
 export function ToolServiceSettingsPanel(props: { api: ToolServiceSettingsApi; scope: string }) {
   return <ScopedToolServices key={props.scope} api={props.api} />;
@@ -28,7 +28,13 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
   const name = provider === 'tavily' ? 'Tavily' : 'E2B';
   const id = useId();
   const [data, setData] = useState<ToolServiceSettings | null>(null);
-  const [draft, setDraft] = useState<Draft>({ enabled: false, apiKey: '', templateId: '', clearCredential: false });
+  const [draft, setDraft] = useState<Draft>({
+    enabled: false,
+    apiKey: '',
+    templateId: '',
+    clearCredential: false,
+    allowInternet: false,
+  });
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +65,13 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
         setConflict('confirm');
         setNotice('已读取最新版本，未保存内容和 Key 已保留。请确认后保存。');
       } else {
-        setDraft({ enabled: result.enabled, apiKey: '', templateId: result.templateId ?? '', clearCredential: false });
+        setDraft({
+          enabled: result.enabled,
+          apiKey: '',
+          templateId: result.templateId ?? '',
+          clearCredential: false,
+          allowInternet: provider === 'e2b' ? !!result.allowInternet : false,
+        });
       }
     } catch {
       if (mounted.current && current === sequence.current) setError('服务设置读取失败，请重试。');
@@ -96,6 +108,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
         apiKey: key || null,
         templateId: provider === 'e2b' ? template || null : null,
         clearCredential: draft.clearCredential,
+        ...(provider === 'e2b' ? { allowInternet: draft.allowInternet } : {}),
       };
     const current = ++sequence.current;
     setPending(body);
@@ -107,7 +120,13 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
       const result = await api.put(provider, body);
       if (!mounted.current || current !== sequence.current) return;
       setData(result);
-      setDraft({ enabled: result.enabled, apiKey: '', templateId: result.templateId ?? '', clearCredential: false });
+      setDraft({
+        enabled: result.enabled,
+        apiKey: '',
+        templateId: result.templateId ?? '',
+        clearCredential: false,
+        allowInternet: provider === 'e2b' ? !!result.allowInternet : false,
+      });
       setPending(null);
       setConflict(null);
       setNotice('已保存配置，未测试服务连通性。');
@@ -194,7 +213,14 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                   size="sm"
                   variant="ghost"
                   disabled={busy || !data.credentialStorageReady}
-                  onClick={() => change({ clearCredential: !draft.clearCredential, apiKey: '', enabled: false })}
+                  onClick={() =>
+                    change({
+                      clearCredential: !draft.clearCredential,
+                      apiKey: '',
+                      enabled: false,
+                      allowInternet: false,
+                    })
+                  }
                 >
                   {draft.clearCredential ? `撤销清除 ${name} Key` : `清除 ${name} Key`}
                 </Button>
@@ -210,20 +236,43 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
             )}
           </SettingsRow>
           {provider === 'e2b' && (
-            <SettingsRow
-              label="E2B 模板 ID"
-              htmlFor={`${id}-template`}
-              description="启用时必填，支持 1–100 位字母、数字、下划线或连字符。"
-            >
-              <Input
-                id={`${id}-template`}
-                className="max-w-[360px]"
-                value={draft.templateId}
-                disabled={busy || !data.credentialStorageReady}
-                aria-invalid={!templateValid}
-                onChange={event => change({ templateId: event.target.value })}
-              />
-            </SettingsRow>
+            <>
+              <SettingsRow
+                label="E2B 模板 ID"
+                htmlFor={`${id}-template`}
+                description="启用时必填，支持 1–100 位字母、数字、下划线或连字符。"
+              >
+                <Input
+                  id={`${id}-template`}
+                  className="max-w-[360px]"
+                  value={draft.templateId}
+                  disabled={busy || !data.credentialStorageReady}
+                  aria-invalid={!templateValid}
+                  onChange={event => change({ templateId: event.target.value })}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label="允许沙箱访问公网"
+                description="默认关闭（离线隔离）。开启后沙箱可访问公网以安装依赖或获取公开数据；仍禁止公网入站、不会传递 DontsKb 凭据或访问本机服务。仅对后续新创建的沙箱生效。"
+                control={
+                  <Switch
+                    aria-label="允许沙箱访问公网"
+                    checked={draft.allowInternet}
+                    disabled={busy || !data.credentialStorageReady || draft.clearCredential || !draft.enabled}
+                    onCheckedChange={allowInternet => change({ allowInternet })}
+                  />
+                }
+              >
+                {draft.enabled && draft.allowInternet && (
+                  <p
+                    role="status"
+                    className="m-0 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-warning"
+                  >
+                    风险提示：已开启公网出网权限，沙箱内代码将可以访问公开互联网资源。请勿将高敏感私密文件交由不可信脚本联网外发。
+                  </p>
+                )}
+              </SettingsRow>
+            </>
           )}
           <SettingsRow
             label="配置状态"

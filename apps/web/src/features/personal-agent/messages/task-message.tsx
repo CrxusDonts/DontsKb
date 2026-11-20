@@ -1,13 +1,15 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Copy, FileText, Globe, Inbox } from 'lucide-react';
+import { Copy, FileCode2, FileSpreadsheet, FileText, Globe, Image as ImageIcon, Inbox, Paperclip, PanelRight } from 'lucide-react';
 import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { formatAssetSize } from '../../assets/asset-node-view';
 import type { CodeArtifactApi } from '../code/code-artifact-api';
 import { CodeArtifactCard, type ReuseCodeArtifact } from '../code/code-artifact-card';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
+import { detectPreviewKind } from '../workspace/previewers/file-loader';
 import type { ExecutionApi } from './execution-item';
 import { MaterialViewer } from './material-viewer';
 import { readableParagraphs } from './readable-paragraphs';
@@ -148,12 +150,14 @@ export function TaskMessage({
   onReuse,
   approvalScope,
   recovery,
+  onOpenWorkspaceOutput,
 }: {
   task: PersonalTask;
   approvalScope?: string | undefined;
   recovery?: ReactNode;
   codeApi?: CodeArtifactApi | undefined;
   onReuse?: ReuseCodeArtifact | undefined;
+  onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   busy: boolean;
   pending: string | null;
   save: (goal: string) => Promise<ActionOutcome>;
@@ -250,7 +254,7 @@ export function TaskMessage({
   return (
     <>
       <div className="group flex flex-col items-end gap-1.5">
-        {!!task.materials.length && (
+        {(task.materials.length > 0 || (task.inputAssets?.length ?? 0) > 0) && (
           <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
             {task.materials
               .filter(m => m.documentId || m.captureId)
@@ -266,6 +270,18 @@ export function TaskMessage({
                   </span>
                 );
               })}
+            {(task.inputAssets ?? []).map(asset => (
+              <span
+                key={`input:${asset.assetId}`}
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-kb-line bg-kb-subtle px-2 py-1 text-xs text-kb-fg-muted"
+              >
+                <Paperclip aria-hidden className="size-3.5 shrink-0" />
+                <span className="max-w-44 truncate">{asset.fileName}</span>
+                <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">
+                  {formatAssetSize(asset.size)}
+                </span>
+              </span>
+            ))}
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
@@ -347,6 +363,45 @@ export function TaskMessage({
             </div>
           </>
         ) : null}
+        {(task.workspaceOutputs?.length ?? 0) > 0 && (
+          <section aria-label="任务产物" className="my-3 flex flex-wrap gap-2">
+            {task.workspaceOutputs!.map(output => {
+              const kind = detectPreviewKind(output.fileName, output.contentType);
+              const Icon =
+                kind === 'html'
+                  ? Globe
+                  : kind === 'image' || kind === 'svg'
+                    ? ImageIcon
+                    : kind === 'csv'
+                      ? FileSpreadsheet
+                      : kind === 'markdown'
+                        ? FileText
+                        : FileCode2;
+              return onOpenWorkspaceOutput ? (
+                <button
+                  key={output.id}
+                  type="button"
+                  onClick={() => onOpenWorkspaceOutput(output.id)}
+                  className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:border-kb-primary/40 hover:bg-kb-subtle pointer-coarse:min-h-11"
+                >
+                  <Icon aria-hidden className="size-4 shrink-0 text-kb-primary" />
+                  <span className="min-w-0 truncate font-medium">{output.fileName}</span>
+                  <span className="shrink-0 tabular-nums text-kb-fg-faint">{formatAssetSize(output.size)}</span>
+                  <PanelRight aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                </button>
+              ) : (
+                <span
+                  key={output.id}
+                  className="inline-flex max-w-full items-center gap-2 rounded-kb-control border border-kb-line bg-kb-subtle px-3 py-1.5 text-xs text-kb-fg-muted"
+                >
+                  <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                  <span className="min-w-0 truncate">{output.fileName}</span>
+                  <span className="shrink-0 tabular-nums text-kb-fg-faint">{formatAssetSize(output.size)}</span>
+                </span>
+              );
+            })}
+          </section>
+        )}
         {codeApi &&
           onReuse &&
           task.codeArtifacts?.map(artifact => (

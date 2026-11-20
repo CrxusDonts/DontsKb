@@ -16,6 +16,7 @@ const settings = (provider: 'tavily' | 'e2b', extra = {}) => ({
   templateId: null,
   credentialStorageReady: true,
   available: false,
+  allowInternet: false,
   ...extra,
 });
 function fake(extra = {}) {
@@ -79,7 +80,7 @@ describe('personal tool service settings', () => {
     render(<ToolServiceSettingsPanel api={api} scope="owner" />);
     const panel = group('E2B 代码沙箱');
     fireEvent.change(await panel.findByLabelText('E2B API Key'), { target: { value: 'test-e2b' } });
-    fireEvent.click(panel.getByRole('switch'));
+    fireEvent.click(panel.getByRole('switch', { name: '启用 E2B' }));
     const save = panel.getByRole('button', { name: '保存 E2B' });
     expect(save).toBeDisabled();
     fireEvent.change(panel.getByLabelText('E2B 模板 ID'), { target: { value: 'bad/template' } });
@@ -87,8 +88,41 @@ describe('personal tool service settings', () => {
     fireEvent.change(panel.getByLabelText('E2B 模板 ID'), { target: { value: 'my_template-1' } });
     fireEvent.click(save);
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith('e2b', expect.objectContaining({ templateId: 'my_template-1' })),
+      expect(api.put).toHaveBeenCalledWith(
+        'e2b',
+        expect.objectContaining({ templateId: 'my_template-1', allowInternet: false }),
+      ),
     );
+  });
+  it('supports E2B sandbox internet switch with risk warning and resets it when clearing key', async () => {
+    const api = fake({ credentialConfigured: true, enabled: true, templateId: 'tpl-1', revision: 2 });
+    render(<ToolServiceSettingsPanel api={api} scope="owner" />);
+    const panel = group('E2B 代码沙箱');
+    const netSwitch = await panel.findByRole('switch', { name: '允许沙箱访问公网' });
+    expect(netSwitch).not.toBeChecked();
+    expect(panel.queryByText(/风险提示/)).toBeNull();
+    fireEvent.click(netSwitch);
+    expect(netSwitch).toBeChecked();
+    expect(panel.getByText(/风险提示/)).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: '保存 E2B' }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        'e2b',
+        expect.objectContaining({ enabled: true, allowInternet: true, templateId: 'tpl-1' }),
+      ),
+    );
+    fireEvent.click(panel.getByRole('button', { name: '清除 E2B Key' }));
+    expect(netSwitch).not.toBeChecked();
+    expect(netSwitch).toBeDisabled();
+    expect(panel.queryByText(/风险提示/)).toBeNull();
+  });
+  it('hides E2B internet risk warning when E2B itself is toggled off', async () => {
+    const api = fake({ credentialConfigured: true, enabled: true, allowInternet: true, templateId: 'tpl-1', revision: 3 });
+    render(<ToolServiceSettingsPanel api={api} scope="owner" />);
+    const panel = group('E2B 代码沙箱');
+    expect(await panel.findByText(/风险提示/)).toBeVisible();
+    fireEvent.click(panel.getByRole('switch', { name: '启用 E2B' }));
+    expect(panel.queryByText(/风险提示/)).toBeNull();
   });
   it('disables saving when deployment credential storage is unavailable', async () => {
     render(<ToolServiceSettingsPanel api={fake({ credentialStorageReady: false })} scope="owner" />);

@@ -102,6 +102,8 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | POST `/tasks/{id}/resume` | 明确继续并授权新预算；不复活已取消任务 |
 | GET `/context-documents?q=…` | 本人活动文章候选 |
 | GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页 |
+| GET `/tasks/{id}/workspace` | 归属隔离的任务工作区只读聚合（输入资产、工作区产物、文件树与终端命令日志） |
+| POST `/tasks/{id}/promote-code-artifact` | 将任务工作区产物与脚本一键固化为正式不可变代码作品（缺环境文件时自动合成 `requirements.txt`） |
 | GET `/proposals/{id}` | 归属隔离的不可变完整候选与回执 |
 | POST `/proposals/{id}/confirm` | digest与operationId确认；不接收客户端重构操作 |
 | POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
@@ -145,7 +147,7 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
 
 已接入format_text、块包装/转换、列表、分栏和表格便捷语义操作，服务端编译为既有正式内容操作后冻结。`read_block_source`读取已保存块的真实源码并冻结为任务材料；`prepare_document_artifact`校验和准备Mermaid、draw.io、HTML；`inspect_document_artifact`检查报告和完整源分页。draw.io支持新建与整图替换，保留全部页，不提供cell编辑。
 
-新/替换作品必须引用当前目标READY作品；模型不能自行填写资产ID绕过证明。Mermaid和draw.io使用固定断网运行包实际渲染PNG；HTML只核实结构和外部资源声明，不在服务器执行脚本。提案卡展示全部页、按需完整源码和校验限制；HTML默认暂停，主动运行才创建既有隔离预览。私有源码/PNG沿统一鉴权资产客户端，预览失败禁用确认并允许重试。正式确认把作品绑定、正文CAS、历史资源与回执放在同一事务。
+新/替换作品必须引用当前目标READY作品；模型不能自行填写资产ID绕过证明。Mermaid和draw.io使用固定断网运行包实际渲染PNG；业务服务器始终不执行HTML脚本，账号未配置E2B时HTML仅核实结构和外部资源声明，已配置E2B时可通过离线E2B Playwright（`render.cjs`）渲染有界PNG回传模型视觉自检（不受账号公网开关影响）。提案卡展示全部页、按需完整源码和校验限制；审批中的HTML默认暂停，主动运行才创建既有隔离预览。私有源码/PNG沿统一鉴权资产客户端，预览失败禁用确认并允许重试。正式确认把作品绑定、正文CAS、历史资源与回执放在同一事务。
 
 后端实际图形准备需要配置固定镜像身份`BACKEND_AGENT_ARTIFACT_RENDERER_IMAGE`；缺环境返回unavailable，不能伪造已渲染。
 
@@ -188,11 +190,11 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 ## 显式 E2B 代码任务
 
-代码能力已经接入backend/ Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。材料菜单可选择已有代码作品，任务只携带executionInputs中的inputAssetIds与固定reuse版本。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡可查看完整版本、纯文本源码/HTML/SVG、有界 PNG，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
+代码能力已经接入backend/ Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。Composer 支持通过 `+` 菜单或拖拽上传本地文件（直传私有资产，单文件最多 6 MiB、每任务最多 5 个），并与材料菜单选择的已有代码作品合并携带于 `executionInputs`（`inputAssetIds` 与固定 `reuse` 版本并存，不相互覆盖）。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡与右侧工作台可查看完整版本、纯文本源码/HTML/SVG、有界 PNG 与工作区产物，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
 
-个人代码技能从作品卡显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 sandbox_state/code_artifact_ready/code_artifact_failed/workspace_checkpointed 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
+个人代码技能从作品卡或工作台显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 `sandbox_state`、`code_artifact_ready`、`code_artifact_failed`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
 
-Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 backend-openapi.yaml 为准；通用代码的模板、独立状态主密钥、实际 S3 目录和真实验收报告在backend/ 的 docs/features/agent-sandbox.md 与 docs/verification/2026-11-14-agent-sandbox.md。本次评审修复与重跑另见backend/ 的 docs/verification/2026-11-14-agent-sandbox-review.md。超长“再次使用”不会在用户删字后自动重放；任务详情按 not_started/creating/running/closing/closed/failed/unknown 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 `packages/api-client/backend-openapi.yaml` 为准；通用代码的模板、独立状态主密钥、实际 S3 目录、可控出网与热保活边界见[E2B 代码执行与可复用作品](../backend/docs/features/agent-sandbox.md)，真实验收报告见[沙箱实现报告](../backend/docs/verification/2026-11-14-agent-sandbox.md)与[评审修复报告](../backend/docs/verification/2026-11-14-agent-sandbox-review.md)。超长“再次使用”不会在用户删字后自动重放；任务详情与工作台按 `not_started`/`creating`/`running`/`idle`/`closing`/`closed`/`failed`/`unknown` 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
 
 按需执行移除旧sandbox.enabled协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用v2协议键，旧v1记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP正式写入仍须原审批。
 
@@ -258,6 +260,8 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 
 「设置 → 连接与授权」管理本人 Tavily/E2B 的启用状态、API Key 及 E2B 模板。Key不回显，只在输入表单/请求内存短暂持有；留空保留，清除需明确操作。未知保存沿原operation重试，修订冲突读取最新版后再单独确认。可用提示仅代表本地配置完整，不代表真实供应商连通性。任务绑定启动时的版本，停用后阻止新调用但允许清理旧沙箱。模型只使用个人页面配置，未配置时没有环境模型回退。
 
+E2B 分组另提供「允许沙箱访问公网」（`allowInternet`）开关，默认关闭（离线隔离），Tavily 禁止开启。开启后在行内显示风险提示，服务端仅放开沙箱出网（如安装依赖或拉取公开数据），仍强制禁止公网入站（`allowPublicTraffic: false`）、启用 `secure: true`、不传递业务凭据，且 `E2bArtifactRenderer` 的图表与 HTML 视觉渲染始终强制离线。`GET /api/v1/agent/sandbox/capabilities` 返回 `internetEnabled` 反映当前生效状态；清除 E2B Key 时联动重置该开关。
+
 
 ## Agent 结果与会话入口
 
@@ -266,3 +270,22 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 会话按本地日期分组：今天默认展开，其余默认折叠。进入会话时展开它所在的分组，手动折叠状态按 API origin 与用户隔离保存在本地；列表更新保持用户选择。搜索临时展开匹配分组，清空搜索后恢复此前状态。
 
 回答由 Java Agent 的角色提示词约定：先说明用户目标的实际结果，内部引用、参数和回执字段留在执行详情；用户要求排查时提供相关证据。前端直接呈现模型回答。回收站从账户菜单进入，既有 `section=trash` 地址继续可用，设置分类列表不再重复提供入口。
+
+## 任务工作台与沙箱文章桥
+
+完整页 `/agent` 在桌面视口（`≥1024px`）升级为左对话 + 右侧 `WorkspacePane` 左右分栏，支持指针拖拽与键盘调宽并按本地偏好持久化；无输入文件、产物或待审提案时保持安静居中单栏，任务产出文件、附带本地文件或点击提案审阅时自动展开，用户手动收起后同一任务内不再强行弹回，仅在顶栏按钮显示数量角标。窄屏（`<1024px`）切换为右侧 `Sheet`（视口缩至移动端时自动保护对话区不被模态遮挡）。文章页与收集箱的 ⌘J 340px 情境面板保持不变。
+
+`WorkspacePane` 顶栏展示沙箱状态与离线/可联网徽标、多任务切换及三个视图：
+- **产物**：顶部横滑切换工作区产物与待审文章提案。支持 HTML 隔离预览/源码切换（复用 `HtmlPreview`：`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`，默认禁用外部资源）、PNG/JPEG/WebP/GIF 与通过 `<img>` 惰性渲染的 SVG 预览（不内联 DOM、支持缩放与浅/深/跟随主题底色及 SVG 源码）、Markdown 阅读/源码、CSV/TSV 有界表格（512 KiB / 200 行 / 50 列上限）与代码高亮（256 KiB 有界截断），超限或二进制文件提供下载原文件入口。底部操作条提供下载、复制、「写入文章」（回流正规提案审批，不绕过确认）与「另存为可复用技能」（调用 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 并复用 `CodeSkillPublisher`）。完整页的文章提案通过外部宿主内联审阅，保留原草稿保护、协调保存、外部写入锁与 `Escape` 焦点回归。
+- **输入**：按本地上传文件、关联文章与收集卡片分组展示，支持内联快速预览与下载。
+- **文件与终端**：展示 `/outputs`、`/inputs` 与工作区只读文件树（窄屏转为文件选择下拉），下方为可折叠终端命令日志，呈现命令摘要、耗时与退出码语义徽标。
+
+Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、每任务最多 5 个），直传私有资产并在草稿中保留待发送文件芯片，提交时将 `inputAssetIds` 与已选代码作品的 `reuse` 合并写入 `executionInputs`（受 `frozenInput`、引导与固定工作流保护）。服务端将本地文件按清洗后的可读文件名投影至只读 `inputs/files/`（保留安全扩展名、重名消歧，拦截路径穿越及 `.env`/`.ssh` 等敏感名），关联文章同步提取内嵌 `assetImage` 至 `_assets/`；任务中途新读取的文章或收集卡片支持增量同步，模型也可显式调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
+
+命令检查点与任务收尾自动扫描 `outputs/` 及工作区脚本（单文件上限 6 MiB、每任务最多 32 个），按 `sha256` 去重写入私有 S3 资产并推送 SSE `workspace_output` 与 `sandbox_command` 事件；模型也可调用 `publish_workspace_output(sandboxPath)` 将指定文件立即发布到右侧工作台。前端按需读取 `GET /api/v1/agent/tasks/{id}/workspace` 聚合输入、产物、文件树与命令日志，并通过 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 一键固化为正式不可变代码作品（缺环境文件时自动合成 `requirements.txt`）。
+
+沙箱与文章支持双向桥接：`prepare_document_artifact` 新增 `ArtifactKind.IMAGE`（仅接受 `sandboxPath`，经 `ImageIO` 校验像素与格式后入库私有资产并生成原生 `assetImage` 块），`mermaid`/`drawio`/`html` 同样支持经 `sandboxPath` 直接读取沙箱文件；当账号已配置 E2B 时，`kind=html` 会调用离线 Playwright（`render.cjs`）渲染有界 PNG 回传模型视觉自检。新建与编辑文章分别支持 `prepare_document_create(format=markdown, markdownSandboxPath=...)`（解析 `![alt](dontskb-artifact:<ref>)` 拼接原生块）与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 操作；所有正式文章写入仍必须经过不可变提案与用户确认，不绕过审批或 CAS。
+
+任务正常结束或等待审批暂停时，后端将活动 E2B 实例转入 `idle` 热保活（最长 5 分钟，不超过原实例期限，仍受单账号唯一槽位约束）。同会话内且 `templateId`、`credentialVersion`、`allowInternet` 一致的后续任务直接复用远端实例免重建；切换会话、变更配置或超时则主动驱逐并由回收器清理。
+
+前端工作台 E2E 位于 `apps/web/tests/e2e/redesign/agent-workspace.spec.ts`（全 Mock API，覆盖 1440px 分栏、富预览器、提案内联审阅、本地上传、暗色模式与 375px 抽屉）；需要 PostgreSQL/MinIO 容器的集成测试及需 `TEST_REAL_E2B=true` 的真实 E2B 远端验收需单独启动对应环境执行，详见[E2B 代码执行与可复用作品](../backend/docs/features/agent-sandbox.md)。
