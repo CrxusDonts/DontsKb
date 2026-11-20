@@ -7,12 +7,14 @@ Bearer 账号，统一 `{code,desc,data}` 响应，不返回 owner、对象键�
 
 ## 接口
 
-| 接口                                       | 输入                                                                              | 结果                                          |
-|--------------------------------------------|-----------------------------------------------------------------------------------|-----------------------------------------------|
-| `POST /api/v1/captures`                    | 必填 `clientOperationId,rawText`，可选 `source,sourceUrl,userTitle,note,assetIds` | 201，完整初始卡片及 Location                  |
-| `GET /api/v1/captures/{id}`                | 本人卡片标识                                                                      | 200，完整材料与关联页面摘要，回收卡片仍可查看 |
-| `GET /api/v1/captures`                     | `organizationState,trashed,kind,source,q,page,pageSize`                           | 200，`{items,total,page,pageSize}`            |
-| `PATCH /api/v1/captures/{id}`              | `baseRevision` 及至少一项 `userTitle,note`                                        | 200，缺省保留，显式 null 清空，修订增加一     |
+| 接口                                       | 输入                                                                                     | 结果                                          |
+|--------------------------------------------|------------------------------------------------------------------------------------------|-----------------------------------------------|
+| `POST /api/v1/captures`                    | 必填 `clientOperationId,rawText`，可选 `source,sourceUrl,userTitle,note,assetIds,tags`   | 201，完整初始卡片及 Location                  |
+| `GET /api/v1/captures/{id}`                | 本人卡片标识                                                                             | 200，完整材料、标签与关联页面摘要，回收可查   |
+| `GET /api/v1/captures`                     | `organizationState,trashed,kind,source,tag,q,page,pageSize`                              | 200，`{items,total,page,pageSize}`            |
+| `GET /api/v1/captures/tags`                | 无                                                                                       | 200，本人使用中标签与未回收卡片计数（上限200）|
+| `GET /api/v1/captures/{id}/related-documents` | `limit`（1..5，缺省 3）                                                               | 200，站内确定性相关页面建议与同链接重复提示   |
+| `PATCH /api/v1/captures/{id}`              | `baseRevision` 及至少一项 `userTitle,note,tags`                                          | 200，缺省保留，标题/备注 null 清空，标签整替  |
 | `POST /api/v1/captures/{id}/trash`         | `baseRevision`                                                                    | 200，移入回收站                               |
 | `POST /api/v1/captures/{id}/restore`       | `baseRevision`                                                                    | 200，从回收站恢复                             |
 | `POST /api/v1/captures/{id}/archive`       | `baseRevision`                                                                    | 200，归档并记录原整理状态                     |

@@ -8,7 +8,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Copy, Download, Ellipsis, FilePlus2, FileUp, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CodeArtifact, CodeArtifactApi } from '../code/code-artifact-api';
 import { CodeSkillPublisher } from '../code/code-skill-publisher';
 import { downloadAssetById, triggerBytesDownload } from './previewers/file-loader';
@@ -34,6 +34,16 @@ export function OutputActionBar({
   const [promoting, setPromoting] = useState(false);
   const [status, setStatus] = useState('');
   const [publishArtifact, setPublishArtifact] = useState<CodeArtifact | null>(null);
+
+  useEffect(() => {
+    setStatus('');
+  }, [output.id]);
+
+  useEffect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(''), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   async function handleDownload() {
     if (downloading) return;

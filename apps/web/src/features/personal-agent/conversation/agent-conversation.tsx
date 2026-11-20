@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
-import { ArrowDown, LoaderCircle } from 'lucide-react';
+import { ArrowDown, FileText, Inbox, Lightbulb, ListChecks, LoaderCircle, Search, SpellCheck } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
@@ -17,6 +17,9 @@ export interface AgentConversationProps {
   externalReviewHost?: ExternalReviewHost | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
+  onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  activeWorkspaceOutputId?: string | null | undefined;
+  scrollToTaskRequest?: { taskId: string; seq: number } | null | undefined;
   externalStarter?: { id: string; text: string; append?: boolean } | undefined;
   onExternalStarterConsumed?: (() => void) | undefined;
   agent: ReturnType<typeof usePersonalAgent>;
@@ -24,6 +27,7 @@ export interface AgentConversationProps {
   onClearFocus?: (() => void) | undefined;
   currentDocument?: { id: string; title: string; revision: number } | undefined;
   currentCapture?: { id: string; title: string; revision: number } | undefined;
+  currentCaptures?: { id: string; title: string; revision: number }[] | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   selection?: AgentSelection | undefined;
   onSelectionConsumed?: (() => void) | undefined;
@@ -46,11 +50,15 @@ function AgentConversationContent({
   onClearFocus,
   currentDocument,
   currentCapture,
+  currentCaptures,
   beforeConfirm,
   selection,
   onSelectionConsumed,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
+  onOpenWorkspaceFile,
+  activeWorkspaceOutputId,
+  scrollToTaskRequest,
   externalStarter,
   onExternalStarterConsumed,
 }: AgentConversationProps) {
@@ -105,6 +113,7 @@ function AgentConversationContent({
     append?: boolean;
     reuse?: CodeArtifact | undefined;
     document?: { id: string; title: string } | undefined;
+    captures?: { id: string; title: string }[] | undefined;
     workflow?: AgentDocumentWorkflow | undefined;
     autoSend?: boolean | undefined;
     conversationId: string;
@@ -267,9 +276,36 @@ function AgentConversationContent({
     });
     onExternalStarterConsumed?.();
   }, [externalStarter?.id, agent.conversationId, onExternalStarterConsumed]);
+  const handledScrollSeq = useRef<number>(0);
+  useEffect(() => {
+    if (!scrollToTaskRequest || handledScrollSeq.current === scrollToTaskRequest.seq) return;
+    const row = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find(
+      node => node.dataset.rowKey === scrollToTaskRequest.taskId,
+    );
+    if (!row) return;
+    handledScrollSeq.current = scrollToTaskRequest.seq;
+    alignedTarget.current = null;
+    follow.current = false;
+    returning.current = false;
+    setAway(true);
+    row.scrollIntoView?.({
+      block: 'start',
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [scrollToTaskRequest, tasks.length]);
   async function suggest(text: string) {
     const id = agent.conversationId ?? (await agent.create(initialSelection));
-    if (id) setStarter({ id: crypto.randomUUID(), conversationId: id, text });
+    if (id) {
+      const attachedCaptures = currentCaptures?.length
+        ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+        : undefined;
+      setStarter({
+        id: crypto.randomUUID(),
+        conversationId: id,
+        text,
+        ...(attachedCaptures ? { captures: attachedCaptures } : {}),
+      });
+    }
   }
   async function organizeCapture() {
     if (!currentCapture || creating.current || agent.busy) return;
@@ -359,9 +395,9 @@ function AgentConversationContent({
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-16"
           onClickCapture={event => {
-            if (event.target instanceof Element && event.target.closest('summary')) {
+            if (event.target instanceof Element && event.target.closest('summary, [data-cot-trigger]')) {
               alignedTarget.current = null;
               follow.current = false;
               returning.current = false;
@@ -392,7 +428,7 @@ function AgentConversationContent({
             setAway(!follow.current);
           }}
         >
-          <div ref={content}>
+          <div ref={content} className={tasks.length || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'}>
             {agent.conversationId && !agent.snapshot ? (
               !agent.error && (
                 <div
@@ -405,7 +441,7 @@ function AgentConversationContent({
                 </div>
               )
             ) : tasks.length ? (
-              tasks.map(task => (
+              tasks.map((task, index) => (
                 <TaskRow
                   key={task.id}
                   task={task}
@@ -414,6 +450,11 @@ function AgentConversationContent({
                     onOpenWorkspaceOutput ? outputId => onOpenWorkspaceOutput(task.id, outputId) : undefined
                   }
                   onOpenWorkspaceFiles={onOpenWorkspaceFiles ? () => onOpenWorkspaceFiles(task.id) : undefined}
+                  onOpenWorkspaceFile={
+                    onOpenWorkspaceFile ? filePath => onOpenWorkspaceFile(task.id, filePath) : undefined
+                  }
+                  activeWorkspaceOutputId={activeWorkspaceOutputId}
+                  isLatest={index === tasks.length - 1}
                   onReuse={(artifact, mode) => {
                     if (agent.conversationId)
                       setStarter({
@@ -463,7 +504,7 @@ function AgentConversationContent({
                 />
               ))
             ) : (
-              <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-12 text-center">
                 <h2 className="text-lg font-semibold">{currentCapture ? '整理这张卡片' : '今天想完成什么？'}</h2>
                 <p className="text-sm text-kb-fg-muted">
                   {currentCapture ? currentCapture.title : '描述你的问题或想做的事。'}
@@ -473,10 +514,29 @@ function AgentConversationContent({
                 )}
                 {!currentCapture && (
                   <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
-                    {(currentDocument
-                      ? ['总结这个页面', '检查这篇文章的错别字', '整理这篇文章的要点']
-                      : ['解释一个概念', '帮我整理收集箱里的卡片', '查找知识库中的资料']
-                    ).map(text => (
+                    {(currentCaptures?.length
+                      ? [
+                          {
+                            text: `综合这 ${currentCaptures.length} 张收集卡片，提炼核心要点并起草一篇新文章`,
+                            Icon: FileText,
+                          },
+                          {
+                            text: '梳理这些碎片的共同主题，并建议关联到哪些已有页面',
+                            Icon: ListChecks,
+                          },
+                        ]
+                      : currentDocument
+                        ? [
+                            { text: '总结这个页面', Icon: FileText },
+                            { text: '检查这篇文章的错别字', Icon: SpellCheck },
+                            { text: '整理这篇文章的要点', Icon: ListChecks },
+                          ]
+                        : [
+                            { text: '解释一个概念', Icon: Lightbulb },
+                            { text: '帮我整理收集箱里的卡片', Icon: Inbox },
+                            { text: '查找知识库中的资料', Icon: Search },
+                          ]
+                    ).map(({ text, Icon }) => (
                       <Button
                         key={text}
                         variant="secondary"
@@ -484,6 +544,7 @@ function AgentConversationContent({
                         disabled={agent.busy}
                         onClick={() => void suggest(text)}
                       >
+                        <Icon aria-hidden className="size-3.5 text-kb-primary" />
                         {text}
                       </Button>
                     ))}
@@ -523,11 +584,11 @@ function AgentConversationContent({
           </div>
         </div>
         {away && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
             <Button
               size="sm"
-              variant="secondary"
-              className="pointer-events-auto shadow-kb-card"
+              variant="ghost"
+              className="pointer-events-auto kb-glass h-8 rounded-full border border-kb-line px-3 text-xs text-kb-fg shadow-kb-card hover:bg-kb-subtle"
               onClick={() => {
                 onClearFocus?.();
                 follow.current = true;
@@ -539,7 +600,7 @@ function AgentConversationContent({
                 });
               }}
             >
-              <ArrowDown aria-hidden />
+              <ArrowDown aria-hidden className="size-3.5" />
               回到最新
             </Button>
           </div>
@@ -614,6 +675,11 @@ function AgentConversationContent({
           onSearchCaptures={searchCaptures}
           currentDocument={currentDocument}
           currentCapture={currentCapture}
+          initialCaptures={
+            currentCaptures?.length
+              ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+              : undefined
+          }
         />
       )}
     </div>

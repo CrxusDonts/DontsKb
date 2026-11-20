@@ -28,12 +28,19 @@ export function AgentPanel({
   onClose: () => void;
   onOpenFullPage?: ((href: string) => void) | undefined;
 }) {
-  const agent = usePersonalAgent(
-    undefined,
-    undefined,
-    props.currentCapture ? `capture:${props.currentCapture.id}` : undefined,
-  );
+  const captureSelectionContext = props.currentCapture
+    ? `capture:${props.currentCapture.id}`
+    : props.currentCaptures?.length
+      ? `captures:${props.currentCaptures.map(item => item.id).sort().join(',')}`
+      : undefined;
+  const agent = usePersonalAgent(undefined, undefined, captureSelectionContext);
   const navigate = useNavigate();
+  const isCaptureContext = Boolean(props.currentCapture || props.currentCaptures?.length);
+  const defaultTitle = props.currentCaptures?.length
+    ? `整理 ${props.currentCaptures.length} 张收集卡片`
+    : props.currentCapture
+      ? '整理卡片'
+      : 'Agent';
   return (
     <TooltipProvider>
       <section
@@ -45,9 +52,7 @@ export function AgentPanel({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="min-w-0 flex-1 justify-start">
-                <span className="truncate">
-                  {agent.snapshot?.conversation.title ?? (props.currentCapture ? '整理卡片' : 'Agent')}
-                </span>
+                <span className="truncate">{agent.snapshot?.conversation.title ?? defaultTitle}</span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
@@ -56,8 +61,8 @@ export function AgentPanel({
                 <Plus aria-hidden />
                 新对话
               </DropdownMenuItem>
-              {!props.currentCapture && (agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
-              {!props.currentCapture &&
+              {!isCaptureContext && (agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
+              {!isCaptureContext &&
                 agent.list.data?.slice(0, 10).map(c => (
                   <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
                     {c.title}
@@ -97,21 +102,25 @@ export function ContextAgentSidebar({
   embedded = false,
   document,
   capture,
+  captures,
   onClose,
   beforeConfirm,
 }: {
   embedded?: boolean;
   document?: { id: string; title: string; revision: number } | undefined;
   capture?: { id: string; title: string; revision: number } | undefined;
+  captures?: { id: string; title: string; revision: number }[] | undefined;
   onClose: () => void;
   onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
 }) {
+  const panelKey = capture?.id ?? (captures?.length ? captures.map(item => item.id).sort().join(',') : undefined);
   const content = (
     <AgentPanel
-      key={capture?.id}
+      key={panelKey}
       currentDocument={document}
       currentCapture={capture}
+      currentCaptures={captures}
       onClose={onClose}
       beforeConfirm={beforeConfirm}
     />

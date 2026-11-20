@@ -7,7 +7,14 @@ import tarfile
 import unicodedata
 
 ROOT = Path('/home/user/workspace')
-EXCLUDED = {'inputs', 'skills', 'node_modules', '__pycache__', '.venv', 'venv', '.git', '.cache', '.ssh', '.aws'}
+EXCLUDED = {
+    'inputs', 'skills', '.ssh', '.aws',
+    '.cache', '.matplotlib', '.config', '.local', '.fontconfig',
+    '.npm', '.pnpm-store', '.yarn', '.pip',
+    '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.ipynb_checkpoints',
+    'node_modules', '.venv', 'venv', '.git',
+    '.playwright', '.puppeteer', '.tmp',
+}
 files = []
 total = 0
 for parent, directories, names in os.walk(ROOT, followlinks=False):
@@ -27,7 +34,7 @@ for parent, directories, names in os.walk(ROOT, followlinks=False):
             raise ValueError('workspace_type')
         total += info.st_size
         if len(files) >= 32 or total > 6 * 1024 * 1024:
-            raise ValueError('workspace_limit')
+            raise ValueError(f'workspace_limit:files={len(files) + 1},total_bytes={total}')
         files.append((path, relative, info.st_size))
 with tarfile.open(sys.argv[1], 'w', format=tarfile.PAX_FORMAT) as archive:
     for path, relative, size in sorted(files, key=lambda value: value[1]):
@@ -38,5 +45,6 @@ with tarfile.open(sys.argv[1], 'w', format=tarfile.PAX_FORMAT) as archive:
             entry = tarfile.TarInfo(relative)
             entry.size, entry.mode = size, 0o600
             archive.addfile(entry, content)
-if Path(sys.argv[1]).stat().st_size > 6 * 1024 * 1024:
-    raise ValueError('workspace_limit')
+tar_size = Path(sys.argv[1]).stat().st_size
+if tar_size > 6 * 1024 * 1024:
+    raise ValueError(f'workspace_limit:tar_bytes={tar_size}')

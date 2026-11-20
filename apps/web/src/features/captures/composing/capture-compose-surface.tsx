@@ -1,9 +1,11 @@
 import { backendData } from '@dontskb/api-client';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { platformStorageName } from '../../../platform/storage-scope';
+import { createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
-import { createCaptureWriterApi } from '../capture-api';
+import { captureKeys, createCaptureApi, createCaptureWriterApi } from '../capture-api';
 import { CaptureComposer } from './capture-composer';
 import { CaptureStore } from './capture-store';
 import { QuickCaptureBar, type QuickCaptureHandle } from './quick-capture-bar';
@@ -21,6 +23,15 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
   const [error, setError] = useState('');
   const client = useBackendClient();
   const api = useMemo(() => createCaptureWriterApi(client), [client]);
+  const assetApi = useMemo(() => createAssetApi(client), [client]);
+  const readApi = useMemo(() => createCaptureApi(client), [client]);
+  const tagSuggestions = useQuery({
+    queryKey: captureKeys.tags,
+    queryFn: ({ signal }) => readApi.listTags!(signal),
+    enabled: Boolean(store && quick),
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
+  });
   useEffect(() => {
     const controller = new AbortController();
     const isCurrent = authSession.createSessionGuard();
@@ -70,6 +81,8 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
           ref={quickInput}
           store={store}
           api={api}
+          assetApi={assetApi}
+          existingTags={Array.isArray(tagSuggestions.data) ? tagSuggestions.data.map(item => item.name) : undefined}
           suspended={open}
           disabled={disabled}
           onExpand={() => setOpen(true)}

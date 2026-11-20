@@ -18,6 +18,8 @@ export interface CaptureDraft {
   rawText: string;
   userTitle: string;
   note: string;
+  tags?: string[] | undefined;
+  dismissedTags?: string[] | undefined;
   assetIds: string[];
   uploads: CaptureUploadDraft[];
   /** Keep confirmed upload bytes until the card receipt, so expired assets can be reuploaded. */
@@ -99,6 +101,8 @@ function comparable(draft: CaptureDraft): string {
     rawText: draft.rawText,
     userTitle: draft.userTitle,
     note: draft.note,
+    ...(draft.tags?.length ? { tags: draft.tags } : {}),
+    ...(draft.dismissedTags?.length ? { dismissedTags: draft.dismissedTags } : {}),
     assetIds: draft.assetIds,
     uploads: draft.uploads.map(upload => ({ id: upload.id, status: upload.status })),
     completedUploads: (draft.completedUploads ?? []).map(upload => ({ id: upload.id, assetId: upload.assetId })),
@@ -125,6 +129,7 @@ function forkDraft(draft: CaptureDraft): CaptureDraft {
             userTitle: draft.userTitle,
             note: draft.note,
             assetIds: draft.assetIds,
+            ...(draft.submission.tags?.length ? { tags: draft.submission.tags } : {}),
             source: draft.submission.source,
           },
         }

@@ -136,3 +136,53 @@ it('aborts an in-flight continuation when the viewer closes', async () => {
   view.unmount();
   expect(signal?.aborted).toBe(true);
 });
+
+it('renders structured card items with safe external links and expandable raw text without JSON parsing', async () => {
+  const card = {
+    kind: 'web_search' as const,
+    subtitle: 'example.com · 2 个来源',
+    summary: '结构化摘要内容',
+    url: 'https://example.com/overview',
+    items: [
+      {
+        title: '可信结果',
+        url: 'https://example.com/a',
+        domain: 'example.com',
+        snippet: '结果片段 A',
+      },
+      {
+        title: '非法协议结果',
+        url: 'data:text/html,<script>alert(1)</script>',
+        domain: 'bad.example',
+        snippet: '不应渲染外链',
+      },
+    ],
+  };
+  const read: PersonalAgentApi['material'] = async () => ({
+    material: { ...material, title: '检索来源', card },
+    offset: 0,
+    text: '{"raw":"unparsed-text"}',
+    card,
+  });
+
+  setup(read);
+  expect(await screen.findByText('example.com · 2 个来源')).toBeVisible();
+  expect(screen.getByText('结构化摘要内容')).toBeVisible();
+  expect(screen.getByText('可信结果')).toBeVisible();
+  expect(screen.getByText('结果片段 A')).toBeVisible();
+
+  const overviewLink = screen.getByRole('link', { name: '打开链接' });
+  expect(overviewLink).toHaveAttribute('href', 'https://example.com/overview');
+  expect(overviewLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+  const itemLinks = screen.getAllByRole('link', { name: '打开原网页' });
+  expect(itemLinks).toHaveLength(1);
+  expect(itemLinks[0]).toHaveAttribute('href', 'https://example.com/a');
+  expect(itemLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
+
+  const rawSummary = screen.getByText('查看冻结原文');
+  expect(rawSummary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(rawSummary);
+  expect(rawSummary.closest('details')).toHaveAttribute('open');
+  expect(screen.getByLabelText('冻结原文')).toHaveTextContent('{"raw":"unparsed-text"}');
+});

@@ -24,8 +24,11 @@ export class DevicePollError extends SdkError {
   }
 }
 export type Capture = BackendComponents['schemas']['Capture'];
-export type CaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'> &
-  Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds'>>;
+export type CaptureInput = Omit<
+  BackendComponents['schemas']['CaptureCreateRequest'],
+  'source' | 'assetIds' | 'tags'
+> &
+  Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds' | 'tags'>>;
 export type SessionRecord = LoginResult & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
 /** Java Bearer 会话有有效期；持久化时要与其他会话分开，并用原子写入和排他锁保护。 */
 export interface SessionStore {
@@ -474,11 +477,16 @@ export function createClient(options: ClientOptions) {
         create: (body: CaptureInput) =>
           call(client =>
             client.POST('/api/v1/captures', {
-              body: { ...body, source: body.source ?? 'web', assetIds: body.assetIds ?? [] },
+              body: { ...body, source: body.source ?? 'web', assetIds: body.assetIds ?? [], tags: body.tags ?? [] },
             }),
           ),
         list: (query: NonNullable<BackendOperations['listCaptures']['parameters']['query']> = {}) =>
           call(client => client.GET('/api/v1/captures', { params: { query } })),
+        listTags: () => call(client => client.GET('/api/v1/captures/tags')),
+        relatedDocuments: (id: string, limit = 3) =>
+          call(client =>
+            client.GET('/api/v1/captures/{id}/related-documents', { params: { path: { id }, query: { limit } } }),
+          ),
         get: (id: string) => call(client => client.GET('/api/v1/captures/{id}', { params: { path: { id } } })),
         update: (id: string, body: BackendComponents['schemas']['CaptureEditRequest']) =>
           call(client => client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body })),

@@ -24,6 +24,7 @@ import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
 import { type CaptureWriterApi, createCaptureWriterApi } from '../capture-api';
 import { type CaptureDraft, CaptureStore, newCaptureDraft } from './capture-store';
+import { extractInlineTags, mergeCaptureTags, normalizeTagInput } from './capture-tags';
 import { useCaptureSubmission } from './use-capture-submission';
 
 export interface CaptureComposerProps {
@@ -246,6 +247,7 @@ function OwnedCaptureComposer({
   const active = useRef<CaptureDraft | null>(null);
   const [draft, setDraft] = useState<CaptureDraft | null>(null);
   const [more, setMore] = useState(false);
+  const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'unknown' | 'saved'>('idle');
   const [error, setError] = useState('');
   const [finalMessage, setFinalMessage] = useState('');
@@ -374,7 +376,15 @@ function OwnedCaptureComposer({
             ? { ...value, uploads: value.uploads.map(upload => ({ ...upload, status: 'failed' as const })) }
             : newCaptureDraft(store.owner);
           display(restored);
-          setMore(Boolean(restored.userTitle || restored.note || restored.uploads.length || restored.assetIds.length));
+          setMore(
+            Boolean(
+              restored.userTitle ||
+                restored.note ||
+                restored.tags?.length ||
+                restored.uploads.length ||
+                restored.assetIds.length,
+            ),
+          );
           setStatus(restored.submission ? 'unknown' : 'idle');
           if (restored.submission) setError('上次保存结果尚未确认，请重试保存。');
           else if (restored.assetRecoveryRequired)
@@ -642,6 +652,80 @@ function OwnedCaptureComposer({
                     onChange={event => edit({ note: event.target.value })}
                   />
                 </label>
+                <div className="grid gap-2 text-sm">
+                  <span>标签</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {mergeCaptureTags(
+                      extractInlineTags(draft.rawText),
+                      draft.dismissedTags ?? [],
+                      draft.tags ?? [],
+                    ).map(tag => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-full bg-kb-tint px-2.5 py-0.5 text-xs text-kb-tint-fg"
+                      >
+                        <span>#{tag}</span>
+                        {!locked && (
+                          <button
+                            type="button"
+                            aria-label={`移除标签：${tag}`}
+                            onClick={() => {
+                              const lower = tag.toLocaleLowerCase();
+                              const inline = extractInlineTags(draft.rawText);
+                              const isInline = inline.some(entry => entry.toLocaleLowerCase() === lower);
+                              const nextManual = (draft.tags ?? []).filter(entry => entry.toLocaleLowerCase() !== lower);
+                              const dismissed = draft.dismissedTags ?? [];
+                              const nextDismissed =
+                                isInline && !dismissed.some(entry => entry.toLocaleLowerCase() === lower)
+                                  ? [...dismissed, tag]
+                                  : dismissed;
+                              edit({ tags: nextManual, dismissedTags: nextDismissed });
+                            }}
+                            className="grid size-4 place-items-center rounded-full hover:bg-kb-primary/15"
+                          >
+                            <XIcon size={11} aria-hidden="true" />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      className="text-base sm:text-sm"
+                      readOnly={locked}
+                      value={tagInput}
+                      placeholder="输入标签后按回车添加…"
+                      aria-label="添加卡片标签"
+                      onChange={event => setTagInput(event.target.value)}
+                      onKeyDown={event => {
+                        if (event.key !== 'Enter' || isImeComposing(event)) return;
+                        event.preventDefault();
+                        const normalized = normalizeTagInput(tagInput);
+                        if (!normalized) return;
+                        const lower = normalized.toLocaleLowerCase();
+                        const current = mergeCaptureTags(
+                          extractInlineTags(draft.rawText),
+                          draft.dismissedTags ?? [],
+                          draft.tags ?? [],
+                        );
+                        if (current.length >= 20 && !current.some(item => item.toLocaleLowerCase() === lower)) {
+                          setError('每张卡片最多添加 20 个标签。');
+                          return;
+                        }
+                        const nextDismissed = (draft.dismissedTags ?? []).filter(
+                          item => item.toLocaleLowerCase() !== lower,
+                        );
+                        const manual = draft.tags ?? [];
+                        const exists = manual.some(item => item.toLocaleLowerCase() === lower);
+                        edit({
+                          tags: exists ? manual : [...manual, normalized],
+                          dismissedTags: nextDismissed,
+                        });
+                        setTagInput('');
+                      }}
+                    />
+                  </div>
+                </div>
                 <label className="capture-file grid gap-2 rounded-lg border border-dashed border-kb-line p-3 text-sm text-kb-fg-muted">
                   <span className="flex items-center gap-2">
                     <PlusIcon size={16} aria-hidden="true" />

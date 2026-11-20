@@ -1,8 +1,17 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { ChevronRight, LoaderCircle } from 'lucide-react';
+import {
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtStep,
+  ChainOfThoughtSteps,
+  ChainOfThoughtTrigger,
+  ReasoningBlock,
+} from '@dontskb/ui/kit/chain-of-thought';
+import { FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
+import { resolveToolIcon } from './execution-semantics';
 import { MessageHistory } from './message-history';
 
 const tools: Record<string, string> = {
@@ -19,6 +28,7 @@ const tools: Record<string, string> = {
   grep_files: '检索工作区内容',
   sync_materials_to_sandbox: '同步材料到沙箱',
   publish_workspace_output: '发布工作区产物',
+  inspect_sandbox_image: '查看沙箱图片',
   deliver_artifact: '保存作品文件',
   prepare_code_artifact: '准备代码作品',
   commit_code_artifact: '发布代码作品回执',
@@ -49,10 +59,12 @@ const tools: Record<string, string> = {
   plan_write: '更新工作计划',
   load_skill_through_path: '加载任务方法',
 };
+
 function label(action: string) {
   if (action.startsWith('preparing:')) return `正在准备：${tools[action.slice('preparing:'.length)] ?? '工具操作'}`;
   return tools[action] ?? '工具操作';
 }
+
 export function TaskProgress({
   task,
   hasText,
@@ -60,6 +72,7 @@ export function TaskProgress({
   api,
   scope,
   sources,
+  onOpenWorkspaceFile,
 }: {
   task: PersonalTask;
   hasText: boolean;
@@ -67,6 +80,7 @@ export function TaskProgress({
   api?: ExecutionApi | undefined;
   scope?: string | undefined;
   sources?: ReactNode | undefined;
+  onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
   const [showAll, setShowAll] = useState(false);
   const active = task.status === 'running' || task.status === 'stopping';
@@ -80,20 +94,24 @@ export function TaskProgress({
   const historyRequest = useRef(0);
   const earlierAbort = useRef<AbortController | null>(null);
   const [savedTask, setSavedTask] = useState(task.id);
+  const [resolvedTask, setResolvedTask] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
   const approvalRevision = (task.proposals ?? []).map(proposal => `${proposal.id}:${proposal.status}`).join('|');
   const autoOpened = useRef(false);
   const manuallyClosed = useRef(false);
+
   useEffect(() => {
     manuallyClosed.current = false;
   }, [task.id]);
+
   useEffect(() => {
     if (!active) {
       setExpanded(false);
       autoOpened.current = false;
     }
   }, [active]);
+
   useEffect(() => {
     if ((!expanded && (!active || manuallyClosed.current)) || !api?.executionItems) return;
     const abort = new AbortController();
@@ -117,7 +135,10 @@ export function TaskProgress({
         if (!abort.signal.aborted && request === historyRequest.current) setHistoryError('initial');
       })
       .finally(() => {
-        if (!abort.signal.aborted && request === historyRequest.current) setLoading(false);
+        if (!abort.signal.aborted && request === historyRequest.current) {
+          setResolvedTask(task.id);
+          setLoading(false);
+        }
       });
     return () => {
       abort.abort();
@@ -125,6 +146,7 @@ export function TaskProgress({
       historyRequest.current++;
     };
   }, [task.id, expanded, active, api, reload, approvalRevision]);
+
   const merged = new Map<string, ExecutionItem>();
   for (const item of [...[...(savedTask === task.id ? saved : [])].reverse(), ...live]) {
     const previous = merged.get(item.id);
@@ -133,12 +155,14 @@ export function TaskProgress({
   const items = [...merged.values()].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   const visibleItems = items.filter(item => item.status !== 'final_candidate' || !hasText);
   const hasItems = visibleItems.length > 0;
+
   useEffect(() => {
     if (active && hasItems && !autoOpened.current) {
       setExpanded(true);
       autoOpened.current = true;
     }
   }, [active, hasItems]);
+
   async function earlier() {
     if (!api || !cursor || loading) return;
     const abort = new AbortController();
@@ -158,12 +182,32 @@ export function TaskProgress({
     }
   }
 
+  function handleOpenChange(next: boolean) {
+    manuallyClosed.current = !next;
+    setExpanded(next);
+    if (!next) {
+      earlierAbort.current?.abort();
+      historyRequest.current++;
+      setLoading(false);
+    } else if (api?.executionItems) {
+      setLoading(true);
+    }
+  }
+
   const moving =
     active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
   const seconds = Math.floor(task.activeMillis / 1000);
-  const elapsed = `用时 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+  const formattedDuration =
+    seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
   const attemptScope = task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1 ? '本次处理' : '';
+  const read = task.materials.filter(item => item.readCharacters > 0);
+  const summaryParts: string[] = [];
+  if (read.length > 0) summaryParts.push(`${read.length} 个来源`);
+  if (toolAttempts > 0) summaryParts.push(`${toolAttempts} 步`);
+  if (seconds > 0) summaryParts.push(formattedDuration);
+  const collapsedTitle =
+    summaryParts.length > 0 ? `${attemptScope || '已处理'} · ${summaryParts.join(' · ')}` : '查看步骤';
   const title =
     task.status === 'stopping'
       ? '正在停止'
@@ -181,11 +225,8 @@ export function TaskProgress({
             : '思考中'
         : active
           ? '正在回复'
-          : seconds > 0
-            ? elapsed
-            : toolAttempts > 0
-              ? `${attemptScope}调用了 ${toolAttempts} 次工具`
-              : '查看步骤';
+          : collapsedTitle;
+
   const groups: { key: string; action: string; count: number }[] = [];
   const seen = new Set<string>();
   for (const event of task.activityEvents ?? []) {
@@ -197,145 +238,169 @@ export function TaskProgress({
     if (previous?.action === action) previous.count++;
     else groups.push({ key: event.eventId, action, count: 1 });
   }
+
   const thinking = (task.activityEvents ?? [])
     .filter(event => event.kind === 'thinking_delta')
     .map(event => event.payload.text ?? '')
     .join('');
-  const read = task.materials.filter(item => item.readCharacters > 0);
+  const lastEvent = (task.activityEvents ?? []).at(-1);
+  const isThinkingStreaming =
+    Boolean(thinking) &&
+    active &&
+    !hasText &&
+    (!task.currentAction || task.currentAction === 'model') &&
+    (!hasItems || lastEvent?.kind === 'thinking_delta');
+
+  const showMessageHistoryFallback = !hasItems && !loading && (!api?.executionItems || resolvedTask === task.id);
+  const renderedItems = active && !showAll ? visibleItems.slice(-6) : visibleItems;
+  const renderedGroups = showAll ? groups : groups.slice(-4);
+
   return (
-    <div role="group" aria-label="执行步骤" className="my-5 min-w-0 text-[13px] text-kb-fg-muted">
-      <details
-        open={expanded}
-        onToggle={event => setExpanded(event.currentTarget.open)}
-        className="group/process min-w-0"
-      >
-        <summary
-          onClick={event => {
-            event.preventDefault();
-            manuallyClosed.current = expanded;
-            setExpanded(!expanded);
-            if (expanded) {
-              earlierAbort.current?.abort();
-              historyRequest.current++;
-              setLoading(false);
-            }
-          }}
-          className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-kb-control py-1 pr-2 transition-colors hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&::-webkit-details-marker]:hidden"
+    <div role="group" aria-label="执行步骤" className="my-2.5 min-w-0 text-[13px] text-kb-fg-muted">
+      <ChainOfThought open={expanded} onOpenChange={handleOpenChange}>
+        <ChainOfThoughtTrigger
+          active={Boolean(moving)}
+          statusRole={Boolean(moving)}
+          icon={
+            moving ? (
+              <LoaderCircle
+                data-testid="agent-activity-indicator"
+                aria-hidden
+                className="text-kb-primary motion-safe:animate-spin motion-safe:[animation-duration:1.4s]"
+              />
+            ) : (
+              <Sparkles aria-hidden className="text-kb-fg-faint" />
+            )
+          }
+          actions={executionActions}
         >
-          {moving ? (
-            <LoaderCircle
-              data-testid="agent-activity-indicator"
-              aria-hidden
-              className="size-4 shrink-0 text-kb-primary motion-safe:animate-spin motion-safe:[animation-duration:1.4s]"
-            />
-          ) : (
-            <ChevronRight
-              aria-hidden
-              className="size-4 shrink-0 transition-transform duration-200 group-open/process:rotate-90 motion-reduce:transition-none"
-            />
-          )}
-          <span role={moving ? 'status' : undefined}>{title}</span>
-          {moving && (
-            <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/process:rotate-90" />
-          )}
-        </summary>
-        <div className="mt-1 ml-2 max-w-[70ch] border-l border-kb-line py-1 pl-4">
-          <MessageHistory key={`${scope ?? ''}:${task.id}:${task.goalRevision}`} task={task} api={api} />
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
-            {read.length > 0 && <span>已阅读 {read.length} 个来源</span>}
-            {toolAttempts > 0 && (
-              <span>
-                {attemptScope}工具调用 {toolAttempts} 次
-              </span>
+          {title}
+        </ChainOfThoughtTrigger>
+
+        <ChainOfThoughtContent keepMounted>
+          <div className="min-w-0 space-y-2.5">
+            {thinking && (
+              <ReasoningBlock isStreaming={isThinkingStreaming} title={isThinkingStreaming ? '正在思考…' : '思考过程'}>
+                {thinking}
+              </ReasoningBlock>
             )}
-            {executionActions && <span className="ml-auto flex items-center">{executionActions}</span>}
-          </div>
-          {hasItems ? (
-            <div className="min-w-0">
-              {(active && !showAll ? visibleItems.slice(-6) : visibleItems).map(item => (
-                <ExecutionItemView key={item.id} item={item} api={api} label={label(item.name)} visible={expanded} />
-              ))}
-              {active && visibleItems.length > 6 && (
-                <button
-                  type="button"
-                  className="min-h-8 cursor-pointer border-0 bg-transparent p-0 text-xs text-kb-fg-muted hover:text-kb-fg"
-                  onClick={() => setShowAll(!showAll)}
+
+            {showMessageHistoryFallback && (
+              <MessageHistory key={`${scope ?? ''}:${task.id}:${task.goalRevision}`} task={task} api={api} />
+            )}
+
+            {hasItems ? (
+              <div className="min-w-0">
+                <ChainOfThoughtSteps>
+                  {renderedItems.map(item => (
+                    <ExecutionItemView
+                      key={item.id}
+                      item={item}
+                      api={api}
+                      label={label(item.name)}
+                      visible={expanded}
+                      onOpenWorkspaceFile={onOpenWorkspaceFile}
+                    />
+                  ))}
+                </ChainOfThoughtSteps>
+                {active && visibleItems.length > 6 && (
+                  <button
+                    type="button"
+                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-7 text-xs text-kb-fg-muted hover:text-kb-fg"
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll ? '收起更早的步骤' : '展开更早的步骤'}
+                  </button>
+                )}
+              </div>
+            ) : groups.length > 0 ? (
+              <div className="min-w-0">
+                <ChainOfThoughtSteps>
+                  {renderedGroups.map(step => {
+                    const { category, Icon } = resolveToolIcon(step.action);
+                    return (
+                      <ChainOfThoughtStep
+                        key={step.key}
+                        icon={<Icon aria-hidden data-tool-icon={category} />}
+                        status="complete"
+                        label={label(step.action)}
+                        meta={
+                          step.count > 1 ? (
+                            <span className="text-xs tabular-nums text-kb-fg-faint">× {step.count}</span>
+                          ) : undefined
+                        }
+                      >
+                        <div className="rounded-kb-control border border-kb-line bg-kb-subtle/75 px-2.5 py-1.5 text-xs text-kb-fg-muted">
+                          <span>工具标识：</span>
+                          <code className="break-all font-mono text-kb-fg">{step.action}</code>
+                        </div>
+                      </ChainOfThoughtStep>
+                    );
+                  })}
+                </ChainOfThoughtSteps>
+                {groups.length > 4 && (
+                  <button
+                    type="button"
+                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-7 text-left text-xs font-normal text-kb-fg-muted underline-offset-4 hover:text-kb-fg hover:underline pointer-coarse:min-h-11"
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll ? '收起更早的步骤' : '展开更早的步骤'}
+                  </button>
+                )}
+              </div>
+            ) : !task.workflow && !historyError && !loading ? (
+              <p className="m-0 py-1 text-xs text-kb-fg-faint">
+                {toolAttempts > 0 || task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
+              </p>
+            ) : null}
+
+            {cursor && !historyError && !loading && (
+              <div className="pl-6">
+                <Button size="sm" variant="ghost" onClick={() => void earlier()}>
+                  加载更早的步骤
+                </Button>
+              </div>
+            )}
+
+            {historyError && (
+              <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
+                <span>{historyError === 'more' || hasItems ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => (historyError === 'more' ? void earlier() : setReload(value => value + 1))}
                 >
-                  {showAll ? '收起更早的步骤' : '展开更早的步骤'}
-                </button>
-              )}
-            </div>
-          ) : groups.length > 0 ? (
-            <ol className="m-0 list-none space-y-0.5 p-0">
-              {(showAll ? groups : groups.slice(-4)).map(step => (
-                <li key={step.key}>
-                  <details className="group/step">
-                    <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 py-1 hover:text-kb-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-                      <span aria-hidden className="size-1 shrink-0 rounded-full bg-kb-line" />
-                      <span className="min-w-0 flex-1">{label(step.action)}</span>
-                      <span className="shrink-0 text-xs">{step.count > 1 ? '× ' + step.count : ''}</span>
-                      <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open/step:rotate-90" />
-                    </summary>
-                    <div className="pb-2 pl-3 text-xs">
-                      <span>工具标识：</span>
-                      <code className="break-all font-mono">{step.action}</code>
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ol>
-          ) : !task.workflow && !historyError && !loading ? (
-            <p className="my-2">
-              {toolAttempts > 0 || task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
-            </p>
-          ) : null}
-          {!hasItems && groups.length > 4 && (
-            <button
-              type="button"
-              className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-normal text-kb-fg-muted underline-offset-4 hover:text-kb-fg hover:underline pointer-coarse:min-h-11"
-              onClick={() => setShowAll(!showAll)}
-            >
-              {showAll ? '收起更早的步骤' : '展开更早的步骤'}
-            </button>
-          )}
-          {cursor && !historyError && !loading && (
-            <Button size="sm" variant="ghost" onClick={() => void earlier()}>
-              加载更早的步骤
-            </Button>
-          )}
-          {historyError && (
-            <div role="alert" className="mt-2 text-xs">
-              {historyError === 'more' || hasItems ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => (historyError === 'more' ? void earlier() : setReload(value => value + 1))}
-              >
-                重试
-              </Button>
-            </div>
-          )}
-          {loading && (
-            <p role="status" className="flex items-center gap-2 text-xs">
-              <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-              正在读取执行详情…
-            </p>
-          )}
-          {thinking && (
-            <details className="mt-3 border-t border-kb-line pt-2">
-              <summary className="min-h-11 cursor-pointer content-center">思考过程</summary>
-              <p className="whitespace-pre-wrap break-words leading-6">{thinking}</p>
-            </details>
-          )}
-          {task.plan && (
-            <details className="mt-3 border-t border-kb-line pt-2">
-              <summary className="min-h-11 cursor-pointer content-center">工作计划</summary>
-              <p className="whitespace-pre-wrap break-words leading-6">{task.plan}</p>
-            </details>
-          )}
-          {expanded && sources}
-        </div>
-      </details>
+                  重试
+                </Button>
+              </div>
+            )}
+
+            {loading && (
+              <p role="status" className="m-0 flex items-center gap-2 text-xs text-kb-fg-muted">
+                <LoaderCircle aria-hidden className="size-3.5! animate-spin motion-reduce:animate-none" />
+                正在读取执行详情…
+              </p>
+            )}
+
+            {task.plan && (
+              <ChainOfThoughtSteps>
+                <ChainOfThoughtStep
+                  icon={<FilePenLine aria-hidden />}
+                  status="complete"
+                  isLast
+                  label="工作计划"
+                >
+                  <p className="m-0 whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle/60 px-3 py-2 text-xs leading-6 text-kb-fg-muted">
+                    {task.plan}
+                  </p>
+                </ChainOfThoughtStep>
+              </ChainOfThoughtSteps>
+            )}
+
+            {expanded && sources}
+          </div>
+        </ChainOfThoughtContent>
+      </ChainOfThought>
     </div>
   );
 }

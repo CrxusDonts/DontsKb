@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 
@@ -84,7 +84,11 @@ export function AgentHistory({
         新对话
       </Button>
       {conversations.length > 0 && (
-        <>
+        <div className="relative my-2">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-kb-fg-faint"
+          />
           <Input
             type="search"
             aria-label="搜索会话"
@@ -94,9 +98,9 @@ export function AgentHistory({
               setQuery(e.target.value);
               setSearchGroups({});
             }}
-            className="my-2"
+            className="h-8 rounded-kb-control border-kb-line bg-kb-subtle/60 pl-8 text-xs"
           />
-        </>
+        </div>
       )}
       {groups.map((label, i) => {
         const entries = visible.filter(c => groupIndex(c) === i);
@@ -150,11 +154,13 @@ export function AgentHistory({
         ) : null;
       })}
       {loading ? (
-        <p role="status">正在读取会话…</p>
+        <p role="status" className="px-3 py-2 text-xs text-kb-fg-muted">
+          正在读取会话…
+        </p>
       ) : error ? (
-        <div role="alert">
-          <p>会话暂时无法读取</p>
-          <Button size="sm" onClick={retry}>
+        <div role="alert" className="space-y-1.5 px-3 py-2 text-xs text-kb-fg-muted">
+          <p className="m-0">会话暂时无法读取</p>
+          <Button size="sm" variant="secondary" onClick={retry}>
             重试读取会话
           </Button>
         </div>

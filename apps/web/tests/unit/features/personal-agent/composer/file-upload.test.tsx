@@ -161,4 +161,53 @@ describe('AgentComposer local file upload', () => {
       }),
     );
   });
+
+  it('uploads pasted clipboard screenshots/files and respects steering and frozen guards', async () => {
+    const assetApi = makeAssetApi();
+    const onSend = vi.fn(async () => true as const);
+    const view = render(
+      <AgentComposer
+        scope="paste-upload-scope"
+        running={false}
+        available
+        busy={false}
+        onSend={onSend}
+        assetApi={assetApi}
+      />,
+    );
+
+    const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    const screenshot = new File(['png-bytes'], 'screenshot.png', { type: 'image/png' });
+    fireEvent.paste(textbox, {
+      clipboardData: {
+        files: [screenshot],
+        items: [],
+      },
+    });
+
+    await screen.findByText('screenshot.png');
+    expect(assetApi.upload).toHaveBeenCalledTimes(1);
+
+    // Switch to steering mode while a task is running: pasting files must be blocked
+    view.rerender(
+      <AgentComposer
+        scope="paste-upload-scope"
+        running
+        activeTask={{ id: 'active-1', goalRevision: 1 }}
+        available
+        busy={false}
+        onSend={onSend}
+        assetApi={assetApi}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '引导' }));
+    const blockedFile = new File(['extra'], 'blocked.png', { type: 'image/png' });
+    fireEvent.paste(textbox, {
+      clipboardData: {
+        files: [blockedFile],
+        items: [],
+      },
+    });
+    expect(assetApi.upload).toHaveBeenCalledTimes(1);
+  });
 });

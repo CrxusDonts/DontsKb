@@ -18,6 +18,7 @@ import lombok.Builder;
  * @param byteSize       冻结正文的 UTF-8 字节数
  * @param captureId      来源收集条目标识，其他来源为 null
  * @param externalSource 外部材料的来源说明，非外部来源为 null
+ * @param card           后端构造的统一展示卡片契约，历史旧行未生成时为 null
  */
 @JsonInclude(Include.ALWAYS)
 @Builder
@@ -31,7 +32,8 @@ public record MaterialView(
     int readCharacters,
     int byteSize,
     String captureId,
-    String externalSource) {
+    String externalSource,
+    MaterialCard card) {
   /**
    * 来自收集条目的冻结材料来源标识前缀。
    */
@@ -56,6 +58,31 @@ public record MaterialView(
       int characters,
       int readCharacters,
       int byteSize,
+      String captureId,
+      String externalSource) {
+    this(
+        id,
+        documentId,
+        title,
+        revision,
+        sha256,
+        characters,
+        readCharacters,
+        byteSize,
+        captureId,
+        externalSource,
+        null);
+  }
+
+  public MaterialView(
+      String id,
+      String documentId,
+      String title,
+      long revision,
+      String sha256,
+      int characters,
+      int readCharacters,
+      int byteSize,
       String captureId) {
     this(
         id,
@@ -67,6 +94,7 @@ public record MaterialView(
         readCharacters,
         byteSize,
         captureId,
+        null,
         null);
   }
 
@@ -79,7 +107,18 @@ public record MaterialView(
       int characters,
       int readCharacters,
       int byteSize) {
-    this(id, documentId, title, revision, sha256, characters, readCharacters, byteSize, null, null);
+    this(
+        id,
+        documentId,
+        title,
+        revision,
+        sha256,
+        characters,
+        readCharacters,
+        byteSize,
+        null,
+        null,
+        null);
   }
 
   public String sourceId() {

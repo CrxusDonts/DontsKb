@@ -9,6 +9,7 @@ export interface CaptureFilterState {
   trashed: boolean;
   kind?: CaptureKind;
   source?: CaptureSource;
+  tag?: string;
   query?: string;
 }
 export const captureStateNames = { pending: '未整理', organized: '已整理', archived: '已归档' } as const;
@@ -18,6 +19,7 @@ const isTrue = (value: unknown) => value === true || value === 'true';
 export function filtersFromSearch(search: Record<string, unknown>): CaptureFilterState {
   const kind = search.kind ?? search.type;
   const query = search.query ?? search.q;
+  const tag = typeof search.tag === 'string' ? search.tag.trim() : '';
   return {
     state:
       !isTrue(search.unorganized) &&
@@ -29,6 +31,7 @@ export function filtersFromSearch(search: Record<string, unknown>): CaptureFilte
     ...(search.source === 'web' || search.source === 'cli' || search.source === 'extension' || search.source === 'agent'
       ? { source: search.source }
       : {}),
+    ...(tag.length > 0 ? { tag } : {}),
     ...(typeof query === 'string' && query.length > 0 ? { query } : {}),
   };
 }
@@ -38,6 +41,7 @@ export function searchFromFilters(filters: CaptureFilterState): Record<string, s
     ...(filters.trashed ? { trashed: 'true' } : {}),
     ...(filters.kind ? { kind: filters.kind } : {}),
     ...(filters.source ? { source: filters.source } : {}),
+    ...(filters.tag ? { tag: filters.tag } : {}),
     ...(filters.query ? { query: filters.query } : {}),
   };
 }
@@ -46,6 +50,7 @@ export function captureFiltersFromState(filters: CaptureFilterState): CaptureFil
     ...(filters.trashed ? { trashed: true } : { organizationState: filters.state }),
     ...(filters.kind ? { kind: filters.kind } : {}),
     ...(filters.source ? { source: filters.source } : {}),
+    ...(filters.tag ? { tag: filters.tag } : {}),
     ...(filters.query ? { query: filters.query } : {}),
   };
 }

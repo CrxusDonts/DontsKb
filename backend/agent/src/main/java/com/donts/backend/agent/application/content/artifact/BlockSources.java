@@ -2,6 +2,8 @@ package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
+import com.donts.backend.agent.application.material.MaterialCards;
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -180,7 +182,8 @@ public class BlockSources {
                 + revision,
             source,
             cursor);
-    String material = freeze(lease, document, block, revision, source, sourceAsset);
+    String material =
+        freeze(lease, document, snapshot.title(), block, revision, source, sourceAsset);
     result.put("sourceMaterialId", material);
     if (includeContext && cursor == null) {
       result.put("articleTitle", snapshot.title());
@@ -232,6 +235,7 @@ public class BlockSources {
   private String freeze(
       ExecutionLease lease,
       String document,
+      String documentTitle,
       String block,
       long revision,
       String source,
@@ -253,6 +257,7 @@ public class BlockSources {
             + KEY_DELIMITER
             + digest;
     String id = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
+    MaterialCard card = MaterialCards.documentBlock(documentTitle, revision, source);
     MaterialView metadata =
         MaterialView.builder()
             .id(id)
@@ -269,6 +274,7 @@ public class BlockSources {
             .characters(source.length())
             .readCharacters(0)
             .byteSize(bytes.length)
+            .card(card)
             .build();
     MaterialContent material = new MaterialContent(metadata, asset == null ? source : null, asset);
     MaterialContent saved = tasks.saveMaterial(lease, material);

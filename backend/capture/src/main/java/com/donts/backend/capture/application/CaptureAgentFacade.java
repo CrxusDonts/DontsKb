@@ -17,8 +17,15 @@ public class CaptureAgentFacade implements CaptureAgentApi {
 
   private static Snapshot snapshot(CaptureView c) {
     if (c.trashedAt() != null) throw new BusinessException(ErrorCode.NOT_FOUND);
-    return new Snapshot(
-        c.id(), c.displayTitle(), c.rawText(), c.note(), c.revision(), c.kind(), c.sourceUrl());
+    return Snapshot.builder()
+        .id(c.id())
+        .title(c.displayTitle())
+        .text(c.rawText())
+        .note(c.note())
+        .revision(c.revision())
+        .kind(c.kind())
+        .sourceUrl(c.sourceUrl())
+        .build();
   }
 
   @Override

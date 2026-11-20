@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.material;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -72,12 +73,14 @@ public class KnowledgeMaterials {
     }
     // 2. 文档渲染为交换正文，校验单份材料预算并冻结版本、字节数与摘要。
     DocumentSnapshot doc = knowledge.readSnapshot(owner, documentId);
+    String markdown = knowledge.renderMarkdown(doc.content()).markdown();
     return frozenMaterial(
         doc.id(),
         null,
         doc.title(),
         doc.revision(),
-        knowledge.renderMarkdown(doc.content()).markdown());
+        markdown,
+        MaterialCards.document(doc.revision(), markdown));
   }
 
   public DocumentWorkflowAdmission freezeWorkflow(String owner, DocumentWorkflowInput input) {
@@ -105,8 +108,15 @@ public class KnowledgeMaterials {
         };
     DocumentWorkflowSource source =
         new DocumentWorkflowSource(target, input.digest(), format, null, null);
+    String blockSummary = "选定图块：" + input.blockId();
     MaterialContent material =
-        frozenMaterial(doc.id(), null, doc.title(), doc.revision(), "选定图块：" + input.blockId());
+        frozenMaterial(
+            doc.id(),
+            null,
+            doc.title(),
+            doc.revision(),
+            blockSummary,
+            MaterialCards.document(doc.revision(), blockSummary));
     return new DocumentWorkflowAdmission(source, material);
   }
 
@@ -132,11 +142,17 @@ public class KnowledgeMaterials {
   private static MaterialContent captureMaterial(Snapshot capture, String text) {
     String body =
         (text == null ? "" : text) + (capture.note() == null ? "" : "\n\n用户备注：" + capture.note());
-    return frozenMaterial(null, capture.id(), capture.title(), capture.revision(), body);
+    MaterialCard card = MaterialCards.capture(capture, text);
+    return frozenMaterial(null, capture.id(), capture.title(), capture.revision(), body, card);
   }
 
   private static MaterialContent frozenMaterial(
-      String document, String capture, String title, long revision, String body) {
+      String document,
+      String capture,
+      String title,
+      long revision,
+      String body,
+      MaterialCard card) {
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
     ResearchPolicy.materialBytes(body);
     String digest;
@@ -158,6 +174,7 @@ public class KnowledgeMaterials {
             .characters(body.length())
             .readCharacters(0)
             .byteSize(bytes.length)
+            .card(card)
             .build();
     return new MaterialContent(metadata, body, null);
   }
@@ -192,22 +209,52 @@ public class KnowledgeMaterials {
 
   public MaterialContent external(
       ExecutionLease lease, String id, String source, String title, String body) {
+    return external(lease, id, source, title, body, MaterialCards.text(null, body));
+  }
+
+  public MaterialContent external(
+      ExecutionLease lease,
+      String id,
+      String source,
+      String title,
+      String body,
+      MaterialCard card) {
     ResearchPolicy.materialBytes(body);
-    return saveExternal(lease, id, source, title, body);
+    MaterialCard resolved = card != null ? card : MaterialCards.text(null, body);
+    return saveExternal(lease, id, source, title, body, resolved);
   }
 
   /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
   public MaterialContent webpage(
       ExecutionLease lease, String id, String source, String title, String body) {
+    return webpage(
+        lease, id, source, title, body, MaterialCards.webPage(null, body, null, List.of()));
+  }
+
+  /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
+  public MaterialContent webpage(
+      ExecutionLease lease,
+      String id,
+      String source,
+      String title,
+      String body,
+      MaterialCard card) {
     if (!source.startsWith("tavily:extract:") && !source.startsWith("tavily:crawl:")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     ResearchPolicy.webMaterialBytes(body);
-    return saveExternal(lease, id, source, title, body);
+    MaterialCard resolved =
+        card != null ? card : MaterialCards.webPage(null, body, null, List.of());
+    return saveExternal(lease, id, source, title, body, resolved);
   }
 
   private MaterialContent saveExternal(
-      ExecutionLease lease, String id, String source, String title, String body) {
+      ExecutionLease lease,
+      String id,
+      String source,
+      String title,
+      String body,
+      MaterialCard card) {
     // 1. 先保存不可变材料身份，存储端统一检查全任务累计预算。
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -226,6 +273,7 @@ public class KnowledgeMaterials {
               .byteSize(bytes.length)
               .captureId(null)
               .externalSource(source)
+              .card(card)
               .build();
       MaterialContent candidate = new MaterialContent(metadata, body, null);
       MaterialContent saved = tasks.saveMaterial(lease, candidate);

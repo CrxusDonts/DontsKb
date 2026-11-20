@@ -13,10 +13,26 @@ import {
   captureKeys,
   useCaptureApi,
 } from '../capture-api';
-import { CaptureCard } from './capture-card';
+import { CaptureCard, type CaptureQuickActions } from './capture-card';
 import '../../../styles/base.css';
 import { CaptureUndoNotice } from '../workflow/capture-undo';
 import { useCaptureListMotion } from './use-capture-list-motion';
+
+function timeGroupLabel(iso: string, now: Date): string {
+  const created = new Date(iso);
+  if (Number.isNaN(created.getTime())) return '更早';
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const ts = created.getTime();
+  if (ts >= startOfToday) return '今天';
+  const startOfYesterday = startOfToday - 86_400_000;
+  if (ts >= startOfYesterday) return '昨天';
+  const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+  const startOfWeek = startOfToday - dayOfWeek * 86_400_000;
+  if (ts >= startOfWeek) return '本周';
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  if (ts >= startOfMonth) return '本月';
+  return '更早';
+}
 
 export interface CaptureInboxProps {
   workbench?:
@@ -27,6 +43,8 @@ export interface CaptureInboxProps {
         toggle: (id: string) => void;
         inspect: (capture: Capture) => void;
         onItems: (items: Capture[]) => void;
+        onTagClick?: ((tag: string) => void) | undefined;
+        quickActions?: CaptureQuickActions | undefined;
       }
     | undefined;
   api?: CaptureApi | undefined;
@@ -57,9 +75,9 @@ export function CaptureInbox({
   const filterKey = JSON.stringify(key);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const [membershipChangeKey, setMembershipChangeKey] = useState<string | null>(null);
-  const hasContentFilters = Boolean(filters.query?.trim() || filters.kind || filters.source);
+  const hasContentFilters = Boolean(filters.query?.trim() || filters.kind || filters.source || filters.tag);
   const clearContentFilters = () => {
-    const { query: _query, kind: _kind, source: _source, ...rest } = filters;
+    const { query: _query, kind: _kind, source: _source, tag: _tag, ...rest } = filters;
     onFiltersChange(rest);
   };
   const hasFilters = Boolean(
@@ -67,6 +85,7 @@ export function CaptureInbox({
       filters.query?.trim() ||
       filters.kind ||
       filters.source ||
+      filters.tag ||
       filters.trashed ||
       filters.unorganized,
   );
@@ -250,7 +269,7 @@ export function CaptureInbox({
   const itemVersionKey = items
     .map(
       item =>
-        `${item.id}:${item.revision}:${item.organizationState}:${item.enrichment?.status}:${item.enrichment?.title}`,
+        `${item.id}:${item.revision}:${item.organizationState}:${item.enrichment?.status}:${item.enrichment?.title}:${(item.tags ?? []).join(',')}`,
     )
     .join('|');
   useEffect(() => {
@@ -258,6 +277,16 @@ export function CaptureInbox({
   }, [itemVersionKey, workbench?.onItems]);
   const listRoot = useRef<HTMLDivElement>(null);
   useCaptureListMotion(listRoot, items.map(item => item.id).join('|'));
+  const now = new Date();
+  const groupedItems = (() => {
+    let lastGroup: string | null = null;
+    return visibleItems.map(capture => {
+      const group = timeGroupLabel(capture.createdAt, now);
+      const showHeader = group !== lastGroup;
+      lastGroup = group;
+      return { capture, group, showHeader };
+    });
+  })();
   return (
     <section
       className="capture-inbox min-w-0 px-[18px] py-2"
@@ -296,34 +325,46 @@ export function CaptureInbox({
       {listing.isPending ? <LoadingPlaceholder label="正在加载收集箱" list compact /> : null}
       {visibleItems.length > 0 ? (
         <div ref={listRoot} className="flex flex-col gap-2" aria-busy={listing.isFetching}>
-          {visibleItems.map(capture => (
-            <CaptureCard
-              key={capture.id}
-              capture={capture}
-              current={workbench?.activeId === capture.id}
-              selection={
-                workbench
-                  ? {
-                      checked: workbench.checked.includes(capture.id),
-                      anyChecked: workbench.checked.length > 0,
-                      disabled:
-                        workbench.disabled ||
-                        (workbench.checked.length >= 50 && !workbench.checked.includes(capture.id)),
-                      limitReached: workbench.checked.length >= 50 && !workbench.checked.includes(capture.id),
-                      onToggle: () => workbench.toggle(capture.id),
-                    }
-                  : undefined
-              }
-              onInspect={workbench?.inspect}
-              filters={filters}
-              onOpen={() => {
-                client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
-                client.setQueryData(['captures', 'position', filterKey], {
-                  scrollTop: window.scrollY,
-                  activeCaptureId: capture.id,
-                });
-              }}
-            />
+          {groupedItems.map(({ capture, group, showHeader }) => (
+            <div key={capture.id} className="contents">
+              {showHeader && (
+                <div
+                  className="mt-2 px-1 text-[11.5px] font-medium text-kb-fg-faint first:mt-0"
+                  role="heading"
+                  aria-level={3}
+                >
+                  {group}
+                </div>
+              )}
+              <CaptureCard
+                capture={capture}
+                current={workbench?.activeId === capture.id}
+                onTagClick={workbench?.onTagClick}
+                quickActions={workbench?.quickActions}
+                selection={
+                  workbench
+                    ? {
+                        checked: workbench.checked.includes(capture.id),
+                        anyChecked: workbench.checked.length > 0,
+                        disabled:
+                          workbench.disabled ||
+                          (workbench.checked.length >= 50 && !workbench.checked.includes(capture.id)),
+                        limitReached: workbench.checked.length >= 50 && !workbench.checked.includes(capture.id),
+                        onToggle: () => workbench.toggle(capture.id),
+                      }
+                    : undefined
+                }
+                onInspect={workbench?.inspect}
+                filters={filters}
+                onOpen={() => {
+                  client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
+                  client.setQueryData(['captures', 'position', filterKey], {
+                    scrollTop: window.scrollY,
+                    activeCaptureId: capture.id,
+                  });
+                }}
+              />
+            </div>
           ))}
         </div>
       ) : listing.isSuccess ? (

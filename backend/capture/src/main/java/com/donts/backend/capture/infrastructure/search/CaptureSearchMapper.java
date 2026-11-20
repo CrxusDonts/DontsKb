@@ -15,14 +15,26 @@ public interface CaptureSearchMapper {
       WITH ranked AS (
         SELECT c.id, c.kind, c.user_title, c.raw_text, c.note, c.source_url, c.updated_at,
           CASE WHEN strpos(lower(COALESCE(c.user_title, '')), lower(#{q})) > 0 THEN 3
-               WHEN strpos(lower(COALESCE(c.note, '')), lower(#{q})) > 0 THEN 2
+               WHEN strpos(lower(COALESCE(c.note, '')), lower(#{q})) > 0
+                 OR EXISTS (
+                   SELECT 1 FROM capture_tag_links tl
+                   JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+                   WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id
+                     AND lower(t.name) LIKE #{pattern} ESCAPE '\\'
+                 ) THEN 2
                ELSE 1 END AS score
         FROM captures c
         WHERE c.owner_id = #{ownerId} AND c.trashed_at IS NULL
           AND (lower(COALESCE(c.user_title, '')) LIKE #{pattern} ESCAPE '\\'
             OR lower(COALESCE(c.note, '')) LIKE #{pattern} ESCAPE '\\'
             OR lower(c.raw_text) LIKE #{pattern} ESCAPE '\\'
-            OR lower(COALESCE(c.source_hostname, '')) LIKE #{pattern} ESCAPE '\\')
+            OR lower(COALESCE(c.source_hostname, '')) LIKE #{pattern} ESCAPE '\\'
+            OR EXISTS (
+              SELECT 1 FROM capture_tag_links tl
+              JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+              WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id
+                AND lower(t.name) LIKE #{pattern} ESCAPE '\\'
+            ))
           <if test="updatedAfter != null">AND c.updated_at >= #{updatedAfter}</if>
       )
       SELECT * FROM ranked s

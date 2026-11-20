@@ -18,6 +18,7 @@ import lombok.Builder;
  * @param note                  用户备注，null 表示未设置
  * @param displayTitle          有界显示标题
  * @param assetIds              不可变的私有资源引用
+ * @param tags                  当前卡片标签列表
  * @param organizationState     pending、organized 或 archived
  * @param archivedFrom          归档前状态，未归档为 null
  * @param revision              当前卡片修订
@@ -43,6 +44,7 @@ public record CaptureView(
     @JsonInclude(JsonInclude.Include.ALWAYS) String note,
     String displayTitle,
     List<String> assetIds,
+    List<String> tags,
     String organizationState,
     @JsonInclude(JsonInclude.Include.ALWAYS) String archivedFrom,
     long revision,
@@ -58,6 +60,7 @@ public record CaptureView(
     @JsonInclude(JsonInclude.Include.ALWAYS) Long previewSourceRevision) {
   public CaptureView {
     assetIds = List.copyOf(assetIds);
+    tags = tags == null ? List.of() : List.copyOf(tags);
     linkedDocuments = List.copyOf(linkedDocuments);
   }
 }

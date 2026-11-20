@@ -175,7 +175,11 @@ public enum AgentTool {
   /**
    * 按需将新读取的文章和收集材料同步进沙箱 inputs/。
    */
-  SYNC_MATERIALS_TO_SANDBOX("sync_materials_to_sandbox", "同步阅读材料进沙箱");
+  SYNC_MATERIALS_TO_SANDBOX("sync_materials_to_sandbox", "同步阅读材料进沙箱"),
+  /**
+   * 只读视觉检查沙箱工作区内的图片文件，不创建文档作品。
+   */
+  INSPECT_SANDBOX_IMAGE("inspect_sandbox_image", "视觉检查沙箱图片");
 
   /**
    * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。

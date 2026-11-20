@@ -143,20 +143,35 @@ describe('workspace-state and SSE workspace events', () => {
     expect(computeAutoOpenSignature([model])).toBeNull();
   });
 
-  it('sorts explicit outputs before auto outputs and source scripts and deduplicates by relativePath', () => {
+  it('keeps deliverables in outputs while routing auto-scanned scratch scripts to files only', () => {
     const task = makeTask({
       workspaceOutputs: [
         {
           id: 'src-1',
-          relativePath: 'analyze.py',
-          workspacePath: '/home/user/workspace/analyze.py',
-          fileName: 'analyze.py',
+          relativePath: 'draw_arch.py',
+          workspacePath: '/home/user/workspace/draw_arch.py',
+          fileName: 'draw_arch.py',
           role: 'source',
           contentType: 'text/x-python',
           size: 120,
           sha256: '1'.repeat(64),
           assetId: 'asset-src',
           sourceKind: 'auto_scan',
+          promotedCodeArtifactId: null,
+          createdAt: '2026-11-20T00:00:00Z',
+          updatedAt: '2026-11-20T00:00:00Z',
+        },
+        {
+          id: 'src-explicit',
+          relativePath: 'published_tool.py',
+          workspacePath: '/home/user/workspace/published_tool.py',
+          fileName: 'published_tool.py',
+          role: 'source',
+          contentType: 'text/x-python',
+          size: 220,
+          sha256: '4'.repeat(64),
+          assetId: 'asset-src-explicit',
+          sourceKind: 'explicit',
           promotedCodeArtifactId: null,
           createdAt: '2026-11-20T00:00:00Z',
           updatedAt: '2026-11-20T00:00:00Z',
@@ -194,7 +209,15 @@ describe('workspace-state and SSE workspace events', () => {
       ],
     });
     const model = buildWorkspaceTaskData(task);
-    expect(model.outputs.map(o => o.id)).toEqual(['out-explicit', 'out-auto', 'src-1']);
+    // Explicit outputs & explicit sources + role=output stay in primary outputs; auto_scan scratch script does not.
+    expect(model.outputs.map(o => o.id)).toEqual(['out-explicit', 'src-explicit', 'out-auto']);
+    expect(countWorkspaceItems(model)).toBe(3);
+    // Auto-scanned scratch script remains in files for "文件与终端" and "另存为可复用技能".
+    expect(model.files.find(f => f.path === 'draw_arch.py')).toMatchObject({
+      area: 'workspace',
+      role: 'source',
+      assetId: 'asset-src',
+    });
   });
 
   it('never downgrades a terminal command from detail.commands back to a stale dispatched SSE command', () => {

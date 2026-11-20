@@ -63,6 +63,15 @@
   }
 }
 
+@keyframes kb-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
 .kb-toaster[data-sonner-toaster] {
   font-family: var(--kb-font-ui);
 }
@@ -200,6 +209,33 @@
   @media (forced-colors: active) {
     background: Canvas;
     backdrop-filter: none;
+  }
+}
+
+/* AI 思维链运行态文字流光；降动效与强制配色下回退为静止柔和文字。 */
+@utility kb-text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--kb-fg-muted) 0%,
+    var(--kb-fg-muted) 38%,
+    var(--kb-fg) 50%,
+    var(--kb-fg-muted) 62%,
+    var(--kb-fg-muted) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: kb-shimmer 2.2s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    color: var(--kb-fg-muted);
+  }
+  @media (forced-colors: active) {
+    animation: none;
+    background-image: none;
+    color: CanvasText;
   }
 }
 

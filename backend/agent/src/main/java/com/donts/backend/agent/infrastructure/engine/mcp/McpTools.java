@@ -1,6 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.mcp;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.MaterialCards;
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.mcp.dto.McpCallStatus;
@@ -196,8 +198,9 @@ public class McpTools {
                   param,
                   () -> tasks.fenced(l, () -> connections.resolve(l, connection, tool)));
       // 3. 外部结果冻结为证据后再记成功审计，远程文本不能改变任务权限。
+      MaterialCard card = MaterialCards.mcp(c.name(), tool, output);
       MaterialContent saved =
-          materials.external(l, id, "mcp:" + connection + "/" + tool, tool, output);
+          materials.external(l, id, "mcp:" + connection + "/" + tool, tool, output, card);
       tasks.fenced(
           l,
           () -> {

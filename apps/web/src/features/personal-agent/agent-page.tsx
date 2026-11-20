@@ -9,6 +9,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Info, PanelRight } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../ui/ime';
+import { notify } from '../../ui/notifications';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ExternalReviewHost } from './approval/review-host';
 import { AgentHistory } from './conversation/agent-history';
@@ -22,6 +23,7 @@ import {
   buildWorkspaceTaskData,
   computeAutoOpenSignature,
   countWorkspaceItems,
+  isPrimaryDeliverableOutput,
   taskHasWorkspaceContent,
 } from './workspace/workspace-state';
 import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab } from './workspace/workspace-types';
@@ -78,6 +80,8 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     seq: 0,
   });
   const [externalStarter, setExternalStarter] = useState<{ id: string; text: string; append?: boolean } | undefined>();
+  const [scrollToTaskReq, setScrollToTaskReq] = useState<{ taskId: string; seq: number } | null>(null);
+  const focusComposerAfterCloseRef = useRef(false);
   const [workspaceDetails, setWorkspaceDetails] = useState<
     Record<string, BackendComponents['schemas']['AgentTaskWorkspace']>
   >({});
@@ -169,6 +173,14 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
   const resize = useWorkspacePaneResize(splitViewport && workspaceOpen);
 
   const badgeCount = countWorkspaceItems(currentWorkspaceTask);
+  const activeWorkspaceOutputId = useMemo(() => {
+    if (!workspaceOpen || activeTab !== 'outputs' || activeReviewProposalId || !currentWorkspaceTask) return null;
+    if (selection?.kind === 'output') {
+      const matched = currentWorkspaceTask.outputs.find(item => item.id === selection.id);
+      if (matched) return matched.id;
+    }
+    return currentWorkspaceTask.outputs[0]?.id ?? null;
+  }, [workspaceOpen, activeTab, activeReviewProposalId, currentWorkspaceTask, selection]);
 
   const closeWorkspace = useCallback(() => {
     setWorkspaceOpen(false);
@@ -193,6 +205,49 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     setActiveTab('files');
     setWorkspaceOpen(true);
   }, []);
+
+  const openWorkspaceFile = useCallback(
+    (taskId: string, filePath: string) => {
+      const normalized = filePath
+        .trim()
+        .replace(/^\/home\/user\/workspace\/+/i, '')
+        .replace(/^\/workspace\/+/i, '')
+        .replace(/^\.\//, '')
+        .replace(/^\/+/, '');
+      const ownerTask = tasks.find(item => item.id === taskId);
+      const deliverableMatch = (ownerTask?.workspaceOutputs ?? []).find(output => {
+        if (
+          !isPrimaryDeliverableOutput({
+            role: output.role,
+            sourceKind: output.sourceKind,
+            codeArtifact: output.promotedCodeArtifactId ? true : undefined,
+          })
+        ) {
+          return false;
+        }
+        return (
+          output.relativePath === normalized ||
+          output.fileName === normalized ||
+          output.relativePath.endsWith(`/${normalized}`)
+        );
+      });
+
+      setSelectedTaskId(taskId);
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      if (deliverableMatch) {
+        setActiveTab('outputs');
+        setSelection({ kind: 'output', id: deliverableMatch.id });
+      } else {
+        setActiveTab('files');
+        setSelection({ kind: 'file', path: normalized || filePath });
+      }
+      setWorkspaceOpen(true);
+    },
+    [tasks, activeReviewProposalId],
+  );
 
   const handleOpenProposalFromWorkspace = useCallback((proposalId: string) => {
     setActiveTab('outputs');
@@ -223,13 +278,34 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     [reviewPortalTarget, externalReviewReq, tasks, autoOpenSignature],
   );
 
-  const handleArticleAction = useCallback((mode: 'create' | 'insert', output: WorkspaceOutputItem) => {
-    const prompt =
-      mode === 'create'
-        ? `请基于工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并生成一篇新文章草稿供我确认。`
-        : `请将工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并插入到目标文章中，生成修改提案供我确认：`;
-    setExternalStarter({ id: crypto.randomUUID(), text: prompt, append: true });
-  }, []);
+  const handleArticleAction = useCallback(
+    (mode: 'create' | 'insert', output: WorkspaceOutputItem) => {
+      const prompt =
+        mode === 'create'
+          ? `请基于工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并生成一篇新文章草稿供我确认。`
+          : `请将工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并插入到目标文章中，生成修改提案供我确认：`;
+      setExternalStarter({ id: crypto.randomUUID(), text: prompt, append: true });
+      if (!splitViewport) {
+        focusComposerAfterCloseRef.current = true;
+        closeWorkspace();
+      } else {
+        notify({
+          topic: 'agent-workspace-article-action',
+          message: mode === 'create' ? '已填充新文章指令到输入框' : '已填充插入文章指令到输入框',
+          tone: 'success',
+        });
+      }
+    },
+    [splitViewport, closeWorkspace],
+  );
+
+  const handleLocateTask = useCallback(
+    (taskId: string) => {
+      setScrollToTaskReq(prev => ({ taskId, seq: (prev?.seq ?? 0) + 1 }));
+      if (!splitViewport) closeWorkspace();
+    },
+    [splitViewport, closeWorkspace],
+  );
 
   const handlePromoteSkill = useCallback(
     async (output: WorkspaceOutputItem) => {
@@ -272,6 +348,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
           setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
         }
       }}
+      onLocateTask={handleLocateTask}
       activeTab={activeTab}
       onTabChange={tab => {
         setActiveTab(tab);
@@ -392,6 +469,9 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                   externalReviewHost={externalReviewHost}
                   onOpenWorkspaceOutput={openWorkspaceOutput}
                   onOpenWorkspaceFiles={openWorkspaceFiles}
+                  onOpenWorkspaceFile={openWorkspaceFile}
+                  activeWorkspaceOutputId={activeWorkspaceOutputId}
+                  scrollToTaskRequest={scrollToTaskReq}
                   externalStarter={externalStarter}
                   onExternalStarterConsumed={() => setExternalStarter(undefined)}
                   focusTarget={
@@ -418,7 +498,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
               <div
                 style={{ width: resize.width }}
                 className={cn(
-                  'flex min-h-0 shrink-0 flex-col border-l border-kb-line bg-kb-surface',
+                  'flex min-h-0 min-w-0 max-w-full shrink-0 flex-col overflow-hidden border-l border-kb-line bg-kb-surface',
                   !resize.resizing &&
                     'transition-[width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none',
                 )}
@@ -439,6 +519,16 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                 side="right"
                 aria-describedby={undefined}
                 className="w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] [&>[data-slot=sheet-close]]:hidden"
+                onCloseAutoFocus={event => {
+                  if (focusComposerAfterCloseRef.current) {
+                    focusComposerAfterCloseRef.current = false;
+                    event.preventDefault();
+                    const composer = document.querySelector<HTMLTextAreaElement>(
+                      'textarea[aria-label="给 Agent 发送消息"]',
+                    );
+                    composer?.focus({ preventScroll: true });
+                  }
+                }}
                 onEscapeKeyDown={event => {
                   if (isImeComposing(event)) {
                     event.preventDefault();

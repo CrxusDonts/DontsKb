@@ -24,6 +24,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   const state = { ...agent, snapshot: { tasks: [{ id: 't' }] } };
   const view = render(<AgentConversation agent={state as any} />);
   const log = screen.getByRole('log');
+  expect(log).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 200 },

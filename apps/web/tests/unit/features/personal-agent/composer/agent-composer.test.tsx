@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AgentComposer } from '../../../../../src/features/personal-agent/composer/agent-composer';
 
@@ -107,14 +107,16 @@ it('remembers steering mode after acknowledgement but binds each new instruction
     onStop: vi.fn(),
   };
   const view = render(<AgentComposer {...props} />);
-  fireEvent.click(screen.getByRole('combobox', { name: '发送方式' }));
-  fireEvent.click(await screen.findByRole('option', { name: '引导当前任务' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '先处理第一章' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   view.unmount();
   render(<AgentComposer {...props} activeTask={{ id: 'task', goalRevision: 3 }} />);
-  expect(screen.getByRole('combobox', { name: '发送方式' })).toHaveTextContent('引导当前任务');
+  expect(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '再处理第二章' } });
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
@@ -228,16 +230,14 @@ it('does not silently discard newly attached materials when switching to steerin
       onSearch={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('combobox', { name: '发送方式' }));
-  fireEvent.click(await screen.findByRole('option', { name: '引导当前任务' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
   expect(screen.getByRole('button', { name: '添加附件' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '发送引导' })).toBeDisabled();
   expect(screen.getByRole('status')).toHaveTextContent('请切换为排队发送');
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   expect(send).not.toHaveBeenCalled();
   expect(JSON.parse(localStorage.getItem(key)!).options.contexts).toEqual(contexts);
-  fireEvent.click(screen.getByRole('combobox', { name: '发送方式' }));
-  fireEvent.click(await screen.findByRole('option', { name: '排队发送' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '排队' }));
   fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts });

@@ -1,9 +1,10 @@
 import { isImeComposing } from '../../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
+import { useQuery } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
-import { useContext, type KeyboardEvent } from 'react';
-import { type CaptureApi, useCaptureApi } from '../capture-api';
+import { useContext, useState, type KeyboardEvent } from 'react';
+import { type CaptureApi, captureKeys, useCaptureApi } from '../capture-api';
 import {
   type CaptureFilterState,
   CaptureFilterNavigationContext,
@@ -83,7 +84,18 @@ export function InboxSidebar({
   api?: CaptureApi | undefined;
 }) {
   const disabled = useContext(CaptureFilterNavigationContext)?.frozen ?? false;
-  const counts = useCaptureCounts(useCaptureApi(override));
+  const api = useCaptureApi(override);
+  const counts = useCaptureCounts(api);
+  const [showAllTags, setShowAllTags] = useState(false);
+  const tagList = useQuery({
+    queryKey: captureKeys.tags,
+    queryFn: ({ signal }) => api.listTags!(signal),
+    enabled: Boolean(api.listTags),
+    refetchOnWindowFocus: false,
+    staleTime: 15_000,
+  });
+  const tags = Array.isArray(tagList.data) ? tagList.data : [];
+  const visibleTags = showAllTags ? tags : tags.slice(0, 12);
   const change = (patch: Partial<CaptureFilterState>) => {
     void onFiltersChange({ ...filters, ...patch });
   };
@@ -137,6 +149,64 @@ export function InboxSidebar({
           );
         }}
       />
+      {(visibleTags.length > 0 || filters.tag) && (
+        <>
+          <div className="px-2.5 pt-1.5 pb-0.5 text-[11.5px] text-kb-fg-muted">标签</div>
+          <div role="group" aria-label="按标签筛选" className="flex flex-wrap gap-[5px] px-2 py-1">
+            {filters.tag && !visibleTags.some(item => item.name.toLocaleLowerCase() === filters.tag?.toLocaleLowerCase()) && (
+              <Button
+                disabled={disabled}
+                size="sm"
+                variant="ghost"
+                aria-pressed="true"
+                className="h-auto min-h-[22px] rounded-full bg-kb-primary px-[9px] py-0.5 text-[11.5px] font-normal text-kb-on-primary hover:bg-kb-primary-hover"
+                onClick={() => {
+                  const { tag: _tag, ...rest } = filters;
+                  void onFiltersChange(rest);
+                }}
+              >
+                #{filters.tag}
+              </Button>
+            )}
+            {visibleTags.map(item => {
+              const active = filters.tag?.toLocaleLowerCase() === item.name.toLocaleLowerCase();
+              return (
+                <Button
+                  key={item.name}
+                  disabled={disabled}
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={active}
+                  className={cn(
+                    'h-auto min-h-[22px] gap-1 rounded-full px-[9px] py-0.5 text-[11.5px] font-normal',
+                    active
+                      ? 'bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover'
+                      : 'bg-white/55 hover:bg-white/85 [[data-theme=dark]_&]:bg-white/5',
+                  )}
+                  onClick={() => {
+                    const { tag: _tag, ...rest } = filters;
+                    void onFiltersChange(active ? rest : { ...rest, tag: item.name });
+                  }}
+                >
+                  <span>#{item.name}</span>
+                  <span className={active ? 'opacity-80' : 'text-kb-fg-faint'}>{item.count}</span>
+                </Button>
+              );
+            })}
+            {tags.length > 12 && (
+              <Button
+                disabled={disabled}
+                size="sm"
+                variant="ghost"
+                className="h-auto min-h-[22px] rounded-full px-2 py-0.5 text-[11px] font-normal text-kb-fg-muted"
+                onClick={() => setShowAllTags(value => !value)}
+              >
+                {showAllTags ? '收起' : `展开全部 (${tags.length})`}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
       <Button
         variant="ghost"
         disabled={disabled}

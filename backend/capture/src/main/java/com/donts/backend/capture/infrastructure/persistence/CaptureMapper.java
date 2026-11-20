@@ -1,6 +1,7 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
 import com.donts.backend.capture.domain.model.CaptureQuery;
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
@@ -16,7 +17,10 @@ public interface CaptureMapper {
       COALESCE((SELECT jsonb_agg(a.asset_id ORDER BY a.position) FROM capture_assets a
         WHERE a.owner_id = c.owner_id AND a.capture_id = c.id), '[]'::jsonb)::text AS asset_ids_json,
       COALESCE((SELECT jsonb_agg(l.document_id ORDER BY l.document_id) FROM capture_document_links l
-        WHERE l.owner_id = c.owner_id AND l.capture_id = c.id), '[]'::jsonb)::text AS document_ids_json
+        WHERE l.owner_id = c.owner_id AND l.capture_id = c.id), '[]'::jsonb)::text AS document_ids_json,
+      COALESCE((SELECT jsonb_agg(t.name ORDER BY lower(t.name), t.name) FROM capture_tag_links tl
+        JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+        WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id), '[]'::jsonb)::text AS tags_json
       """;
 
   /**
@@ -32,8 +36,22 @@ public interface CaptureMapper {
       <if test="query.organizationState != null">AND c.organization_state = #{query.organizationState.code}</if>
       <if test="query.kind != null">AND c.kind = #{query.kind.code}</if>
       <if test="query.source != null">AND c.source = #{query.source.code}</if>
+      <if test="query.tag != null">
+        AND EXISTS (
+          SELECT 1 FROM capture_tag_links tl
+          JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+          WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id AND lower(t.name) = lower(#{query.tag})
+        )
+      </if>
       <if test="query.q != ''">
-        AND strpos(lower(concat_ws(' ', c.user_title, c.note, c.raw_text, c.source_url)), lower(#{query.q})) > 0
+        AND (
+          strpos(lower(concat_ws(' ', c.user_title, c.note, c.raw_text, c.source_url)), lower(#{query.q})) > 0
+          OR EXISTS (
+            SELECT 1 FROM capture_tag_links tl
+            JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+            WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id AND strpos(lower(t.name), lower(#{query.q})) > 0
+          )
+        )
       </if>
       """;
 
@@ -125,4 +143,80 @@ public interface CaptureMapper {
       @Param("captureId") String captureId,
       @Param("requestHash") String requestHash,
       @Param("snapshotJson") String snapshotJson);
+
+  @Select(
+      """
+      <script>
+      SELECT id, name FROM capture_tags
+      WHERE owner_id = #{ownerId} AND lower(name) IN
+      <foreach collection="lowerNames" item="lowerName" open="(" separator="," close=")">
+        #{lowerName}
+      </foreach>
+      </script>
+      """)
+  @Arg(column = "id", javaType = String.class)
+  @Arg(column = "name", javaType = String.class)
+  List<CaptureTagRow> findTagsByLowerNames(
+      @Param("ownerId") String ownerId, @Param("lowerNames") List<String> lowerNames);
+
+  @Insert(
+      """
+      INSERT INTO capture_tags (id, owner_id, name, created_at)
+      VALUES (#{id}, #{ownerId}, #{name}, #{createdAt})
+      ON CONFLICT (owner_id, lower(name)) DO NOTHING
+      """)
+  int insertTagIgnoreConflict(
+      @Param("id") String id,
+      @Param("ownerId") String ownerId,
+      @Param("name") String name,
+      @Param("createdAt") Instant createdAt);
+
+  @Delete("DELETE FROM capture_tag_links WHERE owner_id = #{ownerId} AND capture_id = #{captureId}")
+  int deleteTagLinks(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Insert(
+      """
+      <script>INSERT INTO capture_tag_links (owner_id, capture_id, tag_id, created_at) VALUES
+      <foreach collection="tagIds" item="tagId" separator=",">
+        (#{ownerId}, #{captureId}, #{tagId}, #{createdAt})
+      </foreach></script>
+      """)
+  int insertTagLinks(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("tagIds") List<String> tagIds,
+      @Param("createdAt") Instant createdAt);
+
+  @Select(
+      """
+      SELECT t.name, count(tl.capture_id) AS count
+      FROM capture_tags t
+      JOIN capture_tag_links tl ON tl.tag_id = t.id AND tl.owner_id = t.owner_id
+      JOIN captures c ON c.id = tl.capture_id AND c.owner_id = tl.owner_id
+      WHERE t.owner_id = #{ownerId} AND c.trashed_at IS NULL
+      GROUP BY t.id, t.name
+      ORDER BY count DESC, lower(t.name) ASC, t.name ASC
+      LIMIT #{limit}
+      """)
+  @Arg(column = "name", javaType = String.class)
+  @Arg(column = "count", javaType = long.class)
+  List<CaptureTagCountRow> listTagCounts(
+      @Param("ownerId") String ownerId, @Param("limit") int limit);
+
+  @Select(
+      """
+      SELECT c.id, c.kind, c.raw_text, c.source_url, c.user_title, c.organization_state, c.created_at
+      FROM captures c
+      WHERE c.owner_id = #{ownerId}
+        AND c.trashed_at IS NULL
+        AND c.source_url = #{sourceUrl}
+        AND c.id <> #{excludeCaptureId}
+      ORDER BY c.created_at DESC, c.id DESC
+      LIMIT #{limit}
+      """)
+  List<DuplicateCaptureRow> listDuplicateCapturesByUrl(
+      @Param("ownerId") String ownerId,
+      @Param("sourceUrl") String sourceUrl,
+      @Param("excludeCaptureId") String excludeCaptureId,
+      @Param("limit") int limit);
 }

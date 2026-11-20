@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Download, File, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { formatAssetSize } from '../../../assets/asset-node-view';
 import type { LoadedWorkspaceAsset } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
@@ -25,10 +25,12 @@ export interface PreviewLoadedPayload {
 export function PreviewRouter({
   asset,
   title,
+  headerMeta,
   onLoaded,
 }: {
   asset: LoadedWorkspaceAsset;
   title?: string | undefined;
+  headerMeta?: ReactNode;
   onLoaded?: ((payload: PreviewLoadedPayload | null) => void) | undefined;
 }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
@@ -76,31 +78,37 @@ export function PreviewRouter({
 
   if (loading) {
     return (
-      <div
-        role="status"
-        className="flex min-h-48 flex-1 items-center justify-center gap-2 rounded-kb-control border border-kb-line bg-kb-surface text-xs text-kb-fg-muted"
-      >
-        <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-        正在加载预览…
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+        {headerMeta && <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">{headerMeta}</div>}
+        <div
+          role="status"
+          className="flex min-h-48 flex-1 items-center justify-center gap-2 rounded-kb-control border border-kb-line bg-kb-surface text-xs text-kb-fg-muted"
+        >
+          <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+          正在加载预览…
+        </div>
       </div>
     );
   }
 
   if (error || !bytes) {
     return (
-      <div
-        role="alert"
-        className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-5 text-center"
-      >
-        <p className="m-0 text-xs text-kb-danger">{error ?? '预览加载失败，请重试。'}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setRetry(value => value + 1)}>
-            重试
-          </Button>
-          <Button size="sm" variant="ghost" disabled={downloading} onClick={() => void handleDownload()}>
-            <Download aria-hidden />
-            下载原文件
-          </Button>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+        {headerMeta && <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">{headerMeta}</div>}
+        <div
+          role="alert"
+          className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-5 text-center"
+        >
+          <p className="m-0 text-xs text-kb-danger">{error ?? '预览加载失败，请重试。'}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setRetry(value => value + 1)}>
+              重试
+            </Button>
+            <Button size="sm" variant="ghost" disabled={downloading} onClick={() => void handleDownload()}>
+              <Download aria-hidden />
+              下载原文件
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -110,38 +118,48 @@ export function PreviewRouter({
   const text = decodeUtf8Text(bytes);
 
   if (kind === 'html' && text !== null) {
-    return <HtmlArtifactPreview source={text} title={title || asset.fileName} fileName={asset.fileName} />;
+    return (
+      <HtmlArtifactPreview
+        source={text}
+        title={title || asset.fileName}
+        fileName={asset.fileName}
+        headerMeta={headerMeta}
+      />
+    );
   }
   if (kind === 'svg') {
-    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg />;
+    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg headerMeta={headerMeta} />;
   }
   if (kind === 'image' || detectImageMimeFromBytes(bytes)) {
-    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg={false} />;
+    return <ImageArtifactPreview bytes={bytes} fileName={asset.fileName} isSvg={false} headerMeta={headerMeta} />;
   }
   if (kind === 'markdown' && text !== null) {
-    return <MarkdownArtifactPreview text={text} fileName={asset.fileName} />;
+    return <MarkdownArtifactPreview text={text} fileName={asset.fileName} headerMeta={headerMeta} />;
   }
   if (kind === 'csv' && text !== null) {
-    return <CsvTablePreview text={text} fileName={asset.fileName} />;
+    return <CsvTablePreview text={text} fileName={asset.fileName} headerMeta={headerMeta} />;
   }
   if (text !== null) {
-    return <CodeTextPreview text={text} fileName={asset.fileName} />;
+    return <CodeTextPreview text={text} fileName={asset.fileName} headerMeta={headerMeta} />;
   }
 
   return (
-    <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-6 text-center">
-      <File aria-hidden className="size-8 text-kb-fg-faint" />
-      <div className="space-y-1">
-        <p className="m-0 break-all text-sm font-medium text-kb-fg">{asset.fileName}</p>
-        <p className="m-0 text-xs text-kb-fg-muted">
-          {asset.contentType || '二进制文件'} · {formatAssetSize(asset.size || bytes.byteLength)}
-        </p>
-        <p className="m-0 text-xs text-kb-fg-faint">此文件类型不支持在线预览，可下载原文件查看。</p>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      {headerMeta && <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">{headerMeta}</div>}
+      <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 rounded-kb-control border border-kb-line bg-kb-surface p-6 text-center">
+        <File aria-hidden className="size-8 text-kb-fg-faint" />
+        <div className="space-y-1">
+          <p className="m-0 break-all text-sm font-medium text-kb-fg">{asset.fileName}</p>
+          <p className="m-0 text-xs text-kb-fg-muted">
+            {asset.contentType || '二进制文件'} · {formatAssetSize(asset.size || bytes.byteLength)}
+          </p>
+          <p className="m-0 text-xs text-kb-fg-faint">此文件类型不支持在线预览，可下载原文件查看。</p>
+        </div>
+        <Button size="sm" variant="secondary" disabled={downloading} onClick={() => void handleDownload()}>
+          <Download aria-hidden />
+          下载原文件
+        </Button>
       </div>
-      <Button size="sm" variant="secondary" disabled={downloading} onClick={() => void handleDownload()}>
-        <Download aria-hidden />
-        下载原文件
-      </Button>
     </div>
   );
 }

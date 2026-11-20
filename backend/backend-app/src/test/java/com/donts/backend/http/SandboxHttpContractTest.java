@@ -175,6 +175,7 @@ class SandboxHttpContractTest {
             isNull(),
             isNull(),
             argThat(options -> options.inputAssetIds().isEmpty()),
+            isNull(),
             isNull());
   }
 }

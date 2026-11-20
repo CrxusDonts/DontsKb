@@ -1,5 +1,5 @@
 import { Segmented } from '@dontskb/ui/kit/segmented';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { truncatePreviewText } from './file-loader';
 
 const MAX_PARSE_CHARS = 512 * 1024;
@@ -112,9 +112,11 @@ export function parseDelimitedTable(rawText: string, fileName: string): ParsedTa
 export function CsvTablePreview({
   text,
   fileName,
+  headerMeta,
 }: {
   text: string;
   fileName: string;
+  headerMeta?: ReactNode;
 }) {
   const [mode, setMode] = useState<'table' | 'source'>('table');
   const parsed = useMemo(() => parseDelimitedTable(text, fileName), [text, fileName]);
@@ -122,23 +124,28 @@ export function CsvTablePreview({
   const truncated = parsed.truncatedRows || parsed.truncatedCols || parsed.truncatedBytes;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          aria-label="表格显示方式"
-          size="sm"
-          value={mode}
-          onValueChange={setMode}
-          options={[
-            { value: 'table', label: '表格' },
-            { value: 'source', label: '源码' },
-          ]}
-        />
-        <span className="text-xs tabular-nums text-kb-fg-muted">
-          {parsed.rows.length} 行 · {parsed.headers.length} 列
-          {parsed.delimiter === '\t' ? ' · TSV' : ' · CSV'}
-          {truncated ? '（已截断预览）' : ''}
-        </span>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
+          {headerMeta}
+          <span className="shrink-0 tabular-nums text-kb-fg-faint">
+            {parsed.rows.length} 行 · {parsed.headers.length} 列
+            {parsed.delimiter === '\t' ? ' · TSV' : ' · CSV'}
+            {truncated ? '（已截断预览）' : ''}
+          </span>
+        </div>
+        <div className="shrink-0">
+          <Segmented
+            aria-label="表格显示方式"
+            size="sm"
+            value={mode}
+            onValueChange={setMode}
+            options={[
+              { value: 'table', label: '表格' },
+              { value: 'source', label: '源码' },
+            ]}
+          />
+        </div>
       </div>
 
       {mode === 'table' ? (
@@ -147,7 +154,7 @@ export function CsvTablePreview({
             表格内容为空。
           </p>
         ) : (
-          <div className="min-h-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
             <table aria-label={`表格预览 ${fileName}`} className="w-full border-collapse text-left text-xs tabular-nums">
               <thead className="sticky top-0 z-1 bg-kb-subtle text-kb-fg-muted">
                 <tr>

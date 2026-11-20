@@ -44,7 +44,15 @@ class CaptureExtractTest {
             anyString(),
             startsWith("tavily:extract:capture:"),
             anyString(),
-            eq(evidence)))
+            eq(evidence),
+            argThat(
+                card ->
+                    card != null
+                        && card.kind()
+                            == com.donts.backend.agent.application.material.dto.MaterialCardKind
+                                .WEB_PAGE
+                        && "example.com".equals(card.subtitle())
+                        && "https://example.com/article".equals(card.url()))))
         .thenReturn(material);
     when(materials.content("owner", material)).thenReturn(evidence);
     assertEquals(evidence, tavily.captureExtract(lease, url, () -> true, execution).orElseThrow());

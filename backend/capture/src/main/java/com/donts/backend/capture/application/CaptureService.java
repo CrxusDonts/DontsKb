@@ -2,6 +2,8 @@ package com.donts.backend.capture.application;
 
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.capture.application.dto.CaptureTagListView;
+import com.donts.backend.capture.application.dto.CaptureTagSummary;
 import com.donts.backend.capture.application.dto.CaptureView;
 import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.domain.preview.model.CapturePreview;
@@ -19,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +59,8 @@ public class CaptureService {
   private final PreviewRepository previews;
 
   private static String inputHash(CaptureInput input) {
+    List<String> normalizedTags =
+        input.tags().stream().map(tag -> tag.toLowerCase(Locale.ROOT)).sorted().toList();
     CreationFingerprint fingerprint =
         new CreationFingerprint(
             input.rawText(),
@@ -63,7 +68,8 @@ public class CaptureService {
             input.sourceUrl(),
             input.userTitle(),
             input.note(),
-            input.assetIds());
+            input.assetIds(),
+            normalizedTags);
     try {
       MessageDigest hasher = MessageDigest.getInstance("SHA-256");
       String fingerprintJson = JsonUtils.toJson(fingerprint);
@@ -109,15 +115,30 @@ public class CaptureService {
       }
     }
 
-    // 3. 正式材料、资源引用及最初成功回执一起提交，任一步失败回滚本次收集。
-    Capture created =
-        Capture.create(ownerId, input, clock.instant().truncatedTo(ChronoUnit.MICROS));
+    // 3. 正式材料、资源引用、标签及最初成功回执一起提交，任一步失败回滚本次收集。
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    Capture created = Capture.create(ownerId, input, now);
     captures.insert(created);
+    if (!created.tags().isEmpty()) {
+      List<String> resolvedTags = captures.replaceTags(ownerId, created.id(), created.tags(), now);
+      if (resolvedTags != null && !resolvedTags.isEmpty()) {
+        created = created.withCanonicalTags(resolvedTags);
+      }
+    }
     if (created.sourceUrl() != null) {
       previews.schedule(ownerId, created.id(), clock.instant());
     }
     captures.recordCreation(ownerId, input.clientOperationId(), requestHash, created);
     return views(ownerId, List.of(created)).getFirst();
+  }
+
+  @Transactional(readOnly = true)
+  public CaptureTagListView listTags(String ownerId) {
+    List<CaptureTagSummary> items =
+        captures.listTagCounts(ownerId, 200).stream()
+            .map(entry -> new CaptureTagSummary(entry.name(), entry.count()))
+            .toList();
+    return new CaptureTagListView(items);
   }
 
   @Transactional(readOnly = true)
@@ -147,20 +168,37 @@ public class CaptureService {
       String title,
       boolean noteProvided,
       String note) {
+    return edit(
+        ownerId, captureId, baseRevision, titleProvided, title, noteProvided, note, false, null);
+  }
+
+  @Transactional
+  public CaptureView edit(
+      String ownerId,
+      String captureId,
+      long baseRevision,
+      boolean titleProvided,
+      String title,
+      boolean noteProvided,
+      String note,
+      boolean tagsProvided,
+      List<String> tags) {
     // 1. 与关联、回收和归档使用同一账号锁；不存在和其他账号统一拒绝。
     Capture current = lockedCapture(ownerId, captureId);
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     Capture changed =
         current.edit(
-            baseRevision,
-            titleProvided,
-            title,
-            noteProvided,
-            note,
-            clock.instant().truncatedTo(ChronoUnit.MICROS));
+            baseRevision, titleProvided, title, noteProvided, note, tagsProvided, tags, now);
 
     // 2. SQL 再次比较修订，失败不能报告保存成功。
     if (!captures.update(changed, baseRevision)) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    if (tagsProvided) {
+      List<String> resolvedTags = captures.replaceTags(ownerId, changed.id(), changed.tags(), now);
+      if (resolvedTags != null && (!resolvedTags.isEmpty() || changed.tags().isEmpty())) {
+        changed = changed.withCanonicalTags(resolvedTags);
+      }
     }
     return views(ownerId, List.of(changed)).getFirst();
   }
@@ -253,6 +291,7 @@ public class CaptureService {
         .note(capture.note())
         .displayTitle(displayTitle)
         .assetIds(capture.assetIds())
+        .tags(capture.tags())
         .organizationState(capture.organizationState().getCode())
         .archivedFrom(capture.archivedFrom() == null ? null : capture.archivedFrom().getCode())
         .revision(capture.revision())
@@ -311,5 +350,6 @@ public class CaptureService {
       String sourceUrl,
       String userTitle,
       String note,
-      List<String> assetIds) {}
+      List<String> assetIds,
+      List<String> tags) {}
 }

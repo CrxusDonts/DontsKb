@@ -7,7 +7,14 @@ import struct
 import unicodedata
 
 ROOT = Path('/home/user/workspace')
-EXCLUDED = {'inputs', 'skills', 'node_modules', '__pycache__', '.venv', 'venv', '.git', '.cache', '.ssh', '.aws'}
+EXCLUDED = {
+    'inputs', 'skills', '.ssh', '.aws',
+    '.cache', '.matplotlib', '.config', '.local', '.fontconfig',
+    '.npm', '.pnpm-store', '.yarn', '.pip',
+    '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.ipynb_checkpoints',
+    'node_modules', '.venv', 'venv', '.git',
+    '.playwright', '.puppeteer', '.tmp',
+}
 
 
 def scan():
@@ -32,7 +39,7 @@ def scan():
                 raise ValueError('workspace_type')
             total += before.st_size
             if len(rows) >= 32 or total > 6 * 1024 * 1024:
-                raise ValueError('workspace_limit')
+                raise ValueError(f'workspace_limit:files={len(rows) + 1},total_bytes={total}')
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
             with os.fdopen(descriptor, 'rb') as content:
                 opened = os.fstat(content.fileno())

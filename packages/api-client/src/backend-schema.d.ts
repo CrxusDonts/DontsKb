@@ -841,6 +841,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/captures/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人收集箱使用中的标签与未回收卡片计数 */
+        get: operations["listCaptureTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/related-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人卡片的确定性相关页面建议与同链接重复卡片提示 */
+        get: operations["getCaptureRelatedDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/captures/{id}": {
         parameters: {
             query?: never;
@@ -3463,6 +3497,7 @@ export interface components {
             note: string | null;
             displayTitle: string;
             assetIds: string[];
+            tags: string[];
             /** @enum {string} */
             organizationState: "pending" | "organized" | "archived";
             /** @enum {string|null} */
@@ -3501,13 +3536,59 @@ export interface components {
             note?: string | null;
             /** @default [] */
             assetIds: string[];
+            /** @default [] */
+            tags: string[];
         };
-        /** @description baseRevision必填，userTitle/note至少提供一项；省略保持原值，显式null清空。未知字段和类型转换拒绝。 */
+        /** @description baseRevision必填，userTitle/note/tags至少提供一项；省略保持原值，标题与备注显式null清空，标签传数组整集合替换。未知字段和类型转换拒绝。 */
         CaptureEditRequest: {
             /** Format: int64 */
             baseRevision: number;
             userTitle?: string | null;
             note?: string | null;
+            tags?: string[];
+        };
+        CaptureTagSummary: {
+            name: string;
+            /** Format: int64 */
+            count: number;
+        };
+        CaptureTagList: {
+            items: components["schemas"]["CaptureTagSummary"][];
+        };
+        CaptureTagListResponse: {
+            /** @enum {string} */
+            code: "success";
+            /** @enum {string} */
+            desc: "成功";
+            data: components["schemas"]["CaptureTagList"];
+        };
+        CaptureRelatedDocument: {
+            /** Format: uuid */
+            documentId: string;
+            title: string;
+            /** @enum {string} */
+            matchedBy: "title" | "tag" | "body";
+            reason: string;
+        };
+        CaptureDuplicateSummary: {
+            /** Format: uuid */
+            id: string;
+            displayTitle: string;
+            /** @enum {string} */
+            organizationState: "pending" | "organized" | "archived";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CaptureRelated: {
+            items: components["schemas"]["CaptureRelatedDocument"][];
+            duplicateCaptures: components["schemas"]["CaptureDuplicateSummary"][];
+        };
+        CaptureRelatedResponse: {
+            /** @enum {string} */
+            code: "success";
+            /** @enum {string} */
+            desc: "成功";
+            data: components["schemas"]["CaptureRelated"];
         };
         CaptureRevisionRequest: {
             /** Format: int64 */
@@ -4952,6 +5033,28 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentSnapshot"];
         };
+        /**
+         * @description 后端归类的统一材料展示卡片类型。
+         * @enum {string}
+         */
+        AgentMaterialCardKind: "document" | "capture" | "web_search" | "web_page" | "mcp" | "text";
+        AgentMaterialCardItem: {
+            title?: string | null;
+            /** @description 仅允许 http/https 安全公开链接，不安全或缺失时为空。 */
+            url?: string | null;
+            domain?: string | null;
+            snippet?: string | null;
+        };
+        AgentMaterialCard: {
+            kind: components["schemas"]["AgentMaterialCardKind"];
+            /** @description 面向阅读的次级说明，如来源域名与条数、修订版本或外部服务连接名。 */
+            subtitle?: string | null;
+            /** @description 干净纯文本摘要，不含裸 JSON 或控制字符。 */
+            summary?: string | null;
+            /** @description 仅允许 http/https 安全公开主链接。 */
+            url?: string | null;
+            items: components["schemas"]["AgentMaterialCardItem"][];
+        };
         AgentMaterial: {
             /** Format: uuid */
             id: string;
@@ -4968,6 +5071,7 @@ export interface components {
             /** Format: uuid */
             captureId: string | null;
             externalSource: string | null;
+            card?: components["schemas"]["AgentMaterialCard"] | null;
         };
         AgentRubric: {
             covered: boolean;
@@ -4980,6 +5084,7 @@ export interface components {
             offset: number;
             text: string;
             nextOffset?: number;
+            card?: components["schemas"]["AgentMaterialCard"] | null;
         };
         AgentDocumentCandidate: {
             /** Format: uuid */
@@ -6967,6 +7072,7 @@ export interface operations {
                 trashed?: boolean;
                 kind?: "note" | "link" | "quote" | "image";
                 source?: "web" | "cli" | "extension" | "agent";
+                tag?: string;
                 q?: string;
                 page?: number;
                 pageSize?: number;
@@ -7039,6 +7145,58 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listCaptureTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureTagListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    getCaptureRelatedDocuments: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureRelatedResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Failure"];
         };
     };

@@ -89,7 +89,7 @@ class TavilyHarnessTest {
             .title("Tavily 网络搜索")
             .externalSource("tavily:source")
             .build();
-    when(materials.external(any(), anyString(), anyString(), anyString(), anyString()))
+    when(materials.external(any(), anyString(), anyString(), anyString(), anyString(), any()))
         .thenReturn(new MaterialContent(view, "真实工具证据", null));
     TaskView task = TaskView.builder().id("task").kind("agent").materials(List.of()).build();
     when(tasks.snapshot("owner", "conversation"))
@@ -187,7 +187,7 @@ class TavilyHarnessTest {
             eq(lease), eq("tavily_search"), anyString(), anyString(), eq(false), eq(false));
     verify(gateway).execute(any(), any(), any(), any(), any());
     verify(materials)
-        .external(eq(lease), anyString(), startsWith("tavily:"), anyString(), anyString());
+        .external(eq(lease), anyString(), startsWith("tavily:"), anyString(), anyString(), any());
     assertThat(rounds).hasValue(2);
   }
 

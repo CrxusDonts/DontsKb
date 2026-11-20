@@ -21,10 +21,12 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * SDK执行的任务围栏；秘密状态和原始archive永不交给框架持久化。
  */
+@Slf4j
 @RequiredArgsConstructor
 public final class FencedSandbox implements ManagedSandbox {
   /**
@@ -450,10 +452,39 @@ public final class FencedSandbox implements ManagedSandbox {
           .contains(denied.getCode())) {
         throw denied;
       }
+      log.warn(
+          "Workspace checkpoint failed: taskId={}, runId={}, operation={}, errorCode={}",
+          lease.taskId(),
+          run.id(),
+          operation,
+          denied.getCode().getCode());
       throw checkpointFailure();
     } catch (Exception failure) {
+      log.warn(
+          "Workspace checkpoint failed: taskId={}, runId={}, operation={}, cause={}",
+          lease.taskId(),
+          run.id(),
+          operation,
+          describeFailure(failure));
       throw checkpointFailure();
     }
+  }
+
+  private static String describeFailure(Throwable failure) {
+    if (failure instanceof SandboxFailure sandboxFailure) {
+      return sandboxFailure.getCode();
+    }
+    Throwable root = failure;
+    while (root.getCause() != null && root.getCause() != root) {
+      root = root.getCause();
+      if (root instanceof SandboxFailure sandboxFailure) {
+        return failure.getClass().getSimpleName() + ":" + sandboxFailure.getCode();
+      }
+      if (root instanceof BusinessException business) {
+        return failure.getClass().getSimpleName() + ":" + business.getCode().getCode();
+      }
+    }
+    return root.getClass().getSimpleName();
   }
 
   private String fingerprint() throws Exception {

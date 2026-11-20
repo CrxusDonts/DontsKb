@@ -1,6 +1,25 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Copy, FileCode2, FileSpreadsheet, FileText, Globe, Image as ImageIcon, Inbox, Paperclip, PanelRight } from 'lucide-react';
-import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  FileCode2,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  Paperclip,
+  PanelRight,
+} from 'lucide-react';
+import {
+  type ComponentProps,
+  createContext,
+  isValidElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../assets/asset-node-view';
@@ -10,8 +29,9 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
 import { detectPreviewKind } from '../workspace/previewers/file-loader';
+import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import type { ExecutionApi } from './execution-item';
-import { MaterialViewer } from './material-viewer';
+import { materialCardIcon, MaterialViewer } from './material-viewer';
 import { readableParagraphs } from './readable-paragraphs';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
@@ -26,11 +46,15 @@ export const taskKindLabels = {
   collect: '收集',
   action: '调用服务',
 };
-function materialIcon(material: Material) {
-  return material.captureId ? Inbox : material.externalSource ? Globe : FileText;
-}
 function CopyButton({ text, label }: { text: string; label: string }) {
-  const [status, setStatus] = useState('');
+  const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
   return (
     <>
       <Button
@@ -38,65 +62,126 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         variant="ghost"
         aria-label={label}
         onClick={() => {
+          if (timer.current !== null) {
+            clearTimeout(timer.current);
+            timer.current = null;
+          }
           void navigator.clipboard
             ?.writeText(text)
-            .then(() => setStatus('已复制'))
-            .catch(() => setStatus('复制失败，请重试'));
+            .then(() => {
+              setState('copied');
+              timer.current = setTimeout(() => {
+                setState('idle');
+                timer.current = null;
+              }, 2000);
+            })
+            .catch(() => setState('error'));
         }}
       >
-        <Copy aria-hidden />
+        {state === 'copied' ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
         {label}
       </Button>
       <span role="status" className="text-xs text-kb-fg-muted">
-        {status}
+        {state === 'copied' ? '已复制' : state === 'error' ? '复制失败，请重试' : ''}
       </span>
     </>
   );
 }
-function SourceCard({
+function extractCodeText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractCodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return extractCodeText(node.props.children);
+  return '';
+}
+function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const codeElement = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : null;
+  const className = codeElement?.props.className ?? '';
+  const language = /language-([\w+-]+)/i.exec(className)?.[1] ?? '';
+  const rawCode = extractCodeText(codeElement ? codeElement.props.children : children).replace(/\n$/, '');
+
+  return (
+    <div className="my-3 overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle">
+      <div className="flex h-8 items-center justify-between border-b border-kb-line px-3 text-[11px] text-kb-fg-faint">
+        <span className="truncate font-mono">{language || '代码'}</span>
+        <button
+          type="button"
+          aria-label="复制代码"
+          onClick={() => {
+            if (timer.current !== null) {
+              clearTimeout(timer.current);
+              timer.current = null;
+            }
+            void navigator.clipboard
+              ?.writeText(rawCode)
+              .then(() => {
+                setCopied(true);
+                timer.current = setTimeout(() => {
+                  setCopied(false);
+                  timer.current = null;
+                }, 2000);
+              })
+              .catch(() => {
+                setCopied(false);
+              });
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-fg-muted transition-colors hover:bg-kb-surface hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&_svg]:size-3"
+        >
+          {copied ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
+          <span>{copied ? '已复制' : '复制代码'}</span>
+        </button>
+      </div>
+      <pre className="m-0 overflow-x-auto p-3.5 font-mono text-[13px] leading-6 text-kb-fg">{children}</pre>
+    </div>
+  );
+}
+function sourceChipLabel(material: Material): string {
+  const card = material.card ?? null;
+  const subtitle = card?.subtitle?.trim() || undefined;
+  if ((card?.kind === 'web_page' || card?.kind === 'web_search') && subtitle) {
+    return subtitle;
+  }
+  return material.title;
+}
+function SourceChip({
   material,
-  taskId,
   number,
-  read,
   open,
 }: {
   material: Material;
-  taskId: string;
   number: number;
-  read: PersonalAgentApi['material'];
   open: () => void;
 }) {
-  const [excerpt, setExcerpt] = useState('');
-  useEffect(() => {
-    let active = true;
-    void read(taskId, material.id, 0)
-      .then(page => {
-        if (active) setExcerpt(page.text);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [read, taskId, material.id]);
-  const Icon = materialIcon(material);
+  const card = material.card ?? null;
+  const subtitle = card?.subtitle?.trim() || undefined;
+  const displayLabel = sourceChipLabel(material);
+  const fullLabel = subtitle && subtitle !== material.title ? `${material.title} · ${subtitle}` : material.title;
   return (
     <button
       type="button"
+      data-card-kind={card?.kind ?? 'legacy'}
+      aria-label={`来源 ${number}：${fullLabel}`}
+      title={fullLabel}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         open();
       }}
-      className="min-w-0 rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2 text-left text-xs text-kb-fg hover:bg-kb-subtle focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+      className="inline-flex h-7 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-subtle px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-primary/35 hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
     >
-      <span className="flex items-center gap-1.5">
-        <Icon aria-hidden />
-        <span className="truncate">
-          [{number}]{material.title}
-        </span>
+      <span
+        aria-hidden
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-kb-tint text-[10px] font-medium tabular-nums text-kb-tint-fg"
+      >
+        {number}
       </span>
-      <span className="mt-1 line-clamp-2 whitespace-pre-wrap break-words leading-relaxed text-kb-fg-muted">
-        {excerpt || `冻结版本 ${material.revision}`}
-      </span>
+      <span className="min-w-0 truncate">{displayLabel}</span>
     </button>
   );
 }
@@ -120,13 +205,13 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
       <button
         type="button"
         aria-label={`来源 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
-        className="mx-0.5 rounded bg-kb-tint px-1 text-[11px] text-kb-tint-fg hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        className="mx-0.5 inline-flex size-[18px] cursor-pointer items-center justify-center rounded-full border-0 bg-kb-tint p-0 text-[10px] font-medium tabular-nums text-kb-tint-fg transition-colors hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           citations.open(id);
         }}
       >
-        [{number}]
+        {number}
       </button>
     </sup>
   ) : (
@@ -151,6 +236,9 @@ export function TaskMessage({
   approvalScope,
   recovery,
   onOpenWorkspaceOutput,
+  onOpenWorkspaceFile,
+  activeWorkspaceOutputId,
+  isLatest = false,
 }: {
   task: PersonalTask;
   approvalScope?: string | undefined;
@@ -158,6 +246,9 @@ export function TaskMessage({
   codeApi?: CodeArtifactApi | undefined;
   onReuse?: ReuseCodeArtifact | undefined;
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
+  onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  activeWorkspaceOutputId?: string | null | undefined;
+  isLatest?: boolean | undefined;
   busy: boolean;
   pending: string | null;
   save: (goal: string) => Promise<ActionOutcome>;
@@ -233,21 +324,22 @@ export function TaskMessage({
     components: {
       img: MaterialImage,
       a: MaterialLink,
+      pre: MarkdownCodeBlock,
     },
   });
   const ordered = [...task.materials].sort((a, b) => (numbers.get(a.id) ?? Infinity) - (numbers.get(b.id) ?? Infinity));
   for (const material of ordered) if (!numbers.has(material.id)) numbers.set(material.id, numbers.size + 1);
+  const deliverableOutputs = (task.workspaceOutputs ?? []).filter(output =>
+    isPrimaryDeliverableOutput({
+      role: output.role,
+      sourceKind: output.sourceKind,
+      codeArtifact: output.promotedCodeArtifactId ? true : undefined,
+    }),
+  );
   const sources = ordered.length > 0 && (
-    <section aria-label="来源" className="mt-3 grid grid-cols-2 gap-2">
+    <section aria-label="来源" className="mt-2.5 flex flex-wrap items-center gap-1.5">
       {ordered.map(m => (
-        <SourceCard
-          key={m.id}
-          material={m}
-          taskId={task.id}
-          number={numbers.get(m.id)!}
-          read={read}
-          open={() => setSelected(m.id)}
-        />
+        <SourceChip key={m.id} material={m} number={numbers.get(m.id)!} open={() => setSelected(m.id)} />
       ))}
     </section>
   );
@@ -259,7 +351,7 @@ export function TaskMessage({
             {task.materials
               .filter(m => m.documentId || m.captureId)
               .map(m => {
-                const Icon = materialIcon(m);
+                const Icon = materialCardIcon(m);
                 return (
                   <span
                     key={m.id}
@@ -285,7 +377,7 @@ export function TaskMessage({
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-[16px_16px_4px_16px] bg-kb-primary px-3.5 py-2.5 text-[13px] leading-relaxed text-kb-on-primary">
+          <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-2xl border border-kb-line bg-kb-tint px-3.5 py-2.5 text-sm leading-6 text-kb-fg">
             {task.goal}
           </p>
         )}
@@ -303,7 +395,7 @@ export function TaskMessage({
             />
           </div>
         )}
-        <div className="flex min-h-8 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+        <div className="flex min-h-6 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
           {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
@@ -333,6 +425,7 @@ export function TaskMessage({
           workflow={task.workflow}
           recovery={recovery}
           onEdit={() => setEditing(true)}
+          compact={!!text || deliverableOutputs.length > 0}
         />
       )}
       <TaskProgress
@@ -342,6 +435,7 @@ export function TaskMessage({
         api={executionApi}
         scope={approvalScope}
         sources={task.workflow ? sources : undefined}
+        onOpenWorkspaceFile={onOpenWorkspaceFile}
       />
       <div className="group min-w-0">
         {text ? (
@@ -349,7 +443,7 @@ export function TaskMessage({
             <div
               aria-label="Agent 回答"
               data-streaming={active}
-              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-7 sm:text-base [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_h2]:mt-6 [&_h2]:text-lg [&_h3]:mt-5 [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-subtle [&_pre]:p-4 [&_pre]:text-[13px] [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:p-2 [&_th]:border [&_th]:border-kb-line [&_th]:p-2 [&_a]:text-kb-primary"
+              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-7 sm:text-base [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-subtle [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-primary"
             >
               <CitationContext.Provider value={{ numbers, materials: task.materials, open: setSelected }}>
                 {content}
@@ -363,9 +457,9 @@ export function TaskMessage({
             </div>
           </>
         ) : null}
-        {(task.workspaceOutputs?.length ?? 0) > 0 && (
+        {deliverableOutputs.length > 0 && (
           <section aria-label="任务产物" className="my-3 flex flex-wrap gap-2">
-            {task.workspaceOutputs!.map(output => {
+            {deliverableOutputs.map(output => {
               const kind = detectPreviewKind(output.fileName, output.contentType);
               const Icon =
                 kind === 'html'
@@ -377,17 +471,27 @@ export function TaskMessage({
                       : kind === 'markdown'
                         ? FileText
                         : FileCode2;
+              const isActive = activeWorkspaceOutputId === output.id;
               return onOpenWorkspaceOutput ? (
                 <button
                   key={output.id}
                   type="button"
+                  aria-pressed={isActive}
+                  data-active={isActive ? 'true' : undefined}
                   onClick={() => onOpenWorkspaceOutput(output.id)}
-                  className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:border-kb-primary/40 hover:bg-kb-subtle pointer-coarse:min-h-11"
+                  className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-kb-control border px-3 py-2 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
+                    isActive
+                      ? 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg'
+                      : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-primary/40 hover:bg-kb-subtle'
+                  }`}
                 >
                   <Icon aria-hidden className="size-4 shrink-0 text-kb-primary" />
                   <span className="min-w-0 truncate font-medium">{output.fileName}</span>
                   <span className="shrink-0 tabular-nums text-kb-fg-faint">{formatAssetSize(output.size)}</span>
-                  <PanelRight aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                  <PanelRight
+                    aria-hidden
+                    className={`size-3.5 shrink-0 ${isActive ? 'text-kb-tint-fg' : 'text-kb-fg-muted'}`}
+                  />
                 </button>
               ) : (
                 <span
@@ -415,7 +519,11 @@ export function TaskMessage({
           ))}
         {!task.workflow && sources}
         {text && (
-          <div className="mt-1 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+          <div
+            className={`mt-1 flex items-center transition-opacity focus-within:opacity-100 pointer-coarse:opacity-100 ${
+              isLatest ? 'opacity-60 hover:opacity-100 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          >
             <CopyButton text={text} label="复制回答" />
           </div>
         )}

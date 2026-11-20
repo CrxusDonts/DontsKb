@@ -284,22 +284,18 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
       BooleanSupplier active) {
     progress.step(lease, REVIEW_STEP);
     List<ContentBlock> content = new ArrayList<>();
-    content.add(
+    TextBlock prompt =
         TextBlock.builder()
             .text(
                 "请对照用户要求和原图检查附图。只根据实际图片判断；文字、布局、连线或信息有问题必须返回 revise。\n要求："
                     + lease.goal()
                     + "\n原图：\n"
                     + original)
-            .build());
+            .build();
+    content.add(prompt);
     content.addAll(visuals.images(lease, ArtifactReport.of(artifact), page));
-    Review review =
-        model.generate(
-            lease,
-            List.of(Msg.builder().role(MsgRole.USER).content(content).build()),
-            REVIEW,
-            Review.class,
-            active);
+    Msg userMessage = Msg.builder().role(MsgRole.USER).content(content).build();
+    Review review = model.generate(lease, List.of(userMessage), REVIEW, Review.class, active);
     if (review == null
         || review.issues() == null
         || !(PASS.equals(review.verdict()) || "revise".equals(review.verdict()))) {

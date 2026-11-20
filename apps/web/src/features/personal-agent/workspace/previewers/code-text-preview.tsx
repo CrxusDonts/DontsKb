@@ -45,10 +45,12 @@ export function CodeTextPreview({
   text,
   fileName,
   languageHint,
+  headerMeta,
 }: {
   text: string;
   fileName: string;
   languageHint?: string;
+  headerMeta?: ReactNode;
 }) {
   const { slice, truncated } = useMemo(() => truncatePreviewText(text), [text]);
   const language = useMemo(() => guessLanguage(fileName, languageHint), [fileName, languageHint]);
@@ -63,12 +65,19 @@ export function CodeTextPreview({
   }, [language, slice]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between text-xs text-kb-fg-muted">
-        <span>{language ? syntaxLanguageLabel(language) : '纯文本'}</span>
-        {truncated && <span>预览显示前 {slice.length.toLocaleString('zh-CN')} 个字符，下载可获得完整文件</span>}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-kb-fg-muted">
+        {headerMeta ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">{headerMeta}</div>
+        ) : (
+          <span>{language ? syntaxLanguageLabel(language) : '纯文本'}</span>
+        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {headerMeta && <span className="text-kb-fg-faint">{language ? syntaxLanguageLabel(language) : '纯文本'}</span>}
+          {truncated && <span>预览显示前 {slice.length.toLocaleString('zh-CN')} 个字符，下载可获得完整文件</span>}
+        </div>
       </div>
-      <div className="code-block min-h-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
+      <div className="code-block min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
         <pre
           aria-label={`代码预览 ${fileName}`}
           tabIndex={0}

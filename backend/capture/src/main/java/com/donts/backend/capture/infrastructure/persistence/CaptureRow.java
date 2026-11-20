@@ -91,4 +91,9 @@ public class CaptureRow {
    * 同查询聚合出的页面关联标识 JSON 数组。
    */
   private String documentIdsJson;
+
+  /**
+   * 同查询聚合出的有序标签名称 JSON 数组。
+   */
+  private String tagsJson;
 }

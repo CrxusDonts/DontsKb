@@ -70,6 +70,7 @@ export interface WorkspaceMaterialItem {
   revision: number;
   characters: number;
   byteSize: number;
+  card?: BackendComponents['schemas']['AgentMaterialCard'] | null | undefined;
 }
 
 export type WorkspaceProposalItem = BackendComponents['schemas']['AgentProposal'];
@@ -90,7 +91,8 @@ export interface WorkspaceTaskData {
 
 export type WorkspaceSelection =
   | { kind: 'output'; id: string }
-  | { kind: 'proposal'; id: string };
+  | { kind: 'proposal'; id: string }
+  | { kind: 'file'; path: string };
 
 export interface LoadedWorkspaceAsset {
   assetId: string;

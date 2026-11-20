@@ -445,8 +445,7 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   await input.fill('先排队');
   await page.getByRole('button', { name: '排队发送', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
-  await page.getByRole('combobox', { name: '发送方式' }).click();
-  await page.getByRole('option', { name: '引导当前任务' }).click();
+  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导' }).click();
   await input.fill('缩小范围');
   await page.getByRole('button', { name: '发送引导' }).click();
   await expect.poll(() => steers.length).toBe(1);
@@ -454,7 +453,10 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   // 请求发出不代表已收到回执；重载后应保留结果未知的草稿供恢复。
   await expect(input).toHaveValue('');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: '发送方式' })).toHaveText('引导当前任务');
+  await expect(page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await input.fill('请优先检查来源');
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {
@@ -571,7 +573,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await expect(page.getByRole('dialog', { name: '思考，快与慢' })).toBeVisible();
   await page.getByRole('button', { name: '关闭材料', exact: true }).click();
   await expect(source).toBeFocused();
-  await log.getByRole('group', { name: '执行步骤' }).first().locator('summary').first().click();
+  await log.getByRole('group', { name: '执行步骤' }).first().locator('[data-slot="chain-of-thought-trigger"]').first().click();
   const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
   await expect(
     log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true }),
@@ -651,10 +653,10 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
 test('05-04 running steps stay collapsed and only the composer stops execution', async ({ page }) => {
   const { stops } = await fixture(page, true);
   await agentPage(page);
-  await expect(page.getByRole('log').locator('details').first()).not.toHaveAttribute('open');
+  await expect(page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute('aria-expanded', 'false');
   const steps = page.getByRole('group', { name: '执行步骤' }).first();
   await expect(steps.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-  await steps.locator('summary').first().click();
+  await steps.locator('[data-slot="chain-of-thought-trigger"]').first().click();
   await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(1);
 
@@ -1065,12 +1067,13 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('Agent 回答')).not.toContainText('不得拼接');
   await expect.poll(() => snapshots).toBeGreaterThan(2);
   await expect(page.getByLabel('正在输出')).toHaveCount(0);
-  const steps = page.getByRole('log').locator('details').first();
-  await expect(steps).not.toHaveAttribute('open');
-  await steps.locator('summary').first().press('Enter');
-  await expect(steps.getByText('已阅读 1 个来源', { exact: true })).toBeVisible();
-  await steps.locator('summary').first().press('Enter');
-  await expect(steps).not.toHaveAttribute('open');
+  const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(stepsTrigger).toContainText('1 个来源');
+  await stepsTrigger.press('Enter');
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
+  await stepsTrigger.press('Enter');
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('05-06 simulated native keyboard keeps the composer above the reported overlap', async ({ page }) => {
@@ -1206,19 +1209,19 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await page.goto('/');
   await expect.poll(() => treeReads).toBeGreaterThan(0);
   await page.goto('/agent?c=' + firstId);
-  await page.getByRole('group', { name: '执行步骤' }).locator('summary').first().click();
-  const thinking = page.getByText('思考过程', { exact: true });
-  const thoughts = thinking.locator('..');
-  await expect(thoughts).not.toHaveAttribute('open');
+  await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
+  const thinking = page.locator('[data-slot="reasoning-trigger"]').first();
+  const thoughts = page.locator('[data-slot="reasoning-block"]').first();
+  await expect(thinking).toHaveAttribute('aria-expanded', 'false');
   await thinking.click();
-  await expect(thoughts).toHaveAttribute('open');
+  await expect(thinking).toHaveAttribute('aria-expanded', 'true');
   await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
   await expect(page.getByRole('group', { name: '执行步骤' })).toContainText('生成文章候选');
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
   release();
   const card = page.getByRole('region', { name: '新建页面提案' });
   await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
-  await expect(thoughts).toHaveAttribute('open');
+  await expect(thinking).toHaveAttribute('aria-expanded', 'true');
   await expect(card.getByText(/基于第/)).toHaveCount(0);
   await expect(card.getByRole('link', { name: '打开文章' })).toHaveCount(0);
   expect(confirms).toBe(0);
@@ -1345,12 +1348,14 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   await expect(page.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
   const correction = page
-    .locator('details')
+    .locator('[data-slot="chain-of-thought-step"]')
     .filter({ has: page.getByText('需修正', { exact: true }) })
     .last();
-  await correction.locator('summary').click();
+  await correction.locator('[data-slot="chain-of-thought-step-trigger"]').click();
   await expect(correction.getByRole('button', { name: '重试', exact: true })).toBeVisible();
   await correction.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(correction.getByText('table.columns', { exact: true })).toBeVisible();
+  await correction.getByRole('button', { name: '原始参数与返回', exact: true }).click();
   await expect(correction.getByRole('heading', { name: '输入', exact: true })).toBeVisible();
   await expect(correction.locator('pre').last()).toContainText('table.columns');
   await expect.poll(() => page.getByRole('log', { name: 'Agent 对话' }).evaluate(el => el.scrollTop)).toBe(0);
@@ -1358,10 +1363,12 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   finished = true;
   release();
   await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
-  await expect(page.getByRole('group', { name: '执行步骤' }).locator('details').first()).not.toHaveAttribute('open');
-  await page.getByRole('group', { name: '执行步骤' }).locator('summary').first().click();
+  await expect(
+    page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first(),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
   await expect(page.getByText('需修正', { exact: true })).toBeVisible();
-  await expect(page.getByText('已返回', { exact: true })).toBeVisible();
+  await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: `${shots}/agent-timeline-mobile.png` });
 });

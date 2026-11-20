@@ -8,6 +8,7 @@ import {
   notifyCaptureCreated,
 } from '../capture-api';
 import type { CaptureDraft, CaptureStore } from './capture-store';
+import { extractInlineTags, mergeCaptureTags } from './capture-tags';
 
 type Status = 'idle' | 'submitting' | 'unknown' | 'rejected';
 type Result = 'created' | 'rejected' | 'unknown';
@@ -82,6 +83,11 @@ export function useCaptureSubmission(options: SubmissionOptions) {
     observer.onStatus?.('saving');
     report('');
     observer.onMessage?.('');
+    const effectiveTags = mergeCaptureTags(
+      extractInlineTags(value.rawText),
+      value.dismissedTags ?? [],
+      value.tags ?? [],
+    );
     const attempted: CaptureDraft = {
       ...value,
       submission: value.submission ?? {
@@ -90,6 +96,7 @@ export function useCaptureSubmission(options: SubmissionOptions) {
         userTitle: value.userTitle,
         note: value.note,
         assetIds: value.assetIds,
+        ...(effectiveTags.length ? { tags: effectiveTags } : {}),
         source: 'web',
       },
     };

@@ -9,10 +9,12 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * SDK的原生文件传输扩展点，避免stdout512KiB截断和base64命令长度限制。
  */
+@Slf4j
 @RequiredArgsConstructor
 final class E2bWorkspaceFiles implements WorkspaceFileChannel {
   /**
@@ -134,6 +136,10 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
           sandbox.exec(
               null, PYTHON + WorkspacePaths.quote(script) + " " + WorkspacePaths.quote(path), 30);
       if (!result.ok()) {
+        log.warn(
+            "Workspace checkpoint export failed: exitCode={}, reason={}",
+            result.exitCode(),
+            extractSafeReason(result.stderr()));
         throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
       }
       return files.read(path, USER);
@@ -159,9 +165,26 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
     ExecResult result = sandbox.exec(null, PYTHON + WorkspacePaths.quote(script), 30);
     String value = result.stdout() == null ? "" : result.stdout().strip();
     if (!result.ok() || result.truncated() || !value.matches("[0-9a-f]{64}")) {
+      log.warn(
+          "Workspace fingerprint failed: exitCode={}, truncated={}, reason={}",
+          result.exitCode(),
+          result.truncated(),
+          extractSafeReason(result.stderr()));
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
     }
     return value;
+  }
+
+  private static String extractSafeReason(String stderr) {
+    if (stderr == null || stderr.isBlank()) {
+      return "unknown";
+    }
+    String[] lines = stderr.strip().split("\\R");
+    String last = lines[lines.length - 1].strip();
+    if (last.length() > 160) {
+      last = last.substring(0, 160);
+    }
+    return last.replaceAll("[^\\x20-\\x7E]", "?");
   }
 
   @Override

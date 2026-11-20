@@ -92,8 +92,8 @@ it('opens quick collection through the shared event without mutating or reorderi
   const event = vi.fn();
   window.addEventListener('dontskb:capture-compose', event);
   try {
-    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片或文件' })).not.toBeDisabled());
-    fireEvent.click(screen.getByRole('button', { name: '添加图片或文件' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加标题或备注' })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: '添加标题或备注' }));
     await screen.findByRole('dialog', { name: '快捷收集测试' });
     expect(event).not.toHaveBeenCalled();
     expect(
@@ -139,7 +139,7 @@ it.each([false, true])('keeps quick collection reachable outside hidden list str
     if (detail) await screen.findByRole('heading', { name: '站点标题', level: 1 });
     else await screen.findByRole('searchbox', { name: '搜索收集' });
     expect(subscriptions.mock.calls.filter(call => call[0] === 'dontskb:capture-compose')).toHaveLength(1);
-    const button = await screen.findByRole('button', { name: '添加图片或文件' });
+    const button = await screen.findByRole('button', { name: '添加标题或备注' });
     await waitFor(() => expect(button).not.toBeDisabled());
     expect(button).toBeVisible();
     fireEvent.click(button);
@@ -151,13 +151,13 @@ it.each([false, true])('keeps quick collection reachable outside hidden list str
     // Workspace Agent navigation hides and later shows this same mounted workspace.
     view.container.style.visibility = 'hidden';
     view.container.style.visibility = 'visible';
-    const returned = screen.getByRole('button', { name: '添加图片或文件' });
+    const returned = screen.getByRole('button', { name: '添加标题或备注' });
     expect(returned).toBe(button);
     await waitFor(() => expect(returned).not.toBeDisabled());
     fireEvent.click(returned);
     await screen.findByRole('dialog', { name: '快捷收集测试' });
     expect(screen.getByLabelText('收集测试草稿')).toHaveValue('未发送的收集草稿');
-    expect(screen.getAllByRole('button', { name: '添加图片或文件' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '添加标题或备注' })).toHaveLength(1);
   } finally {
     style.remove();
   }

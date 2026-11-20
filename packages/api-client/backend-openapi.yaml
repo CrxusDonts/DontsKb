@@ -1803,6 +1803,13 @@ paths:
               - cli
               - extension
               - agent
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
         - name: q
           in: query
           required: false
@@ -1826,6 +1833,70 @@ paths:
             minimum: 1
             maximum: 50
             default: 20
+  "/api/v1/captures/tags":
+    get:
+      tags:
+        - Captures
+      operationId: listCaptureTags
+      summary: 读取本人收集箱使用中的标签与未回收卡片计数
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureTagListResponse"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        default:
+          "$ref": "#/components/responses/Failure"
+  "/api/v1/captures/{id}/related-documents":
+    get:
+      tags:
+        - Captures
+      operationId: getCaptureRelatedDocuments
+      summary: 读取本人卡片的确定性相关页面建议与同链接重复卡片提示
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+            default: 3
+      responses:
+        '200':
+          description: 成功，统一响应
+          headers:
+            Cache-Control:
+              "$ref": "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CaptureRelatedResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
+        '401':
+          "$ref": "#/components/responses/Unauthenticated"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        default:
+          "$ref": "#/components/responses/Failure"
   "/api/v1/captures/{id}":
     get:
       tags:
@@ -8991,6 +9062,7 @@ components:
         - note
         - displayTitle
         - assetIds
+        - tags
         - organizationState
         - archivedFrom
         - revision
@@ -9052,6 +9124,14 @@ components:
             type: string
             format: uuid
             pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        tags:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
         organizationState:
           type: string
           enum:
@@ -9163,6 +9243,15 @@ components:
             format: uuid
             pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
           default: [ ]
+        tags:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+          default: [ ]
     CaptureEditRequest:
       type: object
       additionalProperties: false
@@ -9183,8 +9272,143 @@ components:
             - string
             - 'null'
           maxLength: 10000
+        tags:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
       minProperties: 2
-      description: baseRevision必填，userTitle/note至少提供一项；省略保持原值，显式null清空。未知字段和类型转换拒绝。
+      description: baseRevision必填，userTitle/note/tags至少提供一项；省略保持原值，标题与备注显式null清空，标签传数组整集合替换。未知字段和类型转换拒绝。
+    CaptureTagSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - count
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+    CaptureTagList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            "$ref": "#/components/schemas/CaptureTagSummary"
+    CaptureTagListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          enum:
+            - success
+        desc:
+          type: string
+          enum:
+            - 成功
+        data:
+          "$ref": "#/components/schemas/CaptureTagList"
+    CaptureRelatedDocument:
+      type: object
+      additionalProperties: false
+      required:
+        - documentId
+        - title
+        - matchedBy
+        - reason
+      properties:
+        documentId:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        title:
+          type: string
+        matchedBy:
+          type: string
+          enum:
+            - title
+            - tag
+            - body
+        reason:
+          type: string
+    CaptureDuplicateSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayTitle
+        - organizationState
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        displayTitle:
+          type: string
+          maxLength: 300
+        organizationState:
+          type: string
+          enum:
+            - pending
+            - organized
+            - archived
+        createdAt:
+          type: string
+          format: date-time
+    CaptureRelated:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - duplicateCaptures
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            "$ref": "#/components/schemas/CaptureRelatedDocument"
+        duplicateCaptures:
+          type: array
+          maxItems: 5
+          items:
+            "$ref": "#/components/schemas/CaptureDuplicateSummary"
+    CaptureRelatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          enum:
+            - success
+        desc:
+          type: string
+          enum:
+            - 成功
+        data:
+          "$ref": "#/components/schemas/CaptureRelated"
     CaptureRevisionRequest:
       type: object
       additionalProperties: false
@@ -12803,6 +13027,73 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentSnapshot'
+    AgentMaterialCardKind:
+      type: string
+      enum:
+        - document
+        - capture
+        - web_search
+        - web_page
+        - mcp
+        - text
+      description: 后端归类的统一材料展示卡片类型。
+    AgentMaterialCardItem:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type:
+            - string
+            - 'null'
+          maxLength: 160
+        url:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
+          description: 仅允许 http/https 安全公开链接，不安全或缺失时为空。
+        domain:
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+        snippet:
+          type:
+            - string
+            - 'null'
+          maxLength: 240
+    AgentMaterialCard:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - items
+      properties:
+        kind:
+          $ref: '#/components/schemas/AgentMaterialCardKind'
+        subtitle:
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+          description: 面向阅读的次级说明，如来源域名与条数、修订版本或外部服务连接名。
+        summary:
+          type:
+            - string
+            - 'null'
+          maxLength: 240
+          description: 干净纯文本摘要，不含裸 JSON 或控制字符。
+        url:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
+          description: 仅允许 http/https 安全公开主链接。
+        items:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/AgentMaterialCardItem'
     AgentMaterial:
       type: object
       additionalProperties: false
@@ -12850,6 +13141,10 @@ components:
           type:
             - string
             - 'null'
+        card:
+          anyOf:
+            - $ref: '#/components/schemas/AgentMaterialCard'
+            - type: 'null'
     AgentRubric:
       type: object
       additionalProperties: false
@@ -12885,6 +13180,10 @@ components:
           type: string
         nextOffset:
           type: integer
+        card:
+          anyOf:
+            - $ref: '#/components/schemas/AgentMaterialCard'
+            - type: 'null'
     AgentDocumentCandidate:
       type: object
       additionalProperties: false

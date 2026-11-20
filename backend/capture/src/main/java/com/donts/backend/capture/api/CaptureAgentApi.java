@@ -1,5 +1,7 @@
 package com.donts.backend.capture.api;
 
+import lombok.Builder;
+
 /**
  * 个人Agent专用公共边界；只允许新建无链接、无附件的未发布文字条目。
  */
@@ -12,6 +14,7 @@ public interface CaptureAgentApi {
 
   record Note(String title, String text) {}
 
+  @Builder
   record Snapshot(
       String id,
       String title,

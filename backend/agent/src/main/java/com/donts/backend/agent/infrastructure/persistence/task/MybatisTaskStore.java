@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
@@ -459,7 +460,7 @@ public class MybatisTaskStore implements TaskStore {
     ResearchPolicy.materialBudget(
         context.size(), context.stream().mapToLong(m -> m.metadata().byteSize()).sum());
     for (MaterialContent material : context) {
-      mapper.materialInsert(row.getId(), session.ownerId(), material);
+      mapper.materialInsert(row.getId(), session.ownerId(), material, materialCardJson(material));
     }
     // 3. 更新会话展示并追加任务事件；事件失败时回滚本次准入。
     mapper.title(conversation, goal);
@@ -841,7 +842,10 @@ public class MybatisTaskStore implements TaskStore {
   @Transactional
   public List<MaterialView> materialViews(ExecutionLease lease) {
     lifecycle.assertFence(lease);
-    List<MaterialView> views = mapper.materialViews(lease.ownerId(), lease.taskId());
+    List<MaterialView> views =
+        mapper.materialViews(lease.ownerId(), lease.taskId()).stream()
+            .map(MaterialRow::view)
+            .toList();
     ResearchPolicy.materialBudget(views.size(), 0);
     return views;
   }
@@ -869,11 +873,16 @@ public class MybatisTaskStore implements TaskStore {
         current.size() + 1,
         current.stream().mapToLong(MaterialView::byteSize).sum() + material.metadata().byteSize());
     // 材料与活动事件共同提交，正文转存继续使用该持久材料标识。
-    mapper.materialInsert(lease.taskId(), lease.ownerId(), material);
+    mapper.materialInsert(lease.taskId(), lease.ownerId(), material, materialCardJson(material));
     TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
     events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
     MaterialRow saved = mapper.material(lease.taskId(), material.metadata().sourceId());
     return saved.content();
+  }
+
+  private static String materialCardJson(MaterialContent material) {
+    MaterialCard card = material.metadata().card();
+    return card == null ? null : JsonUtils.toJson(card);
   }
 
   @Override

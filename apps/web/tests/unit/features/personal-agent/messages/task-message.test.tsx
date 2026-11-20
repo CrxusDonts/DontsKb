@@ -14,6 +14,13 @@ const material = (id: string, title: string) => ({
   characters: 50,
   readCharacters: 20,
   byteSize: 50,
+  card: {
+    kind: 'document' as const,
+    subtitle: '修订 v2',
+    summary: `摘要 ${id}`,
+    url: null,
+    items: [],
+  },
 });
 const materials = [material('a', '文章甲'), material('b', '文章乙')];
 const task: PersonalTask = {
@@ -45,27 +52,36 @@ const read = vi.fn(async (_: string, id: string) => ({
   material: materials.find(m => m.id === id)!,
   offset: 0,
   text: `摘录 ${id}`,
+  card: materials.find(m => m.id === id)!.card,
 }));
 const props = { task, busy: false, pending: null, save: vi.fn(async () => 'acknowledged' as const), read };
-it('numbers references by first appearance, repeats numbers, maps cards and opens the frozen material', async () => {
-  render(<TaskMessage {...props} />);
+it('numbers references by first appearance, repeats numbers, maps cards without N+1 reads and opens the frozen material on demand', async () => {
+  const localRead = vi.fn(async (_: string, id: string) => ({
+    material: materials.find(m => m.id === id)!,
+    offset: 0,
+    text: `摘录 ${id}`,
+    card: materials.find(m => m.id === id)!.card,
+  }));
+  render(<TaskMessage {...props} read={localRead} />);
   const answer = screen.getByLabelText('Agent 回答');
   expect(
     within(answer)
       .getAllByRole('button')
       .map(el => el.textContent),
-  ).toEqual(['[1]', '[2]', '[1]']);
+  ).toEqual(['1', '2', '1']);
   expect(within(answer).getByText('失效（来源未核实）')).toBeVisible();
   const sources = screen.getByRole('region', { name: '来源' });
   expect(
     within(sources)
       .getAllByRole('button')
       .map(el => el.textContent),
-  ).toEqual(expect.arrayContaining([expect.stringContaining('[1]文章乙'), expect.stringContaining('[2]文章甲')]));
-  expect(await within(sources).findByText('摘录 b')).toBeVisible();
+  ).toEqual(['1文章乙', '2文章甲']);
+  expect(within(sources).getByRole('button', { name: '来源 1：文章乙 · 修订 v2' })).toBeVisible();
+  expect(localRead).not.toHaveBeenCalled();
   fireEvent.click(within(answer).getAllByRole('button')[0]!);
   expect(await screen.findByRole('dialog', { name: '文章乙' })).toBeVisible();
-  expect(read).toHaveBeenCalledWith('t', 'b', 0);
+  expect(localRead).toHaveBeenCalledTimes(1);
+  expect(localRead).toHaveBeenCalledWith('t', 'b', 0, expect.any(AbortSignal));
 });
 it('does not display sources without materials and copies Markdown verbatim', async () => {
   const writeText = vi.fn(async () => {});
@@ -77,12 +93,16 @@ it('does not display sources without materials and copies Markdown verbatim', as
 });
 it('keeps processing details collapsed until explicitly opened', () => {
   const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction: 'read_document' }} />);
-  const summary = screen.getByText('读取材料');
-  expect(summary.closest('details')).not.toHaveAttribute('open');
-  fireEvent.click(summary);
-  expect(summary.closest('details')).toHaveAttribute('open');
+  const trigger = screen.getByText('读取材料').closest('[data-slot="chain-of-thought-trigger"]')!;
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
   view.rerender(<TaskMessage {...props} />);
-  expect(screen.getByText('用时 1 分 3 秒', { selector: 'summary span' })).toBeVisible();
+  expect(
+    screen.getByText('已处理 · 2 个来源 · 2 步 · 1 分 3 秒', {
+      selector: '[data-slot="chain-of-thought-trigger"] span',
+    }),
+  ).toBeVisible();
 });
 it('edits only queued messages inline and freezes unknown edits until reconciliation', async () => {
   const save = vi.fn(async () => 'unknown' as const);
@@ -203,12 +223,14 @@ it('keeps thinking available inside collapsed processing details', () => {
     payload: { text },
   }));
   const view = render(<TaskMessage {...props} task={{ ...task, kind: 'agent', status: 'running', activityEvents }} />);
-  const thinking = screen.getByText('思考过程').closest('details')!;
-  expect(thinking).not.toHaveAttribute('open');
-  expect(thinking).toHaveTextContent('先读材料。再准备提案。');
-  fireEvent.click(screen.getByText('正在回复', { selector: 'summary span' }));
-  fireEvent.click(screen.getByText('思考过程'));
-  expect(thinking).toHaveAttribute('open');
+  const outerTrigger = screen.getByText('正在回复', { selector: '[data-slot="chain-of-thought-trigger"] span' });
+  expect(outerTrigger.closest('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(outerTrigger);
+  const thinkingTrigger = screen.getByText('思考过程').closest('[data-slot="reasoning-trigger"]')!;
+  expect(thinkingTrigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(thinkingTrigger);
+  expect(thinkingTrigger).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('先读材料。再准备提案。')).toBeVisible();
   view.rerender(<TaskMessage {...props} />);
   expect(screen.queryByText('思考过程')).not.toBeInTheDocument();
 });
@@ -217,6 +239,7 @@ it.each([
   ['read_capture', '读取收集条目'],
   ['list_connection_tools', '查看可用服务'],
   ['query_connection', '查询服务'],
+  ['inspect_sandbox_image', '查看沙箱图片'],
   ['unknown_tool', '工具操作'],
 ])('renders the execution label for %s', (currentAction, label) => {
   render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction }} />);
@@ -284,7 +307,8 @@ it('shows thinking deltas immediately instead of still claiming it is waiting fo
   };
   view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
   fireEvent.click(screen.getByText('思考中'));
-  fireEvent.click(screen.getByText('思考过程'));
+  // Streaming thinking auto-previews inside ReasoningBlock with shimmer
+  expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   view.rerender(
@@ -400,4 +424,334 @@ it('does not repeat a closed message as the current response', () => {
     />,
   );
   expect(screen.queryByLabelText('Agent 回答')).not.toBeInTheDocument();
+});
+
+it('renders all MaterialCardKind variants without N+1 reads and opens structured card details in MaterialViewer', async () => {
+  const cardMaterials = [
+    {
+      id: 'm-doc',
+      title: '架构文档',
+      documentId: 'doc-1',
+      captureId: null,
+      externalSource: null,
+      revision: 3,
+      sha256: '111',
+      characters: 300,
+      readCharacters: 300,
+      byteSize: 300,
+      card: { kind: 'document' as const, subtitle: '修订 v3', summary: '文档摘要内容', url: null, items: [] },
+    },
+    {
+      id: 'm-cap',
+      title: '灵感收集',
+      documentId: null,
+      captureId: 'cap-1',
+      externalSource: null,
+      revision: 1,
+      sha256: '222',
+      characters: 120,
+      readCharacters: 120,
+      byteSize: 120,
+      card: { kind: 'capture' as const, subtitle: '收集卡片', summary: '卡片摘要内容', url: null, items: [] },
+    },
+    {
+      id: 'm-search',
+      title: 'Tavily 网络搜索',
+      documentId: null,
+      captureId: null,
+      externalSource: 'tavily',
+      revision: 1,
+      sha256: '333',
+      characters: 500,
+      readCharacters: 500,
+      byteSize: 500,
+      card: {
+        kind: 'web_search' as const,
+        subtitle: 'gist.github.com · 2 个来源',
+        summary: 'PiAgent uses a concise tool loop and workspace sandbox.',
+        url: 'https://gist.github.com/dabit3/e97dbfe',
+        items: [
+          {
+            title: 'PiAgent Architecture',
+            url: 'https://gist.github.com/dabit3/e97dbfe',
+            domain: 'gist.github.com',
+            snippet: 'Concise tool loop and workspace sandbox.',
+          },
+          {
+            title: 'Unsafe Link Item',
+            url: 'javascript:alert(1)',
+            domain: 'evil.example',
+            snippet: 'Should not render as clickable anchor.',
+          },
+        ],
+      },
+    },
+    {
+      id: 'm-page',
+      title: '网页正文提取',
+      documentId: null,
+      captureId: null,
+      externalSource: 'tavily',
+      revision: 1,
+      sha256: '444',
+      characters: 400,
+      readCharacters: 400,
+      byteSize: 400,
+      card: {
+        kind: 'web_page' as const,
+        subtitle: 'docs.example.com',
+        summary: '单页正文摘要',
+        url: 'https://docs.example.com/guide',
+        items: [],
+      },
+    },
+    {
+      id: 'm-mcp',
+      title: 'GitHub Issues 查询',
+      documentId: null,
+      captureId: null,
+      externalSource: 'mcp:github',
+      revision: 1,
+      sha256: '555',
+      characters: 260,
+      readCharacters: 260,
+      byteSize: 260,
+      card: { kind: 'mcp' as const, subtitle: 'github · list_issues', summary: '共返回 3 条开放问题', url: null, items: [] },
+    },
+    {
+      id: 'm-text',
+      title: '纯文本材料',
+      documentId: null,
+      captureId: null,
+      externalSource: null,
+      revision: 1,
+      sha256: '666',
+      characters: 80,
+      readCharacters: 80,
+      byteSize: 80,
+      card: { kind: 'text' as const, subtitle: null, summary: '纯文本摘要信息', url: null, items: [] },
+    },
+  ];
+
+  const cardRead = vi.fn(async (_taskId: string, materialId: string) => {
+    const found = cardMaterials.find(m => m.id === materialId)!;
+    return {
+      material: found,
+      offset: 0,
+      text: `RAW_FROZEN_TEXT:${materialId}`,
+      card: found.card,
+    };
+  });
+
+  render(
+    <TaskMessage
+      {...props}
+      read={cardRead}
+      task={{
+        ...task,
+        answer: '综合参考[搜索](dontskb-material:m-search)。',
+        materials: cardMaterials,
+      }}
+    />,
+  );
+
+  const sources = screen.getByRole('region', { name: '来源' });
+  expect(cardRead).not.toHaveBeenCalled();
+
+  const buttons = within(sources).getAllByRole('button');
+  expect(buttons.map(btn => btn.getAttribute('data-card-kind'))).toEqual([
+    'web_search',
+    'document',
+    'capture',
+    'web_page',
+    'mcp',
+    'text',
+  ]);
+  expect(within(sources).getByText('gist.github.com · 2 个来源')).toBeVisible();
+  expect(within(sources).getByText('docs.example.com')).toBeVisible();
+  expect(within(sources).getByText('GitHub Issues 查询')).toBeVisible();
+  expect(within(sources).getByText('纯文本材料')).toBeVisible();
+
+  fireEvent.click(within(sources).getByRole('button', { name: /Tavily 网络搜索/ }));
+  const dialog = await screen.findByRole('dialog', { name: 'Tavily 网络搜索' });
+  expect(cardRead).toHaveBeenCalledTimes(1);
+  expect(within(dialog).getByText('PiAgent uses a concise tool loop and workspace sandbox.')).toBeVisible();
+  expect(within(dialog).getByText('PiAgent Architecture')).toBeVisible();
+  expect(within(dialog).getByRole('link', { name: '打开链接' })).toHaveAttribute(
+    'href',
+    'https://gist.github.com/dabit3/e97dbfe',
+  );
+  const itemLink = within(dialog).getByRole('link', { name: '打开原网页' });
+  expect(itemLink).toHaveAttribute('href', 'https://gist.github.com/dabit3/e97dbfe');
+  expect(itemLink).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(within(dialog).getAllByRole('link', { name: '打开原网页' })).toHaveLength(1);
+  expect(within(dialog).getByText('Unsafe Link Item')).toBeVisible();
+
+  const rawSummary = within(dialog).getByText('查看冻结原文');
+  expect(rawSummary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(rawSummary);
+  expect(rawSummary.closest('details')).toHaveAttribute('open');
+  expect(within(dialog).getByLabelText('冻结原文')).toHaveTextContent('RAW_FROZEN_TEXT:m-search');
+});
+
+it('falls back cleanly to frozen revision when legacy material.card is null without issuing read calls', () => {
+  const legacyMaterial = {
+    id: 'legacy-1',
+    title: '历史外部材料',
+    documentId: null,
+    captureId: null,
+    externalSource: 'tavily',
+    revision: 4,
+    sha256: 'old',
+    characters: 200,
+    readCharacters: 200,
+    byteSize: 200,
+    card: null,
+  };
+  const legacyRead = vi.fn(async () => ({
+    material: legacyMaterial,
+    offset: 0,
+    text: '{"sources":[{"url":"https://example.com"}]}',
+    card: null,
+  }));
+
+  render(
+    <TaskMessage
+      {...props}
+      read={legacyRead}
+      task={{
+        ...task,
+        answer: '参考[历史](dontskb-material:legacy-1)。',
+        materials: [legacyMaterial],
+      }}
+    />,
+  );
+
+  const sources = screen.getByRole('region', { name: '来源' });
+  expect(legacyRead).not.toHaveBeenCalled();
+  expect(within(sources).getByRole('button', { name: '来源 1：历史外部材料' })).toHaveTextContent('1历史外部材料');
+  expect(sources.textContent).not.toContain('{"sources"');
+});
+
+it('renders a restrained user bubble, code block copy button, active output highlight and visible latest copy bar', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const now = '2026-11-20T00:00:00Z';
+  render(
+    <TaskMessage
+      {...props}
+      isLatest
+      activeWorkspaceOutputId="out-png"
+      onOpenWorkspaceOutput={vi.fn()}
+      task={{
+        ...task,
+        materials: [],
+        answer: '示例代码：\n\n```python\nprint("hello")\n```',
+        workspaceOutputs: [
+          {
+            id: 'out-png',
+            relativePath: 'outputs/arch.png',
+            workspacePath: '/home/user/workspace/outputs/arch.png',
+            fileName: 'arch.png',
+            role: 'output',
+            contentType: 'image/png',
+            size: 1024,
+            sha256: 'a'.repeat(64),
+            assetId: 'asset-png',
+            sourceKind: 'explicit',
+            promotedCodeArtifactId: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      }}
+    />,
+  );
+
+  const userBubble = screen.getByText('原目标');
+  expect(userBubble).toHaveClass('rounded-2xl', 'bg-kb-tint', 'text-kb-fg');
+  expect(userBubble).not.toHaveClass('bg-kb-primary');
+
+  const answer = screen.getByLabelText('Agent 回答');
+  expect(within(answer).getByText('python')).toBeVisible();
+  fireEvent.click(within(answer).getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('print("hello")'));
+  expect(within(answer).getByText('已复制')).toBeVisible();
+
+  const chip = within(screen.getByRole('region', { name: '任务产物' })).getByRole('button', { name: /arch\.png/ });
+  expect(chip).toHaveAttribute('aria-pressed', 'true');
+  expect(chip).toHaveClass('bg-kb-tint', 'text-kb-tint-fg');
+
+  const copyBar = screen.getByRole('button', { name: '复制回答' }).parentElement!;
+  expect(copyBar).toHaveClass('opacity-60');
+});
+
+it('shows only primary deliverables in chat output chips and hides auto-scanned scratch scripts', () => {
+  const now = '2026-11-20T00:00:00Z';
+  const onOpenWorkspaceOutput = vi.fn();
+  render(
+    <TaskMessage
+      {...props}
+      onOpenWorkspaceOutput={onOpenWorkspaceOutput}
+      task={{
+        ...task,
+        materials: [],
+        workspaceOutputs: [
+          {
+            id: 'out-png',
+            relativePath: 'outputs/piagent_architecture.png',
+            workspacePath: '/home/user/workspace/outputs/piagent_architecture.png',
+            fileName: 'piagent_architecture.png',
+            role: 'output',
+            contentType: 'image/png',
+            size: 4096,
+            sha256: 'a'.repeat(64),
+            assetId: 'asset-png',
+            sourceKind: 'auto_scan',
+            promotedCodeArtifactId: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            id: 'src-scratch',
+            relativePath: 'draw_arch.py',
+            workspacePath: '/home/user/workspace/draw_arch.py',
+            fileName: 'draw_arch.py',
+            role: 'source',
+            contentType: 'text/x-python',
+            size: 120,
+            sha256: 'b'.repeat(64),
+            assetId: 'asset-py',
+            sourceKind: 'auto_scan',
+            promotedCodeArtifactId: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            id: 'src-explicit',
+            relativePath: 'script_export.py',
+            workspacePath: '/home/user/workspace/script_export.py',
+            fileName: 'script_export.py',
+            role: 'source',
+            contentType: 'text/x-python',
+            size: 240,
+            sha256: 'c'.repeat(64),
+            assetId: 'asset-py2',
+            sourceKind: 'explicit',
+            promotedCodeArtifactId: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      }}
+    />,
+  );
+
+  const outputSection = screen.getByRole('region', { name: '任务产物' });
+  expect(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ })).toBeVisible();
+  expect(within(outputSection).getByRole('button', { name: /script_export\.py/ })).toBeVisible();
+  expect(within(outputSection).queryByText(/draw_arch\.py/)).not.toBeInTheDocument();
+
+  fireEvent.click(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ }));
+  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith('out-png');
 });

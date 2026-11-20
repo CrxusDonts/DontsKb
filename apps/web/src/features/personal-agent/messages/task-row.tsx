@@ -42,12 +42,18 @@ export function TaskRow({
   onReadCaptureText,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
+  onOpenWorkspaceFile,
+  activeWorkspaceOutputId,
+  isLatest = false,
 }: {
   task: PersonalTask;
   codeApi?: CodeArtifactApi | undefined;
   onReuse?: ReuseCodeArtifact | undefined;
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: (() => void) | undefined;
+  onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  activeWorkspaceOutputId?: string | null | undefined;
+  isLatest?: boolean | undefined;
   busy: boolean;
   cancel: (id: string) => Promise<void>;
   action: (task: PersonalTask, kind: 'resume' | 'edit', instruction?: string) => Promise<ActionOutcome>;
@@ -116,6 +122,9 @@ export function TaskRow({
         approvalScope={approvalScope}
         onReuse={onReuse}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput}
+        onOpenWorkspaceFile={onOpenWorkspaceFile}
+        activeWorkspaceOutputId={activeWorkspaceOutputId}
+        isLatest={isLatest}
         busy={busy}
         pending={pendingEdit(task)}
         save={goal => action(task, 'edit', goal)}
@@ -193,7 +202,12 @@ export function TaskRow({
         executionActions={
           <TooltipProvider>
             {onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started' && (
-              <Button size="sm" variant="ghost" onClick={onOpenWorkspaceFiles}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
+                onClick={onOpenWorkspaceFiles}
+              >
                 查看文件与终端
               </Button>
             )}
@@ -201,6 +215,7 @@ export function TaskRow({
               <IconButton
                 ref={detailsTrigger}
                 size="sm"
+                className="size-6 text-kb-fg-muted hover:text-kb-fg"
                 label="执行详情"
                 icon={<Info aria-hidden />}
                 onClick={() => setDetailsOpen(true)}

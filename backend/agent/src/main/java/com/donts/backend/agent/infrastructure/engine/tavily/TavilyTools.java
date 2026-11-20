@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.tavily;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
@@ -96,12 +97,7 @@ public class TavilyTools {
   }
 
   private static String title(TavilyOperation operation) {
-    return switch (operation) {
-      case SEARCH -> "Tavily 网络搜索";
-      case EXTRACT -> "Tavily 网页正文";
-      case CRAWL -> "Tavily 同站资料";
-      case RESEARCH, RESULT -> "Tavily 研究报告";
-    };
+    return TavilyMaterialFormatter.defaultTitle(operation);
   }
 
   private static String description(TavilyOperation operation) {
@@ -199,11 +195,8 @@ public class TavilyTools {
     String tool = TavilyOperation.EXTRACT.getCode();
     String call = UUID.randomUUID().toString();
     execution.reserveTool(lease, tool, call, hash(url), false, false);
-    ToolExecutionTrace trace =
-        new ToolExecutionTrace(
-            execution,
-            lease,
-            List.of(ToolUseBlock.builder().name(tool).id(call).input(input).build()));
+    ToolUseBlock toolUse = ToolUseBlock.builder().name(tool).id(call).input(input).build();
+    ToolExecutionTrace trace = new ToolExecutionTrace(execution, lease, List.of(toolUse));
     try {
       String result = storeCaptureExtract(lease, active, request, source);
       trace.finishDirect(call, result, null);
@@ -238,13 +231,16 @@ public class TavilyTools {
                         && !body.isBlank())) {
       throw new TavilyCallException("empty_content", false);
     }
+    MaterialCard card =
+        TavilyMaterialFormatter.card(TavilyOperation.EXTRACT, request, response.text());
     MaterialContent material =
         materials.webpage(
             lease,
             UUID.randomUUID().toString(),
             source,
             title(TavilyOperation.EXTRACT),
-            response.text());
+            response.text(),
+            card);
     return materials.content(lease.ownerId(), material);
   }
 
@@ -281,6 +277,7 @@ public class TavilyTools {
             freeze(
                 lease,
                 operation,
+                request,
                 "tavily:" + operation.getSourceKey() + ":" + hash(response.text()),
                 response.text());
       }
@@ -323,18 +320,25 @@ public class TavilyTools {
           "研究尚未完成或结果未知。不要重复提交；稍后继续原任务查询，不能伪造已完成报告。");
     }
     authorize(lease, active);
-    Object evidence = freeze(lease, TavilyOperation.RESEARCH, source, response.text());
+    Object evidence = freeze(lease, TavilyOperation.RESEARCH, null, source, response.text());
     research.completed(lease, id);
     return evidence;
   }
 
   private Object freeze(
-      ExecutionLease lease, TavilyOperation operation, String source, String text) {
+      ExecutionLease lease,
+      TavilyOperation operation,
+      TavilyRequest request,
+      String source,
+      String text) {
     String id = UUID.randomUUID().toString();
+    String materialTitle = TavilyMaterialFormatter.title(operation, request, text);
+    String materialBody = TavilyMaterialFormatter.body(operation, text);
+    MaterialCard card = TavilyMaterialFormatter.card(operation, request, text);
     MaterialContent saved =
         operation == TavilyOperation.EXTRACT || operation == TavilyOperation.CRAWL
-            ? materials.webpage(lease, id, source, title(operation), text)
-            : materials.external(lease, id, source, title(operation), text);
+            ? materials.webpage(lease, id, source, materialTitle, materialBody, card)
+            : materials.external(lease, id, source, materialTitle, materialBody, card);
     return Map.of(
         FIELD_MATERIAL_ID,
         saved.metadata().id(),

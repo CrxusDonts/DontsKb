@@ -27,12 +27,14 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 单任务沙箱装配与checkpoint时机；框架状态、业务回执和远端生命周期独立。
  */
+@Slf4j
 @Component
 public class SandboxExecution {
   /** 受控正式SDK桥接。 */
@@ -255,7 +257,8 @@ public class SandboxExecution {
     WorkspaceSandboxTools effectiveWorkspaceTools = workspaceTools;
     if (effectiveWorkspaceTools == null
         && (snapshot.toolNames().contains(AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode())
-            || snapshot.toolNames().contains(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode()))) {
+            || snapshot.toolNames().contains(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode())
+            || snapshot.toolNames().contains(AgentTool.INSPECT_SANDBOX_IMAGE.getCode()))) {
       effectiveWorkspaceTools =
           new WorkspaceSandboxTools(
               workspaceOutputs, workspace, reactor.core.scheduler.Schedulers.boundedElastic());
@@ -340,12 +343,28 @@ public class SandboxExecution {
           .contains(denied.getCode())) {
         throw denied;
       }
+      log.warn(
+          "SandboxExecution checkpoint failed: taskId={}, runId={}, operation={}, errorCode={}",
+          lease.taskId(),
+          session.getRun().id(),
+          operation,
+          denied.getCode().getCode());
       runs.checkpointFailed(lease.ownerId(), session.getRun().id());
       if (required) {
         throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
       }
       return null;
     } catch (Exception failed) {
+      String cause =
+          failed instanceof SandboxFailure sandboxFailure
+              ? sandboxFailure.getCode()
+              : failed.getClass().getSimpleName();
+      log.warn(
+          "SandboxExecution checkpoint failed: taskId={}, runId={}, operation={}, cause={}",
+          lease.taskId(),
+          session.getRun().id(),
+          operation,
+          cause);
       runs.checkpointFailed(lease.ownerId(), session.getRun().id());
       session.sandbox().recordFatal(failed);
       session.sandbox().throwIfFailed();

@@ -76,6 +76,7 @@ it('sends the persisted create operation and clears nullable edit fields using t
     rawText: capture.rawText,
     source: 'web',
     assetIds: [],
+    tags: [],
   });
   const api = createCaptureDetailApi(client);
   const changed = await api.update('one', { baseRevision: 3, userTitle: null, note: null });

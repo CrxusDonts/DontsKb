@@ -49,4 +49,10 @@ public class CreateRequest {
    */
   @JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
   private List<String> assetIds = List.of();
+
+  /**
+   * 最多二十个卡片标签，省略为空数组，显式 null 或 null 元素拒绝。
+   */
+  @JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
+  private List<String> tags = List.of();
 }

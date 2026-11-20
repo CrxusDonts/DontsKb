@@ -1,6 +1,7 @@
 package com.donts.backend.capture.interfaces.http;
 
 import com.donts.backend.capture.application.CaptureService;
+import com.donts.backend.capture.application.dto.CaptureTagListView;
 import com.donts.backend.capture.application.dto.CaptureView;
 import com.donts.backend.capture.domain.model.*;
 import com.donts.backend.capture.interfaces.http.dto.CreateRequest;
@@ -46,7 +47,8 @@ public class CaptureController {
             request.getSourceUrl(),
             request.getUserTitle(),
             request.getNote(),
-            request.getAssetIds());
+            request.getAssetIds(),
+            request.getTags());
     CaptureView created = captures.create(ownerId, input);
     response.setStatus(HttpServletResponse.SC_CREATED);
     response.setHeader(HttpHeaders.LOCATION, "/api/v1/captures/" + created.id());
@@ -59,6 +61,7 @@ public class CaptureController {
       @RequestParam(defaultValue = "false") boolean trashed,
       @RequestParam(required = false) String kind,
       @RequestParam(required = false) String source,
+      @RequestParam(required = false) String tag,
       @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int pageSize) {
@@ -69,11 +72,18 @@ public class CaptureController {
             trashed,
             kind == null ? null : CaptureKind.fromCode(kind),
             source == null ? null : CaptureSource.fromCode(source),
+            tag,
             q,
             page,
             pageSize);
     PageResult<CaptureView> capturePage = captures.list(ownerId, query);
     return ApiResponse.success(capturePage);
+  }
+
+  @GetMapping("/tags")
+  public ApiResponse<CaptureTagListView> listTags() {
+    CaptureTagListView tags = captures.listTags(actor.requireUserId());
+    return ApiResponse.success(tags);
   }
 
   @GetMapping("/{id}")
@@ -96,7 +106,9 @@ public class CaptureController {
             request.userTitleProvided(),
             request.getUserTitle(),
             request.noteProvided(),
-            request.getNote());
+            request.getNote(),
+            request.tagsProvided(),
+            request.getTags());
     return ApiResponse.success(capture);
   }
 

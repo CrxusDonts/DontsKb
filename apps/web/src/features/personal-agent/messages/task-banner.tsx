@@ -52,6 +52,7 @@ export function TaskBanner({
   resume,
   workflow,
   recovery,
+  compact = false,
 }: {
   status: PersonalTask['status'];
   blocker?: string | undefined;
@@ -61,6 +62,7 @@ export function TaskBanner({
   resume?: (() => void) | undefined;
   workflow?: PersonalTask['workflow'];
   recovery?: ReactNode;
+  compact?: boolean | undefined;
 }) {
   const queued = status === 'queued',
     blocked = status === 'blocked';
@@ -79,10 +81,11 @@ export function TaskBanner({
           visual_review: '重新检查图',
           prepare_review: '重试准备审阅',
         }[workflow.step];
+  const warning = limit || (blocked && !stopped);
   return (
     <div
       role="status"
-      className={`my-2 flex flex-wrap items-center gap-2 rounded-kb-control px-3 py-2 text-xs ${limit ? 'bg-kb-warning-tint text-kb-warning' : blocked && !stopped ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-subtle text-kb-fg-muted'}`}
+      className={`my-2 flex flex-wrap items-center gap-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/25 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-subtle text-kb-fg-muted'}`}
     >
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">
@@ -103,7 +106,13 @@ export function TaskBanner({
       {queued && (
         <>
           {!workflow && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+              disabled={busy}
+              onClick={onEdit}
+            >
               编辑
             </Button>
           )}
@@ -113,7 +122,13 @@ export function TaskBanner({
         </>
       )}
       {blocked && resume && (
-        <Button size="sm" disabled={busy} onClick={resume}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+          disabled={busy}
+          onClick={resume}
+        >
           {resumeLabel}
         </Button>
       )}

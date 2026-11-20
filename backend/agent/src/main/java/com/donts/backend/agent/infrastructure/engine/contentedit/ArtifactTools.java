@@ -278,10 +278,18 @@ public class ArtifactTools {
       String name,
       Map<String, Object> fields,
       List<String> required) {
+    String description =
+        switch (name) {
+          case AgentToolNames.PREPARE_DOCUMENT_ARTIFACT ->
+              "准备将插入或新建进正式知识库文章的受控文档作品（支持从 sandboxPath 读取图片、HTML 或图源）；若只需向用户交付或视觉检查沙箱图片，请改用 publish_workspace_output 与 inspect_sandbox_image，不要调用本工具。";
+          case AgentToolNames.REVISE_DOCUMENT_ARTIFACT ->
+              "按当前任务的精确作品引用 artifactRef 修正受控文档作品（支持从 sandboxPath 读取更新后的图片、HTML 或图源）。";
+          default -> "按当前任务的精确作品引用 artifactRef 检查受控文档作品的摘要、源码或渲染预览。";
+        };
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(name)
-            .description("使用当前任务的精确作品版本；支持从沙箱路径 sandboxPath 直接读取图片、HTML 或图源。")
+            .description(description)
             .readOnly(name.startsWith("inspect"))
             .concurrencySafe(false)
             .inputSchema(ToolSchemas.object(fields, required));

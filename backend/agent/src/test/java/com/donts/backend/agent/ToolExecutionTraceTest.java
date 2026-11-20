@@ -3,10 +3,12 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
+import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.agent.RuntimeContext;
@@ -188,8 +190,52 @@ class ToolExecutionTraceTest {
         .contains("MySQL", "call-1", "running")
         .doesNotContain("synthetic-secret");
     assertThat(trace.getLast()).contains("needs_correction", "更换关键词", "durationMillis");
-    assertThat(
-            ((Map<?, ?>) JsonUtils.fromJson(trace.getLast(), Map.class).get("item")).get("status"))
-        .isEqualTo("needs_correction");
+    Map<?, ?> item = (Map<?, ?>) JsonUtils.fromJson(trace.getLast(), Map.class).get("item");
+    assertThat(item.get("status")).isEqualTo("needs_correction");
+    assertThat(item.get("preview")).isEqualTo("MySQL");
+    assertThat(item.get("outputPreview")).isEqualTo("更换关键词");
+  }
+
+  @Test
+  void writeFileTraceUsesCleanPathPreviewWhilePreservingFullDetailJson() {
+    List<ExecutionItemDetail> details = new ArrayList<>();
+    TaskStore tasks =
+        mock(
+            TaskStore.class,
+            invocation -> {
+              if (invocation.getMethod().getName().equals("toolExecution")) {
+                details.add(invocation.getArgument(1));
+              }
+              return RETURNS_DEFAULTS.answer(invocation);
+            });
+    ExecutionLease lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .runId("run")
+            .goalRevision(1)
+            .kind(TaskKind.AGENT)
+            .build();
+    String script = "# -*- coding: utf-8 -*-\n" + "print('architecture diagram')\n".repeat(120);
+    ToolUseBlock tool =
+        ToolUseBlock.builder()
+            .id("call-write-1")
+            .name("write_file")
+            .input(Map.of("path", "/home/user/workspace/draw_arch.py", "content", script))
+            .content("{}")
+            .build();
+    ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, List.of(tool));
+    trace.finishDirect(
+        "call-write-1",
+        "{\"status\":\"needs_correction\",\"code\":\"syntax_error\",\"message\":\"第 3 行语法错误\"}",
+        "TOOL_RETURNED_ERROR");
+
+    assertThat(details).hasSize(2);
+    ExecutionItemDetail finished = details.getLast();
+    assertThat(finished.item().preview()).isEqualTo("draw_arch.py");
+    assertThat(finished.item().outputPreview()).isEqualTo("第 3 行语法错误");
+    assertThat(finished.input())
+        .contains("/home/user/workspace/draw_arch.py", "# -*- coding: utf-8 -*-");
+    assertThat(finished.output()).contains("syntax_error", "第 3 行语法错误");
   }
 }

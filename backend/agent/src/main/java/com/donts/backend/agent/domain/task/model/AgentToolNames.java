@@ -51,6 +51,9 @@ public final class AgentToolNames {
   /** 将任务中途新读取的文章/收集材料及图片同步进沙箱 inputs/。 */
   public static final String SYNC_MATERIALS_TO_SANDBOX = "sync_materials_to_sandbox";
 
+  /** 只读视觉检查沙箱工作区内的图片文件（不创建文档作品）。 */
+  public static final String INSPECT_SANDBOX_IMAGE = "inspect_sandbox_image";
+
   /** 读取文章特殊块源码工具。 */
   public static final String READ_BLOCK_SOURCE = "read_block_source";
 
@@ -146,7 +149,8 @@ public final class AgentToolNames {
           LOAD_CODE_ARTIFACT,
           LOAD_SKILL_THROUGH_PATH,
           PUBLISH_WORKSPACE_OUTPUT,
-          SYNC_MATERIALS_TO_SANDBOX);
+          SYNC_MATERIALS_TO_SANDBOX,
+          INSPECT_SANDBOX_IMAGE);
 
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =

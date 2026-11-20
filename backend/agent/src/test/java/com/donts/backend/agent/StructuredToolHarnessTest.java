@@ -121,6 +121,7 @@ class StructuredToolHarnessTest {
     McpConnectionData connection =
         McpConnectionData.builder()
             .id("c")
+            .name("GitHub MCP")
             .catalog(
                 "[{\"name\":\"read\",\"description\":\"read\",\"risk\":\"read\",\"readOnlyHint\":true,\"inputSchema\":{\"type\":\"object\"}}]")
             .build();
@@ -128,7 +129,19 @@ class StructuredToolHarnessTest {
     when(fence.material(eq(lease), anyString())).thenReturn(Optional.empty());
     when(gateway.query(eq(connection), any(), any(), any())).thenReturn("result");
     MaterialContent saved = new MaterialContent(mock(MaterialView.class), "result", null);
-    when(materials.external(eq(lease), anyString(), anyString(), anyString(), eq("result")))
+    when(materials.external(
+            eq(lease),
+            anyString(),
+            anyString(),
+            anyString(),
+            eq("result"),
+            argThat(
+                card ->
+                    card != null
+                        && card.kind()
+                            == com.donts.backend.agent.application.material.dto.MaterialCardKind.MCP
+                        && "GitHub MCP · read".equals(card.subtitle())
+                        && "result".equals(card.summary()))))
         .thenReturn(saved);
     McpTools tools = new McpTools(connections, gateway, fence, materials, Schedulers.immediate());
     Map<String, Object> args = Map.of("nested", Map.of("flag", true));

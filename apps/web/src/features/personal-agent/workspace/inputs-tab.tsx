@@ -1,7 +1,13 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { File, FileSpreadsheet, FileText, Globe, Image as ImageIcon, Inbox, LoaderCircle, Paperclip } from 'lucide-react';
+import { File, FileSpreadsheet, FileText, Image as ImageIcon, LoaderCircle, Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatAssetSize } from '../../assets/asset-node-view';
+import {
+  hasMaterialCardContent,
+  type MaterialCard,
+  MaterialCardView,
+  materialCardIcon,
+} from '../messages/material-viewer';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { detectPreviewKind } from './previewers/file-loader';
 import { PreviewRouter } from './previewers/preview-router';
@@ -29,11 +35,13 @@ function InlineMaterialPreview({
   readMaterial?: PersonalAgentApi['material'] | undefined;
 }) {
   const [text, setText] = useState<string | null>(null);
+  const [pageCard, setPageCard] = useState<MaterialCard | null>(material.card ?? null);
   const [nextOffset, setNextOffset] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    setPageCard(material.card ?? null);
     if (!readMaterial) return;
     const controller = new AbortController();
     setLoading(true);
@@ -44,6 +52,7 @@ function InlineMaterialPreview({
       .then(page => {
         if (controller.signal.aborted) return;
         setText(page.text);
+        setPageCard(page.card ?? page.material.card ?? material.card ?? null);
         setNextOffset(page.nextOffset);
         setLoading(false);
       })
@@ -54,7 +63,7 @@ function InlineMaterialPreview({
         }
       });
     return () => controller.abort();
-  }, [taskId, material.id, readMaterial]);
+  }, [taskId, material.id, material.card, readMaterial]);
 
   async function loadMore() {
     if (!readMaterial || nextOffset === undefined || loading) return;
@@ -62,6 +71,7 @@ function InlineMaterialPreview({
     try {
       const page = await readMaterial(taskId, material.id, nextOffset);
       setText(prev => (prev ?? '') + page.text);
+      setPageCard(prev => page.card ?? page.material.card ?? prev);
       setNextOffset(page.nextOffset);
     } catch {
       setError(true);
@@ -70,11 +80,13 @@ function InlineMaterialPreview({
     }
   }
 
+  const card = pageCard ?? material.card ?? null;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-kb-control border border-kb-line bg-kb-surface p-3.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-kb-control border border-kb-line bg-kb-surface p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-kb-line pb-2 text-xs">
-        <span className="font-medium text-kb-fg">{material.title}</span>
-        <span className="text-kb-fg-faint">冻结版本 v{material.revision}</span>
+        <span className="min-w-0 truncate font-medium text-kb-fg">{material.title}</span>
+        <span className="shrink-0 text-kb-fg-faint">冻结版本 v{material.revision}</span>
       </div>
       {loading && text === null ? (
         <p role="status" className="flex items-center gap-2 text-xs text-kb-fg-muted">
@@ -85,6 +97,8 @@ function InlineMaterialPreview({
         <p role="alert" className="text-xs text-kb-danger">
           无法加载材料内容。
         </p>
+      ) : hasMaterialCardContent(card) ? (
+        <MaterialCardView card={card} rawText={text ?? ''} hasMore={nextOffset !== undefined} />
       ) : (
         <pre className="m-0 min-h-32 flex-1 overflow-auto whitespace-pre-wrap break-words font-kb-ui text-xs leading-6 text-kb-fg">
           {text || '暂无可显示的文本摘录。'}
@@ -158,8 +172,8 @@ export function InputsTab({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="max-h-56 shrink-0 space-y-3 overflow-y-auto border-b border-kb-line bg-kb-surface p-3">
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+      <div className="max-h-56 min-w-0 shrink-0 space-y-3 overflow-y-auto border-b border-kb-line bg-kb-surface px-4 py-3">
         {inputAssets.length > 0 && (
           <section aria-label="本地上传文件" className="space-y-1.5">
             <h3 className="m-0 text-[11px] font-medium text-kb-fg-faint">本地上传文件（{inputAssets.length}）</h3>
@@ -195,6 +209,7 @@ export function InputsTab({
             <h3 className="m-0 text-[11px] font-medium text-kb-fg-faint">关联文章（{docMaterials.length}）</h3>
             <ul className="m-0 list-none space-y-1 p-0">
               {docMaterials.map(item => {
+                const Icon = materialCardIcon(item);
                 const isSelected = activeSelected?.kind === 'material' && activeSelected.item.id === item.id;
                 return (
                   <li key={item.id}>
@@ -208,7 +223,7 @@ export function InputsTab({
                           : 'border-kb-line bg-kb-subtle/60 text-kb-fg hover:bg-kb-subtle'
                       }`}
                     >
-                      <FileText aria-hidden className="size-3.5 shrink-0" />
+                      <Icon aria-hidden className="size-3.5 shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{item.title}</span>
                       <span className="shrink-0 text-kb-fg-faint">v{item.revision}</span>
                     </button>
@@ -226,7 +241,7 @@ export function InputsTab({
             </h3>
             <ul className="m-0 list-none space-y-1 p-0">
               {[...captureMaterials, ...externalMaterials].map(item => {
-                const Icon = item.captureId ? Inbox : Globe;
+                const Icon = materialCardIcon(item);
                 const isSelected = activeSelected?.kind === 'material' && activeSelected.item.id === item.id;
                 return (
                   <li key={item.id}>
@@ -252,7 +267,7 @@ export function InputsTab({
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-kb-subtle/50 p-3.5">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/50 px-4 py-3">
         {activeSelected?.kind === 'asset' ? (
           <PreviewRouter
             key={activeSelected.item.assetId}

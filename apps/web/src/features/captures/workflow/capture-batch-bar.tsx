@@ -1,14 +1,17 @@
 import { isImeComposing } from '../../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Archive, ArchiveRestore, Combine, Link2, ListChecks, ListPlus, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Combine, Link2, ListChecks, ListPlus, Sparkles, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+
+export const MAX_AGENT_BATCH_CAPTURES = 5;
 
 export function CaptureBatchBar({
   count,
   archived,
   frozen,
   append,
+  onAgent,
   onMode,
   onBatch,
   onSelectLoaded,
@@ -18,18 +21,27 @@ export function CaptureBatchBar({
   archived: boolean;
   frozen: boolean;
   append: boolean;
+  onAgent?: (() => void) | undefined;
   onMode: (mode: 'merge' | 'append' | 'link') => void;
   onBatch: (action: 'archive' | 'restore') => void;
   onSelectLoaded: () => void;
   onClear: () => void;
 }) {
   if (!count) return null;
-  const action = (label: string, icon: ReactNode, onClick: () => void, primary = false) => (
-    <Tooltip content={label}>
+  const agentOverLimit = count > MAX_AGENT_BATCH_CAPTURES;
+  const action = (
+    label: string,
+    icon: ReactNode,
+    onClick: () => void,
+    primary = false,
+    extraDisabled = false,
+    tooltipText?: string,
+  ) => (
+    <Tooltip content={tooltipText ?? label}>
       <Button
         size="sm"
         aria-label={label}
-        disabled={frozen}
+        disabled={frozen || extraDisabled}
         onClick={onClick}
         className={
           primary
@@ -38,7 +50,10 @@ export function CaptureBatchBar({
         }
       >
         <span className="md:hidden">{icon}</span>
-        <span className="max-md:hidden">{label}</span>
+        <span className="inline-flex items-center gap-1 max-md:hidden">
+          {primary ? icon : null}
+          {label}
+        </span>
       </Button>
     </Tooltip>
   );
@@ -64,7 +79,18 @@ export function CaptureBatchBar({
           action('恢复选中', <ArchiveRestore aria-hidden="true" />, () => onBatch('restore'))
         ) : (
           <>
-            {action('合并成新文章', <Combine aria-hidden="true" />, () => onMode('merge'), true)}
+            {onAgent &&
+              action(
+                '用 Agent 整理',
+                <Sparkles size={14} aria-hidden="true" />,
+                onAgent,
+                true,
+                agentOverLimit,
+                agentOverLimit
+                  ? `Agent 单次最多附带 ${MAX_AGENT_BATCH_CAPTURES} 张卡片，当前已选 ${count} 张`
+                  : '用 Agent 综合整理所选卡片',
+              )}
+            {action('合并成新文章', <Combine aria-hidden="true" />, () => onMode('merge'), !onAgent)}
             {append && action('追加到文章…', <ListPlus aria-hidden="true" />, () => onMode('append'))}
             {action('关联页面', <Link2 aria-hidden="true" />, () => onMode('link'))}
             {action('归档', <Archive aria-hidden="true" />, () => onBatch('archive'))}

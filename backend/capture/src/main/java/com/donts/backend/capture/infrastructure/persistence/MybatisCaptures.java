@@ -5,10 +5,15 @@ import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.OwnerLockApi;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -84,6 +89,63 @@ public class MybatisCaptures implements CaptureRepository {
   }
 
   @Override
+  public List<String> replaceTags(
+      String ownerId, String captureId, List<String> tags, Instant now) {
+    mapper.deleteTagLinks(ownerId, captureId);
+    if (tags == null || tags.isEmpty()) {
+      return List.of();
+    }
+    List<String> lowerNames =
+        tags.stream().map(tag -> tag.toLowerCase(Locale.ROOT)).distinct().toList();
+    Map<String, CaptureTagRow> existing = new HashMap<>();
+    for (CaptureTagRow row : mapper.findTagsByLowerNames(ownerId, lowerNames)) {
+      existing.put(row.name().toLowerCase(Locale.ROOT), row);
+    }
+    for (String tag : tags) {
+      String lower = tag.toLowerCase(Locale.ROOT);
+      if (!existing.containsKey(lower)) {
+        mapper.insertTagIgnoreConflict(UUID.randomUUID().toString(), ownerId, tag, now);
+      }
+    }
+    List<CaptureTagRow> resolved = mapper.findTagsByLowerNames(ownerId, lowerNames);
+    List<CaptureTagRow> sorted =
+        resolved.stream()
+            .sorted(
+                Comparator.comparing((CaptureTagRow row) -> row.name().toLowerCase(Locale.ROOT))
+                    .thenComparing(CaptureTagRow::name))
+            .toList();
+    List<String> tagIds = sorted.stream().map(CaptureTagRow::id).toList();
+    if (!tagIds.isEmpty()) {
+      mapper.insertTagLinks(ownerId, captureId, tagIds, now);
+    }
+    return sorted.stream().map(CaptureTagRow::name).toList();
+  }
+
+  @Override
+  public List<CaptureTagCount> listTagCounts(String ownerId, int limit) {
+    return mapper.listTagCounts(ownerId, limit).stream()
+        .map(row -> new CaptureTagCount(row.name(), row.count()))
+        .toList();
+  }
+
+  @Override
+  public List<DuplicateCaptureSummary> listDuplicateCapturesByUrl(
+      String ownerId, String sourceUrl, String excludeCaptureId, int limit) {
+    return mapper.listDuplicateCapturesByUrl(ownerId, sourceUrl, excludeCaptureId, limit).stream()
+        .map(
+            row ->
+                new DuplicateCaptureSummary(
+                    row.getId(),
+                    CaptureKind.fromCode(row.getKind()),
+                    row.getRawText(),
+                    row.getSourceUrl(),
+                    row.getUserTitle(),
+                    OrganizationState.fromCode(row.getOrganizationState()),
+                    row.getCreatedAt()))
+        .toList();
+  }
+
+  @Override
   public long countOwned(String ownerId, CaptureQuery query) {
     return mapper.countOwned(ownerId, query);
   }
@@ -106,6 +168,10 @@ public class MybatisCaptures implements CaptureRepository {
     List<String> assetReferences = Arrays.asList(assetIds);
     String[] documentIds = JsonUtils.fromJson(row.getDocumentIdsJson(), String[].class);
     List<String> documentReferences = Arrays.asList(documentIds);
+    List<String> tags =
+        row.getTagsJson() == null
+            ? List.of()
+            : Arrays.asList(JsonUtils.fromJson(row.getTagsJson(), String[].class));
     return new Capture(
         id,
         ownerId,
@@ -122,7 +188,8 @@ public class MybatisCaptures implements CaptureRepository {
         row.getCreatedAt(),
         row.getUpdatedAt(),
         assetReferences,
-        documentReferences);
+        documentReferences,
+        tags);
   }
 
   private CaptureRow toRow(Capture capture) {
@@ -149,6 +216,8 @@ public class MybatisCaptures implements CaptureRepository {
     row.setAssetIdsJson(assetIdsJson);
     String documentIdsJson = JsonUtils.toJson(capture.documentIds());
     row.setDocumentIdsJson(documentIdsJson);
+    String tagsJson = JsonUtils.toJson(capture.tags());
+    row.setTagsJson(tagsJson);
     return row;
   }
 }

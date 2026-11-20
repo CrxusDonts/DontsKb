@@ -290,8 +290,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   // Workspace pane auto-opens on desktop because the task has outputs + pending proposal
   const pane = page.getByRole('region', { name: '任务工作台' });
   await expect(pane).toBeVisible();
-  await expect(pane.getByText('沙箱热保持')).toBeVisible();
-  await expect(pane.getByText('离线')).toBeVisible();
+  await expect(pane.getByText('沙箱热保持')).toHaveCount(0);
+  await expect(pane.getByText('离线')).toHaveCount(0);
 
   // HTML preview renders in strictly isolated sandbox="allow-scripts" iframe (no allow-same-origin)
   const iframe = pane.locator('iframe');
@@ -314,6 +314,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
 
   // Switch to Files & Terminal tab
   await pane.getByRole('tab', { name: '文件与终端' }).click();
+  await expect(pane.getByText('沙箱热保持')).toBeVisible();
+  await expect(pane.getByText('离线')).toBeVisible();
   await expect(pane.getByText('$ python analyze.py')).toBeVisible();
   await expect(pane.getByText('exit 0')).toBeVisible();
 

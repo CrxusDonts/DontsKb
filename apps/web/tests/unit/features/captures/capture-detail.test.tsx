@@ -309,11 +309,11 @@ it('cancels compact annotation editing without a write and restores the reading 
   expect(api.update).not.toHaveBeenCalled();
 });
 
-it('keeps compact input visible when saving fails and puts secondary workflows in the menu', async () => {
+it('keeps compact input visible when saving fails, exposes link/archive, and puts secondary workflows in the menu', async () => {
   const { api, actions } = setup({ update: vi.fn().mockRejectedValue(new Error('保存失败')) }, true);
   await screen.findByRole('heading', { level: 1, name: '站点标题' });
-  expect(screen.queryByRole('button', { name: '关联已有页面' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '归档' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '关联已有页面' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '归档' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: '更多操作' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '追加到…' }));
   expect(actions.onAppend).toHaveBeenCalledOnce();

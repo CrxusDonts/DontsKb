@@ -4,10 +4,15 @@ import { useCaptureCountEvents } from './capture-count-events';
 import { useBackendClient } from '../../app/providers';
 
 type BackendCapture = BackendComponents['schemas']['Capture'];
-/** 收集卡片的界面类型；预览元数据在界面模型中可选。 */
+export type CaptureTagSummary = BackendComponents['schemas']['CaptureTagSummary'];
+export type CaptureRelatedDocument = BackendComponents['schemas']['CaptureRelatedDocument'];
+export type CaptureDuplicateSummary = BackendComponents['schemas']['CaptureDuplicateSummary'];
+export type CaptureRelated = BackendComponents['schemas']['CaptureRelated'];
+/** 收集卡片的界面类型；预览元数据与标签在界面模型中兼容旧测试夹具。 */
 export type Capture = Omit<
   BackendCapture,
   | 'linkedDocuments'
+  | 'tags'
   | 'previewTitle'
   | 'previewDescription'
   | 'previewSiteName'
@@ -15,6 +20,7 @@ export type Capture = Omit<
   | 'previewStatus'
   | 'previewSourceRevision'
 > & {
+  tags?: string[] | undefined;
   linkedDocuments?: BackendCapture['linkedDocuments'];
   documentLinks?: { documentId: string; title: string; status: 'active' | 'trashed' }[];
   organization?: { linkedDocumentCount: number; generatedDocumentCount: number; trashedDocumentCount: number };
@@ -41,15 +47,18 @@ export interface CaptureFilters {
   query?: string;
   kind?: Capture['kind'];
   source?: Capture['source'];
+  tag?: string;
   trashed?: boolean;
   unorganized?: boolean;
 }
 export interface CaptureApi {
   get?(id: string, signal?: AbortSignal): Promise<Capture>;
   list(options: CaptureFilters & { cursor?: string; limit: number }, signal?: AbortSignal): Promise<CapturePage>;
+  listTags?(signal?: AbortSignal): Promise<CaptureTagSummary[]>;
 }
-export type CaptureCreateInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'assetIds'> & {
+export type CaptureCreateInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'assetIds' | 'tags'> & {
   assetIds?: string[];
+  tags?: string[];
 };
 export type CaptureUpdateInput = BackendComponents['schemas']['CaptureEditRequest'];
 export interface CaptureReceipt {
@@ -69,6 +78,7 @@ export type CaptureUrlPreview = BackendComponents['schemas']['CaptureUrlPreview'
 export interface CaptureDetailApi {
   urlPreview?(id: string, signal?: AbortSignal): Promise<CaptureUrlPreview>;
   retryUrlPreview?(id: string): Promise<CaptureUrlPreview>;
+  relatedDocuments?(id: string, limit?: number, signal?: AbortSignal): Promise<CaptureRelated>;
   get(id: string, signal?: AbortSignal): Promise<Capture>;
   update(id: string, input: CaptureUpdateInput): Promise<CaptureReceipt>;
   trash(id: string, baseRevision: number): Promise<CaptureReceipt>;
@@ -106,6 +116,8 @@ function receipt(value: BackendCapture): CaptureReceipt {
 type Client = ReturnType<typeof createBackendClient>;
 export const captureKeys = {
   root: ['captures'] as const,
+  tags: ['captures', 'tags'] as const,
+  related: (id: string, revision: number) => ['captures', 'related', id, revision] as const,
   list: (filters: CaptureFilters) =>
     [
       'captures',
@@ -115,6 +127,7 @@ export const captureKeys = {
         query: filters.query?.trim() ?? '',
         kind: filters.kind ?? null,
         source: filters.source ?? null,
+        tag: filters.tag?.trim() ?? null,
         trashed: filters.trashed ?? false,
         unorganized: filters.unorganized ?? false,
       },
@@ -129,6 +142,9 @@ export function createCaptureApi(client: Client): CaptureApi {
           await client.GET('/api/v1/captures/{id}', { params: { path: { id } }, ...(signal ? { signal } : {}) }),
         ),
       );
+    },
+    async listTags(signal) {
+      return backendData(await client.GET('/api/v1/captures/tags', signal ? { signal } : {})).items ?? [];
     },
     async list(options, signal) {
       const pageNumber = options.cursor === undefined ? 1 : Number(options.cursor);
@@ -145,6 +161,7 @@ export function createCaptureApi(client: Client): CaptureApi {
               ...(options.query === undefined ? {} : { q: options.query }),
               ...(options.kind === undefined ? {} : { kind: options.kind }),
               ...(options.source === undefined ? {} : { source: options.source }),
+              ...(options.tag === undefined ? {} : { tag: options.tag }),
               ...(options.trashed === undefined ? {} : { trashed: options.trashed }),
               ...(organizationState === undefined ? {} : { organizationState }),
             },
@@ -170,7 +187,9 @@ export function createCaptureWriterApi(client: Client): CaptureWriterApi {
   return {
     async create(input) {
       try {
-        const result = await client.POST('/api/v1/captures', { body: { ...input, assetIds: input.assetIds ?? [] } });
+        const result = await client.POST('/api/v1/captures', {
+          body: { ...input, assetIds: input.assetIds ?? [], tags: input.tags ?? [] },
+        });
         if (
           !result.response.ok &&
           result.response.status >= 400 &&
@@ -212,6 +231,14 @@ export function createCaptureDetailApi(client: Client): CaptureDetailApi {
     },
     async retryUrlPreview(id) {
       return backendData(await client.POST('/api/v1/captures/{id}/url-preview', { params: { path: { id } } }));
+    },
+    async relatedDocuments(id, limit = 3, signal) {
+      return backendData(
+        await client.GET('/api/v1/captures/{id}/related-documents', {
+          params: { path: { id }, query: { limit } },
+          ...(signal ? { signal } : {}),
+        }),
+      );
     },
     async get(id, signal) {
       return toCapture(

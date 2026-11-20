@@ -1,16 +1,18 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentPage from '../../../../src/features/personal-agent/agent-page';
-const { navigate, hook, state } = vi.hoisted(() => ({
+import { OutputActionBar } from '../../../../src/features/personal-agent/workspace/output-action-bar';
+const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   navigate: vi.fn(),
   hook: vi.fn(),
+  conversationProps: { current: null as Record<string, any> | null },
   state: {
     conversationId: 'url-id',
     snapshot: {
       conversation: { id: 'url-id', title: '当前会话' },
       tasks: [
-        { modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
-        { modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
+        { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
+        { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
       ],
     },
     list: { data: [], isPending: false },
@@ -28,7 +30,10 @@ vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', ()
   },
 }));
 vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
-  AgentConversation: () => <div>共享对话</div>,
+  AgentConversation: (props: Record<string, any>) => {
+    conversationProps.current = props;
+    return <div>共享对话</div>;
+  },
 }));
 vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
   WorkspaceShell: ({ editor, sidebarContext, pageTopBar }: any) => (
@@ -71,4 +76,65 @@ it('starts with workspace pane collapsed for plain tasks and toggles it from the
 
   fireEvent.click(screen.getByRole('button', { name: '收起工作台' }));
   expect(screen.queryByRole('region', { name: '任务工作台' })).not.toBeInTheDocument();
+});
+
+it('opens the workspace pane on the files tab when onOpenWorkspaceFile is triggered for a script path', async () => {
+  render(<AgentPage c="url-id" />);
+  expect(screen.queryByRole('region', { name: '任务工作台' })).not.toBeInTheDocument();
+  await act(async () => {
+    conversationProps.current?.onOpenWorkspaceFile?.('task-1', 'draw_arch.py');
+  });
+  expect(screen.getByRole('region', { name: '任务工作台' })).toBeVisible();
+  expect(screen.getByRole('tab', { name: '文件与终端' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('resets OutputActionBar status when switching output and clears status after 2.5s', async () => {
+  vi.useFakeTimers();
+  try {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const baseOutput = {
+      id: 'out-1',
+      taskId: 't1',
+      relativePath: 'outputs/a.md',
+      workspacePath: '/home/user/workspace/outputs/a.md',
+      fileName: 'a.md',
+      role: 'output' as const,
+      contentType: 'text/markdown',
+      size: 100,
+      sha256: 'a'.repeat(64),
+      assetId: 'asset-1',
+      sourceKind: 'explicit' as const,
+    };
+    const view = render(<OutputActionBar output={baseOutput} loaded={{ bytes: new Uint8Array(), text: 'hello' }} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: '更多产物操作' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制文本内容' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制内容');
+
+    // Switching output immediately clears status
+    view.rerender(
+      <OutputActionBar
+        output={{ ...baseOutput, id: 'out-2', fileName: 'b.md' }}
+        loaded={{ bytes: new Uint8Array(), text: 'world' }}
+      />,
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // Auto-clears after 2.5s
+    fireEvent.pointerDown(screen.getByRole('button', { name: '更多产物操作' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制文本内容' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('已复制内容');
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });

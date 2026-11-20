@@ -4,9 +4,12 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -19,6 +22,7 @@ import java.util.UUID;
  * @param userTitle         用户标题，null 表示未指定
  * @param note              用户备注，null 表示未指定
  * @param assetIds          不重复且有序的至多二十个私有资源标识
+ * @param tags              至多二十个已规范化且忽略大小写去重的卡片标签
  */
 public record CaptureInput(
     String clientOperationId,
@@ -27,7 +31,19 @@ public record CaptureInput(
     String sourceUrl,
     String userTitle,
     String note,
-    List<String> assetIds) {
+    List<String> assetIds,
+    List<String> tags) {
+  public CaptureInput(
+      String clientOperationId,
+      String rawText,
+      CaptureSource source,
+      String sourceUrl,
+      String userTitle,
+      String note,
+      List<String> assetIds) {
+    this(clientOperationId, rawText, source, sourceUrl, userTitle, note, assetIds, List.of());
+  }
+
   public CaptureInput {
     clientOperationId = id(clientOperationId);
     text(rawText, 20_000);
@@ -45,11 +61,46 @@ public record CaptureInput(
       sourceUrl = rawText.strip();
     }
     assetIds = assetIds == null ? List.of() : assetIds.stream().map(CaptureInput::id).toList();
+    tags = normalizeTags(tags == null ? List.of() : tags);
     if (assetIds.size() > 20
         || new HashSet<>(assetIds).size() != assetIds.size()
         || (rawText.isBlank() && sourceUrl == null && assetIds.isEmpty())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+  }
+
+  public static String normalizeTag(String raw) {
+    if (raw == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String stripped = raw.strip();
+    if (stripped.isEmpty()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    text(stripped, 50);
+    boolean invalidChar =
+        stripped
+            .codePoints()
+            .anyMatch(code -> Character.isWhitespace(code) || Character.isISOControl(code));
+    if (invalidChar) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return stripped;
+  }
+
+  public static List<String> normalizeTags(List<String> raw) {
+    if (raw == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    Map<String, String> deduped = new LinkedHashMap<>();
+    for (String entry : raw) {
+      String normalized = normalizeTag(entry);
+      deduped.putIfAbsent(normalized.toLowerCase(Locale.ROOT), normalized);
+      if (deduped.size() > 20) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
+    return List.copyOf(new ArrayList<>(deduped.values()));
   }
 
   public static String id(String value) {

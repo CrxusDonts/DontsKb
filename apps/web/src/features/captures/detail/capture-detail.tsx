@@ -6,21 +6,27 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Input } from '@dontskb/ui/kit/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import {
   Archive,
   ArrowLeft,
   ArrowRightToLine,
+  Copy,
   Ellipsis,
   FileText,
+  Hash,
   Link2,
   LoaderCircle,
   Pencil,
+  Plus,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { confirmAction } from '../../../ui/confirm-action';
 import { isImeComposing } from '../../../ui/ime';
@@ -30,16 +36,19 @@ import {
   type Capture,
   type CaptureDetailApi,
   type CaptureReceipt,
+  type CaptureTagSummary,
   CaptureRevisionConflictError,
   captureKeys,
   useCaptureDetailApi,
 } from '../capture-api';
 import {
   type CapturePosition,
+  invalidateCaptureCounts,
   removeCaptureFromLists,
   restoreCapturePositions,
   updateCaptureCaches,
 } from '../capture-cache';
+import { normalizeTagInput } from '../composing/capture-tags';
 import { CaptureImage } from '../listing/capture-card';
 import { captureCardCopy, captureSourceLabels } from '../listing/capture-copy';
 import { createCaptureDocumentApi } from '../workflow/capture-document-api';
@@ -60,6 +69,7 @@ export function CaptureDetail({
   onAgent,
   onArchive,
   onRestore,
+  onInspectCapture,
 }: {
   id: string;
   compact?: boolean;
@@ -67,6 +77,7 @@ export function CaptureDetail({
   onAgent?: (() => void) | undefined;
   onArchive?: (() => void) | undefined;
   onRestore?: (() => void) | undefined;
+  onInspectCapture?: ((captureId: string) => void) | undefined;
   api?: CaptureDetailApi;
   onBack: () => void;
   preserveScroll?: boolean | undefined;
@@ -112,6 +123,7 @@ export function CaptureDetail({
           onAgent={onAgent}
           onArchive={onArchive}
           onRestore={onRestore}
+          onInspectCapture={onInspectCapture}
           api={api}
           registerDeparture={registerDeparture}
           preserveScroll={preserveScroll}
@@ -132,6 +144,7 @@ function CaptureDetailForm({
   onAgent,
   onArchive,
   onRestore,
+  onInspectCapture,
 }: {
   initial: Capture;
   compact: boolean;
@@ -139,6 +152,7 @@ function CaptureDetailForm({
   onAgent?: (() => void) | undefined;
   onArchive?: (() => void) | undefined;
   onRestore?: (() => void) | undefined;
+  onInspectCapture?: ((captureId: string) => void) | undefined;
   api: CaptureDetailApi;
   preserveScroll?: boolean | undefined;
   workflowDisabled: boolean;
@@ -170,6 +184,30 @@ function CaptureDetailForm({
   const [formBusy, setBusy] = useState(false);
   const busy = formBusy || workflowDisabled;
   const [undoBusy, setUndoBusy] = useState(false);
+  const [tagPopoverOpen, setTagPopoverOpen] = useState(false);
+  const [tagInput, setTagInput] = useState('');
+  const [linkingDocId, setLinkingDocId] = useState<string | null>(null);
+  const related = useQuery({
+    queryKey: captureKeys.related(capture.id, capture.revision),
+    queryFn: ({ signal }) => api.relatedDocuments!(capture.id, 3, signal),
+    enabled: Boolean(api.relatedDocuments && !capture.trashedAt),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const cachedTagsRaw = client.getQueryData<CaptureTagSummary[]>(captureKeys.tags);
+  const cachedTags = Array.isArray(cachedTagsRaw) ? cachedTagsRaw : [];
+  const relatedItems = Array.isArray(related.data?.items) ? related.data.items : [];
+  const duplicateCaptures = Array.isArray(related.data?.duplicateCaptures) ? related.data.duplicateCaptures : [];
+  const currentTags = capture.tags ?? [];
+  const currentTagSet = useMemo(() => new Set(currentTags.map(tag => tag.toLocaleLowerCase())), [currentTags]);
+  const tagSuggestions = useMemo(() => {
+    const q = tagInput.trim().replace(/^#+/u, '').toLocaleLowerCase();
+    return cachedTags
+      .map(item => item.name)
+      .filter(name => !currentTagSet.has(name.toLocaleLowerCase()))
+      .filter(name => !q || name.toLocaleLowerCase().includes(q))
+      .slice(0, 8);
+  }, [cachedTags, currentTagSet, tagInput]);
   const registerLogoutDeparture = useLogoutDeparture();
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -319,6 +357,57 @@ function CaptureDetailForm({
     setError(cause instanceof Error ? cause.message : '操作失败，请重试。');
     setConflict(cause instanceof CaptureRevisionConflictError);
   }
+  async function saveTags(nextTags: string[]) {
+    if (busy || capture.trashedAt) return;
+    setBusy(true);
+    setError(null);
+    setStatus('');
+    try {
+      await received(await api.update(capture.id, { baseRevision: capture.revision, tags: nextTags }), {
+        tags: nextTags,
+      });
+      invalidateCaptureCounts(client);
+      setStatus('标签已更新');
+    } catch (cause) {
+      failed(cause);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+  function addDetailTag(raw: string) {
+    const normalized = normalizeTagInput(raw);
+    if (!normalized) return;
+    if (currentTagSet.has(normalized.toLocaleLowerCase())) {
+      setTagInput('');
+      return;
+    }
+    if (currentTags.length >= 20) {
+      setError('每张卡片最多添加 20 个标签。');
+      return;
+    }
+    setTagInput('');
+    setTagPopoverOpen(false);
+    void saveTags([...currentTags, normalized]);
+  }
+  async function quickLinkRelated(documentId: string) {
+    if (busy || dirty || capture.trashedAt || capture.organizationState === 'archived') return;
+    setBusy(true);
+    setLinkingDocId(documentId);
+    setError(null);
+    try {
+      await createCaptureDocumentApi(apiClient).link(capture.id, [documentId]);
+      await reload();
+      invalidateCaptureCounts(client);
+      setStatus('已关联页面');
+    } catch (cause) {
+      failed(cause);
+    } finally {
+      if (alive.current) {
+        setLinkingDocId(null);
+        setBusy(false);
+      }
+    }
+  }
   async function save() {
     if (busy) return;
     setBusy(true);
@@ -427,6 +516,33 @@ function CaptureDetailForm({
             {capture.sourceUrl}
           </a>
         )}
+        {!capture.trashedAt && duplicateCaptures.length > 0 && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-2 rounded-kb-control bg-kb-tint/60 px-3 py-2 text-xs text-kb-tint-fg"
+          >
+            <Copy size={13} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">收集箱中还有 {duplicateCaptures.length} 张相同链接的卡片</span>
+            {duplicateCaptures[0] &&
+              (onInspectCapture ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs text-kb-tint-fg"
+                  onClick={() => onInspectCapture(duplicateCaptures[0]!.id)}
+                >
+                  查看
+                </Button>
+              ) : (
+                <a
+                  className="font-medium text-kb-tint-fg underline-offset-4 hover:underline"
+                  href={`/captures/${duplicateCaptures[0]!.id}`}
+                >
+                  查看
+                </a>
+              ))}
+          </div>
+        )}
         {capture.rawText !== capture.sourceUrl && capture.rawText !== capture.displayTitle && (
           <p className="m-0 whitespace-pre-wrap text-sm leading-7">
             {capture.rawText || (capture.assetIds.length ? null : '无文字输入')}
@@ -491,6 +607,87 @@ function CaptureDetailForm({
           setStatus('已恢复到收集箱');
         }}
       />
+      <section aria-label="卡片标签" className="border-t border-kb-line pt-4">
+        <h2 className="mb-2 mt-0 text-[11.5px] font-normal text-kb-fg-muted">标签</h2>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {currentTags.map(tag => (
+            <span
+              key={tag}
+              className="group inline-flex max-w-full items-center gap-1 rounded-full bg-kb-subtle px-2.5 py-0.5 text-xs text-kb-fg"
+            >
+              <Hash size={11} className="text-kb-fg-faint" aria-hidden="true" />
+              <span className="truncate">{tag}</span>
+              {!capture.trashedAt && (
+                <button
+                  type="button"
+                  aria-label={`移除标签：${tag}`}
+                  disabled={busy || dirty}
+                  onClick={() => void saveTags(currentTags.filter(item => item !== tag))}
+                  className="grid size-4 place-items-center rounded-full text-kb-fg-faint hover:bg-kb-line hover:text-kb-fg"
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          ))}
+          {!capture.trashedAt ? (
+            <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || dirty || currentTags.length >= 20}
+                  className="h-6 rounded-full border border-dashed border-kb-control px-2.5 text-xs font-normal text-kb-fg-muted"
+                >
+                  <Plus size={12} aria-hidden="true" />
+                  添加标签
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-60 p-2.5">
+                <form
+                  className="flex items-center gap-1.5"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    addDetailTag(tagInput);
+                  }}
+                >
+                  <Input
+                    value={tagInput}
+                    onChange={event => setTagInput(event.target.value)}
+                    placeholder="输入标签名…"
+                    aria-label="新增卡片标签"
+                    className="h-8 text-xs"
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
+                    }}
+                  />
+                  <Button size="sm" type="submit" disabled={!normalizeTagInput(tagInput)}>
+                    <Plus size={13} aria-hidden="true" />
+                  </Button>
+                </form>
+                {tagSuggestions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {tagSuggestions.map(tag => (
+                      <Button
+                        key={tag}
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 rounded-full bg-kb-subtle px-2 text-[11.5px] font-normal"
+                        onClick={() => addDetailTag(tag)}
+                      >
+                        #{tag}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
+          ) : (
+            !currentTags.length && <span className="text-xs text-kb-fg-faint">暂无标签</span>
+          )}
+        </div>
+      </section>
       <section aria-label="关联页面">
         <h2 className="mb-1 mt-0 text-[11.5px] font-normal text-kb-fg-muted">关联页面</h2>
         <div className="flex flex-wrap gap-1.5">
@@ -535,6 +732,31 @@ function CaptureDetailForm({
             </div>
           ))}
         </div>
+        {!capture.trashedAt && capture.organizationState !== 'archived' && relatedItems.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="可能相关页面">
+            <span className="text-[11.5px] text-kb-fg-faint">可能相关：</span>
+            <TooltipProvider>
+              {relatedItems.map(item => (
+                  <Tooltip key={item.documentId} content={item.reason}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || dirty}
+                      onClick={() => void quickLinkRelated(item.documentId)}
+                      className="h-6 max-w-full rounded-full border border-dashed border-kb-control px-2.5 text-xs font-normal text-kb-fg-muted hover:border-kb-primary hover:bg-kb-tint/50 hover:text-kb-tint-fg"
+                    >
+                      {linkingDocId === item.documentId ? (
+                        <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />
+                      ) : (
+                        <Plus size={12} aria-hidden="true" />
+                      )}
+                      <span className="truncate">{item.title}</span>
+                    </Button>
+                  </Tooltip>
+                ))}
+              </TooltipProvider>
+            </div>
+          )}
       </section>
       {compact ? (
         <footer
@@ -588,6 +810,21 @@ function CaptureDetailForm({
                   生成文章预览
                 </Button>
               )}
+              <TooltipProvider>
+                <Tooltip content="关联已有页面">
+                  <IconButton
+                    label="关联已有页面"
+                    icon={<Link2 aria-hidden />}
+                    disabled={busy || dirty}
+                    onClick={() => setDocumentMode('link')}
+                  />
+                </Tooltip>
+                {onArchive && (
+                  <Tooltip content="归档">
+                    <IconButton label="归档" icon={<Archive aria-hidden />} disabled={busy} onClick={onArchive} />
+                  </Tooltip>
+                )}
+              </TooltipProvider>
             </>
           )}
           {!capture.trashedAt && annotationField === null && (

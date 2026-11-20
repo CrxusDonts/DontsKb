@@ -17,7 +17,7 @@ import java.util.*;
 /** 观察每次工具执行，不修改模型看到的输入、输出或错误。 */
 public final class ToolExecutionTrace {
   /** 工具返回非文本数据时，在有限长度的记录中追加此标记。 */
-  private static final String NON_TEXT_RESULT = "\n[非文本结果]\n";
+  static final String NON_TEXT_RESULT = "\n[非文本结果]\n";
 
   /** 用于识别修正状态的结构化工具响应字段。 */
   private static final String STATUS_FIELD = "status";
@@ -120,6 +120,7 @@ public final class ToolExecutionTrace {
 
   private void save(Call call, String status, String error, boolean finished) {
     String output = TraceText.output(call.output.toString());
+    String outputPreview = ToolTracePreview.outputPreview(output);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(call.id)
@@ -128,8 +129,8 @@ public final class ToolExecutionTrace {
             .kind(ExecutionItemKind.TOOL.getCode())
             .name(call.tool.getName())
             .status(status)
-            .preview(TraceText.limit(call.input, 180))
-            .outputPreview(TraceText.limit(output, 180))
+            .preview(call.preview)
+            .outputPreview(outputPreview)
             .errorCode(error)
             .startedAt(call.started)
             .finishedAt(finished ? Instant.now() : null)
@@ -158,6 +159,9 @@ public final class ToolExecutionTrace {
     /** 仅供展示的脱敏输入。 */
     private final String input;
 
+    /** 从结构化入参提取的单行人类可读摘要。 */
+    private final String preview;
+
     /** 实际收到的输出，累积前限制大小。 */
     private final StringBuilder output = new StringBuilder();
 
@@ -175,7 +179,9 @@ public final class ToolExecutionTrace {
 
     private Call(ToolUseBlock tool) {
       this.tool = tool;
-      this.input = TraceText.json(tool.getInput());
+      Object cleaned = TraceText.clean(tool.getInput());
+      this.input = TraceText.scrub(JsonUtils.toJson(cleaned));
+      this.preview = ToolTracePreview.inputPreview(tool.getName(), cleaned);
     }
   }
 }

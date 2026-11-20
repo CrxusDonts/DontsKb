@@ -209,6 +209,95 @@ class OpenApiContractTest {
   }
 
   @Test
+  void materialCardSchemaMatchesActualSerializationAndHistoricalNullRows() throws Exception {
+    var item =
+        new com.donts.backend.agent.application.material.dto.MaterialCardItem(
+            "PiAgent Architecture",
+            "https://gist.github.com/dabit3/example",
+            null,
+            "PiAgent uses modular runtime.");
+    var card =
+        new com.donts.backend.agent.application.material.dto.MaterialCard(
+            com.donts.backend.agent.application.material.dto.MaterialCardKind.WEB_SEARCH,
+            "gist.github.com · 共 1 条来源",
+            "PiAgent uses modular runtime.",
+            "https://gist.github.com/dabit3/example",
+            List.of(item));
+    var material =
+        com.donts.backend.agent.application.material.dto.MaterialView.builder()
+            .id("00000000-0000-4000-8000-000000000001")
+            .title("Tavily 搜索 · PiAgent")
+            .revision(1)
+            .sha256("a".repeat(64))
+            .characters(12)
+            .readCharacters(12)
+            .byteSize(12)
+            .externalSource("tavily:search:abc")
+            .card(card)
+            .build();
+    var page =
+        new com.donts.backend.agent.application.material.dto.MaterialPage(
+            material, 0, "正文内容", null, card);
+    var legacyMaterial =
+        com.donts.backend.agent.application.material.dto.MaterialView.builder()
+            .id("00000000-0000-4000-8000-000000000002")
+            .title("历史旧材料")
+            .revision(2)
+            .sha256("b".repeat(64))
+            .characters(5)
+            .readCharacters(5)
+            .byteSize(5)
+            .build();
+    var legacyPage =
+        new com.donts.backend.agent.application.material.dto.MaterialPage(
+            legacyMaterial, 0, "旧正文", null);
+
+    Map<?, ?> materialJson = JsonUtils.fromJson(JsonUtils.toJson(material), Map.class);
+    Map<?, ?> cardJson = (Map<?, ?>) materialJson.get("card");
+    assertThat(cardJson.get("kind")).isEqualTo("web_search");
+    assertThat(cardJson.get("subtitle")).isEqualTo("gist.github.com · 共 1 条来源");
+    assertThat(cardJson.get("summary")).isEqualTo("PiAgent uses modular runtime.");
+    assertThat(cardJson.get("url")).isEqualTo("https://gist.github.com/dabit3/example");
+    assertThat((List<?>) cardJson.get("items")).hasSize(1);
+    Map<?, ?> pageJson = JsonUtils.fromJson(JsonUtils.toJson(page), Map.class);
+    assertThat(pageJson.get("card")).isEqualTo(cardJson);
+    Map<?, ?> legacyMaterialJson = JsonUtils.fromJson(JsonUtils.toJson(legacyMaterial), Map.class);
+    assertThat(legacyMaterialJson.get("card")).isNull();
+    Map<?, ?> legacyPageJson = JsonUtils.fromJson(JsonUtils.toJson(legacyPage), Map.class);
+    assertThat(legacyPageJson.containsKey("card")).isFalse();
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> kindSchema = (Map<?, ?>) schemas.get("AgentMaterialCardKind");
+      assertThat((List<?>) kindSchema.get("enum"))
+          .extracting(Object::toString)
+          .containsExactly("document", "capture", "web_search", "web_page", "mcp", "text");
+      Map<?, ?> itemSchema = (Map<?, ?>) schemas.get("AgentMaterialCardItem");
+      assertThat(((Map<?, ?>) itemSchema.get("properties")).keySet())
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("title", "url", "domain", "snippet");
+      Map<?, ?> cardSchema = (Map<?, ?>) schemas.get("AgentMaterialCard");
+      assertThat((List<?>) cardSchema.get("required"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("kind", "items");
+      assertThat(((Map<?, ?>) cardSchema.get("properties")).keySet())
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("kind", "subtitle", "summary", "url", "items");
+      Map<?, ?> materialSchema = (Map<?, ?>) schemas.get("AgentMaterial");
+      assertThat(((Map<?, ?>) materialSchema.get("properties")).containsKey("card")).isTrue();
+      assertThat((List<?>) materialSchema.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("card");
+      Map<?, ?> pageSchema = (Map<?, ?>) schemas.get("AgentMaterialPage");
+      assertThat(((Map<?, ?>) pageSchema.get("properties")).containsKey("card")).isTrue();
+      assertThat((List<?>) pageSchema.get("required"))
+          .extracting(Object::toString)
+          .doesNotContain("card");
+    }
+  }
+
+  @Test
   void anonymousOperationsExplicitlyOverrideGlobalBearerSecurity() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);

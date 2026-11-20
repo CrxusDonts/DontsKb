@@ -73,6 +73,7 @@ public class MaterialContentReader {
         material.metadata(),
         offset,
         body.substring(offset, end),
-        end == body.length() ? null : end);
+        end == body.length() ? null : end,
+        material.metadata().card());
   }
 }

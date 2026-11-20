@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import {
   type ExecutionItem,
   ExecutionItemView,
@@ -24,7 +24,7 @@ it('distinguishes an approval waiting for a decision from an unknown write', () 
   expect(screen.queryByText('结果待核实')).not.toBeInTheDocument();
 });
 
-it('loads actual input and diagnostics on demand and recovers a failed read without executing a tool', async () => {
+it('loads human-readable diagnostics on demand, recovers a failed read without re-executing, and keeps raw JSON behind a toggle', async () => {
   const item: ExecutionItem = {
     id: 'i',
     taskId: 't',
@@ -56,9 +56,17 @@ it('loads actual input and diagnostics on demand and recovers a failed read with
   expect(screen.queryByRole('heading', { name: '输入' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('生成文章候选'));
   fireEvent.click(await screen.findByRole('button', { name: /^重试$/ }));
-  expect(await screen.findByRole('heading', { name: '输入' })).toBeVisible();
-  expect(screen.getByText(/table.columns/)).toBeVisible();
+  expect(await screen.findByText('table.columns')).toBeVisible();
+  expect(screen.getByText('缺少列定义')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: '输入' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重新执行' })).not.toBeInTheDocument();
+
+  const rawToggle = screen.getByRole('button', { name: '原始参数与返回' });
+  expect(rawToggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(rawToggle);
+  expect(rawToggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('heading', { name: '输入' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '返回与诊断' })).toBeVisible();
 });
 
 it('shows a motion-aware indicator during a detail read and does not reuse old detail after switching item', async () => {
@@ -90,4 +98,295 @@ it('shows a motion-aware indicator during a detail read and does not reuse old d
   const status = screen.getByRole('status');
   expect(status).toHaveTextContent('正在读取详情');
   expect(status.querySelector('svg')).toHaveClass('motion-reduce:animate-none');
+});
+
+it('aligns label and workspace filename micro-pill on a single row without line-clamp wrapping', () => {
+  const item: ExecutionItem = {
+    id: 'w1',
+    taskId: 't',
+    callId: 'c1',
+    kind: 'tool',
+    name: 'write_file',
+    status: 'completed',
+    preview: 'outputs/piagent_architecture.png',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 120,
+    revision: 1,
+  };
+  render(<ExecutionItemView item={item} label="编写代码文件" />);
+  const label = screen.getByText('编写代码文件');
+  const pill = screen.getByText('outputs/piagent_architecture.png');
+  expect(label).toHaveClass('shrink-0');
+  expect(pill).toHaveClass('font-mono', 'truncate');
+  expect(pill).not.toHaveClass('line-clamp-1');
+  expect(pill).toHaveAttribute('data-workspace-file-pill', 'outputs/piagent_architecture.png');
+});
+
+it('opens workspace file directly when clicking the filename micro-pill without toggling step detail', () => {
+  const onOpenWorkspaceFile = vi.fn();
+  const executionItem = vi.fn();
+  const item: ExecutionItem = {
+    id: 'w-click',
+    taskId: 't',
+    callId: 'c-click',
+    kind: 'tool',
+    name: 'write_file',
+    status: 'completed',
+    preview: 'draw_arch.py',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 240,
+    revision: 1,
+  };
+  render(
+    <ExecutionItemView
+      item={item}
+      label="编写代码文件"
+      api={{ executionItems: async () => ({ items: [] }), executionItem }}
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
+    />,
+  );
+  const pillButton = screen.getByRole('button', { name: '在工作台打开 draw_arch.py' });
+  expect(pillButton).toHaveTextContent('draw_arch.py');
+  fireEvent.click(pillButton);
+  expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
+  expect(executionItem).not.toHaveBeenCalled();
+  const stepTrigger = document.querySelector('[data-slot="chain-of-thought-step-trigger"]');
+  expect(stepTrigger).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('hides legacy raw JSON previews in the summary row and shows semantic detail before raw JSON toggle', async () => {
+  const item: ExecutionItem = {
+    id: 'legacy-json',
+    taskId: 't',
+    callId: 'c2',
+    kind: 'tool',
+    name: 'write_file',
+    status: 'failed',
+    preview: '{"path":"draw_arch.py","content":"import matplotlib',
+    outputPreview: '{"diagnostics":[{"message":"missing"}]}',
+    startedAt: '',
+    durationMillis: 50,
+    revision: 1,
+  };
+  const api = {
+    executionItems: async () => ({ items: [] }),
+    executionItem: async () => ({
+      item,
+      input: '{"path":"draw_arch.py","content":"import matplotlib.pyplot as plt\\nplt.savefig(\\"out.png\\")\\n"}',
+      output: '{"diagnostics":[{"message":"missing"}]}',
+      inputTruncated: false,
+      outputTruncated: false,
+    }),
+  };
+  render(<ExecutionItemView item={item} label="编写代码文件" api={api} />);
+  expect(screen.queryByText(/draw_arch\.py/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/diagnostics/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('编写代码文件'));
+  expect(await screen.findByText('draw_arch.py')).toBeVisible();
+  expect(screen.getByText('missing')).toBeVisible();
+  const fileCard = document.querySelector('[data-detail-view="file"]') as HTMLElement;
+  expect(fileCard).toBeInTheDocument();
+  // Real newline code instead of escaped JSON string
+  expect(fileCard.textContent).toContain('import matplotlib.pyplot as plt\nplt.savefig("out.png")');
+  expect(screen.queryByText(/"path": "draw_arch\.py"/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '原始参数与返回' }));
+  expect(screen.getByText(/"path": "draw_arch\.py"/)).toBeVisible();
+  expect(screen.getByText(/"message": "missing"/)).toBeVisible();
+});
+
+it('renders execute steps with inline $ command and a mini terminal detail view without raw JSON wall', async () => {
+  const item: ExecutionItem = {
+    id: 'exec-1',
+    taskId: 't',
+    callId: 'c-exec',
+    kind: 'tool',
+    name: 'execute',
+    status: 'completed',
+    preview: 'python3 draw_arch.py',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 1400,
+    revision: 1,
+  };
+  const api = {
+    executionItems: async () => ({ items: [] }),
+    executionItem: async () => ({
+      item,
+      input: '{"command":"python3 draw_arch.py"}',
+      output: '{"exitCode":0,"stdout":"Rendered outputs/piagent_architecture.svg\\nOK","stderr":""}',
+      inputTruncated: false,
+      outputTruncated: false,
+    }),
+  };
+  render(<ExecutionItemView item={item} label="运行代码" api={api} />);
+  expect(screen.getByText('$ python3 draw_arch.py')).toBeVisible();
+  expect(screen.getByText('1.4s')).toBeVisible();
+
+  fireEvent.click(screen.getByText('运行代码'));
+  const terminal = await screen.findByText('exit 0');
+  expect(terminal).toBeVisible();
+  const block = document.querySelector('[data-detail-view="terminal"]') as HTMLElement;
+  expect(within(block).getByText('$ python3 draw_arch.py')).toBeVisible();
+  expect(block.textContent).toContain('Rendered outputs/piagent_architecture.svg\nOK');
+  expect(block.textContent).not.toContain('{"command"');
+});
+
+it('renders edit_file before/after multiline code and search/extract readable views', async () => {
+  const editItem: ExecutionItem = {
+    id: 'edit-1',
+    taskId: 't',
+    callId: 'c-edit',
+    kind: 'tool',
+    name: 'edit_file',
+    status: 'completed',
+    preview: 'draw_arch.py',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 180,
+    revision: 1,
+  };
+  const editApi = {
+    executionItems: async () => ({ items: [] }),
+    executionItem: async () => ({
+      item: editItem,
+      input: '{"path":"draw_arch.py","old_str":"dpi = 72","new_str":"dpi = 150\\nfont = \\"Inter\\""}',
+      output: '{"message":"已更新 1 处内容"}',
+      inputTruncated: false,
+      outputTruncated: false,
+    }),
+  };
+  const view = render(<ExecutionItemView item={editItem} label="修改代码文件" api={editApi} />);
+  fireEvent.click(screen.getByText('修改代码文件'));
+  expect(await screen.findByText('替换前')).toBeVisible();
+  expect(screen.getByText('替换后')).toBeVisible();
+  expect(screen.getByText('dpi = 72')).toBeVisible();
+  expect(document.querySelector('[data-detail-view="file"]')?.textContent).toContain('dpi = 150\nfont = "Inter"');
+  expect(screen.getByText('已更新 1 处内容')).toBeVisible();
+
+  const searchItem: ExecutionItem = {
+    id: 'search-1',
+    taskId: 't',
+    callId: 'c-search',
+    kind: 'tool',
+    name: 'tavily_search',
+    status: 'completed',
+    preview: 'PiAgent architecture',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 850,
+    revision: 1,
+  };
+  const searchApi = {
+    executionItems: async () => ({ items: [] }),
+    executionItem: async () => ({
+      item: searchItem,
+      input: '{"query":"PiAgent architecture"}',
+      output: JSON.stringify({
+        sources: [
+          {
+            title: 'PiAgent Core Loop',
+            url: 'https://docs.piagent.dev/core',
+            content: 'Minimalist ReAct loop with fenced workspace sandbox.',
+          },
+          {
+            title: 'Unsafe Result',
+            url: 'javascript:alert(1)',
+            content: 'Should render without clickable link.',
+          },
+        ],
+      }),
+      inputTruncated: false,
+      outputTruncated: false,
+    }),
+  };
+  view.rerender(<ExecutionItemView item={searchItem} label="搜索互联网" api={searchApi} />);
+  expect(await screen.findByText('PiAgent Core Loop')).toBeVisible();
+  const safeLink = screen.getByRole('link', { name: 'PiAgent Core Loop' });
+  expect(safeLink).toHaveAttribute('href', 'https://docs.piagent.dev/core');
+  expect(screen.queryByRole('link', { name: 'Unsafe Result' })).not.toBeInTheDocument();
+  expect(screen.getByText('Unsafe Result')).toBeVisible();
+});
+
+it.each([
+  ['tavily_search', 'search'],
+  ['search_knowledge', 'search'],
+  ['tavily_extract', 'globe'],
+  ['tavily_crawl', 'globe'],
+  ['tavily_research', 'globe'],
+  ['read_document', 'file-text'],
+  ['read_capture', 'file-text'],
+  ['read_block_source', 'file-text'],
+  ['write_file', 'file-code'],
+  ['edit_file', 'file-code'],
+  ['read_file', 'file-code'],
+  ['deliver_artifact', 'file-code'],
+  ['publish_workspace_output', 'file-code'],
+  ['execute', 'terminal'],
+  ['inspect_sandbox_image', 'eye'],
+  ['inspect_document_artifact', 'eye'],
+  ['prepare_document_artifact', 'image'],
+  ['revise_document_artifact', 'image'],
+  ['prepare_document_create', 'file-pen'],
+  ['prepare_document_edit', 'file-pen'],
+  ['apply_document_candidate', 'file-pen'],
+  ['query_connection', 'plug'],
+  ['custom_unknown_tool', 'sparkles'],
+] as const)('maps tool %s to semantic micro-icon category %s', (toolName, expectedCategory) => {
+  const item: ExecutionItem = {
+    id: `icon-${toolName}`,
+    taskId: 't',
+    callId: `c-${toolName}`,
+    kind: 'tool',
+    name: toolName,
+    status: 'completed',
+    preview: '',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 100,
+    revision: 1,
+  };
+  const { container } = render(<ExecutionItemView item={item} label="步骤" />);
+  expect(container.querySelector(`[data-tool-icon="${expectedCategory}"]`)).toBeInTheDocument();
+});
+
+it('shows spinning LoaderCircle for running items, hides 已返回 in favor of duration for completed items, and uses 13px narration on the stepper rail', () => {
+  const runningItem: ExecutionItem = {
+    id: 'run-1',
+    taskId: 't',
+    callId: 'c3',
+    kind: 'tool',
+    name: 'execute',
+    status: 'running',
+    preview: 'python draw.py',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 0,
+    revision: 1,
+  };
+  const { rerender } = render(<ExecutionItemView item={runningItem} label="运行代码" />);
+  expect(screen.getByText('执行中')).toBeVisible();
+  expect(document.querySelector('svg.motion-safe\\:animate-spin')).toBeInTheDocument();
+
+  rerender(
+    <ExecutionItemView
+      item={{ ...runningItem, id: 'done-1', status: 'completed', durationMillis: 800 }}
+      label="运行代码"
+    />,
+  );
+  expect(screen.queryByText('已返回')).not.toBeInTheDocument();
+  expect(screen.getByText('0.8s')).toBeVisible();
+
+  rerender(
+    <ExecutionItemView
+      item={{ ...runningItem, id: 'msg-1', kind: 'message', status: 'completed', preview: '先检查输入数据。' }}
+      label="助手"
+    />,
+  );
+  const narration = screen.getByText('先检查输入数据。');
+  expect(narration.parentElement).toHaveClass('text-[13px]');
+  expect(narration.closest('[data-slot="chain-of-thought-step"]')).toHaveAttribute('data-variant', 'note');
 });

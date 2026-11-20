@@ -80,7 +80,8 @@ class AgentToolPolicyTest {
             "find_code_artifacts",
             "load_code_artifact",
             "publish_workspace_output",
-            "sync_materials_to_sandbox"));
+            "sync_materials_to_sandbox",
+            "inspect_sandbox_image"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
         .doesNotHaveDuplicates()

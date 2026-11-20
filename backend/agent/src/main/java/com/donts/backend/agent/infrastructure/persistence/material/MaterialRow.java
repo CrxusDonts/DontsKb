@@ -1,7 +1,9 @@
 package com.donts.backend.agent.infrastructure.persistence.material;
 
+import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.common.json.JsonUtils;
 import lombok.Builder;
 
 /**
@@ -21,6 +23,7 @@ import lombok.Builder;
  * @param assetId        转存原文的私有附件标识；内联时为空
  * @param captureId      收集来源标识；其他来源时为空
  * @param externalSource 外部来源说明；本地来源时为空
+ * @param cardJson       统一展示卡片 JSON，历史旧行未生成时为空
  */
 @Builder
 public record MaterialRow(
@@ -37,21 +40,29 @@ public record MaterialRow(
     String body,
     String assetId,
     String captureId,
-    String externalSource) {
+    String externalSource,
+    String cardJson) {
+  public MaterialView view() {
+    MaterialCard card =
+        cardJson == null || cardJson.isBlank()
+            ? null
+            : JsonUtils.fromJson(cardJson, MaterialCard.class);
+    return MaterialView.builder()
+        .id(id)
+        .documentId(documentId)
+        .title(title)
+        .revision(revision)
+        .sha256(sha256)
+        .characters(characters)
+        .readCharacters(readCharacters)
+        .byteSize(byteSize)
+        .captureId(captureId)
+        .externalSource(externalSource)
+        .card(card)
+        .build();
+  }
+
   public MaterialContent content() {
-    MaterialView metadata =
-        MaterialView.builder()
-            .id(id)
-            .documentId(documentId)
-            .title(title)
-            .revision(revision)
-            .sha256(sha256)
-            .characters(characters)
-            .readCharacters(readCharacters)
-            .byteSize(byteSize)
-            .captureId(captureId)
-            .externalSource(externalSource)
-            .build();
-    return new MaterialContent(metadata, body, assetId);
+    return new MaterialContent(view(), body, assetId);
   }
 }

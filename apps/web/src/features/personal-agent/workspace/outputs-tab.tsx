@@ -1,10 +1,12 @@
 import { Badge } from '@dontskb/ui/kit/badge';
+import { Button } from '@dontskb/ui/kit/button';
 import {
   Code2,
   FileCode2,
   FilePenLine,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   Globe,
   Image as ImageIcon,
   Layers,
@@ -46,6 +48,9 @@ export function OutputsTab({
   reviewPortalRef,
   onSelect,
   onOpenProposalReview,
+  onOpenFilesTab,
+  workspaceFileCount = 0,
+  sourceFileCount = 0,
   codeApi,
   approvalScope,
   onArticleAction,
@@ -58,6 +63,9 @@ export function OutputsTab({
   reviewPortalRef: (node: HTMLDivElement | null) => void;
   onSelect: (next: WorkspaceSelection) => void;
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
+  onOpenFilesTab?: (() => void) | undefined;
+  workspaceFileCount?: number | undefined;
+  sourceFileCount?: number | undefined;
   codeApi?: CodeArtifactApi | undefined;
   approvalScope?: string | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
@@ -77,15 +85,16 @@ export function OutputsTab({
         ? outputs[0] ?? null
         : null;
 
-  const hasAny = outputs.length > 0 || docProposals.length > 0;
+  const showSwitcher = docProposals.length > 0 || outputs.length > 1;
+  const fallbackFileCount = sourceFileCount > 0 ? sourceFileCount : workspaceFileCount;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {hasAny && (
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+      {showSwitcher && (
         <div
           role="tablist"
           aria-label="产物列表"
-          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-kb-line bg-kb-surface px-3 py-2"
+          className="flex min-h-[42px] min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-kb-line bg-kb-surface px-3 py-1.5"
         >
           {docProposals.map(proposal => {
             const active =
@@ -143,21 +152,13 @@ export function OutputsTab({
       {/* Always keep the ReviewHost portal container mounted so ProposalViewer can portal into it immediately */}
       <div
         ref={reviewPortalRef}
-        className={showingReview ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'hidden'}
+        className={showingReview ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
       />
 
       {!showingReview && (
         selectedOutput ? (
           <>
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-kb-subtle/50 p-3.5">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-kb-fg-muted">
-                <span className="min-w-0 truncate font-medium text-kb-fg" title={selectedOutput.workspacePath}>
-                  {selectedOutput.relativePath}
-                </span>
-                <span className="shrink-0 tabular-nums text-kb-fg-faint">
-                  {formatAssetSize(selectedOutput.size)}
-                </span>
-              </div>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/50 px-4 py-3">
               <PreviewRouter
                 key={selectedOutput.assetId}
                 asset={{
@@ -168,6 +169,21 @@ export function OutputsTab({
                   sha256: selectedOutput.sha256,
                 }}
                 title={selectedOutput.title || selectedOutput.fileName}
+                headerMeta={
+                  <>
+                    {!showSwitcher && (
+                      <span className="min-w-0 truncate font-medium text-kb-fg" title={selectedOutput.workspacePath}>
+                        {selectedOutput.relativePath}
+                      </span>
+                    )}
+                    <span className="shrink-0 tabular-nums text-kb-fg-faint">
+                      {formatAssetSize(selectedOutput.size)}
+                    </span>
+                    {!showSwitcher && selectedOutput.sourceKind === 'explicit' && (
+                      <Badge tone="primary">核心</Badge>
+                    )}
+                  </>
+                }
                 onLoaded={payload => setLoaded({ id: selectedOutput.id, payload })}
               />
             </div>
@@ -185,6 +201,19 @@ export function OutputsTab({
             <FilePenLine aria-hidden className="size-7 text-kb-fg-faint" />
             <p className="m-0 text-sm font-medium text-kb-fg">点击上方文章提案开始审阅</p>
             <p className="m-0 text-xs text-kb-fg-muted">在工作台核对完整差异与原生排版后再确认保存。</p>
+          </div>
+        ) : fallbackFileCount > 0 && onOpenFilesTab ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-subtle p-5 text-center">
+              <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
+              <h3 className="m-0 text-[13px] font-medium text-kb-fg">本次任务暂无交付产物</h3>
+              <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
+                已将 {fallbackFileCount} 个工作区脚本与过程文件归档至「文件与终端」，可随时按需查阅。
+              </p>
+              <Button size="sm" variant="secondary" className="mt-3" onClick={onOpenFilesTab}>
+                查看工作区脚本与文件
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center p-6">

@@ -50,6 +50,10 @@ public final class TraceText {
     return scrub(JsonUtils.toJson(clean(value, 0)));
   }
 
+  static Object clean(Object value) {
+    return clean(value, 0);
+  }
+
   private static Object clean(Object value, int depth) {
     if (depth > 16) {
       return DEPTH_LIMIT_MARKER;

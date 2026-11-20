@@ -3,6 +3,7 @@ import { useContext, useEffect } from 'react';
 
 export function invalidateCaptureCounts(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['captures', 'count'] });
+  void client.invalidateQueries({ queryKey: ['captures', 'tags'] });
   void client.invalidateQueries({ queryKey: ['shell', 'capture-inbox-count'] });
 }
 

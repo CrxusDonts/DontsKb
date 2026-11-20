@@ -98,7 +98,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
       aria-valuetext={`${width} 像素`}
       tabIndex={0}
       title="拖动调整宽度，双击恢复默认；方向键微调"
-      className="relative z-10 w-2 shrink-0 -mx-1 cursor-col-resize touch-none select-none after:absolute after:inset-y-0 after:inset-x-[3.5px] after:bg-kb-line after:transition-colors after:content-[''] hover:after:bg-kb-primary focus-visible:outline-none focus-visible:after:bg-kb-primary"
+      className="relative z-10 w-2 shrink-0 -mx-1 cursor-col-resize touch-none select-none after:absolute after:inset-y-0 after:inset-x-[3.5px] after:bg-transparent after:transition-colors after:content-[''] hover:after:bg-kb-primary focus-visible:outline-none focus-visible:after:bg-kb-primary"
       onPointerDown={event => {
         if (event.button !== 0) return;
         event.preventDefault();

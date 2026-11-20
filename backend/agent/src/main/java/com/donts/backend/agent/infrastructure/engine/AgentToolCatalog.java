@@ -47,7 +47,8 @@ public final class AgentToolCatalog {
               LOAD_CODE_ARTIFACT,
               LOAD_SKILL,
               PUBLISH_WORKSPACE_OUTPUT,
-              SYNC_MATERIALS_TO_SANDBOX));
+              SYNC_MATERIALS_TO_SANDBOX,
+              INSPECT_SANDBOX_IMAGE));
 
   /**
    * 正式写入仍停在原有产品审批或收集授权边界。

@@ -21,6 +21,21 @@ function areaOfPath(path: string, role?: string | null): WorkspaceFileEntry['are
   return 'workspace';
 }
 
+/**
+ * Deliverables shown in the primary "产物" tab and chat output chips.
+ * Auto-scanned scratch scripts (`role === 'source' && sourceKind !== 'explicit'` without a published
+ * CodeArtifact) stay in the "文件与终端" tab so code stays behind the scenes while deliverables lead.
+ */
+export function isPrimaryDeliverableOutput(item: {
+  role?: string | null | undefined;
+  sourceKind?: string | null | undefined;
+  codeArtifact?: unknown;
+}): boolean {
+  if (item.codeArtifact) return true;
+  if (item.sourceKind === 'explicit') return true;
+  return item.role !== 'source';
+}
+
 export function buildWorkspaceTaskData(
   task: PersonalTask,
   detail?: TaskWorkspaceApiData | null,
@@ -80,8 +95,10 @@ export function buildWorkspaceTaskData(
     }
   }
 
-  // Sort: explicit outputs first, then role='output', then source
-  const outputs = [...outputMap.values()].sort((a, b) => {
+  // All scanned/published workspace items stay in the file tree (for "文件与终端" & skill promotion);
+  // only primary deliverables appear in the "产物" tab.
+  const allOutputs = [...outputMap.values()];
+  const outputs = allOutputs.filter(isPrimaryDeliverableOutput).sort((a, b) => {
     const rank = (item: WorkspaceOutputItem) =>
       item.sourceKind === 'explicit' ? 0 : item.role === 'output' ? 1 : 2;
     const diff = rank(a) - rank(b);
@@ -103,7 +120,7 @@ export function buildWorkspaceTaskData(
   }
   const inputAssets = [...inputAssetMap.values()];
 
-  // Workspace files tree (combine detail.files + inputAssets + outputs)
+  // Workspace files tree (combine detail.files + inputAssets + allOutputs including scratch scripts)
   const fileMap = new Map<string, WorkspaceFileEntry>();
   for (const input of inputAssets) {
     const path = input.sandboxPath || `inputs/files/${input.fileName}`;
@@ -130,7 +147,7 @@ export function buildWorkspaceTaskData(
       role: file.role,
     });
   }
-  for (const output of outputs) {
+  for (const output of allOutputs) {
     const path = output.relativePath || output.workspacePath;
     fileMap.set(path, {
       path,
@@ -212,6 +229,7 @@ function mergeCommand(existing: WorkspaceCommandEntry | undefined, incoming: Wor
       revision: material.revision,
       characters: material.characters,
       byteSize: material.byteSize,
+      card: material.card,
     })),
     proposals,
     codeArtifacts,

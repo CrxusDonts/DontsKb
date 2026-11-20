@@ -114,7 +114,7 @@ class ReadToolConcurrencyTest {
                   null, "completed", "evidence");
             });
     var materials = mock(KnowledgeMaterials.class);
-    when(materials.external(any(), anyString(), anyString(), anyString(), anyString()))
+    when(materials.external(any(), anyString(), anyString(), anyString(), anyString(), any()))
         .thenAnswer(
             call -> {
               var view =

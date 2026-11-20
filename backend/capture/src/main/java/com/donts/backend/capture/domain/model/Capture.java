@@ -26,6 +26,7 @@ import java.util.UUID;
  * @param updatedAt         用户修改时刻
  * @param assetIds          不可变的有序资源引用
  * @param documentIds       当前页面关联标识
+ * @param tags              当前卡片标签名称集合
  */
 public record Capture(
     String id,
@@ -43,7 +44,8 @@ public record Capture(
     Instant createdAt,
     Instant updatedAt,
     List<String> assetIds,
-    List<String> documentIds) {
+    List<String> documentIds,
+    List<String> tags) {
   /**
    * 卡片无标题且无正文首行时的默认展示标题。
    */
@@ -52,6 +54,7 @@ public record Capture(
   public Capture {
     assetIds = List.copyOf(assetIds);
     documentIds = List.copyOf(documentIds);
+    tags = tags == null ? List.of() : List.copyOf(tags);
   }
 
   public static Capture create(String ownerId, CaptureInput input, Instant now) {
@@ -81,7 +84,8 @@ public record Capture(
         now,
         now,
         input.assetIds(),
-        List.of());
+        List.of(),
+        input.tags());
   }
 
   public void requireRevision(long baseRevision) {
@@ -100,16 +104,29 @@ public record Capture(
       boolean noteProvided,
       String newNote,
       Instant now) {
+    return edit(baseRevision, titleProvided, title, noteProvided, newNote, false, null, now);
+  }
+
+  public Capture edit(
+      long baseRevision,
+      boolean titleProvided,
+      String title,
+      boolean noteProvided,
+      String newNote,
+      boolean tagsProvided,
+      List<String> newTags,
+      Instant now) {
     // 先校验状态和修订，失败不能改写原始材料、来源和资源。
     if (trashedAt != null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     requireRevision(baseRevision);
-    if (!titleProvided && !noteProvided) {
+    if (!titleProvided && !noteProvided && !tagsProvided) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String changedTitle = titleProvided ? CaptureInput.optionalText(title, 300) : userTitle;
     String changedNote = noteProvided ? CaptureInput.optionalText(newNote, 10_000) : note;
+    List<String> changedTags = tagsProvided ? CaptureInput.normalizeTags(newTags) : tags;
     return new Capture(
         id,
         ownerId,
@@ -126,7 +143,29 @@ public record Capture(
         createdAt,
         now,
         assetIds,
-        documentIds);
+        documentIds,
+        changedTags);
+  }
+
+  public Capture withCanonicalTags(List<String> canonicalTags) {
+    return new Capture(
+        id,
+        ownerId,
+        kind,
+        source,
+        rawText,
+        sourceUrl,
+        userTitle,
+        note,
+        organizationState,
+        archivedFrom,
+        revision,
+        trashedAt,
+        createdAt,
+        updatedAt,
+        assetIds,
+        documentIds,
+        canonicalTags);
   }
 
   public Capture transition(long baseRevision, CaptureAction action, Instant now) {
@@ -157,7 +196,7 @@ public record Capture(
       }
     }
 
-    // 2. 只生成新的卡片修订，保留原文、来源、资源和页面关联。
+    // 2. 只生成新的卡片修订，保留原文、来源、资源、页面关联与标签。
     return new Capture(
         id,
         ownerId,
@@ -174,7 +213,8 @@ public record Capture(
         createdAt,
         now,
         assetIds,
-        documentIds);
+        documentIds,
+        tags);
   }
 
   public Capture withDocuments(long baseRevision, List<String> ids, Instant now) {
@@ -205,6 +245,7 @@ public record Capture(
         createdAt,
         now,
         assetIds,
-        normalized);
+        normalized,
+        tags);
   }
 }

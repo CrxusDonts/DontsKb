@@ -5,11 +5,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ArrowUp, FileText, Inbox, Paperclip, Plus, Square, TextQuote, X } from 'lucide-react';
-import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, FileCode2, FileText, Inbox, Paperclip, Plus, Square, TextQuote, X } from 'lucide-react';
+import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
@@ -79,6 +78,7 @@ export function AgentComposer({
   onSearchCaptures,
   currentDocument,
   currentCapture,
+  initialCaptures,
   modelName,
   modelChoice,
   selectionRevision,
@@ -104,6 +104,7 @@ export function AgentComposer({
   onSearchCaptures?: SearchAttachments | undefined;
   currentDocument?: (Attachment & { revision: number }) | undefined;
   currentCapture?: (Attachment & { revision: number }) | undefined;
+  initialCaptures?: Attachment[] | undefined;
   modelName?: string | undefined;
   selectionRevision?: number | undefined;
   modelChoice?: AgentModelChoice | undefined;
@@ -116,6 +117,7 @@ export function AgentComposer({
         reuse?: CodeArtifact | undefined;
         selection?: boolean;
         document?: Attachment | undefined;
+        captures?: Attachment[] | undefined;
         workflow?: AgentDocumentWorkflow | undefined;
         autoSend?: boolean | undefined;
       }
@@ -277,6 +279,25 @@ export function AgentComposer({
     dragDepth.current = Math.max(0, dragDepth.current - 1);
     if (dragDepth.current === 0) setDragging(false);
   }
+  function extractClipboardFiles(data: DataTransfer | null | undefined): File[] {
+    if (!data) return [];
+    if (data.files?.length) return Array.from(data.files);
+    const fromItems: File[] = [];
+    for (const item of Array.from(data.items ?? [])) {
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) fromItems.push(file);
+      }
+    }
+    return fromItems;
+  }
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = extractClipboardFiles(event.clipboardData);
+    if (!files.length) return;
+    if (!uploadController || frozenInput || steering || !!workflow) return;
+    event.preventDefault();
+    startFileUploads(files);
+  }
   function handleDrop(event: DragEvent<HTMLFormElement>) {
     dragDepth.current = 0;
     setDragging(false);
@@ -297,6 +318,29 @@ export function AgentComposer({
       return false;
     }
   }
+  const appliedInitialCaptures = useRef<string | null>(null);
+  const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
+  useEffect(() => {
+    if (!initialCaptures?.length || !initialCapturesKey) return;
+    if (appliedInitialCaptures.current === `${scope}:${initialCapturesKey}`) return;
+    const latest = draftRef.current;
+    if (
+      latest.operationId ||
+      latest.text ||
+      (latest.options?.captures?.length ?? 0) > 0 ||
+      (latest.options?.contexts?.length ?? 0) > 0 ||
+      latest.options?.workflow
+    )
+      return;
+    appliedInitialCaptures.current = `${scope}:${initialCapturesKey}`;
+    persist({
+      ...latest,
+      options: {
+        ...latest.options,
+        captures: initialCaptures.slice(0, 5),
+      },
+    });
+  }, [scope, initialCapturesKey]);
   useEffect(() => {
     if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
     if (starter.workflow) {
@@ -371,7 +415,14 @@ export function AgentComposer({
                   }),
                 },
               }
-            : {}),
+            : starter.captures?.length
+              ? {
+                  options: {
+                    ...draft.options,
+                    captures: starter.captures.slice(0, 5),
+                  },
+                }
+              : {}),
         })
       )
         return;
@@ -447,6 +498,14 @@ export function AgentComposer({
     }
   }
   const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
+  const sendDisabled =
+    sending ||
+    busy ||
+    !available ||
+    !draft.text.trim() ||
+    storageError ||
+    incompatibleAttachments ||
+    hasPendingUploads;
   useEffect(() => {
     if (
       !autoSendStarter.current ||
@@ -504,7 +563,7 @@ export function AgentComposer({
   return (
     <TooltipProvider>
       <form
-        className="shrink-0 px-3 pb-3 pt-2 font-kb-ui text-kb-fg"
+        className="@container shrink-0 px-3 pb-3 pt-2 font-kb-ui text-kb-fg"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -570,7 +629,7 @@ export function AgentComposer({
             maxLength={18000}
             value={draft.text}
             readOnly={frozenInput}
-            className="min-h-9 max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0.5 py-1 text-[13px] leading-[22px] focus-visible:ring-0 pointer-coarse:min-h-11"
+            className="min-h-9 max-h-[192px] resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0.5 py-1 text-sm leading-6 focus-visible:ring-0 pointer-coarse:min-h-11"
             placeholder={
               workflow?.type === 'replace_article_diagram'
                 ? '描述你想怎样修改这张图…'
@@ -580,6 +639,7 @@ export function AgentComposer({
                     ? '当前任务结束后，再处理这个问题…'
                     : '给 Agent 发送消息…'
             }
+            onPaste={handlePaste}
             onChange={event => {
               persist({ ...draft, text: event.target.value });
               setAdjustmentTooLong(false);
@@ -657,7 +717,7 @@ export function AgentComposer({
                   添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={!!workflow || !codeApi} onSelect={() => setCodePicker(true)}>
-                  <FileText aria-hidden />
+                  <FileCode2 aria-hidden />
                   添加代码作品
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -678,31 +738,59 @@ export function AgentComposer({
                 </Tooltip>
               )
             )}
+            {uploadController && !steering && !workflow && (
+              <span className="hidden @[380px]:inline text-[11px] text-kb-fg-faint">Cmd+V 粘贴截图</span>
+            )}
             <div className="ml-auto flex items-center gap-1">
               {activeTask && !workflow && (
-                <Select
-                  value={sendMode}
-                  onValueChange={value =>
-                    persist({
-                      ...draft,
-                      sendMode: value as 'queue' | 'steer',
-                      options: { ...draft.options, steer: undefined },
-                    })
-                  }
-                  disabled={frozenInput}
+                <div
+                  role="group"
+                  aria-label="发送方式"
+                  className="inline-flex h-7 items-center rounded-full bg-kb-subtle p-0.5 text-xs"
                 >
-                  <SelectTrigger
-                    aria-label="发送方式"
-                    size="sm"
-                    className="max-w-36 rounded-full border-0 bg-kb-subtle px-2 text-xs"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="queue">排队发送</SelectItem>
-                    <SelectItem value="steer">引导当前任务</SelectItem>
-                  </SelectContent>
-                </Select>
+                  <Tooltip content="当前任务完成后再处理这条消息">
+                    <button
+                      type="button"
+                      aria-pressed={sendMode === 'queue'}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist({
+                          ...draft,
+                          sendMode: 'queue',
+                          options: { ...draft.options, steer: undefined },
+                        })
+                      }
+                      className={`inline-flex h-6 cursor-pointer items-center rounded-full border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
+                        sendMode === 'queue'
+                          ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                      }`}
+                    >
+                      排队
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="更新当前任务目标，保留已有材料和用量，不扩大权限">
+                    <button
+                      type="button"
+                      aria-pressed={sendMode === 'steer'}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist({
+                          ...draft,
+                          sendMode: 'steer',
+                          options: { ...draft.options, steer: undefined },
+                        })
+                      }
+                      className={`inline-flex h-6 cursor-pointer items-center rounded-full border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
+                        sendMode === 'steer'
+                          ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                      }`}
+                    >
+                      引导
+                    </button>
+                  </Tooltip>
+                </div>
               )}
               {running && onStop && (
                 <Tooltip content="停止">
@@ -722,17 +810,13 @@ export function AgentComposer({
                   label={sendLabel}
                   icon={<ArrowUp aria-hidden />}
                   size="sm"
-                  variant="primary"
-                  className="rounded-full"
-                  disabled={
-                    sending ||
-                    busy ||
-                    !available ||
-                    !draft.text.trim() ||
-                    storageError ||
-                    incompatibleAttachments ||
-                    hasPendingUploads
+                  variant={sendDisabled ? 'ghost' : 'primary'}
+                  className={
+                    sendDisabled
+                      ? 'rounded-full bg-kb-subtle text-kb-fg-faint disabled:opacity-100'
+                      : 'rounded-full'
                   }
+                  disabled={sendDisabled}
                 />
               </Tooltip>
             </div>
@@ -750,31 +834,32 @@ export function AgentComposer({
             />
           </div>
         )}
-        {!workflow && (currentDocument || currentCapture || steering) && (
-          <div className="mt-1.5 text-[11.5px] text-kb-fg-muted">
-            {steering && <p>引导将更新当前任务目标，保留已有材料和用量，不扩大权限。</p>}
-            {currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={frozenInput || full || steering}
-                onClick={() => add('page', currentDocument)}
-              >
-                附加当前文章
-              </Button>
-            )}
-            {currentCapture && !captures.some(item => item.id === currentCapture.id) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={frozenInput || full || steering}
-                onClick={() => add('capture', currentCapture)}
-              >
-                附加当前卡片
-              </Button>
-            )}
-          </div>
-        )}
+        {!workflow &&
+          ((currentDocument && !contexts.some(item => item.id === currentDocument.id)) ||
+            (currentCapture && !captures.some(item => item.id === currentCapture.id))) && (
+            <div className="mt-1.5 text-[11.5px] text-kb-fg-muted">
+              {currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={frozenInput || full || steering}
+                  onClick={() => add('page', currentDocument)}
+                >
+                  附加当前文章
+                </Button>
+              )}
+              {currentCapture && !captures.some(item => item.id === currentCapture.id) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={frozenInput || full || steering}
+                  onClick={() => add('capture', currentCapture)}
+                >
+                  附加当前卡片
+                </Button>
+              )}
+            </div>
+          )}
         {incompatibleAttachments && (
           <p role="status" className="mt-2 text-xs text-kb-warning">
             引导当前任务不能新增材料，请切换为排队发送，或移除新增内容。
