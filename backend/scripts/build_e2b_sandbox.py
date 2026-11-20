@@ -11,7 +11,37 @@ from e2b import Template
 from agent_config import read_e2b_key
 
 ROOT = Path(__file__).resolve().parents[1]
-DEPENDENCIES = 'numpy==2.3.4 pandas==2.3.3 matplotlib==3.10.7 pillow==12.0.0'
+BASE_IMAGE = 'mcr.microsoft.com/playwright:v1.62.0-noble'
+PLAYWRIGHT_VERSION = '1.62.0'
+PROGRAMS = ('diagram-render', 'html-render')
+APT_PACKAGES = (
+    'python3-venv',
+    'fonts-noto-cjk',
+    'jq',
+    'poppler-utils',
+    'zip',
+    'unzip',
+)
+DEPENDENCY_SPECS = (
+    'numpy==2.3.4',
+    'pandas==2.3.3',
+    'matplotlib==3.10.7',
+    'pillow==12.0.0',
+    'pypdf==7.1.1',
+    'pdfplumber==0.11.9',
+    'openpyxl==3.1.5',
+    'python-docx==1.2.0',
+    'python-pptx==1.0.2',
+    'beautifulsoup4==4.15.0',
+    'lxml==6.1.3',
+    'markdown==3.11.3',
+    'tabulate==0.10.0',
+    'scipy==1.18.1',
+    'duckdb==2.0.0',
+    'seaborn==0.13.2',
+    'pyyaml==6.0.3',
+)
+DEPENDENCIES = ' '.join(DEPENDENCY_SPECS)
 
 
 def prepare_context(directory: Path) -> Path:
@@ -27,16 +57,25 @@ def prepare_context(directory: Path) -> Path:
 
 
 def build_environment(context: Path):
-    return (Template(file_context_path=str(context)).from_image('mcr.microsoft.com/playwright:v1.62.0-noble')
-            .run_cmd('apt-get update && apt-get install -y --no-install-recommends python3-venv fonts-noto-cjk && rm -rf /var/lib/apt/lists/*', user='root')
+    return (Template(file_context_path=str(context)).from_image(BASE_IMAGE)
+            .run_cmd('apt-get update && apt-get install -y --no-install-recommends ' + ' '.join(APT_PACKAGES) + ' && rm -rf /var/lib/apt/lists/*', user='root')
             .run_cmd('python3 -m venv /opt/dontskb-python && /opt/dontskb-python/bin/pip install --no-cache-dir ' + DEPENDENCIES, user='root')
             .run_cmd("rm -f /usr/local/bin/python3 && printf '#!/bin/sh\\nexec /opt/dontskb-python/bin/python3 \"$@\"\\n' > /usr/local/bin/python3 && chmod 0755 /usr/local/bin/python3 && /opt/dontskb-python/bin/pip freeze > /opt/dontskb-requirements.txt && chmod 444 /opt/dontskb-requirements.txt", user='root')
-            .run_cmd('mkdir -p /opt/dontskb-render && cd /opt/dontskb-render && npm init -y && npm install --save-exact playwright@1.62.0', user='root')
+            .run_cmd(f'mkdir -p /opt/dontskb-render && cd /opt/dontskb-render && npm init -y && npm install --save-exact playwright@{PLAYWRIGHT_VERSION}', user='root')
             .copy('vendor','/opt/dontskb-render/vendor',user='root')
             .copy('render.cjs','/opt/dontskb-render/render.cjs',user='root')
             .run_cmd('chmod -R a+rX /opt/dontskb-render && chmod -R a-w /opt/dontskb-render',user='root')
-            .run_cmd('install -d -o root -g root -m 0755 /home/user && install -d -o root -g root -m 1777 /home/user/workspace && install -d -o root -g root -m 0555 /home/user/workspace/inputs /home/user/workspace/skills && chown root:root /home/user && chmod 0755 /home/user && if [ -e /usr/bin/sudo ]; then chmod 0700 /usr/bin/sudo; fi; if [ -e /usr/bin/su ]; then chmod 0700 /usr/bin/su; fi', user='root')
+            .run_cmd('install -d -o root -g root -m 0755 /home/user && install -d -o root -g root -m 1777 /home/user/workspace /home/user/workspace/outputs && install -d -o root -g root -m 0555 /home/user/workspace/inputs /home/user/workspace/skills && chown root:root /home/user && chmod 0755 /home/user && if [ -e /usr/bin/sudo ]; then chmod 0700 /usr/bin/sudo; fi; if [ -e /usr/bin/su ]; then chmod 0700 /usr/bin/su; fi', user='root')
             .set_workdir('/home/user/workspace'))
+
+
+def build_report(result, context: Path) -> dict:
+    return {'templateId': result.template_id, 'buildId': result.build_id,
+            'dependencies': DEPENDENCIES, 'baseImage': BASE_IMAGE,
+            'builderSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            'programs': list(PROGRAMS), 'playwright': PLAYWRIGHT_VERSION,
+            'workerSha256': hashlib.sha256((context/'render.cjs').read_bytes()).hexdigest(),
+            'vendor': json.loads((context/'vendor/manifest.json').read_text())}
 
 
 def main():
@@ -53,12 +92,7 @@ def main():
     template=build_environment(context)
     try:
         result = Template.build(template, 'dontskb-code-' + directory.name, cpu_count=2, memory_mb=1024, api_key=read_e2b_key(args.env_file))
-        report = {'templateId': result.template_id, 'buildId': result.build_id,
-                  'dependencies': DEPENDENCIES, 'baseImage': 'mcr.microsoft.com/playwright:v1.62.0-noble',
-                  'builderSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                  'programs':['diagram-render'], 'playwright':'1.62.0',
-                  'workerSha256':hashlib.sha256((context/'render.cjs').read_bytes()).hexdigest(),
-                  'vendor':json.loads((context/'vendor/manifest.json').read_text())}
+        report = build_report(result, context)
         (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
         if args.activate_local:
             with os.fdopen(os.open(selected, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as output:
