@@ -43,14 +43,25 @@ public final class E2bCreatePolicy implements Interceptor {
    */
   private final Instant deadline;
 
+  /**
+   * 是否允许沙箱出网；默认 false 禁网，开启时仍禁止公网入站。
+   */
+  private final boolean allowInternet;
+
   public E2bCreatePolicy(String operation) {
-    this(operation, true, Instant.now().plusSeconds(600));
+    this(operation, true, Instant.now().plusSeconds(600), false);
   }
 
   public E2bCreatePolicy(String operation, boolean mayCreate, Instant deadline) {
+    this(operation, mayCreate, deadline, false);
+  }
+
+  public E2bCreatePolicy(
+      String operation, boolean mayCreate, Instant deadline, boolean allowInternet) {
     this.operation = operation;
     this.mayCreate = mayCreate;
     this.deadline = deadline;
+    this.allowInternet = allowInternet;
   }
 
   @Override
@@ -142,8 +153,12 @@ public final class E2bCreatePolicy implements Interceptor {
     }
     body.put("timeout", Math.min(600, remaining));
     body.remove("allowInternetAccess");
-    body.put("allow_internet_access", false);
-    body.put("network", Map.of("denyOut", List.of("0.0.0.0/0"), "allowPublicTraffic", false));
+    body.put("allow_internet_access", allowInternet);
+    if (allowInternet) {
+      body.put("network", Map.of("allowPublicTraffic", false));
+    } else {
+      body.put("network", Map.of("denyOut", List.of("0.0.0.0/0"), "allowPublicTraffic", false));
+    }
     body.put("secure", true);
     body.put("metadata", Map.of("dontskb_operation", operation, "dontskb_role", "agent-code-v1"));
     RequestBody encoded =

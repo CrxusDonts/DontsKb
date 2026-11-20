@@ -9,4 +9,9 @@ import java.util.List;
  */
 public interface ArtifactRenderer {
   List<RenderedPage> render(ExecutionLease lease, ArtifactKind kind, ValidatedSource source);
+
+  /** 当前任务是否具备远端 E2B 离线渲染能力（用于 HTML 视觉自检降级判定）。 */
+  default boolean supportsHtmlRender(ExecutionLease lease) {
+    return false;
+  }
 }

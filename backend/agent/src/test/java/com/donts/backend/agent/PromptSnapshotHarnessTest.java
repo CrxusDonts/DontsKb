@@ -145,6 +145,9 @@ class PromptSnapshotHarnessTest {
         new CodeArtifactTools(
             mock(CodeArtifacts.class), mock(WorkspaceFiles.class), Schedulers.immediate());
     code.attachV2(toolkit, fixture.lease, remote, () -> true, ignored -> {});
+    new com.donts.backend.agent.infrastructure.engine.sandbox.WorkspaceSandboxTools(
+            null, mock(WorkspaceFiles.class), Schedulers.immediate())
+        .attach(toolkit, fixture.lease, null, () -> true, snapshot.toolNames());
     AgentSkillRepository repository = mock(AgentSkillRepository.class);
     when(repository.getAllSkills())
         .thenReturn(

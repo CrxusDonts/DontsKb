@@ -11,6 +11,7 @@ import lombok.Builder;
  * @param templateId E2B模板标识
  * @param credentialStorageReady 部署主密钥是否就绪
  * @param available 配置完整且可解密，不代表远端连通性
+ * @param allowInternet 仅E2B有效；是否允许沙箱访问互联网
  */
 @Builder
 public record ToolServiceSettingsView(
@@ -20,4 +21,5 @@ public record ToolServiceSettingsView(
     boolean credentialConfigured,
     @JsonInclude(JsonInclude.Include.ALWAYS) String templateId,
     boolean credentialStorageReady,
-    boolean available) {}
+    boolean available,
+    boolean allowInternet) {}

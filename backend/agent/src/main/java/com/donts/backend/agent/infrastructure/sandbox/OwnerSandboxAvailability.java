@@ -59,6 +59,22 @@ public class OwnerSandboxAvailability implements SandboxAvailability {
         .orElse(null);
   }
 
+  @Override
+  public boolean internetEnabled(String owner) {
+    return connections
+        .current(owner, ToolServiceProvider.E2B)
+        .map(ToolServiceConnection::allowInternet)
+        .orElse(false);
+  }
+
+  @Override
+  public boolean taskAllowInternet(String owner, String taskId) {
+    return connections
+        .forTask(owner, taskId, ToolServiceProvider.E2B)
+        .map(ToolServiceConnection::allowInternet)
+        .orElse(false);
+  }
+
   private ToolServiceConnection task(String owner, String taskId) {
     return connections
         .forTask(owner, taskId, ToolServiceProvider.E2B)

@@ -17,11 +17,14 @@ import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
+import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -84,6 +87,12 @@ public class ArtifactTools {
 
   /** 协议字段 sourceMaterialId。 */
   private static final String FIELD_SOURCE_MATERIAL_ID = "sourceMaterialId";
+
+  /** 协议字段 sandboxPath（从沙箱工作区直接读取源码或图片）。 */
+  private static final String FIELD_SANDBOX_PATH = "sandboxPath";
+
+  /** 协议字段 alt（图片作品替代文本）。 */
+  private static final String FIELD_ALT = "alt";
 
   /** 协议字段 externalResources。 */
   private static final String FIELD_EXTERNAL_RESOURCES = "externalResources";
@@ -182,14 +191,21 @@ public class ArtifactTools {
 
   /** 装配作品准备、修正、检查、放弃及源码读取工具箱。 */
   public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active, Set<String> kinds) {
+    return toolkit(lease, active, kinds, null);
+  }
+
+  /** 装配支持从当前沙箱工作区直接读取图片/HTML/图源的作品工具箱。 */
+  public Toolkit toolkit(
+      ExecutionLease lease, BooleanSupplier active, Set<String> kinds, ManagedSandbox sandbox) {
     Toolkit toolkit = new Toolkit();
     toolkit.registerAgentTool(blockSourceTool.tool(lease, active));
-    Map<String, Object> create = createSchemaFields(kinds);
+    Map<String, Object> create = createSchemaFields(kinds, sandbox != null);
     registerRefTool(
         toolkit,
         lease,
         active,
         kinds,
+        sandbox,
         AgentToolNames.PREPARE_DOCUMENT_ARTIFACT,
         create,
         List.of(FIELD_KIND));
@@ -201,6 +217,7 @@ public class ArtifactTools {
         lease,
         active,
         kinds,
+        sandbox,
         AgentToolNames.REVISE_DOCUMENT_ARTIFACT,
         revise,
         List.of(FIELD_ARTIFACT_REF));
@@ -210,6 +227,7 @@ public class ArtifactTools {
         lease,
         active,
         kinds,
+        sandbox,
         AgentToolNames.INSPECT_DOCUMENT_ARTIFACT,
         view,
         List.of(FIELD_ARTIFACT_REF));
@@ -227,11 +245,15 @@ public class ArtifactTools {
     artifacts.requireSettled(lease);
   }
 
-  private static Map<String, Object> createSchemaFields(Set<String> kinds) {
+  private static Map<String, Object> createSchemaFields(Set<String> kinds, boolean hasSandbox) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put(FIELD_KIND, ToolSchemas.stringEnum(kinds.stream().sorted().toList()));
     fields.put(FIELD_SOURCE, ToolSchemas.stringMax(50000));
     fields.put(FIELD_SOURCE_MATERIAL_ID, ToolSchemas.string());
+    if (hasSandbox) {
+      fields.put(FIELD_SANDBOX_PATH, ToolSchemas.string());
+      fields.put(FIELD_ALT, ToolSchemas.string());
+    }
     fields.put(FIELD_EXTERNAL_RESOURCES, ToolSchemas.bool());
     fields.put(FIELD_TITLE, ToolSchemas.string());
     return fields;
@@ -252,13 +274,14 @@ public class ArtifactTools {
       ExecutionLease lease,
       BooleanSupplier active,
       Set<String> kinds,
+      ManagedSandbox sandbox,
       String name,
       Map<String, Object> fields,
       List<String> required) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(name)
-            .description("使用当前任务的精确作品版本。")
+            .description("使用当前任务的精确作品版本；支持从沙箱路径 sandboxPath 直接读取图片、HTML 或图源。")
             .readOnly(name.startsWith("inspect"))
             .concurrencySafe(false)
             .inputSchema(ToolSchemas.object(fields, required));
@@ -267,7 +290,7 @@ public class ArtifactTools {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
             return Mono.fromCallable(
-                    () -> runRefTool(lease, active, kinds, name, fields.keySet(), call))
+                    () -> runRefTool(lease, active, kinds, sandbox, name, fields.keySet(), call))
                 .subscribeOn(agentBlockingScheduler);
           }
         });
@@ -302,6 +325,7 @@ public class ArtifactTools {
       ExecutionLease lease,
       BooleanSupplier active,
       Set<String> kinds,
+      ManagedSandbox sandbox,
       String name,
       Set<String> allowedFields,
       ToolCallParam call) {
@@ -326,7 +350,7 @@ public class ArtifactTools {
         AgentToolNames.INSPECT_DOCUMENT_ARTIFACT.equals(name)
             ? ArtifactTool.INSPECT
             : ArtifactTool.PREPARE;
-    ToolResultBlock raw = executeAction(lease, active, action, call, translated, kinds);
+    ToolResultBlock raw = executeAction(lease, active, sandbox, action, call, translated, kinds);
     return translate(lease, call, raw);
   }
 
@@ -396,6 +420,7 @@ public class ArtifactTools {
   private ToolResultBlock executeAction(
       ExecutionLease lease,
       BooleanSupplier active,
+      ManagedSandbox sandbox,
       ArtifactTool tool,
       ToolCallParam call,
       Map<String, Object> input,
@@ -408,7 +433,7 @@ public class ArtifactTools {
       result =
           tool == ArtifactTool.INSPECT
               ? inspectArtifact(lease, input)
-              : prepareArtifact(lease, call, input);
+              : prepareArtifact(lease, sandbox, call, input);
       if (result instanceof ArtifactReport report) {
         invalid = !SETTLED_STATUSES.contains(report.status());
         if (!invalid) {
@@ -497,7 +522,7 @@ public class ArtifactTools {
   }
 
   private ArtifactReport prepareArtifact(
-      ExecutionLease lease, ToolCallParam call, Map<String, Object> input) {
+      ExecutionLease lease, ManagedSandbox sandbox, ToolCallParam call, Map<String, Object> input) {
     String kind = text(input, FIELD_KIND, true);
     ArtifactKind format =
         ArtifactKind.findByCode(kind)
@@ -506,38 +531,66 @@ public class ArtifactTools {
                     problem(
                         CandidateIssueCode.INVALID_ARGUMENT,
                         pointer(FIELD_KIND),
-                        "选择mermaid/drawio/html。"));
-    String source = resolveArtifactSource(lease, input);
+                        "选择mermaid/drawio/html/image。"));
     if (input.containsKey(FIELD_EXTERNAL_RESOURCES)
         && !(input.get(FIELD_EXTERNAL_RESOURCES) instanceof Boolean)) {
       throw problem(
           CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXTERNAL_RESOURCES), "必须为boolean。");
     }
     String title = validateTitle(input);
+    String alt = text(input, FIELD_ALT, false);
     Integer version = input.containsKey(FIELD_EXPECTED_VERSION) ? version(lease, input) : null;
-    ArtifactCommand command =
+    ArtifactCommand.ArtifactCommandBuilder builder =
         ArtifactCommand.builder()
             .kind(format)
-            .source(source)
             .externalResources(Boolean.TRUE.equals(input.get(FIELD_EXTERNAL_RESOURCES)))
             .artifactId(text(input, FIELD_ARTIFACT_ID, false))
             .expectedVersion(version)
             .title(title)
-            .build();
+            .alt(alt);
+    if (format == ArtifactKind.IMAGE) {
+      String source = text(input, FIELD_SOURCE, false);
+      String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
+      String sandboxPath = text(input, FIELD_SANDBOX_PATH, false);
+      if (source != null || material != null || sandboxPath == null) {
+        throw problem(
+            CandidateIssueCode.INVALID_ARGUMENT,
+            pointer(FIELD_SANDBOX_PATH),
+            "image 作品仅接受 sandboxPath，不接受内联 source 或 sourceMaterialId。");
+      }
+      byte[] imageBytes = readSandboxFile(sandbox, sandboxPath, 6 * 1024 * 1024);
+      String fileName =
+          sandboxPath.contains("/")
+              ? sandboxPath.substring(sandboxPath.lastIndexOf('/') + 1)
+              : sandboxPath;
+      builder.imageBytes(imageBytes).fileName(fileName);
+    } else {
+      String source = resolveArtifactSource(lease, sandbox, input);
+      builder.source(source);
+    }
+    ArtifactCommand command = builder.build();
     return ArtifactReport.of(artifacts.prepareV2(lease, call.getToolUseBlock().getId(), command));
   }
 
-  private String resolveArtifactSource(ExecutionLease lease, Map<String, Object> input) {
+  private String resolveArtifactSource(
+      ExecutionLease lease, ManagedSandbox sandbox, Map<String, Object> input) {
     String source = text(input, FIELD_SOURCE, false);
     String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
-    if ((source == null) == (material == null)) {
+    String sandboxPath = text(input, FIELD_SANDBOX_PATH, false);
+    int provided =
+        (source != null ? 1 : 0) + (material != null ? 1 : 0) + (sandboxPath != null ? 1 : 0);
+    if (provided != 1) {
       throw problem(
           CandidateIssueCode.INVALID_ARGUMENT,
           pointer(FIELD_SOURCE),
-          "source与本任务sourceMaterialId恰一项。");
+          "source、sourceMaterialId 与 sandboxPath 必须恰好提供一项。");
     }
-    if (material == null) {
+    if (source != null) {
       return source;
+    }
+    if (sandboxPath != null) {
+      byte[] bytes = readSandboxFile(sandbox, sandboxPath, 5 * 1024 * 1024);
+      return new String(bytes, StandardCharsets.UTF_8);
     }
     MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material);
     if (frozen.metadata().byteSize() > 5 * 1024 * 1024) {
@@ -547,6 +600,43 @@ public class ArtifactTools {
           "冻结材料超过源码预算。");
     }
     return materials.content(lease.ownerId(), frozen);
+  }
+
+  private byte[] readSandboxFile(ManagedSandbox sandbox, String sandboxPath, int maxBytes) {
+    if (sandbox == null) {
+      throw problem(
+          ArtifactIssueCode.DEPENDENCY_UNAVAILABLE, pointer(FIELD_SANDBOX_PATH), "当前任务未启用沙箱。");
+    }
+    try {
+      byte[] bytes = sandbox.downloadFile(sandboxPath);
+      if (bytes == null || bytes.length == 0) {
+        throw problem(
+            ArtifactIssueCode.SOURCE_ENCODING_INVALID, pointer(FIELD_SANDBOX_PATH), "沙箱文件为空或不存在。");
+      }
+      if (bytes.length > maxBytes) {
+        throw problem(
+            ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED, pointer(FIELD_SANDBOX_PATH), "沙箱文件超过大小预算。");
+      }
+      return bytes;
+    } catch (ArtifactSourceException invalid) {
+      throw invalid;
+    } catch (SandboxFailure failed) {
+      if (SandboxFailureCode.findByCode(failed.getCode())
+          .filter(SandboxFailureCode::isFatal)
+          .isPresent()) {
+        sandbox.recordFatal(failed);
+        throw failed;
+      }
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT,
+          pointer(FIELD_SANDBOX_PATH),
+          "无法读取指定的沙箱路径，请检查路径是否存在。");
+    } catch (BusinessException business) {
+      throw business;
+    } catch (Exception failed) {
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_SANDBOX_PATH), "无法读取指定的沙箱文件。");
+    }
   }
 
   private static String validateTitle(Map<String, Object> input) {

@@ -31,6 +31,35 @@ final class SandboxDatabase {
     return new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(owner, digest);
   }
 
+  static void configureDefaultModel(
+      com.donts.backend.agent.application.model.ModelProfiles profiles, String owner) {
+    var created =
+        profiles.create(
+            owner,
+            com.donts.backend.agent.application.model.dto.ModelProfileCommand.builder()
+                .operationId(java.util.UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("isolated-test-model")
+                .baseUrl("https://model.example.invalid/v1")
+                .modelName("contract-only")
+                .apiKey("synthetic-test-key-only")
+                .enabled(true)
+                .supportsVision(true)
+                .build());
+    var catalog = profiles.list(owner, null, 20);
+    var selection =
+        new com.donts.backend.agent.application.model.dto.ModelSelection(
+            "personal",
+            created.id(),
+            created.configurationVersionId(),
+            created.revision(),
+            catalog.revision());
+    profiles.selectDefault(
+        owner,
+        new com.donts.backend.agent.application.model.dto.ModelDefaultCommand(
+            java.util.UUID.randomUUID().toString(), catalog.revision(), selection));
+  }
+
   static void configure(DynamicPropertyRegistry registry) {
     String url = required("TEST_DATABASE_URL");
     if (!url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/agent_sandbox_test_[a-f0-9]+")) {
@@ -47,6 +76,9 @@ final class SandboxDatabase {
     registry.add("backend.asset.region", () -> "us-east-1");
     registry.add("backend.asset.access-key", () -> required("TEST_ASSET_ACCESS_KEY"));
     registry.add("backend.asset.secret-key", () -> required("TEST_ASSET_SECRET_KEY"));
+    registry.add(
+        "backend.agent.model-settings.master-keys.v1",
+        () -> java.util.Base64.getEncoder().encodeToString(new byte[32]));
     String target = System.getenv("SANDBOX_TEST_SCHEMA_TARGET");
     if (target != null) {
       registry.add("spring.flyway.target", () -> target);

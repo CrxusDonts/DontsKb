@@ -30,16 +30,37 @@ public class SandboxCommands {
    */
   public SandboxCommand begin(
       ExecutionLease lease, String sandbox, String call, String hash, Runnable beforeDispatch) {
+    return begin(lease, sandbox, call, hash, null, null, beforeDispatch);
+  }
+
+  public SandboxCommand begin(
+      ExecutionLease lease,
+      String sandbox,
+      String call,
+      String hash,
+      String command,
+      java.time.Instant startedAt,
+      Runnable beforeDispatch) {
     Optional<SandboxCommand> existing =
         tasks.fenced(
             lease, () -> store.find(lease.ownerId(), lease.taskId(), lease.goalRevision(), call));
     if (existing.isEmpty()) {
       beforeDispatch.run();
     }
-    return begin(lease, sandbox, call, hash);
+    return begin(lease, sandbox, call, hash, command, startedAt);
   }
 
   public SandboxCommand begin(ExecutionLease lease, String sandbox, String call, String hash) {
+    return begin(lease, sandbox, call, hash, null, null);
+  }
+
+  public SandboxCommand begin(
+      ExecutionLease lease,
+      String sandbox,
+      String call,
+      String hash,
+      String command,
+      java.time.Instant startedAt) {
     if (call == null || call.isBlank() || call.length() > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -63,6 +84,8 @@ public class SandboxCommands {
                   .callId(call)
                   .inputHash(hash)
                   .state(SandboxCommandState.DISPATCHED.getCode())
+                  .command(command)
+                  .startedAt(startedAt)
                   .build();
           store.insert(lease, sandbox, dispatched);
           return dispatched;

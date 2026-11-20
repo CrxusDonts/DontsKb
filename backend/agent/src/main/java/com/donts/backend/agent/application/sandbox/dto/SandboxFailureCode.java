@@ -119,6 +119,16 @@ public enum SandboxFailureCode {
   SESSION_CLOSED("session_closed", "沙箱会话已结束", false),
 
   /**
+   * 沙箱已由同会话后续任务热续接。
+   */
+  REUSED_BY_NEXT_TASK("reused_by_next_task", "沙箱已由同会话后续任务复用", false),
+
+  /**
+   * 沙箱热保持到期或跨会话驱逐回收。
+   */
+  IDLE_EXPIRED("idle_expired", "沙箱热保持已到期回收", false),
+
+  /**
    * 任务执行被中断。
    */
   EXECUTION_INTERRUPTED("execution_interrupted", "任务执行被中断", false),

@@ -25,7 +25,15 @@ public enum SandboxEventKind {
   /**
    * 正式可恢复检查点。
    */
-  CHECKPOINT("workspace_checkpointed", "工作区检查点已保存");
+  CHECKPOINT("workspace_checkpointed", "工作区检查点已保存"),
+  /**
+   * 工作区自动采集或主动发布的产物。
+   */
+  WORKSPACE_OUTPUT("workspace_output", "工作区产物已同步"),
+  /**
+   * 沙箱命令执行记录更新。
+   */
+  SANDBOX_COMMAND("sandbox_command", "沙箱命令执行记录已更新");
 
   /**
    * 稳定协议编码。

@@ -4,13 +4,22 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
@@ -188,6 +197,16 @@ public class TaskRow {
    */
   private String codeArtifactsJson;
 
+  /**
+   * 任务挂载的本地上传输入资产标识列表 JSON。
+   */
+  private String inputAssetIdsJson;
+
+  /**
+   * 沙箱自动采集或主动发布的工作区产物摘要 JSON。
+   */
+  private String workspaceOutputsJson;
+
   /** executionPolicyJson 的可信配置或持久化入口。 */
   private String executionPolicyJson;
 
@@ -289,9 +308,51 @@ public class TaskRow {
                 JsonUtils.fromJson(
                     codeArtifactsJson == null ? "[]" : codeArtifactsJson,
                     CodeArtifactSummary[].class)))
+        .inputAssets(List.of())
+        .workspaceOutputs(
+            List.of(
+                JsonUtils.fromJson(
+                    workspaceOutputsJson == null ? "[]" : workspaceOutputsJson,
+                    WorkspaceOutputView[].class)))
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();
+  }
+
+  private List<String> parsedInputAssetIds() {
+    if (inputAssetIdsJson == null
+        || inputAssetIdsJson.isBlank()
+        || "[]".equals(inputAssetIdsJson)) {
+      return List.of();
+    }
+    return List.of(JsonUtils.fromJson(inputAssetIdsJson, String[].class));
+  }
+
+  private List<WorkspaceInputAssetView> resolveInputAssets(Map<String, AssetView> ownedAssets) {
+    List<String> ids = parsedInputAssetIds();
+    if (ids.isEmpty() || ownedAssets == null || ownedAssets.isEmpty()) {
+      return List.of();
+    }
+    Set<String> usedNames = new HashSet<>();
+    List<WorkspaceInputAssetView> resolved = new ArrayList<>(ids.size());
+    for (String assetId : ids) {
+      AssetView asset = ownedAssets.get(assetId);
+      if (asset == null) {
+        continue;
+      }
+      String path = WorkspaceInputNaming.assetSandboxPath(asset.id(), asset.fileName(), usedNames);
+      WorkspaceInputAssetView item =
+          WorkspaceInputAssetView.builder()
+              .assetId(asset.id())
+              .fileName(asset.fileName())
+              .contentType(asset.contentType())
+              .size(asset.size())
+              .sha256(asset.sha256())
+              .sandboxPath(path)
+              .build();
+      resolved.add(item);
+    }
+    return List.copyOf(resolved);
   }
 
   /**
@@ -301,22 +362,36 @@ public class TaskRow {
    * @return 带准确 {@code sandbox.resumable} 标志的任务视图
    */
   public TaskView view(Set<String> storedTemporaryIds) {
+    return view(storedTemporaryIds, Map.of());
+  }
+
+  /**
+   * 结合跨模块核验后的临时对象与输入资产元数据投影任务视图。
+   *
+   * @param storedTemporaryIds 经 {@link AssetMaintenanceApi} 确认仍处于 {@code stored} 状态的临时对象集合
+   * @param ownedAssets 经 {@link AssetApi} 批量查询的账号私有输入资产映射
+   * @return 带准确 {@code sandbox.resumable} 与 {@code inputAssets} 的任务视图
+   */
+  public TaskView view(Set<String> storedTemporaryIds, Map<String, AssetView> ownedAssets) {
     TaskView base = view();
-    if (base.sandbox() == null
-        || sandboxTemporaryObjectId == null
-        || storedTemporaryIds == null
-        || !storedTemporaryIds.contains(sandboxTemporaryObjectId)) {
+    List<WorkspaceInputAssetView> resolvedInputs = resolveInputAssets(ownedAssets);
+    boolean resumable =
+        base.sandbox() != null
+            && sandboxTemporaryObjectId != null
+            && storedTemporaryIds != null
+            && storedTemporaryIds.contains(sandboxTemporaryObjectId);
+    if (!resumable && resolvedInputs.isEmpty()) {
       return base;
     }
-    SandboxTaskView updatedSandbox =
-        SandboxTaskView.builder()
-            .status(base.sandbox().status())
-            .outcome(base.sandbox().outcome())
-            .resumable(true)
-            .deadline(base.sandbox().deadline())
-            .executionStatus(base.sandbox().executionStatus())
-            .build();
-    return base.toBuilder().sandbox(updatedSandbox).build();
+    TaskView.TaskViewBuilder builder = base.toBuilder();
+    if (resumable) {
+      SandboxTaskView updatedSandbox = base.sandbox().toBuilder().resumable(true).build();
+      builder.sandbox(updatedSandbox);
+    }
+    if (!resolvedInputs.isEmpty()) {
+      builder.inputAssets(resolvedInputs);
+    }
+    return builder.build();
   }
 
   /**
@@ -329,6 +404,23 @@ public class TaskRow {
    */
   public static List<TaskView> resolveViews(
       String owner, List<TaskRow> rows, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    return resolveViews(owner, rows, temporaryAssets, null);
+  }
+
+  /**
+   * 批量通过可选 {@link AssetMaintenanceApi} 与 {@link AssetApi} 核验并映射同一账号下的任务集合。
+   *
+   * @param owner 可信账号标识
+   * @param rows 待映射的任务行列表
+   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
+   * @param ownedAssets 可选的私有资产只读查询边界；缺省时输入资产列表为空
+   * @return 与输入顺序一致的任务视图列表
+   */
+  public static List<TaskView> resolveViews(
+      String owner,
+      List<TaskRow> rows,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<AssetApi> ownedAssets) {
     if (rows == null || rows.isEmpty()) {
       return List.of();
     }
@@ -345,8 +437,26 @@ public class TaskRow {
         stored = api.filterStoredTemporaryIds(owner, candidateIds);
       }
     }
+    List<String> allInputAssetIds =
+        rows.stream()
+            .flatMap(row -> row.parsedInputAssetIds().stream())
+            .filter(id -> id != null && !id.isBlank())
+            .distinct()
+            .toList();
+    Map<String, AssetView> byId = Map.of();
+    if (!allInputAssetIds.isEmpty() && ownedAssets != null) {
+      AssetApi assetApi = ownedAssets.getIfAvailable();
+      if (assetApi != null) {
+        Map<String, AssetView> loaded = new LinkedHashMap<>();
+        for (AssetView asset : assetApi.listOwned(owner, allInputAssetIds)) {
+          loaded.put(asset.id(), asset);
+        }
+        byId = loaded;
+      }
+    }
     Set<String> resolved = stored;
-    return rows.stream().map(row -> row.view(resolved)).toList();
+    Map<String, AssetView> resolvedAssets = byId;
+    return rows.stream().map(row -> row.view(resolved, resolvedAssets)).toList();
   }
 
   /**
@@ -358,9 +468,24 @@ public class TaskRow {
    */
   public static TaskView resolveView(
       TaskRow row, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    return resolveView(row, temporaryAssets, null);
+  }
+
+  /**
+   * 通过可选 {@link AssetMaintenanceApi} 与 {@link AssetApi} 核验并映射单个任务视图。
+   *
+   * @param row 待映射的任务行
+   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
+   * @param ownedAssets 可选的私有资产只读查询边界；缺省时输入资产列表为空
+   * @return 映射后的任务视图；输入为 {@code null} 时返回 {@code null}
+   */
+  public static TaskView resolveView(
+      TaskRow row,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<AssetApi> ownedAssets) {
     if (row == null) {
       return null;
     }
-    return resolveViews(row.getOwnerId(), List.of(row), temporaryAssets).getFirst();
+    return resolveViews(row.getOwnerId(), List.of(row), temporaryAssets, ownedAssets).getFirst();
   }
 }

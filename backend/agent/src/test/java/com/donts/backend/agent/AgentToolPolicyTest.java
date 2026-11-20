@@ -78,7 +78,9 @@ class AgentToolPolicyTest {
             "prepare_code_artifact",
             "commit_code_artifact",
             "find_code_artifacts",
-            "load_code_artifact"));
+            "load_code_artifact",
+            "publish_workspace_output",
+            "sync_materials_to_sandbox"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
         .doesNotHaveDuplicates()

@@ -15,7 +15,7 @@ public interface SandboxMapper {
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
-      "UPDATE agent_sandbox_runs SET cleanup_until=clock_timestamp()+interval '30 seconds',cleanup_token=cleanup_token+1 WHERE id=#{id} AND cleanup_until<=clock_timestamp() AND status IN ('creating','running','closing','unknown') RETURNING cleanup_token")
+      "UPDATE agent_sandbox_runs SET cleanup_until=clock_timestamp()+interval '30 seconds',cleanup_token=cleanup_token+1 WHERE id=#{id} AND cleanup_until<=clock_timestamp() AND status IN ('creating','running','idle','closing','unknown') RETURNING cleanup_token")
   Long claimCleanup(String id);
 
   @Select(
@@ -37,7 +37,7 @@ public interface SandboxMapper {
   Integer epoch(String owner, String task);
 
   @Select(
-      "SELECT payload::text FROM agent_sandbox_runs WHERE owner_id=#{owner} AND status IN ('creating','running','closing','unknown') LIMIT 1")
+      "SELECT payload::text FROM agent_sandbox_runs WHERE owner_id=#{owner} AND status IN ('creating','running','idle','closing','unknown') LIMIT 1")
   String activeOwner(String owner);
 
   @Select("SELECT payload::text FROM agent_sandbox_runs WHERE id=#{id} AND owner_id=#{owner}")
@@ -48,7 +48,7 @@ public interface SandboxMapper {
   String latest(String owner, String task);
 
   @Insert(
-      "INSERT INTO agent_sandbox_runs(id,owner_id,task_id,agent_run_id,operation_id,status,deadline,revision,payload) VALUES(#{id},#{owner},#{task},#{run},#{operation},#{status},#{deadline},1,CAST(#{payload} AS jsonb))")
+      "INSERT INTO agent_sandbox_runs(id,owner_id,task_id,agent_run_id,operation_id,status,deadline,revision,payload,conversation_id,idle_until,allow_internet) VALUES(#{id},#{owner},#{task},#{run},#{operation},#{status},#{deadline},1,CAST(#{payload} AS jsonb),#{conversationId},#{idleUntil},#{allowInternet})")
   void insert(
       String id,
       String owner,
@@ -57,13 +57,23 @@ public interface SandboxMapper {
       String operation,
       String status,
       Instant deadline,
-      String payload);
+      String payload,
+      String conversationId,
+      Instant idleUntil,
+      boolean allowInternet);
 
   @Update(
-      "UPDATE agent_sandbox_runs SET status=#{status},deadline=#{deadline},revision=#{revision}+1,payload=CAST(#{payload} AS jsonb),updated_at=now() WHERE id=#{id} AND owner_id=#{owner} AND revision=#{revision}")
-  int save(String owner, String id, String status, long revision, String payload, Instant deadline);
+      "UPDATE agent_sandbox_runs SET status=#{status},deadline=#{deadline},idle_until=#{idleUntil},revision=#{revision}+1,payload=CAST(#{payload} AS jsonb),updated_at=now() WHERE id=#{id} AND owner_id=#{owner} AND revision=#{revision}")
+  int save(
+      String owner,
+      String id,
+      String status,
+      long revision,
+      String payload,
+      Instant deadline,
+      Instant idleUntil);
 
   @Select(
-      "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision) ORDER BY s.updated_at LIMIT 20")
+      "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','idle','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND ((s.status='idle' AND (s.idle_until IS NULL OR s.idle_until<=clock_timestamp() OR s.deadline<=clock_timestamp())) OR (s.status<>'idle' AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision))) ORDER BY s.updated_at LIMIT 20")
   List<String> cleanupCandidates();
 }

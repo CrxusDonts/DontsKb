@@ -28,6 +28,11 @@ public enum SandboxRunStatus {
   RUNNING("running", "运行中"),
 
   /**
+   * 沙箱处于会话热保持状态，可被同会话后续任务秒级续接。
+   */
+  IDLE("idle", "热保持中"),
+
+  /**
    * 正在关闭沙箱。
    */
   CLOSING("closing", "关闭中"),

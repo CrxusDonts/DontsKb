@@ -41,6 +41,7 @@ class SandboxSafetyPersistenceTest {
   @Autowired WorkspaceArchives archives;
   @Autowired CodeArtifacts artifacts;
   @Autowired IdentityApi identity;
+  @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired AssetMaintenanceApi temporary;
   @Autowired ObjectStorage storage;
   @Autowired EphemeralObjects objects;
@@ -66,6 +67,7 @@ class SandboxSafetyPersistenceTest {
                 "isolated-sandbox-password")
             .id();
     var session = SandboxDatabase.liveSession(owner);
+    SandboxDatabase.configureDefaultModel(modelProfiles, owner);
     String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
     var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "检查点安全");
     sandboxes.activate(owner, task.id(), "fixed-template");

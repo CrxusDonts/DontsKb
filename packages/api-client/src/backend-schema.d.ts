@@ -1994,6 +1994,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/tasks/{id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人任务的工作区输入、自动产物、文件树摘要与终端命令记录 */
+        get: operations["getAgentTaskWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/tasks/{id}/promote-code-artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从本人任务已持久化的工作区产物一键固化为正式不可变代码作品版本 */
+        post: operations["promoteAgentTaskCodeArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/tasks/{id}/execution-items": {
         parameters: {
             query?: never;
@@ -4287,6 +4321,8 @@ export interface components {
             credentialStorageReady: boolean;
             /** @description 仅表示配置完整且可解密，不代表远端连通性 */
             available: boolean;
+            /** @description 仅E2B有效；默认false禁网，开启后仅允许沙箱出网，仍禁公网入站与业务凭据 */
+            allowInternet: boolean;
         };
         AgentToolServiceSettingsMutation: {
             /** Format: uuid */
@@ -4298,6 +4334,8 @@ export interface components {
             /** @description E2B启用时必填；Tavily必须为空 */
             templateId?: string | null;
             clearCredential: boolean;
+            /** @description E2B沙箱是否允许访问公网；默认false，Tavily必须为false或省略 */
+            allowInternet?: boolean;
         };
         AgentToolServiceSettingsResponse: {
             code: string;
@@ -4456,16 +4494,113 @@ export interface components {
              * @description 当前账号后续新预算轮次的生效主动执行时长，不表示单实例租期
              */
             activeMillis: number;
+            /** @description 当前账号E2B设置是否允许沙箱访问互联网 */
+            internetEnabled: boolean;
         };
         AgentSandboxTask: {
             /** @enum {string} */
-            status: "not_started" | "creating" | "running" | "closing" | "unknown" | "closed" | "failed";
+            status: "not_started" | "creating" | "running" | "idle" | "closing" | "unknown" | "closed" | "failed";
             outcome: string | null;
             resumable: boolean;
             /** Format: date-time */
             deadline: string | null;
             /** @enum {string} */
             executionStatus: "not_run" | "dispatching" | "succeeded" | "failed" | "unknown";
+            /** @description 本次沙箱是否开启出网权限 */
+            allowInternet?: boolean;
+            /**
+             * Format: date-time
+             * @description 热保持截止时间；仅status=idle时非空
+             */
+            idleUntil?: string | null;
+        };
+        AgentWorkspaceInputAsset: {
+            /** Format: uuid */
+            assetId: string;
+            fileName: string;
+            contentType: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            sandboxPath?: string | null;
+        };
+        AgentWorkspaceOutput: {
+            /** Format: uuid */
+            id: string;
+            relativePath: string;
+            workspacePath: string;
+            fileName: string;
+            /** @enum {string} */
+            role: "output" | "source";
+            contentType: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** Format: uuid */
+            assetId: string;
+            /** @enum {string} */
+            sourceKind: "auto_scan" | "explicit";
+            /** Format: uuid */
+            promotedCodeArtifactId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AgentWorkspaceFileEntry: {
+            relativePath: string;
+            workspacePath: string;
+            fileName: string;
+            /** Format: int64 */
+            size: number;
+            contentType: string;
+            /** @enum {string} */
+            role: "output" | "source";
+            /** Format: uuid */
+            assetId: string | null;
+        };
+        AgentSandboxCommand: {
+            callId: string;
+            command: string | null;
+            /** @enum {string} */
+            state: "dispatched" | "succeeded" | "failed" | "unknown";
+            exitCode: number | null;
+            stdout: string;
+            stderr: string;
+            truncated: boolean;
+            /** Format: int64 */
+            durationMs: number | null;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        AgentTaskWorkspace: {
+            /** Format: uuid */
+            taskId: string;
+            /** Format: int64 */
+            goalRevision: number;
+            sandbox: components["schemas"]["AgentSandboxTask"] | null;
+            inputAssets: components["schemas"]["AgentWorkspaceInputAsset"][];
+            outputs: components["schemas"]["AgentWorkspaceOutput"][];
+            files: components["schemas"]["AgentWorkspaceFileEntry"][];
+            commands: components["schemas"]["AgentSandboxCommand"][];
+        };
+        AgentTaskWorkspaceResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentTaskWorkspace"];
+        };
+        AgentPromoteCodeArtifactRequest: {
+            /** Format: uuid */
+            operationId: string;
+            title: string;
+            entrypoint: string;
+            /** @enum {string} */
+            runtime: "python" | "node";
+            paths: string[];
         };
         AgentCodeArtifactFile: {
             /** @enum {string} */
@@ -4505,11 +4640,13 @@ export interface components {
         };
         AgentSandboxEvent: {
             /** @enum {string} */
-            kind: "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed";
+            kind: "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             state: components["schemas"]["AgentSandboxTask"] | null;
             artifact: components["schemas"]["AgentCodeArtifact"] | null;
             checkpointId: string | null;
             code: string | null;
+            output?: components["schemas"]["AgentWorkspaceOutput"] | null;
+            command?: components["schemas"]["AgentSandboxCommand"] | null;
         };
         AgentSandboxCapabilitiesResponse: {
             /** @constant */
@@ -4631,6 +4768,10 @@ export interface components {
             proposals: components["schemas"]["AgentProposal"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
             codeArtifacts: components["schemas"]["AgentCodeArtifact"][];
+            /** @description 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示 */
+            inputAssets?: components["schemas"]["AgentWorkspaceInputAsset"][];
+            /** @description 沙箱自由执行自动同步或主动发布的工作区产物清单 */
+            workspaceOutputs?: components["schemas"]["AgentWorkspaceOutput"][];
         };
         AgentSnapshot: {
             conversation: components["schemas"]["AgentConversation"];
@@ -4722,7 +4863,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed";
+            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -10284,6 +10425,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTaskResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentTaskWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人任务工作区只读快照 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskWorkspaceResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    promoteAgentTaskCodeArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPromoteCodeArtifactRequest"];
+            };
+        };
+        responses: {
+            /** @description 正式代码作品版本已发布，可继续发布为个人技能 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCodeArtifactResponse"];
                 };
             };
             default: components["responses"]["Failure"];

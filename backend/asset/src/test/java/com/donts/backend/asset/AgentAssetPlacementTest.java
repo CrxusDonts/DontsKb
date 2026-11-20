@@ -36,6 +36,21 @@ class AgentAssetPlacementTest {
                 new TaskFilePlacement(
                     CONVERSATION, TASK, TaskFileArea.SNAPSHOTS, SLOT, "workspace.tar")))
         .endsWith("/snapshots/" + SLOT + "/workspace.tar");
+    assertThat(
+            AssetObjectKeys.key(
+                OWNER,
+                new TaskFilePlacement(
+                    CONVERSATION, TASK, TaskFileArea.OUTPUTS, SLOT, "outputs/chart.png")))
+        .isEqualTo(
+            "agent/"
+                + OWNER
+                + "/conversations/"
+                + CONVERSATION
+                + "/tasks/"
+                + TASK
+                + "/outputs/"
+                + SLOT
+                + "/outputs/chart.png");
   }
 
   @Test

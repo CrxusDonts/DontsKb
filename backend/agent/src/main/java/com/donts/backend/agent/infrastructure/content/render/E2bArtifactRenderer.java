@@ -205,10 +205,20 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   }
 
   @Override
+  public boolean supportsHtmlRender(ExecutionLease lease) {
+    try {
+      String version = runtime.credentialVersion(lease.ownerId(), lease.taskId());
+      return version != null && !version.isBlank();
+    } catch (RuntimeException unavailable) {
+      return false;
+    }
+  }
+
+  @Override
   public List<RenderedPage> render(
       ExecutionLease lease, ArtifactKind kind, ValidatedSource source) {
-    if (kind == ArtifactKind.HTML) {
-      throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "HTML仅结构检查，不执行。");
+    if (kind == ArtifactKind.IMAGE) {
+      throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "位图作品无需远端渲染。");
     }
     if (!active.tryAcquire()) {
       throw RenderLimits.failure(ArtifactIssueCode.TEMPORARY_BUSY, "远端渲染繁忙，请稍后核实原作品。");
@@ -223,20 +233,25 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
               .operationId(UUID.randomUUID().toString())
               .deadline(Instant.now().plusSeconds(90))
               .mayCreate(true)
+              .allowInternet(false)
               .readTimeout(Duration.ofSeconds(40))
               .callTimeout(Duration.ofSeconds(45))
               .build();
       sandbox = runtime.prepare(session);
       sandbox.start();
-      RenderInput request = new RenderInput(kind.getCode(), source.source(), source.pages());
+      RenderInput request =
+          new RenderInput(
+              kind.getCode(),
+              source.source(),
+              kind == ArtifactKind.DRAWIO ? source.pages() : List.of(),
+              kind == ArtifactKind.HTML ? "HTML" : null);
       String input = JsonUtils.toJson(request);
       if (input.length() > MAX_INPUT_CHARS) {
         throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "渲染输入超过预算。");
       }
       byte[] output = sandbox.execute(PROGRAM, input.getBytes(StandardCharsets.UTF_8));
-      return decode(
-          new String(output, StandardCharsets.UTF_8),
-          kind == ArtifactKind.MERMAID ? 1 : source.pages().size());
+      int expectedPages = kind == ArtifactKind.DRAWIO ? source.pages().size() : 1;
+      return decode(new String(output, StandardCharsets.UTF_8), expectedPages);
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
       primary = new CancellationException("remote render cancelled");
@@ -281,8 +296,11 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
    * @param kind   作品类型稳定编码
    * @param source 已校验的源码全文
    * @param pages  展开后的多页图源列表
+   * @param name   可选页名（HTML 渲染使用）
    */
-  private record RenderInput(String kind, String source, List<SourcePage> pages) {}
+  @com.fasterxml.jackson.annotation.JsonInclude(
+      com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+  private record RenderInput(String kind, String source, List<SourcePage> pages, String name) {}
 
   /**
    * 远端渲染器返回的单页图像条目；忽略未知扩展字段以免透传内部细节。
@@ -294,6 +312,15 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   private record RenderPagePayload(String name, String png) {}
 
   /**
+   * HTML 离线渲染期间捕获的受控前端诊断项。
+   *
+   * @param source 错误来源（pageerror 或 console.error）
+   * @param message 单行脱敏说明
+   */
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  private record RenderDiagnosticError(String source, String message) {}
+
+  /**
    * 远端渲染脚本的结构化输出结果；忽略未声明的调试细节字段以防泄露上下文。
    *
    * @param error  远端错误编码，成功时为空
@@ -302,6 +329,8 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
    * @param column 语法诊断列号（如有）
    * @param stage  远端执行阶段编码（如有）
    * @param reason 远端失败原因编码（如有）
+   * @param externalBlocked HTML 离线渲染期间是否拦截了外链请求
+   * @param errors HTML 离线渲染期间捕获的有界页面/控制台错误
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   private record RenderResult(
@@ -310,5 +339,7 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
       Number line,
       Number column,
       String stage,
-      String reason) {}
+      String reason,
+      Boolean externalBlocked,
+      List<RenderDiagnosticError> errors) {}
 }

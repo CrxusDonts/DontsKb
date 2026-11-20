@@ -9,6 +9,7 @@ import lombok.Builder;
  * @param apiKey 新Key；null保留
  * @param templateId E2B模板标识；null清空
  * @param clearCredential 是否明确清除Key
+ * @param allowInternet 仅E2B有效，是否允许沙箱出网
  */
 @Builder
 public record ToolServiceSettingsCommand(
@@ -17,7 +18,22 @@ public record ToolServiceSettingsCommand(
     boolean enabled,
     String apiKey,
     String templateId,
-    boolean clearCredential) {
+    boolean clearCredential,
+    Boolean allowInternet) {
+  public ToolServiceSettingsCommand {
+    allowInternet = Boolean.TRUE.equals(allowInternet);
+  }
+
+  public ToolServiceSettingsCommand(
+      String operationId,
+      long baseRevision,
+      boolean enabled,
+      String apiKey,
+      String templateId,
+      boolean clearCredential) {
+    this(operationId, baseRevision, enabled, apiKey, templateId, clearCredential, Boolean.FALSE);
+  }
+
   @Override
   public String toString() {
     return "ToolServiceSettingsCommand[operationId="

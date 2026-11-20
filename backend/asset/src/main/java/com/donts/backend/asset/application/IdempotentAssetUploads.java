@@ -45,7 +45,9 @@ public class IdempotentAssetUploads implements AssetUploadApi {
       String mediaType,
       byte[] input) {
     if (placement == null
-        || placement instanceof TaskFilePlacement task && task.area() != TaskFileArea.INPUTS) {
+        || placement instanceof TaskFilePlacement task
+            && task.area() != TaskFileArea.INPUTS
+            && task.area() != TaskFileArea.OUTPUTS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return upload(owner, operation, placement, fileName, mediaType, input);

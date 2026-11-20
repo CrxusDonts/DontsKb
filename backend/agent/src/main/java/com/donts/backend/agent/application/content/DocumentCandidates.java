@@ -205,6 +205,28 @@ public class DocumentCandidates {
     return tasks.fenced(lease, () -> prepareLocked(lease, call, command, true));
   }
 
+  /** 将沙箱或内联 Markdown 片段编译为原生块 JSON 节点列表（用于拼接作品占位或编辑插入）。 */
+  @SuppressWarnings("unchecked")
+  public List<Map<String, Object>> parseMarkdownNodes(String markdown) {
+    if (markdown == null || markdown.isBlank()) {
+      return List.of();
+    }
+    KnowledgeApi.MarkdownConversion converted = knowledge.parseMarkdown(markdown, List.of());
+    Map<String, Object> doc =
+        JsonUtils.fromJson(JsonUtils.toJson(converted.content().editor()), Map.class);
+    Object content = doc.get("content");
+    if (!(content instanceof List<?> list)) {
+      return List.of();
+    }
+    List<Map<String, Object>> result = new ArrayList<>(list.size());
+    for (Object item : list) {
+      if (item instanceof Map<?, ?> map) {
+        result.add((Map<String, Object>) map);
+      }
+    }
+    return List.copyOf(result);
+  }
+
   private static int candidateRepairs(ExecutionLease lease, boolean v2) {
     return v2 && lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2;
   }
@@ -744,11 +766,12 @@ public class DocumentCandidates {
                 store.renewExpiredProposal(
                     lease, id, version, staged.expiredProposalId(), proposal.id());
               } else {
-                store.save(
+                DocumentCandidate submitted =
                     candidate.toBuilder()
                         .state(CandidateState.SUBMITTED)
                         .proposalId(proposal.id())
-                        .build());
+                        .build();
+                store.save(submitted);
               }
               return new CandidateDecision(proposal, null);
             });

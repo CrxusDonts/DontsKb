@@ -111,6 +111,14 @@ public final class CandidateArtifacts {
           html.attributes().size().value(),
           html.attributes().externalResources().value());
     }
+    if (node instanceof AssetImageNode image) {
+      return List.of(
+          ArtifactKind.IMAGE.getCode(),
+          image.attributes().assetId().value(),
+          image.attributes().filename().value(),
+          image.attributes().mimeType().value(),
+          image.attributes().size().value());
+    }
     return null;
   }
 }

@@ -4,8 +4,10 @@ import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
+import com.donts.backend.agent.application.sandbox.port.WorkspaceArchives;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
@@ -23,61 +25,113 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 单任务沙箱装配与checkpoint时机；框架状态、业务回执和远端生命周期独立。
  */
 @Component
-@RequiredArgsConstructor
 public class SandboxExecution {
-  /**
-   * 受控正式SDK桥接。
-   */
+  /** 受控正式SDK桥接。 */
   private final E2bSessionBridge bridge;
 
-  /**
-   * 输入与不可变作品投影。
-   */
+  /** 输入与不可变作品投影。 */
   private final WorkspaceFiles workspace;
 
-  /**
-   * 只有正式保存才可恢复。
-   */
+  /** 只有正式保存才可恢复。 */
   private final WorkspaceCheckpoints checkpoints;
 
-  /**
-   * 沙箱任务的四个产品工具。
-   */
+  /** 沙箱任务的四个产品工具。 */
   private final CodeArtifactTools tools;
 
-  /**
-   * 产品交付完成判定。
-   */
+  /** 产品交付完成判定。 */
   private final CodeArtifacts code;
 
-  /**
-   * 生命周期与安全归档失败事实。
-   */
+  /** 生命周期与安全归档失败事实。 */
   private final SandboxRuns runs;
 
-  /**
-   * 固定个人技能的只读投影与撤销检查。
-   */
+  /** 固定个人技能的只读投影与撤销检查。 */
   private final SandboxSkills skills;
 
-  /**
-   * 七天运行事实存证。
-   */
+  /** 七天运行事实存证。 */
   private final SandboxRunArchives runArchives;
+
+  /** 工作区自动产物同步。 */
+  private final WorkspaceOutputs workspaceOutputs;
+
+  /** 工作区归档解包器。 */
+  private final WorkspaceArchives archives;
+
+  /** 工作台与材料同步增强工具。 */
+  private final WorkspaceSandboxTools workspaceTools;
+
+  /** 命令执行事件推送。 */
+  private final FencedExecutionHistory history;
+
+  @Autowired
+  public SandboxExecution(
+      E2bSessionBridge bridge,
+      WorkspaceFiles workspace,
+      WorkspaceCheckpoints checkpoints,
+      CodeArtifactTools tools,
+      CodeArtifacts code,
+      SandboxRuns runs,
+      SandboxSkills skills,
+      SandboxRunArchives runArchives,
+      WorkspaceOutputs workspaceOutputs,
+      WorkspaceArchives archives,
+      WorkspaceSandboxTools workspaceTools,
+      FencedExecutionHistory history) {
+    this.bridge = bridge;
+    this.workspace = workspace;
+    this.checkpoints = checkpoints;
+    this.tools = tools;
+    this.code = code;
+    this.runs = runs;
+    this.skills = skills;
+    this.runArchives = runArchives;
+    this.workspaceOutputs = workspaceOutputs;
+    this.archives = archives;
+    this.workspaceTools = workspaceTools;
+    this.history = history;
+  }
+
+  public SandboxExecution(
+      E2bSessionBridge bridge,
+      WorkspaceFiles workspace,
+      WorkspaceCheckpoints checkpoints,
+      CodeArtifactTools tools,
+      CodeArtifacts code,
+      SandboxRuns runs,
+      SandboxSkills skills,
+      SandboxRunArchives runArchives) {
+    this(
+        bridge,
+        workspace,
+        checkpoints,
+        tools,
+        code,
+        runs,
+        skills,
+        runArchives,
+        null,
+        null,
+        null,
+        null);
+  }
 
   public DemandSandbox demand(ExecutionLease lease) {
     List<CodeSkillView> frozen = skills.freeze(lease);
+    AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     DemandSandbox demand =
         new DemandSandbox(
-            () -> open(lease, frozen), skills.repository(lease, frozen), workspace.inputs(lease));
+            () -> open(lease, frozen, ref.get() == null ? null : ref.get().projectedMaterialIds()),
+            skills.repository(lease, frozen),
+            workspace.inputs(lease));
+    ref.set(demand);
     demand.configureRecovery(session -> recover(lease, session));
     return demand;
   }
@@ -85,8 +139,13 @@ public class SandboxExecution {
   public DemandSandbox demand(ExecutionLease lease, CapabilitySnapshot snapshot) {
     List<CodeSkillView> frozen = snapshot.skills();
     AgentSkillRepository repository = frozen.isEmpty() ? null : skills.repository(lease, frozen);
+    AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     DemandSandbox demand =
-        new DemandSandbox(() -> open(lease, frozen), repository, snapshot.executionInputs());
+        new DemandSandbox(
+            () -> open(lease, frozen, ref.get() == null ? null : ref.get().projectedMaterialIds()),
+            repository,
+            snapshot.executionInputs());
+    ref.set(demand);
     demand.configureRecovery(session -> recover(lease, session));
     return demand;
   }
@@ -111,17 +170,22 @@ public class SandboxExecution {
   }
 
   public E2bRunSession open(ExecutionLease lease) {
-    return open(lease, skills.freeze(lease));
+    return open(lease, skills.freeze(lease), null);
   }
 
-  private E2bRunSession open(ExecutionLease lease, List<CodeSkillView> frozen) {
+  private E2bRunSession open(
+      ExecutionLease lease, List<CodeSkillView> frozen, Set<String> projectedMaterialIds) {
     if (lease.kind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     E2bRunSession session = bridge.open(lease);
     try {
       Optional<List<WorkspaceFile>> restored = checkpoints.restore(lease);
-      workspace.importInputs(lease, session.sandbox());
+      Set<String> projected = workspace.importInputs(lease, session.sandbox());
+      if (projectedMaterialIds != null && projected != null) {
+        projectedMaterialIds.clear();
+        projectedMaterialIds.addAll(projected);
+      }
       skills.project(lease, session, frozen);
       if (restored.isPresent()) {
         for (WorkspaceFile file : restored.get()) {
@@ -131,6 +195,7 @@ public class SandboxExecution {
         workspace.importReuse(lease, session.sandbox());
       }
       session.sandbox().bindCheckpoints(checkpoints);
+      bindOutputSync(lease, session);
       return session;
     } catch (Exception failure) {
       session.close();
@@ -142,6 +207,36 @@ public class SandboxExecution {
       }
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_RESTORE_FAILED);
     }
+  }
+
+  private void bindOutputSync(ExecutionLease lease, E2bRunSession session) {
+    if (workspaceOutputs == null && history == null) {
+      return;
+    }
+    java.util.function.Consumer<byte[]> afterArchive =
+        archive -> {
+          if (workspaceOutputs != null && archives != null && archive != null) {
+            workspaceOutputs.syncFromArchive(
+                lease, session.getRun().id(), archives.unpack(archive));
+          }
+        };
+    java.util.function.Consumer<SandboxCommand> onCommand =
+        cmd -> {
+          if (history != null && cmd != null) {
+            history.fenced(
+                lease,
+                () -> {
+                  SandboxEventView event =
+                      SandboxEventView.builder()
+                          .kind(SandboxEventKind.SANDBOX_COMMAND)
+                          .command(SandboxCommandView.of(cmd))
+                          .build();
+                  history.sandboxEvent(lease, event);
+                  return null;
+                });
+          }
+        };
+    session.sandbox().bindOutputSync(afterArchive, onCommand);
   }
 
   public HarnessAgent harness(
@@ -157,6 +252,17 @@ public class SandboxExecution {
         call ->
             checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
     Toolkit attached = tools.attachV2(toolkit, lease, session, active, afterLoad);
+    WorkspaceSandboxTools effectiveWorkspaceTools = workspaceTools;
+    if (effectiveWorkspaceTools == null
+        && (snapshot.toolNames().contains(AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode())
+            || snapshot.toolNames().contains(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode()))) {
+      effectiveWorkspaceTools =
+          new WorkspaceSandboxTools(
+              workspaceOutputs, workspace, reactor.core.scheduler.Schedulers.boundedElastic());
+    }
+    if (effectiveWorkspaceTools != null) {
+      effectiveWorkspaceTools.attach(attached, lease, session, active, snapshot.toolNames());
+    }
     AssetArtifactDeliveryTarget target = new AssetArtifactDeliveryTarget(code, lease);
     AgentSkillRepository repository = session.getSkills();
     java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> beforeMutation =
@@ -164,7 +270,19 @@ public class SandboxExecution {
           if (!active.getAsBoolean()) {
             throw new CancellationException();
           }
-          if (!AgentTool.EXECUTE.getCode().equals(call.getToolUseBlock().getName())) {
+          if (AgentTool.EXECUTE.getCode().equals(call.getToolUseBlock().getName())) {
+            session
+                .current()
+                .ifPresent(
+                    current -> {
+                      try {
+                        workspace.syncMaterials(
+                            lease, current.sandbox(), session.projectedMaterialIds(), null);
+                      } catch (Exception ignored) {
+                        /* 增量材料同步失败不阻断已授权命令执行。 */
+                      }
+                    });
+          } else {
             checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
           }
         };
@@ -198,13 +316,22 @@ public class SandboxExecution {
     } catch (RuntimeException unavailable) {
       runs.checkpointFailed(lease.ownerId(), session.getRun().id());
     }
-    checkpoint(lease, session, "pause:" + lease.runId(), false);
+    byte[] archive = checkpoint(lease, session, "pause:" + lease.runId(), false);
+    if (archive != null && workspaceOutputs != null && archives != null) {
+      try {
+        workspaceOutputs.syncFromArchive(lease, session.getRun().id(), archives.unpack(archive));
+      } catch (RuntimeException ignored) {
+        /* 最终自动产物同步失败不阻断任务收尾。 */
+      }
+    }
   }
 
-  private void checkpoint(
+  private byte[] checkpoint(
       ExecutionLease lease, E2bRunSession session, String operation, boolean required) {
     try {
-      checkpoints.save(lease, session.getRun().id(), operation, session.sandbox().checkpoint());
+      byte[] archive = session.sandbox().checkpoint();
+      checkpoints.save(lease, session.getRun().id(), operation, archive);
+      return archive;
     } catch (BusinessException denied) {
       if (Set.of(
               ErrorCode.AGENT_LEASE_LOST,
@@ -217,6 +344,7 @@ public class SandboxExecution {
       if (required) {
         throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
       }
+      return null;
     } catch (Exception failed) {
       runs.checkpointFailed(lease.ownerId(), session.getRun().id());
       session.sandbox().recordFatal(failed);
@@ -224,6 +352,7 @@ public class SandboxExecution {
       if (required) {
         throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
       }
+      return null;
     }
   }
 }

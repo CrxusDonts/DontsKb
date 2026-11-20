@@ -325,4 +325,305 @@ class SandboxPersistenceTest {
           .isEmpty();
     }
   }
+
+  @Test
+  void v6WorkspaceEvolutionPersistsOutputsIdleRunsAllowInternetAndEvents() throws Exception {
+    var source =
+        new DriverManagerDataSource(
+            System.getenv("TEST_DATABASE_URL"),
+            System.getenv("TEST_DATABASE_USER"),
+            System.getenv("TEST_DATABASE_PASSWORD"));
+    Flyway.configure()
+        .dataSource(source)
+        .cleanDisabled(true)
+        .locations("classpath:db/migration")
+        .load()
+        .migrate();
+    String owner = UUID.randomUUID().toString();
+    String other = UUID.randomUUID().toString();
+    String conv = UUID.randomUUID().toString();
+    String task = UUID.randomUUID().toString();
+    String run = UUID.randomUUID().toString();
+    String asset1 = UUID.randomUUID().toString();
+    String asset2 = UUID.randomUUID().toString();
+    try (var c = source.getConnection();
+        var s = c.createStatement()) {
+      s.execute(
+          "INSERT INTO identity_accounts(id,username,password_hash) VALUES('"
+              + owner
+              + "','v6_owner_"
+              + owner.substring(0, 8)
+              + "','fixture'),('"
+              + other
+              + "','v6_other_"
+              + other.substring(0, 8)
+              + "','fixture')");
+      s.execute(
+          "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES('v6-model','openai-compatible','http://unused','server-primary') ON CONFLICT DO NOTHING");
+      s.execute(
+          "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES('v6-model','v6-model','unused','v6') ON CONFLICT DO NOTHING");
+      s.execute(
+          "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('"
+              + conv
+              + "','"
+              + owner
+              + "','"
+              + UUID.randomUUID()
+              + "','v6-test')");
+      s.execute(
+          "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,status,model_id,model_version) VALUES('"
+              + task
+              + "','"
+              + conv
+              + "','"
+              + owner
+              + "','"
+              + UUID.randomUUID()
+              + "','digest','v6-goal','v6-goal','running','v6-model','v6')");
+      s.execute(
+          "INSERT INTO agent_runs(id,task_id,fencing,status,lease_until) VALUES('"
+              + run
+              + "','"
+              + task
+              + "',1,'running',now()+interval '30 seconds')");
+      s.execute(
+          "INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at) VALUES('"
+              + asset1
+              + "','"
+              + owner
+              + "','agent/"
+              + owner
+              + "/v6/chart.png','chart.png','image/png',128,'"
+              + "a".repeat(64)
+              + "','stored',now()),('"
+              + asset2
+              + "','"
+              + owner
+              + "','agent/"
+              + owner
+              + "/v6/main.py','main.py','text/x-python',64,'"
+              + "b".repeat(64)
+              + "','stored',now())");
+    }
+    var config =
+        new Configuration(new Environment("sandbox-v6", new JdbcTransactionFactory(), source));
+    config.setMapUnderscoreToCamelCase(true);
+    config.setArgNameBasedConstructorAutoMapping(true);
+    config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+    config.addMapper(SandboxMapper.class);
+    config.addMapper(WorkspaceOutputMapper.class);
+    config.addMapper(
+        com.donts.backend.agent.infrastructure.persistence.serviceconfig.ToolServiceSettingsMapper
+            .class);
+    var sessions = new SqlSessionFactoryBuilder().build(config);
+    try (var session = sessions.openSession(true)) {
+      var serviceMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.serviceconfig
+                  .ToolServiceSettingsMapper.class);
+      serviceMapper.initialize(owner, "e2b");
+      assertThat(serviceMapper.lock(owner, "e2b")).isZero();
+      var e2bVersion =
+          com.donts.backend.agent.application.serviceconfig.dto.ToolServiceVersion.builder()
+              .id(UUID.randomUUID().toString())
+              .ownerId(owner)
+              .provider("e2b")
+              .revision(1)
+              .enabled(true)
+              .credential("enc-v1")
+              .templateId("tpl-v6")
+              .allowInternet(true)
+              .build();
+      serviceMapper.insert(e2bVersion);
+      assertThat(serviceMapper.advance(e2bVersion, 0)).isEqualTo(1);
+      var loadedE2b = serviceMapper.current(owner, "e2b");
+      assertThat(loadedE2b).isNotNull();
+      assertThat(loadedE2b.allowInternet()).isTrue();
+      assertThat(loadedE2b.templateId()).isEqualTo("tpl-v6");
+      assertThat(serviceMapper.version(owner, "e2b", e2bVersion.id()).allowInternet()).isTrue();
+
+      serviceMapper.initialize(owner, "tavily");
+      var badTavily =
+          com.donts.backend.agent.application.serviceconfig.dto.ToolServiceVersion.builder()
+              .id(UUID.randomUUID().toString())
+              .ownerId(owner)
+              .provider("tavily")
+              .revision(1)
+              .enabled(true)
+              .credential("enc-v1")
+              .allowInternet(true)
+              .build();
+      assertThatThrownBy(() -> serviceMapper.insert(badTavily))
+          .isInstanceOf(RuntimeException.class);
+
+      var agentMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+      var events =
+          new com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents(
+              agentMapper, new com.donts.backend.agent.infrastructure.events.EventSignal());
+      var sandboxes =
+          new MybatisSandboxStore(session.getMapper(SandboxMapper.class), agentMapper, events);
+      Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+      var sandbox =
+          SandboxRun.builder()
+              .credentialVersion(e2bVersion.id())
+              .id(UUID.randomUUID().toString())
+              .ownerId(owner)
+              .conversationId(conv)
+              .taskId(task)
+              .agentRunId(run)
+              .goalRevision(1)
+              .fencing(1)
+              .epoch(1)
+              .templateId("tpl-v6")
+              .operationId(UUID.randomUUID().toString())
+              .status("running")
+              .deadline(now.plusSeconds(600))
+              .executionStatus("succeeded")
+              .allowInternet(true)
+              .revision(1)
+              .build();
+      sandboxes.insert(sandbox);
+      var futureIdle = now.plusSeconds(300);
+      assertThat(
+              sandboxes.save(
+                  sandbox.toBuilder().status("idle").idleUntil(futureIdle).revision(2).build(), 1))
+          .isTrue();
+      var activeIdle = sandboxes.activeOwner(owner).orElseThrow();
+      assertThat(activeIdle.status()).isEqualTo("idle");
+      assertThat(activeIdle.conversationId()).isEqualTo(conv);
+      assertThat(activeIdle.allowInternet()).isTrue();
+      assertThat(activeIdle.idleUntil()).isEqualTo(futureIdle);
+      assertThat(sandboxes.cleanupCandidates()).noneMatch(r -> r.id().equals(sandbox.id()));
+      assertThatThrownBy(
+              () ->
+                  sandboxes.insert(
+                      sandbox.toBuilder()
+                          .id(UUID.randomUUID().toString())
+                          .operationId(UUID.randomUUID().toString())
+                          .status("creating")
+                          .build()))
+          .isInstanceOf(RuntimeException.class);
+
+      var expiredIdle = now.minusSeconds(10);
+      assertThat(
+              sandboxes.save(activeIdle.toBuilder().idleUntil(expiredIdle).revision(3).build(), 2))
+          .isTrue();
+      assertThat(sandboxes.cleanupCandidates()).anyMatch(r -> r.id().equals(sandbox.id()));
+      assertThat(sandboxes.claimCleanup(sandbox.id())).isPresent();
+      assertThat(
+              sandboxes.save(
+                  activeIdle.toBuilder().status("closed").idleUntil(null).revision(4).build(), 3))
+          .isTrue();
+
+      var outputs = new MybatisWorkspaceOutputStore(session.getMapper(WorkspaceOutputMapper.class));
+      var scriptOut =
+          WorkspaceOutputView.builder()
+              .id(UUID.randomUUID().toString())
+              .relativePath("main.py")
+              .workspacePath("main.py")
+              .fileName("main.py")
+              .role("source")
+              .contentType("text/x-python")
+              .size(64)
+              .sha256("b".repeat(64))
+              .assetId(asset2)
+              .sourceKind("auto_scan")
+              .createdAt(now)
+              .updatedAt(now)
+              .build();
+      var chartOut =
+          WorkspaceOutputView.builder()
+              .id(UUID.randomUUID().toString())
+              .relativePath("outputs/chart.png")
+              .workspacePath("outputs/chart.png")
+              .fileName("chart.png")
+              .role("output")
+              .contentType("image/png")
+              .size(128)
+              .sha256("a".repeat(64))
+              .assetId(asset1)
+              .sourceKind("explicit")
+              .createdAt(now)
+              .updatedAt(now)
+              .build();
+      outputs.upsert(owner, conv, task, 1, sandbox.id(), scriptOut);
+      outputs.upsert(owner, conv, task, 1, sandbox.id(), chartOut);
+      outputs.upsert(
+          owner,
+          conv,
+          task,
+          1,
+          sandbox.id(),
+          chartOut.toBuilder()
+              .role("source")
+              .sourceKind("auto_scan")
+              .updatedAt(now.plusSeconds(1))
+              .build());
+      var listed = outputs.list(owner, task, 1);
+      assertThat(listed).hasSize(2);
+      assertThat(listed.get(0).relativePath()).isEqualTo("outputs/chart.png");
+      assertThat(listed.get(0).role()).isEqualTo("output");
+      assertThat(listed.get(0).sourceKind()).isEqualTo("explicit");
+      assertThat(listed.get(1).relativePath()).isEqualTo("main.py");
+      assertThat(outputs.list(other, task, 1)).isEmpty();
+      assertThat(outputs.findByPath(owner, task, 1, "outputs/chart.png")).isPresent();
+      String promotedArtifact = UUID.randomUUID().toString();
+      outputs.markPromoted(
+          owner, task, 1, List.of("outputs/chart.png", "main.py"), promotedArtifact);
+      assertThat(
+              outputs
+                  .findByPath(owner, task, 1, "outputs/chart.png")
+                  .orElseThrow()
+                  .promotedCodeArtifactId())
+          .isEqualTo(promotedArtifact);
+
+      var taskRow = agentMapper.task(owner, task);
+      var outputEvent =
+          SandboxEventView.builder()
+              .kind(SandboxEventKind.WORKSPACE_OUTPUT)
+              .output(chartOut)
+              .build();
+      events.append(
+          taskRow,
+          SandboxEventKind.WORKSPACE_OUTPUT,
+          com.donts.backend.agent.application.conversation.dto.EventPayload.builder()
+              .sandbox(outputEvent)
+              .build());
+      var cmdView =
+          SandboxCommandView.builder()
+              .callId("cmd-1")
+              .state("succeeded")
+              .command("python3 main.py")
+              .exitCode(0)
+              .durationMs(42L)
+              .build();
+      var cmdEvent =
+          SandboxEventView.builder()
+              .kind(SandboxEventKind.SANDBOX_COMMAND)
+              .command(cmdView)
+              .build();
+      events.append(
+          taskRow,
+          SandboxEventKind.SANDBOX_COMMAND,
+          com.donts.backend.agent.application.conversation.dto.EventPayload.builder()
+              .sandbox(cmdEvent)
+              .build());
+      try (Connection check = source.getConnection();
+          PreparedStatement query =
+              check.prepareStatement(
+                  "SELECT kind FROM agent_events WHERE task_id=? ORDER BY sequence ASC")) {
+        query.setString(1, task);
+        List<String> kinds = new ArrayList<>();
+        try (ResultSet rs = query.executeQuery()) {
+          while (rs.next()) {
+            kinds.add(rs.getString(1));
+          }
+        }
+        assertThat(kinds)
+            .containsSubsequence("sandbox_state", "workspace_output", "sandbox_command");
+      }
+    }
+  }
 }

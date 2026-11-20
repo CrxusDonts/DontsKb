@@ -52,6 +52,8 @@ public class E2bSessionBridge {
     if (!create && !SandboxRunStatus.RUNNING.getCode().equals(run.status())) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_CREATION_UNKNOWN);
     }
+    boolean firstHandoff = run.reusedFromRunId() != null;
+    String decryptRunId = firstHandoff ? run.reusedFromRunId() : run.id();
     E2bExecutionSession session = null;
     try {
       SandboxSessionSpec spec =
@@ -63,7 +65,8 @@ public class E2bSessionBridge {
               .deadline(run.taskDeadline() == null ? run.deadline() : run.taskDeadline())
               .mayCreate(create)
               .serializedState(
-                  create ? null : vault.open(run.ownerId(), run.id(), run.sealedState()))
+                  create ? null : vault.open(run.ownerId(), decryptRunId, run.sealedState()))
+              .allowInternet(run.allowInternet())
               .build();
       session = runtime.prepare(spec);
       session.start();
@@ -73,6 +76,16 @@ public class E2bSessionBridge {
       SandboxRun saved;
       runs.running(lease, run.id());
       Sandbox admin = session.projector();
+      if (firstHandoff) {
+        ExecResult reset =
+            admin.exec(
+                null,
+                "rm -rf /home/user/workspace/inputs && install -d -o root -g root -m 0555 /home/user/workspace/inputs",
+                15);
+        if (!reset.ok()) {
+          throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_INVALID);
+        }
+      }
       saved =
           runs.confirmedConnection(
               lease, run.id(), session.remoteId(), sealed, session.verifiedEndAt());

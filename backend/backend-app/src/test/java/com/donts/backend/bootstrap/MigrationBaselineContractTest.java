@@ -17,6 +17,7 @@ class MigrationBaselineContractTest {
             "V2__account_username_at_sign.sql",
             "V3__agent_web_material_capacity.sql",
             "V4__architecture_evolution.sql",
-            "V5__agent_document_workflows.sql");
+            "V5__agent_document_workflows.sql",
+            "V6__agent_sandbox_workspace_evolution.sql");
   }
 }

@@ -14,10 +14,15 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 import java.util.concurrent.CancellationException;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
@@ -53,6 +58,9 @@ public class DocumentArtifacts {
    * 幂等键复合分隔符。
    */
   private static final String KEY_DELIMITER = ":";
+
+  /** PNG 扩展名常量。 */
+  private static final String EXT_PNG = "png";
 
   /**
    * 保存作品状态和预算。
@@ -133,8 +141,19 @@ public class DocumentArtifacts {
   }
 
   private static long reservation(ArtifactCommand command) {
+    if (command.kind() == ArtifactKind.IMAGE) {
+      return command.imageBytes() == null ? 0 : command.imageBytes().length;
+    }
     return (command.source() == null ? 0 : command.source().getBytes(StandardCharsets.UTF_8).length)
-        + (command.kind() == ArtifactKind.HTML ? 0 : 20 * 1024 * 1024);
+        + (command.kind() == ArtifactKind.HTML ? 10 * 1024 * 1024 : 20 * 1024 * 1024);
+  }
+
+  private static String hashBytes(byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
   }
 
   private static String key(DocumentArtifact artifact, String part) {
@@ -174,6 +193,14 @@ public class DocumentArtifacts {
           "content",
           List.of(Map.of(FIELD_TYPE, textType, textType, command.source())));
     }
+    if (command.kind() == ArtifactKind.IMAGE) {
+      attrs.put(TiptapAttributes.ASSET_ID, source.id());
+      attrs.put(TiptapAttributes.FILENAME, source.fileName());
+      attrs.put(TiptapAttributes.MIME_TYPE, source.contentType());
+      attrs.put(TiptapAttributes.SIZE, source.size());
+      attrs.put(TiptapAttributes.ALT, command.alt() != null ? command.alt() : title);
+      return Map.of(FIELD_TYPE, EditorNodeType.ASSET_IMAGE.getCode(), FIELD_ATTRS, attrs);
+    }
     attrs.put(TiptapAttributes.TITLE, title);
     if (command.kind() == ArtifactKind.DRAWIO) {
       attrs.put(TiptapAttributes.SOURCE_ASSET_ID, source.id());
@@ -212,73 +239,23 @@ public class DocumentArtifacts {
     }
     DocumentArtifact finished;
     try {
-      ValidatedSource source =
-          sources.validate(command.kind(), command.source(), command.externalResources());
       AssetUploadApi uploader = upload.getIfAvailable();
       if (uploader == null) {
         throw problem(ArtifactIssueCode.DEPENDENCY_UNAVAILABLE, "私有资产服务未启用，作品不能发布READY。");
       }
-      List<RenderedPage> rendered =
-          command.kind() == ArtifactKind.HTML
-              ? List.of()
-              : renderer.render(lease, command.kind(), source);
-      if (command.kind() != ArtifactKind.HTML
-          && rendered.size()
-              != (command.kind() == ArtifactKind.MERMAID ? 1 : source.pages().size())) {
-        throw problem(ArtifactIssueCode.RENDER_CONTENT_FAILED, "未取得全部页面，不能发布部分作品。");
+      if (command.kind() == ArtifactKind.IMAGE) {
+        ValidatedImage checked = validateImageBytes(command.imageBytes());
+        work = markUploading(lease, started);
+        finished = finishImageUpload(lease, work, command, checked, uploader);
+      } else {
+        ValidatedSource source =
+            sources.validate(command.kind(), command.source(), command.externalResources());
+        boolean renderHtml =
+            v2 && command.kind() == ArtifactKind.HTML && renderer.supportsHtmlRender(lease);
+        List<RenderedPage> rendered = renderArtifactPages(lease, command, source, renderHtml);
+        work = markUploading(lease, started);
+        finished = finishSourceUpload(lease, work, command, source, rendered, renderHtml, uploader);
       }
-      byte[] bytes = source.source().getBytes(StandardCharsets.UTF_8);
-      work = started.toBuilder().uploadStarted(true).build();
-      DocumentArtifact uploading = work;
-      tasks.fenced(
-          lease,
-          () -> {
-            store.save(uploading);
-            return true;
-          });
-      String suffix =
-          switch (command.kind()) {
-            case HTML -> "html";
-            case DRAWIO -> "drawio";
-            case MERMAID -> "mmd";
-          };
-      String mime =
-          command.kind() == ArtifactKind.HTML
-              ? MediaType.TEXT_HTML_VALUE
-              : MediaType.TEXT_PLAIN_VALUE;
-      AssetApi.AssetView asset =
-          upload(uploader, lease.ownerId(), key(work, "source"), "作品." + suffix, mime, bytes);
-      List<ArtifactPage> pages = new ArrayList<>();
-      long total = bytes.length;
-      int index = 0;
-      for (RenderedPage page : rendered) {
-        tasks.fenced(lease, () -> true);
-        AssetApi.AssetView png =
-            upload(
-                uploader,
-                lease.ownerId(),
-                key(work, "page-" + index++),
-                "预览.png",
-                MediaType.IMAGE_PNG_VALUE,
-                page.png());
-        pages.add(new ArtifactPage(page.name(), png.id(), page.width(), page.height()));
-        total += page.png().length;
-      }
-      if (total > work.reservedBytes()) {
-        throw problem(ArtifactIssueCode.ARTIFACT_BUDGET_EXHAUSTED, "作品实际字节超过已保留预算。");
-      }
-      Map<String, Object> node = node(command, asset, pages);
-      finished =
-          work.toBuilder()
-              .state(ArtifactState.READY)
-              .sourceAssetId(asset.id())
-              .sourceHash(hash(source.source()))
-              .pages(pages)
-              .node(node)
-              .warnings(source.warnings())
-              .issues(List.of())
-              .reservedBytes(total)
-              .build();
     } catch (ArtifactUploadPending pending) {
       finished =
           work.toBuilder()
@@ -320,6 +297,202 @@ public class DocumentArtifacts {
           return result;
         });
   }
+
+  private DocumentArtifact markUploading(ExecutionLease lease, DocumentArtifact started) {
+    DocumentArtifact uploading = started.toBuilder().uploadStarted(true).build();
+    tasks.fenced(
+        lease,
+        () -> {
+          store.save(uploading);
+          return true;
+        });
+    return uploading;
+  }
+
+  private List<RenderedPage> renderArtifactPages(
+      ExecutionLease lease, ArtifactCommand command, ValidatedSource source, boolean renderHtml) {
+    if (command.kind() == ArtifactKind.HTML && !renderHtml) {
+      return List.of();
+    }
+    List<RenderedPage> rendered = renderer.render(lease, command.kind(), source);
+    int expected = command.kind() == ArtifactKind.DRAWIO ? source.pages().size() : 1;
+    if (rendered.size() != expected) {
+      throw problem(ArtifactIssueCode.RENDER_CONTENT_FAILED, "未取得全部页面，不能发布部分作品。");
+    }
+    return rendered;
+  }
+
+  private DocumentArtifact finishSourceUpload(
+      ExecutionLease lease,
+      DocumentArtifact work,
+      ArtifactCommand command,
+      ValidatedSource source,
+      List<RenderedPage> rendered,
+      boolean renderHtml,
+      AssetUploadApi uploader) {
+    byte[] bytes = source.source().getBytes(StandardCharsets.UTF_8);
+    String suffix =
+        switch (command.kind()) {
+          case HTML -> "html";
+          case DRAWIO -> "drawio";
+          case MERMAID -> "mmd";
+          case IMAGE -> EXT_PNG;
+        };
+    String mime =
+        command.kind() == ArtifactKind.HTML
+            ? MediaType.TEXT_HTML_VALUE
+            : MediaType.TEXT_PLAIN_VALUE;
+    AssetApi.AssetView asset =
+        upload(uploader, lease.ownerId(), key(work, "source"), "作品." + suffix, mime, bytes);
+    List<ArtifactPage> pages = new ArrayList<>();
+    long total = bytes.length;
+    int index = 0;
+    for (RenderedPage page : rendered) {
+      tasks.fenced(lease, () -> true);
+      AssetApi.AssetView png =
+          upload(
+              uploader,
+              lease.ownerId(),
+              key(work, "page-" + index++),
+              "预览." + EXT_PNG,
+              MediaType.IMAGE_PNG_VALUE,
+              page.png());
+      pages.add(new ArtifactPage(page.name(), png.id(), page.width(), page.height()));
+      total += page.png().length;
+    }
+    if (total > work.reservedBytes()) {
+      throw problem(ArtifactIssueCode.ARTIFACT_BUDGET_EXHAUSTED, "作品实际字节超过已保留预算。");
+    }
+    List<com.donts.backend.knowledge.api.edit.MarkdownWarning> warnings =
+        renderHtml
+            ? source.warnings().stream()
+                .filter(w -> !HtmlWarningCode.HTML_STRUCTURE_ONLY.getCode().equals(w.code()))
+                .toList()
+            : source.warnings();
+    Map<String, Object> node = node(command, asset, pages);
+    return work.toBuilder()
+        .state(ArtifactState.READY)
+        .sourceAssetId(asset.id())
+        .sourceHash(hash(source.source()))
+        .pages(pages)
+        .node(node)
+        .warnings(warnings)
+        .issues(List.of())
+        .reservedBytes(total)
+        .build();
+  }
+
+  private ValidatedImage validateImageBytes(byte[] bytes) {
+    if (bytes == null || bytes.length == 0) {
+      throw problem(ArtifactIssueCode.SOURCE_ENCODING_INVALID, "图片字节不能为空。");
+    }
+    if (bytes.length > 6 * 1024 * 1024) {
+      throw problem(ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED, "图片超过 6 MiB 限制。");
+    }
+    return inspectImage(bytes);
+  }
+
+  private DocumentArtifact finishImageUpload(
+      ExecutionLease lease,
+      DocumentArtifact uploading,
+      ArtifactCommand command,
+      ValidatedImage checked,
+      AssetUploadApi uploader) {
+    byte[] bytes = command.imageBytes();
+    String safeFileName =
+        command.fileName() != null && !command.fileName().isBlank()
+            ? command.fileName()
+            : "image." + checked.extension();
+    AssetApi.AssetView asset =
+        upload(
+            uploader,
+            lease.ownerId(),
+            key(uploading, "source"),
+            safeFileName,
+            checked.mime(),
+            bytes);
+    String pageName =
+        command.title() != null && !command.title().isBlank() ? command.title() : safeFileName;
+    List<ArtifactPage> pages =
+        List.of(new ArtifactPage(pageName, asset.id(), checked.width(), checked.height()));
+    Map<String, Object> node = node(command, asset, pages);
+    return uploading.toBuilder()
+        .state(ArtifactState.READY)
+        .sourceAssetId(asset.id())
+        .sourceHash(hashBytes(bytes))
+        .pages(pages)
+        .node(node)
+        .warnings(List.of())
+        .issues(List.of())
+        .reservedBytes(bytes.length)
+        .build();
+  }
+
+  private static ValidatedImage inspectImage(byte[] bytes) {
+    try (ImageInputStream stream =
+        ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+      Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
+      if (!readers.hasNext()) {
+        throw new IOException("Unsupported image format");
+      }
+      ImageReader reader = readers.next();
+      try {
+        reader.setInput(stream);
+        String format =
+            reader.getFormatName() == null ? "" : reader.getFormatName().toLowerCase(Locale.ROOT);
+        String mime;
+        String ext;
+        switch (format) {
+          case EXT_PNG -> {
+            mime = MediaType.IMAGE_PNG_VALUE;
+            ext = EXT_PNG;
+          }
+          case "jpeg", "jpg" -> {
+            mime = MediaType.IMAGE_JPEG_VALUE;
+            ext = "jpg";
+          }
+          case "gif" -> {
+            mime = MediaType.IMAGE_GIF_VALUE;
+            ext = "gif";
+          }
+          case "webp" -> {
+            mime = "image/webp";
+            ext = "webp";
+          }
+          default -> throw new IOException("Unsupported image format: " + format);
+        }
+        int width = reader.getWidth(0);
+        int height = reader.getHeight(0);
+        if (width < 1
+            || height < 1
+            || width > 4096
+            || height > 4096
+            || (long) width * height > 16_000_000L) {
+          throw new IOException("Image dimensions out of bounds");
+        }
+        if (reader.read(0) == null) {
+          throw new IOException("Unreadable image");
+        }
+        return new ValidatedImage(mime, ext, width, height);
+      } finally {
+        reader.dispose();
+      }
+    } catch (IOException | RuntimeException invalid) {
+      throw problem(
+          ArtifactIssueCode.RENDER_CONTENT_FAILED,
+          "仅支持合法且有界的 PNG/JPEG/WEBP/GIF 位图（<=4096px、<=16M像素）。");
+    }
+  }
+
+  /**
+   * 经真实字节解码校验的位图元数据。
+   *
+   * @param mime 真实图片媒体类型
+   * @param extension 规范扩展名
+   * @param width 实测像素宽度
+   * @param height 实测像素高度
+   */
+  private record ValidatedImage(String mime, String extension, int width, int height) {}
 
   private DocumentArtifact begin(
       ExecutionLease lease, String call, ArtifactCommand command, String hash, boolean v2) {

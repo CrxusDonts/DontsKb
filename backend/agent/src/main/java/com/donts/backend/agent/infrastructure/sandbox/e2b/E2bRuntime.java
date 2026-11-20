@@ -44,7 +44,8 @@ public class E2bRuntime {
       throw new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
     }
     E2bCreatePolicy policy =
-        new E2bCreatePolicy(spec.operationId(), spec.mayCreate(), spec.deadline());
+        new E2bCreatePolicy(
+            spec.operationId(), spec.mayCreate(), spec.deadline(), spec.allowInternet());
     OkHttpClient http =
         new OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)

@@ -167,7 +167,15 @@ public enum AgentTool {
   /**
    * 加载受信任的固定个人技能。
    */
-  LOAD_SKILL("load_skill_through_path", "加载可信技能");
+  LOAD_SKILL("load_skill_through_path", "加载可信技能"),
+  /**
+   * 主动推送工作区文件至右侧工作台产物区。
+   */
+  PUBLISH_WORKSPACE_OUTPUT("publish_workspace_output", "发布工作区产物"),
+  /**
+   * 按需将新读取的文章和收集材料同步进沙箱 inputs/。
+   */
+  SYNC_MATERIALS_TO_SANDBOX("sync_materials_to_sandbox", "同步阅读材料进沙箱");
 
   /**
    * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。

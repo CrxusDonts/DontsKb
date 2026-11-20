@@ -13,6 +13,11 @@ public enum TaskFileArea {
   INPUTS("inputs", "冻结输入"),
 
   /**
+   * 任务工作区自动采集或主动发布的不可变产物。
+   */
+  OUTPUTS("outputs", "任务工作区产物"),
+
+  /**
    * 任务单次沙箱临时运行产物。
    */
   RUNS("runs", "临时运行"),

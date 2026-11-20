@@ -62,11 +62,15 @@ public final class NativeArtifactSources implements ArtifactSources {
         || !StandardCharsets.UTF_8.newEncoder().canEncode(source)) {
       throw issue(ArtifactIssueCode.SOURCE_ENCODING_INVALID, "源码必须是非空、无NUL的完整UTF-8文本。");
     }
+    if (kind == ArtifactKind.IMAGE) {
+      throw issue(ArtifactIssueCode.SOURCE_ENCODING_INVALID, "图片作品必须通过沙箱路径提供原始位图字节。");
+    }
     int maximum =
         switch (kind) {
           case MERMAID -> 65536;
           case DRAWIO -> 2 * 1024 * 1024;
           case HTML -> 5 * 1024 * 1024;
+          case IMAGE -> 6 * 1024 * 1024;
         };
     if (source.getBytes(StandardCharsets.UTF_8).length > maximum
         || kind == ArtifactKind.MERMAID && source.length() > 50000) {
@@ -76,6 +80,7 @@ public final class NativeArtifactSources implements ArtifactSources {
       case DRAWIO -> new ValidatedSource(source, new DrawioSourceReader().pages(source), List.of());
       case MERMAID -> new ValidatedSource(source, List.of(), List.of());
       case HTML -> html(source, externalResources);
+      case IMAGE -> throw issue(ArtifactIssueCode.SOURCE_ENCODING_INVALID, "图片作品仅接受位图字节。");
     };
   }
 }

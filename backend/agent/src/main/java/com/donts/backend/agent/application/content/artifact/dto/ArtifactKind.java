@@ -23,9 +23,14 @@ public enum ArtifactKind {
   DRAWIO("drawio", "draw.io整图"),
 
   /**
-   * 只做结构校验的私有HTML作品。
+   * 只做结构校验的私有HTML作品（具备E2B能力时自动附加离线视觉截图）。
    */
-  HTML("html", "HTML作品");
+  HTML("html", "HTML作品"),
+
+  /**
+   * 由沙箱生成的受控位图作品（PNG/JPEG/WEBP/GIF），入库后绑定为原生 assetImage 块。
+   */
+  IMAGE("image", "图片作品");
 
   /**
    * 全量受支持作品类型编码列表。

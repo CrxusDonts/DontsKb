@@ -45,6 +45,12 @@ public final class AgentToolNames {
   /** 加载个人技能工具。 */
   public static final String LOAD_SKILL_THROUGH_PATH = "load_skill_through_path";
 
+  /** 主动将沙箱文件推送至右侧工作台产物视图。 */
+  public static final String PUBLISH_WORKSPACE_OUTPUT = "publish_workspace_output";
+
+  /** 将任务中途新读取的文章/收集材料及图片同步进沙箱 inputs/。 */
+  public static final String SYNC_MATERIALS_TO_SANDBOX = "sync_materials_to_sandbox";
+
   /** 读取文章特殊块源码工具。 */
   public static final String READ_BLOCK_SOURCE = "read_block_source";
 
@@ -138,7 +144,9 @@ public final class AgentToolNames {
           COMMIT_CODE_ARTIFACT,
           FIND_CODE_ARTIFACTS,
           LOAD_CODE_ARTIFACT,
-          LOAD_SKILL_THROUGH_PATH);
+          LOAD_SKILL_THROUGH_PATH,
+          PUBLISH_WORKSPACE_OUTPUT,
+          SYNC_MATERIALS_TO_SANDBOX);
 
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =

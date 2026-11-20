@@ -89,7 +89,10 @@ public class MybatisSandboxStore implements SandboxStore {
         run.operationId(),
         run.status(),
         run.deadline(),
-        JsonUtils.toJson(run));
+        JsonUtils.toJson(run),
+        run.conversationId(),
+        run.idleUntil(),
+        run.allowInternet());
     event(run);
   }
 
@@ -103,7 +106,8 @@ public class MybatisSandboxStore implements SandboxStore {
                 run.status(),
                 revision,
                 JsonUtils.toJson(run),
-                run.deadline())
+                run.deadline(),
+                run.idleUntil())
             == 1;
     if (changed) {
       event(run);
@@ -115,6 +119,12 @@ public class MybatisSandboxStore implements SandboxStore {
     return mapper.cleanupCandidates().stream()
         .map(s -> JsonUtils.fromJson(s, SandboxRun.class))
         .toList();
+  }
+
+  @Override
+  public Optional<com.donts.backend.agent.application.task.dto.TaskView> task(
+      String owner, String task) {
+    return Optional.ofNullable(tasks.task(owner, task)).map(TaskRow::view);
   }
 
   private void lock(SandboxRun run) {

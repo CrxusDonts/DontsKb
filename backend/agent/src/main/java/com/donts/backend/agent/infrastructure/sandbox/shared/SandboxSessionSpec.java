@@ -14,6 +14,7 @@ import lombok.Builder;
  * @param serializedState 仅内存中的SDK连接状态，诊断不输出
  * @param readTimeout     单次读取上限
  * @param callTimeout     单次调用上限
+ * @param allowInternet   是否允许沙箱访问公网；默认false禁网
  */
 @Builder(toBuilder = true)
 public record SandboxSessionSpec(
@@ -25,7 +26,8 @@ public record SandboxSessionSpec(
     boolean mayCreate,
     String serializedState,
     Duration readTimeout,
-    Duration callTimeout) {
+    Duration callTimeout,
+    boolean allowInternet) {
   public SandboxSessionSpec {
     Objects.requireNonNull(deadline);
     Objects.requireNonNull(ownerId);

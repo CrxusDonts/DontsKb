@@ -36,6 +36,9 @@ public final class E2bRunSession implements AutoCloseable {
   /** 会话持有期间的独立期限核验。 */
   private SandboxLeaseRenewal renewal;
 
+  /** 已转入会话热保持时标记，防止后续 close() 误杀已分离的远端实例。 */
+  private volatile boolean detached;
+
   /** 即使模型请求长时间没有工具I/O，仍按原任务围栏检查实例期限。 */
   void startRenewal(com.donts.backend.agent.application.task.dto.ExecutionLease lease) {
     if (run.taskDeadline() == null) {
@@ -59,8 +62,32 @@ public final class E2bRunSession implements AutoCloseable {
     return SandboxContext.builder().externalSandbox(sandbox).build();
   }
 
+  /** 若本次运行干净结束且符合热保持条件，释放本地网络句柄而不终止远端实例。 */
+  public boolean detachForIdle(
+      com.donts.backend.agent.application.task.dto.ExecutionLease lease,
+      java.time.Duration idleTtl) {
+    try {
+      sandbox.throwIfFailed();
+    } catch (RuntimeException failed) {
+      return false;
+    }
+    if (renewal != null) {
+      renewal.close();
+    }
+    boolean parked = runs.parkIdle(lease, run.id(), idleTtl);
+    if (parked) {
+      detached = true;
+      execution.close(() -> {});
+      return true;
+    }
+    return false;
+  }
+
   @Override
   public void close() {
+    if (detached) {
+      return;
+    }
     if (renewal != null) {
       renewal.close();
     }

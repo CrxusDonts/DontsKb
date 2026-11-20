@@ -39,12 +39,48 @@ public final class ArtifactReferences {
   private static final String FIELD_ATTRS = "attrs";
 
   /**
-   * 模型引用 READY 作品时允许覆盖且不篡改源文件声明的排版属性白名单。
+   * 各类作品引用允许覆盖的排版属性白名单；严格对齐 TiptapNodes 节点属性契约。
+   */
+  private static final Map<ArtifactKind, Set<String>> OVERRIDABLE_BY_KIND =
+      Map.of(
+          ArtifactKind.IMAGE,
+          Set.of(
+              TiptapAttributes.BLOCK_ID,
+              TiptapAttributes.ALT,
+              TiptapAttributes.WIDTH_PERCENT,
+              TiptapAttributes.ALIGNMENT,
+              TiptapAttributes.BLOCK_HEIGHT),
+          ArtifactKind.HTML,
+          Set.of(
+              TiptapAttributes.BLOCK_ID,
+              TiptapAttributes.TITLE,
+              TiptapAttributes.CAPTION,
+              TiptapAttributes.HEIGHT,
+              TiptapAttributes.WIDTH_PERCENT,
+              TiptapAttributes.ALIGNMENT,
+              TiptapAttributes.BLOCK_HEIGHT),
+          ArtifactKind.DRAWIO,
+          Set.of(
+              TiptapAttributes.BLOCK_ID,
+              TiptapAttributes.TITLE,
+              TiptapAttributes.WIDTH_PERCENT,
+              TiptapAttributes.ALIGNMENT,
+              TiptapAttributes.BLOCK_HEIGHT),
+          ArtifactKind.MERMAID,
+          Set.of(
+              TiptapAttributes.BLOCK_ID,
+              TiptapAttributes.WIDTH_PERCENT,
+              TiptapAttributes.ALIGNMENT,
+              TiptapAttributes.BLOCK_HEIGHT));
+
+  /**
+   * replace_artifact 替换源字段时应剥离的全部排版覆盖属性集合。
    */
   private static final Set<String> OVERRIDABLE_ATTRS =
       Set.of(
           TiptapAttributes.BLOCK_ID,
           TiptapAttributes.TITLE,
+          TiptapAttributes.ALT,
           TiptapAttributes.CAPTION,
           TiptapAttributes.HEIGHT,
           TiptapAttributes.WIDTH_PERCENT,
@@ -61,37 +97,77 @@ public final class ArtifactReferences {
       return input;
     }
     if (NODE_ARTIFACT.equals(map.get(FIELD_TYPE))) {
-      if (!Set.of(FIELD_TYPE, FIELD_ARTIFACT_ID, FIELD_ATTRS).containsAll(map.keySet())) {
-        throw failure();
-      }
-      String id = text(map, FIELD_ARTIFACT_ID);
-      if (map.containsKey(FIELD_ATTRS) && !(map.get(FIELD_ATTRS) instanceof Map<?, ?>)) {
-        throw failure();
-      }
-      DocumentArtifact artifact =
-          ready.stream()
-              .filter(a -> a.id().equals(id) && a.state() == ArtifactState.READY)
-              .findFirst()
-              .orElseThrow(ArtifactReferences::failure);
-      Map<String, Object> node = new LinkedHashMap<>(artifact.node());
-      Map<String, Object> attrs =
-          new LinkedHashMap<>((Map<String, Object>) node.getOrDefault(FIELD_ATTRS, Map.of()));
-      if (map.get(FIELD_ATTRS) instanceof Map<?, ?> overrides) {
-        for (Map.Entry<?, ?> entry : overrides.entrySet()) {
-          if (!OVERRIDABLE_ATTRS.contains(entry.getKey())) {
-            throw failure();
-          }
-          attrs.put((String) entry.getKey(), entry.getValue());
-        }
-      }
-      node.put(FIELD_ATTRS, attrs);
-      return node;
+      return resolveArtifactNode(map, ready);
     }
     Map<String, Object> result = new LinkedHashMap<>();
     for (Map.Entry<?, ?> entry : map.entrySet()) {
       result.put((String) entry.getKey(), resolve(entry.getValue(), ready));
     }
     return result;
+  }
+
+  private static Map<String, Object> resolveArtifactNode(
+      Map<?, ?> map, List<DocumentArtifact> ready) {
+    if (!Set.of(FIELD_TYPE, FIELD_ARTIFACT_ID, FIELD_ATTRS).containsAll(map.keySet())) {
+      throw failure();
+    }
+    String id = text(map, FIELD_ARTIFACT_ID);
+    if (map.containsKey(FIELD_ATTRS) && !(map.get(FIELD_ATTRS) instanceof Map<?, ?>)) {
+      throw failure();
+    }
+    DocumentArtifact artifact =
+        ready.stream()
+            .filter(a -> a.id().equals(id) && a.state() == ArtifactState.READY)
+            .findFirst()
+            .orElseThrow(ArtifactReferences::failure);
+    Map<String, Object> node = new LinkedHashMap<>(artifact.node());
+    Map<String, Object> attrs =
+        new LinkedHashMap<>((Map<String, Object>) node.getOrDefault(FIELD_ATTRS, Map.of()));
+    if (map.get(FIELD_ATTRS) instanceof Map<?, ?> overrides) {
+      ArtifactKind effectiveKind =
+          artifact.kind() != null ? artifact.kind() : inferKind(node.get(FIELD_TYPE));
+      applyOverrides(effectiveKind, overrides, attrs);
+    }
+    node.put(FIELD_ATTRS, attrs);
+    return node;
+  }
+
+  private static ArtifactKind inferKind(Object nodeType) {
+    if (EditorNodeType.ASSET_IMAGE.getCode().equals(nodeType)) {
+      return ArtifactKind.IMAGE;
+    }
+    if (EditorNodeType.HTML_EMBED.getCode().equals(nodeType)) {
+      return ArtifactKind.HTML;
+    }
+    if (EditorNodeType.DIAGRAM.getCode().equals(nodeType)) {
+      return ArtifactKind.DRAWIO;
+    }
+    if (EditorNodeType.CODE_BLOCK.getCode().equals(nodeType)) {
+      return ArtifactKind.MERMAID;
+    }
+    return null;
+  }
+
+  private static void applyOverrides(
+      ArtifactKind kind, Map<?, ?> overrides, Map<String, Object> attrs) {
+    Set<String> allowed =
+        kind == null ? Set.of() : OVERRIDABLE_BY_KIND.getOrDefault(kind, Set.of());
+    for (Map.Entry<?, ?> entry : overrides.entrySet()) {
+      Object key = entry.getKey();
+      if (TiptapAttributes.ALT.equals(key) && kind != ArtifactKind.IMAGE) {
+        if ((kind == ArtifactKind.HTML || kind == ArtifactKind.DRAWIO)
+            && !overrides.containsKey(TiptapAttributes.TITLE)
+            && entry.getValue() instanceof String altText
+            && !altText.isBlank()) {
+          attrs.put(TiptapAttributes.TITLE, altText);
+        }
+        continue;
+      }
+      if (!allowed.contains(key)) {
+        throw failure();
+      }
+      attrs.put((String) key, entry.getValue());
+    }
   }
 
   public static Object edits(Object input, List<DocumentArtifact> ready, DocumentContent before) {

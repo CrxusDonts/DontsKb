@@ -69,6 +69,7 @@ public class SandboxController {
             .modelRequests(limits.modelRequests())
             .toolCalls(limits.toolCalls())
             .activeMillis(limits.activeMillis())
+            .internetEnabled(availability.internetEnabled(session.ownerId()))
             .build();
     return ApiResponse.success(view);
   }

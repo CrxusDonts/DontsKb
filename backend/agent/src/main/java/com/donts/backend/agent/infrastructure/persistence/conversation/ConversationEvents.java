@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.conversation;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
@@ -39,16 +40,30 @@ public class ConversationEvents {
    */
   private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
 
+  /**
+   * 可选注入的私有资产只读查询边界，用于投影任务视图时的本地输入文件摘要。
+   */
+  private final ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets;
+
   public ConversationEvents(AgentMapper mapper, EventSignal signal) {
-    this(mapper, signal, null);
+    this(mapper, signal, null, null);
+  }
+
+  public ConversationEvents(
+      AgentMapper mapper, EventSignal signal, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    this(mapper, signal, temporaryAssets, null);
   }
 
   @Autowired
   public ConversationEvents(
-      AgentMapper mapper, EventSignal signal, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+      AgentMapper mapper,
+      EventSignal signal,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets) {
     this.mapper = mapper;
     this.signal = signal;
     this.temporaryAssets = temporaryAssets;
+    this.ownedAssets = ownedAssets;
   }
 
   /**
@@ -129,6 +144,7 @@ public class ConversationEvents {
    */
   public void appendTask(TaskRow task, ConversationEventKind kind) {
     TaskRow saved = mapper.task(task.getOwnerId(), task.getId());
-    append(task, kind, new EventPayload(TaskRow.resolveView(saved, temporaryAssets), null, null));
+    TaskView resolved = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
+    append(task, kind, new EventPayload(resolved, null, null));
   }
 }

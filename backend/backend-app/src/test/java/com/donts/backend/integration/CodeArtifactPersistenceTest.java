@@ -36,6 +36,7 @@ class CodeArtifactPersistenceTest {
   @Autowired CodeArtifactQuery query;
   @Autowired AssetApi assets;
   @Autowired IdentityApi identity;
+  @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired JdbcTemplate jdbc;
   @Autowired CodeSkills skills;
 
@@ -52,6 +53,7 @@ class CodeArtifactPersistenceTest {
                 "code-" + UUID.randomUUID().toString().substring(0, 8), "isolated-code-password")
             .id();
     var session = SandboxDatabase.liveSession(owner);
+    SandboxDatabase.configureDefaultModel(modelProfiles, owner);
     var conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
     var model = new ModelView("contract-model", "deterministic", "contract-v1", true, "responses");
     var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "代码归档");
@@ -154,6 +156,7 @@ class CodeArtifactPersistenceTest {
                 "isolated-code-password")
             .id();
     var session = SandboxDatabase.liveSession(owner);
+    SandboxDatabase.configureDefaultModel(modelProfiles, owner);
     var conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
     var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "checkpoint");
     sandboxes.activate(owner, task.id(), "fixed-template");

@@ -40,8 +40,9 @@ class SandboxE2bRuntimeTest {
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    String templateId = availability.templateId("owner");
     when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
-    when(store.template(any(), any())).thenReturn(availability.templateId("owner"));
+    when(store.template(any(), any())).thenReturn(templateId);
     when(store.epoch(any(), any())).thenReturn(1);
     when(store.remainingMillis(any(), any())).thenReturn(600000L);
     var current = new AtomicReference<SandboxRun>();
@@ -216,5 +217,179 @@ class SandboxE2bRuntimeTest {
     }
     assertThat(current.get().status()).isEqualTo("closed");
     assertThat(current.get().remoteId()).isNotBlank();
+  }
+
+  @Test
+  void newTemplateDepsHtmlRenderAndIdleHandoffWorkEndToEnd() throws Exception {
+    var properties = new SandboxProperties();
+    var connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections(
+            System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
+    var availability = new OwnerSandboxAvailability(connections, properties);
+    properties.setStateMasterKey(Base64.getEncoder().encodeToString(new byte[32]));
+    String templateId = availability.templateId("owner");
+    var store = mock(SandboxStore.class);
+    var tasks = mock(TaskStore.class);
+    var identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
+    when(store.template(any(), any())).thenReturn(templateId);
+    when(store.epoch(any(), any())).thenReturn(1);
+    when(store.remainingMillis(any(), any())).thenReturn(600000L);
+    var runsById = new java.util.concurrent.ConcurrentHashMap<String, SandboxRun>();
+    when(store.activeOwner(any()))
+        .thenAnswer(
+            c ->
+                runsById.values().stream()
+                    .filter(r -> !r.status().equals("closed") && !r.status().equals("failed"))
+                    .findFirst());
+    when(store.find(any(), any()))
+        .thenAnswer(c -> Optional.ofNullable(runsById.get(c.getArgument(1, String.class))));
+    doAnswer(
+            c -> {
+              SandboxRun inserted = c.getArgument(0);
+              runsById.put(inserted.id(), inserted);
+              return null;
+            })
+        .when(store)
+        .insert(any());
+    when(store.save(any(), anyLong()))
+        .thenAnswer(
+            c -> {
+              SandboxRun updated = c.getArgument(0);
+              runsById.put(updated.id(), updated);
+              return true;
+            });
+    var control = new E2bControlClient(connections);
+    var runs = new SandboxRuns(tasks, store, identity, availability, control, Clock.systemUTC());
+    var commandLedger = mock(SandboxCommands.class);
+    when(commandLedger.begin(any(), any(), any(), any(), any()))
+        .thenAnswer(
+            c ->
+                SandboxCommand.builder()
+                    .callId(c.getArgument(2))
+                    .inputHash(c.getArgument(3))
+                    .state("dispatched")
+                    .build());
+    var bridge =
+        new E2bSessionBridge(
+            new E2bRuntime(connections, control),
+            runs,
+            store,
+            new SandboxStateVault(properties),
+            commandLedger);
+    String owner = UUID.randomUUID().toString();
+    String conversation = UUID.randomUUID().toString();
+    var lease1 =
+        ExecutionLease.builder()
+            .ownerId(owner)
+            .conversationId(conversation)
+            .taskId(UUID.randomUUID().toString())
+            .runId(UUID.randomUUID().toString())
+            .sessionDigest("test-digest")
+            .fencing(1)
+            .goalRevision(1)
+            .build();
+    var lease2 =
+        ExecutionLease.builder()
+            .ownerId(owner)
+            .conversationId(conversation)
+            .taskId(UUID.randomUUID().toString())
+            .runId(UUID.randomUUID().toString())
+            .sessionDigest("test-digest")
+            .fencing(1)
+            .goalRevision(1)
+            .build();
+    String firstRemote;
+    String firstRunId;
+    try {
+      try (var session1 = bridge.open(lease1)) {
+        session1.sandbox().bindCheckpoints(mock(WorkspaceCheckpoints.class));
+        firstRemote = session1.getRun().remoteId();
+        firstRunId = session1.getRun().id();
+        var deps =
+            session1
+                .sandbox()
+                .exec(
+                    null,
+                    "python3 -c 'import pypdf,pdfplumber,openpyxl,docx,pptx,bs4,lxml,markdown,tabulate,scipy,duckdb,seaborn,yaml;print(\"DEPS_OK\")' && command -v jq pdftotext zip unzip >/dev/null && echo CLI_OK",
+                    30);
+        assertThat(deps.ok()).as("deps stderr: %s", deps.stderr()).isTrue();
+        assertThat(deps.stdout()).contains("DEPS_OK").contains("CLI_OK");
+
+        var writeOut =
+            session1
+                .sandbox()
+                .exec(
+                    null, "printf 'hello-output' > outputs/smoke.txt && cat outputs/smoke.txt", 10);
+        assertThat(writeOut.ok()).isTrue();
+        assertThat(writeOut.stdout()).contains("hello-output");
+
+        session1
+            .sandbox()
+            .projectReadOnly("inputs/stale.txt", "stale".getBytes(StandardCharsets.UTF_8));
+
+        String htmlJson =
+            com.donts.backend.common.json.JsonUtils.toJson(
+                Map.of(
+                    "kind",
+                    "html",
+                    "name",
+                    "SmokeHTML",
+                    "source",
+                    "<!doctype html><html><body><h1>中文HTML预览</h1><img src='https://example.invalid/blocked.png'></body></html>"));
+        session1
+            .sandbox()
+            .uploadFile("render-input.json", htmlJson.getBytes(StandardCharsets.UTF_8));
+        var rendered =
+            session1
+                .sandbox()
+                .exec(
+                    null,
+                    "node /opt/dontskb-render/render.cjs < render-input.json > render-output.json && python3 -c 'import json,base64;d=json.load(open(\"render-output.json\"));assert d.get(\"externalBlocked\") is True, d;png=base64.b64decode(d[\"pages\"][0][\"png\"]);assert png.startswith(b\"\\x89PNG\\r\\n\\x1a\\n\"), len(png);print(\"HTML_RENDER_OK\",len(png))'",
+                    30);
+        assertThat(rendered.ok())
+            .as("render stderr: %s stdout: %s", rendered.stderr(), rendered.stdout())
+            .isTrue();
+        assertThat(rendered.stdout()).contains("HTML_RENDER_OK");
+
+        assertThat(session1.detachForIdle(lease1, java.time.Duration.ofMinutes(5))).isTrue();
+      }
+      assertThat(runsById.get(firstRunId).status()).isEqualTo("idle");
+
+      try (var session2 = bridge.open(lease2)) {
+        session2.sandbox().bindCheckpoints(mock(WorkspaceCheckpoints.class));
+        assertThat(session2.getRun().remoteId()).isEqualTo(firstRemote);
+        assertThat(session2.getRun().id()).isNotEqualTo(firstRunId);
+        var verify =
+            session2
+                .sandbox()
+                .exec(null, "test ! -f inputs/stale.txt && cat outputs/smoke.txt", 15);
+        assertThat(verify.ok()).isTrue();
+        assertThat(verify.stdout()).contains("hello-output");
+      }
+      assertThat(runsById.values()).allSatisfy(r -> assertThat(r.status()).isEqualTo("closed"));
+      var http =
+          new okhttp3.OkHttpClient.Builder()
+              .proxy(java.net.Proxy.NO_PROXY)
+              .followRedirects(false)
+              .build();
+      try {
+        var request =
+            new okhttp3.Request.Builder()
+                .url("https://api.e2b.app/sandboxes/" + firstRemote)
+                .header("X-API-Key", System.getenv("TEST_E2B_API_KEY"))
+                .build();
+        try (var response = http.newCall(request).execute()) {
+          assertThat(response.code()).isEqualTo(404);
+        }
+      } finally {
+        http.dispatcher().executorService().shutdown();
+        http.connectionPool().evictAll();
+      }
+    } finally {
+      control.close();
+    }
   }
 }

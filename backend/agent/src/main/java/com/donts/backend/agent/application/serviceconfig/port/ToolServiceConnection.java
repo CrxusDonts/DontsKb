@@ -9,13 +9,24 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * @param version 不可变版本标识
  * @param apiKey 仅请求内存持有的解密Key
  * @param templateId E2B模板标识
+ * @param allowInternet 仅E2B有效；是否允许沙箱访问互联网
  */
 public record ToolServiceConnection(
     String ownerId,
     ToolServiceProvider provider,
     String version,
     @JsonIgnore String apiKey,
-    String templateId) {
+    String templateId,
+    boolean allowInternet) {
+  public ToolServiceConnection(
+      String ownerId,
+      ToolServiceProvider provider,
+      String version,
+      String apiKey,
+      String templateId) {
+    this(ownerId, provider, version, apiKey, templateId, false);
+  }
+
   @Override
   public String toString() {
     return "ToolServiceConnection[provider=" + provider + ", version=" + version + "]";

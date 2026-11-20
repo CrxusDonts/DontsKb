@@ -46,6 +46,11 @@ public enum RenderStage {
   DRAWIO_RENDER("drawio_render", "Draw.io 渲染阶段"),
 
   /**
+   * HTML 隔离页面渲染阶段。
+   */
+  HTML_RENDER("html_render", "HTML 渲染阶段"),
+
+  /**
    * 渲染结果截图采集阶段。
    */
   CAPTURE("capture", "截图采集阶段");

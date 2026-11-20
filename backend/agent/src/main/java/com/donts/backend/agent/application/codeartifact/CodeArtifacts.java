@@ -311,6 +311,88 @@ public class CodeArtifacts {
     return store.list(owner, query, "", limit);
   }
 
+  /**
+   * 从任务已持久化的工作区不可变资产一键发布正式代码作品版本，按 operationId 幂等。
+   */
+  @org.springframework.transaction.annotation.Transactional
+  public CodeArtifactSummary promoteFromWorkspace(
+      String ownerId,
+      String taskId,
+      String conversationId,
+      long goalRevision,
+      String templateId,
+      String executionStatus,
+      String operationId,
+      CodeArtifactManifest manifest,
+      List<CodeArtifactFile> deliveredFiles) {
+    if (operationId == null
+        || operationId.isBlank()
+        || templateId == null
+        || templateId.isBlank()
+        || deliveredFiles == null
+        || deliveredFiles.isEmpty()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    try {
+      UUID.fromString(operationId);
+    } catch (IllegalArgumentException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    CodeArtifactManifest frozen = manifest.toBuilder().templateId(templateId).build();
+    String hash =
+        hash(
+            JsonUtils.toCanonicalJson(Map.of("promote", frozen, "operationId", operationId))
+                .getBytes(StandardCharsets.UTF_8));
+    Optional<CodeArtifactVersion> duplicate = store.operation(ownerId, taskId, operationId);
+    if (duplicate.isPresent()) {
+      if (!hash.equals(store.operationHash(ownerId, taskId, operationId))) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return CodeArtifactSummary.of(duplicate.get());
+    }
+    String artifactId = UUID.randomUUID().toString();
+    store.create(new CodeArtifactHeader(artifactId, ownerId, frozen.title(), 0, 0));
+    int version = store.allocate(ownerId, artifactId);
+    String draftId = UUID.randomUUID().toString();
+    String normalizedExec =
+        SandboxExecutionStatus.SUCCEEDED.getCode().equals(executionStatus)
+                || SandboxExecutionStatus.FAILED.getCode().equals(executionStatus)
+            ? executionStatus
+            : SandboxExecutionStatus.NOT_RUN.getCode();
+    String receiptOp =
+        UUID.nameUUIDFromBytes(("publish:" + draftId).getBytes(StandardCharsets.UTF_8)).toString();
+    CodeArtifactReceipt receipt =
+        new CodeArtifactReceipt(receiptOp, artifactId, version, taskId, clock.instant());
+    CodeArtifactVersion published =
+        CodeArtifactVersion.builder()
+            .id(draftId)
+            .ownerId(ownerId)
+            .taskId(taskId)
+            .conversationId(conversationId)
+            .runId(taskId)
+            .goalRevision(goalRevision)
+            .artifactId(artifactId)
+            .version(version)
+            .baseVersion(0)
+            .manifest(frozen)
+            .manifestHash(hash)
+            .files(deliveredFiles)
+            .state(CodeArtifactState.PUBLISHED.getCode())
+            .executionStatus(normalizedExec)
+            .receipt(receipt)
+            .createdAt(clock.instant())
+            .build();
+    store.insert(published);
+    for (CodeArtifactFile file : deliveredFiles) {
+      store.file(ownerId, draftId, file);
+    }
+    if (!store.advance(ownerId, artifactId, 0, version, frozen.title())) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    store.bindOperation(ownerId, taskId, operationId, hash, draftId);
+    return CodeArtifactSummary.of(published);
+  }
+
   public void requireSettled(ExecutionLease lease) {
     List<CodeArtifactVersion> current =
         store.task(lease.ownerId(), lease.taskId()).stream()

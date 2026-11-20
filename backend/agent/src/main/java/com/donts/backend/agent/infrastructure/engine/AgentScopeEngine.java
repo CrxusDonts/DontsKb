@@ -182,24 +182,39 @@ public class AgentScopeEngine implements AgentEngine {
     }
     try (SandboxLeaseWatch watch = new SandboxLeaseWatch(keepRunning);
         DemandSandbox session = sandboxExecution.demand(lease, snapshot)) {
+      boolean cleanPause = false;
       try {
-        return executeLease(
-            lease,
-            delta,
-            () -> {
-              if (!keepRunning.getAsBoolean()) {
-                return false;
-              }
-              sandboxExecution.authorize(lease, session);
-              return true;
-            },
-            session,
-            snapshot);
+        AgentExecutionOutcome outcome =
+            executeLease(
+                lease,
+                delta,
+                () -> {
+                  if (!keepRunning.getAsBoolean()) {
+                    return false;
+                  }
+                  sandboxExecution.authorize(lease, session);
+                  return true;
+                },
+                session,
+                snapshot);
+        cleanPause = true;
+        return outcome;
+      } catch (ApprovalRequiredException approval) {
+        cleanPause = true;
+        throw approval;
       } finally {
         try {
           sandboxExecution.finish(lease, session);
         } catch (Exception stopped) {
+          cleanPause = false;
           /* 失租、撤销或停止时不提交新检查点，远端仍由外层强制关闭。 */
+        }
+        if (cleanPause && keepRunning.getAsBoolean()) {
+          try {
+            session.parkIdle(lease, Duration.ofMinutes(5));
+          } catch (RuntimeException ignored) {
+            /* 热保持失败时由 try-with-resources 正常关闭远端实例。 */
+          }
         }
       }
     }
@@ -453,7 +468,7 @@ public class AgentScopeEngine implements AgentEngine {
       return sandboxExecution.harness(
           model,
           guarded,
-          unifiedToolkit(lease, keepRunning, snapshot),
+          unifiedToolkit(lease, keepRunning, snapshot, session),
           execution,
           lease,
           session,
@@ -461,16 +476,33 @@ public class AgentScopeEngine implements AgentEngine {
           snapshot);
     }
     return HarnessFactory.agent(
-        model, guarded, unifiedToolkit(lease, keepRunning, snapshot), execution, snapshot);
+        model, guarded, unifiedToolkit(lease, keepRunning, snapshot, null), execution, snapshot);
   }
 
   private Toolkit unifiedToolkit(
-      ExecutionLease lease, BooleanSupplier active, CapabilitySnapshot snapshot) {
+      ExecutionLease lease,
+      BooleanSupplier active,
+      CapabilitySnapshot snapshot,
+      DemandSandbox session) {
     Toolkit toolkit = knowledgeTools.toolkit(lease);
+    Toolkit candidates =
+        session == null
+            ? candidateTools.toolkit(lease, active)
+            : candidateTools.toolkit(lease, active, session);
+    if (candidates == null && session != null) {
+      candidates = candidateTools.toolkit(lease, active);
+    }
+    Toolkit artifacts =
+        session == null
+            ? artifactTools.toolkit(lease, active, snapshot.artifactKinds())
+            : artifactTools.toolkit(lease, active, snapshot.artifactKinds(), session);
+    if (artifacts == null && session != null) {
+      artifacts = artifactTools.toolkit(lease, active, snapshot.artifactKinds());
+    }
     List<Toolkit> sources =
         List.of(
-            candidateTools.toolkit(lease, active),
-            artifactTools.toolkit(lease, active, snapshot.artifactKinds()),
+            candidates,
+            artifacts,
             captureTools.toolkit(lease),
             mcpTools.toolkit(lease),
             actionTools.toolkit(lease),

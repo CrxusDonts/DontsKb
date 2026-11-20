@@ -15,6 +15,7 @@ import lombok.Builder;
  * @param modelRequests     沙箱任务单预算轮次模型上限
  * @param toolCalls         沙箱任务单预算轮次工具上限
  * @param activeMillis      当前账号新预算轮次生效的主动执行毫秒
+ * @param internetEnabled   当前账号E2B设置是否允许沙箱访问互联网
  */
 @Builder
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -28,7 +29,8 @@ public record SandboxCapabilityView(
     int maxOwnerSandboxes,
     int modelRequests,
     int toolCalls,
-    long activeMillis) {
+    long activeMillis,
+    boolean internetEnabled) {
   public SandboxCapabilityView {
     missing = List.copyOf(missing);
   }

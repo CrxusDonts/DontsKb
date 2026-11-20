@@ -87,11 +87,24 @@ public final class FencedSandbox implements ManagedSandbox {
   /** 命令后快照先于完成账本；恢复与投影结束后由产品装配绑定。 */
   private WorkspaceCheckpoints checkpoints;
 
+  /** 命令后自动工作区产物同步回调（零额外远端扫描）。 */
+  private java.util.function.Consumer<byte[]> afterArchiveListener;
+
+  /** 命令执行完成后用于追加终端事件的可选回调。 */
+  private java.util.function.Consumer<SandboxCommand> commandListener;
+
   public void bindCheckpoints(WorkspaceCheckpoints checkpoints) {
     if (this.checkpoints != null) {
       throw new IllegalStateException("Checkpoints already bound");
     }
     this.checkpoints = Objects.requireNonNull(checkpoints);
+  }
+
+  public void bindOutputSync(
+      java.util.function.Consumer<byte[]> afterArchive,
+      java.util.function.Consumer<SandboxCommand> onCommand) {
+    this.afterArchiveListener = afterArchive;
+    this.commandListener = onCommand;
   }
 
   public FencedSandbox(
@@ -257,7 +270,8 @@ public final class FencedSandbox implements ManagedSandbox {
     }
     int requested = timeout == null || timeout <= 0 ? 30 : Math.min(timeout, 60);
     int limit = (int) Math.min(remaining, requested);
-    SandboxCommand tracked = track(context, command, requested);
+    Instant startedAt = Instant.now();
+    SandboxCommand tracked = track(context, command, requested, startedAt);
     if (tracked != null && tracked.exitCode() != null) {
       checkpoints.requireCommandCheckpoint(lease, tracked.callId());
       runs.execution(
@@ -276,21 +290,27 @@ public final class FencedSandbox implements ManagedSandbox {
       ExecResult failed =
           bounded(
               new ExecResult(exited.getExitCode(), exited.getStdout(), exited.getStderr(), false));
-      record(tracked, failed);
+      record(tracked, failed, startedAt);
       runs.execution(lease, run.id(), SandboxExecutionStatus.FAILED.getCode());
       throw exited;
     } catch (Exception lostResponse) {
       if (tracked != null) {
+        Instant finishedAt = Instant.now();
         SandboxCommand unknown =
-            tracked.toBuilder().state(SandboxCommandState.UNKNOWN.getCode()).build();
+            tracked.toBuilder()
+                .state(SandboxCommandState.UNKNOWN.getCode())
+                .finishedAt(finishedAt)
+                .durationMs(Math.max(0L, Duration.between(startedAt, finishedAt).toMillis()))
+                .build();
         commands.finish(lease, run.id(), unknown);
+        notifyCommand(unknown);
       }
       runs.unknown(lease.ownerId(), run.id(), SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN.getCode());
       SandboxFailure unknown = new SandboxFailure(SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN);
       recordFatal(unknown);
       throw unknown;
     }
-    record(tracked, result);
+    record(tracked, result, startedAt);
     authorize();
     if (tracked != null) {
       runs.execution(
@@ -319,7 +339,8 @@ public final class FencedSandbox implements ManagedSandbox {
     }
   }
 
-  private SandboxCommand track(RuntimeContext context, String command, int requested) {
+  private SandboxCommand track(
+      RuntimeContext context, String command, int requested, Instant startedAt) {
     if (context == null || context.get(COMMAND) == null) {
       return null;
     }
@@ -333,13 +354,23 @@ public final class FencedSandbox implements ManagedSandbox {
     if (checkpoints == null) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
     }
-    return commands.begin(lease, run.id(), call, hash, () -> saveCheckpoint("before:" + call));
+    String boundedCommand = boundedCommand(command);
+    Runnable before = () -> saveCheckpoint("before:" + call);
+    SandboxCommand started =
+        commands.begin(lease, run.id(), call, hash, boundedCommand, startedAt, before);
+    if (started == null) {
+      started = commands.begin(lease, run.id(), call, hash, before);
+    }
+    return started;
   }
 
-  private void record(SandboxCommand tracked, ExecResult result) {
+  private void record(SandboxCommand tracked, ExecResult result, Instant startedAt) {
     if (tracked == null) {
       return;
     }
+    Instant finishedAt = Instant.now();
+    Instant start = tracked.startedAt() != null ? tracked.startedAt() : startedAt;
+    long durationMs = Math.max(0L, Duration.between(start, finishedAt).toMillis());
     SandboxCommand received =
         tracked.toBuilder()
             .state(
@@ -350,12 +381,46 @@ public final class FencedSandbox implements ManagedSandbox {
             .stdout(result.stdout())
             .stderr(result.stderr())
             .truncated(result.truncated())
+            .durationMs(durationMs)
+            .finishedAt(finishedAt)
             .build();
-    saveCheckpoint("after:" + tracked.callId());
+    byte[] archive = saveCheckpoint("after:" + tracked.callId());
     commands.finish(lease, run.id(), received);
+    notifyCommand(received);
+    if (archive != null && afterArchiveListener != null) {
+      try {
+        afterArchiveListener.accept(archive);
+      } catch (RuntimeException ignored) {
+        /* 产物自动采集失败不阻断已确认的命令结果。 */
+      }
+    }
   }
 
-  private void saveCheckpoint(String operation) {
+  private void notifyCommand(SandboxCommand command) {
+    if (commandListener != null) {
+      try {
+        commandListener.accept(command);
+      } catch (RuntimeException ignored) {
+        /* 事件推送异常不破坏已提交的命令账本。 */
+      }
+    }
+  }
+
+  private static String boundedCommand(String command) {
+    if (command == null) {
+      return null;
+    }
+    if (command.length() <= 4096) {
+      return command;
+    }
+    int end = 4096;
+    if (Character.isHighSurrogate(command.charAt(end - 1))) {
+      end--;
+    }
+    return command.substring(0, end);
+  }
+
+  private byte[] saveCheckpoint(String operation) {
     try {
       String fingerprint = operation.startsWith("before:") ? fingerprint() : null;
       if (fingerprint != null) {
@@ -371,8 +436,11 @@ public final class FencedSandbox implements ManagedSandbox {
                 throw new IllegalStateException("Workspace checkpoint unavailable", failure);
               }
             });
+        return null;
       } else {
-        checkpoints.save(lease, run.id(), operation, checkpoint());
+        byte[] archive = checkpoint();
+        checkpoints.save(lease, run.id(), operation, archive);
+        return archive;
       }
     } catch (BusinessException denied) {
       if (Set.of(

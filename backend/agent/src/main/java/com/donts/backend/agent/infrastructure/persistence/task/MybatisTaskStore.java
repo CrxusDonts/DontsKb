@@ -119,6 +119,9 @@ public class MybatisTaskStore implements TaskStore {
   /** 可选注入的临时对象维护边界，用于按批次核验沙箱检查点的可恢复状态。 */
   private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
 
+  /** 可选注入的私有资产只读查询边界，用于按批次投影任务挂载的本地输入文件摘要。 */
+  private final ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets;
+
   public MybatisTaskStore(
       AgentMapper mapper,
       ConversationEvents events,
@@ -133,12 +136,46 @@ public class MybatisTaskStore implements TaskStore {
       TaskContextFreezer workingSets,
       ObjectProvider<SessionModelAdmission> modelSelections,
       ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
+    this(
+        mapper,
+        events,
+        approvals,
+        connections,
+        models,
+        toolServices,
+        sandboxes,
+        sandboxAdmissions,
+        capabilityAdmission,
+        executionPolicies,
+        workingSets,
+        modelSelections,
+        temporaryAssets,
+        null);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public MybatisTaskStore(
+      AgentMapper mapper,
+      ConversationEvents events,
+      ApprovalMapper approvals,
+      McpConnectionStore connections,
+      ModelBindingMapper models,
+      ToolServiceConnections toolServices,
+      SandboxStore sandboxes,
+      SandboxTemplateResolver sandboxAdmissions,
+      TaskCapabilityAdmission capabilityAdmission,
+      ExecutionPolicyAccess executionPolicies,
+      TaskContextFreezer workingSets,
+      ObjectProvider<SessionModelAdmission> modelSelections,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets) {
     this.sandboxes = sandboxes;
     this.sandboxAdmissions = sandboxAdmissions;
     this.capabilityAdmission = capabilityAdmission;
     this.executionPolicies = executionPolicies;
     this.modelSelections = modelSelections;
     this.temporaryAssets = temporaryAssets;
+    this.ownedAssets = ownedAssets;
     this.mapper = mapper;
     this.events = events;
     this.approvals = approvals;
@@ -266,7 +303,7 @@ public class MybatisTaskStore implements TaskStore {
     // 在同一可重复读快照中读取会话序号与任务投影，作为后续增量订阅基线。
     ConversationView c = requireConversation(owner, id);
     List<TaskRow> rows = mapper.tasks(id);
-    List<TaskView> resolved = TaskRow.resolveViews(owner, rows, temporaryAssets);
+    List<TaskView> resolved = TaskRow.resolveViews(owner, rows, temporaryAssets, ownedAssets);
     StreamMessagePages pages = new StreamMessagePages(mapper);
     List<TaskView> taskViews = new ArrayList<>(rows.size());
     for (int i = 0; i < rows.size(); i++) {
@@ -864,7 +901,7 @@ public class MybatisTaskStore implements TaskStore {
   }
 
   private TaskView taskView(TaskRow row) {
-    return TaskRow.resolveView(row, temporaryAssets);
+    return TaskRow.resolveView(row, temporaryAssets, ownedAssets);
   }
 
   private ConversationView requireConversation(String owner, String id) {

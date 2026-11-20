@@ -11,6 +11,7 @@ import lombok.Builder;
  * @param enabled 此版本是否启用
  * @param credential 带版本的加密Key
  * @param templateId E2B模板标识
+ * @param allowInternet 仅E2B有效；是否允许沙箱访问互联网
  */
 @Builder
 public record ToolServiceVersion(
@@ -20,7 +21,8 @@ public record ToolServiceVersion(
     long revision,
     boolean enabled,
     @JsonIgnore String credential,
-    String templateId) {
+    String templateId,
+    boolean allowInternet) {
   @Override
   public String toString() {
     return "ToolServiceVersion[id=" + id + ", provider=" + provider + "]";

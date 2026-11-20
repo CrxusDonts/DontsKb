@@ -53,6 +53,14 @@ public final class DemandSandbox implements ManagedSandbox {
    */
   private volatile boolean closed;
 
+  /** 当前运行会话已投影进 inputs/ 的冻结材料 ID 集合（用于中途增量同步）。 */
+  private final java.util.Set<String> projectedMaterialIds =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  public java.util.Set<String> projectedMaterialIds() {
+    return projectedMaterialIds;
+  }
+
   public DemandSandbox(Supplier<E2bRunSession> factory) {
     this(factory, null, ExecutionInputs.empty());
   }
@@ -135,6 +143,21 @@ public final class DemandSandbox implements ManagedSandbox {
   @Override
   public void shutdown() {
     close();
+  }
+
+  /** 正常结束时将活跃沙箱转入会话热保持，跳过关闭时的远端终止。 */
+  public synchronized boolean parkIdle(
+      com.donts.backend.agent.application.task.dto.ExecutionLease lease,
+      java.time.Duration idleTtl) {
+    if (closed || session == null || failure.get() != null) {
+      return false;
+    }
+    if (session.detachForIdle(lease, idleTtl)) {
+      closed = true;
+      session = null;
+      return true;
+    }
+    return false;
   }
 
   @Override

@@ -35,6 +35,12 @@ public final class TaskToolCatalog {
   /** 放弃作品需要作品能力。 */
   private static final String DISCARD_ARTIFACT = "discard_document_artifact";
 
+  /** 增量引入的工作台与材料同步沙箱工具（旧快照可不含）。 */
+  private static final Set<String> OPTIONAL_SANDBOX =
+      Set.of(
+          AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode(),
+          AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode());
+
   private TaskToolCatalog() {}
 
   public static Set<String> expected(CapabilitySnapshot snapshot) {
@@ -52,6 +58,8 @@ public final class TaskToolCatalog {
     if (snapshot.skills().isEmpty()) {
       sandbox.remove(LOAD_SKILL);
     }
+    Set<String> sandboxRequired = new HashSet<>(sandbox);
+    sandboxRequired.removeAll(OPTIONAL_SANDBOX);
     Set<String> sandboxActual = new HashSet<>(names);
     sandboxActual.retainAll(AgentToolCatalog.SANDBOX_NAMES);
     if (!allowed.containsAll(names)
@@ -65,7 +73,9 @@ public final class TaskToolCatalog {
         || (snapshot.artifactKinds().isEmpty()
             ? !disjoint(names, ARTIFACT)
             : !names.containsAll(ARTIFACT))
-        || (snapshot.sandboxEnabled() ? !sandboxActual.equals(sandbox) : !sandboxActual.isEmpty())
+        || (snapshot.sandboxEnabled()
+            ? (!sandbox.containsAll(sandboxActual) || !sandboxActual.containsAll(sandboxRequired))
+            : !sandboxActual.isEmpty())
         || (!snapshot.sandboxEnabled() && !snapshot.skills().isEmpty())) {
       throw new IllegalStateException("Invalid task tool catalog");
     }

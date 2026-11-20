@@ -11,6 +11,9 @@ import lombok.Builder;
  * @param artifactId        修正原作品身份
  * @param expectedVersion   修正CAS版本
  * @param title             显示标题
+ * @param imageBytes        沙箱读取的原始图片字节（仅 kind=IMAGE 使用）
+ * @param fileName          图片展示文件名（仅 kind=IMAGE 使用）
+ * @param alt               图片替代文本（仅 kind=IMAGE 使用）
  */
 @Builder(toBuilder = true)
 public record ArtifactCommand(
@@ -19,7 +22,20 @@ public record ArtifactCommand(
     boolean externalResources,
     String artifactId,
     Integer expectedVersion,
-    String title) {
+    String title,
+    byte[] imageBytes,
+    String fileName,
+    String alt) {
+  public ArtifactCommand(
+      ArtifactKind kind,
+      String source,
+      boolean externalResources,
+      String artifactId,
+      Integer expectedVersion,
+      String title) {
+    this(kind, source, externalResources, artifactId, expectedVersion, title, null, null, null);
+  }
+
   @Override
   public String toString() {
     return "ArtifactCommand[kind=" + kind + ",source=REDACTED]";

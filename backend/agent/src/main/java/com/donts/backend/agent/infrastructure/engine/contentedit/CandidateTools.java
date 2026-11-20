@@ -13,11 +13,14 @@ import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.CandidateView;
 import com.donts.backend.agent.application.content.dto.CorrectionEvidence;
 import com.donts.backend.agent.application.content.dto.ModelReference;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
+import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -31,12 +34,15 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -69,6 +75,25 @@ public class CandidateTools {
 
   /** 协议字段 body。 */
   private static final String FIELD_BODY = "body";
+
+  /** 协议字段 markdownSandboxPath（从沙箱工作区直接读取 Markdown 文件）。 */
+  private static final String FIELD_MARKDOWN_SANDBOX_PATH = "markdownSandboxPath";
+
+  /** 协议字段 parentBlockId。 */
+  private static final String FIELD_PARENT_BLOCK_ID = "parentBlockId";
+
+  /** 协议字段 beforeBlockId。 */
+  private static final String FIELD_BEFORE_BLOCK_ID = "beforeBlockId";
+
+  /** 沙箱 Markdown 块插入编辑操作类型。 */
+  private static final String OP_INSERT_MARKDOWN_FROM_SANDBOX = "insert_markdown_from_sandbox";
+
+  /** 沙箱 Markdown 字节上限 512 KiB。 */
+  private static final int MAX_SANDBOX_MARKDOWN_BYTES = 512 * 1024;
+
+  /** Markdown 中嵌入已准备作品的固定语法：![alt](dontskb-artifact:<ref>)。 */
+  private static final Pattern ARTIFACT_EMBED_PATTERN =
+      Pattern.compile("!\\[([^\\]]*)\\]\\(dontskb-artifact:([^)\\s]+)\\)");
 
   /** 原生根节点 doc。 */
   private static final String TYPE_DOC = "doc";
@@ -148,8 +173,12 @@ public class CandidateTools {
   /** 文章格式可选枚举。 */
   private static final List<String> FORMAT_ENUM = List.of(FORMAT_MARKDOWN, VIEW_NATIVE);
 
-  /** 允许的候选新建字段集合。 */
+  /** 允许的候选新建字段集合（不含沙箱）。 */
   private static final Set<String> CREATE_FIELDS = Set.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY);
+
+  /** 允许的候选新建字段集合（含沙箱）。 */
+  private static final Set<String> CREATE_SANDBOX_FIELDS =
+      Set.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY, FIELD_MARKDOWN_SANDBOX_PATH);
 
   /** 允许的候选检查字段集合。 */
   private static final Set<String> INSPECT_FIELDS = Set.of(FIELD_CANDIDATE_REF, FIELD_VIEW);
@@ -183,6 +212,11 @@ public class CandidateTools {
 
   /** 装配完整文档读写与候选流转工具箱。 */
   public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
+    return toolkit(lease, active, null);
+  }
+
+  /** 装配支持从沙箱直接读取 Markdown 文件的完整文档工具箱。 */
+  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Toolkit toolkit = documentReadTools.toolkit(lease, active);
     toolkit.registerTool(
         new SchemaOnlyTool(
@@ -190,10 +224,10 @@ public class CandidateTools {
             "向用户展示审批卡片，请求确认精确候选。用户要求确认后保存时也必须调用；首次调用只暂停请求确认，不提前保存。用户批准恢复后 status=applied 和正式回执才表示已保存；不得重复派发。",
             ToolSchemas.object(
                 Map.of(FIELD_CANDIDATE_REF, ToolSchemas.string()), List.of(FIELD_CANDIDATE_REF))));
-    registerCreateTool(toolkit, lease, active);
-    registerReviseTool(toolkit, lease, active);
+    registerCreateTool(toolkit, lease, active, sandbox);
+    registerReviseTool(toolkit, lease, active, sandbox);
     registerInspectTool(toolkit, lease, active);
-    registerEditTool(toolkit, lease, active);
+    registerEditTool(toolkit, lease, active, sandbox);
     registerDiscardTool(toolkit, lease, active);
     return toolkit;
   }
@@ -240,38 +274,49 @@ public class CandidateTools {
     }
   }
 
-  private void registerCreateTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerCreateTool(
+      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(FIELD_TITLE, ToolSchemas.string());
     properties.put(FIELD_FORMAT, ToolSchemas.stringEnum(FORMAT_ENUM));
     properties.put(FIELD_BODY, Map.of(FIELD_TYPE, List.of(TYPE_STRING, TYPE_OBJECT)));
+    if (sandbox != null) {
+      properties.put(FIELD_MARKDOWN_SANDBOX_PATH, ToolSchemas.string());
+    }
+    List<String> required =
+        sandbox != null
+            ? List.of(FIELD_TITLE, FIELD_FORMAT)
+            : List.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY);
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.PREPARE_DOCUMENT_CREATE)
             .description(
-                "准备新文章，不保存；标题、格式和正文必填，不提供候选身份。正文用实际来源URL；dontskb-material引用只用于聊天，不能写入文章正文。")
+                "准备新文章，不保存；标题与格式必填，正文通过 body 或 markdownSandboxPath（仅 format=markdown 时，直接读取沙箱文件并支持 ![alt](dontskb-artifact:<ref>) 嵌入图表/图片/HTML）恰选其一。dontskb-material引用只用于聊天，不能写入文章正文。")
             .readOnly(false)
             .concurrencySafe(false)
-            .inputSchema(
-                ToolSchemas.object(properties, List.of(FIELD_TITLE, FIELD_FORMAT, FIELD_BODY)));
+            .inputSchema(ToolSchemas.object(properties, required));
     toolkit.registerTool(
         new ToolBase(definition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.fromCallable(() -> create(lease, active, call))
+            return Mono.fromCallable(() -> create(lease, active, sandbox, call))
                 .map(block -> track(lease, call, block))
                 .subscribeOn(agentBlockingScheduler);
           }
         });
   }
 
-  private void registerReviseTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerReviseTool(
+      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> revise = new LinkedHashMap<>();
     revise.put(FIELD_CANDIDATE_REF, ToolSchemas.string());
     revise.put(FIELD_TITLE, ToolSchemas.string());
     revise.put(FIELD_FORMAT, ToolSchemas.stringEnum(FORMAT_ENUM));
     revise.put(FIELD_BODY, Map.of(FIELD_TYPE, List.of(TYPE_STRING, TYPE_OBJECT)));
-    revise.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(), 100));
+    if (sandbox != null) {
+      revise.put(FIELD_MARKDOWN_SANDBOX_PATH, ToolSchemas.string());
+    }
+    revise.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(sandbox != null), 100));
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.REVISE_DOCUMENT_CANDIDATE)
@@ -283,7 +328,7 @@ public class CandidateTools {
         new ToolBase(definition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.fromCallable(() -> revise(lease, active, call, revise.keySet()))
+            return Mono.fromCallable(() -> revise(lease, active, sandbox, call, revise.keySet()))
                 .map(block -> track(lease, call, block))
                 .subscribeOn(agentBlockingScheduler);
           }
@@ -315,12 +360,13 @@ public class CandidateTools {
         });
   }
 
-  private void registerEditTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerEditTool(
+      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> edit = new LinkedHashMap<>();
     edit.put(FIELD_DOCUMENT_ID, ToolSchemas.string());
     edit.put(FIELD_BASE_REVISION, ToolSchemas.integerMin(1));
     edit.put(FIELD_TITLE, ToolSchemas.string());
-    edit.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(), 100));
+    edit.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(sandbox != null), 100));
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.PREPARE_DOCUMENT_EDIT)
@@ -334,7 +380,7 @@ public class CandidateTools {
         new ToolBase(definition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.fromCallable(() -> edit(lease, active, call, edit.keySet()))
+            return Mono.fromCallable(() -> edit(lease, active, sandbox, call, edit.keySet()))
                 .map(block -> track(lease, call, block))
                 .subscribeOn(agentBlockingScheduler);
           }
@@ -413,11 +459,9 @@ public class CandidateTools {
         && !reason.isBlank();
   }
 
-  private static Map<String, Object> operationSchema() {
-    Map<String, Object> properties = new LinkedHashMap<>();
-    properties.put(
-        FIELD_TYPE,
-        ToolSchemas.stringEnum(
+  private static Map<String, Object> operationSchema(boolean hasSandbox) {
+    List<String> opTypes =
+        new ArrayList<>(
             List.of(
                 "insert_blocks",
                 "replace_block",
@@ -433,11 +477,16 @@ public class CandidateTools {
                 "edit_list",
                 "edit_columns",
                 "edit_table",
-                "replace_artifact")));
+                "replace_artifact"));
+    if (hasSandbox) {
+      opTypes.add(OP_INSERT_MARKDOWN_FROM_SANDBOX);
+    }
+    Map<String, Object> properties = new LinkedHashMap<>();
+    properties.put(FIELD_TYPE, ToolSchemas.stringEnum(opTypes));
     properties.put("blockId", ToolSchemas.string());
     properties.put("blockIds", ToolSchemas.array(ToolSchemas.string(), 100));
-    properties.put("parentBlockId", ToolSchemas.string());
-    properties.put("beforeBlockId", ToolSchemas.string());
+    properties.put(FIELD_PARENT_BLOCK_ID, ToolSchemas.string());
+    properties.put(FIELD_BEFORE_BLOCK_ID, ToolSchemas.string());
     properties.put("nodes", ToolSchemas.array(ToolSchemas.openObject(), 100));
     properties.put("node", ToolSchemas.openObject());
     properties.put(FIELD_CONTENT, ToolSchemas.array(ToolSchemas.openObject(), 100));
@@ -446,6 +495,9 @@ public class CandidateTools {
     properties.put("replacement", ToolSchemas.string());
     properties.put("expectedOccurrences", ToolSchemas.integerMin(1));
     properties.put(FIELD_ARTIFACT_REF, ToolSchemas.string());
+    if (hasSandbox) {
+      properties.put(FIELD_MARKDOWN_SANDBOX_PATH, ToolSchemas.string());
+    }
     return Map.of(
         FIELD_TYPE,
         TYPE_OBJECT,
@@ -458,22 +510,32 @@ public class CandidateTools {
   }
 
   private ToolResultBlock edit(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call, Set<String> fields) {
+      ExecutionLease lease,
+      BooleanSupplier active,
+      ManagedSandbox sandbox,
+      ToolCallParam call,
+      Set<String> fields) {
     authorizeActive(active);
+    ToolResultBlock replay = fence.fenced(lease, () -> replay(lease, call));
+    if (replay != null) {
+      return replay;
+    }
+    ToolResultBlock invalid = validateEditInput(call, fields);
+    if (invalid != null) {
+      return invalid;
+    }
+    Map<String, Object> input = call.getInput();
+    Object expandedOps;
+    try {
+      expandedOps = expandSandboxOperations(sandbox, input.get(FIELD_OPERATIONS));
+    } catch (ArtifactSourceException failure) {
+      return fromArtifactIssue(call, failure);
+    }
+    String id = (String) input.get(FIELD_DOCUMENT_ID);
+    Number revision = (Number) input.get(FIELD_BASE_REVISION);
     return fence.fenced(
         lease,
         () -> {
-          ToolResultBlock replay = replay(lease, call);
-          if (replay != null) {
-            return replay;
-          }
-          ToolResultBlock invalid = validateEditInput(call, fields);
-          if (invalid != null) {
-            return invalid;
-          }
-          Map<String, Object> input = call.getInput();
-          String id = (String) input.get(FIELD_DOCUMENT_ID);
-          Number revision = (Number) input.get(FIELD_BASE_REVISION);
           try {
             CandidateCommand command =
                 CandidateCommand.builder()
@@ -481,7 +543,7 @@ public class CandidateTools {
                     .documentId(id)
                     .baseRevision(revision.longValue())
                     .title((String) input.get(FIELD_TITLE))
-                    .operations(artifactReferences.resolve(lease, input.get(FIELD_OPERATIONS)))
+                    .operations(artifactReferences.resolve(lease, expandedOps))
                     .build();
             CandidateView view =
                 candidates.prepareV2(lease, call.getToolUseBlock().getId(), command);
@@ -566,23 +628,32 @@ public class CandidateTools {
   }
 
   private ToolResultBlock revise(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call, Set<String> allowed) {
+      ExecutionLease lease,
+      BooleanSupplier active,
+      ManagedSandbox sandbox,
+      ToolCallParam call,
+      Set<String> allowed) {
     authorizeActive(active);
+    ToolResultBlock replay = fence.fenced(lease, () -> replay(lease, call));
+    if (replay != null) {
+      return replay;
+    }
+    ToolResultBlock validationError = validateReviseInput(call, allowed);
+    if (validationError != null) {
+      return validationError;
+    }
+    Map<String, Object> input = call.getInput();
+    String ref = (String) input.get(FIELD_CANDIDATE_REF);
+    ResolvedBody resolvedBody;
+    Object expandedOps;
+    try {
+      resolvedBody = resolveBodyInput(sandbox, (String) input.get(FIELD_FORMAT), input);
+      expandedOps = expandSandboxOperations(sandbox, input.get(FIELD_OPERATIONS));
+    } catch (ArtifactSourceException failure) {
+      return fromArtifactIssue(call, failure);
+    }
     return fence.fenced(
-        lease,
-        () -> {
-          ToolResultBlock replay = replay(lease, call);
-          if (replay != null) {
-            return replay;
-          }
-          ToolResultBlock validationError = validateReviseInput(call, allowed);
-          if (validationError != null) {
-            return validationError;
-          }
-          Map<String, Object> input = call.getInput();
-          String ref = (String) input.get(FIELD_CANDIDATE_REF);
-          return executeRevise(lease, call, input, ref);
-        });
+        lease, () -> executeRevise(lease, call, input, ref, resolvedBody, expandedOps));
   }
 
   private ToolResultBlock validateReviseInput(ToolCallParam call, Set<String> allowed) {
@@ -598,19 +669,37 @@ public class CandidateTools {
     if (!(input.get(FIELD_CANDIDATE_REF) instanceof String ref) || ref.isBlank()) {
       return error(call, INVALID_ARGUMENT, CANDIDATE_REF_PATH, "提供服务端返回的引用。");
     }
+    if (input.containsKey(FIELD_MARKDOWN_SANDBOX_PATH)) {
+      if (input.containsKey(FIELD_BODY)
+          || !FORMAT_MARKDOWN.equals(input.get(FIELD_FORMAT))
+          || !(input.get(FIELD_MARKDOWN_SANDBOX_PATH) instanceof String path)
+          || path.isBlank()) {
+        return error(
+            call,
+            INVALID_ARGUMENT,
+            "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+            "markdownSandboxPath 仅用于 format=markdown 且不可与 body 同传。");
+      }
+      return null;
+    }
     return bodyError(call, input);
   }
 
   private ToolResultBlock executeRevise(
-      ExecutionLease lease, ToolCallParam call, Map<String, Object> input, String ref) {
+      ExecutionLease lease,
+      ToolCallParam call,
+      Map<String, Object> input,
+      String ref,
+      ResolvedBody resolvedBody,
+      Object expandedOps) {
     try {
       ModelReference resolved = references.resolve(lease, ref, CANDIDATE_KIND);
       CandidateCommand replacement =
           CandidateCommand.builder()
               .title((String) input.get(FIELD_TITLE))
-              .format((String) input.get(FIELD_FORMAT))
-              .body(artifactReferences.resolve(lease, input.get(FIELD_BODY)))
-              .operations(artifactReferences.resolve(lease, input.get(FIELD_OPERATIONS)))
+              .format(resolvedBody.format())
+              .body(artifactReferences.resolve(lease, resolvedBody.body()))
+              .operations(artifactReferences.resolve(lease, expandedOps))
               .build();
       CandidateView view =
           candidates.revise(lease, call.getToolUseBlock().getId(), resolved, replacement);
@@ -629,19 +718,26 @@ public class CandidateTools {
     }
   }
 
-  private ToolResultBlock create(ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+  private ToolResultBlock create(
+      ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox, ToolCallParam call) {
     authorizeActive(active);
     ToolResultBlock replay = fence.fenced(lease, () -> replay(lease, call));
     if (replay != null) {
       return replay;
     }
-    ToolResultBlock validationError = validateCreateInput(call);
+    ToolResultBlock validationError = validateCreateInput(call, sandbox != null);
     if (validationError != null) {
       return validationError;
     }
     Map<String, Object> input = call.getInput();
     String title = (String) input.get(FIELD_TITLE);
     String format = (String) input.get(FIELD_FORMAT);
+    ResolvedBody resolvedBody;
+    try {
+      resolvedBody = resolveBodyInput(sandbox, format, input);
+    } catch (ArtifactSourceException failure) {
+      return fromArtifactIssue(call, failure);
+    }
     return fence.fenced(
         lease,
         () -> {
@@ -650,8 +746,8 @@ public class CandidateTools {
                 CandidateCommand.builder()
                     .mode(CandidateMode.CREATE)
                     .title(title)
-                    .format(format)
-                    .body(artifactReferences.resolve(lease, input.get(FIELD_BODY)))
+                    .format(resolvedBody.format())
+                    .body(artifactReferences.resolve(lease, resolvedBody.body()))
                     .build();
             CandidateView view =
                 candidates.prepareV2(lease, call.getToolUseBlock().getId(), command);
@@ -662,29 +758,208 @@ public class CandidateTools {
         });
   }
 
-  private ToolResultBlock validateCreateInput(ToolCallParam call) {
+  private ToolResultBlock validateCreateInput(ToolCallParam call, boolean hasSandbox) {
     Map<String, Object> input = call.getInput();
+    Set<String> allowed = hasSandbox ? CREATE_SANDBOX_FIELDS : CREATE_FIELDS;
     if (input != null) {
       for (String key : input.keySet()) {
-        if (!CREATE_FIELDS.contains(key)) {
+        if (!allowed.contains(key)) {
           return error(call, UNEXPECTED_FIELD, POINTER_ROOT + key, "删除该字段，仅填写标题、格式和正文。");
         }
       }
     }
-    if (!isValidCreateFields(input)) {
-      return error(call, INVALID_ARGUMENT, POINTER_ROOT, "填写 title、format 和对应格式的 body。");
+    if (!isValidCreateFields(input, hasSandbox)) {
+      return error(
+          call,
+          INVALID_ARGUMENT,
+          POINTER_ROOT,
+          hasSandbox
+              ? "填写 title、format，并恰好提供 body 或 markdownSandboxPath（仅 markdown）之一。"
+              : "填写 title、format 和对应格式的 body。");
+    }
+    if (input.containsKey(FIELD_MARKDOWN_SANDBOX_PATH)) {
+      if (!FORMAT_MARKDOWN.equals(input.get(FIELD_FORMAT))
+          || !(input.get(FIELD_MARKDOWN_SANDBOX_PATH) instanceof String path)
+          || path.isBlank()) {
+        return error(
+            call,
+            INVALID_ARGUMENT,
+            "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+            "markdownSandboxPath 仅用于 format=markdown 且不能为空。");
+      }
+      return null;
     }
     return bodyError(call, input);
   }
 
-  private static boolean isValidCreateFields(Map<String, Object> input) {
-    return input != null
-        && input.get(FIELD_TITLE) instanceof String title
-        && !title.isBlank()
-        && input.get(FIELD_FORMAT) instanceof String format
-        && Set.of(FORMAT_MARKDOWN, VIEW_NATIVE).contains(format)
-        && input.containsKey(FIELD_BODY);
+  private static boolean isValidCreateFields(Map<String, Object> input, boolean hasSandbox) {
+    if (input == null
+        || !(input.get(FIELD_TITLE) instanceof String title)
+        || title.isBlank()
+        || !(input.get(FIELD_FORMAT) instanceof String format)
+        || !Set.of(FORMAT_MARKDOWN, VIEW_NATIVE).contains(format)) {
+      return false;
+    }
+    boolean hasBody = input.containsKey(FIELD_BODY);
+    boolean hasSandboxPath = hasSandbox && input.containsKey(FIELD_MARKDOWN_SANDBOX_PATH);
+    return hasBody != hasSandboxPath;
   }
+
+  private ResolvedBody resolveBodyInput(
+      ManagedSandbox sandbox, String format, Map<String, Object> input) {
+    String sandboxPath =
+        input.get(FIELD_MARKDOWN_SANDBOX_PATH) instanceof String path ? path : null;
+    if (sandboxPath != null) {
+      String markdown = readSandboxMarkdown(sandbox, sandboxPath);
+      return compileMarkdownBody(markdown);
+    }
+    Object rawBody = input.get(FIELD_BODY);
+    if (FORMAT_MARKDOWN.equals(format) && rawBody instanceof String markdown) {
+      return compileMarkdownBody(markdown);
+    }
+    return new ResolvedBody(format, rawBody);
+  }
+
+  private ResolvedBody compileMarkdownBody(String markdown) {
+    if (!ARTIFACT_EMBED_PATTERN.matcher(markdown).find()) {
+      return new ResolvedBody(FORMAT_MARKDOWN, markdown);
+    }
+    List<Map<String, Object>> nodes = compileMarkdownWithArtifacts(markdown);
+    Map<String, Object> doc = Map.of(FIELD_TYPE, TYPE_DOC, FIELD_CONTENT, nodes);
+    return new ResolvedBody(VIEW_NATIVE, doc);
+  }
+
+  private List<Map<String, Object>> compileMarkdownWithArtifacts(String markdown) {
+    List<Map<String, Object>> nodes = new ArrayList<>();
+    Matcher matcher = ARTIFACT_EMBED_PATTERN.matcher(markdown);
+    int cursor = 0;
+    while (matcher.find()) {
+      String before = markdown.substring(cursor, matcher.start());
+      if (!before.isBlank()) {
+        nodes.addAll(candidates.parseMarkdownNodes(before));
+      }
+      String alt = matcher.group(1);
+      String ref = matcher.group(2);
+      Map<String, Object> placeholder = new LinkedHashMap<>();
+      placeholder.put(FIELD_TYPE, "artifact");
+      placeholder.put(FIELD_ARTIFACT_REF, ref);
+      if (alt != null && !alt.isBlank()) {
+        placeholder.put("attrs", Map.of("alt", alt));
+      }
+      nodes.add(placeholder);
+      cursor = matcher.end();
+    }
+    String tail = markdown.substring(cursor);
+    if (!tail.isBlank()) {
+      nodes.addAll(candidates.parseMarkdownNodes(tail));
+    }
+    return List.copyOf(nodes);
+  }
+
+  private Object expandSandboxOperations(ManagedSandbox sandbox, Object rawOperations) {
+    if (!(rawOperations instanceof List<?> list)) {
+      return rawOperations;
+    }
+    List<Object> result = new ArrayList<>(list.size());
+    for (Object item : list) {
+      if (item instanceof Map<?, ?> map
+          && OP_INSERT_MARKDOWN_FROM_SANDBOX.equals(map.get(FIELD_TYPE))) {
+        Object pathObj = map.get(FIELD_MARKDOWN_SANDBOX_PATH);
+        if (!(pathObj instanceof String path) || path.isBlank()) {
+          throw new ArtifactSourceException(
+              new DraftIssue(
+                  INVALID_ARGUMENT,
+                  "/operations",
+                  "insert_markdown_from_sandbox 需要非空 markdownSandboxPath。",
+                  null,
+                  Map.of()));
+        }
+        String markdown = readSandboxMarkdown(sandbox, path);
+        List<Map<String, Object>> nodes = compileMarkdownWithArtifacts(markdown);
+        Map<String, Object> insert = new LinkedHashMap<>();
+        insert.put(FIELD_TYPE, "insert_blocks");
+        if (map.get(FIELD_PARENT_BLOCK_ID) != null) {
+          insert.put(FIELD_PARENT_BLOCK_ID, map.get(FIELD_PARENT_BLOCK_ID));
+        }
+        if (map.get(FIELD_BEFORE_BLOCK_ID) != null) {
+          insert.put(FIELD_BEFORE_BLOCK_ID, map.get(FIELD_BEFORE_BLOCK_ID));
+        }
+        insert.put("nodes", nodes);
+        result.add(insert);
+      } else {
+        result.add(item);
+      }
+    }
+    return List.copyOf(result);
+  }
+
+  private String readSandboxMarkdown(ManagedSandbox sandbox, String sandboxPath) {
+    if (sandbox == null) {
+      throw new ArtifactSourceException(
+          new DraftIssue(
+              "dependency_unavailable",
+              "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+              "当前任务未启用沙箱，无法读取 markdownSandboxPath。",
+              null,
+              Map.of()));
+    }
+    try {
+      byte[] bytes = sandbox.downloadFile(sandboxPath);
+      if (bytes == null || bytes.length == 0) {
+        throw new ArtifactSourceException(
+            new DraftIssue(
+                INVALID_ARGUMENT,
+                "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+                "指定的沙箱 Markdown 文件为空或不存在。",
+                null,
+                Map.of()));
+      }
+      if (bytes.length > MAX_SANDBOX_MARKDOWN_BYTES) {
+        throw new ArtifactSourceException(
+            new DraftIssue(
+                "payload_too_large",
+                "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+                "沙箱 Markdown 文件超过 512 KiB 上限。",
+                null,
+                Map.of()));
+      }
+      return new String(bytes, StandardCharsets.UTF_8);
+    } catch (ArtifactSourceException invalid) {
+      throw invalid;
+    } catch (SandboxFailure failed) {
+      if (SandboxFailureCode.findByCode(failed.getCode())
+          .filter(SandboxFailureCode::isFatal)
+          .isPresent()) {
+        sandbox.recordFatal(failed);
+        throw failed;
+      }
+      throw new ArtifactSourceException(
+          new DraftIssue(
+              INVALID_ARGUMENT,
+              "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+              "无法读取指定的沙箱 Markdown 文件，请确认路径正确。",
+              null,
+              Map.of()));
+    } catch (BusinessException business) {
+      throw business;
+    } catch (Exception failed) {
+      throw new ArtifactSourceException(
+          new DraftIssue(
+              INVALID_ARGUMENT,
+              "/" + FIELD_MARKDOWN_SANDBOX_PATH,
+              "无法读取指定的沙箱 Markdown 文件。",
+              null,
+              Map.of()));
+    }
+  }
+
+  /**
+   * 解析沙箱或内联 Markdown 后的最终格式与正文载荷。
+   *
+   * @param format 最终候选格式（markdown 或 native）
+   * @param body 最终正文对象或字符串
+   */
+  private record ResolvedBody(String format, Object body) {}
 
   private ToolResultBlock bodyError(ToolCallParam call, Map<String, Object> input) {
     Object format = input.get(FIELD_FORMAT);

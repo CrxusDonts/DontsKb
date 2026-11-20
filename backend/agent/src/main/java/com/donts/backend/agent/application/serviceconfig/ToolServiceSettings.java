@@ -63,6 +63,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
     String template = validateTemplate(provider, command);
+    boolean allowInternet = validateAllowInternet(provider, command);
     String plain = validateKey(command);
     ToolServiceVersion current = store.current(owner, provider).orElse(null);
     if (plain == null
@@ -89,6 +90,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
             .enabled(command.enabled())
             .credential(encrypted)
             .templateId(template)
+            .allowInternet(allowInternet)
             .build();
     ToolServiceSettingsView result = view(owner, provider, version);
     store.save(version, revision);
@@ -108,6 +110,14 @@ public class ToolServiceSettings implements ToolServiceConnections {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return template;
+  }
+
+  private boolean validateAllowInternet(
+      ToolServiceProvider provider, ToolServiceSettingsCommand command) {
+    if (provider == ToolServiceProvider.TAVILY && command.allowInternet()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return provider == ToolServiceProvider.E2B && command.allowInternet();
   }
 
   private String validateKey(ToolServiceSettingsCommand command) {
@@ -153,6 +163,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
         .templateId(version == null ? null : version.templateId())
         .credentialStorageReady(credentials.available())
         .available(available)
+        .allowInternet(version != null && version.allowInternet())
         .build();
   }
 
@@ -222,7 +233,8 @@ public class ToolServiceSettings implements ToolServiceConnections {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     String plain = credentials.decrypt(owner, provider, version.id(), version.credential());
-    return new ToolServiceConnection(owner, provider, version.id(), plain, version.templateId());
+    return new ToolServiceConnection(
+        owner, provider, version.id(), plain, version.templateId(), version.allowInternet());
   }
 
   private static String hash(String value) {

@@ -32,4 +32,9 @@ public interface SandboxStore {
   boolean save(SandboxRun run, long expectedRevision);
 
   List<SandboxRun> cleanupCandidates();
+
+  default Optional<com.donts.backend.agent.application.task.dto.TaskView> task(
+      String owner, String task) {
+    return Optional.empty();
+  }
 }

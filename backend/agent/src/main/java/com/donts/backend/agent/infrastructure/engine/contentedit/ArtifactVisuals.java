@@ -25,6 +25,10 @@ public class ArtifactVisuals {
   /** 每次最多四页、总计8MiB；先查元数据再取字节。 */
   private static final long MAX_BYTES = 8L * 1024 * 1024;
 
+  /** 支持回传模型视觉验收的图片媒体类型集合。 */
+  private static final Set<String> SUPPORTED_IMAGE_TYPES =
+      Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
+
   /** PNG文件签名。 */
   private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
@@ -47,22 +51,21 @@ public class ArtifactVisuals {
       com.donts.backend.agent.application.content.artifact.dto.ArtifactPage item =
           report.pages().get(index);
       AssetApi.AssetView metadata = api.get(lease.ownerId(), item.assetId());
-      if (!"image/png".equals(metadata.contentType())
-          || metadata.size() < PNG.length
+      if (!SUPPORTED_IMAGE_TYPES.contains(metadata.contentType())
+          || metadata.size() < 4
           || metadata.size() > MAX_BYTES - total) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       AssetApi.AssetDownload download = api.read(lease.ownerId(), item.assetId());
       byte[] bytes = download.bytes();
-      if (bytes.length != metadata.size()
-          || !Arrays.equals(PNG, Arrays.copyOf(bytes, PNG.length))) {
+      if (bytes.length != metadata.size() || !matchesSignature(metadata.contentType(), bytes)) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       total += bytes.length;
       TextBlock label = TextBlock.builder().text("第" + (index + 1) + "页：" + item.name()).build();
       result.add(label);
       Base64Source source =
-          new Base64Source("image/png", Base64.getEncoder().encodeToString(bytes));
+          new Base64Source(metadata.contentType(), Base64.getEncoder().encodeToString(bytes));
       result.add(new ImageBlock(source));
     }
     tasks.fenced(lease, () -> true);
@@ -82,5 +85,31 @@ public class ArtifactVisuals {
             .build();
     result.add(instruction);
     return List.copyOf(result);
+  }
+
+  private static boolean matchesSignature(String mime, byte[] bytes) {
+    return switch (mime) {
+      case "image/png" ->
+          bytes.length >= PNG.length && Arrays.equals(PNG, Arrays.copyOf(bytes, PNG.length));
+      case "image/jpeg" ->
+          bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8;
+      case "image/gif" ->
+          bytes.length >= 6
+              && bytes[0] == 'G'
+              && bytes[1] == 'I'
+              && bytes[2] == 'F'
+              && bytes[3] == '8';
+      case "image/webp" ->
+          bytes.length >= 12
+              && bytes[0] == 'R'
+              && bytes[1] == 'I'
+              && bytes[2] == 'F'
+              && bytes[3] == 'F'
+              && bytes[8] == 'W'
+              && bytes[9] == 'E'
+              && bytes[10] == 'B'
+              && bytes[11] == 'P';
+      default -> false;
+    };
   }
 }

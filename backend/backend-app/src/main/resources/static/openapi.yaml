@@ -5192,6 +5192,60 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentCreateTask'
+  /api/v1/agent/tasks/{id}/workspace:
+    get:
+      tags: [Agent]
+      operationId: getAgentTaskWorkspace
+      summary: 读取本人任务的工作区输入、自动产物、文件树摘要与终端命令记录
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 本人任务工作区只读快照
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskWorkspaceResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/promote-code-artifact:
+    post:
+      tags: [Agent]
+      operationId: promoteAgentTaskCodeArtifact
+      summary: 从本人任务已持久化的工作区产物一键固化为正式不可变代码作品版本
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPromoteCodeArtifactRequest'
+      responses:
+        '201':
+          description: 正式代码作品版本已发布，可继续发布为个人技能
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCodeArtifactResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/execution-items:
     get:
       tags: [Agent]
@@ -11428,7 +11482,7 @@ components:
     AgentToolServiceSettings:
       type: object
       additionalProperties: false
-      required: [provider, revision, enabled, credentialConfigured, templateId, credentialStorageReady, available]
+      required: [provider, revision, enabled, credentialConfigured, templateId, credentialStorageReady, available, allowInternet]
       properties:
         provider: {type: string, enum: [tavily, e2b]}
         revision: {type: integer, minimum: 0}
@@ -11437,6 +11491,7 @@ components:
         templateId: {type: [string, 'null'], maxLength: 100}
         credentialStorageReady: {type: boolean}
         available: {type: boolean, description: 仅表示配置完整且可解密，不代表远端连通性}
+        allowInternet: {type: boolean, description: 仅E2B有效；默认false禁网，开启后仅允许沙箱出网，仍禁公网入站与业务凭据}
     AgentToolServiceSettingsMutation:
       type: object
       additionalProperties: false
@@ -11448,6 +11503,7 @@ components:
         apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: null保留原Key；清除需clearCredential}
         templateId: {type: [string, 'null'], maxLength: 100, description: E2B启用时必填；Tavily必须为空}
         clearCredential: {type: boolean}
+        allowInternet: {type: boolean, description: E2B沙箱是否允许访问公网；默认false，Tavily必须为false或省略}
     AgentToolServiceSettingsResponse:
       type: object
       additionalProperties: false
@@ -11650,6 +11706,7 @@ components:
       - modelRequests
       - toolCalls
       - activeMillis
+      - internetEnabled
       properties:
         available:
           type: boolean
@@ -11679,6 +11736,9 @@ components:
           type: integer
           description: 当前账号后续新预算轮次的生效主动执行时长，不表示单实例租期
           format: int64
+        internetEnabled:
+          type: boolean
+          description: 当前账号E2B设置是否允许沙箱访问互联网
     AgentSandboxTask:
       type: object
       additionalProperties: false
@@ -11695,6 +11755,7 @@ components:
           - not_started
           - creating
           - running
+          - idle
           - closing
           - unknown
           - closed
@@ -11718,6 +11779,290 @@ components:
           - succeeded
           - failed
           - unknown
+        allowInternet:
+          type: boolean
+          description: 本次沙箱是否开启出网权限
+        idleUntil:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 热保持截止时间；仅status=idle时非空
+    AgentWorkspaceInputAsset:
+      type: object
+      additionalProperties: false
+      required:
+      - assetId
+      - fileName
+      - contentType
+      - size
+      - sha256
+      properties:
+        assetId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+          maxLength: 255
+        contentType:
+          type: string
+          maxLength: 127
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        sandboxPath:
+          type:
+          - string
+          - 'null'
+          maxLength: 256
+    AgentWorkspaceOutput:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - relativePath
+      - workspacePath
+      - fileName
+      - role
+      - contentType
+      - size
+      - sha256
+      - assetId
+      - sourceKind
+      - promotedCodeArtifactId
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        relativePath:
+          type: string
+          maxLength: 256
+        workspacePath:
+          type: string
+          maxLength: 256
+        fileName:
+          type: string
+          maxLength: 255
+        role:
+          type: string
+          enum:
+          - output
+          - source
+        contentType:
+          type: string
+          maxLength: 127
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        assetId:
+          type: string
+          format: uuid
+        sourceKind:
+          type: string
+          enum:
+          - auto_scan
+          - explicit
+        promotedCodeArtifactId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AgentWorkspaceFileEntry:
+      type: object
+      additionalProperties: false
+      required:
+      - relativePath
+      - workspacePath
+      - fileName
+      - size
+      - contentType
+      - role
+      - assetId
+      properties:
+        relativePath:
+          type: string
+          maxLength: 256
+        workspacePath:
+          type: string
+          maxLength: 256
+        fileName:
+          type: string
+          maxLength: 255
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        contentType:
+          type: string
+          maxLength: 127
+        role:
+          type: string
+          enum:
+          - output
+          - source
+        assetId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    AgentSandboxCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - callId
+      - command
+      - state
+      - exitCode
+      - stdout
+      - stderr
+      - truncated
+      - durationMs
+      - startedAt
+      - finishedAt
+      properties:
+        callId:
+          type: string
+        command:
+          type:
+          - string
+          - 'null'
+          maxLength: 4096
+        state:
+          type: string
+          enum:
+          - dispatched
+          - succeeded
+          - failed
+          - unknown
+        exitCode:
+          type:
+          - integer
+          - 'null'
+        stdout:
+          type: string
+        stderr:
+          type: string
+        truncated:
+          type: boolean
+        durationMs:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AgentTaskWorkspace:
+      type: object
+      additionalProperties: false
+      required:
+      - taskId
+      - goalRevision
+      - sandbox
+      - inputAssets
+      - outputs
+      - files
+      - commands
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        goalRevision:
+          type: integer
+          format: int64
+        sandbox:
+          anyOf:
+          - $ref: '#/components/schemas/AgentSandboxTask'
+          - type: 'null'
+        inputAssets:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkspaceInputAsset'
+        outputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkspaceOutput'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkspaceFileEntry'
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSandboxCommand'
+    AgentTaskWorkspaceResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentTaskWorkspace'
+    AgentPromoteCodeArtifactRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - operationId
+      - title
+      - entrypoint
+      - runtime
+      - paths
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        entrypoint:
+          type: string
+          minLength: 1
+          maxLength: 256
+        runtime:
+          type: string
+          enum:
+          - python
+          - node
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
     AgentCodeArtifactFile:
       type: object
       additionalProperties: false
@@ -11847,6 +12192,8 @@ components:
           - code_artifact_ready
           - code_artifact_failed
           - workspace_checkpointed
+          - workspace_output
+          - sandbox_command
         state:
           anyOf:
           - $ref: '#/components/schemas/AgentSandboxTask'
@@ -11862,6 +12209,14 @@ components:
         code:
           anyOf:
           - type: string
+          - type: 'null'
+        output:
+          anyOf:
+          - $ref: '#/components/schemas/AgentWorkspaceOutput'
+          - type: 'null'
+        command:
+          anyOf:
+          - $ref: '#/components/schemas/AgentSandboxCommand'
           - type: 'null'
     AgentSandboxCapabilitiesResponse:
       type: object
@@ -12091,6 +12446,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentCodeArtifact'
+        inputAssets:
+          type: array
+          description: 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示
+          items:
+            $ref: '#/components/schemas/AgentWorkspaceInputAsset'
+        workspaceOutputs:
+          type: array
+          description: 沙箱自由执行自动同步或主动发布的工作区产物清单
+          items:
+            $ref: '#/components/schemas/AgentWorkspaceOutput'
     AgentSnapshot:
       type: object
       additionalProperties: false
@@ -12281,6 +12646,8 @@ components:
             - code_artifact_ready
             - code_artifact_failed
             - workspace_checkpointed
+            - workspace_output
+            - sandbox_command
         payload:
           $ref: '#/components/schemas/AgentEventPayload'
     AgentCreateConversation:
