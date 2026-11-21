@@ -9,6 +9,7 @@ import { AgentSkillsSettings } from '../skills/agent-skills-settings';
 import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
+import { SettingsListSkeleton } from './settings-list-skeleton';
 
 export function PersonalAgentSettings({
   conversation,
@@ -30,7 +31,13 @@ export function PersonalAgentSettings({
   useEffect(() => {
     if (tab === 'skills') skills.current?.scrollIntoView?.({ block: 'start' });
   }, [tab, owner]);
-  if (!owner) return <p role="status">正在读取账号…</p>;
+  if (!owner) {
+    return (
+      <div className="rounded-kb-card border border-kb-line">
+        <SettingsListSkeleton label="正在读取账号…" rows={3} />
+      </div>
+    );
+  }
   return (
     <>
       <MemorySettingsPanel

@@ -3,6 +3,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SettingsListSkeleton } from '../personal-agent/settings/settings-list-skeleton';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
 import { ModelProfileEditor } from './model-profile-editor';
 import { type ProfileSaveIntent, readProfileIntent, readProfileIntents } from './model-profile-intent';
@@ -188,17 +189,26 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         }}
       />
     );
-  if (!catalog)
-    return (
-      <div role={error ? 'alert' : 'status'}>
-        {error ?? '正在读取模型目录…'}
-        {error && (
+  if (!catalog) {
+    if (error) {
+      return (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint/60 px-4 py-3 text-sm text-kb-fg"
+        >
+          <span>{error}</span>
           <Button size="sm" onClick={() => void load()}>
             重新读取
           </Button>
-        )}
+        </div>
+      );
+    }
+    return (
+      <div className="rounded-kb-card border border-kb-line">
+        <SettingsListSkeleton label="正在读取模型目录…" rows={3} />
       </div>
     );
+  }
   const currentDefault = catalog.defaultProfileId
     ? (catalog.items.find(item => item.id === catalog.defaultProfileId)?.name ?? '已选择的模型')
     : '选择默认模型';

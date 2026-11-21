@@ -32,6 +32,7 @@
     color: var(--kb-fg);
     font-weight: 600;
     letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 
   .document-editor-content :is(h1, h2, h3):lang(zh) {

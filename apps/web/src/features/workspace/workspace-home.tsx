@@ -1,4 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { FileText, Plus, Upload } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useAccountId } from '../auth/account-scope';
@@ -107,9 +109,16 @@ export function WorkspaceHome({
           继续写
         </h2>
         {pending || navigation.isLoading ? (
-          <div role="status" aria-label="正在加载继续写" className="grid gap-3">
+          <div role="status" aria-label="正在加载继续写" aria-busy="true" className="grid gap-1">
             {[0, 1, 2].map(row => (
-              <div key={row} className="h-12 rounded bg-kb-subtle" />
+              <div key={row} className="flex min-h-14 items-center gap-3 px-2 py-3">
+                <Skeleton className="size-[18px] shrink-0 rounded bg-kb-subtle" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-3/5' : 'w-2/5')} />
+                  <Skeleton className="h-2.5 w-1/4 rounded-full bg-kb-subtle" />
+                </div>
+                <Skeleton className="h-3 w-12 shrink-0 rounded-full bg-kb-subtle" />
+              </div>
             ))}
           </div>
         ) : error ? (

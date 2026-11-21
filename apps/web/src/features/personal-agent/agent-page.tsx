@@ -392,7 +392,9 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                 isEmptyConversation ? 'font-medium text-kb-fg-muted' : 'font-semibold text-kb-fg',
               )}
             >
-              {agent.snapshot?.conversation.title ?? 'Agent'}
+              {agent.snapshot?.conversation.title ??
+                (c ? agent.list.data?.find(item => item.id === c)?.title : undefined) ??
+                'Agent'}
             </h1>
             <Tooltip content={workspaceOpen ? '收起任务工作台' : '展开任务工作台'}>
               <button
@@ -454,7 +456,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
             )}
           >
             <div className="mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col">
-              <Suspense fallback={<AgentRouteLoading />}>
+              <Suspense fallback={<AgentRouteLoading mode={c ? 'conversation' : 'hero'} />}>
                 <AgentConversation
                   layout="page"
                   agent={agent}

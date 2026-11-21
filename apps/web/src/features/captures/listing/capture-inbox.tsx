@@ -2,8 +2,8 @@ import { Button } from '@dontskb/ui/kit/button';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Inbox as TrayIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CaptureCardsSkeleton } from '../../../app/route-shell-skeleton';
 import { getPlatform } from '../../../platform/runtime';
-import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import {
   type Capture,
   type CaptureApi,
@@ -342,7 +342,12 @@ export const CaptureInbox = memo(function CaptureInbox({
           ) : null}
         </div>
       ) : null}
-      {listing.isPending ? <LoadingPlaceholder label="正在加载收集箱" list compact /> : null}
+      {listing.isPending ? (
+        <div role="status" aria-label="正在加载收集箱" aria-busy="true" className="py-1">
+          <span className="sr-only">正在加载收集箱</span>
+          <CaptureCardsSkeleton count={4} />
+        </div>
+      ) : null}
       {visibleItems.length > 0 ? (
         <div ref={listRoot} className="flex flex-col gap-2" aria-busy={listing.isFetching}>
           {groupedItems.map(({ capture, group, showHeader }) => (

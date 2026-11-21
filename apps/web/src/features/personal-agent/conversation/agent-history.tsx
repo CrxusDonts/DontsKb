@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
@@ -188,12 +189,13 @@ export function AgentHistory({
         ) : null;
       })}
       {loading ? (
-        <div role="status" className="space-y-2 px-2 py-2 text-xs text-kb-fg-muted">
-          <p className="m-0">正在读取会话…</p>
-          <div aria-hidden className="space-y-1.5 motion-safe:animate-pulse">
-            <div className="h-7 w-full rounded-[9px] bg-kb-surface/60 [[data-theme=dark]_&]:bg-kb-surface/35" />
-            <div className="h-7 w-4/5 rounded-[9px] bg-kb-surface/50 [[data-theme=dark]_&]:bg-kb-surface/25" />
-            <div className="h-7 w-11/12 rounded-[9px] bg-kb-surface/40 [[data-theme=dark]_&]:bg-kb-surface/20" />
+        <div role="status" aria-busy="true" className="space-y-2 px-1.5 py-2 text-xs text-kb-fg-muted">
+          <p className="sr-only m-0">正在读取会话…</p>
+          <div aria-hidden className="space-y-1.5">
+            <Skeleton className="h-7 w-full rounded-[9px] bg-kb-surface/65 [[data-theme=dark]_&]:bg-kb-surface/35" />
+            <Skeleton className="h-7 w-4/5 rounded-[9px] bg-kb-surface/55 [[data-theme=dark]_&]:bg-kb-surface/25" />
+            <Skeleton className="h-7 w-11/12 rounded-[9px] bg-kb-surface/45 [[data-theme=dark]_&]:bg-kb-surface/20" />
+            <Skeleton className="h-7 w-3/4 rounded-[9px] bg-kb-surface/40 [[data-theme=dark]_&]:bg-kb-surface/20" />
           </div>
         </div>
       ) : error ? (

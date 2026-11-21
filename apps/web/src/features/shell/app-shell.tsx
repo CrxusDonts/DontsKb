@@ -205,7 +205,7 @@ export function AppShell({
             {sidebarButton && <div className="shrink-0 pl-2">{sidebarButton}</div>}
             <div className="min-w-0 flex-1">{topBar}</div>
           </div>
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</main>
+          <main className="kb-content-enter flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</main>
         </div>
         {inlinePanel && (
           <aside

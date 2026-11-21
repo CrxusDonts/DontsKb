@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -6,6 +5,7 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import type { Editor } from '@tiptap/react';
 import { Settings2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
@@ -259,8 +259,8 @@ export function ImagePresentationFrame({
                       if (next !== (height ?? null)) onChange({ blockHeight: next });
                     }}
                     onKeyDown={event => {
-                      if (event.key === 'Enter') event.currentTarget.blur();
-                      if (event.key === 'Escape') {
+                      if (event.key === 'Enter' && !isImeComposing(event)) event.currentTarget.blur();
+                      if (event.key === 'Escape' && !isImeComposing(event)) {
                         event.currentTarget.value = String(height ?? '');
                         setHeightDraft(String(height ?? ''));
                       }

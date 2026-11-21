@@ -1,3 +1,4 @@
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { type ComponentProps, lazy, Suspense } from 'react';
 import { useAccountProfile } from '../auth/use-account-profile';
 import type { AgentPanel } from '../personal-agent/agent-panel';
@@ -56,10 +57,36 @@ export function useWorkspaceShortcuts(options: {
   return { togglePanel };
 }
 
+function AgentPanelSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="正在载入 Agent 面板"
+      aria-busy="true"
+      className="flex h-full min-h-0 flex-col bg-kb-surface p-3.5"
+    >
+      <span className="sr-only">正在载入 Agent 面板</span>
+      <div className="flex items-center justify-between border-b border-kb-line pb-3">
+        <Skeleton className="h-4 w-20 rounded-full" />
+        <Skeleton className="size-6 rounded-md bg-kb-subtle" />
+      </div>
+      <div className="space-y-4 pt-5">
+        <Skeleton className="ml-auto h-9 w-3/4 rounded-2xl bg-kb-subtle" />
+        <div className="space-y-2.5">
+          <Skeleton className="h-3 w-20 rounded-full bg-kb-subtle" />
+          <Skeleton className="h-3 w-11/12 rounded-full" />
+          <Skeleton className="h-3 w-4/5 rounded-full" />
+        </div>
+      </div>
+      <Skeleton className="mt-auto h-24 w-full rounded-[16px] border border-kb-line bg-kb-subtle/80" />
+    </div>
+  );
+}
+
 export function ShellAgentPanel({ visible, ...props }: ComponentProps<typeof AgentPanel> & { visible: boolean }) {
   if (!visible) return null;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AgentPanelSkeleton />}>
       <LazyAgentPanel {...props} />
     </Suspense>
   );

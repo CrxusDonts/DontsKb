@@ -1,7 +1,8 @@
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ChevronDown, ChevronLeft, FileCode, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
@@ -57,10 +58,15 @@ function ConnectedPageTree({
   }, [tree.isPending, tree.items.length, onCountChange]);
   if (tree.isPending) {
     return (
-      <div role="status" aria-label="正在加载页面" className="grid gap-2 px-2 py-1">
+      <div role="status" aria-label="正在加载页面" aria-busy="true" className="grid gap-1.5 px-2 py-1">
         <span className="sr-only">正在加载页面</span>
-        {[0, 1, 2].map(row => (
-          <div key={row} className="h-8 rounded-[9px] bg-kb-subtle" />
+        {[82, 66, 90, 58, 74].map((width, row) => (
+          <div key={row} className={row === 1 || row === 4 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
+            <Skeleton
+              className="h-3 rounded-full bg-white/60 [[data-theme=dark]_&]:bg-white/10"
+              style={{ width: `${width}%` }}
+            />
+          </div>
         ))}
       </div>
     );

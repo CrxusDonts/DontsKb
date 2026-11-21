@@ -22,6 +22,7 @@ import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
+import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
 export interface AgentConversationProps {
@@ -745,16 +746,7 @@ function AgentConversationContent({
             }
           >
             {agent.conversationId && !agent.snapshot ? (
-              !agent.error && (
-                <div
-                  role="status"
-                  aria-label="正在读取对话"
-                  className="flex min-h-56 items-center justify-center gap-2 text-sm text-kb-fg-muted"
-                >
-                  <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-                  正在读取对话…
-                </div>
-              )
+              !agent.error && <AgentMessagesSkeleton />
             ) : tasks.length ? (
               tasks.map((task, index) => (
                 <TaskRow

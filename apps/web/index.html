@@ -8,13 +8,16 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>DontsKb</title>
     <script>
-      // 首帧前恢复主题偏好，避免暗色用户看到浅色闪烁
+      // 首帧前恢复主题偏好与 color-scheme，避免暗色/浅色闪烁及原生控件配色错位
       (function () {
         var stored = null;
         try { stored = localStorage.getItem('dontskb:theme'); } catch { /* 私密模式等场景忽略 */ }
+        var scheme = stored === 'dark' || stored === 'light' ? stored : 'light dark';
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.setAttribute('content', scheme);
         var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.documentElement.style.background = dark ? '#191813' : '#f7f6f2';
+        document.documentElement.style.background = dark ? '#1b2420' : '#dde8e1';
       })();
     </script>
   </head>

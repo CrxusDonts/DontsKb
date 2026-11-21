@@ -437,9 +437,13 @@ export function AgentComposer({
     consumedStarter.current = starter.id;
     onStarterConsumed?.();
   }, [starter?.id, frozenInput, full, currentDocument?.id, draft.options, draft.text, storageError]);
-  // field-sizing grows in modern browsers; this also handles Safari before field-sizing support.
+  // 现代浏览器由 Textarea 的 field-sizing: content 原生自适应高度，仅在不支持时回退到 JS 测量。
   useEffect(() => {
     if (!input.current) return;
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')) {
+      input.current.style.height = '';
+      return;
+    }
     input.current.style.height = 'auto';
     input.current.style.height = `${Math.min(input.current.scrollHeight, 184)}px`;
   }, [draft.text, presentation]);

@@ -10,6 +10,7 @@ import { authenticatedFetch } from '../auth/auth-client';
 import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
 import { CapturePermissions } from '../personal-agent/settings/capture-permissions';
 import { ConnectionSettingsPanel } from '../personal-agent/settings/connection-settings';
+import { SettingsListSkeleton } from '../personal-agent/settings/settings-list-skeleton';
 import { ToolServiceSettingsPanel } from './tool-service-settings';
 import { createToolServiceSettingsApi } from './tool-service-settings-api';
 
@@ -41,7 +42,13 @@ export function ConnectionsSettings({
     queryFn: ({ signal }) => api.list(signal),
     enabled: !!owner,
   });
-  if (!owner) return <p role="status">正在读取账号…</p>;
+  if (!owner) {
+    return (
+      <div className="rounded-kb-card border border-kb-line">
+        <SettingsListSkeleton label="正在读取账号…" rows={3} />
+      </div>
+    );
+  }
   const active = conversations.data?.some(item => item.id === selected) ? selected : undefined;
   return (
     <>

@@ -26,7 +26,12 @@ export function resolveTheme(preference: ThemePreference): 'light' | 'dark' {
 }
 
 export function applyTheme(preference: ThemePreference = readThemePreference()) {
-  document.documentElement.dataset.theme = resolveTheme(preference);
+  const resolved = resolveTheme(preference);
+  document.documentElement.dataset.theme = resolved;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', preference === 'system' ? 'light dark' : preference);
+  }
 }
 
 export function setThemePreference(preference: ThemePreference) {
@@ -49,9 +54,17 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   const mediaQuery = globalThis.matchMedia?.(darkSchemeQuery);
   mediaQuery?.addEventListener('change', listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === themePreferenceKey) {
+      applyTheme();
+      listener();
+    }
+  };
+  globalThis.window?.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(listener);
     mediaQuery?.removeEventListener('change', listener);
+    globalThis.window?.removeEventListener('storage', onStorage);
   };
 }
 

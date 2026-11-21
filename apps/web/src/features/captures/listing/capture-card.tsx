@@ -50,6 +50,7 @@ export function CaptureImage({
       width={84}
       height={84}
       loading="lazy"
+      decoding="async"
       crossOrigin="anonymous"
       referrerPolicy="no-referrer"
       onError={() => image.onError(image.version)}

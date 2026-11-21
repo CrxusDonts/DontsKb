@@ -32,6 +32,14 @@ import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { getPlatform } from '../platform/runtime';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
+import {
+  AgentRoutePending,
+  BlogRoutePending,
+  CapturesRoutePending,
+  DocumentRoutePending,
+  HomeRoutePending,
+  SettingsRoutePending,
+} from './route-shell-skeleton';
 
 export { createPage } from '../features/documents/creation/use-create-page';
 
@@ -83,7 +91,7 @@ export function DocumentWorkspace({
   onTrashed,
 }: DocumentWorkspaceProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<DocumentRoutePending />}>
       <LazyDocumentPage
         documentId={documentId}
         api={api}
@@ -228,6 +236,7 @@ const settingsRoute = createRoute({
     }
   },
   validateSearch: parseSettingsSearch,
+  pendingComponent: SettingsRoutePending,
   component: lazyRouteComponent(() => import('./routes/settings-route'), 'SettingsRoute'),
 });
 
@@ -240,6 +249,7 @@ const publishingRoute = createRoute({
       ? { tab: search.tab as 'site' | 'posts' | 'tags' }
       : {}),
   }),
+  pendingComponent: BlogRoutePending,
   component: lazyRouteComponent(() => import('./routes/publishing-route'), 'PublishingRoute'),
 });
 
@@ -255,6 +265,7 @@ const workspaceRoute = createRoute({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
     ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),
   }),
+  pendingComponent: HomeRoutePending,
   component: lazyRouteComponent(() => import('./routes/workspace-route'), 'WorkspaceRoute'),
 });
 
@@ -271,6 +282,7 @@ const capturesRoute = createRoute({
   path: '/captures',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
+  pendingComponent: CapturesRoutePending,
   component: lazyRouteComponent(() => import('./routes/captures-route'), 'CapturesRoute'),
 });
 
@@ -279,6 +291,7 @@ const captureDetailRoute = createRoute({
   path: '/captures/$captureId',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
+  pendingComponent: CapturesRoutePending,
   component: lazyRouteComponent(() => import('./routes/captures-route'), 'CaptureDetailRoute'),
 });
 
@@ -290,6 +303,7 @@ const documentRoute = createRoute({
     ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
   }),
+  pendingComponent: DocumentRoutePending,
   component: lazyRouteComponent(() => import('./routes/document-route'), 'DocumentRoute'),
 });
 
@@ -341,6 +355,7 @@ const personalAgentRoute = createRoute({
   path: '/agent',
   validateSearch: agentSearch,
   beforeLoad: requireSession,
+  pendingComponent: AgentRoutePending,
   component: lazyRouteComponent(() => import('./routes/agent-route'), 'AgentRoute'),
 });
 
@@ -389,6 +404,9 @@ export function createAppRouter({
   };
   return createRouter({
     defaultPreload: 'intent',
+    defaultPendingMs: 120,
+    defaultPendingMinMs: 0,
+    defaultPendingComponent: HomeRoutePending,
     routeTree,
     context: {
       sessionAuth,

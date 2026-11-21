@@ -1,5 +1,7 @@
 /* 鼠尾草设计系统 token。值来自 docs/redesign/mockups/design-system.html。 */
 :root {
+  color-scheme: light dark;
+  accent-color: var(--kb-primary);
   --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --kb-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --kb-code-keyword: #7945a0;
@@ -72,6 +74,25 @@
   }
 }
 
+@keyframes kb-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+@keyframes kb-content-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .kb-toaster[data-sonner-toaster] {
   font-family: var(--kb-font-ui);
 }
@@ -118,7 +139,12 @@
   }
 }
 
+[data-theme="light"] {
+  color-scheme: light;
+}
+
 [data-theme="dark"] {
+  color-scheme: dark;
   --kb-code-keyword: #c8a4ed;
   --kb-code-string: #7cc4a0;
   --kb-code-number: #f5a35c;
@@ -236,6 +262,23 @@
     animation: none;
     background-image: none;
     color: CanvasText;
+  }
+}
+
+/* 骨架占位微呼吸动画：仅走合成层 opacity，降动效下默认静止。 */
+@utility kb-skeleton {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: kb-skeleton-pulse 1.9s ease-in-out infinite;
+  }
+  @media (forced-colors: active) {
+    border: 1px solid GrayText;
+  }
+}
+
+/* 路由与主内容轻柔淡入：纯 opacity 合成层，不改动 transform 以保留定位上下文。 */
+@utility kb-content-enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: kb-content-enter 140ms var(--kb-ease-out) both;
   }
 }
 

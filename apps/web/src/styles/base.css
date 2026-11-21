@@ -23,7 +23,7 @@
   @supports (scrollbar-width: thin) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: var(--kb-control) transparent;
+      scrollbar-color: var(--kb-fg-faint) transparent;
     }
   }
   :where(button, a, summary, input, select, textarea, [tabindex], [contenteditable]):not(

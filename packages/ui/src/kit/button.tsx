@@ -6,7 +6,7 @@ import { cn } from './cn';
 export const buttonVariants = cva(
   [
     'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-0 font-medium',
-    'transition-colors duration-(--kb-dur-fast) select-none cursor-pointer',
+    'transition-[color,background-color,border-color,box-shadow,transform] duration-(--kb-dur-fast) select-none cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100',
     'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
     'disabled:pointer-events-none disabled:opacity-50',
     'pointer-coarse:min-h-11',
