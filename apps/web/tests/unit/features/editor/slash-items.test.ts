@@ -42,8 +42,14 @@ describe('slash command filtering', () => {
     expect(filterSlashItems('fl').map(item => item.id)).toEqual(expect.arrayContaining(['columns-2', 'columns-3']));
   });
 
+  it('finds ask-ai command by English and Chinese aliases', () => {
+    expect(filterSlashItems('ai').map(item => item.id)).toContain('ask-ai');
+    expect(filterSlashItems('写作').map(item => item.id)).toContain('ask-ai');
+    expect(filterSlashItems('wai').map(item => item.id)).toContain('ask-ai');
+  });
+
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(20);
+    expect(filterSlashItems('')).toHaveLength(21);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetMetadata } from '../../../../src/features/assets/asset-api';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import type { InternalLinkItem } from '../../../../src/features/editor/menus/internal-link-items';
+import { AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
 
 const architectureId = '11111111-1111-4111-8111-111111111111';
 
@@ -1078,4 +1079,31 @@ it('mounts LinkHoverCard in editable mode when clicking an external link', async
   const card = await screen.findByRole('dialog', { name: '链接操作' });
   expect(card).toBeVisible();
   expect(card).toHaveTextContent('https://dontskb.test/home');
+});
+
+it('exposes /问 AI 写作 only inside AskAgentContext and triggers askAgent after removing the slash command', async () => {
+  const user = userEvent.setup();
+  const askAgent = vi.fn();
+
+  const { unmount } = render(<DocumentEditor content={createEmptyDocument('slash-no-ai')} onChange={vi.fn()} />);
+  const standaloneEditor = screen.getByRole('textbox', { name: '正文编辑器' });
+  await user.click(standaloneEditor);
+  await user.keyboard('/ai');
+  expect(screen.queryByRole('option', { name: /问 AI 写作/ })).not.toBeInTheDocument();
+  unmount();
+
+  render(
+    <AskAgentContext.Provider value={{ askAgent }}>
+      <DocumentEditor content={createEmptyDocument('slash-with-ai')} onChange={vi.fn()} />
+    </AskAgentContext.Provider>,
+  );
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  await user.click(editor);
+  await user.keyboard('/ai');
+  const option = await screen.findByRole('option', { name: /问 AI 写作/ });
+  expect(option).toBeVisible();
+  await user.keyboard('{Enter}');
+
+  expect(askAgent).toHaveBeenCalledWith({ text: '', from: 1, to: 1 });
+  expect(editor.textContent).toBe('');
 });

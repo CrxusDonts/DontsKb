@@ -35,7 +35,7 @@ import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentApi } from '../documents/use-document';
-import { AskAgentContext } from '../editor/selection/ask-agent-context';
+import { type AgentInsertMode, AskAgentContext } from '../editor/selection/ask-agent-context';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
@@ -146,6 +146,22 @@ export interface WorkspaceShellProps {
   beforeAgentEdit?: (() => Promise<number>) | undefined;
 }
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
+
+function deriveTitleFromMarkdown(markdown: string): string {
+  const heading = markdown.match(/^\s*#{1,6}\s+(.+)$/m)?.[1];
+  const firstLine =
+    heading ??
+    markdown
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .find(Boolean) ??
+    '';
+  const cleaned = firstLine
+    .replace(/^[-*+>\s]+/, '')
+    .replace(/[`*_~[\]]/g, '')
+    .trim();
+  return cleaned ? Array.from(cleaned).slice(0, 48).join('') : 'AI 生成页面';
+}
 export function WorkspaceShell({
   editor,
   sidebarContext,
@@ -267,6 +283,9 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
+  const toolbarBindingRef = useRef<ToolbarBinding | null>(null);
+  toolbarBindingRef.current = toolbarBinding;
+  const lastAgentSelectionRef = useRef<{ documentId?: string | undefined; from: number; to: number } | null>(null);
   const accountId = useAccountId();
   const accountScope = accountId ?? workspaceId;
   const [readingWidth] = useReadingWidthPreference();
@@ -294,6 +313,7 @@ export function WorkspaceShell({
   const openShortcuts = () => void navigate(utilityHref('shortcuts'));
   const openTrash = () => void navigate(utilityHref('trash'));
   useEffect(() => {
+    lastAgentSelectionRef.current = null;
     dispatch({ type: 'setDrawer', open: false });
     setTopBarScrolled(false);
   }, [currentDocumentId, contentLayout]);
@@ -588,6 +608,91 @@ export function WorkspaceShell({
             await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
         }
       : undefined);
+  const canInsertIntoDocument =
+    documentLayout && !documentEditingDisabled && toolbarBinding !== null && toolbarBinding.editor.isEditable;
+  const insertIntoDocument = useCallback(async (markdown: string, mode: AgentInsertMode) => {
+    const binding = toolbarBindingRef.current;
+    const targetDocId = agentDocument.current;
+    if (!binding || binding.editor.isDestroyed || !binding.editor.isEditable || binding.isComposing()) return;
+    const trimmed = markdown.trim();
+    if (!trimmed) return;
+    const [{ fromMarkdown, repairMissingBlockIds }, { Fragment, Slice }] = await Promise.all([
+      import('@dontskb/editor'),
+      import('@tiptap/pm/model'),
+    ]);
+    const currentBinding = toolbarBindingRef.current;
+    if (
+      !currentBinding ||
+      currentBinding.editor !== binding.editor ||
+      currentBinding.editor.isDestroyed ||
+      !currentBinding.editor.isEditable ||
+      currentBinding.isComposing() ||
+      agentDocument.current !== targetDocId
+    )
+      return;
+    const activeEditor = currentBinding.editor;
+    const parsed = repairMissingBlockIds(fromMarkdown(trimmed).content);
+    const jsonNodes = parsed.content ?? [];
+    if (jsonNodes.length === 0) return;
+    const pmNodes = jsonNodes.map(node => activeEditor.state.schema.nodeFromJSON(node));
+    const { doc, selection } = activeEditor.state;
+    const tr = activeEditor.state.tr;
+    if (mode === 'append') {
+      const slice = new Slice(Fragment.fromArray(pmNodes), 0, 0);
+      if (activeEditor.isEmpty) {
+        tr.replaceRange(0, doc.content.size, slice);
+      } else {
+        tr.replaceRange(doc.content.size, doc.content.size, slice);
+      }
+    } else if (mode === 'replace') {
+      const openStart = pmNodes[0]?.type.name === 'paragraph' ? 1 : 0;
+      const openEnd = pmNodes.at(-1)?.type.name === 'paragraph' ? 1 : 0;
+      const slice = new Slice(Fragment.fromArray(pmNodes), openStart, openEnd);
+      const remembered = lastAgentSelectionRef.current;
+      const range =
+        selection.from < selection.to
+          ? { from: selection.from, to: selection.to }
+          : remembered && remembered.documentId === targetDocId
+            ? {
+                from: Math.max(0, Math.min(remembered.from, doc.content.size)),
+                to: Math.max(0, Math.min(remembered.to, doc.content.size)),
+              }
+            : { from: selection.to, to: selection.to };
+      tr.replaceRange(range.from, range.to, slice);
+      lastAgentSelectionRef.current = null;
+    } else {
+      const openStart = pmNodes[0]?.type.name === 'paragraph' ? 1 : 0;
+      const openEnd = pmNodes.at(-1)?.type.name === 'paragraph' ? 1 : 0;
+      if (activeEditor.isEmpty) {
+        tr.replaceRange(0, doc.content.size, new Slice(Fragment.fromArray(pmNodes), 0, 0));
+      } else {
+        tr.replaceRange(selection.to, selection.to, new Slice(Fragment.fromArray(pmNodes), openStart, openEnd));
+      }
+    }
+    activeEditor.view.dispatch(tr.scrollIntoView());
+    activeEditor.view.focus();
+  }, []);
+  const createPageFromAnswer =
+    queryClient && (onOpenDocument || router)
+      ? async (markdown: string) => {
+          const trimmed = markdown.trim();
+          if (!trimmed) return;
+          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+          const { fromMarkdown, repairMissingBlockIds } = await import('@dontskb/editor');
+          const content = repairMissingBlockIds(fromMarkdown(trimmed).content);
+          const created = await htmlDocumentApi.createDocument({
+            operationId: crypto.randomUUID(),
+            title: deriveTitleFromMarkdown(trimmed),
+            content,
+            parentId: null,
+          });
+          queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
+          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+          if (onOpenDocument) await onOpenDocument(created.id);
+          else if (router)
+            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
+        }
+      : undefined;
   const paletteCommands: PaletteCommand[] = [
     ...(createHtml ? [{ id: 'open-html', label: '打开 HTML 文件', group: '创建' as const, run: createHtml }] : []),
     ...(onCreatePage
@@ -1077,6 +1182,8 @@ export function WorkspaceShell({
                           : undefined
                       }
                       beforeConfirm={beforeAgentApply}
+                      onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
+                      onCreatePageFromAnswer={createPageFromAnswer}
                       onClose={closePanel}
                     />
                   </div>
@@ -1191,9 +1298,18 @@ export function WorkspaceShell({
                       documentLayout
                         ? {
                             askAgent: selection => {
+                              if (selection.from < selection.to) {
+                                lastAgentSelectionRef.current = {
+                                  documentId: currentDocumentId,
+                                  from: selection.from,
+                                  to: selection.to,
+                                };
+                              }
                               setAgentSelection({ ...selection, id: crypto.randomUUID() });
                               if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
                             },
+                            insertIntoDocument: canInsertIntoDocument ? insertIntoDocument : undefined,
+                            createPageFromAnswer,
                             ...(currentDocumentId && beforeAgentEdit
                               ? {
                                   askAgentDiagram: async (blockId: string) => {

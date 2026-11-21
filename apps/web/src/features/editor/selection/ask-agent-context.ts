@@ -13,8 +13,8 @@ export interface AskAgentSelectionInput {
 export interface AskAgentAction {
   askAgent: (selection: AskAgentSelectionInput) => void;
   askAgentDiagram?: (blockId: string) => Promise<void>;
-  insertIntoDocument?: ((markdown: string, mode: AgentInsertMode) => void) | undefined;
-  createPageFromAnswer?: ((markdown: string) => void) | undefined;
+  insertIntoDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
+  createPageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
 }
 
 export const AskAgentContext = createContext<AskAgentAction | null>(null);

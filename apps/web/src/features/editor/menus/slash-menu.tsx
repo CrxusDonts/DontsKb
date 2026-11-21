@@ -19,6 +19,7 @@ import {
   Pilcrow,
   Quote,
   Search,
+  Sparkles,
   Table,
   Workflow,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ interface SlashMenuProps {
 }
 
 const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: number }>> = {
+  'ask-ai': Sparkles,
   html: FileCode,
   diagram: PenTool,
   'columns-2': Columns2,

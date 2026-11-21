@@ -6,7 +6,8 @@ import { useContext } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import { AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
+import { DocumentEditor } from '../../../../src/features/editor/document-editor';
+import { type AskAgentAction, AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
 import { CollectionPanelPortal } from '../../../../src/features/shell/collection-panel-slot';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
 import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
@@ -633,4 +634,121 @@ it('switches smoothly between page details and Agent from the right panel header
 
   await userEvent.click(screen.getByRole('button', { name: '切换到页面详情' }));
   expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+});
+
+it('wires insertIntoDocument (cursor, append, replace, undoable) and createPageFromAnswer into AskAgentContext', async () => {
+  const onChange = vi.fn();
+  const onOpenDocument = vi.fn();
+  const createdDoc = {
+    id: 'created-ai-doc',
+    workspaceId: 'ws-1',
+    title: '架构摘要',
+    content: createEmptyDocument('created-block'),
+    contentSchemaVersion: 10 as const,
+    revision: 1,
+    updatedAt: '2026-11-21T00:00:00.000Z',
+  };
+  const createDocument = vi.fn(async () => createdDoc);
+  const api: DocumentApi = {
+    getDocument: async () => createdDoc,
+    updateDocument: async ({ baseRevision }) => ({ revision: baseRevision + 1 }),
+    createDocument,
+    listDocumentTree: async () => [],
+    moveDocument: async () => [],
+    listBacklinks: async () => [],
+  };
+
+  const capturedAgent: { current: AskAgentAction | null } = { current: null };
+  function CaptureAgentContext() {
+    capturedAgent.current = useContext(AskAgentContext);
+    return null;
+  }
+
+  const initialContent = {
+    type: 'doc' as const,
+    content: [
+      {
+        type: 'paragraph' as const,
+        attrs: { blockId: 'p-1' },
+        content: [{ type: 'text' as const, text: 'Hello world' }],
+      },
+    ],
+  };
+
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkspaceShell
+        currentDocumentId="doc-live"
+        documentTitle="测试文档"
+        documentRevision={1}
+        api={api}
+        onOpenDocument={onOpenDocument}
+        editor={
+          <>
+            <CaptureAgentContext />
+            <DocumentEditor documentId="doc-live" content={initialContent} onChange={onChange} />
+          </>
+        }
+      />
+    </QueryClientProvider>,
+  );
+
+  await waitFor(() => expect(capturedAgent.current?.insertIntoDocument).toBeDefined());
+  expect(capturedAgent.current?.createPageFromAnswer).toBeDefined();
+
+  const textbox = screen.getByRole('textbox', { name: '正文编辑器' }) as HTMLElement & {
+    editor: {
+      commands: {
+        setTextSelection: (range: { from: number; to: number } | number) => void;
+        undo: () => boolean;
+      };
+      getText: () => string;
+    };
+  };
+
+  // 1) replace selection
+  act(() => {
+    textbox.editor.commands.setTextSelection({ from: 7, to: 12 });
+  });
+  await act(async () => {
+    await capturedAgent.current?.insertIntoDocument?.('**Antigravity**', 'replace');
+  });
+  expect(textbox.textContent).toBe('Hello Antigravity');
+  expect(textbox.querySelector('strong')).toHaveTextContent('Antigravity');
+  expect(onChange).toHaveBeenCalled();
+
+  // Undo restores original text cleanly
+  act(() => {
+    textbox.editor.commands.undo();
+  });
+  expect(textbox.textContent).toBe('Hello world');
+
+  // 2) append markdown block at end of document
+  await act(async () => {
+    await capturedAgent.current?.insertIntoDocument?.('## 总结\n\n- 要点一', 'append');
+  });
+  expect(textbox.querySelector('h2')).toHaveTextContent('总结');
+  expect(textbox.querySelector('li')).toHaveTextContent('要点一');
+
+  // 3) insert at cursor
+  act(() => {
+    textbox.editor.commands.setTextSelection(6);
+  });
+  await act(async () => {
+    await capturedAgent.current?.insertIntoDocument?.('，补充内容', 'cursor');
+  });
+  expect(textbox.querySelector('p')).toHaveTextContent('Hello，补充内容 world');
+
+  // 4) createPageFromAnswer parses markdown, derives title, creates and opens document
+  await act(async () => {
+    await capturedAgent.current?.createPageFromAnswer?.('# 架构摘要\n\n这是 Agent 生成的文档正文。');
+  });
+  expect(createDocument).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: '架构摘要',
+      parentId: null,
+      content: expect.objectContaining({ type: 'doc' }),
+    }),
+  );
+  expect(onOpenDocument).toHaveBeenCalledWith('created-ai-doc');
 });

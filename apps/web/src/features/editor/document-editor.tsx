@@ -53,6 +53,7 @@ import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-v
 import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
 import { PagePreview } from './page-preview';
 import { revealDetails } from './reveal-details';
+import { AskAgentContext } from './selection/ask-agent-context';
 import { BlockControls } from './selection/block-controls';
 import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
 import { EditorToolbarHost } from './toolbars/format-toolbar';
@@ -113,6 +114,9 @@ export function DocumentEditor({
   onPendingUploadsChange,
 }: DocumentEditorProps) {
   const publishToolbar = useContext(EditorToolbarHost);
+  const askAgent = useContext(AskAgentContext);
+  const askAgentRef = useRef(askAgent);
+  askAgentRef.current = askAgent;
   const [findOpen, setFindOpen] = useState(false);
   const apiClient = useBackendClient();
   const defaultAssetApi = useMemo(() => createAssetApi(apiClient), [apiClient]);
@@ -279,6 +283,20 @@ export function DocumentEditor({
     [],
   );
   const isComposing = useCallback(() => composingRef.current, []);
+  const requestAiFromSlash = useCallback(() => {
+    const currentEditor = editorRef.current;
+    const agent = askAgentRef.current;
+    if (!currentEditor || !agent || composingRef.current) return;
+    const { $from, from } = currentEditor.state.selection;
+    const blockStart = $from.depth > 0 ? $from.start() : from;
+    const blockEnd = $from.depth > 0 ? $from.end() : from;
+    const blockText = $from.parent.isTextblock ? $from.parent.textContent.trim() : '';
+    agent.askAgent({
+      text: blockText,
+      from: blockText ? blockStart : from,
+      to: blockText ? blockEnd : from,
+    });
+  }, []);
   const requestAsset = useCallback((kind: AssetUploadKind) => {
     (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
   }, []);
@@ -391,7 +409,7 @@ export function DocumentEditor({
             return false;
           }
 
-          const items = filterSlashItems(query);
+          const items = filterSlashItems(query).filter(item => askAgentRef.current !== null || item.id !== 'ask-ai');
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             if (items.length > 0) {
@@ -404,9 +422,16 @@ export function DocumentEditor({
             event.preventDefault();
             const item = items[selectedIndexRef.current];
             if (item !== undefined) {
-              const result = runSlashCommand(currentEditor, item.id, currentSlashSession, requestAsset, session => {
-                void openHtml({ slash: session });
-              });
+              const result = runSlashCommand(
+                currentEditor,
+                item.id,
+                currentSlashSession,
+                requestAsset,
+                session => {
+                  void openHtml({ slash: session });
+                },
+                askAgentRef.current ? requestAiFromSlash : undefined,
+              );
               if (result) {
                 updateSlashSession(null);
                 updateSelectedIndex(0);
@@ -850,7 +875,11 @@ export function DocumentEditor({
   }, [editor, documentId]);
 
   const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
-  const filteredItems = useMemo(() => filterSlashItems(currentSlashQuery ?? ''), [currentSlashQuery]);
+  const hasAskAgent = askAgent !== null;
+  const filteredItems = useMemo(
+    () => filterSlashItems(currentSlashQuery ?? '').filter(item => hasAskAgent || item.id !== 'ask-ai'),
+    [currentSlashQuery, hasAskAgent],
+  );
   const safeSelectedIndex = filteredItems.length === 0 ? 0 : Math.min(selectedIndex, filteredItems.length - 1);
   const slashMenuOpen = editable && slashSession !== null && currentSlashQuery !== null;
   const currentInternalLinkQuery = internalLinkSession === null ? null : internalLinkQuery(editor, internalLinkSession);
@@ -935,9 +964,16 @@ export function DocumentEditor({
       return;
     }
     if (
-      runSlashCommand(editor, item.id, session, requestAsset, captured => {
-        void openHtml({ slash: captured, ...(trigger ? { trigger } : {}) });
-      })
+      runSlashCommand(
+        editor,
+        item.id,
+        session,
+        requestAsset,
+        captured => {
+          void openHtml({ slash: captured, ...(trigger ? { trigger } : {}) });
+        },
+        askAgentRef.current ? requestAiFromSlash : undefined,
+      )
     ) {
       updateSlashSession(null);
       updateSelectedIndex(0);

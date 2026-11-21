@@ -1,4 +1,5 @@
 export type SlashItemId =
+  | 'ask-ai'
   | 'paragraph'
   | 'heading-1'
   | 'heading-2'
@@ -93,6 +94,14 @@ export const slashItems: readonly SlashItem[] = [
     keywords: ['task list', 'todo', 'checklist', 'db', 'dblb', 'lb', 'rw', '代办', '待办', '任务'],
     category: 'list',
     shortcut: '[]',
+  },
+  {
+    id: 'ask-ai',
+    label: '问 AI 写作',
+    description: '调用 Agent 起草、续写或改写内容',
+    keywords: ['ai', 'agent', 'ask', 'write', 'xz', 'wai', '问ai', 'AI写作', '写作', '续写', '助手'],
+    category: 'advanced',
+    shortcut: 'AI',
   },
   {
     id: 'quote',

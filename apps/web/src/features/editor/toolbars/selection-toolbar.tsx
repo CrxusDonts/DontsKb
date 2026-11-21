@@ -14,6 +14,7 @@ import { Bold, ChevronDown, Code, Italic, Link, Quote, Sparkles, Strikethrough, 
 import { useContext, useEffect, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { AskAgentContext } from '../selection/ask-agent-context';
+import { InlineAiPopover } from './inline-ai-popover';
 import { LinkPopover } from './link-popover';
 import { SelectionToolbarMore } from './selection-toolbar-more';
 
@@ -75,6 +76,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
   const [colorOpen, setColorOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [dismissedSelection, setDismissedSelection] = useState('');
   const workspaceMain = editor.view.dom.closest<HTMLElement>('.workspace-main');
   const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -118,6 +120,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       setColorOpen(false);
       setMenuOpen(false);
       setMoreOpen(false);
+      setAiOpen(false);
     };
     const end = () => setComposing(false);
     const dom = editor.view.dom;
@@ -141,6 +144,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         setLinkOpen(false);
         setColorOpen(false);
         setMenuOpen(false);
+        setAiOpen(false);
         editor.view.focus();
       }
     };
@@ -206,6 +210,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
             moreOpen ||
             linkOpen ||
             colorOpen ||
+            aiOpen ||
             (!editor.isEditable && view.dom.contains(window.getSelection()?.anchorNode ?? null)))
         }
         options={selectionToolbarOptions(workspaceMain, coarsePointer)}
@@ -465,24 +470,24 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
             {agent ? (
               <>
                 <span role="separator" className={toolbarDividerClass} />
-                <Tooltip content="问 Agent">
+                <InlineAiPopover
+                  editor={editor}
+                  open={aiOpen}
+                  onOpenChange={open => {
+                    if (!open || !isComposing()) setAiOpen(open);
+                  }}
+                  isComposing={isComposing}
+                >
                   <Button
                     size="sm"
                     className={`${selectionButtonClass} bg-kb-tint text-kb-tint-fg hover:bg-kb-primary/15 hover:text-kb-tint-fg`}
                     aria-label="问 Agent"
+                    aria-expanded={aiOpen}
                     onPointerDown={event => event.preventDefault()}
-                    onClick={() => {
-                      if (!isComposing())
-                        agent.askAgent({
-                          text: editor.state.doc.textBetween(state.from, state.to, '\n'),
-                          from: state.from,
-                          to: state.to,
-                        });
-                    }}
                   >
                     <Sparkles aria-hidden />问 Agent
                   </Button>
-                </Tooltip>
+                </InlineAiPopover>
               </>
             ) : null}
           </>

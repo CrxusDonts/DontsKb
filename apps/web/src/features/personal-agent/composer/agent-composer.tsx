@@ -473,6 +473,7 @@ export function AgentComposer({
         return;
       }
       const presetPrompt = starter.prompt?.trim();
+      const hasSelectionText = starter.text.trim().length > 0;
       const canFillPrompt = Boolean(presetPrompt) && (!draft.text.trim() || draft.text === presetPrompt);
       const nextText = canFillPrompt && presetPrompt ? presetPrompt : draft.text;
       const shouldAutoSend = Boolean(starter.autoSend && canFillPrompt && presetPrompt);
@@ -480,7 +481,7 @@ export function AgentComposer({
         !persist({
           ...draft,
           text: nextText,
-          selection: { id: starter.id, text: starter.text, documentId: source.id },
+          selection: hasSelectionText ? { id: starter.id, text: starter.text, documentId: source.id } : draft.selection,
           ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
           options: {
             ...draft.options,
@@ -491,7 +492,10 @@ export function AgentComposer({
       )
         return;
       if (shouldAutoSend && presetPrompt) {
-        autoSendStarter.current = { text: presetPrompt, selectionId: starter.id };
+        autoSendStarter.current = {
+          text: presetPrompt,
+          ...(hasSelectionText ? { selectionId: starter.id } : {}),
+        };
       }
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });

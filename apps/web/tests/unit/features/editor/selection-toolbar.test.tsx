@@ -286,7 +286,7 @@ it('dismisses with Escape while retaining the editor selection and focus', async
   expect(current.state.selection).toMatchObject({ from: 1, to: 9 });
 });
 
-it('shows Ask Agent only with context and passes the selected text and range', async () => {
+it('shows Ask Agent only with context, opens InlineAiPopover, and passes the selected text and range', async () => {
   editor = new Editor({ extensions: createEditorExtensions(), content: textDocument });
   const current = editor;
   const askAgent = vi.fn();
@@ -313,7 +313,28 @@ it('shows Ask Agent only with context and passes the selected text and range', a
     current.commands.setTextSelection({ from: 1, to: 9 });
   });
   await userEvent.click(await screen.findByRole('button', { name: '问 Agent' }));
-  expect(askAgent).toHaveBeenCalledWith({ text: 'Selected', from: 1, to: 9 });
+  expect(await screen.findByRole('dialog', { name: '就地 AI 快捷动作' })).toBeVisible();
+  await userEvent.click(screen.getByRole('menuitem', { name: '润色表达' }));
+  expect(askAgent).toHaveBeenCalledWith({
+    text: 'Selected',
+    from: 1,
+    to: 9,
+    prompt: expect.stringContaining('润色'),
+    autoSend: true,
+  });
+
+  act(() => {
+    current.view.focus();
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  await userEvent.click(await screen.findByRole('button', { name: '问 Agent' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: '在右侧对话自由提问' }));
+  expect(askAgent).toHaveBeenLastCalledWith({
+    text: 'Selected',
+    from: 1,
+    to: 9,
+    autoSend: false,
+  });
 });
 
 it('hides an already visible toolbar immediately when composition starts', async () => {

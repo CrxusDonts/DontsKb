@@ -132,6 +132,7 @@ export function runSlashCommand(
   session: SlashSession,
   requestAsset: (kind: AssetUploadKind) => void,
   requestHtml?: (session: SlashSession) => void,
+  requestAi?: () => void,
 ): boolean {
   if (!editor.isEditable || slashQuery(editor, session) === null) {
     return false;
@@ -147,6 +148,11 @@ export function runSlashCommand(
   const idAttributes = blockId === undefined ? {} : { blockId };
 
   switch (itemId) {
+    case 'ask-ai':
+      if (!requestAi) return false;
+      if (!chain.run()) return false;
+      requestAi();
+      return true;
     case 'paragraph':
       return chain.setNode('paragraph', idAttributes).run();
     case 'heading-1':
