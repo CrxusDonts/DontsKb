@@ -20,15 +20,19 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
   const request = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const anchor = useRef(incoming?.snapshotSequence);
+  const lastSequence = useRef(incoming?.snapshotSequence);
   anchor.current = incoming?.snapshotSequence;
 
   useEffect(() => {
-    request.current++;
-    controller.current?.abort();
-    setLoading(false);
-    setError(false);
-    if (incoming) {
-      setPage(previous => ({ ...incoming, items: mergeMessages(incoming.items, previous?.items ?? []) }));
+    if (lastSequence.current !== incoming?.snapshotSequence) {
+      lastSequence.current = incoming?.snapshotSequence;
+      request.current++;
+      controller.current?.abort();
+      setLoading(false);
+      setError(false);
+      if (incoming) {
+        setPage(previous => ({ ...incoming, items: mergeMessages(incoming.items, previous?.items ?? []) }));
+      }
     }
     return () => {
       request.current++;
