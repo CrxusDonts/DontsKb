@@ -50,7 +50,39 @@ public interface AgentMapper {
    * 权威任务读取投影，合并累计预算、材料与提案摘要。
    */
   String TASK =
-      "SELECT t.*, (SELECT snapshot::text FROM agent_execution_policies ep WHERE ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch) AS execution_policy_json, (CASE WHEN EXISTS(SELECT 1 FROM agent_execution_policies ep WHERE ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch) THEN jsonb_build_object('modelCharges',COALESCE((SELECT sum(r.model_requests) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0),'modelAttempts',(SELECT count(*) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch),'toolCharges',COALESCE((SELECT sum(r.tool_calls) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0),'toolAttempts',(SELECT count(*) FROM agent_tool_attempts a JOIN agent_runs r ON r.id=a.run_id WHERE a.task_id=t.id AND r.budget_epoch=t.budget_epoch),'outputTokensUsed',COALESCE((SELECT sum(m.charged_output) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND m.settled),0),'outputTokensReserved',COALESCE((SELECT sum(m.charged_output) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND NOT m.settled),0),'outputUsageUnknownAttempts',(SELECT count(*) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND NOT m.settled),'inputTokens',(CASE WHEN EXISTS(SELECT 1 FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND NOT m.settled) THEN NULL ELSE (SELECT sum(m.input_tokens) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND m.settled) END),'cachedTokens',(CASE WHEN EXISTS(SELECT 1 FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND NOT m.settled) THEN NULL ELSE (SELECT sum(m.cached_tokens) FROM agent_model_reservations m WHERE m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND m.settled) END)) ELSE NULL END)::text AS execution_usage_json, (SELECT sm.content FROM agent_stream_messages sm WHERE sm.task_id=t.id AND sm.goal_revision=t.goal_revision AND sm.closed_sequence IS NULL ORDER BY sm.ordinal DESC LIMIT 1) AS current_text, COALESCE((SELECT SUM(model_requests) FROM agent_runs WHERE task_id=t.id),0) AS model_requests, COALESCE((SELECT SUM(active_millis) FROM agent_runs WHERE task_id=t.id),0) +(SELECT COALESCE(SUM(verification_millis),0) FROM agent_external_operations x WHERE x.task_id=t.id) AS active_millis, COALESCE((SELECT jsonb_array_length(context_json) FROM agent_runs WHERE task_id=t.id AND fencing=t.fence),0) AS history_turns, COALESCE((SELECT context_omitted FROM agent_runs WHERE task_id=t.id AND fencing=t.fence),0) AS history_omitted, COALESCE((SELECT SUM(tool_calls) FROM agent_runs WHERE task_id=t.id),0) +(SELECT COALESCE(SUM(verification_requests),0) FROM agent_external_operations x WHERE x.task_id=t.id) AS tool_calls, COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json) ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json, COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json, (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json, (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id, COALESCE((SELECT ts.options->'inputAssetIds' FROM agent_task_sandbox ts WHERE ts.task_id=t.id AND ts.owner_id=t.owner_id),'[]'::jsonb)::text AS input_asset_ids_json, COALESCE((SELECT jsonb_agg(jsonb_build_object('id',wo.id,'relativePath',wo.relative_path,'workspacePath',wo.workspace_path,'fileName',wo.file_name,'role',wo.role,'contentType',wo.content_type,'size',wo.size,'sha256',wo.sha256,'assetId',wo.asset_id,'sourceKind',wo.source_kind,'createdAt',wo.created_at,'updatedAt',wo.updated_at) ORDER BY CASE WHEN wo.role='output' THEN 0 ELSE 1 END,wo.updated_at DESC,wo.relative_path ASC) FROM agent_workspace_outputs wo WHERE wo.task_id=t.id AND wo.owner_id=t.owner_id AND wo.goal_revision=t.goal_revision),'[]'::jsonb)::text AS workspace_outputs_json FROM agent_tasks t LEFT JOIN LATERAL (SELECT s.status,s.deadline,s.payload,s.allow_internet,s.idle_until FROM agent_sandbox_runs s WHERE s.task_id=t.id ORDER BY s.created_at DESC,s.id DESC LIMIT 1) sandbox ON true ";
+      "SELECT t.*, ep.snapshot::text AS execution_policy_json,"
+          + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
+          + "'modelCharges',runs.epoch_model_requests,"
+          + "'modelAttempts',mr.model_attempts,"
+          + "'toolCharges',runs.epoch_tool_calls,"
+          + "'toolAttempts',(SELECT count(*) FROM agent_tool_attempts a JOIN agent_runs r ON r.id=a.run_id WHERE a.task_id=t.id AND r.budget_epoch=t.budget_epoch),"
+          + "'outputTokensUsed',mr.output_used,"
+          + "'outputTokensReserved',mr.output_reserved,"
+          + "'outputUsageUnknownAttempts',mr.unknown_attempts,"
+          + "'inputTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.input_tokens END),"
+          + "'cachedTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.cached_tokens END)"
+          + ") ELSE NULL END)::text AS execution_usage_json,"
+          + " open_sm.id AS current_message_id,"
+          + " open_sm.content AS current_text,"
+          + " runs.total_model_requests AS model_requests,"
+          + " runs.total_active_millis + ext.verification_millis AS active_millis,"
+          + " runs.history_turns AS history_turns,"
+          + " runs.history_omitted AS history_omitted,"
+          + " runs.total_tool_calls + ext.verification_requests AS tool_calls,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json) ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
+          + " (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json,"
+          + " (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id,"
+          + " COALESCE(ts.options->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',wo.id,'relativePath',wo.relative_path,'workspacePath',wo.workspace_path,'fileName',wo.file_name,'role',wo.role,'contentType',wo.content_type,'size',wo.size,'sha256',wo.sha256,'assetId',wo.asset_id,'sourceKind',wo.source_kind,'createdAt',wo.created_at,'updatedAt',wo.updated_at) ORDER BY CASE WHEN wo.role='output' THEN 0 ELSE 1 END,wo.updated_at DESC,wo.relative_path ASC) FROM agent_workspace_outputs wo WHERE wo.task_id=t.id AND wo.owner_id=t.owner_id AND wo.goal_revision=t.goal_revision),'[]'::jsonb)::text AS workspace_outputs_json"
+          + " FROM agent_tasks t"
+          + " LEFT JOIN agent_execution_policies ep ON ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch"
+          + " LEFT JOIN agent_task_sandbox ts ON ts.task_id=t.id AND ts.owner_id=t.owner_id"
+          + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.model_requests) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_model_requests, COALESCE(SUM(r.tool_calls) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_tool_calls, COALESCE(SUM(r.model_requests),0) AS total_model_requests, COALESCE(SUM(r.active_millis),0) AS total_active_millis, COALESCE(SUM(r.tool_calls),0) AS total_tool_calls, COALESCE(MAX(jsonb_array_length(r.context_json)) FILTER (WHERE r.fencing=t.fence),0) AS history_turns, COALESCE(MAX(r.context_omitted) FILTER (WHERE r.fencing=t.fence),0) AS history_omitted FROM agent_runs r WHERE r.task_id=t.id) runs ON true"
+          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens FROM agent_model_reservations m WHERE ep.task_id IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch) mr ON true"
+          + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(x.verification_millis),0) AS verification_millis, COALESCE(SUM(x.verification_requests),0) AS verification_requests FROM agent_external_operations x WHERE x.task_id=t.id) ext ON true"
+          + " LEFT JOIN LATERAL (SELECT sm.id,sm.content FROM agent_stream_messages sm WHERE sm.task_id=t.id AND sm.goal_revision=t.goal_revision AND sm.closed_sequence IS NULL ORDER BY sm.ordinal DESC LIMIT 1) open_sm ON true"
+          + " LEFT JOIN LATERAL (SELECT s.status,s.deadline,s.payload,s.allow_internet,s.idle_until FROM agent_sandbox_runs s WHERE s.task_id=t.id ORDER BY s.created_at DESC,s.id DESC LIMIT 1) sandbox ON true ";
 
   /**
    * 阻止同会话继续领取任务的活跃状态集合。
@@ -106,6 +138,9 @@ public interface AgentMapper {
   @Select(CONVERSATION + "WHERE c.owner_id=#{owner} AND c.id=#{id}")
   ConversationRow conversation(String owner, String id);
 
+  @Select("SELECT sequence FROM agent_conversations WHERE owner_id=#{owner} AND id=#{id}")
+  Long conversationSequence(String owner, String id);
+
   @Select(CONVERSATION + "WHERE c.owner_id=#{owner} ORDER BY c.updated_at DESC,c.id LIMIT 50")
   List<ConversationRow> conversations(String owner);
 
@@ -115,6 +150,9 @@ public interface AgentMapper {
 
   @Select(TASK + "WHERE t.conversation_id=#{conversation} ORDER BY t.created_at,t.id LIMIT 101")
   List<TaskRow> tasks(String conversation);
+
+  @Select("SELECT count(*) FROM agent_tasks WHERE conversation_id=#{conversation}")
+  int taskCount(String conversation);
 
   @Select(TASK + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
   TaskRow task(String owner, String id);
@@ -229,6 +267,22 @@ public interface AgentMapper {
   List<StreamMessageRow> streamMessagePage(String owner, String task, long sequence, long after);
 
   @Select(
+      "<script>"
+          + "SELECT task_id,id,ordinal,content FROM ("
+          + "SELECT task_id,id,ordinal,content,"
+          + "ROW_NUMBER() OVER (PARTITION BY task_id ORDER BY ordinal) AS rn "
+          + "FROM agent_stream_messages "
+          + "WHERE owner_id=#{owner} "
+          + "AND task_id IN <foreach collection='taskIds' item='taskId' open='(' separator=',' close=')'>#{taskId}</foreach> "
+          + "AND closed_sequence IS NOT NULL AND closed_sequence&lt;=#{sequence} AND ordinal&gt;0"
+          + ") ranked WHERE rn&lt;=9 ORDER BY task_id,ordinal"
+          + "</script>")
+  List<TaskStreamMessageRow> streamMessageFirstPages(
+      @Param("owner") String owner,
+      @Param("taskIds") List<String> taskIds,
+      @Param("sequence") long sequence);
+
+  @Select(
       "SELECT content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} ORDER BY ordinal DESC LIMIT 1")
   String latestStreamText(String owner, String task, long goal);
 
@@ -304,7 +358,10 @@ public interface AgentMapper {
   List<EventRow> events(String conversation, long after);
 
   @Select(
-      "SELECT GREATEST(COALESCE(MIN(sequence),(SELECT sequence+1 FROM agent_conversations WHERE id=#{conversation})),COALESCE(MAX(sequence) FILTER (WHERE expires_at<=now()),0)+1) FROM agent_events WHERE conversation_id=#{conversation}")
+      "SELECT GREATEST("
+          + "COALESCE((SELECT sequence FROM agent_events WHERE conversation_id=#{conversation} ORDER BY sequence ASC LIMIT 1),"
+          + "(SELECT sequence+1 FROM agent_conversations WHERE id=#{conversation})),"
+          + "COALESCE((SELECT MAX(sequence) FROM agent_events WHERE conversation_id=#{conversation} AND expires_at IS NOT NULL AND expires_at<=now()),0)+1)")
   long first(String conversation);
 
   @Select(

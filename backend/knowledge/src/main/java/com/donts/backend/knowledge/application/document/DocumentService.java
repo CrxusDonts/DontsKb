@@ -47,6 +47,12 @@ public class DocumentService {
         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
+  public void requireActiveOwned(String ownerId, String documentId) {
+    if (!documents.existsActiveOwned(ownerId, documentId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
   public List<DocumentSummary> list(String ownerId, int limit) {
     if (limit < 1 || limit > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

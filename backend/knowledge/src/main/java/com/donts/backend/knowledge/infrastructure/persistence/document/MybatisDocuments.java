@@ -41,6 +41,11 @@ public class MybatisDocuments implements DocumentRepository {
   }
 
   @Override
+  public boolean existsActiveOwned(String ownerId, String documentId) {
+    return mapper.existsActiveOwned(ownerId, documentId);
+  }
+
+  @Override
   public List<DocumentSummary> listOwned(String ownerId, int limit) {
     List<DocumentRow> rows = mapper.listOwned(ownerId, limit);
     return rows.stream()

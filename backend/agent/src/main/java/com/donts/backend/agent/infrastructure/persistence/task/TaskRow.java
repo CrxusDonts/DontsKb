@@ -219,6 +219,9 @@ public class TaskRow {
   /** 当前模型响应，不拼接此前的执行说明。 */
   private String currentText;
 
+  /** 当前目标修订下尚未闭合的流式消息标识。 */
+  private String currentMessageId;
+
   /** 受理时确定的工作流目标和来源元数据。 */
   private String workflowInput;
 

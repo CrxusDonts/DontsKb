@@ -2,34 +2,21 @@ package com.donts.backend.identity.infrastructure.session;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class SaTokenExecutionIdentity implements ExecutionIdentity {
-  private static String digest(String value) {
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-      byte[] digest = hasher.digest(bytes);
-      return hex.formatHex(digest);
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
-  }
+  /**
+   * 复用单次请求内已校验身份与令牌摘要，避免重复读取 Redis。
+   */
+  private final SaTokenSessions sessions;
 
   @Override
   public SessionReference capture() {
-    StpUtil.checkLogin();
-    String ownerId = StpUtil.getLoginIdAsString();
-    String token = StpUtil.getTokenValue();
-    String tokenDigest = digest(token);
-    return new SessionReference(ownerId, tokenDigest);
+    return sessions.captureCurrentReference();
   }
 
   @Override
@@ -39,7 +26,7 @@ public class SaTokenExecutionIdentity implements ExecutionIdentity {
     return tokens.stream()
         .anyMatch(
             token -> {
-              String tokenDigest = digest(token);
+              String tokenDigest = SaTokenSessions.sha256(token);
               if (!tokenDigest.equals(reference.digest())) {
                 return false;
               }

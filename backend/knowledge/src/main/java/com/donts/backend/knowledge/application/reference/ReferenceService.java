@@ -26,7 +26,7 @@ public class ReferenceService {
   private final ReferenceRepository references;
 
   public List<Backlink> backlinks(String ownerId, String documentId, int limit) {
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (limit < 1 || limit > 1000) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

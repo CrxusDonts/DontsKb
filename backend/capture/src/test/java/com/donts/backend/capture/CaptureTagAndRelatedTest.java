@@ -233,6 +233,7 @@ class CaptureTagAndRelatedTest {
         .andExpect(jsonPath("$.data.items[0].reason").value("匹配标签 #postgresql"))
         .andExpect(jsonPath("$.data.duplicateCaptures.length()").value(1))
         .andExpect(jsonPath("$.data.duplicateCaptures[0].displayTitle").value("早前存的 MVCC 文章"));
+    verify(previews).listOwned("alice", List.of("99999999-9999-9999-9999-999999999999", card.id()));
 
     assertThatThrownBy(() -> relatedService.related("alice", card.id(), 0))
         .isInstanceOf(BusinessException.class)

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.skill.port;
 
+import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +10,9 @@ import java.util.Optional;
 /** 用户自定义技能与内置技能启用偏好的持久化端口。 */
 public interface AgentSkillStore {
   List<StoredAgentSkill> listByOwner(String ownerId);
+
+  /** 仅投影用户自定义技能的元数据与附带文件摘要（不含 skill_md 与附带文件正文）。 */
+  List<AgentSkillSummary> listSummariesByOwner(String ownerId);
 
   Optional<StoredAgentSkill> findById(String ownerId, String id);
 

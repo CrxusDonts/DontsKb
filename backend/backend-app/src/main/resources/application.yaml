@@ -20,6 +20,10 @@ spring:
       maximum-pool-size: 24
       minimum-idle: 4
       connection-timeout: 5000
+      data-source-properties:
+        reWriteBatchedInserts: true
+        preparedStatementCacheQueries: 256
+        tcpKeepAlive: true
   data:
     redis:
       host: ${BACKEND_REDIS_HOST:127.0.0.1}
@@ -30,6 +34,18 @@ spring:
 
 server:
   address: 127.0.0.1
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types:
+      - application/json
+      - application/problem+json
+      - text/plain
+      - text/html
+      - text/css
+      - application/javascript
+      - application/xml
+      - image/svg+xml
   tomcat:
     max-connections: 200
     accept-count: 100

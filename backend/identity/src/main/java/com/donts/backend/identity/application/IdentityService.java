@@ -15,6 +15,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,21 @@ public class IdentityService implements IdentityApi {
    * 剩余有效期低于该阈值（15 天，单位秒）时触发服务端滑动续期，避免每次请求频繁写存储。
    */
   public static final long RENEW_THRESHOLD_SECONDS = SESSION_TIMEOUT_SECONDS / 2;
+
+  /**
+   * 远未到续期阈值时，单次进程内跳过 Redis PTTL 探活的最长窗口（10 分钟，单位秒）；绝不缓存鉴权结果。
+   */
+  public static final long MAX_RENEW_CHECK_SKIP_SECONDS = 600L;
+
+  /**
+   * 进程内续期探活节流表的最大条目数，防止海量短期令牌撑爆内存。
+   */
+  private static final int MAX_RENEW_CHECK_CACHE_SIZE = 4096;
+
+  /**
+   * 仅记录令牌摘要对应的下次 PTTL 检查时刻，不缓存鉴权结果；续期或登出时清除。
+   */
+  private final ConcurrentHashMap<String, Instant> renewCheckAfter = new ConcurrentHashMap<>();
 
   /**
    * 账号持久化访问边界。
@@ -123,34 +139,77 @@ public class IdentityService implements IdentityApi {
 
   @Override
   public void logout() {
-    String deviceId = sessions.currentDeviceId();
-    if (deviceId == null) {
-      sessions.logout();
-    } else {
-      // 从当前服务器会话取得设备绑定，不接受客户端自报设备或账号。
-      devices.revoke(sessions.currentUserId(), deviceId);
+    String tokenDigest = sessions.currentTokenDigest();
+    try {
+      String deviceId = sessions.currentDeviceId();
+      if (deviceId == null) {
+        sessions.logout();
+      } else {
+        // 从当前服务器会话取得设备绑定，不接受客户端自报设备或账号。
+        devices.revoke(sessions.currentUserId(), deviceId);
+      }
+    } finally {
+      if (tokenDigest != null) {
+        renewCheckAfter.remove(tokenDigest);
+      }
+      sessions.clearCurrentRequestCache();
     }
   }
 
   @Override
   public Optional<Instant> renewCurrentSessionIfNeeded() {
+    Instant now = clock.instant();
+    String tokenDigest = sessions.currentTokenDigest();
+    if (tokenDigest != null) {
+      Instant nextCheckAt = renewCheckAfter.get(tokenDigest);
+      if (nextCheckAt != null && now.isBefore(nextCheckAt)) {
+        return Optional.empty();
+      }
+    }
     long remainingSeconds = sessions.remainingSeconds();
-    if (remainingSeconds <= 0 || remainingSeconds > RENEW_THRESHOLD_SECONDS) {
+    if (remainingSeconds <= 0) {
+      if (tokenDigest != null) {
+        renewCheckAfter.remove(tokenDigest);
+      }
       return Optional.empty();
     }
-    Instant newExpiresAt =
-        clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(SESSION_TIMEOUT_SECONDS);
+    if (remainingSeconds > RENEW_THRESHOLD_SECONDS) {
+      if (tokenDigest != null) {
+        long skipSeconds =
+            Math.min(remainingSeconds - RENEW_THRESHOLD_SECONDS, MAX_RENEW_CHECK_SKIP_SECONDS);
+        putRenewCheckAfter(tokenDigest, now.plusSeconds(skipSeconds), now);
+      }
+      return Optional.empty();
+    }
+    Instant newExpiresAt = now.truncatedTo(ChronoUnit.MICROS).plusSeconds(SESSION_TIMEOUT_SECONDS);
     String deviceId = sessions.currentDeviceId();
     if (deviceId != null) {
       Optional<Instant> extended =
           devices.extendSessionExpiry(sessions.currentUserId(), deviceId, newExpiresAt);
       if (extended.isEmpty()) {
+        if (tokenDigest != null) {
+          renewCheckAfter.remove(tokenDigest);
+        }
         return Optional.empty();
       }
       newExpiresAt = extended.orElseThrow();
     }
     sessions.renewCurrent(SESSION_TIMEOUT_SECONDS);
+    if (tokenDigest != null) {
+      renewCheckAfter.remove(tokenDigest);
+    }
     return Optional.of(newExpiresAt);
+  }
+
+  private void putRenewCheckAfter(String tokenDigest, Instant nextCheckAt, Instant now) {
+    if (renewCheckAfter.size() >= MAX_RENEW_CHECK_CACHE_SIZE
+        && !renewCheckAfter.containsKey(tokenDigest)) {
+      renewCheckAfter.entrySet().removeIf(entry -> !now.isBefore(entry.getValue()));
+      if (renewCheckAfter.size() >= MAX_RENEW_CHECK_CACHE_SIZE) {
+        renewCheckAfter.clear();
+      }
+    }
+    renewCheckAfter.put(tokenDigest, nextCheckAt);
   }
 
   @Override

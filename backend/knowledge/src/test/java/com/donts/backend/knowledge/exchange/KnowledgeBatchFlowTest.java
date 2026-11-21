@@ -236,6 +236,7 @@ class KnowledgeBatchFlowTest {
     Document child =
         new Document("child", "owner", "child", content(), 3, clock.instant(), clock.instant());
     when(documents.findOwned("owner", "child")).thenReturn(Optional.of(child));
+    when(documents.existsActiveOwned("owner", "child")).thenReturn(true);
     when(manualAttachments.listIds("owner", "child")).thenReturn(List.of("manual"));
     when(tags.listDocumentTags("owner", "child"))
         .thenReturn(List.of(Tag.create("owner", "标签", clock.instant())));

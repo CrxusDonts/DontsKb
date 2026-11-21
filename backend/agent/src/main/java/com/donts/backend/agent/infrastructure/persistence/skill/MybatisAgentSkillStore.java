@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.skill;
 
+import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.common.error.BusinessException;
@@ -24,6 +25,11 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
   @Override
   public List<StoredAgentSkill> listByOwner(String ownerId) {
     return mapper.listByOwner(ownerId).stream().map(AgentSkillRow::toStored).toList();
+  }
+
+  @Override
+  public List<AgentSkillSummary> listSummariesByOwner(String ownerId) {
+    return mapper.listSummariesByOwner(ownerId).stream().map(AgentSkillRow::toSummary).toList();
   }
 
   @Override

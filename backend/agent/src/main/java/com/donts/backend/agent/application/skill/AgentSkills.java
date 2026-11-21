@@ -66,8 +66,7 @@ public class AgentSkills {
         results.add(summary);
       }
     }
-    for (StoredAgentSkill stored : store.listByOwner(ownerId)) {
-      AgentSkillSummary summary = stored.summary();
+    for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
       if (matchesFilter(summary, enabledFilter, normalizedQuery)) {
         results.add(summary);
       }
@@ -259,20 +258,20 @@ public class AgentSkills {
     }
 
     // 2. 收集所有已启用本人自定义技能
-    for (StoredAgentSkill stored : store.listByOwner(ownerId)) {
-      boolean pinned = pinnedIds.contains(stored.id());
-      if (stored.enabled() || pinned) {
+    for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
+      boolean pinned = pinnedIds.contains(summary.id());
+      if (summary.enabled() || pinned) {
         FrozenSkill frozen =
             FrozenSkill.builder()
-                .id(stored.id())
-                .name(stored.name())
-                .description(stored.description())
+                .id(summary.id())
+                .name(summary.name())
+                .description(summary.description())
                 .builtin(false)
-                .revision(stored.revision())
-                .hasFiles(!stored.files().isEmpty())
+                .revision(summary.revision())
+                .hasFiles(summary.fileCount() > 0)
                 .pinned(pinned)
                 .build();
-        merged.put(stored.id(), frozen);
+        merged.put(summary.id(), frozen);
       }
     }
 

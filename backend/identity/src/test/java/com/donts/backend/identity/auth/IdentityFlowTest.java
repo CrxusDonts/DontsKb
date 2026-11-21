@@ -18,8 +18,10 @@ import com.donts.backend.identity.domain.repository.AccountRepository;
 import com.donts.backend.identity.interfaces.http.dto.LoginRequest;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -184,5 +186,102 @@ class IdentityFlowTest {
 
     assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
     verify(sessions, never()).renewCurrent(anyLong());
+  }
+
+  @Test
+  void slidingRenewalSkipsPttlInsideShortWindowAndResumesAtThreshold() {
+    AtomicReference<Instant> current = new AtomicReference<>(Instant.parse("2026-11-21T00:00:00Z"));
+    Clock mutableClock = mutableClock(current);
+    IdentityService timedService =
+        new IdentityService(accounts, sessions, throttle, encoder, mutableClock, devices);
+
+    when(sessions.currentTokenDigest()).thenReturn("token-digest-1");
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS + 3600);
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(1)).remainingSeconds();
+
+    // 10 分钟窗口内跳过 Redis PTTL 探活。
+    current.set(current.get().plusSeconds(IdentityService.MAX_RENEW_CHECK_SKIP_SECONDS - 1));
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(1)).remainingSeconds();
+
+    // 到达窗口后重新探活；距离阈值仅剩 120 秒时，下次跳过窗口不得超过 120 秒。
+    current.set(current.get().plusSeconds(1));
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS + 120);
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(2)).remainingSeconds();
+
+    current.set(current.get().plusSeconds(119));
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(2)).remainingSeconds();
+
+    // 到达续期阈值后立即触发 30 天滑动续期，并清除节流项。
+    current.set(current.get().plusSeconds(1));
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS);
+    when(sessions.currentDeviceId()).thenReturn(null);
+    Optional<Instant> renewed = timedService.renewCurrentSessionIfNeeded();
+    assertThat(renewed)
+        .contains(current.get().plusSeconds(IdentityService.SESSION_TIMEOUT_SECONDS));
+    verify(sessions, times(3)).remainingSeconds();
+    verify(sessions).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
+
+    // 续期后已清除节流项，下一次调用再次读取真实 TTL。
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.SESSION_TIMEOUT_SECONDS);
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(4)).remainingSeconds();
+  }
+
+  @Test
+  void logoutClearsRenewalCheckCacheAndRequestCacheForWebAndDeviceSessions() {
+    Instant now = Instant.parse("2026-11-21T00:00:00Z");
+    IdentityService fixedService =
+        new IdentityService(
+            accounts, sessions, throttle, encoder, Clock.fixed(now, ZoneOffset.UTC), devices);
+
+    when(sessions.currentTokenDigest()).thenReturn("web-digest");
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS + 3600);
+    assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(1)).remainingSeconds();
+
+    when(sessions.currentDeviceId()).thenReturn(null);
+    fixedService.logout();
+    verify(sessions).logout();
+    verify(sessions).clearCurrentRequestCache();
+
+    // 登出清除了续期节流表，后续调用不会命中旧缓存。
+    assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(2)).remainingSeconds();
+
+    when(sessions.currentTokenDigest()).thenReturn("device-digest");
+    when(sessions.currentUserId()).thenReturn("owner");
+    when(sessions.currentDeviceId()).thenReturn("dev-1");
+    assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(3)).remainingSeconds();
+
+    fixedService.logout();
+    verify(devices).revoke("owner", "dev-1");
+    verify(sessions, times(2)).clearCurrentRequestCache();
+
+    assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(4)).remainingSeconds();
+  }
+
+  private static Clock mutableClock(AtomicReference<Instant> current) {
+    return new Clock() {
+      @Override
+      public ZoneId getZone() {
+        return ZoneOffset.UTC;
+      }
+
+      @Override
+      public Clock withZone(ZoneId zone) {
+        return this;
+      }
+
+      @Override
+      public Instant instant() {
+        return current.get();
+      }
+    };
   }
 }

@@ -89,7 +89,7 @@ public class TagService {
 
   public List<Tag> listDocumentTags(String ownerId, String documentId) {
     // 文档用例先拒绝外归属和已回收文档，关联查询继续限定 owner 和活动状态。
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     return tags.listDocumentTags(ownerId, documentId);
   }
 
@@ -99,7 +99,7 @@ public class TagService {
     if (!tags.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (tagIds == null || tagIds.size() > 20) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

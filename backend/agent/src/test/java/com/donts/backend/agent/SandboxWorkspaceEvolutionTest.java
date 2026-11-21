@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.serviceconfig.ToolServiceSettings;
 import com.donts.backend.agent.application.serviceconfig.dto.*;
 import com.donts.backend.agent.application.serviceconfig.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -525,6 +526,121 @@ class SandboxWorkspaceEvolutionTest {
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getCode())
         .isEqualTo(ErrorCode.INVALID_INPUT);
+  }
+
+  @Test
+  void readWorkspaceReusesTaskSandboxAndOutputsWithoutRedundantQueries() {
+    var outputStore = mock(WorkspaceOutputStore.class);
+    var sandboxes = mock(SandboxStore.class);
+    var commandStore = mock(SandboxCommandStore.class);
+    var history = mock(FencedExecutionHistory.class);
+    var beanFactory = new StaticListableBeanFactory();
+    Instant now = Instant.parse("2026-11-20T01:00:00Z");
+    var outputs =
+        new WorkspaceOutputs(
+            outputStore,
+            sandboxes,
+            commandStore,
+            history,
+            beanFactory.getBeanProvider(AssetApi.class),
+            beanFactory.getBeanProvider(AssetUploadApi.class),
+            Clock.fixed(now, ZoneOffset.UTC));
+
+    SandboxTaskView taskSandbox =
+        SandboxTaskView.builder()
+            .status(SandboxRunStatus.RUNNING.getCode())
+            .executionStatus("running")
+            .allowInternet(false)
+            .build();
+    WorkspaceOutputView report =
+        WorkspaceOutputView.builder()
+            .id("out-1")
+            .relativePath("outputs/report.html")
+            .workspacePath("outputs/report.html")
+            .fileName("report.html")
+            .role(WorkspaceOutputs.ROLE_OUTPUT)
+            .contentType("text/html")
+            .size(15L)
+            .sha256("sha-report")
+            .assetId("asset-report")
+            .sourceKind(WorkspaceOutputs.SOURCE_AUTO)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    WorkspaceOutputView script =
+        WorkspaceOutputView.builder()
+            .id("out-2")
+            .relativePath("analyze.py")
+            .workspacePath("analyze.py")
+            .fileName("analyze.py")
+            .role(WorkspaceOutputs.ROLE_SOURCE)
+            .contentType("text/x-python")
+            .size(14L)
+            .sha256("sha-script")
+            .assetId("asset-script")
+            .sourceKind(WorkspaceOutputs.SOURCE_AUTO)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+
+    TaskView withSandbox =
+        TaskView.builder()
+            .id(TASK_1)
+            .conversationId(CONV)
+            .goal("生成报告")
+            .goalRevision(2L)
+            .sandbox(taskSandbox)
+            .workspaceOutputs(List.of(report, script))
+            .build();
+    when(sandboxes.task(OWNER, TASK_1)).thenReturn(Optional.of(withSandbox));
+    when(sandboxes.options(OWNER, TASK_1)).thenReturn(ExecutionInputs.empty());
+    when(commandStore.goal(OWNER, TASK_1, 2L, 0)).thenReturn(List.of());
+
+    TaskWorkspaceView view = outputs.readWorkspace(OWNER, TASK_1);
+    assertThat(view.sandbox()).isEqualTo(taskSandbox);
+    assertThat(view.outputs()).containsExactly(report, script);
+    assertThat(view.files())
+        .extracting(WorkspaceFileEntryView::relativePath)
+        .containsExactly("analyze.py", "outputs/report.html");
+    verify(sandboxes, never()).latest(anyString(), anyString());
+    verify(outputStore, never()).list(anyString(), anyString(), anyLong());
+
+    // When task.sandbox() is null, falls back to sandboxes.latest() without querying outputStore
+    TaskView withoutSandbox =
+        TaskView.builder()
+            .id(TASK_2)
+            .conversationId(CONV)
+            .goal("回退")
+            .goalRevision(1L)
+            .sandbox(null)
+            .workspaceOutputs(List.of())
+            .build();
+    SandboxRun fallbackRun =
+        SandboxRun.builder()
+            .id("srun-fallback")
+            .ownerId(OWNER)
+            .conversationId(CONV)
+            .taskId(TASK_2)
+            .agentRunId(RUN_2)
+            .status(SandboxRunStatus.CLOSED.getCode())
+            .outcome("completed")
+            .executionStatus("succeeded")
+            .checkpointId("cp-1")
+            .deadline(now.plusSeconds(60))
+            .allowInternet(true)
+            .revision(1L)
+            .build();
+    when(sandboxes.task(OWNER, TASK_2)).thenReturn(Optional.of(withoutSandbox));
+    when(sandboxes.latest(OWNER, TASK_2)).thenReturn(Optional.of(fallbackRun));
+    when(sandboxes.options(OWNER, TASK_2)).thenReturn(ExecutionInputs.empty());
+    when(commandStore.goal(OWNER, TASK_2, 1L, 0)).thenReturn(List.of());
+
+    TaskWorkspaceView fallbackView = outputs.readWorkspace(OWNER, TASK_2);
+    assertThat(fallbackView.sandbox()).isNotNull();
+    assertThat(fallbackView.sandbox().status()).isEqualTo(SandboxRunStatus.CLOSED.getCode());
+    assertThat(fallbackView.sandbox().resumable()).isTrue();
+    verify(sandboxes, times(1)).latest(OWNER, TASK_2);
+    verify(outputStore, never()).list(anyString(), anyString(), anyLong());
   }
 
   @Test

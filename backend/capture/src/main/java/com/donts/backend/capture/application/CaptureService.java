@@ -154,6 +154,9 @@ public class CaptureService {
   public PageResult<CaptureView> list(String ownerId, CaptureQuery query) {
     // 总数和当前页共享数据库快照，所有筛选由同一已校验查询对象传入。
     long total = captures.countOwned(ownerId, query);
+    if (total == 0) {
+      return new PageResult<>(List.of(), 0, query.page(), query.pageSize());
+    }
     List<Capture> page = captures.listOwned(ownerId, query);
     List<CaptureView> items = views(ownerId, page);
     return new PageResult<>(items, total, query.page(), query.pageSize());

@@ -190,7 +190,7 @@ public class MybatisApprovalStore implements ApprovalStore {
             }
             return previous.view();
           }
-          if (mapper.list(lease.taskId()).size() >= 10) {
+          if (mapper.count(lease.taskId()) >= 10) {
             throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
           }
           // 2. 保存不可变提案及目标修订，后续确认只能执行用户看到的内容。
@@ -246,7 +246,7 @@ public class MybatisApprovalStore implements ApprovalStore {
             }
             return previous.view();
           }
-          if (mapper.list(lease.taskId()).size() >= 10) {
+          if (mapper.count(lease.taskId()) >= 10) {
             throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
           }
           ProposalRow row = new ProposalRow();

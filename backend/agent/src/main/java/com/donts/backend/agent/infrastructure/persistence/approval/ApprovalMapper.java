@@ -41,6 +41,9 @@ public interface ApprovalMapper {
   @Select("SELECT * FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id")
   List<ProposalRow> list(String task);
 
+  @Select("SELECT count(*) FROM agent_proposals WHERE task_id=#{task}")
+  int count(String task);
+
   @Select(
       "SELECT EXISTS(SELECT 1 FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND status IN ('pending','executing','unknown'))")
   boolean pending(String task, long revision);

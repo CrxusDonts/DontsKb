@@ -11,6 +11,8 @@ import java.util.Optional;
 public interface DocumentRepository {
   Optional<Document> findOwned(String ownerId, String documentId);
 
+  boolean existsActiveOwned(String ownerId, String documentId);
+
   List<DocumentSummary> listOwned(String ownerId, int limit);
 
   void insert(Document document);

@@ -183,23 +183,24 @@ public class WorkspaceOutputs {
         sandboxes
             .task(ownerId, taskId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    SandboxRun latestRun = sandboxes.latest(ownerId, taskId).orElse(null);
-    SandboxTaskView sandboxView =
-        task.sandbox() != null
-            ? task.sandbox()
-            : latestRun == null
-                ? null
-                : SandboxTaskView.builder()
-                    .status(latestRun.status())
-                    .outcome(latestRun.outcome())
-                    .resumable(latestRun.checkpointId() != null)
-                    .deadline(latestRun.deadline())
-                    .executionStatus(latestRun.executionStatus())
-                    .allowInternet(latestRun.allowInternet())
-                    .idleUntil(latestRun.idleUntil())
-                    .build();
+    SandboxTaskView sandboxView = task.sandbox();
+    if (sandboxView == null) {
+      SandboxRun latestRun = sandboxes.latest(ownerId, taskId).orElse(null);
+      if (latestRun != null) {
+        sandboxView =
+            SandboxTaskView.builder()
+                .status(latestRun.status())
+                .outcome(latestRun.outcome())
+                .resumable(latestRun.checkpointId() != null)
+                .deadline(latestRun.deadline())
+                .executionStatus(latestRun.executionStatus())
+                .allowInternet(latestRun.allowInternet())
+                .idleUntil(latestRun.idleUntil())
+                .build();
+      }
+    }
     List<WorkspaceInputAssetView> inputAssets = resolveInputAssets(ownerId, taskId);
-    List<WorkspaceOutputView> outputs = store.list(ownerId, taskId, task.goalRevision());
+    List<WorkspaceOutputView> outputs = task.workspaceOutputs();
     List<WorkspaceFileEntryView> files =
         outputs.stream()
             .sorted(Comparator.comparing(WorkspaceOutputView::relativePath))

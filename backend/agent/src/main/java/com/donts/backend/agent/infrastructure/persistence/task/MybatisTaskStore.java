@@ -30,6 +30,7 @@ import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
+import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -306,15 +307,15 @@ public class MybatisTaskStore implements TaskStore {
     List<TaskRow> rows = mapper.tasks(id);
     List<TaskView> resolved = TaskRow.resolveViews(owner, rows, temporaryAssets, ownedAssets);
     StreamMessagePages pages = new StreamMessagePages(mapper);
+    Map<String, StreamMessagePage> firstPages = pages.firstPages(owner, rows, c.sequence());
     List<TaskView> taskViews = new ArrayList<>(rows.size());
     for (int i = 0; i < rows.size(); i++) {
       TaskRow row = rows.get(i);
       TaskView base = resolved.get(i);
       TaskView view =
           base.toBuilder()
-              .messageHistory(pages.first(owner, row.getId(), row.getGoalRevision(), c.sequence()))
-              .currentMessageId(
-                  mapper.openStreamMessageForGoal(owner, row.getId(), row.getGoalRevision()))
+              .messageHistory(firstPages.get(row.getId()))
+              .currentMessageId(row.getCurrentMessageId())
               .build();
       taskViews.add(view);
     }
@@ -323,12 +324,11 @@ public class MybatisTaskStore implements TaskStore {
 
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public com.donts.backend.agent.application.task.dto.StreamMessagePage messagePage(
-      String owner, String task, String cursor) {
+  public StreamMessagePage messagePage(String owner, String task, String cursor) {
     TaskRow row = lifecycle.requireTask(owner, task);
-    ConversationView conversation = requireConversation(owner, row.getConversationId());
+    long sequence = requireConversationSequence(owner, row.getConversationId());
     StreamMessagePages pages = new StreamMessagePages(mapper);
-    return pages.next(owner, task, row.getGoalRevision(), conversation.sequence(), cursor);
+    return pages.next(owner, task, row.getGoalRevision(), sequence, cursor);
   }
 
   @Override
@@ -452,7 +452,7 @@ public class MybatisTaskStore implements TaskStore {
     if (!model.available()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    if (mapper.tasks(conversation).size() >= 100) {
+    if (mapper.taskCount(conversation) >= 100) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     // 2. 冻结模型、设备授权与材料来源，任务和初始化材料共同提交。
@@ -677,8 +677,8 @@ public class MybatisTaskStore implements TaskStore {
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<AgentEventView> events(String owner, String conversation, long after) {
     // 在一致快照内核对归属和游标覆盖范围，缺失增量时明确要求重新取快照。
-    ConversationView c = requireConversation(owner, conversation);
-    if (TaskPolicy.needsSnapshot(after, mapper.first(conversation), c.sequence())) {
+    long sequence = requireConversationSequence(owner, conversation);
+    if (TaskPolicy.needsSnapshot(after, mapper.first(conversation), sequence)) {
       throw new BusinessException(ErrorCode.AGENT_RESYNC_REQUIRED);
     }
     List<EventRow> rows = mapper.events(conversation, after);
@@ -700,7 +700,7 @@ public class MybatisTaskStore implements TaskStore {
 
   @Override
   public long firstSequence(String owner, String conversation) {
-    requireConversation(owner, conversation);
+    requireConversationSequence(owner, conversation);
     return mapper.first(conversation);
   }
 
@@ -773,7 +773,7 @@ public class MybatisTaskStore implements TaskStore {
     if (kind == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    requireConversation(owner, conversation);
+    requireConversationSequence(owner, conversation);
     TaskRow row = mapper.duplicate(conversation, operation);
     if (row == null) {
       return Optional.empty();
@@ -976,5 +976,13 @@ public class MybatisTaskStore implements TaskStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return c.view();
+  }
+
+  private long requireConversationSequence(String owner, String id) {
+    Long sequence = mapper.conversationSequence(owner, id);
+    if (sequence == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return sequence;
   }
 }

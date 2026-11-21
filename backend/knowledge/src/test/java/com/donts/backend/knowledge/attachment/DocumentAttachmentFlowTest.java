@@ -24,7 +24,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -95,12 +94,13 @@ class DocumentAttachmentFlowTest {
     assertThat(service.bind("alice", document.id(), asset.id())).isEqualTo(asset);
     InOrder order = inOrder(attachments, documents, assets);
     order.verify(attachments).lockOwner("alice");
-    order.verify(documents).findOwned("alice", document.id());
+    order.verify(documents).existsActiveOwned("alice", document.id());
     order.verify(assets).get("alice", asset.id());
     order.verify(attachments).listAssetIds("alice", document.id(), 101);
     order
         .verify(attachments)
         .bind(new DocumentAttachment("alice", document.id(), asset.id(), clock.instant()));
+    verify(documents, never()).findOwned(anyString(), anyString());
     verify(documents, never()).update(any(), anyLong());
     verify(documents, never()).appendVersion(any());
   }
@@ -133,11 +133,12 @@ class DocumentAttachmentFlowTest {
   @Test
   void missingForeignOrTrashedDocumentRejectsAllAccessBeforeReadingAssets() {
     when(attachments.lockOwner("alice")).thenReturn(true);
-    when(documents.findOwned("alice", document.id())).thenReturn(Optional.empty());
+    when(documents.existsActiveOwned("alice", document.id())).thenReturn(false);
 
     assertError(ErrorCode.NOT_FOUND, () -> service.list("alice", document.id()));
     assertError(ErrorCode.NOT_FOUND, () -> service.bind("alice", document.id(), "asset-1"));
     assertError(ErrorCode.NOT_FOUND, () -> service.unbind("alice", document.id(), "asset-1"));
+    verify(documents, never()).findOwned(anyString(), anyString());
     verify(assets, never()).get(anyString(), anyString());
     verify(assets, never()).listOwned(anyString(), anyList());
     verify(attachments, never()).listAssetIds(anyString(), anyString(), anyInt());
@@ -195,7 +196,7 @@ class DocumentAttachmentFlowTest {
 
   private void prepare() {
     when(attachments.lockOwner("alice")).thenReturn(true);
-    when(documents.findOwned("alice", document.id())).thenReturn(Optional.of(document));
+    when(documents.existsActiveOwned("alice", document.id())).thenReturn(true);
   }
 
   private AssetView asset(String id) {

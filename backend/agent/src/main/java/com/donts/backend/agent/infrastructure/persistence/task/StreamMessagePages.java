@@ -5,8 +5,11 @@ import com.donts.backend.agent.application.task.dto.StreamMessageView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Bounded closed-message reads tied to a conversation snapshot. */
 final class StreamMessagePages {
@@ -22,6 +25,28 @@ final class StreamMessagePages {
 
   StreamMessagePage first(String owner, String task, long goal, long sequence) {
     return page(owner, task, goal, sequence, 0);
+  }
+
+  Map<String, StreamMessagePage> firstPages(String owner, List<TaskRow> tasks, long sequence) {
+    if (tasks.isEmpty()) {
+      return Map.of();
+    }
+    List<String> taskIds = tasks.stream().map(TaskRow::getId).toList();
+    List<TaskStreamMessageRow> rows = mapper.streamMessageFirstPages(owner, taskIds, sequence);
+    Map<String, List<StreamMessageRow>> grouped = new LinkedHashMap<>();
+    if (rows != null) {
+      for (TaskStreamMessageRow row : rows) {
+        grouped
+            .computeIfAbsent(row.taskId(), ignored -> new ArrayList<>())
+            .add(row.toStreamMessageRow());
+      }
+    }
+    Map<String, StreamMessagePage> pages = new LinkedHashMap<>(tasks.size());
+    for (TaskRow task : tasks) {
+      List<StreamMessageRow> taskRows = grouped.getOrDefault(task.getId(), List.of());
+      pages.put(task.getId(), toPage(task.getId(), task.getGoalRevision(), sequence, taskRows));
+    }
+    return pages;
   }
 
   StreamMessagePage next(
@@ -49,6 +74,11 @@ final class StreamMessagePages {
 
   private StreamMessagePage page(String owner, String task, long goal, long sequence, long after) {
     List<StreamMessageRow> rows = mapper.streamMessagePage(owner, task, sequence, after);
+    return toPage(task, goal, sequence, rows == null ? List.of() : rows);
+  }
+
+  private StreamMessagePage toPage(
+      String task, long goal, long sequence, List<StreamMessageRow> rows) {
     List<StreamMessageRow> visible = rows.stream().limit(LIMIT).toList();
     List<StreamMessageView> items =
         visible.stream().map(row -> new StreamMessageView(row.id(), row.content())).toList();

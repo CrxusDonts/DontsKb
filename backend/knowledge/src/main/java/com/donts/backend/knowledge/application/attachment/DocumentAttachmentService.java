@@ -48,7 +48,7 @@ public class DocumentAttachmentService {
    * 导出一致快照只读取关联标识，所有文件元数据稍后跨页面一次汇总查询。
    */
   public List<String> listIds(String ownerId, String documentId) {
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     List<String> ids =
         attachments.listAssetIds(ownerId, documentId, DocumentAttachment.MAX_ATTACHMENTS + 1);
     if (ids.size() > DocumentAttachment.MAX_ATTACHMENTS) {
@@ -133,7 +133,7 @@ public class DocumentAttachmentService {
     if (!attachments.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (assetId == null || assetId.isBlank() || assetId.length() > 36) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -161,7 +161,7 @@ public class DocumentAttachmentService {
     if (!attachments.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (assetId == null || assetId.isBlank() || assetId.length() > 36) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

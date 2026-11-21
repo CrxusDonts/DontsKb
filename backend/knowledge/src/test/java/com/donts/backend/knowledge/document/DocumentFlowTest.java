@@ -128,6 +128,11 @@ class DocumentFlowTest {
   @Test
   void hidesDocumentsOutsideActorOwnership() {
     when(repository.findOwned("bob", "document-1")).thenReturn(Optional.empty());
+    when(repository.existsActiveOwned("bob", "document-1")).thenReturn(false);
+    when(repository.existsActiveOwned("alice", "document-1")).thenReturn(true);
+    service.requireActiveOwned("alice", "document-1");
+    assertError(ErrorCode.NOT_FOUND, () -> service.requireActiveOwned("bob", "document-1"));
+    verify(repository, never()).findOwned(anyString(), anyString());
     assertError(ErrorCode.NOT_FOUND, () -> service.get("bob", "document-1"));
     assertError(
         ErrorCode.NOT_FOUND, () -> service.save("bob", "document-1", 1, "标题", content("正文")));

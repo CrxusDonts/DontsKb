@@ -1,6 +1,8 @@
 package com.donts.backend.agent.infrastructure.persistence.skill;
 
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
+import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
@@ -64,6 +66,28 @@ public class AgentSkillRow {
         .enabled(enabled)
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
+        .revision(revision)
+        .createdAt(createdAt)
+        .updatedAt(updatedAt)
+        .build();
+  }
+
+  /** 投影为不含 SKILL.md 与附带文件正文的应用层摘要视图。 */
+  public AgentSkillSummary toSummary() {
+    List<AgentSkillFileSummary> fileSummaries =
+        filesJson == null || filesJson.isBlank()
+            ? List.of()
+            : List.of(JsonUtils.fromJson(filesJson, AgentSkillFileSummary[].class));
+    return AgentSkillSummary.builder()
+        .id(id)
+        .name(name)
+        .description(description)
+        .builtin(false)
+        .enabled(enabled)
+        .sourceKind(sourceKind)
+        .sourceRef(sourceRef)
+        .fileCount(fileSummaries.size())
+        .files(fileSummaries)
         .revision(revision)
         .createdAt(createdAt)
         .updatedAt(updatedAt)

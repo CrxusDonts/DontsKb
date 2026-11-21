@@ -16,11 +16,26 @@ public interface AgentSkillMapper {
       "id, owner_id, name, description, skill_md, files_json::text AS files_json, "
           + "enabled, source_kind, source_ref, revision, created_at, updated_at";
 
+  /** 列表与任务冻结使用的轻量摘要列投影（不读取 skill_md 与附带文件正文）。 */
+  String SUMMARY_COLUMNS =
+      "id, owner_id, name, description, "
+          + "COALESCE((SELECT jsonb_agg("
+          + "jsonb_build_object('path', f->'path', 'size', f->'size', 'sha256', f->'sha256') "
+          + "ORDER BY ord) "
+          + "FROM jsonb_array_elements(files_json) WITH ORDINALITY AS elem(f, ord)), '[]'::jsonb)::text AS files_json, "
+          + "enabled, source_kind, source_ref, revision, created_at, updated_at";
+
   @Select(
       "SELECT "
           + COLUMNS
           + " FROM agent_skills WHERE owner_id=#{ownerId} ORDER BY updated_at DESC, id ASC")
   List<AgentSkillRow> listByOwner(String ownerId);
+
+  @Select(
+      "SELECT "
+          + SUMMARY_COLUMNS
+          + " FROM agent_skills WHERE owner_id=#{ownerId} ORDER BY updated_at DESC, id ASC")
+  List<AgentSkillRow> listSummariesByOwner(String ownerId);
 
   @Select("SELECT " + COLUMNS + " FROM agent_skills WHERE owner_id=#{ownerId} AND id=#{id}")
   AgentSkillRow findById(String ownerId, String id);

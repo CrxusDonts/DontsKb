@@ -17,5 +17,17 @@ public interface SessionGateway {
    */
   void renewCurrent(long timeoutSeconds);
 
+  /**
+   * 当前会话令牌的不可逆摘要（仅用于进程内续期检查节流，不含原始令牌）；无活跃令牌上下文时返回 null。
+   */
+  default String currentTokenDigest() {
+    return null;
+  }
+
+  /**
+   * 清除当前请求域内缓存的已验身份，用于登出或会话切换后防止复用旧值。
+   */
+  default void clearCurrentRequestCache() {}
+
   void logout();
 }

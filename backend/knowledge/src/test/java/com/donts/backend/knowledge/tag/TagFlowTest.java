@@ -157,11 +157,12 @@ class TagFlowTest {
         .containsExactly("Alpha", "Beta");
     InOrder order = inOrder(ownerLocks, mapper, documents);
     order.verify(ownerLocks).lockOwner("knowledge", "alice");
-    order.verify(documents).findOwned("alice", document.id());
+    order.verify(documents).existsActiveOwned("alice", document.id());
     order.verify(mapper).findOwnedByIds("alice", List.of("tag-b", "tag-a"));
     order.verify(mapper).activeDocumentExists("alice", document.id());
     order.verify(mapper).deleteDocumentTags("alice", document.id());
     order.verify(mapper).insertDocumentTags("alice", document.id(), List.of("tag-b", "tag-a"));
+    verify(documents, never()).findOwned(anyString(), anyString());
   }
 
   @Test
@@ -215,12 +216,13 @@ class TagFlowTest {
   @Test
   void missingOrTrashedDocumentRejectsReadsAndReplacementWithoutTagDisclosure() {
     when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
-    when(documents.findOwned("alice", "unavailable")).thenReturn(Optional.empty());
+    when(documents.existsActiveOwned("alice", "unavailable")).thenReturn(false);
 
     assertError(ErrorCode.NOT_FOUND, () -> service.listDocumentTags("alice", "unavailable"));
     assertError(
         ErrorCode.NOT_FOUND,
         () -> service.replaceDocumentTags("alice", "unavailable", List.of("tag-a")));
+    verify(documents, never()).findOwned(anyString(), anyString());
     verify(mapper, never()).findOwnedByIds(anyString(), anyList());
     verify(mapper, never()).listDocumentTags(anyString(), anyString());
     verify(mapper, never()).deleteDocumentTags(anyString(), anyString());
@@ -276,7 +278,7 @@ class TagFlowTest {
 
   private void prepareDocument(Document document) {
     when(ownerLocks.lockOwner("knowledge", "alice")).thenReturn(true);
-    when(documents.findOwned("alice", document.id())).thenReturn(Optional.of(document));
+    when(documents.existsActiveOwned("alice", document.id())).thenReturn(true);
     when(mapper.activeDocumentExists("alice", document.id())).thenReturn(true);
   }
 

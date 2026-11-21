@@ -88,7 +88,7 @@ class HistoryFlowTest {
 
   @Test
   void pagesHistoryByStableRevisionAndRejectsInvalidCursor() {
-    when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     HistoryEntry newest = new HistoryEntry(3, "当前标题", now, 1, null, null);
     HistoryEntry older = new HistoryEntry(2, "前一标题", createdAt, 1, null, null);
     when(mapper.pageOwned("alice", current.id(), null, 2)).thenReturn(List.of(newest, older));
@@ -100,16 +100,18 @@ class HistoryFlowTest {
     for (String cursor : List.of("0", "-1", "not-a-cursor", "1.0", "9999999999999999999999")) {
       assertError(ErrorCode.INVALID_INPUT, () -> service.page("alice", current.id(), 1, cursor));
     }
+    verify(repository, never()).findOwned(anyString(), anyString());
   }
 
   @Test
   void checkpointMarksExistingSnapshotWithoutSavingOrChangingRevision() {
-    when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     when(mapper.lockCurrentRevision("alice", current.id())).thenReturn(3L);
     HistoryEntry checkpoint = new HistoryEntry(3, "当前标题", now, 1, now, "发布前");
     when(mapper.entryOwned("alice", current.id(), 3)).thenReturn(checkpoint);
     assertThat(service.checkpoint("alice", current.id(), 3, "  发布前  ")).isEqualTo(checkpoint);
     verify(mapper).insertCheckpoint("alice", current.id(), 3, "发布前");
+    verify(repository, never()).findOwned(anyString(), anyString());
     verify(repository, never()).update(any(), anyLong());
     verify(repository, never()).appendVersion(any());
     when(mapper.lockCurrentRevision("alice", current.id())).thenReturn(4L);
@@ -119,10 +121,11 @@ class HistoryFlowTest {
 
   @Test
   void listsOwnedVersionSummariesWithBoundedLimit() {
-    when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     DocumentVersionSummary summary = new DocumentVersionSummary(3, "当前标题", current.updatedAt());
     when(mapper.listOwned("alice", current.id(), 50)).thenReturn(List.of(summary));
     assertThat(service.list("alice", current.id(), 50)).containsExactly(summary);
+    verify(repository, never()).findOwned(anyString(), anyString());
   }
 
   @Test
@@ -173,18 +176,20 @@ class HistoryFlowTest {
 
   @Test
   void missingSnapshotReturnsNotFoundAndNeverWrites() {
-    when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     assertError(ErrorCode.NOT_FOUND, () -> service.get("alice", current.id(), 9));
     assertError(ErrorCode.NOT_FOUND, () -> service.restore("alice", current.id(), 9, 3));
+    verify(repository, never()).findOwned(anyString(), anyString());
     verify(repository, never()).update(any(), anyLong());
   }
 
   @Test
   void foreignOwnerCannotListReadOrRestoreAnySnapshot() {
-    when(repository.findOwned("bob", current.id())).thenReturn(Optional.empty());
+    when(repository.existsActiveOwned("bob", current.id())).thenReturn(false);
     assertError(ErrorCode.NOT_FOUND, () -> service.list("bob", current.id(), 50));
     assertError(ErrorCode.NOT_FOUND, () -> service.get("bob", current.id(), 1));
     assertError(ErrorCode.NOT_FOUND, () -> service.restore("bob", current.id(), 1, 3));
+    verify(repository, never()).findOwned(anyString(), anyString());
     verify(mapper, never()).findOwned(any(), any(), anyLong());
     verify(mapper, never()).listOwned(any(), any(), anyInt());
     verify(repository, never()).update(any(), anyLong());
@@ -192,11 +197,12 @@ class HistoryFlowTest {
 
   @Test
   void rejectsInvalidBoundsBeforeReadingHistory() {
-    when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     assertError(ErrorCode.INVALID_INPUT, () -> service.list("alice", current.id(), 0));
     assertError(ErrorCode.INVALID_INPUT, () -> service.list("alice", current.id(), 101));
     assertError(ErrorCode.INVALID_INPUT, () -> service.get("alice", current.id(), 0));
     assertError(ErrorCode.INVALID_INPUT, () -> service.restore("alice", current.id(), 1, 0));
+    verify(repository, never()).findOwned(anyString(), anyString());
     verify(mapper, never()).findOwned(any(), any(), anyLong());
   }
 
@@ -211,6 +217,7 @@ class HistoryFlowTest {
   }
 
   private void allowVersion() {
+    when(repository.existsActiveOwned("alice", current.id())).thenReturn(true);
     when(repository.findOwned("alice", current.id())).thenReturn(Optional.of(current));
     when(mapper.findOwned("alice", current.id(), 1))
         .thenReturn(

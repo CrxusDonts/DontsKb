@@ -29,7 +29,7 @@ public class HistoryService {
 
   public List<DocumentVersionSummary> list(String ownerId, String documentId, int limit) {
     // 先验证当前文档归属，再读取有上限的历史摘要，不能借历史入口绕过权限。
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (limit < 1 || limit > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -37,7 +37,7 @@ public class HistoryService {
   }
 
   public HistoryPage page(String ownerId, String documentId, int limit, String cursor) {
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (limit < 1 || limit > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -60,7 +60,7 @@ public class HistoryService {
   @Transactional
   public HistoryEntry checkpoint(
       String ownerId, String documentId, long baseRevision, String summary) {
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     String normalized = summary == null ? "" : summary.strip();
     if (baseRevision < 1
         || normalized.codePointCount(0, normalized.length()) > 2000
@@ -76,7 +76,7 @@ public class HistoryService {
 
   public DocumentVersion get(String ownerId, String documentId, long revision) {
     // 不存在或其他账号的文档统一由当前文档读取返回404，不暴露历史存在性。
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (revision < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -88,7 +88,7 @@ public class HistoryService {
   @Transactional
   public Document restore(String ownerId, String documentId, long revision, long baseRevision) {
     // 1. 先校验当前归属及修订参数；快照SQL还会再次限定owner。
-    documents.get(ownerId, documentId);
+    documents.requireActiveOwned(ownerId, documentId);
     if (revision < 1 || baseRevision < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

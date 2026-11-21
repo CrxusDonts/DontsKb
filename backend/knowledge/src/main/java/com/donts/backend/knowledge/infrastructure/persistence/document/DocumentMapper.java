@@ -14,6 +14,15 @@ public interface DocumentMapper {
 
   @Select(
       """
+      SELECT EXISTS (
+        SELECT 1 FROM knowledge_documents
+        WHERE owner_id = #{ownerId} AND id = #{id} AND trashed_at IS NULL
+      )
+      """)
+  boolean existsActiveOwned(@Param("ownerId") String ownerId, @Param("id") String id);
+
+  @Select(
+      """
       SELECT id, title, revision, updated_at FROM knowledge_documents
       WHERE owner_id = #{ownerId} AND trashed_at IS NULL ORDER BY updated_at DESC, id LIMIT #{limit}
       """)

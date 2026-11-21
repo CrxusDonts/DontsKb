@@ -232,6 +232,19 @@ class CaptureFlowTest {
   }
 
   @Test
+  void listShortCircuitsWhenTotalIsZeroWithoutQueryingPageRows() {
+    CaptureQuery query = new CaptureQuery(OrganizationState.PENDING, false, null, null, "", 1, 20);
+    when(repository.countOwned("alice", query)).thenReturn(0L);
+
+    var result = service.list("alice", query);
+    assertThat(result.items()).isEmpty();
+    assertThat(result.total()).isZero();
+    assertThat(result.page()).isEqualTo(1);
+    assertThat(result.pageSize()).isEqualTo(20);
+    verify(repository, never()).listOwned(anyString(), any());
+  }
+
+  @Test
   void rejectsEmptyUnsafeOrUnboundedMaterialAndDuplicateAssetIds() {
     assertThatThrownBy(() -> input(" ", null, List.of())).isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> input("材料", "javascript:alert(1)", List.of()))

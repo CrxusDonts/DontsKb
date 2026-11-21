@@ -21,6 +21,7 @@ class MigrationBaselineContractTest {
             "V6__agent_sandbox_workspace_evolution.sql",
             "V7__agent_material_cards.sql",
             "V8__capture_tags.sql",
-            "V9__agent_skills.sql");
+            "V9__agent_skills.sql",
+            "V10__performance_indexes.sql");
   }
 }

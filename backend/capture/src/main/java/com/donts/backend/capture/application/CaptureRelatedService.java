@@ -90,25 +90,50 @@ public class CaptureRelatedService {
       return new CaptureRelatedView(List.of(), List.of());
     }
 
-    List<DuplicateCaptureView> duplicateViews = findDuplicates(ownerId, capture);
-    List<RelatedDocumentView> relatedDocuments = findRelatedDocuments(ownerId, capture, limit);
+    boolean hasSourceUrl = capture.sourceUrl() != null && !capture.sourceUrl().isBlank();
+    List<DuplicateCaptureSummary> duplicates =
+        hasSourceUrl
+            ? captures.listDuplicateCapturesByUrl(
+                ownerId, capture.sourceUrl(), capture.id(), MAX_DUPLICATES)
+            : List.of();
+    KnowledgeSearchApi searchApi =
+        capture.organizationState() == OrganizationState.ARCHIVED
+            ? null
+            : knowledgeSearch.getIfAvailable();
+    boolean needSelfPreview = searchApi != null && capture.sourceUrl() != null;
+
+    List<String> previewIds = new ArrayList<>(duplicates.size() + (needSelfPreview ? 1 : 0));
+    for (DuplicateCaptureSummary item : duplicates) {
+      previewIds.add(item.id());
+    }
+    if (needSelfPreview) {
+      previewIds.add(capture.id());
+    }
+    Map<String, CapturePreview> previewMap = loadPreviews(ownerId, previewIds);
+
+    List<DuplicateCaptureView> duplicateViews = buildDuplicateViews(duplicates, previewMap);
+    List<RelatedDocumentView> relatedDocuments =
+        searchApi == null
+            ? List.of()
+            : findRelatedDocuments(ownerId, capture, limit, searchApi, previewMap);
     return new CaptureRelatedView(relatedDocuments, duplicateViews);
   }
 
-  private List<DuplicateCaptureView> findDuplicates(String ownerId, Capture capture) {
-    if (capture.sourceUrl() == null || capture.sourceUrl().isBlank()) {
-      return List.of();
-    }
-    List<DuplicateCaptureSummary> duplicates =
-        captures.listDuplicateCapturesByUrl(
-            ownerId, capture.sourceUrl(), capture.id(), MAX_DUPLICATES);
-    if (duplicates.isEmpty()) {
-      return List.of();
+  private Map<String, CapturePreview> loadPreviews(String ownerId, List<String> captureIds) {
+    if (captureIds.isEmpty()) {
+      return Map.of();
     }
     Map<String, CapturePreview> previewMap = new LinkedHashMap<>();
-    List<String> duplicateIds = duplicates.stream().map(DuplicateCaptureSummary::id).toList();
-    for (CapturePreview preview : previews.listOwned(ownerId, duplicateIds)) {
+    for (CapturePreview preview : previews.listOwned(ownerId, captureIds)) {
       previewMap.put(preview.captureId(), preview);
+    }
+    return previewMap;
+  }
+
+  private List<DuplicateCaptureView> buildDuplicateViews(
+      List<DuplicateCaptureSummary> duplicates, Map<String, CapturePreview> previewMap) {
+    if (duplicates.isEmpty()) {
+      return List.of();
     }
     List<DuplicateCaptureView> result = new ArrayList<>(duplicates.size());
     for (DuplicateCaptureSummary item : duplicates) {
@@ -123,15 +148,13 @@ public class CaptureRelatedService {
   }
 
   private List<RelatedDocumentView> findRelatedDocuments(
-      String ownerId, Capture capture, int limit) {
-    if (capture.organizationState() == OrganizationState.ARCHIVED) {
-      return List.of();
-    }
-    KnowledgeSearchApi searchApi = knowledgeSearch.getIfAvailable();
-    if (searchApi == null) {
-      return List.of();
-    }
-    WebMetadata metadata = loadPreviewMetadata(ownerId, capture);
+      String ownerId,
+      Capture capture,
+      int limit,
+      KnowledgeSearchApi searchApi,
+      Map<String, CapturePreview> previewMap) {
+    CapturePreview selfPreview = previewMap.get(capture.id());
+    WebMetadata metadata = selfPreview == null ? null : selfPreview.metadata();
     List<QueryCandidate> candidates = extractCandidates(capture, metadata);
     if (candidates.isEmpty()) {
       return List.of();
@@ -189,14 +212,6 @@ public class CaptureRelatedService {
                 new RelatedDocumentView(
                     match.documentId(), match.title(), match.matchedBy(), match.reason()))
         .toList();
-  }
-
-  private WebMetadata loadPreviewMetadata(String ownerId, Capture capture) {
-    if (capture.sourceUrl() == null) {
-      return null;
-    }
-    List<CapturePreview> list = previews.listOwned(ownerId, List.of(capture.id()));
-    return list.isEmpty() ? null : list.getFirst().metadata();
   }
 
   private List<QueryCandidate> extractCandidates(Capture capture, WebMetadata metadata) {

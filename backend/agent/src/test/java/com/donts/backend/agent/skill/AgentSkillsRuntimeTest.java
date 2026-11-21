@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.BuiltInSkillCatalog;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
@@ -25,6 +26,9 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
+import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillMapper;
+import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillRow;
+import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
@@ -377,6 +381,92 @@ class AgentSkillsRuntimeTest {
     assertError(() -> projector.project(lease, session, overflow), ErrorCode.PAYLOAD_TOO_LARGE);
   }
 
+  @Test
+  void listAndFreezeForTaskUseSummaryProjectionWithoutReadingFullSkillBodies() {
+    InMemorySkillStore delegate = new InMemorySkillStore();
+    AgentSkillStore store = spy(delegate);
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service = new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock);
+
+    AgentSkillDetail withFile =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                CUSTOM_SKILL_MD,
+                List.of(
+                    new AgentSkillFileInput("references/checklist.md", "- [ ] 检查回滚步骤"),
+                    new AgentSkillFileInput("scripts/check.sh", "echo ok")),
+                true));
+    AgentSkillDetail disabledNoFiles =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                "---\nname: dormant-skill\ndescription: 已停用无附带文件\n---\nbody", List.of(), false));
+
+    List<AgentSkillSummary> listed = service.list("alice", null, null);
+    AgentSkillSummary withFileSummary =
+        listed.stream().filter(s -> s.id().equals(withFile.id())).findFirst().orElseThrow();
+    assertThat(withFileSummary.fileCount()).isEqualTo(2);
+    assertThat(withFileSummary.files())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly("references/checklist.md", "scripts/check.sh");
+    assertThat(withFileSummary).isEqualTo(withFile.summary());
+
+    List<FrozenSkill> frozen = service.freezeForTask("alice", List.of(disabledNoFiles.id()));
+    assertThat(frozen)
+        .filteredOn(s -> s.id().equals(withFile.id()))
+        .singleElement()
+        .satisfies(
+            f -> {
+              assertThat(f.hasFiles()).isTrue();
+              assertThat(f.pinned()).isFalse();
+              assertThat(f.revision()).isEqualTo(1L);
+            });
+    assertThat(frozen)
+        .filteredOn(s -> s.id().equals(disabledNoFiles.id()))
+        .singleElement()
+        .satisfies(
+            f -> {
+              assertThat(f.hasFiles()).isFalse();
+              assertThat(f.pinned()).isTrue();
+            });
+
+    verify(store, times(2)).listSummariesByOwner("alice");
+    verify(store, never()).listByOwner(anyString());
+
+    // 核验 MybatisAgentSkillStore 摘要投影在 skillMd=null 且仅含 path/size/sha256 时与全量摘要完全一致
+    AgentSkillMapper mapper = mock(AgentSkillMapper.class);
+    AgentSkillRow summaryRow = new AgentSkillRow();
+    summaryRow.setId(withFile.id());
+    summaryRow.setOwnerId("alice");
+    summaryRow.setName(withFile.name());
+    summaryRow.setDescription(withFile.description());
+    summaryRow.setSkillMd(null);
+    summaryRow.setFilesJson(
+        "[{\"path\":\"references/checklist.md\",\"size\":"
+            + withFile.files().get(0).size()
+            + ",\"sha256\":\""
+            + withFile.files().get(0).sha256()
+            + "\"},{\"path\":\"scripts/check.sh\",\"size\":"
+            + withFile.files().get(1).size()
+            + ",\"sha256\":\""
+            + withFile.files().get(1).sha256()
+            + "\"}]");
+    summaryRow.setEnabled(true);
+    summaryRow.setSourceKind(withFile.sourceKind());
+    summaryRow.setSourceRef(withFile.sourceRef());
+    summaryRow.setRevision(withFile.revision());
+    summaryRow.setCreatedAt(withFile.createdAt());
+    summaryRow.setUpdatedAt(withFile.updatedAt());
+    when(mapper.listSummariesByOwner("alice")).thenReturn(List.of(summaryRow));
+
+    MybatisAgentSkillStore mybatisStore = new MybatisAgentSkillStore(mapper);
+    List<AgentSkillSummary> mapped = mybatisStore.listSummariesByOwner("alice");
+    assertThat(mapped).containsExactly(withFile.summary());
+    verify(mapper, never()).listByOwner(anyString());
+  }
+
   private static void assertError(ThrowableAssert.ThrowingCallable action, ErrorCode expected) {
     assertThatThrownBy(action)
         .isInstanceOf(BusinessException.class)
@@ -384,7 +474,7 @@ class AgentSkillsRuntimeTest {
         .isEqualTo(expected);
   }
 
-  private static final class InMemorySkillStore implements AgentSkillStore {
+  private static class InMemorySkillStore implements AgentSkillStore {
     private final Map<String, StoredAgentSkill> skills = new LinkedHashMap<>();
     private final Map<String, Map<String, Boolean>> prefs = new HashMap<>();
 
@@ -393,6 +483,15 @@ class AgentSkillsRuntimeTest {
       return skills.values().stream()
           .filter(skill -> skill.ownerId().equals(ownerId))
           .sorted(Comparator.comparing(StoredAgentSkill::updatedAt).reversed())
+          .toList();
+    }
+
+    @Override
+    public List<AgentSkillSummary> listSummariesByOwner(String ownerId) {
+      return skills.values().stream()
+          .filter(skill -> skill.ownerId().equals(ownerId))
+          .sorted(Comparator.comparing(StoredAgentSkill::updatedAt).reversed())
+          .map(StoredAgentSkill::summary)
           .toList();
     }
 
