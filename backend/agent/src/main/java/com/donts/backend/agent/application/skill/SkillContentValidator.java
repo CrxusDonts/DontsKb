@@ -18,28 +18,29 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /** 校验与规范化 Agent Skill 的 SKILL.md frontmatter 与附带文本/脚本文件。 */
 public final class SkillContentValidator {
-  /** 单文件（含 SKILL.md）最大 UTF-8 字节数：128 KiB。 */
-  public static final int MAX_SINGLE_FILE_BYTES = 128 * 1024;
+  /** 单文件（含 SKILL.md）最大 UTF-8 字节数：512 KiB。 */
+  public static final int MAX_SINGLE_FILE_BYTES = 512 * 1024;
 
-  /** 单技能原始文本总字节上限（SKILL.md + 全部附带文件）：512 KiB。 */
-  public static final int MAX_TOTAL_BYTES = 512 * 1024;
+  /** 单技能原始文本总字节上限（SKILL.md + 全部附带文件）：10 MiB。 */
+  public static final int MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 
   /** 单技能最大附带文件数量。 */
-  public static final int MAX_ATTACHED_FILES = 20;
+  public static final int MAX_ATTACHED_FILES = 500;
 
   /** 附带文件相对路径最大字符长度。 */
   public static final int MAX_PATH_LENGTH = 200;
 
-  /** 附带文件最大目录深度（如 a/b/c/d/file.md 为 4 层目录，共 5 段）。 */
-  public static final int MAX_DIRECTORY_DEPTH = 4;
+  /** 附带文件最大目录深度（如 a/b/c/d/e/f/file.md 为 6 层目录，共 7 段）。 */
+  public static final int MAX_DIRECTORY_DEPTH = 6;
 
   /** 技能简介最大字符数。 */
-  public static final int MAX_DESCRIPTION_CHARS = 512;
+  public static final int MAX_DESCRIPTION_CHARS = 2048;
 
   /** 合法技能名模式。 */
   public static final Pattern NAME_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,63}$");
@@ -47,19 +48,65 @@ public final class SkillContentValidator {
   /** 允许的附带文本与脚本扩展名白名单（小写）。 */
   private static final Set<String> ALLOWED_EXTENSIONS =
       Set.of(
-          ".md", ".txt", ".py", ".sh", ".js", ".mjs", ".cjs", ".ts", ".json", ".yaml", ".yml",
-          ".toml", ".csv", ".sql", ".css", ".html", ".xml", ".cfg", ".ini");
+          ".md",
+          ".markdown",
+          ".txt",
+          ".py",
+          ".sh",
+          ".bash",
+          ".zsh",
+          ".js",
+          ".mjs",
+          ".cjs",
+          ".jsx",
+          ".ts",
+          ".tsx",
+          ".json",
+          ".jsonc",
+          ".yaml",
+          ".yml",
+          ".toml",
+          ".csv",
+          ".tsv",
+          ".sql",
+          ".css",
+          ".scss",
+          ".html",
+          ".htm",
+          ".svg",
+          ".xml",
+          ".cfg",
+          ".ini",
+          ".rb",
+          ".go",
+          ".rs",
+          ".java",
+          ".kt",
+          ".jinja",
+          ".j2",
+          ".hbs",
+          ".tmpl",
+          ".mmd",
+          ".mermaid",
+          ".puml",
+          ".drawio");
 
   private SkillContentValidator() {}
 
   /** 严格解码 UTF-8 字节并拒绝 NUL 二进制字符。 */
   public static String decodeUtf8Strict(byte[] bytes) {
+    return tryDecodeUtf8Strict(bytes)
+        .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+  }
+
+  /** 尝试严格解码 UTF-8 字节；包含 NUL 或非法 UTF-8 序列时返回空。 */
+  public static Optional<String> tryDecodeUtf8Strict(byte[] bytes) {
     if (bytes == null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+      return Optional.empty();
     }
     for (byte b : bytes) {
       if (b == 0) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return Optional.empty();
       }
     }
     CharsetDecoder decoder =
@@ -68,10 +115,19 @@ public final class SkillContentValidator {
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT);
     try {
-      return decoder.decode(ByteBuffer.wrap(bytes)).toString();
+      return Optional.of(decoder.decode(ByteBuffer.wrap(bytes)).toString());
     } catch (CharacterCodingException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+      return Optional.empty();
     }
+  }
+
+  /** 计算规范化技能包（SKILL.md 与全部附带文件）的 UTF-8 总字节数。 */
+  public static long totalBytes(ParsedSkillDocument document) {
+    long total = document.skillMd().getBytes(StandardCharsets.UTF_8).length;
+    for (AgentSkillFile file : document.files()) {
+      total += file.size();
+    }
+    return total;
   }
 
   /** 校验 SKILL.md 与附带文件并输出规范化结果。 */
@@ -107,12 +163,35 @@ public final class SkillContentValidator {
     if (description == null || description.isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String cleanDescription = description.strip();
-    if (cleanDescription.codePointCount(0, cleanDescription.length()) > MAX_DESCRIPTION_CHARS
+    String cleanDescription = normalizeInlineWhitespace(description);
+    if (cleanDescription.isEmpty()
+        || cleanDescription.codePointCount(0, cleanDescription.length()) > MAX_DESCRIPTION_CHARS
         || containsControlChars(cleanDescription)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return cleanDescription;
+  }
+
+  private static String normalizeInlineWhitespace(String text) {
+    StringBuilder out = new StringBuilder(text.length());
+    boolean pendingSpace = false;
+    for (int i = 0; i < text.length(); i++) {
+      char ch = text.charAt(i);
+      if (ch == '\r' || ch == '\n' || ch == '\t') {
+        if (!out.isEmpty()) {
+          pendingSpace = true;
+        }
+      } else {
+        if (pendingSpace) {
+          if (ch != ' ') {
+            out.append(' ');
+          }
+          pendingSpace = false;
+        }
+        out.append(ch);
+      }
+    }
+    return out.toString().strip();
   }
 
   private static List<AgentSkillFile> validateAttachedFiles(
@@ -159,43 +238,56 @@ public final class SkillContentValidator {
 
   /** 校验附带文件的安全相对 POSIX 路径及扩展名白名单。 */
   public static String validateRelativePath(String rawPath) {
-    if (rawPath == null || rawPath.isBlank()) {
+    if (!isAllowedRelativePath(rawPath)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return rawPath.strip();
+  }
+
+  /** 判断附带文件相对路径是否符合安全路径、深度与扩展名白名单要求。 */
+  public static boolean isAllowedRelativePath(String rawPath) {
+    if (rawPath == null || rawPath.isBlank()) {
+      return false;
     }
     String path = rawPath.strip();
-    if (path.length() > MAX_PATH_LENGTH
-        || path.startsWith("/")
-        || path.endsWith("/")
-        || path.contains("\\")
-        || path.contains("//")
-        || containsControlChars(path)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    if (!hasValidPathSyntax(path) || "skill.md".equals(path.toLowerCase(Locale.ROOT))) {
+      return false;
     }
     String[] segments = path.split("/", -1);
+    return hasValidSegments(segments) && hasAllowedExtension(segments[segments.length - 1]);
+  }
+
+  private static boolean hasValidPathSyntax(String path) {
+    return path.length() <= MAX_PATH_LENGTH
+        && !path.startsWith("/")
+        && !path.endsWith("/")
+        && !path.contains("\\")
+        && !path.contains("//")
+        && !containsControlChars(path);
+  }
+
+  private static boolean hasValidSegments(String[] segments) {
     if (segments.length == 0 || segments.length - 1 > MAX_DIRECTORY_DEPTH) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+      return false;
     }
     for (String segment : segments) {
       if (segment.isEmpty()
           || ".".equals(segment)
           || "..".equals(segment)
           || segment.startsWith(".")) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return false;
       }
     }
-    if ("skill.md".equals(path.toLowerCase(Locale.ROOT))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String fileName = segments[segments.length - 1];
+    return true;
+  }
+
+  private static boolean hasAllowedExtension(String fileName) {
     int dot = fileName.lastIndexOf('.');
     if (dot <= 0 || dot == fileName.length() - 1) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+      return false;
     }
     String extension = fileName.substring(dot).toLowerCase(Locale.ROOT);
-    if (!ALLOWED_EXTENSIONS.contains(extension)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return path;
+    return ALLOWED_EXTENSIONS.contains(extension);
   }
 
   private static String extractString(Map<String, Object> metadata, String key) {

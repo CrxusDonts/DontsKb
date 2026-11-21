@@ -115,7 +115,8 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
   }
 
   function formatDescription(skill: AgentSkillSummary): string {
-    const parts = [skill.description];
+    const desc = skill.description.length > 140 ? `${skill.description.slice(0, 140).trimEnd()}…` : skill.description;
+    const parts = [desc];
     if (!skill.builtin) parts.push(formatSkillSourceLabel(skill.sourceKind));
     if (skill.fileCount > 0) parts.push(`${skill.fileCount} 个附带文件`);
     return parts.join(' · ');
@@ -196,7 +197,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
           {userSkills.length === 0 ? (
             <SettingsRow
               label="还没有自定义技能"
-              description="可以新建 SKILL.md，或导入本地 .md / .zip 与公开链接。"
+              description="支持直接粘贴 GitHub 仓库链接一键导入，或上传本地 .md / .zip 与手动新建 SKILL.md。"
               control={
                 <div className="flex items-center gap-1.5">
                   <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>

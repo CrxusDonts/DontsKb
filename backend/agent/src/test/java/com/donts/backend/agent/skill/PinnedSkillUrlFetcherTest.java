@@ -8,12 +8,63 @@ import com.donts.backend.agent.infrastructure.skill.PinnedSkillUrlFetcher;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 
 class PinnedSkillUrlFetcherTest {
+  @Test
+  void resolvesGitHubRepoShorthandTreeBlobAndDirectUrls() {
+    PinnedSkillUrlFetcher.ResolvedUrlTarget shorthand =
+        PinnedSkillUrlFetcher.resolveTarget("cathrynlavery/diagram-design");
+    assertThat(shorthand.sourceType()).isEqualTo("github_repo");
+    assertThat(shorthand.archive()).isTrue();
+    assertThat(shorthand.canonicalUrl())
+        .isEqualTo("https://github.com/cathrynlavery/diagram-design");
+    assertThat(shorthand.fetchUrl())
+        .isEqualTo("https://codeload.github.com/cathrynlavery/diagram-design/zip/HEAD");
+    assertThat(shorthand.subpathFilter()).isEmpty();
+
+    PinnedSkillUrlFetcher.ResolvedUrlTarget repoUrl =
+        PinnedSkillUrlFetcher.resolveTarget(
+            "https://github.com/cathrynlavery/diagram-design.git/?tab=readme-ov-file#top");
+    assertThat(repoUrl.fetchUrl())
+        .isEqualTo("https://codeload.github.com/cathrynlavery/diagram-design/zip/HEAD");
+    assertThat(repoUrl.canonicalUrl()).isEqualTo("https://github.com/cathrynlavery/diagram-design");
+
+    PinnedSkillUrlFetcher.ResolvedUrlTarget treeUrl =
+        PinnedSkillUrlFetcher.resolveTarget(
+            "https://github.com/anthropics/skills/tree/main/skills/pdf/");
+    assertThat(treeUrl.archive()).isTrue();
+    assertThat(treeUrl.fetchUrl())
+        .isEqualTo("https://codeload.github.com/anthropics/skills/zip/main");
+    assertThat(treeUrl.subpathFilter()).isEqualTo("skills/pdf");
+
+    PinnedSkillUrlFetcher.ResolvedUrlTarget skillBlobUrl =
+        PinnedSkillUrlFetcher.resolveTarget(
+            "https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/SKILL.md");
+    assertThat(skillBlobUrl.archive()).isTrue();
+    assertThat(skillBlobUrl.fetchUrl())
+        .isEqualTo("https://codeload.github.com/cathrynlavery/diagram-design/zip/main");
+    assertThat(skillBlobUrl.subpathFilter()).isEqualTo("skills/diagram-design");
+
+    PinnedSkillUrlFetcher.ResolvedUrlTarget nonSkillBlob =
+        PinnedSkillUrlFetcher.resolveTarget(
+            "https://github.com/acme/skills/blob/main/docs/custom.md");
+    assertThat(nonSkillBlob.archive()).isFalse();
+    assertThat(nonSkillBlob.fetchUrl())
+        .isEqualTo("https://raw.githubusercontent.com/acme/skills/main/docs/custom.md");
+
+    PinnedSkillUrlFetcher.ResolvedUrlTarget directZip =
+        PinnedSkillUrlFetcher.resolveTarget("https://example.com/packs/demo.zip");
+    assertThat(directZip.sourceType()).isEqualTo("zip_url");
+    assertThat(directZip.archive()).isTrue();
+  }
+
   @Test
   void rewritesGitHubBlobUrlsToRawAndRejectsOversizedOrBlankUrls() {
     assertThat(
@@ -98,6 +149,22 @@ class PinnedSkillUrlFetcherTest {
           exchange.sendResponseHeaders(503, -1);
           exchange.close();
         });
+    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
+      zip.putNextEntry(new ZipEntry("repo-main/skills/remote/SKILL.md"));
+      zip.write(validBody.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    byte[] zipBytes = zipBuffer.toByteArray();
+    server.createContext(
+        "/pack/repo.zip",
+        exchange -> {
+          exchange.getResponseHeaders().set("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, zipBytes.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(zipBytes);
+          }
+        });
     server.start();
     try {
       int port = server.getAddress().getPort();
@@ -109,6 +176,14 @@ class PinnedSkillUrlFetcherTest {
       SkillUrlFetcher.FetchedSkillUrl fetched = fetcher.fetch(base + "/ok/SKILL.md");
       assertThat(fetched.normalizedUrl()).isEqualTo(base + "/ok/SKILL.md");
       assertThat(fetched.content()).isEqualTo(validBody);
+
+      SkillUrlFetcher.FetchedSkillSource archiveSource =
+          fetcher.fetchSource(base + "/pack/repo.zip");
+      assertThat(archiveSource).isInstanceOf(SkillUrlFetcher.FetchedSkillSource.Archive.class);
+      SkillUrlFetcher.FetchedSkillSource.Archive archive =
+          (SkillUrlFetcher.FetchedSkillSource.Archive) archiveSource;
+      assertThat(archive.sourceType()).isEqualTo("zip_url");
+      assertThat(archive.zipBytes()).isEqualTo(zipBytes);
 
       assertThatThrownBy(() -> fetcher.fetch(base + "/redirect"))
           .isInstanceOf(BusinessException.class)

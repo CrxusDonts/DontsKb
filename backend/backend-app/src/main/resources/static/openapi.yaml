@@ -6235,12 +6235,36 @@ paths:
                 $ref: '#/components/schemas/AgentSkillDetailResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/skills/inspect-url:
+    post:
+      tags:
+      - Agent
+      operationId: inspectAgentSkillUrl
+      summary: 解析公开 HTTPS SKILL.md、.zip 或 GitHub 仓库中包含的可安装技能列表（不落库）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InspectAgentSkillUrlRequest'
+      responses:
+        '200':
+          description: 解析成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillUrlInspectionResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/skills/import-url:
     post:
       tags:
       - Agent
       operationId: importAgentSkillUrl
-      summary: 通过公开 HTTPS SKILL.md 链接或 GitHub blob 链接导入本人自定义技能
+      summary: 通过公开 HTTPS SKILL.md、.zip 或 GitHub 仓库链接（含 owner/repo、tree、blob）导入本人自定义技能
       requestBody:
         required: true
         content:
@@ -13803,7 +13827,7 @@ components:
         description:
           type: string
           minLength: 1
-          maxLength: 512
+          maxLength: 2048
         builtin:
           type: boolean
         enabled:
@@ -13870,7 +13894,7 @@ components:
         description:
           type: string
           minLength: 1
-          maxLength: 512
+          maxLength: 2048
         builtin:
           type: boolean
         enabled:
@@ -13922,7 +13946,7 @@ components:
           minLength: 1
         files:
           type: array
-          maxItems: 20
+          maxItems: 500
           items:
             $ref: '#/components/schemas/AgentSkillFileInput'
         enabled:
@@ -13943,7 +13967,7 @@ components:
           minLength: 1
         files:
           type: array
-          maxItems: 20
+          maxItems: 500
           items:
             $ref: '#/components/schemas/AgentSkillFileInput'
         enabled:
@@ -13956,6 +13980,16 @@ components:
       properties:
         enabled:
           type: boolean
+    InspectAgentSkillUrlRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 1024
     ImportAgentSkillUrlRequest:
       type: object
       additionalProperties: false
@@ -13966,6 +14000,86 @@ components:
           type: string
           minLength: 1
           maxLength: 1024
+        skillPath:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+    AgentSkillUrlCandidate:
+      type: object
+      additionalProperties: false
+      required:
+      - skillPath
+      - name
+      - description
+      - fileCount
+      - totalBytes
+      - skippedFileCount
+      - alreadyInstalled
+      - conflictWithBuiltIn
+      properties:
+        skillPath:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        fileCount:
+          type: integer
+          minimum: 0
+        totalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        skippedFileCount:
+          type: integer
+          minimum: 0
+        alreadyInstalled:
+          type: boolean
+        conflictWithBuiltIn:
+          type: boolean
+    AgentSkillUrlInspection:
+      type: object
+      additionalProperties: false
+      required:
+      - sourceType
+      - canonicalUrl
+      - skills
+      properties:
+        sourceType:
+          type: string
+          enum:
+          - github_repo
+          - zip_url
+          - direct_url
+        canonicalUrl:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSkillUrlCandidate'
+    AgentSkillUrlInspectionResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentSkillUrlInspection'
     AgentSkillSummaryResponse:
       type: object
       additionalProperties: false

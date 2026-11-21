@@ -2,38 +2,62 @@ import type { AgentSkillSourceKind } from './agent-skills-api';
 
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const MAX_SKILL_NAME_LENGTH = 64;
-export const MAX_SKILL_DESCRIPTION_LENGTH = 512;
-export const MAX_SKILL_MD_BYTES = 128 * 1024;
-export const MAX_SKILL_FILE_BYTES = 128 * 1024;
-export const MAX_SKILL_TOTAL_BYTES = 512 * 1024;
-export const MAX_SKILL_FILES = 20;
-export const MAX_SKILL_ZIP_BYTES = 2 * 1024 * 1024;
+export const MAX_SKILL_DESCRIPTION_LENGTH = 2048;
+export const MAX_SKILL_MD_BYTES = 512 * 1024;
+export const MAX_SKILL_FILE_BYTES = 512 * 1024;
+export const MAX_SKILL_TOTAL_BYTES = 10 * 1024 * 1024;
+export const MAX_SKILL_FILES = 500;
+export const MAX_SKILL_ZIP_BYTES = 6 * 1024 * 1024;
 export const MAX_SELECTED_SKILLS = 5;
 
 export const SKILL_ALLOWED_EXTENSIONS = [
   '.md',
+  '.markdown',
   '.txt',
   '.py',
   '.sh',
+  '.bash',
+  '.zsh',
   '.js',
   '.mjs',
   '.cjs',
+  '.jsx',
   '.ts',
+  '.tsx',
   '.json',
+  '.jsonc',
   '.yaml',
   '.yml',
   '.toml',
   '.csv',
+  '.tsv',
   '.sql',
   '.css',
+  '.scss',
   '.html',
+  '.htm',
+  '.svg',
   '.xml',
   '.cfg',
   '.ini',
+  '.rb',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.jinja',
+  '.j2',
+  '.hbs',
+  '.tmpl',
+  '.mmd',
+  '.mermaid',
+  '.puml',
+  '.drawio',
 ] as const;
 
 const ALLOWED_EXTENSION_SET = new Set<string>(SKILL_ALLOWED_EXTENSIONS);
 const UTF8_ENCODER = new TextEncoder();
+const GITHUB_SHORTHAND_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9_.-]{1,100}$/;
 
 export function utf8ByteLength(text: string): number {
   return UTF8_ENCODER.encode(text).length;
@@ -41,8 +65,32 @@ export function utf8ByteLength(text: string): number {
 
 export function formatSkillBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
+  if (bytes >= 1024 * 1024) {
+    const mib = bytes / (1024 * 1024);
+    return mib >= 100 ? `${Math.round(mib)} MiB` : `${mib.toFixed(1).replace(/\.0$/, '')} MiB`;
+  }
   const kib = bytes / 1024;
   return kib >= 100 ? `${Math.round(kib)} KiB` : `${kib.toFixed(1).replace(/\.0$/, '')} KiB`;
+}
+
+export function validateSkillImportUrlInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return '请粘贴 GitHub 仓库地址（如 owner/repo）或公开 HTTPS 链接。';
+  if (trimmed.length > 1024) return '链接长度不能超过 1024 个字符。';
+  if (GITHUB_SHORTHAND_PATTERN.test(trimmed)) {
+    const [owner, repo] = trimmed.split('/');
+    if (owner === '.' || owner === '..' || repo === '.' || repo === '..') {
+      return 'GitHub 仓库格式无效，请使用 owner/repo。';
+    }
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '仅支持公开 HTTPS 链接或 GitHub owner/repo 简写。';
+  } catch {
+    return '链接格式无效，请输入 GitHub 仓库地址、owner/repo 或完整 HTTPS 链接。';
+  }
+  return null;
 }
 
 export function formatSkillSourceLabel(sourceKind: AgentSkillSourceKind): string {
@@ -88,7 +136,7 @@ export function validateSkillFilePath(rawPath: string, existingPaths: readonly s
   if (path.toLowerCase() === 'skill.md') return '不能与根文件 SKILL.md 重名。';
 
   const segments = path.split('/');
-  if (segments.length > 5) return '目录层级不能超过 4 层。';
+  if (segments.length > 7) return '目录层级不能超过 6 层。';
   for (const segment of segments) {
     if (!segment || segment === '.' || segment === '..') return '路径中不能包含空段、. 或 ..。';
     if (segment.startsWith('.')) return '不允许上传或创建隐藏文件（以 . 开头）。';

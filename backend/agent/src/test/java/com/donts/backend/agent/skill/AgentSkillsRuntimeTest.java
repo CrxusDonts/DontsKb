@@ -11,6 +11,8 @@ import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
@@ -48,6 +50,8 @@ import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.skill.SkillResources;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -60,6 +64,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
@@ -465,6 +471,76 @@ class AgentSkillsRuntimeTest {
     List<AgentSkillSummary> mapped = mybatisStore.listSummariesByOwner("alice");
     assertThat(mapped).containsExactly(withFile.summary());
     verify(mapper, never()).listByOwner(anyString());
+  }
+
+  @Test
+  void inspectAndImportMultiSkillGitHubArchiveTracksConflictsAndSourceRefs() throws Exception {
+    InMemorySkillStore store = new InMemorySkillStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
+    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock);
+
+    ByteArrayOutputStream zipBuf = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(zipBuf)) {
+      zip.putNextEntry(new ZipEntry("repo-main/skills/diagram-design/SKILL.md"));
+      zip.write(
+          "---\nname: diagram-design\ndescription: Branded diagrams\n---\n# Diagram\n"
+              .getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("repo-main/skills/diagram-design/assets/card.html"));
+      zip.write("<svg></svg>".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("repo-main/skills/diagram-design/assets/thumb.png"));
+      zip.write(new byte[] {(byte) 0x89, 0x50, 0});
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("repo-main/skills/technical-writing/SKILL.md"));
+      zip.write(
+          "---\nname: technical-writing\ndescription: Conflicts with builtin\n---\nBody\n"
+              .getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    SkillUrlFetcher.FetchedSkillSource.Archive archive =
+        new SkillUrlFetcher.FetchedSkillSource.Archive(
+            "github_repo",
+            "https://github.com/acme/repo",
+            "acme",
+            "repo",
+            "HEAD",
+            "",
+            zipBuf.toByteArray());
+    when(fetcher.fetchSource("acme/repo")).thenReturn(archive);
+
+    AgentSkillUrlInspection before = service.inspectUrl("alice", "acme/repo");
+    assertThat(before.sourceType()).isEqualTo("github_repo");
+    assertThat(before.canonicalUrl()).isEqualTo("https://github.com/acme/repo");
+    assertThat(before.skills()).hasSize(2);
+
+    AgentSkillUrlCandidate diagram = before.skills().get(0);
+    assertThat(diagram.skillPath()).isEqualTo("skills/diagram-design");
+    assertThat(diagram.name()).isEqualTo("diagram-design");
+    assertThat(diagram.fileCount()).isEqualTo(1);
+    assertThat(diagram.skippedFileCount()).isEqualTo(1);
+    assertThat(diagram.alreadyInstalled()).isFalse();
+    assertThat(diagram.conflictWithBuiltIn()).isFalse();
+
+    AgentSkillUrlCandidate conflict = before.skills().get(1);
+    assertThat(conflict.conflictWithBuiltIn()).isTrue();
+
+    // 多技能仓库未指定 skillPath 时拒绝 400
+    assertError(() -> service.importUrl("alice", "acme/repo", null), ErrorCode.INVALID_INPUT);
+
+    // 指定 skillPath 安装成功，附带文件与规范 sourceRef 均完整保留
+    AgentSkillDetail installed = service.importUrl("alice", "acme/repo", "skills/diagram-design");
+    assertThat(installed.name()).isEqualTo("diagram-design");
+    assertThat(installed.fileCount()).isEqualTo(1);
+    assertThat(installed.files().getFirst().path()).isEqualTo("assets/card.html");
+    assertThat(installed.sourceRef())
+        .isEqualTo("https://github.com/acme/repo/tree/HEAD/skills/diagram-design");
+
+    // 再次解析显示 alreadyInstalled=true
+    AgentSkillUrlInspection after = service.inspectUrl("alice", "acme/repo");
+    assertThat(after.skills().get(0).alreadyInstalled()).isTrue();
   }
 
   private static void assertError(ThrowableAssert.ThrowingCallable action, ErrorCode expected) {

@@ -2,30 +2,42 @@ package com.donts.backend.agent.application.skill;
 
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
+import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.Optional;
+import java.util.Set;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
-/** 解析上传的单文件 .md 或 .zip 技能包，防 Zip Slip 与 Zip Bomb。 */
+/** 解析上传的单文件 .md 或 .zip 技能包以及远程 GitHub 仓库归档，防 Zip Slip 与 Zip Bomb。 */
 public final class SkillArchiveReader {
-  /** 单次文件上传体积上限：2 MiB。 */
-  public static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+  /** 单次本地文件上传体积上限：6 MiB（与服务端 multipart 限制对齐）。 */
+  public static final int MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
   /** ZIP 最多扫描条目数（含目录与忽略项）。 */
-  public static final int MAX_ZIP_ENTRIES = 64;
+  public static final int MAX_ZIP_ENTRIES = 2500;
+
+  /** 单次归档扫描跨全部技能解压出的总字节硬上限：32 MiB。 */
+  public static final long MAX_ARCHIVE_EXTRACTED_BYTES = 32L * 1024 * 1024;
 
   /** 读入缓冲区大小。 */
   private static final int BUFFER_SIZE = 8192;
+
+  /** 扫描技能目录时忽略的依赖与版本控制目录名。 */
+  private static final Set<String> IGNORED_ROOT_SEGMENTS = Set.of(".git", "node_modules");
 
   private SkillArchiveReader() {}
 
@@ -46,8 +58,12 @@ public final class SkillArchiveReader {
     String cleanName = sanitizeFilename(filename);
     String lower = cleanName.toLowerCase(Locale.ROOT);
     if (lower.endsWith(".zip")) {
-      ParsedSkillDocument parsed = readZip(bytes);
-      return new ImportedSkill(AgentSkillSourceKind.UPLOAD_ZIP, cleanName, parsed);
+      List<DiscoveredArchiveSkill> discovered = discoverSkillsFromZip(bytes, null, true);
+      if (discovered.size() != 1) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      return new ImportedSkill(
+          AgentSkillSourceKind.UPLOAD_ZIP, cleanName, discovered.getFirst().document());
     }
     if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
       if (bytes.length > SkillContentValidator.MAX_SINGLE_FILE_BYTES) {
@@ -60,80 +76,266 @@ public final class SkillArchiveReader {
     throw new BusinessException(ErrorCode.INVALID_INPUT);
   }
 
-  private static ParsedSkillDocument readZip(byte[] bytes) {
-    Map<String, String> entries = new LinkedHashMap<>();
-    int scanned = 0;
-    long totalUncompressed = 0L;
-    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-      ZipEntry entry;
-      while ((entry = zip.getNextEntry()) != null) {
-        if (++scanned > MAX_ZIP_ENTRIES) {
-          throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-        }
-        String rawName = entry.getName();
-        if (rawName == null || rawName.isBlank()) {
-          continue;
-        }
-        if (isIgnoredArchiveEntry(rawName)) {
-          zip.closeEntry();
-          continue;
-        }
-        if (entry.isDirectory()) {
-          zip.closeEntry();
-          continue;
-        }
-        String cleanPath = sanitizeZipEntryPath(rawName);
-        byte[] contentBytes = readBoundedEntry(zip, totalUncompressed);
-        totalUncompressed += contentBytes.length;
-        String text = SkillContentValidator.decodeUtf8Strict(contentBytes);
-        if (entries.put(cleanPath, text) != null) {
-          throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        zip.closeEntry();
+  /**
+   * 从 ZIP 归档中自动发现全部标准 SKILL.md 技能目录并按需解压提取文本与脚本文件。
+   *
+   * @param bytes ZIP 原始字节
+   * @param subpathFilter 可选子目录过滤（例如 "skills/diagram-design"）；为空时扫描整个归档
+   * @param skipUnsupportedFiles 为 true 时自动忽略技能目录内的二进制、隐藏或不支持扩展名文件
+   * @return 校验通过的技能列表（按目录路径确定性排序）
+   */
+  public static List<DiscoveredArchiveSkill> discoverSkillsFromZip(
+      byte[] bytes, String subpathFilter, boolean skipUnsupportedFiles) {
+    if (bytes == null || bytes.length == 0) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String normalizedFilter = normalizeSubpathFilter(subpathFilter);
+    try (ZipFile zipFile =
+        ZipFile.builder().setSeekableByteChannel(new SeekableInMemoryByteChannel(bytes)).get()) {
+      Map<String, ZipArchiveEntry> rawEntries = indexArchiveEntries(zipFile);
+      if (rawEntries.isEmpty()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
+      Map<String, ZipArchiveEntry> normalized = stripSingleTopDirectory(rawEntries);
+      List<String> matchedRoots = findMatchedSkillRoots(normalized, normalizedFilter);
+      if (matchedRoots.isEmpty()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      Map<String, List<EntryWithRelPath>> grouped =
+          groupEntriesBySkillRoot(normalized, matchedRoots);
+      return extractDiscoveredSkills(
+          zipFile, matchedRoots, grouped, normalizedFilter, skipUnsupportedFiles);
     } catch (BusinessException expected) {
       throw expected;
     } catch (IOException | IllegalArgumentException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (entries.isEmpty()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+  }
+
+  private static Map<String, ZipArchiveEntry> indexArchiveEntries(ZipFile zipFile) {
+    Map<String, ZipArchiveEntry> entries = new LinkedHashMap<>();
+    int scanned = 0;
+    Enumeration<ZipArchiveEntry> enumeration = zipFile.getEntries();
+    while (enumeration.hasMoreElements()) {
+      ZipArchiveEntry entry = enumeration.nextElement();
+      if (++scanned > MAX_ZIP_ENTRIES) {
+        throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+      }
+      String rawName = entry.getName();
+      if (rawName == null || rawName.isBlank() || isIgnoredArchiveEntry(rawName)) {
+        continue;
+      }
+      if (entry.isDirectory() || entry.isUnixSymlink()) {
+        continue;
+      }
+      String cleanPath = sanitizeZipEntryPath(rawName);
+      if (entries.put(cleanPath, entry) != null) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
     }
-    Map<String, String> normalized = stripSingleTopDirectory(entries);
+    return entries;
+  }
+
+  private static List<String> findMatchedSkillRoots(
+      Map<String, ZipArchiveEntry> normalized, String normalizedFilter) {
+    List<String> roots = new ArrayList<>();
+    for (String path : normalized.keySet()) {
+      String root = extractSkillRoot(path);
+      if (root == null || isIgnoredSkillRoot(root)) {
+        continue;
+      }
+      if (matchesSubpathFilter(root, normalizedFilter)) {
+        roots.add(root);
+      }
+    }
+    Collections.sort(roots);
+    return roots;
+  }
+
+  private static String extractSkillRoot(String path) {
+    if ("SKILL.md".equals(path)) {
+      return "";
+    }
+    if (path.endsWith("/SKILL.md")) {
+      return path.substring(0, path.length() - "/SKILL.md".length());
+    }
+    return null;
+  }
+
+  private static boolean isIgnoredSkillRoot(String root) {
+    if (root.isEmpty()) {
+      return false;
+    }
+    String[] segments = root.split("/", -1);
+    for (String segment : segments) {
+      if (IGNORED_ROOT_SEGMENTS.contains(segment)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean matchesSubpathFilter(String root, String filter) {
+    if (filter.isEmpty()) {
+      return true;
+    }
+    return root.equals(filter) || root.startsWith(filter + "/");
+  }
+
+  private static Map<String, List<EntryWithRelPath>> groupEntriesBySkillRoot(
+      Map<String, ZipArchiveEntry> normalized, List<String> matchedRoots) {
+    Map<String, List<EntryWithRelPath>> grouped = new LinkedHashMap<>();
+    for (String root : matchedRoots) {
+      grouped.put(root, new ArrayList<>());
+    }
+    for (Map.Entry<String, ZipArchiveEntry> item : normalized.entrySet()) {
+      String path = item.getKey();
+      String ownerRoot = findDeepestOwningRoot(path, matchedRoots);
+      if (ownerRoot == null) {
+        continue;
+      }
+      String relPath = ownerRoot.isEmpty() ? path : path.substring(ownerRoot.length() + 1);
+      grouped.get(ownerRoot).add(new EntryWithRelPath(relPath, item.getValue()));
+    }
+    return grouped;
+  }
+
+  private static String findDeepestOwningRoot(String path, List<String> roots) {
+    String best = null;
+    for (String root : roots) {
+      boolean owned = root.isEmpty() || path.startsWith(root + "/");
+      if (owned && (best == null || root.length() > best.length())) {
+        best = root;
+      }
+    }
+    return best;
+  }
+
+  private static List<DiscoveredArchiveSkill> extractDiscoveredSkills(
+      ZipFile zipFile,
+      List<String> matchedRoots,
+      Map<String, List<EntryWithRelPath>> grouped,
+      String normalizedFilter,
+      boolean skipUnsupportedFiles)
+      throws IOException {
+    List<DiscoveredArchiveSkill> results = new ArrayList<>();
+    long[] archiveExtracted = new long[] {0L};
+    BusinessException lastFailure = null;
+    boolean allowSkippingBrokenFixture = normalizedFilter.isEmpty() && matchedRoots.size() > 1;
+    for (String root : matchedRoots) {
+      List<EntryWithRelPath> entries = grouped.get(root);
+      try {
+        DiscoveredArchiveSkill skill =
+            extractSingleSkill(zipFile, root, entries, archiveExtracted, skipUnsupportedFiles);
+        results.add(skill);
+      } catch (BusinessException failure) {
+        if (!allowSkippingBrokenFixture || failure.getCode() == ErrorCode.PAYLOAD_TOO_LARGE) {
+          throw failure;
+        }
+        lastFailure = failure;
+      }
+    }
+    if (results.isEmpty()) {
+      throw lastFailure != null ? lastFailure : new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return List.copyOf(results);
+  }
+
+  private static DiscoveredArchiveSkill extractSingleSkill(
+      ZipFile zipFile,
+      String root,
+      List<EntryWithRelPath> entries,
+      long[] archiveExtracted,
+      boolean skipUnsupportedFiles)
+      throws IOException {
     String skillMd = null;
     List<AgentSkillFileInput> attached = new ArrayList<>();
-    for (Map.Entry<String, String> item : normalized.entrySet()) {
-      String path = item.getKey();
-      if ("SKILL.md".equals(path)) {
-        if (skillMd != null) {
-          throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        skillMd = item.getValue();
-      } else {
-        attached.add(new AgentSkillFileInput(path, item.getValue()));
+    long skillUncompressed = 0L;
+    int skippedCount = 0;
+
+    for (EntryWithRelPath item : entries) {
+      String relPath = item.relPath();
+      if ("SKILL.md".equals(relPath)) {
+        byte[] mdBytes =
+            readBoundedEntry(zipFile, item.entry(), skillUncompressed, archiveExtracted);
+        skillUncompressed += mdBytes.length;
+        skillMd = SkillContentValidator.decodeUtf8Strict(mdBytes);
+        continue;
       }
+      if (!SkillContentValidator.isAllowedRelativePath(relPath)) {
+        if (skipUnsupportedFiles) {
+          skippedCount++;
+          continue;
+        }
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      byte[] fileBytes =
+          readBoundedEntry(zipFile, item.entry(), skillUncompressed, archiveExtracted);
+      Optional<String> decoded = SkillContentValidator.tryDecodeUtf8Strict(fileBytes);
+      if (decoded.isEmpty()) {
+        if (skipUnsupportedFiles) {
+          skippedCount++;
+          continue;
+        }
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      skillUncompressed += fileBytes.length;
+      attached.add(new AgentSkillFileInput(relPath, decoded.get()));
     }
     if (skillMd == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return SkillContentValidator.validate(skillMd, attached);
+    ParsedSkillDocument validated = SkillContentValidator.validate(skillMd, attached);
+    long totalBytes = SkillContentValidator.totalBytes(validated);
+    return new DiscoveredArchiveSkill(root, validated, skippedCount, totalBytes);
   }
 
-  private static byte[] readBoundedEntry(ZipInputStream zip, long alreadyAccumulated)
+  private static byte[] readBoundedEntry(
+      ZipFile zipFile, ZipArchiveEntry entry, long skillAccumulated, long[] archiveExtracted)
       throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] buffer = new byte[BUFFER_SIZE];
-    int read;
-    long entryBytes = 0L;
-    while ((read = zip.read(buffer)) != -1) {
-      entryBytes += read;
-      if (entryBytes > SkillContentValidator.MAX_SINGLE_FILE_BYTES
-          || alreadyAccumulated + entryBytes > SkillContentValidator.MAX_TOTAL_BYTES) {
-        throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    try (InputStream input = zipFile.getInputStream(entry)) {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      byte[] buffer = new byte[BUFFER_SIZE];
+      int read;
+      long entryBytes = 0L;
+      while ((read = input.read(buffer)) != -1) {
+        entryBytes += read;
+        archiveExtracted[0] += read;
+        if (entryBytes > SkillContentValidator.MAX_SINGLE_FILE_BYTES
+            || skillAccumulated + entryBytes > SkillContentValidator.MAX_TOTAL_BYTES
+            || archiveExtracted[0] > MAX_ARCHIVE_EXTRACTED_BYTES) {
+          throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+        }
+        out.write(buffer, 0, read);
       }
-      out.write(buffer, 0, read);
+      return out.toByteArray();
     }
-    return out.toByteArray();
+  }
+
+  private static String normalizeSubpathFilter(String rawFilter) {
+    if (rawFilter == null || rawFilter.isBlank()) {
+      return "";
+    }
+    String trimmed = rawFilter.strip();
+    while (trimmed.startsWith("/")) {
+      trimmed = trimmed.substring(1);
+    }
+    while (trimmed.endsWith("/")) {
+      trimmed = trimmed.substring(0, trimmed.length() - 1);
+    }
+    if (trimmed.isEmpty()) {
+      return "";
+    }
+    if (trimmed.contains("\\") || trimmed.contains("//")) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String[] segments = trimmed.split("/", -1);
+    for (String segment : segments) {
+      if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
+    return trimmed;
   }
 
   private static boolean isIgnoredArchiveEntry(String rawName) {
@@ -167,7 +369,8 @@ public final class SkillArchiveReader {
     return rawName;
   }
 
-  private static Map<String, String> stripSingleTopDirectory(Map<String, String> entries) {
+  private static Map<String, ZipArchiveEntry> stripSingleTopDirectory(
+      Map<String, ZipArchiveEntry> entries) {
     String sharedPrefix = null;
     for (String path : entries.keySet()) {
       int slash = path.indexOf('/');
@@ -185,8 +388,8 @@ public final class SkillArchiveReader {
       return entries;
     }
     int cut = sharedPrefix.length() + 1;
-    Map<String, String> stripped = new LinkedHashMap<>();
-    for (Map.Entry<String, String> item : entries.entrySet()) {
+    Map<String, ZipArchiveEntry> stripped = new LinkedHashMap<>();
+    for (Map.Entry<String, ZipArchiveEntry> item : entries.entrySet()) {
       String rest = item.getKey().substring(cut);
       if (rest.isEmpty() || stripped.put(rest, item.getValue()) != null) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -218,6 +421,14 @@ public final class SkillArchiveReader {
     }
     return safe.toString();
   }
+
+  /**
+   * 归档内相对技能根目录的条目绑定。
+   *
+   * @param relPath 相对于技能目录的 POSIX 路径
+   * @param entry 对应的 ZIP 条目元信息
+   */
+  private record EntryWithRelPath(String relPath, ZipArchiveEntry entry) {}
 
   /**
    * 文件导入解析结果。

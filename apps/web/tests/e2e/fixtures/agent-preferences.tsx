@@ -114,6 +114,11 @@ const skillsApi = {
     syntheticSkills = syntheticSkills.filter(item => item.id !== id);
   },
   importFile: async () => syntheticSkills[0] as unknown as AgentSkillDetail,
+  inspectUrl: async (url: string) => ({
+    sourceType: 'github_repo' as const,
+    canonicalUrl: url,
+    skills: [],
+  }),
   importUrl: async () => syntheticSkills[0] as unknown as AgentSkillDetail,
 } as unknown as AgentSkillsApi;
 

@@ -3,7 +3,10 @@ package com.donts.backend.agent.application.skill;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
+import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
@@ -182,15 +185,135 @@ public class AgentSkills {
         ownerId, imported.document(), imported.sourceKind(), imported.sourceRef(), true);
   }
 
-  /** 从公开 HTTPS SKILL.md 或 GitHub blob 链接导入。 */
+  /** 解析公开 HTTPS SKILL.md、.zip 或 GitHub 仓库中包含的可安装技能列表（不落库）。 */
+  public AgentSkillUrlInspection inspectUrl(String ownerId, String url) {
+    SkillUrlFetcher.FetchedSkillSource fetched = urlFetcher.fetchSource(url);
+    Set<String> installedNames = new LinkedHashSet<>();
+    for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
+      installedNames.add(summary.name());
+    }
+    String sourceType;
+    List<DiscoveredArchiveSkill> discovered;
+    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
+      sourceType = "direct_url";
+      ParsedSkillDocument parsed = SkillContentValidator.validate(single.content(), List.of());
+      discovered =
+          List.of(
+              new DiscoveredArchiveSkill("", parsed, 0, SkillContentValidator.totalBytes(parsed)));
+    } else if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.Archive archive) {
+      sourceType = archive.sourceType();
+      discovered =
+          SkillArchiveReader.discoverSkillsFromZip(
+              archive.zipBytes(), archive.subpathFilter(), true);
+    } else {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    List<AgentSkillUrlCandidate> candidates = new ArrayList<>(discovered.size());
+    for (DiscoveredArchiveSkill item : discovered) {
+      ParsedSkillDocument doc = item.document();
+      AgentSkillUrlCandidate candidate =
+          AgentSkillUrlCandidate.builder()
+              .skillPath(item.skillPath())
+              .name(doc.name())
+              .description(doc.description())
+              .fileCount(doc.files().size())
+              .totalBytes(item.totalBytes())
+              .skippedFileCount(item.skippedFileCount())
+              .alreadyInstalled(installedNames.contains(doc.name()))
+              .conflictWithBuiltIn(builtIns.isReservedName(doc.name()))
+              .build();
+      candidates.add(candidate);
+    }
+    return new AgentSkillUrlInspection(sourceType, fetched.canonicalUrl(), candidates);
+  }
+
+  /** 从公开 HTTPS SKILL.md、.zip 或单技能 GitHub 仓库链接导入。 */
   public AgentSkillDetail importUrl(String ownerId, String url) {
-    SkillUrlFetcher.FetchedSkillUrl fetched = urlFetcher.fetch(url);
-    ParsedSkillDocument parsed = SkillContentValidator.validate(fetched.content(), List.of());
-    String sourceRef =
-        fetched.normalizedUrl().length() > 512
-            ? fetched.normalizedUrl().substring(0, 512)
-            : fetched.normalizedUrl();
-    return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
+    return importUrl(ownerId, url, null);
+  }
+
+  /**
+   * 从公开 HTTPS SKILL.md、.zip 或 GitHub 仓库链接导入指定技能。
+   *
+   * @param ownerId 可信当前账号标识
+   * @param url 公开技能链接或 GitHub 仓库地址（支持 owner/repo、tree、blob）
+   * @param skillPath 多技能仓库中指定安装的技能相对目录（单技能源可为空）
+   * @return 持久化后的技能完整详情
+   */
+  public AgentSkillDetail importUrl(String ownerId, String url, String skillPath) {
+    SkillUrlFetcher.FetchedSkillSource fetched = urlFetcher.fetchSource(url);
+    String requestedPath = normalizeOptionalSkillPath(skillPath);
+    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
+      if (requestedPath != null && !requestedPath.isEmpty()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      ParsedSkillDocument parsed = SkillContentValidator.validate(single.content(), List.of());
+      String sourceRef = truncateSourceRef(single.normalizedUrl());
+      return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
+    }
+    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.Archive archive) {
+      List<DiscoveredArchiveSkill> discovered =
+          SkillArchiveReader.discoverSkillsFromZip(
+              archive.zipBytes(), archive.subpathFilter(), true);
+      DiscoveredArchiveSkill selected = selectArchiveSkill(discovered, requestedPath);
+      String sourceRef = truncateSourceRef(buildArchiveSourceRef(archive, selected.skillPath()));
+      return persistNewSkill(
+          ownerId, selected.document(), AgentSkillSourceKind.URL, sourceRef, true);
+    }
+    throw new BusinessException(ErrorCode.INVALID_INPUT);
+  }
+
+  private static DiscoveredArchiveSkill selectArchiveSkill(
+      List<DiscoveredArchiveSkill> discovered, String requestedPath) {
+    if (requestedPath == null) {
+      if (discovered.size() != 1) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      return discovered.getFirst();
+    }
+    for (DiscoveredArchiveSkill item : discovered) {
+      if (item.skillPath().equals(requestedPath)) {
+        return item;
+      }
+    }
+    throw new BusinessException(ErrorCode.NOT_FOUND);
+  }
+
+  private static String buildArchiveSourceRef(
+      SkillUrlFetcher.FetchedSkillSource.Archive archive, String selectedPath) {
+    if (archive.githubOwner() != null && archive.githubRepo() != null) {
+      String base = "https://github.com/" + archive.githubOwner() + "/" + archive.githubRepo();
+      String ref =
+          archive.githubRef() == null || archive.githubRef().isBlank()
+              ? "HEAD"
+              : archive.githubRef();
+      if (selectedPath == null || selectedPath.isEmpty()) {
+        return "HEAD".equals(ref) ? base : base + "/tree/" + ref;
+      }
+      return base + "/tree/" + ref + "/" + selectedPath;
+    }
+    return archive.canonicalUrl();
+  }
+
+  private static String normalizeOptionalSkillPath(String rawPath) {
+    if (rawPath == null) {
+      return null;
+    }
+    String trimmed = rawPath.strip();
+    while (trimmed.startsWith("/")) {
+      trimmed = trimmed.substring(1);
+    }
+    while (trimmed.endsWith("/")) {
+      trimmed = trimmed.substring(0, trimmed.length() - 1);
+    }
+    return trimmed;
+  }
+
+  private static String truncateSourceRef(String sourceRef) {
+    if (sourceRef == null) {
+      return null;
+    }
+    return sourceRef.length() > 512 ? sourceRef.substring(0, 512) : sourceRef;
   }
 
   /** 规范化并去重任务创建请求的 skillIds（最多 5 项）。 */

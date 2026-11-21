@@ -2499,6 +2499,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/skills/inspect-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解析公开 HTTPS SKILL.md、.zip 或 GitHub 仓库中包含的可安装技能列表（不落库） */
+        post: operations["inspectAgentSkillUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/skills/import-url": {
         parameters: {
             query?: never;
@@ -2508,7 +2525,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 通过公开 HTTPS SKILL.md 链接或 GitHub blob 链接导入本人自定义技能 */
+        /** 通过公开 HTTPS SKILL.md、.zip 或 GitHub 仓库链接（含 owner/repo、tree、blob）导入本人自定义技能 */
         post: operations["importAgentSkillUrl"];
         delete?: never;
         options?: never;
@@ -5379,8 +5396,36 @@ export interface components {
         ToggleAgentSkillRequest: {
             enabled: boolean;
         };
+        InspectAgentSkillUrlRequest: {
+            url: string;
+        };
         ImportAgentSkillUrlRequest: {
             url: string;
+            skillPath?: string | null;
+        };
+        AgentSkillUrlCandidate: {
+            skillPath: string;
+            name: string;
+            description: string;
+            fileCount: number;
+            /** Format: int64 */
+            totalBytes: number;
+            skippedFileCount: number;
+            alreadyInstalled: boolean;
+            conflictWithBuiltIn: boolean;
+        };
+        AgentSkillUrlInspection: {
+            /** @enum {string} */
+            sourceType: "github_repo" | "zip_url" | "direct_url";
+            canonicalUrl: string;
+            skills: components["schemas"]["AgentSkillUrlCandidate"][];
+        };
+        AgentSkillUrlInspectionResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentSkillUrlInspection"];
         };
         AgentSkillSummaryResponse: {
             /** @constant */
@@ -11503,6 +11548,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    inspectAgentSkillUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectAgentSkillUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description 解析成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillUrlInspectionResponse"];
                 };
             };
             default: components["responses"]["Failure"];

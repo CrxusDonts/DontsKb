@@ -4,10 +4,12 @@ import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.SkillArchiveReader;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.dto.UpdateAgentSkillCommand;
 import com.donts.backend.agent.interfaces.http.skill.dto.CreateAgentSkillRequest;
 import com.donts.backend.agent.interfaces.http.skill.dto.ImportAgentSkillUrlRequest;
+import com.donts.backend.agent.interfaces.http.skill.dto.InspectAgentSkillUrlRequest;
 import com.donts.backend.agent.interfaces.http.skill.dto.ToggleAgentSkillRequest;
 import com.donts.backend.agent.interfaces.http.skill.dto.UpdateAgentSkillRequest;
 import com.donts.backend.common.dto.ApiResponse;
@@ -137,6 +139,18 @@ public class AgentSkillController {
     return ApiResponse.success(imported);
   }
 
+  @PostMapping("/inspect-url")
+  public ApiResponse<AgentSkillUrlInspection> inspectUrl(
+      @RequestBody InspectAgentSkillUrlRequest request, HttpServletResponse response) {
+    noStore(response);
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    AgentSkillUrlInspection inspected =
+        skills.inspectUrl(identity.capture().ownerId(), request.url());
+    return ApiResponse.success(inspected);
+  }
+
   @PostMapping("/import-url")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<AgentSkillDetail> importUrl(
@@ -145,7 +159,8 @@ public class AgentSkillController {
     if (request == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    AgentSkillDetail imported = skills.importUrl(identity.capture().ownerId(), request.url());
+    AgentSkillDetail imported =
+        skills.importUrl(identity.capture().ownerId(), request.url(), request.skillPath());
     return ApiResponse.success(imported);
   }
 

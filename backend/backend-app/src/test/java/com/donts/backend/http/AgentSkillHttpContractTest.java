@@ -9,6 +9,8 @@ import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
+import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.interfaces.http.skill.AgentSkillController;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -159,11 +161,49 @@ class AgentSkillHttpContractTest {
         .andExpect(jsonPath("$.code").value("payload_too_large"));
     verify(skills, never()).importFile(any(), eq("huge.zip"), any());
 
-    when(skills.importUrl("owner", "https://example.com/SKILL.md")).thenReturn(detail);
+    AgentSkillUrlInspection inspection =
+        new AgentSkillUrlInspection(
+            "github_repo",
+            "https://github.com/cathrynlavery/diagram-design",
+            List.of(
+                AgentSkillUrlCandidate.builder()
+                    .skillPath("skills/diagram-design")
+                    .name("diagram-design")
+                    .description("Create branded diagrams")
+                    .fileCount(320)
+                    .totalBytes(5857477L)
+                    .skippedFileCount(0)
+                    .alreadyInstalled(false)
+                    .conflictWithBuiltIn(false)
+                    .build()));
+    when(skills.inspectUrl("owner", "cathrynlavery/diagram-design")).thenReturn(inspection);
+    mvc.perform(
+            post("/api/v1/agent/skills/inspect-url")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"cathrynlavery/diagram-design\"}"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.sourceType").value("github_repo"))
+        .andExpect(jsonPath("$.data.skills[0].name").value("diagram-design"))
+        .andExpect(jsonPath("$.data.skills[0].fileCount").value(320));
+
+    when(skills.importUrl("owner", "https://example.com/SKILL.md", null)).thenReturn(detail);
     mvc.perform(
             post("/api/v1/agent/skills/import-url")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"url\":\"https://example.com/SKILL.md\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.id").value("skill-1"));
+
+    when(skills.importUrl(
+            "owner", "https://github.com/cathrynlavery/diagram-design", "skills/diagram-design"))
+        .thenReturn(detail);
+    mvc.perform(
+            post("/api/v1/agent/skills/import-url")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"url\":\"https://github.com/cathrynlavery/diagram-design\",\"skillPath\":\"skills/diagram-design\"}"))
         .andExpect(status().isCreated())
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.data.id").value("skill-1"));

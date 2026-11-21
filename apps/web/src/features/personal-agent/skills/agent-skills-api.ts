@@ -6,6 +6,8 @@ export type AgentSkillFile = BackendComponents['schemas']['AgentSkillFile'];
 export type AgentSkillFileSummary = BackendComponents['schemas']['AgentSkillFileSummary'];
 export type AgentSkillFileInput = BackendComponents['schemas']['AgentSkillFileInput'];
 export type AgentSkillSourceKind = AgentSkillSummary['sourceKind'];
+export type AgentSkillUrlCandidate = BackendComponents['schemas']['AgentSkillUrlCandidate'];
+export type AgentSkillUrlInspection = BackendComponents['schemas']['AgentSkillUrlInspection'];
 export type CreateAgentSkillRequest = BackendComponents['schemas']['CreateAgentSkillRequest'];
 export type UpdateAgentSkillRequest = BackendComponents['schemas']['UpdateAgentSkillRequest'];
 
@@ -70,10 +72,20 @@ export function createAgentSkillsApi(
       );
     },
 
-    async importUrl(url: string, signal?: AbortSignal): Promise<AgentSkillDetail> {
+    async inspectUrl(url: string, signal?: AbortSignal): Promise<AgentSkillUrlInspection> {
+      return backendData(
+        await client.POST('/api/v1/agent/skills/inspect-url', {
+          body: { url },
+          signal: signal ?? null,
+        }),
+      );
+    },
+
+    async importUrl(url: string, skillPath?: string, signal?: AbortSignal): Promise<AgentSkillDetail> {
+      const body = skillPath === undefined ? { url } : { url, skillPath };
       return backendData(
         await client.POST('/api/v1/agent/skills/import-url', {
-          body: { url },
+          body,
           signal: signal ?? null,
         }),
       );

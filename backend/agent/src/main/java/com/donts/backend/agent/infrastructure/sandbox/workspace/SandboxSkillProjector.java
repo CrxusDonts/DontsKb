@@ -21,10 +21,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SandboxSkillProjector {
   /** 单次沙箱投影所有技能合计最多文件数。 */
-  public static final int MAX_PROJECTED_FILES = 320;
+  public static final int MAX_PROJECTED_FILES = 1000;
 
-  /** 单次沙箱投影所有技能合计最大字节数：8 MiB。 */
-  public static final long MAX_PROJECTED_BYTES = 8L * 1024 * 1024;
+  /** 单次沙箱投影所有技能合计最大字节数：24 MiB。 */
+  public static final long MAX_PROJECTED_BYTES = 24L * 1024 * 1024;
 
   /** 技能解析服务。 */
   private final AgentSkills skills;

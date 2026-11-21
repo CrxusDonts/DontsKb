@@ -62,6 +62,38 @@ class AgentSkillsIT extends BackendTestSupport {
             out.write(bytes);
           }
         });
+    String longDescription =
+        "Create branded architecture, flowchart, sequence, state machine, ER/data model diagrams. "
+            .repeat(10)
+            .strip();
+    Map<String, byte[]> remoteRepoEntries = new LinkedHashMap<>();
+    remoteRepoEntries.put(
+        "diagram-repo-main/skills/diagram-it/SKILL.md",
+        ("---\nname: diagram-it\ndescription: " + longDescription + "\n---\n# Diagram IT\n")
+            .getBytes(StandardCharsets.UTF_8));
+    remoteRepoEntries.put(
+        "diagram-repo-main/skills/diagram-it/assets/card.html",
+        "<svg><rect/></svg>".getBytes(StandardCharsets.UTF_8));
+    remoteRepoEntries.put(
+        "diagram-repo-main/skills/diagram-it/scripts/render.py",
+        "print('diagram')\n".getBytes(StandardCharsets.UTF_8));
+    remoteRepoEntries.put(
+        "diagram-repo-main/skills/diagram-it/assets/preview.png",
+        new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0});
+    remoteRepoEntries.put(
+        "diagram-repo-main/skills/helper-it/SKILL.md",
+        "---\nname: helper-it\ndescription: Second skill in repo\n---\n# Helper\n"
+            .getBytes(StandardCharsets.UTF_8));
+    byte[] remoteRepoZip = buildZip(remoteRepoEntries);
+    remoteSkillServer.createContext(
+        "/repos/diagram-design.zip",
+        exchange -> {
+          exchange.getResponseHeaders().set("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, remoteRepoZip.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(remoteRepoZip);
+          }
+        });
     remoteSkillServer.createContext(
         "/v1/responses",
         exchange -> {
@@ -320,6 +352,37 @@ class AgentSkillsIT extends BackendTestSupport {
     JsonNode urlImported = responseData(urlImportResp);
     assertThat(urlImported.get("sourceKind").asString()).isEqualTo("url");
     assertThat(urlImported.get("name").asString()).isEqualTo("url-imported-skill");
+
+    // 4.5 多技能归档 inspect-url + 指定 skillPath 导入（含 >512 字符简介与附带文件，核验 V11 扩容迁移）
+    String remoteZipUrl =
+        "http://127.0.0.1:"
+            + remoteSkillServer.getAddress().getPort()
+            + "/repos/diagram-design.zip";
+    HttpResponse<String> inspectResp =
+        request(
+            "POST", "/api/v1/agent/skills/inspect-url", aliceToken, Map.of("url", remoteZipUrl));
+    assertThat(inspectResp.statusCode()).isEqualTo(200);
+    assertThat(inspectResp.headers().firstValue("Cache-Control")).contains("no-store");
+    JsonNode inspected = responseData(inspectResp);
+    assertThat(inspected.get("sourceType").asString()).isEqualTo("zip_url");
+    assertThat(inspected.get("skills")).hasSize(2);
+    assertThat(inspected.get("skills").get(0).get("name").asString()).isEqualTo("diagram-it");
+    assertThat(inspected.get("skills").get(0).get("fileCount").asInt()).isEqualTo(2);
+    assertThat(inspected.get("skills").get(0).get("skippedFileCount").asInt()).isEqualTo(1);
+    assertThat(inspected.get("skills").get(0).get("description").asString().length())
+        .isGreaterThan(512);
+
+    HttpResponse<String> repoImportResp =
+        request(
+            "POST",
+            "/api/v1/agent/skills/import-url",
+            aliceToken,
+            Map.of("url", remoteZipUrl, "skillPath", "skills/diagram-it"));
+    assertThat(repoImportResp.statusCode()).isEqualTo(201);
+    JsonNode repoImported = responseData(repoImportResp);
+    assertThat(repoImported.get("name").asString()).isEqualTo("diagram-it");
+    assertThat(repoImported.get("fileCount").asInt()).isEqualTo(2);
+    assertThat(repoImported.get("description").asString().length()).isGreaterThan(512);
 
     // 非回环内网地址仍然被 SSRF 防护拒绝
     assertThat(

@@ -14,8 +14,8 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Check, Copy, FileCode2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, FileCode2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AgentSkillDetail, AgentSkillFileInput, AgentSkillsApi } from './agent-skills-api';
 import {
@@ -99,6 +99,7 @@ export function SkillEditorDialog({
 
   const [files, setFiles] = useState<EditableFile[]>([]);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
+  const [fileFilter, setFileFilter] = useState('');
   const [newFilePath, setNewFilePath] = useState('');
   const [filePathError, setFilePathError] = useState<string | null>(null);
 
@@ -268,7 +269,18 @@ export function SkillEditorDialog({
     }
   }
 
-  const selectedFile = files.find(item => item.path === selectedFilePath) ?? files[0] ?? null;
+  const filteredFiles = useMemo(() => {
+    const keyword = fileFilter.trim().toLowerCase();
+    if (!keyword) return files;
+    return files.filter(item => item.path.toLowerCase().includes(keyword));
+  }, [files, fileFilter]);
+
+  const selectedFile =
+    filteredFiles.find(item => item.path === selectedFilePath) ??
+    files.find(item => item.path === selectedFilePath) ??
+    filteredFiles[0] ??
+    files[0] ??
+    null;
   const dialogTitle = isCreate
     ? '新建技能'
     : effectiveReadOnly
@@ -300,6 +312,18 @@ export function SkillEditorDialog({
             <DialogTitle>{dialogTitle}</DialogTitle>
             {detail && (
               <Badge tone={detail.builtin ? 'primary' : 'neutral'}>{formatSkillSourceLabel(detail.sourceKind)}</Badge>
+            )}
+            {detail?.sourceRef && /^https:\/\//i.test(detail.sourceRef) && (
+              <a
+                href={detail.sourceRef}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex max-w-[260px] items-center gap-1 truncate text-[11.5px] text-kb-fg-muted no-underline hover:text-kb-primary"
+                title={detail.sourceRef}
+              >
+                <span className="truncate font-mono">{detail.sourceRef.replace(/^https:\/\//i, '')}</span>
+                <ExternalLink aria-hidden className="size-3 shrink-0" />
+              </a>
             )}
           </div>
           {effectiveReadOnly && detail?.description && <DialogDescription>{detail.description}</DialogDescription>}
@@ -387,11 +411,13 @@ export function SkillEditorDialog({
                       <label htmlFor={descId} className="block text-xs font-medium text-kb-fg">
                         简介
                       </label>
-                      <Input
+                      <Textarea
                         id={descId}
+                        rows={2}
                         value={description}
                         maxLength={MAX_SKILL_DESCRIPTION_LENGTH}
                         disabled={busy}
+                        className="min-h-[54px] max-h-[120px] text-xs leading-relaxed"
                         placeholder="简要说明适用场景，Agent 会据此决定何时加载该技能"
                         onChange={event => {
                           setDescription(event.target.value);
@@ -502,43 +528,61 @@ export function SkillEditorDialog({
                     <code className="font-mono">scripts/*</code>。
                   </div>
                 ) : (
-                  <div className="grid gap-3 md:grid-cols-[200px_1fr]">
-                    <ul
-                      aria-label="附带文件列表"
-                      className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-control border border-kb-line bg-kb-subtle p-1.5"
-                    >
-                      {files.map(file => {
-                        const active = selectedFile?.path === file.path;
-                        return (
-                          <li key={file.path} className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              aria-current={active ? 'true' : undefined}
-                              onClick={() => setSelectedFilePath(file.path)}
-                              className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[8px] border-0 px-2 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
-                                active
-                                  ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                                  : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
-                              }`}
-                            >
-                              <FileCode2 aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
-                              <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
-                            </button>
-                            {!effectiveReadOnly && (
-                              <Tooltip content={`删除 ${file.path}`}>
-                                <IconButton
-                                  size="sm"
-                                  label={`删除附带文件 ${file.path}`}
-                                  icon={<Trash2 aria-hidden />}
-                                  disabled={busy}
-                                  onClick={() => handleRemoveFile(file.path)}
-                                />
-                              </Tooltip>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                  <div className="grid gap-3 md:grid-cols-[220px_1fr]">
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      {files.length > 8 && (
+                        <Input
+                          type="search"
+                          aria-label="筛选附带文件"
+                          placeholder={`筛选 ${files.length} 个文件…`}
+                          value={fileFilter}
+                          className="h-8 text-xs"
+                          onChange={event => setFileFilter(event.target.value)}
+                        />
+                      )}
+                      <ul
+                        aria-label="附带文件列表"
+                        className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-control border border-kb-line bg-kb-subtle p-1.5"
+                      >
+                        {filteredFiles.length === 0 ? (
+                          <li className="px-2 py-4 text-center text-xs text-kb-fg-faint">无匹配文件</li>
+                        ) : (
+                          filteredFiles.map(file => {
+                            const active = selectedFile?.path === file.path;
+                            return (
+                              <li key={file.path} className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  aria-current={active ? 'true' : undefined}
+                                  onClick={() => setSelectedFilePath(file.path)}
+                                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[8px] border-0 px-2 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
+                                    active
+                                      ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
+                                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                                  }`}
+                                >
+                                  <FileCode2 aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                                  <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>
+                                    {file.path}
+                                  </span>
+                                </button>
+                                {!effectiveReadOnly && (
+                                  <Tooltip content={`删除 ${file.path}`}>
+                                    <IconButton
+                                      size="sm"
+                                      label={`删除附带文件 ${file.path}`}
+                                      icon={<Trash2 aria-hidden />}
+                                      disabled={busy}
+                                      onClick={() => handleRemoveFile(file.path)}
+                                    />
+                                  </Tooltip>
+                                )}
+                              </li>
+                            );
+                          })
+                        )}
+                      </ul>
+                    </div>
 
                     {selectedFile && (
                       <div className="min-w-0 space-y-1.5">

@@ -106,7 +106,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET/POST `/skills` | 查询内置与本人技能列表（支持 `enabled`/`q` 筛选）；按标准 `SKILL.md` 创建自定义技能（可附带 `references/*` / `scripts/*`） |
 | GET/PUT/DELETE `/skills/{id}` | 查看内置或本人技能详情、按 `baseRevision` 乐观锁更新或删除本人技能 |
 | PATCH `/skills/{id}/enabled` | 启用/停用内置技能偏好或本人技能 |
-| POST `/skills/import` / `/skills/import-url` | 导入本地 `.md`/`.zip` 技能包或公开 HTTPS `SKILL.md`（自动兼容 GitHub blob 链接） |
+| POST `/skills/import` / `/skills/inspect-url` / `/skills/import-url` | 导入本地 `.md`/`.zip` 技能包（支持 GitHub Download ZIP），或解析并导入 GitHub 仓库（`owner/repo`、仓库根地址、`/tree/`、`/blob/`）、公开 `.zip` 与 `SKILL.md` 直链 |
 | GET `/proposals/{id}` | 归属隔离的不可变完整候选与回执 |
 | POST `/proposals/{id}/confirm` | digest与operationId确认；不接收客户端重构操作 |
 | POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
@@ -196,7 +196,7 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 旧的「代码作品 / 个人代码技能（CodeArtifact / CodeSkill）」全链路已彻底退役；系统统一采用标准 **Agent Skills（`SKILL.md` + 附带 `references/*` / `scripts/*`）** 体系，由 `HarnessSkillMiddleware` 与 `load_skill_through_path` 驱动，**普通对话与 E2B 沙箱任务均可直接装配使用**：
 
 - **内置只读技能**：由 `BuiltInSkillCatalog` 显式清单加载（`builtin:knowledge-synthesis`、`builtin:data-analysis-chart`、`builtin:technical-writing`），支持按账号开关启用偏好（`agent_skill_preferences`），不可编辑或删除，用户技能不可与其重名。
-- **我的技能管理**（「设置 → Agent → 技能」）：支持表单模式 / 原始 `SKILL.md` 模式切换与附带文件管理，支持本地 `.md` / `.zip` 上传（流式防 Zip Slip / Zip Bomb，自动剥离单层包装目录）与公开 HTTPS `SKILL.md` / GitHub blob 链接导入（复用 `McpEndpointPolicy` 防 SSRF，禁止私网、重定向与代理）。单账号最多 50 个自定义技能、单技能最多 20 个附带文件、单文件 ≤ 128 KiB、总计 ≤ 512 KiB，更新采用 `baseRevision` 乐观锁。
+- **我的技能管理**（「设置 → Agent → 技能」）：支持表单模式 / 原始 `SKILL.md` 模式切换与附带文件筛选管理；支持直接粘贴 GitHub 仓库链接（仓库根地址、`owner/repo` 简写、`/tree/` 与 `/blob/` 路径）经 `POST /api/v1/agent/skills/inspect-url` 扫描预览后再一键/批量安装完整技能目录（通过 `codeload.github.com` 归档抓取，自动发现 `skills/*`、`.claude/skills/*`、`.agents/skills/*` 等目录并保留全部附带文本与脚本，自动忽略二进制/非文本文件；复用 `McpEndpointPolicy` 防 SSRF，禁止私网、重定向与代理）；也支持本地 `.md`（≤ 512 KiB）/ `.zip`（≤ 6 MiB，兼容 GitHub Download ZIP）上传。单账号最多 50 个自定义技能、简介 ≤ 2048 字符、单技能最多 500 个附带文件、单文件 ≤ 512 KiB、总计 ≤ 10 MiB（远程归档抓取上限 32 MiB），更新采用 `baseRevision` 乐观锁。
 - **任务挂载与沙箱投影**：任务受理时自动冻结全部已启用技能以及 Composer「+ → 使用技能」显式勾选的 `skillIds`（最多 5 个；若勾选已停用技能则仅本次任务临时启用并优先加载）。使用 E2B 沙箱时，冻结技能自动以只读方式投影到 `/home/user/workspace/skills/<name>/`，不扩大网络或正式业务写入权限。
 
 代码沙箱能力位于 `backend/` Java 后端，不设置“代码沙箱”开关；Agent 按需调用，首次实际文件/执行操作才启动远端 E2B 环境，普通回答零实例。Composer 支持通过 `+` 菜单或拖拽上传本地文件（直传私有资产，单文件最多 6 MiB、每任务最多 5 个），写入 `executionInputs.inputAssetIds`；与显式勾选的 `skillIds` 独立并存、互不覆盖。任务快照/SSE 共用 Java 生成类型，推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` 并按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。

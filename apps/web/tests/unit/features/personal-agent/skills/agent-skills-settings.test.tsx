@@ -94,12 +94,29 @@ function makeApi(overrides: Partial<AgentSkillsApi> = {}): AgentSkillsApi {
       skillMd: '---\nname: imported-file-skill\ndescription: 导入技能\n---\n\n正文',
       files: [],
     })),
+    inspectUrl: vi.fn<AgentSkillsApi['inspectUrl']>(async url => ({
+      sourceType: 'github_repo' as const,
+      canonicalUrl: url.startsWith('http') ? url : `https://github.com/${url}`,
+      skills: [
+        {
+          skillPath: 'skills/diagram-design',
+          name: 'diagram-design',
+          description: 'Create branded architecture and technical diagrams.',
+          fileCount: 320,
+          totalBytes: 5_857_477,
+          skippedFileCount: 0,
+          alreadyInstalled: false,
+          conflictWithBuiltIn: false,
+        },
+      ],
+    })),
     importUrl: vi.fn<AgentSkillsApi['importUrl']>(async () => ({
       ...userSkill,
       id: 'skill-imported-url',
-      name: 'imported-url-skill',
+      name: 'diagram-design',
       sourceKind: 'url' as const,
-      skillMd: '---\nname: imported-url-skill\ndescription: 链接技能\n---\n\n正文',
+      skillMd:
+        '---\nname: diagram-design\ndescription: Create branded architecture and technical diagrams.\n---\n\n正文',
       files: [],
     })),
     ...overrides,
@@ -184,21 +201,29 @@ describe('AgentSkillsSettings', () => {
     expect(within(dialog).getByRole('button', { name: '载入最新' })).toBeVisible();
   });
 
-  it('imports a skill from URL and file, and deletes a user skill after confirmation', async () => {
+  it('inspects and installs a GitHub repo skill, and deletes a user skill after confirmation', async () => {
     const api = makeApi();
     render(<AgentSkillsSettings api={api} scope="s1" />);
     await screen.findByText('weekly-report');
 
     fireEvent.click(screen.getByRole('button', { name: '导入技能' }));
     const importDialog = screen.getByRole('dialog', { name: '导入技能' });
-    fireEvent.mouseDown(within(importDialog).getByRole('tab', { name: '从链接导入' }));
-    fireEvent.click(within(importDialog).getByRole('tab', { name: '从链接导入' }));
-    fireEvent.change(within(importDialog).getByLabelText('公开 HTTPS SKILL.md 链接'), {
-      target: { value: 'https://github.com/acme/skills/blob/main/demo/SKILL.md' },
+    fireEvent.change(within(importDialog).getByLabelText('GitHub 仓库或公开链接'), {
+      target: { value: 'cathrynlavery/diagram-design' },
     });
-    fireEvent.click(within(importDialog).getByRole('button', { name: '导入技能' }));
+    fireEvent.click(within(importDialog).getByRole('button', { name: '解析' }));
+
+    expect(await within(importDialog).findByText('diagram-design')).toBeVisible();
+    expect(within(importDialog).getByText('320 个附带文件')).toBeVisible();
+    expect(within(importDialog).getByText('5.6 MiB')).toBeVisible();
+
+    // 单技能仓库自动勾选，点击安装技能直接按 skillPath 导入
+    fireEvent.click(within(importDialog).getByRole('button', { name: '安装技能' }));
     await waitFor(() =>
-      expect(api.importUrl).toHaveBeenCalledWith('https://github.com/acme/skills/blob/main/demo/SKILL.md'),
+      expect(api.importUrl).toHaveBeenCalledWith(
+        'https://github.com/cathrynlavery/diagram-design',
+        'skills/diagram-design',
+      ),
     );
 
     fireEvent.click(screen.getByRole('button', { name: '删除 weekly-report' }));
@@ -206,5 +231,67 @@ describe('AgentSkillsSettings', () => {
     fireEvent.click(within(deleteDialog).getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('skill-user-1'));
     await waitFor(() => expect(screen.queryByText('weekly-report')).not.toBeInTheDocument());
+  });
+
+  it('supports selecting and batch installing multiple skills from a multi-skill GitHub repo', async () => {
+    const api = makeApi({
+      inspectUrl: vi.fn<AgentSkillsApi['inspectUrl']>(async () => ({
+        sourceType: 'github_repo' as const,
+        canonicalUrl: 'https://github.com/acme/agent-skills',
+        skills: [
+          {
+            skillPath: 'skills/alpha',
+            name: 'alpha-skill',
+            description: 'Alpha skill',
+            fileCount: 3,
+            totalBytes: 4096,
+            skippedFileCount: 1,
+            alreadyInstalled: false,
+            conflictWithBuiltIn: false,
+          },
+          {
+            skillPath: 'skills/beta',
+            name: 'beta-skill',
+            description: 'Beta skill',
+            fileCount: 0,
+            totalBytes: 1024,
+            skippedFileCount: 0,
+            alreadyInstalled: false,
+            conflictWithBuiltIn: false,
+          },
+          {
+            skillPath: 'skills/weekly-report',
+            name: 'weekly-report',
+            description: 'Already installed',
+            fileCount: 1,
+            totalBytes: 1024,
+            skippedFileCount: 0,
+            alreadyInstalled: true,
+            conflictWithBuiltIn: false,
+          },
+        ],
+      })),
+    });
+    render(<AgentSkillsSettings api={api} scope="s1" />);
+    await screen.findByText('weekly-report');
+
+    fireEvent.click(screen.getByRole('button', { name: '导入技能' }));
+    const dialog = screen.getByRole('dialog', { name: '导入技能' });
+    fireEvent.change(within(dialog).getByLabelText('GitHub 仓库或公开链接'), {
+      target: { value: 'https://github.com/acme/agent-skills' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '解析技能' }));
+
+    expect(await within(dialog).findByText('发现 3 个技能')).toBeVisible();
+    expect(within(dialog).getByText('已忽略 1 个非文本文件')).toBeVisible();
+    expect(within(dialog).getByRole('checkbox', { name: '选择技能 weekly-report' })).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '全选可安装' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '安装已选 (2)' }));
+
+    await waitFor(() => {
+      expect(api.importUrl).toHaveBeenCalledWith('https://github.com/acme/agent-skills', 'skills/alpha');
+      expect(api.importUrl).toHaveBeenCalledWith('https://github.com/acme/agent-skills', 'skills/beta');
+    });
   });
 });

@@ -1,17 +1,79 @@
 package com.donts.backend.agent.application.skill.port;
 
-/** 受 SSRF 防护与体积上限约束的公开 HTTPS SKILL.md 抓取端口。 */
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+
+/** 受 SSRF 防护与体积上限约束的公开 HTTPS SKILL.md、.zip 与 GitHub 仓库抓取端口。 */
 public interface SkillUrlFetcher {
   /**
-   * 规范化并抓取公开 SKILL.md 文本内容。
+   * 规范化并抓取远程技能来源（单文件 SKILL.md、.zip 技能包或 GitHub 仓库归档）。
    *
-   * @param rawUrl 用户提交的公开 HTTPS 链接或 GitHub blob 链接
-   * @return 规范化后的源 URL 与抓取到的 UTF-8 文本
+   * @param rawUrl 用户提交的 GitHub 仓库地址（支持 owner/repo、tree、blob）、.zip 或 SKILL.md 链接
+   * @return 抓取到的远程技能来源
    */
-  FetchedSkillUrl fetch(String rawUrl);
+  FetchedSkillSource fetchSource(String rawUrl);
 
   /**
-   * 抓取结果。
+   * 规范化并抓取公开 SKILL.md 文本内容（仅适用于单文件直链场景）。
+   *
+   * @param rawUrl 用户提交的公开 HTTPS 链接
+   * @return 规范化后的源 URL 与抓取到的 UTF-8 文本
+   */
+  default FetchedSkillUrl fetch(String rawUrl) {
+    FetchedSkillSource source = fetchSource(rawUrl);
+    if (source instanceof FetchedSkillSource.SingleFile single) {
+      return new FetchedSkillUrl(single.normalizedUrl(), single.content());
+    }
+    throw new BusinessException(ErrorCode.INVALID_INPUT);
+  }
+
+  /** 单文件文本抓取结果。 */
+  sealed interface FetchedSkillSource
+      permits FetchedSkillSource.SingleFile, FetchedSkillSource.Archive {
+    /** 规范化后的来源地址。 */
+    String canonicalUrl();
+
+    /**
+     * 单文件 SKILL.md 抓取结果。
+     *
+     * @param normalizedUrl 规范化后的实际抓取 URL
+     * @param content 校验通过的 UTF-8 文本内容
+     */
+    record SingleFile(String normalizedUrl, String content) implements FetchedSkillSource {
+      @Override
+      public String canonicalUrl() {
+        return normalizedUrl;
+      }
+    }
+
+    /**
+     * ZIP 技能包或 GitHub 仓库归档抓取结果。
+     *
+     * @param sourceType 来源识别类型（github_repo 或 zip_url）
+     * @param canonicalUrl 规范化后的公开展示地址
+     * @param githubOwner GitHub 仓库拥有者（非 GitHub 源为 null）
+     * @param githubRepo GitHub 仓库名（非 GitHub 源为 null）
+     * @param githubRef GitHub 分支/标签/提交引用（非 GitHub 源为 null）
+     * @param subpathFilter 可选子目录过滤路径（无过滤为 ""）
+     * @param zipBytes 归档原始 ZIP 字节
+     */
+    record Archive(
+        String sourceType,
+        String canonicalUrl,
+        String githubOwner,
+        String githubRepo,
+        String githubRef,
+        String subpathFilter,
+        byte[] zipBytes)
+        implements FetchedSkillSource {
+      public Archive {
+        subpathFilter = subpathFilter == null ? "" : subpathFilter;
+      }
+    }
+  }
+
+  /**
+   * 单文件抓取结果。
    *
    * @param normalizedUrl 规范化后的实际抓取 URL
    * @param content 校验通过的 UTF-8 文本内容
