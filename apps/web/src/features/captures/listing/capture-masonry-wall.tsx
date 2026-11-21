@@ -1,0 +1,151 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CaptureCard } from '../capture-api';
+import { type CaptureCardActions, CaptureCardView, clampedAspectRatio } from './capture-card';
+import { captureTimeGroupLabel } from './capture-copy';
+
+function columnCountForWidth(width: number): number {
+  if (width >= 1160) return 4;
+  if (width >= 840) return 3;
+  if (width >= 540) return 2;
+  return 1;
+}
+
+function defaultColumnCount(): number {
+  if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches) return 1;
+  return 3;
+}
+
+function estimateCardWeight(card: CaptureCard): number {
+  let height = 96;
+  if (card.kind === 'image' && card.assets.length > 0) {
+    const first = card.assets[0]!;
+    const ratio = clampedAspectRatio(first.width, first.height, 4 / 3);
+    height += card.assets.length === 1 ? Math.round(280 / ratio) : 220;
+  } else if (card.kind === 'link' && card.snapshot?.coverAssetId) {
+    const ratio = clampedAspectRatio(card.snapshot.coverWidth, card.snapshot.coverHeight, 16 / 9);
+    height += Math.round(280 / ratio);
+  } else if (card.kind === 'note' && card.assets.length > 0) {
+    const first = card.assets[0]!;
+    const ratio = clampedAspectRatio(first.width, first.height, 4 / 3);
+    height += card.assets.length === 1 ? Math.round(260 / ratio) : 190;
+  }
+  const textLen =
+    (card.title?.length ?? 0) +
+    Math.min(card.rawText.length, 320) +
+    Math.min(card.enrichment?.summary?.length ?? 0, 180) +
+    Math.min(card.snapshot?.description?.length ?? 0, 180);
+  height += Math.round(textLen * 0.45);
+  if (card.latestEntry) height += 54;
+  if (card.tags.length > 0) height += 30;
+  return height;
+}
+
+export function CaptureMasonryWall({
+  items,
+  layout,
+  activeId,
+  actions,
+  onOpen,
+}: {
+  items: CaptureCard[];
+  layout: 'masonry' | 'list';
+  activeId?: string | undefined;
+  actions?: CaptureCardActions | undefined;
+  onOpen: (capture: CaptureCard) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState<number>(defaultColumnCount);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    if (element.clientWidth > 0) {
+      setColumns(columnCountForWidth(element.clientWidth));
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      if (width > 0) setColumns(columnCountForWidth(width));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const distributedColumns = useMemo(() => {
+    if (layout !== 'masonry') return [];
+    const colCount = Math.max(1, columns);
+    const buckets: CaptureCard[][] = Array.from({ length: colCount }, () => []);
+    const heights = new Array<number>(colCount).fill(0);
+    for (const item of items) {
+      let targetCol = 0;
+      for (let i = 1; i < colCount; i++) {
+        if (heights[i]! < heights[targetCol]!) targetCol = i;
+      }
+      buckets[targetCol]!.push(item);
+      heights[targetCol]! += estimateCardWeight(item);
+    }
+    return buckets;
+  }, [items, columns, layout]);
+
+  const timeGroups = useMemo(() => {
+    if (layout !== 'list') return [];
+    const groups: { label: string; cards: CaptureCard[] }[] = [];
+    const now = new Date();
+    for (const item of items) {
+      const label = captureTimeGroupLabel(item.createdAt, now);
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) last.cards.push(item);
+      else groups.push({ label, cards: [item] });
+    }
+    return groups;
+  }, [items, layout]);
+
+  if (layout === 'list') {
+    return (
+      <div ref={containerRef} data-capture-layout="list" className="mx-auto grid max-w-[780px] gap-6">
+        {timeGroups.map(group => (
+          <section key={group.label} aria-label={group.label} className="grid gap-2.5">
+            <h2 className="sticky top-0 z-10 bg-kb-bg/90 px-1 py-1 text-[12px] font-medium tracking-wide text-kb-fg-faint backdrop-blur-xs">
+              {group.label}
+            </h2>
+            <div className="grid gap-3">
+              {group.cards.map(capture => (
+                <CaptureCardView
+                  key={capture.id}
+                  capture={capture}
+                  active={capture.id === activeId}
+                  actions={actions}
+                  onOpen={onOpen}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      data-capture-layout="masonry"
+      data-masonry-columns={columns}
+      className="grid items-start gap-4"
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}
+    >
+      {distributedColumns.map((columnItems, columnIndex) => (
+        <div key={columnIndex} className="flex min-w-0 flex-col gap-4">
+          {columnItems.map(capture => (
+            <CaptureCardView
+              key={capture.id}
+              capture={capture}
+              active={capture.id === activeId}
+              actions={actions}
+              onOpen={onOpen}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

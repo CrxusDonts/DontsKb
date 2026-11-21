@@ -1,9 +1,9 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Undo2 as ArrowCounterClockwiseIcon } from 'lucide-react';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ToastNotice } from '../../../ui/toast-notice';
-import { type Capture, type CaptureDetailApi, useCaptureDetailApi } from '../capture-api';
+import { type CaptureApi, type CaptureCard, captureKeys, toCaptureCard, useCaptureApi } from '../capture-api';
 import {
   type CapturePosition,
   removeCaptureFromLists,
@@ -12,22 +12,58 @@ import {
 } from '../capture-cache';
 
 export const captureUndoKey = ['captures', 'undo'] as const;
+
+export type CaptureUndoAction = 'trash' | 'archive' | 'unarchive';
+
 export interface CaptureUndo {
-  capture: Capture;
+  action: CaptureUndoAction;
+  capture: CaptureCard;
   positions: CapturePosition[];
   expiresAt: number;
 }
-// Stored in the session query cache so returning to the list preserves the undo window.
+
+export function snapshotCapturePositions(client: QueryClient, id: string): CapturePosition[] {
+  const positions: CapturePosition[] = [];
+  for (const [key, data] of client.getQueriesData<{
+    pages: { items: CaptureCard[]; nextCursor: string | null }[];
+  }>({ queryKey: ['captures', 'list'] })) {
+    data?.pages.forEach((page, pageIndex) =>
+      page.items.forEach((capture, index) => {
+        if (capture.id === id) {
+          positions.push({
+            key,
+            page: pageIndex,
+            index,
+            capture,
+            ...(page.items[index - 1] ? { beforeId: page.items[index - 1]!.id } : {}),
+            ...(page.items[index + 1] ? { afterId: page.items[index + 1]!.id } : {}),
+          });
+        }
+      }),
+    );
+  }
+  return positions;
+}
+
+function undoCopy(action: CaptureUndoAction) {
+  switch (action) {
+    case 'archive':
+      return { message: '已归档', button: '撤销归档' };
+    case 'unarchive':
+      return { message: '已取消归档', button: '撤销' };
+    case 'trash':
+      return { message: '已移入回收站', button: '撤销移入回收站' };
+  }
+}
+
 export function CaptureUndoNotice({
   api: override,
   onRestored,
-  onBusyChange,
 }: {
-  api?: CaptureDetailApi;
-  onRestored?: (capture: Capture) => void;
-  onBusyChange?: (busy: boolean) => void;
+  api?: CaptureApi | undefined;
+  onRestored?: (capture: CaptureCard) => void;
 }) {
-  const api = useCaptureDetailApi(override);
+  const api = useCaptureApi(override);
   const client = useQueryClient();
   const { data: undo } = useQuery<CaptureUndo | null>({
     queryKey: captureUndoKey,
@@ -37,10 +73,7 @@ export function CaptureUndoNotice({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    onBusyChange?.(busy);
-    return () => onBusyChange?.(false);
-  }, [busy, onBusyChange]);
+
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(
@@ -51,51 +84,51 @@ export function CaptureUndoNotice({
     );
     return () => window.clearTimeout(timer);
   }, [undo, client]);
-  async function restore() {
+
+  async function revert() {
     if (!undo || busy || Date.now() >= undo.expiresAt) return;
     setBusy(true);
     setError(null);
     try {
-      const receipt = await api.restore(undo.capture.id, undo.capture.revision);
-      let next: Capture = {
-        ...undo.capture,
-        revision: receipt.revision,
-        previewStatus: receipt.previewStatus,
-        trashedAt: null,
-      };
-      try {
-        const fresh = await api.get(next.id);
-        if (fresh.revision >= next.revision) next = fresh;
-      } catch {
-        /* A confirmed restore stays successful. */
-      }
-      // Fence requests issued before or during restore before publishing restored membership.
+      const detail =
+        undo.action === 'trash'
+          ? await api.restore(undo.capture.id)
+          : await api.patch(undo.capture.id, {
+              archived: undo.action === 'unarchive',
+              baseRevision: undo.capture.revision,
+            });
+      const card = toCaptureCard(detail);
       await client.cancelQueries({ queryKey: ['captures', 'list'] });
-      removeCaptureFromLists(client, next.id);
-      if (!next.trashedAt) restoreCapturePositions(client, undo.positions, next);
-      updateCaptureCaches(client, next);
+      removeCaptureFromLists(client, card.id);
+      restoreCapturePositions(client, undo.positions, card);
+      updateCaptureCaches(client, detail);
       if (client.getQueryData(captureUndoKey) === undo) client.setQueryData(captureUndoKey, null);
-      void client.invalidateQueries({ queryKey: ['captures', 'list'], refetchType: 'none' });
-      onRestored?.(next);
+      void client.invalidateQueries({ queryKey: captureKeys.stats });
+      void client.invalidateQueries({ queryKey: captureKeys.tags });
+      onRestored?.(card);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '恢复失败，可在回收站重试。');
+      setError(cause instanceof Error ? cause.message : '撤销失败，可在对应列表中手动恢复。');
     } finally {
       setBusy(false);
     }
   }
-  return undo || error ? (
+
+  if (!undo && !error) return null;
+  const copy = undo ? undoCopy(undo.action) : null;
+
+  return (
     <ToastNotice
       tone={error ? 'error' : 'info'}
       action={
-        undo ? (
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => void restore()}>
-            <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />
-            {busy ? '正在恢复…' : '撤销移入回收站'}
+        undo && copy ? (
+          <Button variant="ghost" type="button" disabled={busy} onClick={() => void revert()}>
+            <Undo2 size={15} aria-hidden />
+            {busy ? '正在恢复…' : copy.button}
           </Button>
         ) : undefined
       }
     >
-      <span data-capture-undo>{error ?? '已移入回收站'}</span>
+      <span data-capture-undo>{error ?? copy?.message}</span>
     </ToastNotice>
-  ) : null;
+  );
 }

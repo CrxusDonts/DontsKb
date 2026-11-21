@@ -23,7 +23,7 @@ function fixture() {
     }),
     readFile: vi.fn(),
     upload: vi.fn(),
-    create: vi.fn(async () => ({ captureId: 'capture' })),
+    create: vi.fn(async () => ({ id: 'capture' })),
     complete: vi.fn(async () => {}),
   };
   return { share, deps, checkpoints };
@@ -34,7 +34,7 @@ it('persists the exact idempotent request before creating and clears only after 
   deps.create.mockImplementation(async () => {
     expect(checkpoints.length).toBeGreaterThan(0);
     expect(deps.complete).not.toHaveBeenCalled();
-    return { captureId: 'capture' };
+    return { id: 'capture' };
   });
   expect(await submitMobileShare(share, deps)).toBe('capture');
   expect(deps.create).toHaveBeenCalledWith(
@@ -48,10 +48,7 @@ it('retains an unknown result and retries the exact prior body without reuploadi
   const body = {
     clientOperationId: share.id,
     rawText: 'prior body',
-    userTitle: '',
-    note: '',
     assetIds: ['asset'],
-    source: 'web' as const,
   };
   share.submission = { assets: {}, body };
   deps.create.mockRejectedValue(new Error('connection lost'));
@@ -88,10 +85,7 @@ it('resets expired assets only after an explicit rejected capture receipt', asyn
     body: {
       clientOperationId: share.id,
       rawText: share.text,
-      userTitle: '',
-      note: '',
       assetIds: ['expired-asset'],
-      source: 'web',
     },
   };
   deps.create.mockRejectedValue(new CaptureAssetRejectedError());

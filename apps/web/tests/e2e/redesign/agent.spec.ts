@@ -63,7 +63,9 @@ test.beforeEach(async ({ page, baseURL }) => {
       });
     if (path.endsWith('/backlinks') || path.endsWith('/tags')) return json([]);
     if (path.endsWith('/visit')) return json(null);
-    if (path === '/api/v1/captures') return json({ items: [], page: 1, pageSize: 20, total: 0 });
+    if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
+    if (path === '/api/v1/captures/tags') return json({ items: [] });
+    if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
     if (path === '/api/v1/agent/memory-settings') return json({ enabled: false, revision: 1 });
     if (
       path === '/api/v1/agent/memories' ||
@@ -388,15 +390,27 @@ test('composer searches saved pages and inbox cards with Command, restores draft
           items: [
             {
               id: '05030000-0000-4000-8000-000000000001',
+              kind: 'note',
+              rawText: '待整理的卡片材料',
+              sourceUrl: null,
+              sourceHostname: null,
+              title: null,
               displayTitle: '05-03 收集卡片',
-              userTitle: null,
-              rawText: '待整理的材料',
-              linkedDocuments: [],
+              pinned: false,
+              archived: false,
+              revision: 1,
+              assets: [],
+              tags: [],
+              snapshot: null,
+              enrichment: null,
+              entryCount: 0,
+              latestEntry: null,
+              trashedAt: null,
+              createdAt: '2026-09-01T00:00:00Z',
+              updatedAt: '2026-09-01T00:00:00Z',
             },
           ],
-          page: 1,
-          pageSize: 20,
-          total: 1,
+          nextCursor: null,
         },
       },
     }),

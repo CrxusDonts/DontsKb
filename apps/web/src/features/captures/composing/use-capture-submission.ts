@@ -3,6 +3,7 @@ import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
 import {
   CaptureAssetRejectedError,
+  type CaptureCreateRequest,
   CaptureRejectedError,
   type CaptureWriterApi,
   notifyCaptureCreated,
@@ -17,7 +18,7 @@ interface SubmissionOptions {
   api: CaptureWriterApi;
   session?: AuthSession;
   enabled?: boolean;
-  // Composer keeps its serialized edit checkpoints and interaction lifecycle.
+  // 收集表单持有各自的串行编辑队列与生命周期保护。
   persist?: (draft: CaptureDraft) => Promise<CaptureDraft>;
   onDraft?: (draft: CaptureDraft | null) => void;
   onStatus?: (status: 'idle' | 'saving' | 'unknown' | 'saved') => void;
@@ -25,7 +26,36 @@ interface SubmissionOptions {
   onMessage?: (message: string) => void;
 }
 
-/** The receipt, rather than a subsequent enrichment read, acknowledges this exact draft. */
+function pureHttpUrl(rawText: string): string | undefined {
+  const trimmed = rawText.trim();
+  if (!trimmed || /\s/u.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password
+      ? trimmed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildCreateRequest(value: CaptureDraft): CaptureCreateRequest {
+  const effectiveTags = mergeCaptureTags(extractInlineTags(value.rawText), value.dismissedTags ?? [], value.tags ?? []);
+  const title = value.title.trim();
+  const entry = value.entry.trim();
+  const sourceUrl = pureHttpUrl(value.rawText);
+  return {
+    clientOperationId: value.clientOperationId,
+    rawText: value.rawText,
+    ...(sourceUrl ? { sourceUrl } : {}),
+    ...(title ? { title } : {}),
+    ...(entry ? { entry } : {}),
+    assetIds: value.assetIds,
+    ...(effectiveTags.length ? { tags: effectiveTags } : {}),
+  };
+}
+
+/** 根据后端创建的确认回执确认本次草稿。 */
 export function useCaptureSubmission(options: SubmissionOptions) {
   const { store, api, session = authSession, enabled = true } = options;
   const callbacks = useRef(options);
@@ -36,6 +66,7 @@ export function useCaptureSubmission(options: SubmissionOptions) {
   const retained = useRef<CaptureDraft | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string>();
+
   useEffect(() => {
     ++generation.current;
     sessionGuard.current = session.createSessionGuard();
@@ -56,20 +87,19 @@ export function useCaptureSubmission(options: SubmissionOptions) {
       unsubscribe();
     };
   }, [store, session, enabled]);
+
   function report(message: string) {
     setError(message || undefined);
     callbacks.current.onError?.(message);
   }
+
   async function submit(value: CaptureDraft): Promise<Result> {
     if (!store || !enabled || !sessionGuard.current() || busy.current) return 'rejected';
-    if (
-      value.assetRecoveryRequired ||
-      value.uploads.length ||
-      (!value.rawText.trim() && !value.assetIds.length)
-    )
+    if (value.assetRecoveryRequired || value.uploads.length || (!value.rawText.trim() && !value.assetIds.length)) {
       return 'rejected';
-    if ([...value.rawText].length > 20000 || [...value.note].length > 10000 || [...value.userTitle].length > 300) {
-      report('内容过长：正文最多 20000 字，备注 10000 字，标题 300 字。');
+    }
+    if ([...value.rawText].length > 20000 || [...value.entry].length > 10000 || [...value.title].length > 300) {
+      report('内容过长：正文最多 20000 字，追记 10000 字，标题 300 字。');
       return 'rejected';
     }
     const operationGeneration = generation.current;
@@ -83,24 +113,13 @@ export function useCaptureSubmission(options: SubmissionOptions) {
     observer.onStatus?.('saving');
     report('');
     observer.onMessage?.('');
-    const effectiveTags = mergeCaptureTags(
-      extractInlineTags(value.rawText),
-      value.dismissedTags ?? [],
-      value.tags ?? [],
-    );
+
     const attempted: CaptureDraft = {
       ...value,
-      submission: value.submission ?? {
-        clientOperationId: value.clientOperationId,
-        rawText: value.rawText,
-        userTitle: value.userTitle,
-        note: value.note,
-        assetIds: value.assetIds,
-        ...(effectiveTags.length ? { tags: effectiveTags } : {}),
-        source: 'web',
-      },
+      submission: value.submission ?? buildCreateRequest(value),
     };
     observer.onDraft?.(attempted);
+
     let submitted: CaptureDraft;
     try {
       submitted = await (observer.persist ? observer.persist(attempted) : store.save(attempted));
@@ -118,15 +137,16 @@ export function useCaptureSubmission(options: SubmissionOptions) {
       if (busy.current === request) busy.current = null;
       return 'rejected';
     }
+
     try {
       if (!ownsRequest()) return 'unknown';
-      const receipt = await api.create(submitted.submission!);
+      const result = await api.create(submitted.submission!);
       if (!ownsRequest()) return 'unknown';
       let cleared = false;
       try {
         cleared = await store.clearIfUnchanged(submitted.id, submitted.updatedAt, ownsRequest);
       } catch {
-        /* The frozen request remains safe to replay after cleanup failure. */
+        /* 清理草稿失败时仍保留冻结请求以便安全重放。 */
       }
       if (ownsRequest()) {
         retained.current = null;
@@ -135,14 +155,20 @@ export function useCaptureSubmission(options: SubmissionOptions) {
         observer.onStatus?.('saved');
         observer.onMessage?.(cleared ? '已保存到收集箱。' : '已保存到收集箱，本机草稿暂未清理。');
       }
-      void api.get(receipt.captureId).then(
-        capture => {
-          if (isCurrentOperation()) notifyCaptureCreated(capture);
-        },
-        () => {
-          if (isCurrentOperation()) notifyCaptureCreated();
-        },
-      );
+      if (isCurrentOperation()) {
+        if (result.capture) {
+          notifyCaptureCreated(result.capture);
+        } else {
+          void api.get(result.id).then(
+            capture => {
+              if (isCurrentOperation()) notifyCaptureCreated(capture);
+            },
+            () => {
+              if (isCurrentOperation()) notifyCaptureCreated();
+            },
+          );
+        }
+      }
       return 'created';
     } catch (reason) {
       if (ownsRequest()) {
@@ -174,9 +200,11 @@ export function useCaptureSubmission(options: SubmissionOptions) {
       if (busy.current === request) busy.current = null;
     }
   }
+
   async function retry(): Promise<Result> {
     const draft = retained.current ?? (await store?.latest());
     return draft?.submission ? submit(draft) : 'rejected';
   }
+
   return { submit, retry, status, error };
 }

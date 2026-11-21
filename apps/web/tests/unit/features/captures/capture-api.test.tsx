@@ -1,119 +1,139 @@
 import { createBackendClient } from '@dontskb/api-client';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
+  CaptureAssetRejectedError,
+  CaptureOperationConflictError,
   CaptureRejectedError,
   CaptureRevisionConflictError,
   createCaptureApi,
-  createCaptureDetailApi,
   createCaptureWriterApi,
   UnknownOutcomeError,
 } from '../../../../src/features/captures/capture-api';
+import { captureDetailFixture, captureFixture } from './capture-fixture';
 
-const capture = {
-  id: 'one',
-  kind: 'link',
-  source: 'web',
-  rawText: '  https://example.test/a\n原文  ',
-  sourceUrl: 'https://example.test/a',
-  userTitle: null,
-  note: null,
-  displayTitle: 'Original',
-  assetIds: [],
-  organizationState: 'organized',
-  archivedFrom: null,
-  revision: 4,
-  trashedAt: null,
-  createdAt: '2026-11-07T00:00:00Z',
-  updatedAt: '2026-11-07T00:00:00Z',
-  linkedDocuments: [{ id: 'doc-1', title: 'Own page', revision: 2, trashed: false }],
-};
-const success = (data: unknown, status = 200) => Response.json({ code: 'success', desc: '成功', data }, { status });
-it('adapts real server totals into client next-page state and preserves actual raw material and links', async () => {
-  const requests: Request[] = [];
-  const api = createCaptureApi(
-    createBackendClient('https://kb.test', async input => {
-      requests.push(input as Request);
-      return success({ items: [capture], total: 41, page: 2, pageSize: 20 });
-    }),
-  );
-  const controller = new AbortController();
-  const page = await api.list(
-    { query: '材料', kind: 'link', source: 'web', cursor: '2', limit: 20 },
-    controller.signal,
-  );
-  expect(page.nextCursor).toBe('3');
-  expect(page.items[0]!.rawText).toBe(capture.rawText);
-  expect(page.items[0]!.documentLinks).toEqual([{ documentId: 'doc-1', title: 'Own page', status: 'active' }]);
-  expect(page.items[0]).not.toHaveProperty('workspaceId');
-  expect(page.items[0]).not.toHaveProperty('previewStatus');
-  expect(Object.fromEntries(new URL(requests[0]!.url).searchParams)).toEqual({
-    q: '材料',
-    kind: 'link',
-    source: 'web',
-    page: '2',
-    pageSize: '20',
+function jsonSuccess<T>(data: T, status = 200) {
+  return Response.json({ code: 'success', desc: '成功', data }, { status });
+}
+
+it('forwards v2 list filters, cursor pagination, tags and stats queries cleanly', async () => {
+  const fetchSpy = vi.fn<typeof fetch>(async input => {
+    const url = new URL((input as Request).url);
+    if (url.pathname === '/api/v1/captures/tags') {
+      return jsonSuccess({ items: [{ name: '阅读', count: 5 }] });
+    }
+    if (url.pathname === '/api/v1/captures/stats') {
+      return jsonSuccess({ total: 12, pinned: 3, archived: 4, trashed: 1 });
+    }
+    return jsonSuccess({ items: [captureFixture()], nextCursor: 'cursor-2' });
   });
-  controller.abort();
-  expect(requests[0]!.signal.aborted).toBe(true);
+  const api = createCaptureApi(createBackendClient('https://kb.test', fetchSpy));
+
+  const page = await api.list({ view: 'pinned', kind: 'link', tag: '阅读', q: '设计', cursor: 'c1', limit: 24 });
+  expect(page.items).toHaveLength(1);
+  expect(page.nextCursor).toBe('cursor-2');
+
+  const listUrl = new URL((fetchSpy.mock.calls[0]![0] as Request).url);
+  expect(listUrl.pathname).toBe('/api/v1/captures');
+  expect(listUrl.searchParams.get('view')).toBe('pinned');
+  expect(listUrl.searchParams.get('kind')).toBe('link');
+  expect(listUrl.searchParams.get('tag')).toBe('阅读');
+  expect(listUrl.searchParams.get('q')).toBe('设计');
+  expect(listUrl.searchParams.get('cursor')).toBe('c1');
+  expect(listUrl.searchParams.get('limit')).toBe('24');
+
+  expect(await api.listTags()).toEqual([{ name: '阅读', count: 5 }]);
+  expect(await api.getStats()).toEqual({ total: 12, pinned: 3, archived: 4, trashed: 1 });
 });
-it('sends the persisted create operation and clears nullable edit fields using the actual full snapshot acknowledgement', async () => {
-  const requests: Request[] = [];
-  const client = createBackendClient('https://kb.test', async input => {
-    requests.push((input as Request).clone());
-    return success(capture, (input as Request).method === 'POST' ? 201 : 200);
+
+it('handles create rejection, asset expiry and unknown network outcomes cleanly', async () => {
+  const fetchSpy = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'not_found', desc: 'Asset not found', data: null }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'invalid_input', desc: '正文不能为空', data: null }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    .mockRejectedValueOnce(new Error('network lost'));
+
+  const writer = createCaptureWriterApi(createBackendClient('https://kb.test', fetchSpy));
+  await expect(writer.create({ clientOperationId: 'op-1', assetIds: ['missing'] })).rejects.toBeInstanceOf(
+    CaptureAssetRejectedError,
+  );
+  await expect(writer.create({ clientOperationId: 'op-2', rawText: '' })).rejects.toBeInstanceOf(CaptureRejectedError);
+  await expect(writer.create({ clientOperationId: 'op-3', rawText: 'hello' })).rejects.toBeInstanceOf(
+    UnknownOutcomeError,
+  );
+});
+
+it('covers patch, tags, entries, trash/restore/delete, snapshot/enrichment and promote endpoints', async () => {
+  const detail = captureDetailFixture({ id: 'cap-9', revision: 4 });
+  const fetchSpy = vi.fn<typeof fetch>(async input => {
+    const req = input as Request;
+    const url = new URL(req.url);
+    if (req.method === 'DELETE' && url.pathname === '/api/v1/captures/cap-9') {
+      return jsonSuccess(null);
+    }
+    if (url.pathname.endsWith('/promote-document')) {
+      return jsonSuccess({ documentId: 'doc-99', title: '转正文章' }, 201);
+    }
+    return jsonSuccess(detail);
   });
-  const writer = createCaptureWriterApi(client);
-  const receipt = await writer.create({
-    clientOperationId: 'operation-1',
-    rawText: capture.rawText,
-    source: 'web',
-    assetIds: [],
+  const api = createCaptureApi(createBackendClient('https://kb.test', fetchSpy));
+
+  expect((await api.patch('cap-9', { title: '新标题', pinned: true, baseRevision: 3 })).id).toBe('cap-9');
+  expect((await api.addTag('cap-9', '方法论')).id).toBe('cap-9');
+  expect((await api.removeTag('cap-9', '方法论')).id).toBe('cap-9');
+  expect((await api.addEntry('cap-9', '第一条追记')).id).toBe('cap-9');
+  expect((await api.updateEntry('cap-9', 'e-1', '改写追记')).id).toBe('cap-9');
+  expect((await api.deleteEntry('cap-9', 'e-1')).id).toBe('cap-9');
+  expect((await api.trash('cap-9')).id).toBe('cap-9');
+  expect((await api.restore('cap-9')).id).toBe('cap-9');
+  expect((await api.refreshSnapshot('cap-9')).id).toBe('cap-9');
+  expect((await api.reEnrich('cap-9')).id).toBe('cap-9');
+  expect(await api.promoteToDocument('cap-9', { clientOperationId: 'promote-1' })).toEqual({
+    documentId: 'doc-99',
+    title: '转正文章',
   });
-  expect(receipt.captureId).toBe('one');
-  expect(receipt.capture!.displayTitle).toBe('Original');
-  expect(await requests[0]!.json()).toEqual({
-    clientOperationId: 'operation-1',
-    rawText: capture.rawText,
-    source: 'web',
-    assetIds: [],
-    tags: [],
-  });
-  const api = createCaptureDetailApi(client);
-  const changed = await api.update('one', { baseRevision: 3, userTitle: null, note: null });
-  expect(changed.capture!.revision).toBe(4);
-  expect(await requests[1]!.json()).toEqual({ baseRevision: 3, userTitle: null, note: null });
-  expect(requests[1]!.method).toBe('PATCH');
-  await api.trash('one', 4);
-  await api.restore('one', 5);
-  expect(requests.slice(2).map(request => new URL(request.url).pathname)).toEqual([
-    '/api/v1/captures/one/trash',
-    '/api/v1/captures/one/restore',
+  await expect(api.deletePermanently('cap-9')).resolves.toBeUndefined();
+
+  const paths = fetchSpy.mock.calls.map(
+    ([input]) => `${(input as Request).method} ${new URL((input as Request).url).pathname}`,
+  );
+  expect(paths).toEqual([
+    'PATCH /api/v1/captures/cap-9',
+    'POST /api/v1/captures/cap-9/tags',
+    'DELETE /api/v1/captures/cap-9/tags/%E6%96%B9%E6%B3%95%E8%AE%BA',
+    'POST /api/v1/captures/cap-9/entries',
+    'PATCH /api/v1/captures/cap-9/entries/e-1',
+    'DELETE /api/v1/captures/cap-9/entries/e-1',
+    'POST /api/v1/captures/cap-9/trash',
+    'POST /api/v1/captures/cap-9/restore',
+    'POST /api/v1/captures/cap-9/refresh-snapshot',
+    'POST /api/v1/captures/cap-9/re-enrich',
+    'POST /api/v1/captures/cap-9/promote-document',
+    'DELETE /api/v1/captures/cap-9',
   ]);
 });
-it('distinguishes a definite create refusal from uncertain network or server outcomes and preserves edit CAS conflicts', async () => {
-  const input = { clientOperationId: 'operation-1', rawText: 'Original', source: 'web' as const };
-  for (const status of [400, 401, 403, 404, 409, 413, 422]) {
-    const writer = createCaptureWriterApi(
-      createBackendClient('https://kb.test', async () =>
-        Response.json({ code: 'operation_conflict', desc: '被拒绝', data: null }, { status }),
-      ),
-    );
-    await expect(writer.create(input)).rejects.toBeInstanceOf(CaptureRejectedError);
-  }
-  for (const status of [408, 429, 500, 503]) {
-    const writer = createCaptureWriterApi(
-      createBackendClient('https://kb.test', async () =>
-        Response.json({ code: 'unavailable', desc: '稍后重试', data: null }, { status }),
-      ),
-    );
-    await expect(writer.create(input)).rejects.toBeInstanceOf(UnknownOutcomeError);
-  }
-  const api = createCaptureDetailApi(
-    createBackendClient('https://kb.test', async () =>
-      Response.json({ code: 'revision_conflict', desc: '已变化', data: null }, { status: 409 }),
-    ),
+
+it('maps 409 conflicts to typed revision and operation errors', async () => {
+  const fetchSpy = vi.fn<typeof fetch>(
+    async () =>
+      new Response(JSON.stringify({ code: 'conflict', desc: 'conflict', data: null }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
   );
-  await expect(api.update('one', { baseRevision: 1, note: 'new' })).rejects.toBeInstanceOf(
+  const api = createCaptureApi(createBackendClient('https://kb.test', fetchSpy));
+  await expect(api.patch('cap-1', { title: 'x', baseRevision: 1 })).rejects.toBeInstanceOf(
     CaptureRevisionConflictError,
   );
+  await expect(api.refreshSnapshot('cap-1')).rejects.toBeInstanceOf(CaptureOperationConflictError);
+  await expect(api.reEnrich('cap-1')).rejects.toBeInstanceOf(CaptureOperationConflictError);
 });

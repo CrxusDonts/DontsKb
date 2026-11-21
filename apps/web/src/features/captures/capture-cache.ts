@@ -1,24 +1,45 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
-import { type Capture, type CaptureFilters, type CapturePage, captureKeys } from './capture-api';
-
+import {
+  type CaptureCard,
+  type CaptureDetail,
+  type CapturePage,
+  type CaptureView,
+  captureKeys,
+  toCaptureCard,
+} from './capture-api';
 import { invalidateCaptureCounts } from './capture-count-events';
+
 export { invalidateCaptureCounts } from './capture-count-events';
 
 type Listing = InfiniteData<CapturePage, string | undefined>;
+type CachedListFilter = { view?: CaptureView; kind?: string | null; tag?: string | null; q?: string };
+
 export type CapturePosition = {
   key: QueryKey;
   page: number;
   index: number;
-  capture: Capture;
+  capture: CaptureCard;
   beforeId?: string;
   afterId?: string;
 };
+
+function matchesListFilter(card: CaptureCard, filter?: CachedListFilter): boolean {
+  const view = filter?.view ?? 'all';
+  if (card.trashedAt !== null) return view === 'trashed';
+  if (view === 'trashed') return false;
+  if (view === 'archived') return card.archived;
+  if (view === 'pinned') return card.pinned && !card.archived;
+  if (view === 'all') return !card.archived;
+  if (view === 'random') return !card.archived;
+  return true;
+}
+
 export function removeCaptureFromLists(client: QueryClient, id: string): CapturePosition[] {
   const positions: CapturePosition[] = [];
   for (const [key, data] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
     data?.pages.forEach((page, pageIndex) =>
       page.items.forEach((capture, index) => {
-        if (capture.id === id)
+        if (capture.id === id) {
           positions.push({
             key,
             page: pageIndex,
@@ -27,6 +48,7 @@ export function removeCaptureFromLists(client: QueryClient, id: string): Capture
             ...(page.items[index - 1] ? { beforeId: page.items[index - 1]!.id } : {}),
             ...(page.items[index + 1] ? { afterId: page.items[index + 1]!.id } : {}),
           });
+        }
       }),
     );
     client.setQueryData<Listing>(
@@ -40,8 +62,9 @@ export function removeCaptureFromLists(client: QueryClient, id: string): Capture
   }
   return positions;
 }
-export function restoreCapturePositions(client: QueryClient, positions: CapturePosition[], updated?: Capture) {
-  for (const position of positions)
+
+export function restoreCapturePositions(client: QueryClient, positions: CapturePosition[], updated?: CaptureCard) {
+  for (const position of positions) {
     client.setQueryData<Listing>(
       position.key,
       old =>
@@ -58,15 +81,46 @@ export function restoreCapturePositions(client: QueryClient, positions: CaptureP
           }),
         },
     );
+  }
 }
-export function updateCaptureCaches(client: QueryClient, capture: Capture) {
+
+export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | CaptureDetail) {
   invalidateCaptureCounts(client);
-  client.setQueryData(captureKeys.detail(capture.id), capture);
-  const activeCount =
-    capture.organization?.linkedDocumentCount ?? capture.documentLinks?.filter(link => link.status === 'active').length;
+  const card: CaptureCard = 'entries' in capture ? toCaptureCard(capture) : capture;
+  if ('entries' in capture) {
+    client.setQueryData(captureKeys.detail(capture.id), capture);
+  } else {
+    client.setQueryData<CaptureDetail | undefined>(captureKeys.detail(capture.id), old =>
+      old
+        ? {
+            ...old,
+            title: card.title,
+            displayTitle: card.displayTitle,
+            pinned: card.pinned,
+            archived: card.archived,
+            revision: card.revision,
+            tags: card.tags,
+            snapshot: old.snapshot
+              ? { ...old.snapshot, ...card.snapshot }
+              : card.snapshot
+                ? { ...card.snapshot, readableMarkdown: null }
+                : null,
+            enrichment: card.enrichment,
+            entryCount: card.entryCount,
+            trashedAt: card.trashedAt,
+            updatedAt: card.updatedAt,
+          }
+        : undefined,
+    );
+  }
+
   for (const [key] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
-    const filteredOut =
-      (key[2] as CaptureFilters | undefined)?.unorganized && activeCount !== undefined && activeCount > 0;
+    const filter = key[2] as CachedListFilter | undefined;
+    const stays = matchesListFilter(card, filter);
+    const kindMatch = !filter?.kind || filter.kind === card.kind;
+    const tagMatch = !filter?.tag || card.tags.some(t => t.name === filter.tag);
+    const visible = stays && kindMatch && tagMatch;
+
     client.setQueryData<Listing>(
       key,
       old =>
@@ -74,7 +128,7 @@ export function updateCaptureCaches(client: QueryClient, capture: Capture) {
           ...old,
           pages: old.pages.map(page => ({
             ...page,
-            items: page.items.flatMap(item => (item.id !== capture.id ? [item] : filteredOut ? [] : [capture])),
+            items: page.items.flatMap(item => (item.id !== card.id ? [item] : visible ? [card] : [])),
           })),
         },
     );

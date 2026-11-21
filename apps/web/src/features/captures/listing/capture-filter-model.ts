@@ -1,61 +1,72 @@
 import { createContext, useCallback, useMemo, useRef, useState } from 'react';
-import type { CaptureFilters } from '../capture-api';
+import type { CaptureFilters, CaptureKind, CaptureView } from '../capture-api';
 
-export type CaptureState = 'pending' | 'organized' | 'archived';
-export type CaptureKind = 'note' | 'link' | 'quote' | 'image';
-export type CaptureSource = 'web' | 'cli' | 'extension' | 'agent';
+export type { CaptureKind, CaptureView };
+
 export interface CaptureFilterState {
-  state: CaptureState;
-  trashed: boolean;
+  view: CaptureView;
   kind?: CaptureKind;
-  source?: CaptureSource;
   tag?: string;
-  query?: string;
+  q?: string;
 }
-export const captureStateNames = { pending: '未整理', organized: '已整理', archived: '已归档' } as const;
-export const captureKindNames = { note: '想法', link: '链接', quote: '摘录', image: '图片' } as const;
-export const captureSourceNames = { web: 'Web', cli: 'CLI', extension: '浏览器扩展', agent: 'Agent' } as const;
-const isTrue = (value: unknown) => value === true || value === 'true';
+
+export const captureViewNames: Record<CaptureView, string> = {
+  all: '全部收藏',
+  pinned: '星标置顶',
+  random: '随便看看',
+  archived: '已归档',
+  trashed: '收集回收站',
+};
+
+export const captureKindNames: Record<CaptureKind, string> = {
+  note: '想法',
+  link: '链接',
+  quote: '摘录',
+  image: '图片',
+};
+
+const VALID_VIEWS = new Set<CaptureView>(['all', 'pinned', 'random', 'archived', 'trashed']);
+const VALID_KINDS = new Set<CaptureKind>(['note', 'link', 'quote', 'image']);
+
 export function filtersFromSearch(search: Record<string, unknown>): CaptureFilterState {
-  const kind = search.kind ?? search.type;
-  const query = search.query ?? search.q;
+  const rawView = search.view;
+  const view: CaptureView =
+    typeof rawView === 'string' && VALID_VIEWS.has(rawView as CaptureView) ? (rawView as CaptureView) : 'all';
+  const rawKind = search.kind ?? search.type;
+  const kind: CaptureKind | undefined =
+    typeof rawKind === 'string' && VALID_KINDS.has(rawKind as CaptureKind) ? (rawKind as CaptureKind) : undefined;
   const tag = typeof search.tag === 'string' ? search.tag.trim() : '';
+  const rawQ = search.q ?? search.query;
+  const q = typeof rawQ === 'string' ? rawQ.trim() : '';
   return {
-    state:
-      !isTrue(search.unorganized) &&
-      (search.organizationState === 'organized' || search.organizationState === 'archived')
-        ? search.organizationState
-        : 'pending',
-    trashed: isTrue(search.trashed),
-    ...(kind === 'note' || kind === 'link' || kind === 'quote' || kind === 'image' ? { kind } : {}),
-    ...(search.source === 'web' || search.source === 'cli' || search.source === 'extension' || search.source === 'agent'
-      ? { source: search.source }
-      : {}),
+    view,
+    ...(kind ? { kind } : {}),
     ...(tag.length > 0 ? { tag } : {}),
-    ...(typeof query === 'string' && query.length > 0 ? { query } : {}),
+    ...(q.length > 0 ? { q } : {}),
   };
 }
+
 export function searchFromFilters(filters: CaptureFilterState): Record<string, string> {
   return {
-    ...(filters.state !== 'pending' ? { organizationState: filters.state } : {}),
-    ...(filters.trashed ? { trashed: 'true' } : {}),
+    ...(filters.view !== 'all' ? { view: filters.view } : {}),
     ...(filters.kind ? { kind: filters.kind } : {}),
-    ...(filters.source ? { source: filters.source } : {}),
     ...(filters.tag ? { tag: filters.tag } : {}),
-    ...(filters.query ? { query: filters.query } : {}),
+    ...(filters.q ? { q: filters.q } : {}),
   };
 }
+
 export function captureFiltersFromState(filters: CaptureFilterState): CaptureFilters {
   return {
-    ...(filters.trashed ? { trashed: true } : { organizationState: filters.state }),
+    view: filters.view,
     ...(filters.kind ? { kind: filters.kind } : {}),
-    ...(filters.source ? { source: filters.source } : {}),
     ...(filters.tag ? { tag: filters.tag } : {}),
-    ...(filters.query ? { query: filters.query } : {}),
+    ...(filters.q ? { q: filters.q } : {}),
   };
 }
+
 type ChangeFilters = (filters: CaptureFilterState) => Promise<void>;
-// The sidebar and workbench remain siblings; all sidebar changes enter the workbench's guard.
+
+// 侧栏导航与工作台为兄弟组件，通过此控制器统一路由筛选变更。
 export function useCaptureFilterController() {
   const handler = useRef<ChangeFilters | null>(null);
   const [frozen, setFrozen] = useState(false);
@@ -70,4 +81,5 @@ export function useCaptureFilterController() {
   }, []);
   return useMemo(() => ({ changeFilters, register, frozen, setFrozen }), [changeFilters, register, frozen]);
 }
+
 export const CaptureFilterNavigationContext = createContext<ReturnType<typeof useCaptureFilterController> | null>(null);

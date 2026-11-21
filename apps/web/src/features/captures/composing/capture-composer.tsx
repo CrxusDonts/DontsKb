@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { backendData } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -19,6 +18,7 @@ import { useBackendClient } from '../../../app/providers';
 import { registerDesktopDeparture } from '../../../platform/desktop-lifecycle';
 import { getPlatform } from '../../../platform/runtime';
 import { platformStorageName } from '../../../platform/storage-scope';
+import { isImeComposing } from '../../../ui/ime';
 import { type AssetApi, createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
@@ -43,8 +43,8 @@ function hasContent(draft: CaptureDraft | null) {
   return Boolean(
     draft &&
       (draft.rawText.trim() ||
-        draft.note.trim() ||
-        draft.userTitle.trim() ||
+        draft.entry.trim() ||
+        draft.title.trim() ||
         draft.assetIds.length ||
         draft.uploads.length ||
         draft.submission),
@@ -378,8 +378,8 @@ function OwnedCaptureComposer({
           display(restored);
           setMore(
             Boolean(
-              restored.userTitle ||
-                restored.note ||
+              restored.title ||
+                restored.entry ||
                 restored.tags?.length ||
                 restored.uploads.length ||
                 restored.assetIds.length,
@@ -509,8 +509,7 @@ function OwnedCaptureComposer({
           ...(active.current.completedUploads ?? []),
           { id: item.id, file: item.file, assetId: asset.id },
         ],
-        assetRecoveryRequired:
-          active.current.uploads.some(upload => upload.id !== id),
+        assetRecoveryRequired: active.current.uploads.some(upload => upload.id !== id),
       });
     } catch {
       if (!isCurrentUpload() || controller.signal.aborted || !active.current) return;
@@ -529,14 +528,10 @@ function OwnedCaptureComposer({
       edit({ uploads: [], assetIds: [], completedUploads: [], assetRecoveryRequired: false });
     }
     const value = active.current;
-    if (
-      value.assetRecoveryRequired ||
-      value.uploads.length ||
-      (!value.rawText.trim() && !value.assetIds.length)
-    )
+    if (value.assetRecoveryRequired || value.uploads.length || (!value.rawText.trim() && !value.assetIds.length))
       return;
-    if ([...value.rawText].length > 20000 || [...value.note].length > 10000 || [...value.userTitle].length > 300) {
-      setError('内容过长：正文最多 20000 字，备注 10000 字，标题 300 字。');
+    if ([...value.rawText].length > 20000 || [...value.entry].length > 10000 || [...value.title].length > 300) {
+      setError('内容过长：正文最多 20000 字，追记 10000 字，标题 300 字。');
       return;
     }
     clearTimeout(timer.current);
@@ -628,7 +623,7 @@ function OwnedCaptureComposer({
               aria-expanded={more}
               onClick={() => setMore(!more)}
             >
-              标题、备注与图片
+              标题、追记与图片
               <CaretDownIcon size={14} className={more ? 'rotate-180' : ''} aria-hidden="true" />
             </Button>
             {more ? (
@@ -638,18 +633,18 @@ function OwnedCaptureComposer({
                   <Input
                     className="text-base sm:text-sm"
                     readOnly={locked}
-                    value={draft.userTitle}
-                    onChange={event => edit({ userTitle: event.target.value })}
+                    value={draft.title}
+                    onChange={event => edit({ title: event.target.value })}
                   />
                 </label>
                 <label>
-                  备注
+                  首条追记
                   <Textarea
                     className={'resize-y text-base leading-6'}
                     readOnly={locked}
                     rows={2}
-                    value={draft.note}
-                    onChange={event => edit({ note: event.target.value })}
+                    value={draft.entry}
+                    onChange={event => edit({ entry: event.target.value })}
                   />
                 </label>
                 <div className="grid gap-2 text-sm">
@@ -673,7 +668,9 @@ function OwnedCaptureComposer({
                               const lower = tag.toLocaleLowerCase();
                               const inline = extractInlineTags(draft.rawText);
                               const isInline = inline.some(entry => entry.toLocaleLowerCase() === lower);
-                              const nextManual = (draft.tags ?? []).filter(entry => entry.toLocaleLowerCase() !== lower);
+                              const nextManual = (draft.tags ?? []).filter(
+                                entry => entry.toLocaleLowerCase() !== lower,
+                              );
                               const dismissed = draft.dismissedTags ?? [];
                               const nextDismissed =
                                 isInline && !dismissed.some(entry => entry.toLocaleLowerCase() === lower)
@@ -741,12 +738,7 @@ function OwnedCaptureComposer({
                     onChange={event => {
                       const files = Array.from(event.target.files ?? []);
                       event.target.value = '';
-                      if (
-                        files.length +
-                          draft.uploads.length +
-                          draft.assetIds.length >
-                        20
-                      ) {
+                      if (files.length + draft.uploads.length + draft.assetIds.length > 20) {
                         setError('每张卡片最多添加 20 张图片。');
                         return;
                       }

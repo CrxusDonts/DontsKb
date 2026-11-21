@@ -50,8 +50,7 @@
   }
 
   /* Native confirmations must remain interactive above Radix's modal body lock. */
-  body:has(.diagram-dialog) dialog[open],
-  body:has(.capture-batch-dialog, .capture-document-dialog) .brand-confirm {
+  body:has(.diagram-dialog) dialog[open] {
     pointer-events: auto;
   }
 }

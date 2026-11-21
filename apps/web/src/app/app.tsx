@@ -300,8 +300,7 @@ const allDocsRoute = createRoute({
 function captureSearch(search: Record<string, unknown>): CaptureFilters {
   const normalized = filtersFromSearch(search);
   const filters = captureFiltersFromState(normalized);
-  if (normalized.state === 'pending') delete filters.organizationState;
-  else filters.organizationState = normalized.state;
+  if (normalized.view === 'all') delete filters.view;
   return filters;
 }
 

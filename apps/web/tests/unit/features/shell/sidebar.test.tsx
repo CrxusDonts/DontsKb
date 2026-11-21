@@ -10,7 +10,6 @@ import { KnowledgeSidebar } from '../../../../src/features/shell/knowledge-sideb
 import { Sidebar } from '../../../../src/features/shell/sidebar';
 
 const mocks = vi.hoisted(() => ({ navigation: vi.fn() }));
-vi.mock('../../../../src/features/captures/capture-api', () => ({ useCaptureApi: () => undefined }));
 vi.mock('../../../../src/features/navigation/use-document-navigation', () => ({
   useDocumentNavigation: mocks.navigation,
 }));
@@ -48,14 +47,9 @@ it('keeps Agent visible and leaves settings outside business areas', () => {
   expect(screen.getByRole('link', { name: 'Agent' })).toBeVisible();
   expect(document.querySelector('[aria-current]')).toBeNull();
 });
-it.each([
-  [undefined, '收集箱'],
-  [0, '收集箱'],
-  [12, '收集箱12'],
-  [1000, '收集箱999+'],
-] as const)('renders inbox count %s honestly', (inboxCount, label) => {
-  render(<AreaNav active="knowledge" onNavigate={vi.fn()} inboxCount={inboxCount} />);
-  expect(screen.getByRole('link', { name: /收集箱/ }).textContent).toBe(label);
+it('keeps the captures area link free of unread counters', () => {
+  render(<AreaNav active="knowledge" onNavigate={vi.fn()} />);
+  expect(screen.getByRole('link', { name: '收集箱' }).textContent).toBe('收集箱');
 });
 it('routes plain clicks through the supplied guard and preserves modified clicks', () => {
   const navigate = vi.fn();

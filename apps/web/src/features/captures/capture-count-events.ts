@@ -1,13 +1,13 @@
-import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
+import { type QueryClient, QueryClientContext } from '@tanstack/react-query';
 import { useContext, useEffect } from 'react';
 
+/** 收集创建/变更后刷新标签计数与视图统计。 */
 export function invalidateCaptureCounts(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: ['captures', 'count'] });
+  void client.invalidateQueries({ queryKey: ['captures', 'stats'] });
   void client.invalidateQueries({ queryKey: ['captures', 'tags'] });
-  void client.invalidateQueries({ queryKey: ['shell', 'capture-inbox-count'] });
 }
 
-// Sidebar and list consumers share one listener per QueryClient, including outside the inbox route.
+// 多个收集箱消费者共享同一个 QueryClient 事件监听。
 const subscriptions = new WeakMap<QueryClient, { users: number; receive: () => void }>();
 export function useCaptureCountEvents(eventName: string) {
   const client = useContext(QueryClientContext);

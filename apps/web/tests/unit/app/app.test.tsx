@@ -1100,28 +1100,29 @@ it('creates an editable page without an edit-mode query', async () => {
   unsubscribe();
 });
 
+import { captureApiMock } from '../features/captures/capture-fixture';
+
 it('opens the capture inbox with URL filters and marks its workspace navigation active', async () => {
-  const list = vi.fn(async () => ({ items: [], nextCursor: null }));
+  const api = captureApiMock();
   const appRouter = createAppRouter({
-    history: createMemoryHistory({ initialEntries: ['/captures?kind=link&source=cli&query=设计'] }),
+    history: createMemoryHistory({ initialEntries: ['/captures?kind=link&q=设计'] }),
     sessionAuth: { hasSession: async () => true },
     documentApi: mutableNavigationApi().api,
-    captureApi: { list },
+    captureApi: api,
   });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={appRouter} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByRole('searchbox', { name: '搜索收集' })).toBeVisible();
-  expect(screen.getByRole('button', { name: /^未整理/ })).toHaveAttribute('aria-current', 'page');
-  expect(screen.queryByRole('combobox', { name: '整理状态' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: /^已整理/ }));
-  await waitFor(() => expect(appRouter.state.location.search).toMatchObject({ organizationState: 'organized' }));
-  expect(screen.getByRole('searchbox', { name: '搜索收集' })).toHaveValue('设计');
+  expect(await screen.findByRole('textbox', { name: '搜索收藏' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^全部收藏/ })).toHaveAttribute('aria-current', 'page');
+  await userEvent.click(screen.getByRole('button', { name: /^已归档/ }));
+  await waitFor(() => expect(appRouter.state.location.search).toMatchObject({ view: 'archived' }));
+  expect(screen.getByRole('textbox', { name: '搜索收藏' })).toHaveValue('设计');
   await waitFor(() =>
-    expect(list).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'link', source: 'cli', query: '设计' }),
+    expect(api.list).toHaveBeenCalledWith(
+      expect.objectContaining({ view: 'all', kind: 'link', q: '设计' }),
       expect.any(AbortSignal),
     ),
   );
@@ -1155,7 +1156,7 @@ it('keeps pending document uploads protected when navigating to the capture inbo
     assetApi: uploads.api,
     versionApi: versions.api,
     documentApi: mutableNavigationApi().api,
-    captureApi: { list: async () => ({ items: [], nextCursor: null }) },
+    captureApi: captureApiMock(),
   });
   const confirm = vi.mocked(confirmAction).mockResolvedValue(false);
   render(
@@ -1171,7 +1172,7 @@ it('keeps pending document uploads protected when navigating to the capture inbo
   expect(uploads.signals[0]?.aborted).toBe(false);
   confirm.mockResolvedValue(true);
   await userEvent.click(screen.getByRole('link', { name: '收集箱' }));
-  await screen.findByRole('searchbox', { name: '搜索收集' });
+  await screen.findByRole('textbox', { name: '搜索收藏' });
   expect(uploads.signals[0]?.aborted).toBe(true);
   expect(versions.checkpoints).toEqual([{ documentId: 'history-a', baseRevision: 1 }]);
   appRouter.history.destroy();

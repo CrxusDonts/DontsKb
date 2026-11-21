@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { CaptureCreateInput } from '../capture-api';
+import type { CaptureCreateRequest } from '../capture-api';
 
 export interface CaptureOwner {
   userId: string;
@@ -16,8 +16,8 @@ export interface CaptureDraft {
   id: string;
   clientOperationId: string;
   rawText: string;
-  userTitle: string;
-  note: string;
+  title: string;
+  entry: string;
   tags?: string[] | undefined;
   dismissedTags?: string[] | undefined;
   assetIds: string[];
@@ -29,7 +29,7 @@ export interface CaptureDraft {
   /** 最近保存快照的指纹，用于识别其他标签页留下的旧草稿。 */
   savedFingerprint?: string;
   /** 请求前保存完整提交内容；重试时沿用这份内容。 */
-  submission?: CaptureCreateInput;
+  submission?: CaptureCreateRequest;
 }
 export function newCaptureDraft(owner: CaptureOwner): CaptureDraft {
   return {
@@ -38,8 +38,8 @@ export function newCaptureDraft(owner: CaptureOwner): CaptureDraft {
     id: crypto.randomUUID(),
     clientOperationId: crypto.randomUUID(),
     rawText: '',
-    userTitle: '',
-    note: '',
+    title: '',
+    entry: '',
     assetIds: [],
     uploads: [],
     completedUploads: [],
@@ -56,27 +56,33 @@ function supported(draft: StoredDraft | undefined): asserts draft is CaptureDraf
 function safeIndexedDB(): IDBFactory {
   return new Proxy(indexedDB, {
     get(factory, property) {
-      if (property === 'open') return (name: string, version?: number) => {
-        const request = version === undefined ? factory.open(name) : factory.open(name, version);
-        return new Proxy(request, {
-          get(target, key) {
-            const value = Reflect.get(target, key, target);
-            return typeof value === 'function' ? value.bind(target) : value;
-          },
-          set(target, key, value) {
-            if (key === 'onupgradeneeded' && typeof value === 'function') {
-              return Reflect.set(target, key, function (event: IDBVersionChangeEvent) {
-                if (event.oldVersion > 0 && event.oldVersion < 30) {
-                  target.transaction?.abort();
-                  return;
-                }
-                value.call(target, event);
-              }, target);
-            }
-            return Reflect.set(target, key, value, target);
-          },
-        });
-      };
+      if (property === 'open')
+        return (name: string, version?: number) => {
+          const request = version === undefined ? factory.open(name) : factory.open(name, version);
+          return new Proxy(request, {
+            get(target, key) {
+              const value = Reflect.get(target, key, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+            set(target, key, value) {
+              if (key === 'onupgradeneeded' && typeof value === 'function') {
+                return Reflect.set(
+                  target,
+                  key,
+                  function (event: IDBVersionChangeEvent) {
+                    if (event.oldVersion > 0 && event.oldVersion < 30) {
+                      target.transaction?.abort();
+                      return;
+                    }
+                    value.call(target, event);
+                  },
+                  target,
+                );
+              }
+              return Reflect.set(target, key, value, target);
+            },
+          });
+        };
       const value = Reflect.get(factory, property, factory);
       return typeof value === 'function' ? value.bind(factory) : value;
     },
@@ -99,8 +105,8 @@ function comparable(draft: CaptureDraft): string {
   return JSON.stringify({
     clientOperationId: draft.clientOperationId,
     rawText: draft.rawText,
-    userTitle: draft.userTitle,
-    note: draft.note,
+    title: draft.title,
+    entry: draft.entry,
     ...(draft.tags?.length ? { tags: draft.tags } : {}),
     ...(draft.dismissedTags?.length ? { dismissedTags: draft.dismissedTags } : {}),
     assetIds: draft.assetIds,
@@ -117,6 +123,8 @@ async function fingerprint(draft: CaptureDraft): Promise<string> {
 }
 function forkDraft(draft: CaptureDraft): CaptureDraft {
   const clientOperationId = crypto.randomUUID();
+  const title = draft.title.trim();
+  const entry = draft.entry.trim();
   return {
     ...draft,
     id: crypto.randomUUID(),
@@ -126,11 +134,11 @@ function forkDraft(draft: CaptureDraft): CaptureDraft {
           submission: {
             clientOperationId,
             rawText: draft.rawText,
-            userTitle: draft.userTitle,
-            note: draft.note,
-            assetIds: draft.assetIds,
+            ...(title ? { title } : {}),
+            ...(entry ? { entry } : {}),
+            ...(draft.submission.sourceUrl ? { sourceUrl: draft.submission.sourceUrl } : {}),
+            ...(draft.assetIds.length ? { assetIds: draft.assetIds } : {}),
             ...(draft.submission.tags?.length ? { tags: draft.submission.tags } : {}),
-            source: draft.submission.source,
           },
         }
       : {}),
@@ -190,10 +198,13 @@ export class CaptureStore {
     if (!this.owns(draft)) return undefined;
     supported(draft);
     if (!draft || !Array.isArray(draft.completedUploads)) return undefined;
-    if (draft.uploads.some(upload => !upload.file) ||
-        draft.completedUploads.some(upload => !upload.file) ||
-        draft.assetIds.some(id => !draft.completedUploads!.some(upload => upload.assetId === id))) return undefined;
-    return draft.savedFingerprint === await fingerprint(draft) ? draft : undefined;
+    if (
+      draft.uploads.some(upload => !upload.file) ||
+      draft.completedUploads.some(upload => !upload.file) ||
+      draft.assetIds.some(id => !draft.completedUploads!.some(upload => upload.assetId === id))
+    )
+      return undefined;
+    return draft.savedFingerprint === (await fingerprint(draft)) ? draft : undefined;
   }
   async get(id: string): Promise<CaptureDraft | undefined> {
     await this.ensureSafeDatabase();
@@ -204,7 +215,8 @@ export class CaptureStore {
     const drafts = await this.database.drafts
       .where('[owner.userId+updatedAt]')
       .between([this.owner.userId, Dexie.minKey], [this.owner.userId, Dexie.maxKey])
-      .reverse().toArray();
+      .reverse()
+      .toArray();
     for (const draft of drafts) {
       const current = await this.current(draft);
       if (current) return current;

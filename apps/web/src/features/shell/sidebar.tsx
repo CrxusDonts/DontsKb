@@ -3,9 +3,7 @@ import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { PanelLeft, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useCaptureApi } from '../captures/capture-api';
 import { AreaNav } from './area-nav';
-import { useCaptureInboxCount } from './use-capture-inbox-count';
 
 export type ShellArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 export interface SidebarProps {
@@ -24,7 +22,6 @@ export function Sidebar({
   context,
   account,
 }: SidebarProps) {
-  const inboxCount = useCaptureInboxCount(useCaptureApi());
   return (
     <TooltipProvider>
       <div className="flex h-full min-h-0 flex-col px-1 py-1.5 font-kb-ui text-kb-fg">
@@ -55,7 +52,7 @@ export function Sidebar({
           <span className="truncate">搜索或执行命令</span>
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
-        <AreaNav active={active} onNavigate={onNavigate} inboxCount={inboxCount} />
+        <AreaNav active={active} onNavigate={onNavigate} />
         {context != null && (
           <>
             <div role="separator" className="mx-2 my-2 h-px shrink-0 bg-kb-fg/10" />

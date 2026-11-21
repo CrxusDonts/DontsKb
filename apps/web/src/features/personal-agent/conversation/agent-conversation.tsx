@@ -89,11 +89,11 @@ function AgentConversationContent({
   const searchCaptures = useMemo(() => {
     const api = createCaptureApi(backend);
     return async (query: string) => {
-      const page = await api.list({ query, limit: 20, trashed: false });
+      const page = await api.list({ q: query, limit: 20, view: 'all' });
       return page.items.map(item => ({
         id: item.id,
-        title: item.userTitle?.trim() || item.displayTitle,
-        snippet: item.rawText.slice(0, 120),
+        title: item.displayTitle,
+        snippet: (item.enrichment?.summary || item.snapshot?.description || item.rawText).slice(0, 120),
       }));
     };
   }, [backend]);
@@ -541,6 +541,8 @@ function AgentConversationContent({
   const handleReadCaptureText = useCallback(
     async (captureId: string) => {
       const capture = await loadCapture(captureId);
+      const readable = capture.snapshot?.readableMarkdown?.trim();
+      if (readable) return readable;
       const raw = capture.rawText.trim();
       return capture.kind === 'link' && /^https?:\/\/\S+$/i.test(raw) ? '' : raw;
     },

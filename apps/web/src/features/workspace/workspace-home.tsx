@@ -1,13 +1,11 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowRight, FileText, Plus, Upload } from 'lucide-react';
+import { ArrowRight, FileText, Inbox, Plus, Upload } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useAccountId } from '../auth/account-scope';
-import { type CaptureApi, useCaptureApi } from '../captures/capture-api';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { type NavigationApi, useDocumentNavigation } from '../navigation/use-document-navigation';
-import { useCaptureInboxCount } from '../shell/use-capture-inbox-count';
 import { documentAncestors } from './navigation/document-breadcrumbs';
 import type { DocumentTreeItem } from './tree/document-tree';
 
@@ -25,7 +23,6 @@ interface WorkspaceHomeProps {
   onPrefetchDocument?: ((id: string) => void) | undefined;
   onOpenCaptures: () => void;
   navigationApi?: NavigationApi | undefined;
-  captureApi?: CaptureApi | undefined;
 }
 
 function relativeUpdate(value: string, now: Date) {
@@ -55,13 +52,11 @@ export function WorkspaceHome({
   onPrefetchDocument,
   onOpenCaptures,
   navigationApi,
-  captureApi,
 }: WorkspaceHomeProps) {
   const accountId = useAccountId();
   const workspaceId = accountId ?? items[0]?.ownerId ?? items[0]?.workspaceId;
   const displayTitle = useDocumentDisplayTitle();
   const navigation = useDocumentNavigation(workspaceId, true, navigationApi);
-  const inboxCount = useCaptureInboxCount(useCaptureApi(captureApi));
   const activeIds = new Set(items.map(item => item.id));
   const recent = navigation.recent.filter(item => activeIds.has(item.documentId)).slice(0, 8);
   const now = new Date();
@@ -89,23 +84,24 @@ export function WorkspaceHome({
           {createError}
         </p>
       )}
-      {inboxCount !== undefined && inboxCount > 0 && (
-        <div className="mt-6 flex items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-line bg-kb-subtle/50 p-4 transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/25 hover:bg-kb-tint/45">
-          <span className="text-[13.5px]">收集箱里有 {inboxCount} 条待整理</span>
-          <Button asChild variant="ghost" className="text-kb-primary">
-            <a
-              href="/captures"
-              onClick={event => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                onOpenCaptures();
-              }}
-            >
-              去整理
-            </a>
-          </Button>
-        </div>
-      )}
+      <div className="mt-6 flex items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-line bg-kb-subtle/50 p-4 transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/25 hover:bg-kb-tint/45">
+        <span className="inline-flex items-center gap-2 text-[13.5px] text-kb-fg">
+          <Inbox size={16} className="text-kb-fg-muted" aria-hidden="true" />
+          收集箱
+        </span>
+        <Button asChild variant="ghost" className="text-kb-primary">
+          <a
+            href="/captures"
+            onClick={event => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onOpenCaptures();
+            }}
+          >
+            进入收集箱
+          </a>
+        </Button>
+      </div>
       <section className="mt-8" aria-labelledby="workspace-recent-heading">
         <h2 id="workspace-recent-heading" className="mb-3 text-[18px] font-semibold">
           继续写

@@ -29,7 +29,6 @@ function mount(overrides: Partial<Parameters<typeof WorkspaceHome>[0]> = {}) {
     importTrigger: createRef<HTMLButtonElement>(),
     onOpenDocument: vi.fn(),
     onOpenCaptures: vi.fn(),
-    captureApi: { list: vi.fn(async () => ({ items: [], total: 3, nextCursor: null })) },
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -42,16 +41,17 @@ function mount(overrides: Partial<Parameters<typeof WorkspaceHome>[0]> = {}) {
 }
 
 describe('workspace home', () => {
-  it('offers functioning creation, import and capture entry points in an empty workspace', async () => {
+  it('offers functioning creation, import and quiet capture entry points in an empty workspace', async () => {
     const props = mount();
     const user = userEvent.setup();
     await user.click(screen.getAllByRole('button', { name: '新建页面' })[0]!);
     await user.click(screen.getByRole('button', { name: '导入 Markdown' }));
-    await user.click(await screen.findByRole('link', { name: /去整理/ }));
+    await user.click(await screen.findByRole('link', { name: '进入收集箱' }));
     expect(props.onCreate).toHaveBeenCalledOnce();
     expect(props.onImport).toHaveBeenCalledOnce();
     expect(props.importTrigger.current).toBe(screen.getByRole('button', { name: '导入 Markdown' }));
     expect(props.onOpenCaptures).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/待整理/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '还没有页面' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '工作区页面' })).not.toBeInTheDocument();
   });
@@ -106,14 +106,11 @@ for (const [hour, greeting] of [
     expect(screen.getByText('11 月 8 日 星期日')).toBeVisible();
   });
 }
-for (const total of [0, undefined]) {
-  it(`hides unknown or empty inbox (${total})`, async () => {
-    mount({
-      captureApi: { list: async () => ({ items: [], nextCursor: null, ...(total === undefined ? {} : { total }) }) },
-    });
-    expect(screen.queryByRole('link', { name: /去整理/ })).not.toBeInTheDocument();
-  });
-}
+it('keeps inbox entry quiet without count badges', () => {
+  mount();
+  expect(screen.getByText('收集箱')).toBeVisible();
+  expect(screen.queryByText(/待整理/)).not.toBeInTheDocument();
+});
 it('shows three skeleton rows while pages load without a zero count', () => {
   mount({ pending: true });
   const loading = screen.getByRole('status', { name: '正在加载继续写' });

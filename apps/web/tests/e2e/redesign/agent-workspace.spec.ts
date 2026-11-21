@@ -145,7 +145,9 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       return json({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });
     if (path === '/api/v1/document-tree') return json([{ id: docId, title: 'Q3 复盘', parentId: null, position: 0 }]);
     if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
-    if (path === '/api/v1/captures') return json({ items: [], page: 1, pageSize: 20, total: 0 });
+    if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
+    if (path === '/api/v1/captures/tags') return json({ items: [] });
+    if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
     if (path === '/api/v1/agent/model-profiles')
       return json({
         revision: 1,

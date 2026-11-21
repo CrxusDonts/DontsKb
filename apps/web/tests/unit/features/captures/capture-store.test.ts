@@ -3,7 +3,6 @@ import Dexie from 'dexie';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 
-
 const owner = { userId: 'fixture-user' };
 const stores: CaptureStore[] = [];
 const names: string[] = [];
@@ -28,7 +27,7 @@ it('clears only the submitted draft after an authoritative receipt', async () =>
 it('restores the operation id, immutable pending request and upload bytes', async () => {
   const { store } = setup();
   const draft = newCaptureDraft(owner);
-  const submission = { clientOperationId: draft.clientOperationId, rawText: 'hello', source: 'web' as const };
+  const submission = { clientOperationId: draft.clientOperationId, rawText: 'hello' };
   await store.save({
     ...draft,
     rawText: 'hello',
@@ -64,7 +63,7 @@ it('forks a stale writer and preserves the other tab frozen request', async () =
   const frozen = await store.save({
     ...base,
     rawText: '标签 A',
-    submission: { clientOperationId: base.clientOperationId, rawText: '标签 A', source: 'web' },
+    submission: { clientOperationId: base.clientOperationId, rawText: '标签 A' },
   });
   const fork = await other.save({ ...stale, rawText: '标签 B' });
   expect(fork.id).not.toBe(base.id);
@@ -89,7 +88,7 @@ it('does not revive acknowledged input or reuse its operation id for stale edits
   const stale = (await other.get(base.id))!;
   const submitted = await store.save({
     ...base,
-    submission: { clientOperationId: base.clientOperationId, rawText: '原内容', source: 'web' },
+    submission: { clientOperationId: base.clientOperationId, rawText: '原内容' },
   });
   expect(await store.clearIfUnchanged(submitted.id, submitted.updatedAt)).toBe(true);
   await other.save(submitted);
@@ -123,7 +122,7 @@ it('retires only the matching rejected version and preserves a concurrent diverg
   const base = await store.save({ ...newCaptureDraft(owner), rawText: '原输入' });
   const frozen = await store.save({
     ...base,
-    submission: { clientOperationId: base.clientOperationId, rawText: base.rawText, source: 'web' },
+    submission: { clientOperationId: base.clientOperationId, rawText: base.rawText },
   });
   const editable = (await store.releaseRejected(frozen))!;
   expect(editable.id).toBe(base.id);
@@ -162,7 +161,7 @@ it('isolates content, frozen submissions and upload bytes by user', async () => 
   };
   const saved = await a.save({
     ...draft,
-    submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText, source: 'web' },
+    submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText },
   });
   expect(await b.latest()).toBeUndefined();
   expect(await b.get(saved.id)).toBeUndefined();
@@ -249,7 +248,6 @@ it('restores current drafts when database enumeration is unavailable', async () 
   }
 });
 
-
 it('does not upgrade an old database created between inspection and opening', async () => {
   const name = `capture-race-${crypto.randomUUID()}`;
   names.push(name);
@@ -289,7 +287,7 @@ it('does not retire a replaced old-format row after the server rejects a request
   const submitted = await store.save({
     ...initial,
     rawText: 'pending',
-    submission: { clientOperationId: initial.clientOperationId, rawText: 'pending', source: 'web' },
+    submission: { clientOperationId: initial.clientOperationId, rawText: 'pending' },
   });
   const db = new Dexie(name);
   await db.open();

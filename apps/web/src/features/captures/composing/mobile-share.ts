@@ -1,11 +1,12 @@
 import type { AssetApi } from '../../assets/asset-api';
-import { CaptureAssetRejectedError, type CaptureCreateInput } from '../capture-api';
+import { CaptureAssetRejectedError, type CaptureCreateRequest } from '../capture-api';
 
 export interface MobileShareCheckpoint {
   assets: Record<string, string>;
   pendingUpload?: { fileId: string; assetId: string };
-  body?: CaptureCreateInput;
+  body?: CaptureCreateRequest;
 }
+
 export interface MobileShare {
   id: string;
   text: string;
@@ -25,7 +26,7 @@ export async function submitMobileShare(
     persist: (id: string, owner: string, checkpoint: MobileShareCheckpoint) => Promise<void>;
     readFile: (id: string, fileId: string) => Promise<File>;
     upload: AssetApi['upload'];
-    create: (body: CaptureCreateInput) => Promise<{ captureId: string }>;
+    create: (body: CaptureCreateRequest) => Promise<{ id: string }>;
     complete: (id: string, owner: string) => Promise<void>;
   },
 ): Promise<string> {
@@ -59,20 +60,20 @@ export async function submitMobileShare(
       current();
       await persist({ assets: { ...checkpoint.assets, [item.id]: asset.id } });
     }
+    const trimmedTitle = share.title.trim();
+    const assetIds = share.files.map(item => checkpoint.assets[item.id]!);
     await persist({
       ...checkpoint,
       body: {
         clientOperationId: share.id,
         rawText: share.text,
-        userTitle: share.title,
-        note: '',
-        assetIds: share.files.map(item => checkpoint.assets[item.id]!),
-        source: 'web',
+        ...(trimmedTitle ? { title: trimmedTitle } : {}),
+        ...(assetIds.length ? { assetIds } : {}),
       },
     });
   }
   current();
-  let receipt: { captureId: string };
+  let receipt: { id: string };
   try {
     receipt = await deps.create(checkpoint.body!);
   } catch (error) {
@@ -83,5 +84,5 @@ export async function submitMobileShare(
   current();
   // 清理失败时保留原请求，重试才不会重复创建。
   await deps.complete(share.id, deps.owner);
-  return receipt.captureId;
+  return receipt.id;
 }

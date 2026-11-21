@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { TrashedDocument } from '../../../../src/features/trash/trash-api';
 import { TrashBrowser, type TrashDialogApi } from '../../../../src/features/trash/trash-browser';
-import { captureFixture } from '../captures/capture-fixture';
+import { captureDetailFixture, captureFixture } from '../captures/capture-fixture';
 
 function trashPage<T extends TrashedDocument>(items: readonly T[]) {
   return { items, total: items.length, page: 1, pageSize: 50 };
@@ -137,13 +137,7 @@ it('switches to the capture trash and restores a capture with its own revision',
     .fn()
     .mockResolvedValueOnce({ items: [capture], nextCursor: null })
     .mockImplementationOnce(() => new Promise(resolve => (resolveRefresh = resolve)));
-  const captureRestore = vi.fn(async () => ({
-    captureId: capture.id,
-    revision: 8,
-    previewStatus: 'ready' as const,
-    duplicateUrl: false,
-    webPath: `/captures/${capture.id}`,
-  }));
+  const captureRestore = vi.fn(async () => captureDetailFixture({ ...capture, revision: 8, trashedAt: null }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TrashBrowser
@@ -155,11 +149,11 @@ it('switches to the capture trash and restores a capture with its own revision',
 
   await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   await waitFor(() =>
-    expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal)),
+    expect(captureList).toHaveBeenNthCalledWith(1, { view: 'trashed', limit: 50 }, expect.any(AbortSignal)),
   );
   await userEvent.click(await screen.findByRole('button', { name: '恢复收集站点标题' }));
 
-  await waitFor(() => expect(captureRestore).toHaveBeenCalledWith(capture.id, 7));
+  await waitFor(() => expect(captureRestore).toHaveBeenCalledWith(capture.id));
   await waitFor(() => expect(captureList).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole('button', { name: '恢复收集站点标题' })).not.toBeInTheDocument();
   expect(screen.getByText('正在刷新…')).toBeVisible();
@@ -281,14 +275,14 @@ it('loads capture trash through the public 50-item contract and appends later pa
 
   await userEvent.click(screen.getByRole('radio', { name: '收集' }));
   expect(await screen.findByText('第一页')).toBeVisible();
-  expect(captureList).toHaveBeenNthCalledWith(1, { trashed: true, limit: 50 }, expect.any(AbortSignal));
+  expect(captureList).toHaveBeenNthCalledWith(1, { view: 'trashed', limit: 50 }, expect.any(AbortSignal));
   await userEvent.click(screen.getByRole('button', { name: '加载更多收集' }));
 
   expect(await screen.findByText('第二页')).toBeVisible();
   expect(screen.getByText('第一页')).toBeVisible();
   expect(captureList).toHaveBeenNthCalledWith(
     2,
-    { trashed: true, limit: 50, cursor: 'next-page' },
+    { view: 'trashed', limit: 50, cursor: 'next-page' },
     expect.any(AbortSignal),
   );
   expect(screen.queryByRole('button', { name: '加载更多收集' })).not.toBeInTheDocument();

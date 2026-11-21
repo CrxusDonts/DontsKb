@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAuthSession } from '../../../../src/features/auth/auth-session';
 import {
+  type CaptureCreateResult,
   CaptureRejectedError,
   type CaptureWriterApi,
   captureCreatedEvent,
@@ -13,14 +14,12 @@ import {
 } from '../../../../src/features/captures/capture-api';
 import { CaptureComposer } from '../../../../src/features/captures/composing/capture-composer';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
+import { captureDetailFixture } from './capture-fixture';
 
-
-const receipt = {
-  captureId: 'capture',
+const receipt: CaptureCreateResult = {
+  id: 'capture',
   revision: 1,
-  previewStatus: 'pending' as const,
-  duplicateUrl: false,
-  webPath: '/captures/capture',
+  capture: captureDetailFixture({ id: 'capture', revision: 1 }),
 };
 const owner = { userId: 'fixture-user' };
 const stores: CaptureStore[] = [];
@@ -102,7 +101,7 @@ it('retains failed attachments and only saves text after explicit removal', asyn
   });
   const input = await screen.findByRole('textbox', { name: '收集内容' });
   fireEvent.change(input, { target: { value: '保留文字' } });
-  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、追记与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] },
   });
@@ -123,7 +122,7 @@ it('waits for complete and retains the draft when closing is declined', async ()
   });
   const input = await screen.findByRole('textbox', { name: '收集内容' });
   fireEvent.change(input, { target: { value: '图片' } });
-  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、追记与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] },
   });
@@ -398,22 +397,19 @@ it.each(['reupload', 'text-only'])(
             code: 'success',
             desc: '成功',
             data: {
-              id: receipt.captureId,
-              kind: 'note',
-              source: 'web',
-              rawText: 'Original',
-              sourceUrl: null,
-              userTitle: null,
-              note: null,
-              displayTitle: 'Original',
-              assetIds: [],
-              organizationState: 'pending',
-              archivedFrom: null,
+              id: receipt.id,
               revision: receipt.revision,
-              trashedAt: null,
-              createdAt: '2026-11-07T00:00:00Z',
-              updatedAt: '2026-11-07T00:00:00Z',
-              linkedDocuments: [],
+              capture: captureDetailFixture({
+                id: receipt.id,
+                kind: 'note',
+                rawText: 'Original',
+                sourceUrl: null,
+                sourceHostname: null,
+                displayTitle: 'Original',
+                revision: receipt.revision,
+                snapshot: null,
+                enrichment: null,
+              }),
             },
           });
     });
@@ -424,7 +420,7 @@ it.each(['reupload', 'text-only'])(
       .mockResolvedValueOnce({ id: 'fresh' } as Awaited<ReturnType<AssetApi['upload']>>);
     const view = setup({ create: writer.create, upload });
     fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: '保留我的想法' } });
-    fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
+    fireEvent.click(screen.getByRole('button', { name: '标题、追记与图片' }));
     const file = new File(['original pixels'], 'idea.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('添加图片'), { target: { files: [file] } });
     await screen.findByText('已上传 1 张图片');
@@ -521,7 +517,7 @@ it('ignores a late detail fetch after account replacement instead of repopulatin
         onClose={() => {}}
         store={store}
         session={session}
-        api={{ create: async () => receipt, get }}
+        api={{ create: async () => ({ id: 'capture', revision: 1 }) as CaptureCreateResult, get }}
       />,
     );
     fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private A' } });
@@ -564,7 +560,7 @@ it('keeps upload bytes with the original owner and ignores upload completion aft
     />,
   );
   fireEvent.change(await screen.findByRole('textbox', { name: '收集内容' }), { target: { value: 'private upload' } });
-  fireEvent.click(screen.getByRole('button', { name: '标题、备注与图片' }));
+  fireEvent.click(screen.getByRole('button', { name: '标题、追记与图片' }));
   fireEvent.change(screen.getByLabelText('添加图片'), {
     target: { files: [new File(['private'], 'private.png', { type: 'image/png' })] },
   });

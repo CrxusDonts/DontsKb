@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CaptureWriterApi } from '../../../../src/features/captures/capture-api';
+import type { CaptureCreateResult, CaptureWriterApi } from '../../../../src/features/captures/capture-api';
 import { CaptureStore, newCaptureDraft } from '../../../../src/features/captures/composing/capture-store';
 import { QuickCaptureBar } from '../../../../src/features/captures/composing/quick-capture-bar';
-import { captureFixture } from './capture-fixture';
+import { captureDetailFixture } from './capture-fixture';
 
 const stores: CaptureStore[] = [];
 afterEach(() => {
@@ -12,17 +12,18 @@ afterEach(() => {
 function setup() {
   const store = new CaptureStore(`quick-${crypto.randomUUID()}`, { userId: 'quick-test' });
   stores.push(store);
+  const detail = captureDetailFixture();
   const api = {
     create: vi.fn<CaptureWriterApi['create']>(async () => ({
-      captureId: 'capture-1',
+      id: detail.id,
       revision: 1,
-      previewStatus: 'pending' as const,
+      capture: detail,
     })),
-    get: vi.fn<CaptureWriterApi['get']>(async () => captureFixture()),
+    get: vi.fn<CaptureWriterApi['get']>(async () => detail),
   };
   const onExpand = vi.fn();
   const view = render(<QuickCaptureBar store={store} api={api} onExpand={onExpand} />);
-  return { ...view, store, api, onExpand };
+  return { ...view, store, api, onExpand, detail };
 }
 it('submits on Enter, clears acknowledged content and announces success', async () => {
   const view = setup();
@@ -36,7 +37,7 @@ it('submits on Enter, clears acknowledged content and announces success', async 
 });
 it('provides a clickable collect action with pending feedback and keeps content until the receipt', async () => {
   const view = setup();
-  let acknowledge!: (receipt: { captureId: string; revision: number }) => void;
+  let acknowledge!: (receipt: CaptureCreateResult) => void;
   view.api.create.mockImplementationOnce(() => new Promise(resolve => (acknowledge = resolve)));
   const input = screen.getByRole('textbox', { name: '快速收集' });
   await waitFor(() => expect(input).not.toBeDisabled());
@@ -49,7 +50,7 @@ it('provides a clickable collect action with pending feedback and keeps content 
   expect(screen.getByRole('button', { name: '收集中…' })).toHaveAttribute('aria-busy', 'true');
   expect(input).toHaveValue('通过按钮收集这条想法');
   expect(input).toBeDisabled();
-  await act(async () => acknowledge({ captureId: 'capture-1', revision: 1 }));
+  await act(async () => acknowledge({ id: 'capture-1', revision: 1, capture: view.detail }));
   await screen.findByText('已收集');
   expect(input).toHaveValue('');
   expect(input).toHaveFocus();
@@ -109,7 +110,7 @@ it('restores a frozen draft as locked with a retry action', async () => {
   const draft = { ...newCaptureDraft(view.store.owner), rawText: '恢复冻结输入' };
   await view.store.save({
     ...draft,
-    submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText, source: 'web', assetIds: [] },
+    submission: { clientOperationId: draft.clientOperationId, rawText: draft.rawText },
   });
   render(<QuickCaptureBar store={view.store} api={view.api} onExpand={view.onExpand} />);
   await screen.findByRole('button', { name: '重试' });
@@ -132,7 +133,7 @@ it('checkpoints immediately on logout, clears the form and ignores a late creati
   };
   const store = new CaptureStore(`quick-logout-${crypto.randomUUID()}`, { userId: 'quick-logout' });
   stores.push(store);
-  let finish!: (value: { captureId: string; revision: number }) => void;
+  let finish!: (value: CaptureCreateResult) => void;
   const api = {
     create: vi.fn<CaptureWriterApi['create']>(
       () =>
@@ -140,7 +141,7 @@ it('checkpoints immediately on logout, clears the form and ignores a late creati
           finish = resolve;
         }),
     ),
-    get: vi.fn<CaptureWriterApi['get']>(async () => captureFixture()),
+    get: vi.fn<CaptureWriterApi['get']>(async () => captureDetailFixture()),
   };
   render(<QuickCaptureBar store={store} session={session} api={api} onExpand={vi.fn()} />);
   const input = screen.getByRole('textbox', { name: '快速收集' });
@@ -151,7 +152,7 @@ it('checkpoints immediately on logout, clears the form and ignores a late creati
   await act(async () => {
     current = false;
     for (const listener of listeners) listener('signed-out');
-    finish({ captureId: 'late', revision: 1 });
+    finish({ id: 'late', revision: 1, capture: captureDetailFixture({ id: 'late' }) });
   });
   expect(input).toHaveValue('');
   expect((await store.latest())?.rawText).toBe('原账号的冻结草稿');

@@ -118,7 +118,8 @@ export function QuickCaptureBar({
               ? { submission: { ...active.current.submission, clientOperationId: saved.clientOperationId } }
               : {}),
           });
-          if (saved.id !== payload.id) setError('另一标签页也修改了这份草稿。两份内容都已保留，当前内容已另存为新草稿。');
+          if (saved.id !== payload.id)
+            setError('另一标签页也修改了这份草稿。两份内容都已保留，当前内容已另存为新草稿。');
         }
         if (active.current?.rawText === snapshot.rawText) dirty.current = false;
         return saved;
@@ -630,10 +631,10 @@ export function QuickCaptureBar({
             </PopoverContent>
           </Popover>
           {assetApi && (
-            <Tooltip content="添加标题或备注">
+            <Tooltip content="添加标题或追记">
               <IconButton
                 size="sm"
-                label="添加标题或备注"
+                label="添加标题或追记"
                 icon={<SlidersHorizontal aria-hidden="true" />}
                 disabled={locked}
                 onClick={event => {

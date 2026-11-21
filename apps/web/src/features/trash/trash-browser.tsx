@@ -1,29 +1,22 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
-import { FileText, Inbox, Image, Link, Quote, Lightbulb, RotateCw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { FileText, Image, Inbox, Lightbulb, Link, Quote, RotateCw } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import {
-  type Capture,
-  type CaptureApi,
-  type CaptureDetailApi,
-  captureKeys,
-  createCaptureApi,
-  createCaptureDetailApi,
-} from '../captures/capture-api';
+import { type CaptureApi, type CaptureCard, captureKeys, createCaptureApi } from '../captures/capture-api';
 import { captureCardCopy } from '../captures/listing/capture-copy';
 import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { createTrashApi, type TrashApi, type TrashedDocument } from './trash-api';
 
 export const trashQueryKey = queryKeys.documents.trash;
 export type TrashDialogApi = Pick<TrashApi, 'list' | 'restore'>;
-export type CaptureTrashApi = Pick<CaptureApi, 'list'> & Pick<CaptureDetailApi, 'restore'>;
+export type CaptureTrashApi = Pick<CaptureApi, 'list' | 'restore'>;
 
-function CaptureIcon({ kind }: { kind: Capture['kind'] }) {
+function CaptureIcon({ kind }: { kind: CaptureCard['kind'] }) {
   const Icon = { link: Link, quote: Quote, note: Lightbulb, image: Image }[kind] ?? Inbox;
   return <Icon size={17} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />;
 }
@@ -49,7 +42,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 
-function mergeCaptures(current: readonly Capture[], next: readonly Capture[]): readonly Capture[] {
+function mergeCaptures(current: readonly CaptureCard[], next: readonly CaptureCard[]): readonly CaptureCard[] {
   const ids = new Set(current.map(item => item.id));
   return [...current, ...next.filter(item => !ids.has(item.id))];
 }
@@ -57,7 +50,7 @@ function mergeCaptures(current: readonly Capture[], next: readonly Capture[]): r
 export interface TrashBrowserProps {
   api?: TrashDialogApi;
   captureApi?: CaptureTrashApi;
-  onRestored?: (item: TrashedDocument | Capture) => void;
+  onRestored?: (item: TrashedDocument | CaptureCard) => void;
 }
 
 export const TrashDialogBusyContext = createContext<((busy: boolean) => void) | null>(null);
@@ -67,14 +60,13 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
   const trashApi = useMemo(() => api ?? createTrashApi(backend), [api, backend]);
   const captureTrashApi = useMemo(() => {
     if (captureApi) return captureApi;
-    const listApi = createCaptureApi(backend);
-    const detailApi = createCaptureDetailApi(backend);
-    return { list: listApi.list, restore: detailApi.restore };
+    const apiInstance = createCaptureApi(backend);
+    return { list: apiInstance.list, restore: apiInstance.restore };
   }, [backend, captureApi]);
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<TrashKind>('pages');
   const [items, setItems] = useState<readonly TrashedDocument[]>([]);
-  const [captures, setCaptures] = useState<readonly Capture[]>([]);
+  const [captures, setCaptures] = useState<readonly CaptureCard[]>([]);
   const [captureCursor, setCaptureCursor] = useState<string | null>(null);
   const [pageState, setPageState] = useState({ page: 0, pageSize: 50, total: 0 });
   const [loadStates, setLoadStates] = useState(initialLoadStates);
@@ -123,7 +115,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
         }
       } else {
         const result = await captureTrashApi.list(
-          { trashed: true, limit: capturePageSize, ...(cursor === undefined ? {} : { cursor }) },
+          { view: 'trashed', limit: capturePageSize, ...(cursor === undefined ? {} : { cursor }) },
           signal,
         );
         if (!signal.aborted) {
@@ -213,7 +205,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
     }
   };
 
-  const restoreCapture = async (capture: Capture) => {
+  const restoreCapture = async (capture: CaptureCard) => {
     if (restoringRef.current !== null) return;
     restoringRef.current = capture.id;
     (dialog.current?.closest<HTMLElement>('[role="dialog"]') ?? dialog.current)?.focus({ preventScroll: true });
@@ -221,7 +213,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
     setRestoringId(capture.id);
     updateLoadState('captures', { error: null });
     try {
-      await captureTrashApi.restore(capture.id, capture.revision);
+      await captureTrashApi.restore(capture.id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: captureKeys.root }),
         queryClient.invalidateQueries({ queryKey: captureKeys.detail(capture.id) }),

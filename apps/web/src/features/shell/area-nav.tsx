@@ -18,15 +18,7 @@ export function navigateFromLink(
 export const sidebarLinkClass =
   'flex h-8 min-w-0 items-center gap-2 rounded-[9px] px-2.5 text-[13px] text-kb-fg no-underline hover:bg-white/45 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-white/85 aria-[current=page]:font-semibold aria-[current=page]:shadow-[0_1px_2px_rgb(30_60_40/0.06)] [[data-theme=dark]_&]:hover:bg-white/5 [[data-theme=dark]_&]:aria-[current=page]:bg-white/10';
 
-export function AreaNav({
-  active,
-  onNavigate,
-  inboxCount,
-}: {
-  active: ShellArea;
-  onNavigate: (href: string) => void;
-  inboxCount?: number | undefined;
-}) {
+export function AreaNav({ active, onNavigate }: { active: ShellArea; onNavigate: (href: string) => void }) {
   const areas = workspaceAreas();
   const router = useRouter({ warn: false });
   const preload = (area: ShellArea) => preloadShellArea(router, active, area);
@@ -45,11 +37,6 @@ export function AreaNav({
         >
           <Icon size={16} className="shrink-0" aria-hidden="true" />
           {label}
-          {area === 'captures' && inboxCount !== undefined && inboxCount > 0 && (
-            <span className="ml-auto text-[11.5px] font-normal tabular-nums text-kb-fg-muted">
-              {inboxCount > 999 ? '999+' : inboxCount}
-            </span>
-          )}
         </a>
       ))}
     </nav>

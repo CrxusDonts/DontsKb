@@ -3,12 +3,12 @@ import { CaptureWorkbench } from '../../features/captures/capture-workbench';
 import {
   CaptureFilterNavigationContext,
   captureFiltersFromState,
-  captureStateNames,
+  captureViewNames,
   filtersFromSearch,
   searchFromFilters,
   useCaptureFilterController,
 } from '../../features/captures/listing/capture-filter-model';
-import { InboxSidebar } from '../../features/captures/listing/inbox-sidebar';
+import { CaptureSidebar } from '../../features/captures/listing/capture-sidebar';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
 import { WorkspaceShell } from '../../features/workspace/workspace-shell';
 
@@ -17,19 +17,19 @@ const captureDetailRoute = getRouteApi('/captures/$captureId');
 
 export function CapturesRoute() {
   const { documentApi, captureApi } = capturesRoute.useRouteContext();
-  const filters = captureFiltersFromState(filtersFromSearch(capturesRoute.useSearch()));
+  const filterState = filtersFromSearch(capturesRoute.useSearch());
+  const filters = captureFiltersFromState(filterState);
   const navigate = useNavigate();
   const filterController = useCaptureFilterController();
-  const filterState = filtersFromSearch({ ...filters });
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
     <CaptureFilterNavigationContext.Provider value={filterController}>
       <WorkspaceShell
         contentLayout="collection"
-        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
+        collectionTitle={captureViewNames[filterState.view]}
         documentTitle="收集箱"
         sidebarContext={
-          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+          <CaptureSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
         }
         api={api}
         onCreatePage={parentId => void createPage(parentId)}
@@ -58,19 +58,19 @@ export function CapturesRoute() {
 export function CaptureDetailRoute() {
   const { documentApi, captureApi } = captureDetailRoute.useRouteContext();
   const { captureId } = captureDetailRoute.useParams();
-  const filters = captureFiltersFromState(filtersFromSearch(captureDetailRoute.useSearch()));
+  const filterState = filtersFromSearch(captureDetailRoute.useSearch());
+  const filters = captureFiltersFromState(filterState);
   const navigate = useNavigate();
   const filterController = useCaptureFilterController();
-  const filterState = filtersFromSearch({ ...filters });
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
     <CaptureFilterNavigationContext.Provider value={filterController}>
       <WorkspaceShell
         contentLayout="collection"
-        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
+        collectionTitle={captureViewNames[filterState.view]}
         documentTitle="收集箱"
         sidebarContext={
-          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+          <CaptureSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
         }
         api={api}
         onCreatePage={parentId => void createPage(parentId)}

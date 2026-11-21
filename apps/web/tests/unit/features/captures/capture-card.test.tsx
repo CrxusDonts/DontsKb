@@ -1,177 +1,127 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { activeCaptureDocumentCount, CaptureCard } from '../../../../src/features/captures/listing/capture-card';
-import * as captureCopy from '../../../../src/features/captures/listing/capture-copy';
+
+vi.mock('../../../../src/features/assets/asset-content', () => ({
+  useProtectedImage: (assetId: string) => ({
+    url: `blob:mock/${assetId}`,
+    version: 1,
+    onError: vi.fn(),
+  }),
+}));
+
+import { CaptureCardView } from '../../../../src/features/captures/listing/capture-card';
 import { captureFixture } from './capture-fixture';
 
-const { captureCardCopy } = captureCopy;
+it('renders image card with aspect-ratio media from server asset dimensions and caption', () => {
+  const card = captureFixture({
+    id: 'img-1',
+    kind: 'image',
+    rawText: '白板设计草图',
+    assets: [{ assetId: 'asset-img-1', position: 0, width: 1600, height: 900 }],
+  });
+  render(<CaptureCardView capture={card} onOpen={vi.fn()} />);
+  const img = screen.getByRole('img', { name: /白板设计草图|站点标题/ });
+  expect(img).toHaveAttribute('src', 'blob:mock/asset-img-1');
+  expect(img.parentElement).toHaveStyle({ aspectRatio: String(1600 / 900) });
+});
 
-it('uses domain and path for a URL-only card without repeating the raw URL', () => {
-  const capture = captureFixture({
-    displayTitle: 'https://example.com/articles/design?from=inbox',
-    previewTitle: null,
-    previewDescription: null,
-    rawText: 'https://example.com/articles/design?from=inbox',
-    sourceUrl: 'https://example.com/articles/design?from=inbox',
+it('renders link card with cached cover asset ratio, readable badge and AI summary', () => {
+  const card = captureFixture({
+    id: 'link-1',
+    kind: 'link',
+    snapshot: {
+      status: 'ready',
+      origin: 'server',
+      title: '深入理解浏览器架构',
+      description: '原生描述',
+      siteName: 'Engineering Blog',
+      author: null,
+      coverAssetId: 'cover-1',
+      coverWidth: 1200,
+      coverHeight: 600,
+      hasReadableContent: true,
+      errorCode: null,
+      fetchedAt: '2026-09-13T00:05:00Z',
+    },
+    enrichment: {
+      status: 'ready',
+      summary: 'AI 一句话精炼摘要',
+      imageCaption: null,
+      modelName: 'gpt',
+      errorCode: null,
+      enrichedAt: '2026-09-13T00:06:00Z',
+    },
+  });
+  render(<CaptureCardView capture={card} onOpen={vi.fn()} />);
+  expect(screen.getByText('站内可读')).toBeVisible();
+  expect(screen.getByText('AI 一句话精炼摘要')).toBeVisible();
+  expect(screen.getByRole('img', { name: '站点标题' })).toHaveAttribute('src', 'blob:mock/cover-1');
+});
+
+it('renders quote card with editorial blockquote and source hostname', () => {
+  const card = captureFixture({
+    id: 'quote-1',
+    kind: 'quote',
+    rawText: '简单是可靠的先决条件。',
+    sourceUrl: 'https://example.org/essay',
+    sourceHostname: 'example.org',
+    snapshot: null,
+    enrichment: null,
+  });
+  render(<CaptureCardView capture={card} onOpen={vi.fn()} />);
+  expect(screen.getByText('简单是可靠的先决条件。').tagName).toBe('BLOCKQUOTE');
+  expect(screen.getByText('example.org')).toBeVisible();
+});
+
+it('renders note card with latest entry, user vs ai tags, one-click tag removal and 3 instant actions', () => {
+  const onOpen = vi.fn();
+  const onPinToggle = vi.fn();
+  const onArchiveToggle = vi.fn();
+  const onTrash = vi.fn();
+  const onRemoveTag = vi.fn();
+
+  const card = captureFixture({
+    id: 'note-1',
+    kind: 'note',
+    rawText: '尝试将收集箱与随机回顾打通。',
+    sourceUrl: null,
+    sourceHostname: null,
+    title: '产品思考',
+    displayTitle: '产品思考',
+    snapshot: null,
+    entryCount: 2,
+    latestEntry: {
+      id: 'entry-2',
+      body: '昨晚睡前补充：卡片默认用瀑布流展示。',
+      createdAt: '2026-09-14T00:00:00Z',
+      updatedAt: '2026-09-14T00:00:00Z',
+    },
+    tags: [
+      { name: '想法', origin: 'user' },
+      { name: '产品设计', origin: 'ai' },
+    ],
   });
 
-  expect(captureCardCopy(capture)).toEqual({
-    title: 'example.com',
-    summary: '/articles/design?from=inbox',
-  });
-});
-
-it('opens internal detail separately from the source link without nested controls', () => {
-  render(<CaptureCard capture={captureFixture()} />);
-  const article = screen.getByRole('article');
-  const detail = within(article).getByRole('link', { name: '打开卡片：站点标题' });
-  const source = within(article).getByRole('link', { name: '访问来源：example.com' });
-  expect(detail).toHaveAttribute('href', '/captures/capture-1');
-  expect(source).toHaveAttribute('href', 'https://example.com/article');
-  expect(source).toHaveAttribute('rel', 'noopener noreferrer');
-  expect(detail.contains(source)).toBe(false);
-});
-
-it('keeps text-only previews compact without an empty media placeholder', () => {
-  const { rerender } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
-  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  rerender(<CaptureCard capture={captureFixture()} />);
-  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
-  rerender(<CaptureCard capture={captureFixture({ previewStatus: 'unavailable', previewDescription: null })} />);
-  expect(screen.queryByTestId('capture-media')).not.toBeInTheDocument();
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(screen.queryByText('正在补齐预览')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '访问来源：example.com' })).toBeInTheDocument();
-});
-
-it('shows text cards without a source link and exposes full content to their detail link', () => {
   render(
-    <CaptureCard
-      capture={captureFixture({
-        kind: 'note',
-        sourceUrl: null,
-        displayTitle: '临时想法',
-        rawText: '明天研究卡片系统',
-        previewDescription: null,
-      })}
-    />,
+    <CaptureCardView capture={card} onOpen={onOpen} actions={{ onPinToggle, onArchiveToggle, onTrash, onRemoveTag }} />,
   );
-  expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByText('明天研究卡片系统')).toBeInTheDocument();
-});
 
-it('fades only newly completed previews and cancels the local animation when interrupted', () => {
-  const cancel = vi.fn();
-  const animate = vi.fn(() => ({ cancel }));
-  const originalAnimate = HTMLElement.prototype.animate;
-  HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
-  try {
-    const { rerender, unmount } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
-    expect(animate).not.toHaveBeenCalled();
-    rerender(<CaptureCard capture={captureFixture()} />);
-    expect(animate).toHaveBeenCalledWith(
-      [{ opacity: 0.55 }, { opacity: 1 }],
-      expect.objectContaining({ duration: 180 }),
-    );
-    rerender(<CaptureCard capture={captureFixture({ previewStatus: 'unavailable' })} />);
-    expect(cancel).toHaveBeenCalledOnce();
-    unmount();
-  } finally {
-    HTMLElement.prototype.animate = originalAnimate;
-  }
-});
+  expect(screen.getByText('昨晚睡前补充：卡片默认用瀑布流展示。')).toBeVisible();
+  expect(screen.getByText('共 2 条追记')).toBeVisible();
+  expect(screen.getByLabelText('AI 标签')).toBeInTheDocument();
 
-it('does not decorate ready previews with animation when reduced motion is requested', () => {
-  const animate = vi.fn();
-  const originalAnimate = HTMLElement.prototype.animate;
-  const originalMatchMedia = window.matchMedia;
-  HTMLElement.prototype.animate = animate;
-  window.matchMedia = vi.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia;
-  try {
-    const { rerender } = render(<CaptureCard capture={captureFixture({ previewStatus: 'pending' })} />);
-    rerender(<CaptureCard capture={captureFixture()} />);
-    expect(animate).not.toHaveBeenCalled();
-  } finally {
-    HTMLElement.prototype.animate = originalAnimate;
-    window.matchMedia = originalMatchMedia;
-  }
-});
+  fireEvent.click(screen.getByRole('button', { name: '移除标签 产品设计' }));
+  expect(onRemoveTag).toHaveBeenCalledWith(card, '产品设计');
 
-it('leaves organization state to the sidebar and identifies the opened card', () => {
-  const { rerender } = render(<CaptureCard capture={captureFixture()} current />);
-  expect(screen.getByRole('article')).toHaveAttribute('aria-current', 'true');
-  expect(screen.queryByRole('link', { name: /整理卡片/ })).not.toBeInTheDocument();
-  expect(screen.queryByText('整理状态待确认')).not.toBeInTheDocument();
-  rerender(<CaptureCard capture={captureFixture({ trashedAt: '2026-11-08T00:00:00Z' })} />);
-  expect(screen.getByText(/已移入回收站/)).toBeInTheDocument();
-});
-it('reveals selection controls on hover or focus and keeps all visible after a selection', () => {
-  const selection = { checked: false, anyChecked: false, disabled: false, onToggle: vi.fn() };
-  const { rerender } = render(<CaptureCard capture={captureFixture()} selection={selection} />);
-  const checkbox = screen.getByRole('checkbox', { name: '选择：站点标题' });
-  expect(checkbox).toHaveClass(
-    'opacity-0',
-    'group-hover:opacity-100',
-    'group-focus-within:opacity-100',
-    'pointer-coarse:opacity-100',
-  );
-  rerender(<CaptureCard capture={captureFixture()} selection={{ ...selection, anyChecked: true }} />);
-  expect(checkbox).not.toHaveClass('opacity-0');
-  rerender(<CaptureCard capture={captureFixture()} selection={{ ...selection, disabled: true, limitReached: true }} />);
-  expect(checkbox).toBeDisabled();
-  expect(checkbox).toHaveAccessibleDescription('最多选择 50 张卡片');
-});
+  fireEvent.click(screen.getByRole('button', { name: '星标置顶' }));
+  expect(onPinToggle).toHaveBeenCalledWith(card);
 
-it('keeps authoritative document counts available without decorating cards with generation status', () => {
-  const generated = captureFixture({
-    organization: { linkedDocumentCount: 2, generatedDocumentCount: 1, trashedDocumentCount: 0 },
-  });
-  const view = render(<CaptureCard capture={generated} />);
-  expect(activeCaptureDocumentCount(generated)).toBe(2);
-  expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
-  const linked = captureFixture({
-    organization: { linkedDocumentCount: 2, generatedDocumentCount: 0, trashedDocumentCount: 0 },
-  });
-  view.rerender(<CaptureCard capture={linked} />);
-  expect(activeCaptureDocumentCount(linked)).toBe(2);
-  expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
-});
+  fireEvent.click(screen.getByRole('button', { name: '归档' }));
+  expect(onArchiveToggle).toHaveBeenCalledWith(card);
 
-it('skips re-rendering memoized cards when selection fields and callbacks remain equivalent', () => {
-  const copySpy = vi.spyOn(captureCopy, 'captureCardCopy');
-  try {
-    const capture = captureFixture();
-    const filters = {};
-    const onToggle = vi.fn();
-    const onOpen = vi.fn();
-    const onInspect = vi.fn();
-    const onTagClick = vi.fn();
-    const quickActions = { disabled: false, onArchive: vi.fn() };
-    const renderCard = (checked: boolean, anyChecked: boolean) => (
-      <CaptureCard
-        capture={capture}
-        current={false}
-        filters={filters}
-        onOpen={onOpen}
-        onInspect={onInspect}
-        onTagClick={onTagClick}
-        quickActions={quickActions}
-        selection={{ checked, anyChecked, disabled: false, limitReached: false, onToggle }}
-      />
-    );
+  fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  expect(onTrash).toHaveBeenCalledWith(card);
 
-    const view = render(renderCard(false, true));
-    expect(copySpy).toHaveBeenCalledTimes(1);
-
-    // New selection wrapper object with identical field values and stable callbacks should not trigger re-render.
-    view.rerender(renderCard(false, true));
-    expect(copySpy).toHaveBeenCalledTimes(1);
-
-    // Changing an actual selection flag should re-render the card.
-    view.rerender(renderCard(true, true));
-    expect(copySpy).toHaveBeenCalledTimes(2);
-  } finally {
-    copySpy.mockRestore();
-  }
+  fireEvent.click(screen.getByRole('button', { name: '打开收集：产品思考' }));
+  expect(onOpen).toHaveBeenCalledWith(card);
 });
