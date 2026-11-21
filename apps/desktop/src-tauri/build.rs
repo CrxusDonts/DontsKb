@@ -1,6 +1,7 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=DONTSKB_DESKTOP_API_ORIGIN");
     println!("cargo:rerun-if-env-changed=DONTSKB_DESKTOP_UPDATE_URL");
+    println!("cargo:rerun-if-env-changed=DONTSKB_DESKTOP_RELEASE_REPOSITORY");
     println!("cargo:rerun-if-env-changed=DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[

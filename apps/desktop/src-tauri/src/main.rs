@@ -1,6 +1,7 @@
 mod credentials;
 mod policy;
 mod remote_web;
+mod update_source;
 
 use remote_web::{LoadSession, RemoteWebConfig, ShellStatus};
 use serde::Serialize;
@@ -15,6 +16,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+use update_source::update_config;
 
 struct DesktopState {
     origin: String,
@@ -241,17 +243,6 @@ fn open_external(window: WebviewWindow, app: tauri::AppHandle, url: String) -> R
         .map_err(|_| "无法打开浏览器".to_string())
 }
 
-fn update_config() -> Option<(&'static str, &'static str)> {
-    match (
-        option_env!("DONTSKB_DESKTOP_UPDATE_URL"),
-        option_env!("DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY"),
-    ) {
-        (Some(url), Some(key)) if !url.trim().is_empty() && !key.trim().is_empty() => {
-            Some((url.trim(), key.trim()))
-        }
-        _ => None,
-    }
-}
 #[tauri::command]
 async fn check_update(
     window: WebviewWindow,
@@ -260,13 +251,10 @@ async fn check_update(
 ) -> Result<String, String> {
     use tauri_plugin_updater::UpdaterExt;
     update_window(&window)?;
-    let Some((endpoint, key)) = update_config() else {
+    let Some((source, key)) = update_config() else {
         return Ok("当前为本地构建，请从发布页获取新版本。".into());
     };
-    let endpoint = policy::external_url(endpoint)?;
-    if endpoint.scheme() != "https" {
-        return Err("更新地址必须使用 HTTPS".into());
-    }
+    let endpoint = source.endpoint().await?;
     let updater = app
         .updater_builder()
         .pubkey(key)

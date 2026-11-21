@@ -18,7 +18,15 @@ require_command tar
 if [ -n "$requested_version" ]; then
   tag=$requested_version
 else
-  tag=$(gh release view --repo "$repository" --json tagName --jq .tagName)
+  tags=$(gh api --paginate "repos/$repository/releases?per_page=100" \
+    --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+  tag=$(printf '%s\n' "$tags" |
+    sed -nE 's/^(v([0-9]+)\.([0-9]+)\.([0-9]+)(-java)?)$/\2 \3 \4 \1/p' |
+    LC_ALL=C sort -k1,1n -k2,2n -k3,3n -k4,4r | tail -n 1 | cut -d ' ' -f 4)
+  if [ -z "$tag" ]; then
+    printf 'No stable DontsKb CLI release found.\n' >&2
+    exit 1
+  fi
 fi
 
 version=${tag#v}

@@ -9,17 +9,15 @@ concurrency:
   group: desktop-release
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 jobs:
   package:
+    permissions:
+      contents: write
     runs-on: macos-latest
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.97.1'
-      DESKTOP_RELEASE_REPOSITORY: ${{ vars.DESKTOP_RELEASE_REPOSITORY || 'CrxusDonts/DontsKb-desktop-releases' }}
-      DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL || 'https://github.com/CrxusDonts/DontsKb-desktop-releases/releases/latest/download/latest.json' }}
+      DONTSKB_DESKTOP_RELEASE_REPOSITORY: ${{ github.repository }}
       DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
       DONTSKB_DESKTOP_API_ORIGIN: ${{ vars.DONTSKB_DESKTOP_API_ORIGIN || 'https://kb.ddonts.com' }}
     steps:
@@ -46,7 +44,7 @@ jobs:
           if (versions.some(v => !v || !/^\d+\.\d+\.\d+$/.test(v) || v !== tauriVersion)) {
             throw new Error(`Desktop versions must all match a stable X.Y.Z version: ${versions.join(', ')}`);
           }
-          if (process.env.RELEASE_REF !== `desktop-v${tauriVersion}`) {
+          if (process.env.RELEASE_REF !== `desktop-v${tauriVersion}` || process.env.GITHUB_REF !== `refs/tags/${process.env.RELEASE_REF}`) {
             throw new Error(`Select the matching stable desktop-v tag (expected desktop-v${tauriVersion}, got ${process.env.RELEASE_REF})`);
           }
           JS
@@ -135,7 +133,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_RELEASE_REPOSITORY DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
             if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
           done
           node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
@@ -200,7 +198,7 @@ jobs:
 
           源代码：${GITHUB_REPOSITORY}，提交 ${GITHUB_SHA}。
           EOF
-          node apps/desktop/scripts/update-manifest.mjs "$bundle" "https://github.com/$DESKTOP_RELEASE_REPOSITORY/releases/download/$RELEASE_REF/" "$RUNNER_TEMP/release-notes.md"
+          node apps/desktop/scripts/update-manifest.mjs "$bundle" "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_REF/" "$RUNNER_TEMP/release-notes.md"
           mkdir -p "$RUNNER_TEMP/desktop-release"
           cp "$bundle/latest.json" "$bundle/DontsKb-universal.zip" "$bundle"/dmg/*.dmg "$bundle"/macos/*.tar.gz "$bundle"/macos/*.sig "$RUNNER_TEMP/desktop-release/"
           (cd "$RUNNER_TEMP/desktop-release" && shasum -a 256 ./* > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
@@ -213,27 +211,29 @@ jobs:
           compression-level: 0
       - name: Publish complete release atomically
         env:
-          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
-          test "$(gh repo view "$DESKTOP_RELEASE_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
-          bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_REF" --jq .sha)" = "$GITHUB_SHA"
           # A rerun must never overwrite an already published update.
-          if gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh release view "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --json isDraft --jq .isDraft)" = true
-            gh release edit "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
+          if gh release view "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+            gh release edit "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
-            gh release create "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release create "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false --title "DontsKb $RELEASE_REF" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
-          gh release upload "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --clobber "$RUNNER_TEMP"/desktop-release/*
+          gh release upload "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/desktop-release/*
           # API failures are fatal; an empty list means this is the first public release.
-          latest_tag=$(gh release list --repo "$DESKTOP_RELEASE_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
-          if [ -n "$latest_tag" ]; then
-            CANDIDATE_VERSION="${RELEASE_REF#desktop-v}" CURRENT_VERSION="${latest_tag#desktop-v}" node --input-type=module -e 'import {assertNewerVersion} from "./apps/desktop/scripts/update-manifest.mjs"; assertNewerVersion(process.env.CANDIDATE_VERSION,process.env.CURRENT_VERSION);'
-          fi
-          gh release edit "$RELEASE_REF" --repo "$DESKTOP_RELEASE_REPOSITORY" --draft=false --latest
+          published_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$"))')
+          while IFS= read -r published_tag; do
+            [ -n "$published_tag" ] || continue
+            CANDIDATE_VERSION="${RELEASE_REF#desktop-v}" CURRENT_VERSION="${published_tag#desktop-v}" node --input-type=module -e 'import {assertNewerVersion} from "./apps/desktop/scripts/update-manifest.mjs"; assertNewerVersion(process.env.CANDIDATE_VERSION,process.env.CURRENT_VERSION);'
+          done <<< "$published_tags"
+          gh release edit "$RELEASE_REF" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
       - name: Clean up signing keychain
         if: always()
         run: |

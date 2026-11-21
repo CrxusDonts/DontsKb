@@ -2,6 +2,10 @@
 
 `dontskb` 是面向外部 Agent 与脚本的 Java 后端公开 API 客户端。它提供设备授权、检索、原生内容读取、局部编辑、卡片整理和资源传输；不嵌入模型，也不提供内部 Agent 运行入口。
 
+## 下载已发布版本
+
+从本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 下载 `vX.Y.Z` 的安装脚本或二进制。安装脚本通过 GitHub CLI 查找版本号最高的正式 CLI Release。设定 `DONTKSB_VERSION=vX.Y.Z` 可安装指定版本。
+
 ## 本地构建与配置
 
 使用仓库固定的 Node >=22.22 与 `corepack pnpm`：

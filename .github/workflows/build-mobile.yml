@@ -16,17 +16,15 @@ concurrency:
   group: mobile-release
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 jobs:
   package:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: '1.97.1'
       DONTSKB_MOBILE_API_ORIGIN: ${{ vars.DONTSKB_MOBILE_API_ORIGIN || 'https://kb.ddonts.com' }}
-      MOBILE_RELEASE_REPOSITORY: ${{ vars.MOBILE_RELEASE_REPOSITORY || vars.DESKTOP_RELEASE_REPOSITORY || 'CrxusDonts/DontsKb-desktop-releases' }}
       DONTSKB_ANDROID_CERTIFICATE_SHA256: ${{ vars.DONTSKB_ANDROID_CERTIFICATE_SHA256 || '0e242918247006b5701c2f91ef93305d9ee7d8ae00e195ef05d937ab36a3b501' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -109,11 +107,12 @@ jobs:
       - name: Publish complete Android release
         if: ${{ inputs.publish && inputs.signed }}
         env:
-          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
-          test "$(gh repo view "$MOBILE_RELEASE_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
           version=$(node -p "require('./apps/mobile/package.json').version")
           release_ref="android-v$version"
           release_dir="apps/mobile/releases/$version"
@@ -127,23 +126,36 @@ jobs:
           if (manifest.versionName !== version || manifest.versionCode !== config.bundle.android.versionCode || manifest.applicationId !== 'com.ddonts.dontskb.mobile' || manifest.filename !== `DontsKb_${version}_arm64.apk`) throw new Error('Unexpected Android release artifact.');
           if (manifest.certificateSha256 !== process.env.DONTSKB_ANDROID_CERTIFICATE_SHA256) throw new Error('Android signing identity differs from the installed client.');
           JS
-          if gh release view "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh release view "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          tag_exists=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$release_ref" \
+            --jq "any(.[]; .ref == \"refs/tags/$release_ref\")")
+          if [ "$tag_exists" = true ]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$release_ref" --jq .sha)" = "$GITHUB_SHA"
+            release_target=(--verify-tag)
+          else
+            default_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq .sha)
+            if [ "$default_sha" != "$GITHUB_SHA" ]; then
+              echo "Create $release_ref at $GITHUB_SHA before releasing from a commit outside the default branch tip." >&2
+              exit 1
+            fi
+            release_target=(--target "$GITHUB_SHA")
+          fi
+          if gh release view "$release_ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$release_ref" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+            if [ "$tag_exists" = false ]; then
+              gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+            fi
           else
             printf 'Android arm64 自用版。请下载 APK 安装；后续使用相同签名覆盖升级。\n\n本次为 CI 签名构建；真机验收需另行执行。\n' > "$RUNNER_TEMP/android-release-notes.md"
-            gh release create "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --draft --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
+            gh release create "$release_ref" --repo "$GITHUB_REPOSITORY" --draft "${release_target[@]}" --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
           fi
-          gh release upload "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"
+          gh release upload "$release_ref" --repo "$GITHUB_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"
           mkdir -p "$RUNNER_TEMP/android-release-check"
-          gh release download "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --dir "$RUNNER_TEMP/android-release-check"
+          gh release download "$release_ref" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/android-release-check"
           (cd "$RUNNER_TEMP/android-release-check" && sha256sum -c SHA256SUMS)
           cmp "$release_dir/$apk" "$RUNNER_TEMP/android-release-check/$apk"
           cmp "$release_dir/manifest.json" "$RUNNER_TEMP/android-release-check/manifest.json"
           cmp "$release_dir/SHA256SUMS" "$RUNNER_TEMP/android-release-check/SHA256SUMS"
-          # macOS resolves /releases/latest/download/latest.json in this repository.
-          gh release edit "$release_ref" --repo "$MOBILE_RELEASE_REPOSITORY" --draft=false --latest=false
-          latest_ref=$(gh api "repos/$MOBILE_RELEASE_REPOSITORY/releases/latest" --jq .tag_name)
-          test "${latest_ref#desktop-v}" != "$latest_ref"
+          gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
       - name: Remove temporary signing copy
         if: ${{ always() }}
         run: rm -f "$RUNNER_TEMP/android-release.jks"

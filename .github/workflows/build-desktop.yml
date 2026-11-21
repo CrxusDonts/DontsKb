@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.97.1'
-      DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL }}
+      DONTSKB_DESKTOP_RELEASE_REPOSITORY: ${{ github.repository }}
       DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
       DONTSKB_DESKTOP_API_ORIGIN: ${{ vars.DONTSKB_DESKTOP_API_ORIGIN || 'https://kb.ddonts.com' }}
     steps:
@@ -59,7 +59,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+          for name in TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_RELEASE_REPOSITORY DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
             if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
           done
           node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'
@@ -134,11 +134,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          DONTSKB_DESKTOP_UPDATE_URL: ${{ vars.DONTSKB_DESKTOP_UPDATE_URL }}
+          DONTSKB_DESKTOP_RELEASE_REPOSITORY: ${{ github.repository }}
           DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_UPDATE_URL DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
+          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY DONTSKB_DESKTOP_RELEASE_REPOSITORY DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY; do
             if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
           done
           node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/desktop-updater.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.DONTSKB_DESKTOP_UPDATE_PUBLIC_KEY.trim()}}}))'

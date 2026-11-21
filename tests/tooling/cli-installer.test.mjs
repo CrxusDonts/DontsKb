@@ -62,7 +62,11 @@ async function makeFakeTools(root, release, version = '0.4.0-java') {
 set -eu
 printf '%s\\n' "$*" >> "$FAKE_GH_LOG"
 if [ "$1 $2" = "release view" ]; then
-  printf 'v${version}\\n'
+  printf 'desktop-v99.0.0\\n'
+  exit 0
+fi
+if [ "$1" = api ]; then
+  printf '%s\\n' 'desktop-v99.0.0' 'browser-extension-v50.0.0' 'v${version}' 'v0.0.99'
   exit 0
 fi
 destination=''
@@ -115,7 +119,7 @@ test('installer resolves one release tag, verifies the archive, and installs the
     const { stdout } = await execFileAsync(installed, ['--version']);
     assert.equal(stdout.trim(), '0.4.0-java');
     const calls = await readFile(log, 'utf8');
-    assert.match(calls, /release view --repo CrxusDonts\/DontsKb/);
+    assert.match(calls, /api --paginate repos\/CrxusDonts\/DontsKb\/releases/);
     assert.match(calls, /release download v0\.4\.0-java --repo CrxusDonts\/DontsKb/);
     assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
     assert.match(result.stdout, /Installed DontsKb CLI 0\.4\.0-java/);

@@ -93,10 +93,11 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/browser-extension-release"
-          sha256sum --check *.sha256
+          sha256sum --check ./*.sha256
           gh release create "$GITHUB_REF_NAME" \
             ./*.zip ./*.sha256 \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
+            --latest=false \
             --generate-notes \
             --title "DontsKb 浏览器扩展 v${{ needs.package.outputs.version }}"

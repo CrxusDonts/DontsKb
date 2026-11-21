@@ -10,7 +10,7 @@ Android 客户端位于 `apps/mobile`，使用 Tauri 2、Android WebView 和 Kot
 
 ## 检查更新
 
-0.1.2 起在「设置 → 通用 → 应用更新」手动检查更新，当前版本来自 Android 已安装包的信息。原生层读取 `CrxusDonts/DontsKb-desktop-releases` 的公开 Releases，筛选正式、非草稿的 `android-vX.Y.Z`，按版本码选择最新版本；不使用 macOS 的 Latest。没有有效 Android 发布、网络失败、限流或清单无效时显示错误，不能显示已是最新版本。Release 的说明按纯文本展示。
+0.1.2 起在「设置 → 通用 → 应用更新」手动检查更新，当前版本来自 Android 已安装包的信息。原生层读取 `CrxusDonts/DontsKb` 的公开 Releases，筛选正式、非草稿的 `android-vX.Y.Z`，按版本码选择最新版本；通过标签定位该版本的安装包。没有有效 Android 发布、网络失败、限流或清单无效时显示错误，不能显示已是最新版本。Release 的说明按纯文本展示。
 
 下载在原生线程完成，显示进度，可取消和重试；切换设置页面后仍可读取本进程的状态。下载上限 100 MB，清单与列表也有大小及分页限制。网络层只请求固定产物仓库及 GitHub 的 HTTPS 下载跳转，不附带知识库登录凭据。下载后验证 SHA-256、包名、版本名、递增的 versionCode，以及 APK 证书与已安装应用和发布清单一致；失败不会打开安装器。
 
@@ -60,11 +60,11 @@ corepack pnpm --filter @dontskb/mobile mobile:build
 
 签名、ZIP 16 KiB 对齐验证通过后，产物导出到 `apps/mobile/releases/<version>/`，包括 arm64 APK、SHA256SUMS 和不含秘密的版本/证书摘要清单。Android 更新使用同一签名的新 APK，通过系统安装器确认；首版不自动安装。升级时同步 package.json、Cargo.toml/Cargo.lock 与 tauri.conf.json 的版本，并更新 `bundle.android.versionCode`；使用 Tauri 的语义版本公式 `major × 1000000 + minor × 1000 + patch`，因此 `0.1.1` 对应 `1001`，高于 `0.1.0` 的 `1000`。`tauri.properties` 是构建时生成的版本信息，不手改该文件。
 
-Android 安装包发布到共用的 [DontsKb-desktop-releases](https://github.com/CrxusDonts/DontsKb-desktop-releases) 产物仓库，使用 `android-vX.Y.Z` 标签。首版下载：[Android 0.1.0](https://github.com/CrxusDonts/DontsKb-desktop-releases/releases/tag/android-v0.1.0)。Release 包含签名 APK、SHA256SUMS 与 manifest.json，不包含签名私钥或源码。
+Android 安装包发布到本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases)，使用 `android-vX.Y.Z` 标签。Release 包含签名 APK、`SHA256SUMS` 与 `manifest.json`。
 
-`.github/workflows/build-mobile.yml` 仅手动触发，默认生成独立 Debug Artifact。选择 `signed=true, publish=true` 才发布签名 Release；签名构建要求配置原有私钥的 GitHub Secrets，CI 不生成替代签名。目标仓库读取 `MOBILE_RELEASE_REPOSITORY`，未设置时复用 `DESKTOP_RELEASE_REPOSITORY` 和现有默认仓库；跨仓库发布复用 `DESKTOP_RELEASE_TOKEN`。先上传草稿并下载核对文件后公开，已公开版本不能覆盖。
+`.github/workflows/build-mobile.yml` 仅手动触发，默认生成独立 Debug Artifact。选择 `signed=true, publish=true` 才发布签名 Release。签名构建需要配置原有签名材料的 GitHub Secrets。工作流使用本仓 `GITHUB_TOKEN`。从默认分支的最新提交发布时可创建标签，其他提交须先创建指向该提交的版本标签。先上传草稿并下载核对文件后公开，已公开版本不能覆盖。
 
-Android Release 固定 `latest=false`：macOS 更新器仍从仓库的 Latest 读取 `latest.json`，不能让 Android Release 取代它。本次首版使用已通过本地构建与模拟器验收的 APK 直接发布；新工作流尚未运行，也未将本机签名材料上传到 GitHub Secrets。发布 APK 不推送源码或部署 Web。
+Android Release 固定 `latest=false`，仓库级 Latest 用于 CLI 下载。
 
 CI 在构建前核对四个源码版本文件及语义版本码，发布前核对 APK manifest 的版本名、版本码、包身份和 `DONTSKB_ANDROID_CERTIFICATE_SHA256`。证书摘要默认使用首版签名证书，0.1.1 必须复用同一把原有私钥，避免无法覆盖安装的更新。该摘要是公开验证信息，签名私钥仍只通过原有专用 Secrets 提供。
 

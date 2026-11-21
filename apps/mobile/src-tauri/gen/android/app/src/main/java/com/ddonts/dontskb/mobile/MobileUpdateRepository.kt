@@ -17,7 +17,7 @@ internal interface MobileUpdateRepository {
 
 /** No application auth, arbitrary Web URLs, cookies or automatic redirects. */
 internal class GithubMobileUpdateRepository : MobileUpdateRepository {
-    private val repo = "CrxusDonts/DontsKb-desktop-releases"
+    private val repo = "CrxusDonts/DontsKb"
     @Volatile private var connection: HttpsURLConnection? = null
     @Volatile private var cancelled = false
 
