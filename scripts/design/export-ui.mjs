@@ -23,32 +23,30 @@ const fonts = new Map();
 const captureCards = ['安静的写作工作区', '块级编辑与知识结构', '图表与资料整理', '一次阅读后的想法'].map(
   (title, index) => ({
     id: `00000000-0000-4000-8000-00000000000${index}`,
-    workspaceId: 'workspace-1',
-    actorId: 'actor-1',
-    clientOperationId: `fixture-${index}`,
     kind: 'note',
-    source: 'web',
     rawText: '把材料和自己的想法放在一起，整理成下一篇文章。',
     sourceUrl: null,
-    userTitle: title,
-    note: null,
+    sourceHostname: null,
+    title,
     displayTitle: title,
-    previewTitle: null,
-    previewDescription: null,
-    previewSiteName: null,
-    previewImageAssetId: null,
-    previewStatus: 'ready',
-    organizationState: 'pending',
-    archivedFrom: null,
-    previewSourceRevision: 1,
+    pinned: index === 0,
+    archived: false,
     revision: 1,
+    assets: [],
+    tags: [],
+    snapshot: null,
+    enrichment: null,
+    entryCount: 0,
+    latestEntry: null,
     trashedAt: null,
     createdAt: '2026-10-11T00:00:00Z',
     updatedAt: '2026-10-11T00:00:00Z',
-    assetIds: [],
-    organization: { linkedDocumentCount: 0, generatedDocumentCount: 0, trashedDocumentCount: 0 },
   }),
 );
+const toCaptureDetail = ({ latestEntry: _latestEntry, ...card }) => ({
+  ...card,
+  entries: [],
+});
 try {
   for (const [name, id, path] of cases) {
     for (const kind of ['reference', 'implementation']) {
@@ -92,11 +90,20 @@ try {
                         })),
                       }
                     : path === '/api/v1/captures'
-                      ? { items: captureCards, nextCursor: null }
-                      : path.endsWith('/enrichment')
-                        ? { enrichment: null }
-                        : (captureCards.find(card => path === `/api/v1/captures/${card.id}`) ??
-                          (path.endsWith('/documents') ? { items: [] } : []));
+                      ? { code: 'success', desc: '成功', data: { items: captureCards, nextCursor: null } }
+                      : path === '/api/v1/captures/tags'
+                        ? { code: 'success', desc: '成功', data: { items: [] } }
+                        : path === '/api/v1/captures/stats'
+                          ? {
+                              code: 'success',
+                              desc: '成功',
+                              data: { total: captureCards.length, pinned: 1, archived: 0, trashed: 0 },
+                            }
+                          : (() => {
+                              const matched = captureCards.find(card => path === `/api/v1/captures/${card.id}`);
+                              if (matched) return { code: 'success', desc: '成功', data: toCaptureDetail(matched) };
+                              return path.endsWith('/documents') ? { items: [] } : [];
+                            })();
           await route.fulfill({ json });
         });
       }
@@ -118,10 +125,8 @@ try {
         await page.getByRole('button', { name: '展开页面详情', exact: true }).click();
         await page.getByRole('tab', { name: '引用', exact: true }).click();
       }
-      if (kind === 'implementation' && ['captures', 'capture-merge'].includes(name)) {
-        await page.getByRole('checkbox', { name: `选择卡片：${captureCards[0].displayTitle}`, exact: true }).check();
-        await page.getByRole('checkbox', { name: `选择卡片：${captureCards[1].displayTitle}`, exact: true }).check();
-      }
+      if (kind === 'implementation' && name === 'captures')
+        await page.getByRole('button', { name: `打开收集：${captureCards[0].displayTitle}`, exact: true }).waitFor();
       if (kind === 'implementation' && name === 'home')
         await page.getByRole('heading', { name: '最近访问', exact: true }).waitFor();
       if (kind === 'implementation' && name === 'history')
@@ -135,13 +140,11 @@ try {
       if (kind === 'implementation' && name === 'publish')
         await page.getByRole('button', { name: '发布到博客', exact: true }).click();
       if (kind === 'implementation' && name === 'capture-create')
-        await page.getByRole('button', { name: '新建收集', exact: true }).click();
-      if (kind === 'implementation' && name === 'capture-detail') {
-        await page.getByRole('link', { name: `打开卡片：${captureCards[0].displayTitle}`, exact: true }).click();
-        await page.getByRole('textbox', { name: '我的标题', exact: true }).waitFor();
+        await page.getByRole('textbox', { name: '快速收集', exact: true }).click();
+      if (kind === 'implementation' && ['capture-detail', 'capture-merge'].includes(name)) {
+        await page.getByRole('button', { name: `打开收集：${captureCards[0].displayTitle}`, exact: true }).click();
+        await page.getByRole('textbox', { name: '卡片标题', exact: true }).waitFor();
       }
-      if (kind === 'implementation' && name === 'capture-merge')
-        await page.getByRole('button', { name: '合并为一个页面', exact: true }).click();
       if (kind === 'implementation' && name === 'agent-review')
         await page.getByRole('button', { name: '查看修改', exact: true }).click();
       if (kind === 'implementation' && name === 'search') await page.getByRole('option').first().waitFor();
