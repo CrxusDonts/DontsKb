@@ -830,10 +830,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 按真实筛选分页读取收集箱或回收站 */
+        /**
+         * 游标分页查询或随机漫步收集箱卡片
+         * @description 列表响应省略大段 readableMarkdown，仅返回 snapshot 摘要字段、AI理解结果、标签及最新一条追记。
+         */
         get: operations["listCaptures"];
         put?: never;
-        /** 幂等创建原始收集材料 */
+        /**
+         * 幂等创建收集卡片
+         * @description 支持文本、链接、摘录、图片或浏览器扩展直传正文快照；同步校验附件并解码真实宽高，按需异步调度网页快照抓取与AI理解。
+         */
         post: operations["createCapture"];
         delete?: never;
         options?: never;
@@ -848,7 +854,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 读取本人收集箱使用中的标签与未回收卡片计数 */
+        /** 列出当前账号未回收卡片的标签及计数 */
         get: operations["listCaptureTags"];
         put?: never;
         post?: never;
@@ -858,15 +864,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/captures/{id}/related-documents": {
+    "/api/v1/captures/stats": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 读取本人卡片的确定性相关页面建议与同链接重复卡片提示 */
-        get: operations["getCaptureRelatedDocuments"];
+        /** 统计收集箱各视图卡片数量 */
+        get: operations["getCaptureStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -879,30 +885,114 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
-        /** 读取本人卡片与已有页面关联，含回收状态 */
+        /** 读取单张收集卡片完整详情（含网页主文 Markdown 与全部追记） */
         get: operations["getCapture"];
         put?: never;
         post?: never;
+        /** 永久删除回收站中的收集卡片 */
+        delete: operations["deleteCapturePermanently"];
+        options?: never;
+        head?: never;
+        /** 即时局部更新卡片标题、置顶或归档状态 */
+        patch: operations["patchCapture"];
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 添加单个用户标签（若原为 AI 标签则升级保留为 user） */
+        post: operations["addCaptureTag"];
         delete?: never;
         options?: never;
         head?: never;
-        /** 只更新用户标题或备注，原文和来源不可变 */
-        patch: operations["editCapture"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/tags/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除卡片上的指定标签（无论来源为 user 或 ai） */
+        delete: operations["removeCaptureTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 新增一条 flomo 式卡片轻追记 */
+        post: operations["addCaptureEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/captures/{id}/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除卡片上已有轻追记 */
+        delete: operations["deleteCaptureEntry"];
+        options?: never;
+        head?: never;
+        /** 编辑卡片上已有轻追记 */
+        patch: operations["updateCaptureEntry"];
         trace?: never;
     };
     "/api/v1/captures/{id}/trash": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 移入回收站 */
+        /** 将收集卡片移入回收站 */
         post: operations["trashCapture"];
         delete?: never;
         options?: never;
@@ -914,12 +1004,14 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 从回收站恢复 */
+        /** 从回收站恢复收集卡片 */
         post: operations["restoreCapture"];
         delete?: never;
         options?: never;
@@ -927,51 +1019,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/captures/{id}/archive": {
+    "/api/v1/captures/{id}/refresh-snapshot": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 归档并保留原整理状态 */
-        post: operations["archiveCapture"];
+        /** 重新排队从公开网页安全抓取快照与封面图 */
+        post: operations["refreshCaptureSnapshot"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/captures/{id}/unarchive": {
+    "/api/v1/captures/{id}/re-enrich": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** 解除归档并恢复原整理状态 */
-        post: operations["unarchiveCapture"];
+        /** 重新排队执行 AI 理解并刷新 AI 自动标签（绝不修改 user 标签） */
+        post: operations["reEnrichCapture"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/captures/{id}/document-links": {
+    "/api/v1/captures/{id}/promote-document": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
-        /** CAS整集合替换关联，空数组解除全部，目标须本人活动文档 */
-        put: operations["replaceCaptureDocumentLinks"];
-        post?: never;
+        put?: never;
+        /** 一步将收集卡片沉淀为知识库正式 schemaVersion=4 页面 */
+        post: operations["promoteCaptureToDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1370,86 +1468,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/captures/document-previews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结收集材料的新建或追加预览
-         * @description 只保存私有预览，不写正式页面。30分钟有效，同操作同意图重放相同材料/块身份；原文/备注/来源按字面构造原生v4，资源使用真实私有元数据，不联网不AI。
-         */
-        post: operations["previewCaptureDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/captures/document-previews/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 读取本人已冻结预览
-         * @description 读取不重算正文。已过期仍可查看，确认未成功且已过期时返回400。
-         */
-        get: operations["getCaptureDocumentPreview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/captures/document-previews/{id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 显式确认服务器冻结的材料与正文
-         * @description 同一事务复用知识创建或保存CAS、卡片修订和关联、独立成功回执。成功重试先回执，不受之后预览过期或材料/页面变化影响；不允许替换正文和标题。
-         */
-        post: operations["confirmCaptureDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/captures/batch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 幂等、原子的批量生命周期或添加关联
-         * @description 先完整校验全部归属/修订/状态/最终关系容量，再写入。任一失败整批回滚；同操作同输入重放最初结果，异输入409。
-         */
-        post: operations["batchCaptures"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/device/authorize": {
         parameters: {
             query?: never;
@@ -1674,26 +1692,6 @@ export interface paths {
         get: operations["readApplication"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/captures/{id}/url-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** 读取真实普通网页元数据状态，无AI/远程图片 */
-        get: operations["getCaptureUrlPreview"];
-        put?: never;
-        /** 明确重新排队抓取，返回pending；不直接接受URL或自报owner */
-        post: operations["retryCaptureUrlPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3459,76 +3457,144 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["GlobalSearchPage"];
         };
-        CaptureDocumentReference: {
+        CaptureAsset: {
+            /** Format: uuid */
+            assetId: string;
+            position: number;
+            width: number | null;
+            height: number | null;
+        };
+        CaptureTag: {
+            name: string;
+            /** @enum {string} */
+            origin: "user" | "ai";
+        };
+        CaptureEntry: {
             /** Format: uuid */
             id: string;
-            title: string;
-            /** Format: int64 */
-            revision: number;
-            trashed: boolean;
+            body: string;
+            createdAt: components["schemas"]["Instant"];
+            updatedAt: components["schemas"]["Instant"];
         };
-        Capture: {
+        CaptureSnapshotSummary: {
+            /** @enum {string} */
+            status: "pending" | "ready" | "failed";
+            /** @enum {string} */
+            origin: "server" | "extension";
+            title: string | null;
+            description: string | null;
+            siteName: string | null;
+            author: string | null;
+            /** Format: uuid */
+            coverAssetId: string | null;
+            coverWidth: number | null;
+            coverHeight: number | null;
+            hasReadableContent: boolean;
+            /** @enum {string|null} */
+            errorCode: "blocked_target" | "network_error" | "too_large" | "non_html" | "http_4xx" | "http_5xx" | "parse_error" | "too_many_redirects" | "invalid_image" | null;
+            /** Format: date-time */
+            fetchedAt: string | null;
+        };
+        CaptureSnapshotDetail: {
+            /** @enum {string} */
+            status: "pending" | "ready" | "failed";
+            /** @enum {string} */
+            origin: "server" | "extension";
+            title: string | null;
+            description: string | null;
+            siteName: string | null;
+            author: string | null;
+            /** Format: uuid */
+            coverAssetId: string | null;
+            coverWidth: number | null;
+            coverHeight: number | null;
+            readableMarkdown: string | null;
+            hasReadableContent: boolean;
+            /** @enum {string|null} */
+            errorCode: "blocked_target" | "network_error" | "too_large" | "non_html" | "http_4xx" | "http_5xx" | "parse_error" | "too_many_redirects" | "invalid_image" | null;
+            /** Format: date-time */
+            fetchedAt: string | null;
+        };
+        CaptureEnrichment: {
+            /** @enum {string} */
+            status: "pending" | "ready" | "skipped" | "failed";
+            summary: string | null;
+            imageCaption: string | null;
+            modelName: string | null;
+            errorCode: string | null;
+            /** Format: date-time */
+            enrichedAt: string | null;
+        };
+        CaptureCard: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             kind: "note" | "link" | "quote" | "image";
-            /** @enum {string} */
-            source: "web" | "cli" | "extension" | "agent";
             rawText: string;
             sourceUrl: string | null;
-            userTitle: string | null;
-            note: string | null;
+            sourceHostname: string | null;
+            title: string | null;
             displayTitle: string;
-            assetIds: string[];
-            tags: string[];
-            /** @enum {string} */
-            organizationState: "pending" | "organized" | "archived";
-            /** @enum {string|null} */
-            archivedFrom: "pending" | "organized" | null;
+            pinned: boolean;
+            archived: boolean;
             /** Format: int64 */
             revision: number;
+            assets: components["schemas"]["CaptureAsset"][];
+            tags: components["schemas"]["CaptureTag"][];
+            snapshot: components["schemas"]["CaptureSnapshotSummary"] | null;
+            enrichment: components["schemas"]["CaptureEnrichment"] | null;
+            entryCount: number;
+            latestEntry: components["schemas"]["CaptureEntry"] | null;
             /** Format: date-time */
             trashedAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            linkedDocuments: components["schemas"]["CaptureDocumentReference"][];
-            previewTitle: string | null;
-            previewDescription: string | null;
-            previewSiteName: string | null;
-            /** @description 禁止远程图片抓取，固定null */
-            previewImageAssetId: null;
-            /** @enum {string|null} */
-            previewStatus: "pending" | "ready" | "unavailable" | null;
-            /** @enum {integer|null} */
-            previewSourceRevision: 1 | null;
+            createdAt: components["schemas"]["Instant"];
+            updatedAt: components["schemas"]["Instant"];
         };
-        CaptureCreateRequest: {
+        CaptureDetail: {
             /** Format: uuid */
-            clientOperationId: string;
+            id: string;
+            /** @enum {string} */
+            kind: "note" | "link" | "quote" | "image";
             rawText: string;
-            /**
-             * @default web
-             * @enum {string}
-             */
-            source: "web" | "cli" | "extension";
-            /** @description HTTP(S)且不含userinfo；原文为完整安全URL且未指定时自动识别，不访问远程 */
-            sourceUrl?: string | null;
-            userTitle?: string | null;
-            note?: string | null;
-            /** @default [] */
-            assetIds: string[];
-            /** @default [] */
-            tags: string[];
-        };
-        /** @description baseRevision必填，userTitle/note/tags至少提供一项；省略保持原值，标题与备注显式null清空，标签传数组整集合替换。未知字段和类型转换拒绝。 */
-        CaptureEditRequest: {
+            sourceUrl: string | null;
+            sourceHostname: string | null;
+            title: string | null;
+            displayTitle: string;
+            pinned: boolean;
+            archived: boolean;
             /** Format: int64 */
-            baseRevision: number;
-            userTitle?: string | null;
-            note?: string | null;
-            tags?: string[];
+            revision: number;
+            assets: components["schemas"]["CaptureAsset"][];
+            tags: components["schemas"]["CaptureTag"][];
+            snapshot: components["schemas"]["CaptureSnapshotDetail"] | null;
+            enrichment: components["schemas"]["CaptureEnrichment"] | null;
+            entryCount: number;
+            entries: components["schemas"]["CaptureEntry"][];
+            /** Format: date-time */
+            trashedAt: string | null;
+            createdAt: components["schemas"]["Instant"];
+            updatedAt: components["schemas"]["Instant"];
+        };
+        CaptureListPage: {
+            items: components["schemas"]["CaptureCard"][];
+            nextCursor: string | null;
+        };
+        CaptureCreateResult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            capture: components["schemas"]["CaptureDetail"];
+        };
+        CaptureStats: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            pinned: number;
+            /** Format: int64 */
+            archived: number;
+            /** Format: int64 */
+            trashed: number;
         };
         CaptureTagSummary: {
             name: string;
@@ -3538,6 +3604,75 @@ export interface components {
         CaptureTagList: {
             items: components["schemas"]["CaptureTagSummary"][];
         };
+        CapturePromoteResult: {
+            /** Format: uuid */
+            documentId: string;
+            title: string;
+        };
+        ClientSnapshotRequest: {
+            title?: string;
+            description?: string;
+            siteName?: string;
+            author?: string;
+            /** Format: uri */
+            coverImageUrl?: string;
+            readableMarkdown?: string;
+        };
+        CaptureCreateRequest: {
+            /** Format: uuid */
+            clientOperationId: string;
+            rawText?: string;
+            /** Format: uri */
+            sourceUrl?: string;
+            title?: string;
+            entry?: string;
+            tags?: string[];
+            assetIds?: string[];
+            clientSnapshot?: components["schemas"]["ClientSnapshotRequest"];
+        };
+        CapturePatchRequest: {
+            title?: string;
+            clearTitle?: boolean;
+            pinned?: boolean;
+            archived?: boolean;
+            /** Format: int64 */
+            baseRevision?: number;
+        };
+        CaptureTagAddRequest: {
+            name: string;
+        };
+        CaptureEntryRequest: {
+            body: string;
+        };
+        CapturePromoteRequest: {
+            /** Format: uuid */
+            clientOperationId?: string;
+            title?: string;
+            /** Format: uuid */
+            parentId?: string;
+            position?: number;
+        };
+        CaptureCreateResponse: {
+            /** @enum {string} */
+            code: "success";
+            /** @enum {string} */
+            desc: "成功";
+            data: components["schemas"]["CaptureCreateResult"];
+        };
+        CaptureDetailResponse: {
+            /** @enum {string} */
+            code: "success";
+            /** @enum {string} */
+            desc: "成功";
+            data: components["schemas"]["CaptureDetail"];
+        };
+        CaptureListResponse: {
+            /** @enum {string} */
+            code: "success";
+            /** @enum {string} */
+            desc: "成功";
+            data: components["schemas"]["CaptureListPage"];
+        };
         CaptureTagListResponse: {
             /** @enum {string} */
             code: "success";
@@ -3545,63 +3680,19 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["CaptureTagList"];
         };
-        CaptureRelatedDocument: {
-            /** Format: uuid */
-            documentId: string;
-            title: string;
-            /** @enum {string} */
-            matchedBy: "title" | "tag" | "body";
-            reason: string;
-        };
-        CaptureDuplicateSummary: {
-            /** Format: uuid */
-            id: string;
-            displayTitle: string;
-            /** @enum {string} */
-            organizationState: "pending" | "organized" | "archived";
-            /** Format: date-time */
-            createdAt: string;
-        };
-        CaptureRelated: {
-            items: components["schemas"]["CaptureRelatedDocument"][];
-            duplicateCaptures: components["schemas"]["CaptureDuplicateSummary"][];
-        };
-        CaptureRelatedResponse: {
+        CaptureStatsResponse: {
             /** @enum {string} */
             code: "success";
             /** @enum {string} */
             desc: "成功";
-            data: components["schemas"]["CaptureRelated"];
+            data: components["schemas"]["CaptureStats"];
         };
-        CaptureRevisionRequest: {
-            /** Format: int64 */
-            baseRevision: number;
-        };
-        CaptureLinksRequest: {
-            /** Format: int64 */
-            baseRevision: number;
-            documentIds: string[];
-        };
-        CapturePage: {
-            items: components["schemas"]["Capture"][];
-            /** Format: int64 */
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CaptureResponse: {
+        CapturePromoteResponse: {
             /** @enum {string} */
             code: "success";
             /** @enum {string} */
             desc: "成功";
-            data: components["schemas"]["Capture"];
-        };
-        CapturePageResponse: {
-            /** @enum {string} */
-            code: "success";
-            /** @enum {string} */
-            desc: "成功";
-            data: components["schemas"]["CapturePage"];
+            data: components["schemas"]["CapturePromoteResult"];
         };
         PublishingSiteLink: {
             label: string;
@@ -3834,128 +3925,6 @@ export interface components {
             desc: string;
             data: null;
         };
-        CaptureSelection: {
-            /** Format: uuid */
-            id: string;
-            /** Format: int64 */
-            baseRevision: number;
-        };
-        CaptureCreatePreviewRequest: {
-            /** Format: uuid */
-            clientOperationId: string;
-            /**
-             * @default create
-             * @enum {string}
-             */
-            mode: "create";
-            /** @description 按材料顺序，不允许重复卡片ID，即使baseRevision不同 */
-            items: components["schemas"]["CaptureSelection"][];
-            title: string;
-            /** Format: uuid */
-            parentId?: string | null;
-            position?: number | null;
-        };
-        CaptureAppendPreviewRequest: {
-            /** Format: uuid */
-            clientOperationId: string;
-            /** @enum {string} */
-            mode: "append";
-            /** @description 按材料顺序，不允许重复卡片ID，即使baseRevision不同 */
-            items: components["schemas"]["CaptureSelection"][];
-            /** Format: uuid */
-            targetDocumentId: string;
-            /** Format: int64 */
-            targetBaseRevision: number;
-        };
-        /** @description create缺省；append不接受title/parentId/position，包括显式null；只追加原生schema4页面，不隐式升级旧局部正文 */
-        CapturePreviewRequest: components["schemas"]["CaptureCreatePreviewRequest"] | components["schemas"]["CaptureAppendPreviewRequest"];
-        CapturePreview: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            mode: "create" | "append";
-            title: string;
-            /** Format: uuid */
-            parentId: string | null;
-            position: number | null;
-            /** Format: uuid */
-            targetDocumentId: string | null;
-            /** Format: int64 */
-            targetBaseRevision: number | null;
-            /** @description 按材料顺序，不允许重复卡片ID，即使baseRevision不同 */
-            items: components["schemas"]["CaptureSelection"][];
-            content: components["schemas"]["DocumentContent"];
-            digest: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        CaptureChange: {
-            /** Format: uuid */
-            id: string;
-            /** Format: int64 */
-            revision: number;
-            /** @enum {string} */
-            organizationState: "pending" | "organized" | "archived";
-            /** Format: date-time */
-            trashedAt: string | null;
-        };
-        CaptureConfirmationRequest: {
-            digest: string;
-        };
-        CaptureConfirmationReceipt: {
-            /** Format: uuid */
-            documentId: string;
-            /** Format: int64 */
-            revision: number;
-            items: components["schemas"]["CaptureChange"][];
-        };
-        CaptureBatchLifecycleRequest: {
-            /** Format: uuid */
-            clientOperationId: string;
-            /** @description 按材料顺序，不允许重复卡片ID，即使baseRevision不同 */
-            items: components["schemas"]["CaptureSelection"][];
-            /** @enum {string} */
-            action: "archive" | "unarchive" | "trash" | "restore";
-        };
-        CaptureBatchLinkRequest: {
-            /** Format: uuid */
-            clientOperationId: string;
-            /** @description 按材料顺序，不允许重复卡片ID，即使baseRevision不同 */
-            items: components["schemas"]["CaptureSelection"][];
-            /** @enum {string} */
-            action: "link";
-            documentIds: string[];
-        };
-        /** @description 生命周期操作不能提供documentIds；link向每张卡片添加目标并保留旧关联，只验证至少对一张卡片新增的目标必须活动且归属正确 */
-        CaptureBatchRequest: components["schemas"]["CaptureBatchLifecycleRequest"] | components["schemas"]["CaptureBatchLinkRequest"];
-        CaptureBatchReceipt: {
-            /** Format: uuid */
-            clientOperationId: string;
-            /** @enum {string} */
-            action: "archive" | "unarchive" | "trash" | "restore" | "link";
-            items: components["schemas"]["CaptureChange"][];
-        };
-        CapturePreviewResponse: {
-            /** @enum {string} */
-            code: "success";
-            /** @enum {string} */
-            desc: "成功";
-            data: components["schemas"]["CapturePreview"];
-        };
-        CaptureConfirmationResponse: {
-            /** @enum {string} */
-            code: "success";
-            /** @enum {string} */
-            desc: "成功";
-            data: components["schemas"]["CaptureConfirmationReceipt"];
-        };
-        CaptureBatchResponse: {
-            /** @enum {string} */
-            code: "success";
-            /** @enum {string} */
-            desc: "成功";
-            data: components["schemas"]["CaptureBatchReceipt"];
-        };
         DeviceAuthorizeRequest: {
             displayName: string;
         };
@@ -4139,24 +4108,6 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["ApplicationView"];
-        };
-        CaptureWebMetadata: {
-            title?: string | null;
-            description?: string | null;
-            siteName?: string | null;
-            /** Format: uri */
-            canonicalUrl?: string | null;
-        };
-        CaptureUrlPreview: {
-            /** Format: uuid */
-            captureId: string;
-            /** @enum {string} */
-            status: "pending" | "ready" | "unavailable";
-            metadata?: components["schemas"]["CaptureWebMetadata"] | null;
-            /** @enum {string|null} */
-            errorCode?: "blocked_target" | "too_many_redirects" | "too_large" | "non_html" | "http_4xx" | "http_5xx" | "network_error" | "parse_error" | null;
-            /** Format: date-time */
-            checkedAt?: string | null;
         };
         ContentEditOperation: components["schemas"]["InsertBlocksEdit"] | components["schemas"]["ReplaceBlockEdit"] | components["schemas"]["SetContentEdit"] | components["schemas"]["SetAttributesEdit"] | components["schemas"]["ReplaceTextEdit"] | components["schemas"]["MoveBlocksEdit"] | components["schemas"]["DeleteBlocksEdit"];
         InsertBlocksEdit: {
@@ -7058,14 +7009,12 @@ export interface operations {
     listCaptures: {
         parameters: {
             query?: {
-                organizationState?: "pending" | "organized" | "archived";
-                trashed?: boolean;
+                view?: "all" | "pinned" | "archived" | "trashed" | "random";
                 kind?: "note" | "link" | "quote" | "image";
-                source?: "web" | "cli" | "extension" | "agent";
                 tag?: string;
                 q?: string;
-                page?: number;
-                pageSize?: number;
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -7080,21 +7029,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CapturePageResponse"];
+                    "application/json": components["schemas"]["CaptureListResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
             default: components["responses"]["Failure"];
         };
     };
@@ -7111,22 +7050,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 成功，统一响应 */
+            /** @description 创建成功或幂等重放，返回卡片摘要与详情 */
             201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
-                    /** @description 本次原始创建卡片地址；幂等重放保持相同地址 */
+                    /** @description 本次创建卡片地址；幂等重放保持相同地址 */
                     Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureCreateResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description operation_conflict；同 clientOperationId 重放不同请求内容 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7161,15 +7100,11 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    getCaptureRelatedDocuments: {
+    getCaptureStats: {
         parameters: {
-            query?: {
-                limit?: number;
-            };
+            query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -7181,12 +7116,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureRelatedResponse"];
+                    "application/json": components["schemas"]["CaptureStatsResponse"];
                 };
             };
-            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
             default: components["responses"]["Failure"];
         };
     };
@@ -7208,13 +7141,71 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            default: components["responses"]["Failure"];
+        };
+    };
+    deleteCapturePermanently: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功，data显式为null */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    patchCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapturePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description revision_conflict；提供 baseRevision 且与服务端不一致时返回冲突 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7226,7 +7217,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    editCapture: {
+    addCaptureTag: {
         parameters: {
             query?: never;
             header?: never;
@@ -7237,7 +7228,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CaptureEditRequest"];
+                "application/json": components["schemas"]["CaptureTagAddRequest"];
             };
         };
         responses: {
@@ -7248,21 +7239,131 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
-            409: {
+            default: components["responses"]["Failure"];
+        };
+    };
+    removeCaptureTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
                 headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    addCaptureEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建追记成功，统一响应 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    deleteCaptureEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateCaptureEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description 成功，统一响应 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Failure"];
         };
     };
@@ -7275,11 +7376,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureRevisionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description 成功，统一响应 */
             200: {
@@ -7288,13 +7385,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description revision_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7315,11 +7412,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureRevisionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description 成功，统一响应 */
             200: {
@@ -7328,13 +7421,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description revision_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7346,7 +7439,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    archiveCapture: {
+    refreshCaptureSnapshot: {
         parameters: {
             query?: never;
             header?: never;
@@ -7355,26 +7448,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureRevisionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description 成功，统一响应 */
+            /** @description 已切换为 pending 并唤醒后台工作线程，返回最新详情 */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description operation_conflict；已有未过期抓取租约 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7386,7 +7475,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    unarchiveCapture: {
+    reEnrichCapture: {
         parameters: {
             query?: never;
             header?: never;
@@ -7395,26 +7484,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureRevisionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description 成功，统一响应 */
+            /** @description 已切换为 pending 并唤醒后台 AI 理解线程，返回最新详情 */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CaptureDetailResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description operation_conflict；已有未过期 AI 理解租约 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7426,7 +7511,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    replaceCaptureDocumentLinks: {
+    promoteCaptureToDocument: {
         parameters: {
             query?: never;
             header?: never;
@@ -7435,26 +7520,28 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["CaptureLinksRequest"];
+                "application/json": components["schemas"]["CapturePromoteRequest"];
             };
         };
         responses: {
-            /** @description 成功，统一响应 */
-            200: {
+            /** @description 已创建正式知识库页面 */
+            201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
+                    /** @description 新建知识库页面接口路径 */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaptureResponse"];
+                    "application/json": components["schemas"]["CapturePromoteResponse"];
                 };
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
-            /** @description revision_conflict 或 operation_conflict；不覆盖已有材料 */
+            /** @description operation_conflict 或 revision_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9114,158 +9201,6 @@ export interface operations {
             };
         };
     };
-    previewCaptureDocument: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CapturePreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功，统一响应 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CapturePreviewResponse"];
-                };
-            };
-            400: components["responses"]["InvalidInput"];
-            401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            /** @description 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    getCaptureDocumentPreview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 成功，统一响应 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CapturePreviewResponse"];
-                };
-            };
-            400: components["responses"]["InvalidInput"];
-            401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            /** @description 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    confirmCaptureDocument: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureConfirmationRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功，统一响应 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CaptureConfirmationResponse"];
-                };
-            };
-            400: components["responses"]["InvalidInput"];
-            401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            /** @description 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    batchCaptures: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptureBatchRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功，统一响应 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CaptureBatchResponse"];
-                };
-            };
-            400: components["responses"]["InvalidInput"];
-            401: components["responses"]["Unauthenticated"];
-            404: components["responses"]["NotFound"];
-            /** @description 卡片或目标修订变化revision_conflict，操作号复用于不同输入或摘要operation_conflict；整批无部分提交 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
     authorizeDevice: {
         parameters: {
             query?: never;
@@ -9861,120 +9796,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             default: components["responses"]["Failure"];
-        };
-    };
-    getCaptureUrlPreview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 真实独立状态，不改变卡片原文或业务修订 */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "success";
-                        /** @constant */
-                        desc: "成功";
-                        data: components["schemas"]["CaptureUrlPreview"];
-                    };
-                };
-            };
-            /** @description 需要登录 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 卡片不存在、非归属、已回收或无URL来源 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 已有有效抓取租约，重试冲突 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    retryCaptureUrlPreview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 真实独立状态，不改变卡片原文或业务修订 */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @constant */
-                        code: "success";
-                        /** @constant */
-                        desc: "成功";
-                        data: components["schemas"]["CaptureUrlPreview"];
-                    };
-                };
-            };
-            /** @description 需要登录 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 卡片不存在、非归属、已回收或无URL来源 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 已有有效抓取租约，重试冲突 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
         };
     };
     readDocumentContent: {
