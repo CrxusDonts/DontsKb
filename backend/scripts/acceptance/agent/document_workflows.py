@@ -70,11 +70,11 @@ def paragraph(value):
 def seed(runtime, token, kind, run):
     if kind in ('note', 'link'):
         value = URL if kind == 'link' else '周五前，阿宁负责整理会议纪要。晓晨检查新版页面，周一汇报。'
-        capture = runtime.call('POST', '/api/v1/captures', token, {
-            'clientOperationId': operation(), 'rawText': value, 'source': 'web',
-            'userTitle': f'工作流验收 {kind} {run}',
+        result = runtime.call('POST', '/api/v1/captures', token, {
+            'clientOperationId': operation(), 'rawText': value,
+            'title': f'工作流验收 {kind} {run}',
         }, 201)
-        return capture, None
+        return result['capture'], None
     if kind == 'chat':
         return None, None
     block_id = operation()
@@ -143,7 +143,11 @@ def validate(runtime, token, pg, case, original, block, old_documents, browser):
         assert current_documents == old_documents | {document['id']}, 'Approval must create exactly one article'
         original_capture = runtime.call('GET', '/api/v1/captures/' + original['id'], token)
         assert original_capture['rawText'] == original['rawText']
-        assert original_capture['note'] == original['note'] and original_capture['revision'] == original['revision']
+        assert (
+            original_capture['title'] == original['title']
+            and original_capture['entries'] == original['entries']
+            and original_capture['revision'] == original['revision']
+        )
         if case == 'link':
             markdown = detail['afterMarkdown']
             assert URL in markdown and 'magpie' in markdown.casefold(), 'Draft must identify its source'

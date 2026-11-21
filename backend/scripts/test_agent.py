@@ -753,7 +753,7 @@ class AgentRuntime(ClientRuntime):
                             assert self.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
                 (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'apiStyle':'responses'},ensure_ascii=False,indent=2))
                 return
-            self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '外部来源不能伪造Agent', 'source': 'agent'}, status=400)
+            self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '外部请求不允许携带未定义字段', 'unknownField': 'agent'}, status=400)
             catalog = self.call('GET', '/api/v1/agent/model-profiles', token)
             assert not catalog['items'] and catalog.get('defaultSource') is None
             assert 'deployment' not in catalog
@@ -983,7 +983,7 @@ class AgentRuntime(ClientRuntime):
             assert not finished_multi.get('rubric') and finished_multi['authorization'] == 1
             checks.append('real native permission plus external-result resumption continues remaining document goals with original budget and final receipt-backed answer')
             collect_conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
-            original_capture = self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '真实收集上下文', 'source': 'web'}, 201)
+            original_capture = self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '真实收集上下文'}, 201)
             collect_input = {'operationId': str(uuid.uuid4()), 'goal': '整理新条目 COLLECT_CAPTURE:' + original_capture['id'], 'kind': 'agent', 'contextCaptureIds': [original_capture['id']]}
             collect_task = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, collect_input, 202)
             collect_waiting = self.task(token, collect_conversation, collect_task['id'], 'waiting_confirmation')
@@ -993,7 +993,8 @@ class AgentRuntime(ClientRuntime):
             assert collect_waiting['materials'][0]['documentId'] is None and collect_waiting['materials'][0]['captureId'] == original_capture['id']
             self.call('POST', '/api/v1/agent/proposals/' + pending_capture['id'] + '/confirm', token, {'operationId': str(uuid.uuid4()), 'digest': pending_capture['digest']})
             captured = self.task(token, collect_conversation, collect_task['id'], 'completed')['proposals'][0]
-            assert self.call('GET', '/api/v1/captures/' + captured['receipt']['targetId'], token)['source'] == 'agent'
+            created_capture = self.call('GET', '/api/v1/captures/' + captured['receipt']['targetId'], token)
+            assert created_capture['kind'] == 'note' and created_capture['title'] == 'Agent收集验收' and created_capture['rawText'] == '根据实际目标整理的未发布文字条目。'
             assert self.call('GET', '/api/v1/captures/' + original_capture['id'], token)['revision'] == original_capture['revision']
             expiring_input = {**collect_input, 'operationId': str(uuid.uuid4()), 'goal': '过期确认精确重放 COLLECT_CAPTURE:' + original_capture['id']}
             expiring_task = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, expiring_input, 202)
