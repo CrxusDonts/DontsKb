@@ -1,0 +1,111 @@
+package com.donts.backend.agent.infrastructure.persistence.skill;
+
+import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
+import com.donts.backend.agent.application.skill.port.AgentSkillStore;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
+
+/** 用户自定义技能与内置技能偏好的 MyBatis 存储适配器。 */
+@Repository
+@RequiredArgsConstructor
+public class MybatisAgentSkillStore implements AgentSkillStore {
+  /** SQL 映射器。 */
+  private final AgentSkillMapper mapper;
+
+  @Override
+  public List<StoredAgentSkill> listByOwner(String ownerId) {
+    return mapper.listByOwner(ownerId).stream().map(AgentSkillRow::toStored).toList();
+  }
+
+  @Override
+  public Optional<StoredAgentSkill> findById(String ownerId, String id) {
+    return Optional.ofNullable(mapper.findById(ownerId, id)).map(AgentSkillRow::toStored);
+  }
+
+  @Override
+  public Optional<StoredAgentSkill> findByName(String ownerId, String name) {
+    return Optional.ofNullable(mapper.findByName(ownerId, name)).map(AgentSkillRow::toStored);
+  }
+
+  @Override
+  public int countByOwner(String ownerId) {
+    return mapper.countByOwner(ownerId);
+  }
+
+  @Override
+  public boolean insert(StoredAgentSkill skill) {
+    String filesJson = JsonUtils.toJson(skill.files());
+    try {
+      return mapper.insert(
+              skill.id(),
+              skill.ownerId(),
+              skill.name(),
+              skill.description(),
+              skill.skillMd(),
+              filesJson,
+              skill.enabled(),
+              skill.sourceKind(),
+              skill.sourceRef(),
+              skill.revision(),
+              skill.createdAt(),
+              skill.updatedAt())
+          == 1;
+    } catch (DuplicateKeyException duplicate) {
+      return false;
+    }
+  }
+
+  @Override
+  public boolean update(StoredAgentSkill skill, long expectedRevision) {
+    String filesJson = JsonUtils.toJson(skill.files());
+    try {
+      return mapper.update(
+              skill.ownerId(),
+              skill.id(),
+              skill.name(),
+              skill.description(),
+              skill.skillMd(),
+              filesJson,
+              skill.enabled(),
+              skill.revision(),
+              expectedRevision,
+              skill.updatedAt())
+          == 1;
+    } catch (DuplicateKeyException duplicate) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+  }
+
+  @Override
+  public boolean updateEnabled(String ownerId, String id, boolean enabled, Instant updatedAt) {
+    return mapper.updateEnabled(ownerId, id, enabled, updatedAt) == 1;
+  }
+
+  @Override
+  public boolean delete(String ownerId, String id) {
+    return mapper.delete(ownerId, id) == 1;
+  }
+
+  @Override
+  public Map<String, Boolean> findPreferences(String ownerId) {
+    Map<String, Boolean> preferences = new LinkedHashMap<>();
+    for (AgentSkillPreferenceRow row : mapper.findPreferences(ownerId)) {
+      preferences.put(row.skillId(), row.enabled());
+    }
+    return Map.copyOf(preferences);
+  }
+
+  @Override
+  public void upsertPreference(String ownerId, String skillId, boolean enabled, Instant updatedAt) {
+    mapper.upsertPreference(ownerId, skillId, enabled, updatedAt);
+  }
+}

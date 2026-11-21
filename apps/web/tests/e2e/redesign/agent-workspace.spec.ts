@@ -59,7 +59,6 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       sha256: htmlSha,
       assetId: htmlAssetId,
       sourceKind: 'explicit',
-      promotedCodeArtifactId: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -74,7 +73,6 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       sha256: csvSha,
       assetId: csvAssetId,
       sourceKind: 'auto_scan',
-      promotedCodeArtifactId: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -118,7 +116,6 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     authorization: 1,
     materials: [],
     proposals: [proposal],
-    codeArtifacts: [],
     sandbox: {
       status: 'idle',
       outcome: null,
@@ -187,7 +184,14 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       return json([{ id: convId, title: 'Q3 销售工作台', sequence: 0, attention: [], createdAt: now, updatedAt: now }]);
     if (path === `/api/v1/agent/conversations/${convId}/snapshot`)
       return json({
-        conversation: { id: convId, title: 'Q3 销售工作台', sequence: 0, attention: [], createdAt: now, updatedAt: now },
+        conversation: {
+          id: convId,
+          title: 'Q3 销售工作台',
+          sequence: 0,
+          attention: [],
+          createdAt: now,
+          updatedAt: now,
+        },
         tasks: [taskPayload],
         sequence: 0,
       });

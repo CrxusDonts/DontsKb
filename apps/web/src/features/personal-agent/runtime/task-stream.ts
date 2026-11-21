@@ -39,8 +39,6 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
       'approval',
       'thinking_delta',
       'sandbox_state',
-      'code_artifact_ready',
-      'code_artifact_failed',
       'workspace_checkpointed',
       'workspace_output',
       'sandbox_command',

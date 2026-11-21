@@ -10,7 +10,6 @@ import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
-import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
@@ -89,7 +88,6 @@ final class TaskLifecycle {
     if (EnumSet.of(TaskStatus.QUEUED, TaskStatus.WAITING_CONFIRMATION, TaskStatus.BLOCKED)
         .contains(currentStatus)) {
       approvals.invalidate(id, TaskStatus.CANCELLED.getCode());
-      mapper.invalidateCode(id, row.getGoalRevision());
       mapper.finishTask(id, TaskStatus.CANCELLED.getCode(), null, null);
     } else if (currentStatus == TaskStatus.RUNNING) {
       mapper.stopping(id);
@@ -234,11 +232,14 @@ final class TaskLifecycle {
                   .map(MaterialView::id)
                   .collect(Collectors.toSet()));
     }
-    valid = codeComplete(task, valid);
     TaskStatus status =
         stopping ? TaskStatus.CANCELLED : valid ? TaskStatus.COMPLETED : TaskStatus.BLOCKED;
     String reason =
-        stopping ? null : valid ? null : blocker != null ? blocker : completionFailure(task);
+        stopping
+            ? null
+            : valid
+                ? null
+                : blocker != null ? blocker : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode();
     if (valid) {
       Map<String, Object> completionEvidence =
           Map.of(
@@ -395,7 +396,6 @@ final class TaskLifecycle {
                   ? instruction
                   : row.getGoal() + "\n\n用户引导：" + instruction);
       approvals.invalidate(task, TaskStatus.CANCELLED.getCode());
-      mapper.invalidateCode(task, row.getGoalRevision());
       StreamMessages streamMessages = new StreamMessages(mapper, events);
       streamMessages.close(session.ownerId(), task, row.getConversationId());
       mapper.steer(task, goal, session.digest());
@@ -413,16 +413,6 @@ final class TaskLifecycle {
     TaskView view = taskViews.apply(saved);
     events.append(saved, ConversationEventKind.TASK, new EventPayload(view, null, null));
     return view;
-  }
-
-  private boolean codeComplete(TaskRow task, boolean valid) {
-    return valid && mapper.pendingCode(task.getId(), task.getGoalRevision()) == 0;
-  }
-
-  private String completionFailure(TaskRow task) {
-    return mapper.pendingCode(task.getId(), task.getGoalRevision()) > 0
-        ? SandboxFailureCode.CODE_ARTIFACT_INCOMPLETE.getCode()
-        : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode();
   }
 
   private boolean waitingApproval(

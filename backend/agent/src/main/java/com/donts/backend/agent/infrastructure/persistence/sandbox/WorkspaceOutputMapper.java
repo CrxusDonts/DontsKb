@@ -5,9 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 /**
  * 任务工作区自动采集与主动发布产物 SQL 映射。
@@ -15,14 +13,14 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface WorkspaceOutputMapper {
   @Select(
-      "SELECT id, relative_path, workspace_path, file_name, role, content_type, size, sha256, asset_id, source_kind, promoted_code_artifact_id, created_at, updated_at "
+      "SELECT id, relative_path, workspace_path, file_name, role, content_type, size, sha256, asset_id, source_kind, created_at, updated_at "
           + "FROM agent_workspace_outputs "
           + "WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision} "
           + "ORDER BY CASE WHEN role='output' THEN 0 ELSE 1 END, updated_at DESC, relative_path ASC")
   List<WorkspaceOutputView> list(String ownerId, String taskId, long goalRevision);
 
   @Select(
-      "SELECT id, relative_path, workspace_path, file_name, role, content_type, size, sha256, asset_id, source_kind, promoted_code_artifact_id, created_at, updated_at "
+      "SELECT id, relative_path, workspace_path, file_name, role, content_type, size, sha256, asset_id, source_kind, created_at, updated_at "
           + "FROM agent_workspace_outputs "
           + "WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision} AND relative_path=#{relativePath}")
   WorkspaceOutputView findByPath(
@@ -31,10 +29,10 @@ public interface WorkspaceOutputMapper {
   @Insert(
       "INSERT INTO agent_workspace_outputs("
           + "id, owner_id, conversation_id, task_id, goal_revision, sandbox_run_id, "
-          + "relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id, source_kind, promoted_code_artifact_id, created_at, updated_at"
+          + "relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id, source_kind, created_at, updated_at"
           + ") VALUES("
           + "#{id}, #{ownerId}, #{conversationId}, #{taskId}, #{goalRevision}, #{sandboxRunId}, "
-          + "#{relativePath}, #{workspacePath}, #{role}, #{fileName}, #{contentType}, #{size}, #{sha256}, #{assetId}, #{sourceKind}, #{promotedCodeArtifactId}, #{createdAt}, #{updatedAt}"
+          + "#{relativePath}, #{workspacePath}, #{role}, #{fileName}, #{contentType}, #{size}, #{sha256}, #{assetId}, #{sourceKind}, #{createdAt}, #{updatedAt}"
           + ") ON CONFLICT (task_id, goal_revision, relative_path) DO UPDATE SET "
           + "sandbox_run_id=EXCLUDED.sandbox_run_id, "
           + "role=CASE WHEN agent_workspace_outputs.source_kind='explicit' AND EXCLUDED.source_kind='auto_scan' THEN agent_workspace_outputs.role ELSE EXCLUDED.role END, "
@@ -62,21 +60,6 @@ public interface WorkspaceOutputMapper {
       String sha256,
       String assetId,
       String sourceKind,
-      String promotedCodeArtifactId,
       Instant createdAt,
       Instant updatedAt);
-
-  @Update(
-      "<script>"
-          + "UPDATE agent_workspace_outputs SET promoted_code_artifact_id=#{codeArtifactId}, updated_at=now() "
-          + "WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision} "
-          + "AND relative_path IN "
-          + "<foreach item='path' collection='paths' open='(' separator=',' close=')'>#{path}</foreach>"
-          + "</script>")
-  void markPromoted(
-      @Param("ownerId") String ownerId,
-      @Param("taskId") String taskId,
-      @Param("goalRevision") long goalRevision,
-      @Param("paths") List<String> paths,
-      @Param("codeArtifactId") String codeArtifactId);
 }

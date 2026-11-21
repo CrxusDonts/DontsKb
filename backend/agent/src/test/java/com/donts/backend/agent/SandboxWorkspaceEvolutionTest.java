@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -17,10 +15,10 @@ import com.donts.backend.agent.application.serviceconfig.ToolServiceSettings;
 import com.donts.backend.agent.application.serviceconfig.dto.*;
 import com.donts.backend.agent.application.serviceconfig.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
@@ -284,8 +282,7 @@ class SandboxWorkspaceEvolutionTest {
         .thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     String assetCsvId = "11111111-1111-4111-8111-111111111111";
     String imgId = "22222222-2222-4222-8222-222222222222";
-    when(sandboxes.options(OWNER, TASK_1))
-        .thenReturn(new ExecutionInputs(List.of(assetCsvId), null));
+    when(sandboxes.options(OWNER, TASK_1)).thenReturn(new ExecutionInputs(List.of(assetCsvId)));
     when(assets.read(OWNER, assetCsvId))
         .thenReturn(
             new AssetDownload(
@@ -346,7 +343,6 @@ class SandboxWorkspaceEvolutionTest {
     var workspaceFiles =
         new WorkspaceFiles(
             sandboxes,
-            mock(CodeArtifacts.class),
             beanFactory.getBeanProvider(AssetApi.class),
             beanFactory.getBeanProvider(AssetUploadApi.class),
             taskMaterials,
@@ -440,13 +436,11 @@ class SandboxWorkspaceEvolutionTest {
   }
 
   @Test
-  void workspaceOutputsAutoScansDeduplicatesPublishesAndPromotesWithSynthesizedRequirements() {
+  void workspaceOutputsAutoScansDeduplicatesAndPublishesExplicitly() {
     var outputStore = mock(WorkspaceOutputStore.class);
     var sandboxes = mock(SandboxStore.class);
     var commandStore = mock(SandboxCommandStore.class);
     var history = mock(FencedExecutionHistory.class);
-    var codeArtifacts = mock(CodeArtifacts.class);
-    var availability = mock(SandboxAvailability.class);
     var assetApi = mock(AssetApi.class);
     var uploadApi = mock(AssetUploadApi.class);
 
@@ -474,7 +468,7 @@ class SandboxWorkspaceEvolutionTest {
                   name,
                   mime,
                   (long) bytes.length,
-                  CodeArtifacts.hash(bytes),
+                  ContentDigests.sha256(bytes),
                   null);
             });
 
@@ -488,8 +482,6 @@ class SandboxWorkspaceEvolutionTest {
             sandboxes,
             commandStore,
             history,
-            codeArtifacts,
-            availability,
             beanFactory.getBeanProvider(AssetApi.class),
             beanFactory.getBeanProvider(AssetUploadApi.class),
             Clock.fixed(now, ZoneOffset.UTC));
@@ -524,101 +516,12 @@ class SandboxWorkspaceEvolutionTest {
     assertThat(deduped).isEmpty();
     verify(uploadApi, times(2)).uploadOnce(any(), any(), any(), any(), any(), any());
 
-    // Promote to CodeArtifact synthesizes requirements.txt when missing
-    TaskView task = TaskView.builder().id(TASK_1).conversationId(CONV).goalRevision(1L).build();
-    when(sandboxes.task(OWNER, TASK_1)).thenReturn(Optional.of(task));
-    when(sandboxes.template(OWNER, TASK_1)).thenReturn("tpl-v1");
-    when(sandboxes.latest(OWNER, TASK_1)).thenReturn(Optional.empty());
-    AssetView pyAsset =
-        new AssetView(
-            stored.get("analyze.py").assetId(),
-            "analyze.py",
-            "text/x-python",
-            (long) pyBytes.length,
-            CodeArtifacts.hash(pyBytes),
-            null);
-    AssetView htmlAsset =
-        new AssetView(
-            stored.get("outputs/report.html").assetId(),
-            "report.html",
-            "text/html",
-            (long) htmlBytes.length,
-            CodeArtifacts.hash(htmlBytes),
-            null);
-    when(assetApi.listOwned(eq(OWNER), anyList())).thenReturn(List.of(pyAsset, htmlAsset));
-    var promotedSummary =
-        CodeArtifactSummary.builder()
-            .artifactId("code-art-1")
-            .version(1)
-            .title("销售报表脚本")
-            .entrypoint("analyze.py")
-            .runtime("python")
-            .files(List.of())
-            .build();
-    when(codeArtifacts.promoteFromWorkspace(
-            eq(OWNER),
-            eq(TASK_1),
-            eq(CONV),
-            eq(1L),
-            eq("tpl-v1"),
-            anyString(),
-            anyString(),
-            any(),
-            any()))
-        .thenReturn(promotedSummary);
-
-    var cmd =
-        PromoteCodeArtifactCommand.builder()
-            .operationId(UUID.randomUUID().toString())
-            .title("销售报表脚本")
-            .entrypoint("analyze.py")
-            .runtime("python")
-            .paths(List.of("analyze.py", "outputs/report.html"))
-            .build();
-    CodeArtifactSummary result = outputs.promoteToCodeArtifact(OWNER, TASK_1, cmd);
-    assertThat(result.artifactId()).isEqualTo("code-art-1");
-    verify(codeArtifacts)
-        .promoteFromWorkspace(
-            eq(OWNER),
-            eq(TASK_1),
-            eq(CONV),
-            eq(1L),
-            eq("tpl-v1"),
-            anyString(),
-            eq(cmd.operationId()),
-            argThat(
-                manifest ->
-                    manifest.files().stream()
-                        .anyMatch(f -> "requirements.txt".equals(f.relativePath()))),
-            argThat(
-                delivered ->
-                    delivered.stream().anyMatch(f -> "requirements.txt".equals(f.relativePath()))));
-    verify(outputStore)
-        .markPromoted(
-            OWNER, TASK_1, 1L, List.of("analyze.py", "outputs/report.html"), "code-art-1");
-
-    // Promote title validation rejects >200 code points and control characters
-    var tooLong =
-        PromoteCodeArtifactCommand.builder()
-            .operationId(UUID.randomUUID().toString())
-            .title("长".repeat(201))
-            .entrypoint("analyze.py")
-            .runtime("python")
-            .paths(List.of("analyze.py"))
-            .build();
-    assertThatThrownBy(() -> outputs.promoteToCodeArtifact(OWNER, TASK_1, tooLong))
-        .isInstanceOf(BusinessException.class)
-        .extracting(e -> ((BusinessException) e).getCode())
-        .isEqualTo(ErrorCode.INVALID_INPUT);
-    var controlChar =
-        PromoteCodeArtifactCommand.builder()
-            .operationId(UUID.randomUUID().toString())
-            .title("bad\ntitle")
-            .entrypoint("analyze.py")
-            .runtime("python")
-            .paths(List.of("analyze.py"))
-            .build();
-    assertThatThrownBy(() -> outputs.promoteToCodeArtifact(OWNER, TASK_1, controlChar))
+    // Explicit publish updates sourceKind to explicit and rejects read-only skills/ path
+    WorkspaceOutputView published =
+        outputs.publishExplicit(lease, "srun-1", "outputs/report.html", htmlBytes);
+    assertThat(published.sourceKind()).isEqualTo(WorkspaceOutputs.SOURCE_EXPLICIT);
+    assertThatThrownBy(
+            () -> outputs.publishExplicit(lease, "srun-1", "skills/demo/SKILL.md", htmlBytes))
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getCode())
         .isEqualTo(ErrorCode.INVALID_INPUT);

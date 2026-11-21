@@ -1,0 +1,165 @@
+package com.donts.backend.agent.infrastructure.engine.skill;
+
+import com.donts.backend.agent.application.skill.AgentSkills;
+import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
+import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.skill.AgentSkill;
+import io.agentscope.core.skill.repository.AgentSkillRepositoryInfo;
+import io.agentscope.core.skill.repository.RuntimeContextSkillRepository;
+import io.agentscope.harness.agent.skill.LazyResourceCapable;
+import io.agentscope.harness.agent.skill.SkillResources;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 单次任务绑定的标准 Agent Skills 仓库，普通任务与沙箱任务共用；校验可信 ownerId 并懒读取 SKILL.md 与附带文件。
+ */
+@RequiredArgsConstructor
+public final class UserSkillRepository
+    implements RuntimeContextSkillRepository, LazyResourceCapable {
+  /** 技能主文件的标准路径名。 */
+  private static final String MAIN = "SKILL.md";
+
+  /** 技能应用服务（用于按需读取内置与用户技能正文）。 */
+  private final AgentSkills skills;
+
+  /** 本次任务的可信账号标识。 */
+  private final String ownerId;
+
+  /** 任务准入时冻结的技能目录。 */
+  private final List<FrozenSkill> frozen;
+
+  /** 本次任务是否启用了沙箱环境。 */
+  private final boolean sandboxEnabled;
+
+  @Override
+  public List<AgentSkill> getAllSkills(RuntimeContext context) {
+    if (context == null || !ownerId.equals(context.getUserId())) {
+      return List.of();
+    }
+    List<AgentSkill> result = new ArrayList<>(frozen.size());
+    for (FrozenSkill item : frozen) {
+      String description = item.description();
+      AgentSkill skill =
+          new AgentSkill(item.name(), description, description, Map.of(), getSource());
+      result.add(skill);
+    }
+    return List.copyOf(result);
+  }
+
+  @Override
+  public SkillResources resourcesFor(String name, RuntimeContext context) {
+    if (context == null || !ownerId.equals(context.getUserId()) || name == null) {
+      return SkillResources.empty();
+    }
+    Optional<FrozenSkill> matched =
+        frozen.stream().filter(item -> item.name().equals(name)).findFirst();
+    if (matched.isEmpty()) {
+      return SkillResources.empty();
+    }
+    FrozenSkill target = matched.get();
+    return new SkillResources() {
+      @Override
+      public Optional<String> read(String path) {
+        if (path == null || path.isBlank()) {
+          return Optional.empty();
+        }
+        Optional<AgentSkillDetail> resolved = skills.resolveForRuntime(ownerId, target);
+        if (resolved.isEmpty()) {
+          return Optional.empty();
+        }
+        AgentSkillDetail detail = resolved.get();
+        if (MAIN.equals(path)) {
+          String body = detail.skillMd();
+          if (sandboxEnabled && target.hasFiles()) {
+            body = body + "\n\n> 沙箱只读附带文件目录：/home/user/workspace/skills/" + target.name() + "/\n";
+          }
+          return Optional.of(body);
+        }
+        for (AgentSkillFile file : detail.files()) {
+          if (file.path().equals(path)) {
+            return Optional.of(file.content());
+          }
+        }
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<byte[]> readBinary(String path) {
+        return read(path).map(text -> text.getBytes(StandardCharsets.UTF_8));
+      }
+
+      @Override
+      public List<String> list() {
+        Optional<AgentSkillDetail> resolved = skills.resolveForRuntime(ownerId, target);
+        if (resolved.isEmpty()) {
+          return List.of();
+        }
+        List<String> paths = new ArrayList<>();
+        paths.add(MAIN);
+        for (AgentSkillFile file : resolved.get().files()) {
+          paths.add(file.path());
+        }
+        return List.copyOf(paths);
+      }
+    };
+  }
+
+  @Override
+  public List<AgentSkill> getAllSkills() {
+    return List.of();
+  }
+
+  @Override
+  public AgentSkill getSkill(String name) {
+    return null;
+  }
+
+  @Override
+  public List<String> getAllSkillNames() {
+    return List.of();
+  }
+
+  @Override
+  public boolean save(List<AgentSkill> values, boolean force) {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public boolean delete(String name) {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public boolean skillExists(String name) {
+    return false;
+  }
+
+  @Override
+  public AgentSkillRepositoryInfo getRepositoryInfo() {
+    return new AgentSkillRepositoryInfo("dontskb-skills", "agent-skills-v1", false);
+  }
+
+  @Override
+  public String getSource() {
+    return "dontskb-agent-skills-v1";
+  }
+
+  @Override
+  public boolean isWriteable() {
+    return false;
+  }
+
+  @Override
+  public void setWriteable(boolean enabled) {
+    if (enabled) {
+      throw new UnsupportedOperationException();
+    }
+  }
+}

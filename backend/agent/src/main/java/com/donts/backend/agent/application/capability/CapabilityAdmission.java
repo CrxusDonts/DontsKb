@@ -3,8 +3,6 @@ package com.donts.backend.agent.application.capability;
 import com.donts.backend.agent.application.capability.dto.FrozenMcpScope;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
-import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
-import com.donts.backend.agent.application.codeskill.port.CodeSkillStore;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.mcp.dto.McpGrantScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -12,6 +10,8 @@ import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
+import com.donts.backend.agent.application.skill.AgentSkills;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
@@ -22,7 +22,6 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -42,8 +41,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
   /** 沙箱配置。 */
   private final SandboxAvailability sandbox;
 
-  /** 已发布个人技能。 */
-  private final CodeSkillStore skills;
+  /** 标准 Agent Skills 服务。 */
+  private final AgentSkills skills;
 
   /** 图形渲染环境。 */
   private final ToolServiceConnections connections;
@@ -57,7 +56,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       String taskId,
       TaskKind kind,
       ExecutionInputs inputs,
-      String template) {
+      String template,
+      List<String> requestedSkillIds) {
     if (kind != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -68,7 +68,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
         connections.freeze(session.ownerId(), taskId, ToolServiceProvider.TAVILY);
     boolean sandboxEnabled = e2b.isPresent() && sandbox.available(session.ownerId());
     Set<String> artifactKinds = artifactKinds(e2b.isPresent());
-    List<CodeSkillView> frozenSkills = frozenSkills(session, sandboxEnabled, template);
+    List<FrozenSkill> frozenSkills = skills.freezeForTask(session.ownerId(), requestedSkillIds);
     Set<String> names =
         admittedTools(scopes, search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
     Set<String> asks = new HashSet<>(AgentToolNames.WRITES);
@@ -91,6 +91,20 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     store.insert(session.ownerId(), snapshot);
   }
 
+  @Override
+  public List<String> pinnedSkillIds(String ownerId, String taskId) {
+    return store
+        .find(ownerId, taskId)
+        .map(
+            snapshot ->
+                snapshot.skills().stream()
+                    .filter(FrozenSkill::pinned)
+                    .map(FrozenSkill::id)
+                    .sorted()
+                    .toList())
+        .orElse(List.of());
+  }
+
   private Set<String> artifactKinds(boolean e2bAvailable) {
     if (uploads.getIfAvailable() == null) {
       return Set.of();
@@ -98,22 +112,12 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     return e2bAvailable ? Set.copyOf(ArtifactKind.CODES) : Set.of(ARTIFACT_HTML);
   }
 
-  private List<CodeSkillView> frozenSkills(
-      SessionReference session, boolean sandboxEnabled, String template) {
-    if (!sandboxEnabled) {
-      return List.of();
-    }
-    return skills.active(session.ownerId()).stream()
-        .filter(s -> Objects.equals(template, s.templateId()))
-        .toList();
-  }
-
   private Set<String> admittedTools(
       List<FrozenMcpScope> scopes,
       boolean searchEnabled,
       boolean sandboxEnabled,
       Set<String> artifactKinds,
-      List<CodeSkillView> frozenSkills) {
+      List<FrozenSkill> frozenSkills) {
     boolean read =
         scopes.stream().anyMatch(s -> McpGrantScope.READ_ONLY.getCode().equals(s.resourceScope()));
     boolean action =
@@ -133,9 +137,9 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     }
     if (sandboxEnabled) {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
-      if (frozenSkills.isEmpty()) {
-        names.remove(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
-      }
+    }
+    if (!frozenSkills.isEmpty()) {
+      names.add(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
     }
     if (artifactKinds.isEmpty()) {
       names.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_BASE_NAMES);

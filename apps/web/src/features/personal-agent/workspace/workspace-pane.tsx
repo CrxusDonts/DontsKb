@@ -3,7 +3,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { LoaderCircle, LocateFixed, PanelRightClose } from 'lucide-react';
-import type { CodeArtifact, CodeArtifactApi } from '../code/code-artifact-api';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTerminalTab } from './files-terminal-tab';
 import { InputsTab } from './inputs-tab';
@@ -35,10 +34,7 @@ export interface WorkspacePaneProps {
   loadingWorkspace?: boolean | undefined;
   internetEnabled?: boolean | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
-  codeApi?: CodeArtifactApi | undefined;
-  approvalScope?: string | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
-  onPromoteSkill?: ((output: WorkspaceOutputItem) => Promise<CodeArtifact | null>) | undefined;
 }
 
 export function WorkspacePane({
@@ -57,10 +53,7 @@ export function WorkspacePane({
   loadingWorkspace,
   internetEnabled,
   readMaterial,
-  codeApi,
-  approvalScope,
   onArticleAction,
-  onPromoteSkill,
 }: WorkspacePaneProps) {
   const current =
     (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ?? tasks.at(-1) ?? null;
@@ -145,12 +138,7 @@ export function WorkspacePane({
                   </>
                 )}
                 <Tooltip content="收起工作台">
-                  <IconButton
-                    size="sm"
-                    label="收起工作台"
-                    icon={<PanelRightClose aria-hidden />}
-                    onClick={onClose}
-                  />
+                  <IconButton size="sm" label="收起工作台" icon={<PanelRightClose aria-hidden />} onClick={onClose} />
                 </Tooltip>
               </div>
             </div>
@@ -172,10 +160,7 @@ export function WorkspacePane({
               onOpenFilesTab={() => onTabChange('files')}
               workspaceFileCount={workspaceFileCount}
               sourceFileCount={sourceFileCount}
-              codeApi={codeApi}
-              approvalScope={approvalScope}
               onArticleAction={onArticleAction}
-              onPromoteSkill={onPromoteSkill}
             />
           </TabsContent>
 

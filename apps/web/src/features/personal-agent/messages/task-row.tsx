@@ -1,11 +1,9 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { CodeArtifactApi } from '../code/code-artifact-api';
-import type { ReuseCodeArtifact } from '../code/code-artifact-card';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -36,8 +34,6 @@ export function TaskRow({
   refreshAfterWrite,
   beforeConfirm,
   onAdjust,
-  codeApi,
-  onReuse,
   onRestartCapture,
   onReadCaptureText,
   onOpenWorkspaceOutput,
@@ -47,8 +43,6 @@ export function TaskRow({
   isLatest = false,
 }: {
   task: PersonalTask;
-  codeApi?: CodeArtifactApi | undefined;
-  onReuse?: ReuseCodeArtifact | undefined;
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: (() => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
@@ -118,9 +112,7 @@ export function TaskRow({
       <TaskMessage
         task={task}
         executionApi={proposalApi}
-        codeApi={codeApi}
         approvalScope={approvalScope}
-        onReuse={onReuse}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         activeWorkspaceOutputId={activeWorkspaceOutputId}
@@ -348,7 +340,6 @@ export function TaskRow({
                     {sandboxStatusLabels[task.sandbox.status] ?? '执行状态暂不可用'} ·{' '}
                     {task.sandbox.resumable ? '工作区检查点可恢复' : '没有可恢复的工作区检查点'}
                   </p>
-                  <p className="text-xs text-kb-fg-muted">已发布的代码作品独立保存，可在新任务中再次使用。</p>
                 </section>
               )}
               <section>

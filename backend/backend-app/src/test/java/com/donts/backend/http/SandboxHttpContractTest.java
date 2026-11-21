@@ -6,12 +6,8 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.donts.backend.agent.application.codeartifact.*;
-import com.donts.backend.agent.application.codeartifact.dto.*;
-import com.donts.backend.agent.application.codeartifact.port.CodeArtifactStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.task.AgentService;
-import com.donts.backend.agent.interfaces.http.codeartifact.CodeArtifactController;
 import com.donts.backend.agent.interfaces.http.conversation.AgentController;
 import com.donts.backend.agent.interfaces.http.sandbox.SandboxController;
 import com.donts.backend.asset.api.*;
@@ -31,11 +27,7 @@ class SandboxHttpContractTest {
   final SandboxAvailability availability = mock(SandboxAvailability.class);
   final com.donts.backend.agent.application.task.ExecutionPolicies executionPolicies =
       mock(com.donts.backend.agent.application.task.ExecutionPolicies.class);
-  final CodeArtifactStore store = mock(CodeArtifactStore.class);
-  final CodeArtifacts code = mock(CodeArtifacts.class);
   final AgentService agent = mock(AgentService.class);
-  final com.donts.backend.agent.application.codeskill.port.CodeSkillStore skillStore =
-      mock(com.donts.backend.agent.application.codeskill.port.CodeSkillStore.class);
   final MockMvc mvc;
 
   SandboxHttpContractTest() {
@@ -55,15 +47,7 @@ class SandboxHttpContractTest {
                     factory.getBeanProvider(AssetUploadApi.class),
                     factory.getBeanProvider(AssetMaintenanceApi.class),
                     executionPolicies),
-                new CodeArtifactController(new CodeArtifactQuery(store, code), identity),
-                new AgentController(agent),
-                new com.donts.backend.agent.interfaces.http.codeskill.CodeSkillController(
-                    new com.donts.backend.agent.application.codeskill.CodeSkills(
-                        skillStore,
-                        code,
-                        mock(com.donts.backend.agent.application.sandbox.SandboxRuns.class),
-                        java.time.Clock.systemUTC()),
-                    identity))
+                new AgentController(agent))
             .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
             .setControllerAdvice(new ApiErrors(), new RequestBodyLimit())
             .build();
@@ -80,27 +64,6 @@ class SandboxHttpContractTest {
                         + "\",\"goal\":\"画图\",\"sandbox\":{\"enabled\":true}}"))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(agent);
-  }
-
-  @Test
-  void namedSkillLookupIncludesRevokedRevisionWithoutListingOtherSkills() throws Exception {
-    when(identity.capture()).thenReturn(new ExecutionIdentity.SessionReference("owner", "digest"));
-    var revoked =
-        com.donts.backend.agent.application.codeskill.dto.CodeSkillView.builder()
-            .id("skill")
-            .name("chart")
-            .status("revoked")
-            .revision(2)
-            .build();
-    when(skillStore.named("owner", "chart")).thenReturn(Optional.of(revoked));
-    mvc.perform(get("/api/v1/agent/code-skills").param("name", "chart"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.length()").value(1))
-        .andExpect(jsonPath("$.data[0].status").value("revoked"))
-        .andExpect(jsonPath("$.data[0].revision").value(2));
-    verify(skillStore, never()).active(any());
-    mvc.perform(get("/api/v1/agent/code-skills").param("name", "../other"))
-        .andExpect(status().isBadRequest());
   }
 
   @Test
@@ -135,19 +98,6 @@ class SandboxHttpContractTest {
   }
 
   @Test
-  void otherOwnerVersionIsNotFoundAndCursorLimitsAreChecked() throws Exception {
-    when(identity.capture()).thenReturn(new ExecutionIdentity.SessionReference("owner", "digest"));
-    String id = UUID.randomUUID().toString();
-    when(code.get(eq("owner"), any())).thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
-    mvc.perform(get("/api/v1/agent/code-artifacts/" + id + "/versions/1"))
-        .andExpect(status().isNotFound());
-    mvc.perform(get("/api/v1/agent/code-artifacts").param("limit", "51"))
-        .andExpect(status().isBadRequest());
-    mvc.perform(get("/api/v1/agent/code-artifacts").param("cursor", "../owner"))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
   void sandboxFieldsAreStrictAndExplicitAdmissionIsPassedToApplication() throws Exception {
     mvc.perform(
             post("/api/v1/agent/conversations/test/tasks")
@@ -164,7 +114,7 @@ class SandboxHttpContractTest {
                 .content(
                     "{\"operationId\":\""
                         + UUID.randomUUID()
-                        + "\",\"goal\":\"compute\",\"executionInputs\":{}}"))
+                        + "\",\"goal\":\"compute\",\"executionInputs\":{},\"skillIds\":[\"builtin:data-analysis-chart\"]}"))
         .andExpect(status().isAccepted());
     verify(agent)
         .submit(
@@ -176,6 +126,7 @@ class SandboxHttpContractTest {
             isNull(),
             argThat(options -> options.inputAssetIds().isEmpty()),
             isNull(),
-            isNull());
+            isNull(),
+            eq(List.of("builtin:data-analysis-chart")));
   }
 }

@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.TaskView;
@@ -150,13 +151,40 @@ public class AgentService {
       ExecutionInputs executionInputs,
       Long expectedSelectionRevision,
       DocumentWorkflowInput workflow) {
+    return submit(
+        id,
+        operationId,
+        goal,
+        kind,
+        contextDocumentIds,
+        contextCaptureIds,
+        executionInputs,
+        expectedSelectionRevision,
+        workflow,
+        List.of());
+  }
+
+  public TaskView submit(
+      String id,
+      String operationId,
+      String goal,
+      String kind,
+      List<String> contextDocumentIds,
+      List<String> contextCaptureIds,
+      ExecutionInputs executionInputs,
+      Long expectedSelectionRevision,
+      DocumentWorkflowInput workflow,
+      List<String> skillIds) {
     ExecutionInputs options = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
+    List<String> normalizedSkillIds = AgentSkills.normalizeTaskSkillIds(skillIds);
     // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
     SessionReference session = identity.capture();
     TaskSubmission submission =
         TaskSubmission.normalize(operationId, goal, kind, contextDocumentIds, contextCaptureIds);
     if (workflow != null) {
-      if (!submission.contextIds().isEmpty() || !options.equals(ExecutionInputs.empty())) {
+      if (!submission.contextIds().isEmpty()
+          || !options.equals(ExecutionInputs.empty())
+          || !normalizedSkillIds.isEmpty()) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       return submitWorkflow(
@@ -173,7 +201,9 @@ public class AgentService {
             submission.kind(),
             submission.contextIds(),
             options,
-            expectedSelectionRevision);
+            expectedSelectionRevision,
+            null,
+            normalizedSkillIds);
     if (existing.isPresent()) {
       return existing.get();
     }
@@ -192,7 +222,9 @@ public class AgentService {
         submission.kind(),
         context,
         options,
-        expectedSelectionRevision);
+        expectedSelectionRevision,
+        null,
+        normalizedSkillIds);
   }
 
   private TaskView submitWorkflow(

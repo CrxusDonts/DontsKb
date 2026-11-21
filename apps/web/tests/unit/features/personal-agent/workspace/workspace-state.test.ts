@@ -1,6 +1,11 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { describe, expect, it } from 'vitest';
-import { applyTaskEvent, type PersonalTask, type TaskEvent, type TaskSnapshot } from '../../../../../src/features/personal-agent/runtime/task-stream';
+import {
+  applyTaskEvent,
+  type PersonalTask,
+  type TaskEvent,
+  type TaskSnapshot,
+} from '../../../../../src/features/personal-agent/runtime/task-stream';
 import {
   buildWorkspaceTaskData,
   computeAutoOpenSignature,
@@ -26,7 +31,6 @@ function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
     authorization: 1,
     materials: [],
     proposals: [],
-    codeArtifacts: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -62,7 +66,6 @@ describe('workspace-state and SSE workspace events', () => {
       sha256: 'a'.repeat(64),
       assetId: 'asset-html-1',
       sourceKind: 'explicit',
-      promotedCodeArtifactId: null,
       createdAt: '2026-11-20T00:00:01Z',
       updatedAt: '2026-11-20T00:00:01Z',
     };
@@ -79,7 +82,6 @@ describe('workspace-state and SSE workspace events', () => {
         sandbox: {
           kind: 'workspace_output',
           state: null,
-          artifact: null,
           checkpointId: null,
           code: null,
           output,
@@ -116,7 +118,6 @@ describe('workspace-state and SSE workspace events', () => {
         sandbox: {
           kind: 'sandbox_command',
           state: null,
-          artifact: null,
           checkpointId: null,
           code: null,
           command,
@@ -157,7 +158,6 @@ describe('workspace-state and SSE workspace events', () => {
           sha256: '1'.repeat(64),
           assetId: 'asset-src',
           sourceKind: 'auto_scan',
-          promotedCodeArtifactId: null,
           createdAt: '2026-11-20T00:00:00Z',
           updatedAt: '2026-11-20T00:00:00Z',
         },
@@ -172,7 +172,6 @@ describe('workspace-state and SSE workspace events', () => {
           sha256: '4'.repeat(64),
           assetId: 'asset-src-explicit',
           sourceKind: 'explicit',
-          promotedCodeArtifactId: null,
           createdAt: '2026-11-20T00:00:00Z',
           updatedAt: '2026-11-20T00:00:00Z',
         },
@@ -187,7 +186,6 @@ describe('workspace-state and SSE workspace events', () => {
           sha256: '2'.repeat(64),
           assetId: 'asset-csv',
           sourceKind: 'auto_scan',
-          promotedCodeArtifactId: null,
           createdAt: '2026-11-20T00:00:00Z',
           updatedAt: '2026-11-20T00:00:00Z',
         },
@@ -202,7 +200,6 @@ describe('workspace-state and SSE workspace events', () => {
           sha256: '3'.repeat(64),
           assetId: 'asset-html',
           sourceKind: 'explicit',
-          promotedCodeArtifactId: null,
           createdAt: '2026-11-20T00:00:00Z',
           updatedAt: '2026-11-20T00:00:00Z',
         },
@@ -212,7 +209,7 @@ describe('workspace-state and SSE workspace events', () => {
     // Explicit outputs & explicit sources + role=output stay in primary outputs; auto_scan scratch script does not.
     expect(model.outputs.map(o => o.id)).toEqual(['out-explicit', 'src-explicit', 'out-auto']);
     expect(countWorkspaceItems(model)).toBe(3);
-    // Auto-scanned scratch script remains in files for "文件与终端" and "另存为可复用技能".
+    // Auto-scanned scratch script remains in files for "文件与终端".
     expect(model.files.find(f => f.path === 'draw_arch.py')).toMatchObject({
       area: 'workspace',
       role: 'source',
@@ -276,7 +273,6 @@ describe('workspace-state and SSE workspace events', () => {
       sha256: 'f'.repeat(64),
       assetId: 'asset-a',
       sourceKind: 'auto_scan',
-      promotedCodeArtifactId: null,
       createdAt: '2026-11-20T00:00:00Z',
       updatedAt: '2026-11-20T00:00:00Z',
     };

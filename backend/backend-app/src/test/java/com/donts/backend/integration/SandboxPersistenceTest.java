@@ -2,9 +2,7 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
-import com.donts.backend.agent.infrastructure.persistence.codeartifact.*;
 import com.donts.backend.agent.infrastructure.persistence.sandbox.*;
 import java.sql.*;
 import java.time.Instant;
@@ -85,10 +83,7 @@ class SandboxPersistenceTest {
     config.setArgNameBasedConstructorAutoMapping(true);
     config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
     config.addMapper(SandboxMapper.class);
-    config.addMapper(CodeArtifactMapper.class);
     var sessions = new SqlSessionFactoryBuilder().build(config);
-    String artifact = UUID.randomUUID().toString();
-    String draft = UUID.randomUUID().toString();
     try (var session = sessions.openSession(true)) {
       var sandboxes =
           new MybatisSandboxStore(
@@ -100,7 +95,7 @@ class SandboxPersistenceTest {
                   session.getMapper(
                       com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class),
                   new com.donts.backend.agent.infrastructure.events.EventSignal()));
-      sandboxes.admit(owner, task, new ExecutionInputs(List.of(), null), "fixed-template");
+      sandboxes.admit(owner, task, ExecutionInputs.empty(), "fixed-template");
       assertThat(sandboxes.options(owner, task)).isEqualTo(ExecutionInputs.empty());
       assertThat(sandboxes.options(other, task)).isEqualTo(ExecutionInputs.empty());
       var sandbox =
@@ -264,51 +259,8 @@ class SandboxPersistenceTest {
         assertThat(limits.getInt(1)).isEqualTo(300000);
         assertThat(limits.getInt(2)).isEqualTo(600000);
       }
-      var store = new MybatisCodeArtifactStore(session.getMapper(CodeArtifactMapper.class));
-      store.create(new CodeArtifactHeader(artifact, owner, "plot", 0, 0));
-      assertThat(store.allocate(owner, artifact)).isEqualTo(1);
-      assertThat(store.allocate(owner, artifact)).isEqualTo(2);
-      var manifest =
-          CodeArtifactManifest.builder()
-              .title("plot")
-              .entrypoint("main.py")
-              .runtime("python")
-              .templateId("fixed-template")
-              .files(
-                  List.of(
-                      new CodeArtifactFile(CodeFileRole.SOURCE, "main.py", "main.py", null, null),
-                      new CodeArtifactFile(
-                          CodeFileRole.ENVIRONMENT, "runtime.json", "runtime.json", null, null)))
-              .build();
-      var version =
-          CodeArtifactVersion.builder()
-              .id(draft)
-              .ownerId(owner)
-              .taskId(task)
-              .conversationId(conv)
-              .runId(run)
-              .goalRevision(1)
-              .artifactId(artifact)
-              .version(1)
-              .baseVersion(0)
-              .manifest(manifest)
-              .manifestHash("a".repeat(64))
-              .files(manifest.files())
-              .state("preparing")
-              .executionStatus("not_run")
-              .createdAt(Instant.now())
-              .build();
-      store.insert(version);
-      store.bindOperation(owner, task, "prepare", "hash", draft);
-      assertThat(store.version(other, new CodeArtifactRef(artifact, 1))).isEmpty();
-      assertThat(store.advance(owner, artifact, 0, 1, "first")).isTrue();
-      assertThat(store.advance(owner, artifact, 0, 2, "conflict")).isFalse();
-      assertThat(store.operationHash(owner, task, "prepare")).isEqualTo("hash");
     }
     try (var reopened = sessions.openSession(true)) {
-      var store = new MybatisCodeArtifactStore(reopened.getMapper(CodeArtifactMapper.class));
-      assertThat(store.operation(owner, task, "prepare").orElseThrow().id()).isEqualTo(draft);
-      assertThat(store.header(owner, artifact, false).orElseThrow().latestVersion()).isEqualTo(1);
       assertThat(
               new MybatisSandboxStore(
                       reopened.getMapper(SandboxMapper.class),
@@ -569,15 +521,6 @@ class SandboxPersistenceTest {
       assertThat(listed.get(1).relativePath()).isEqualTo("main.py");
       assertThat(outputs.list(other, task, 1)).isEmpty();
       assertThat(outputs.findByPath(owner, task, 1, "outputs/chart.png")).isPresent();
-      String promotedArtifact = UUID.randomUUID().toString();
-      outputs.markPromoted(
-          owner, task, 1, List.of("outputs/chart.png", "main.py"), promotedArtifact);
-      assertThat(
-              outputs
-                  .findByPath(owner, task, 1, "outputs/chart.png")
-                  .orElseThrow()
-                  .promotedCodeArtifactId())
-          .isEqualTo(promotedArtifact);
 
       var taskRow = agentMapper.task(owner, task);
       var outputEvent =

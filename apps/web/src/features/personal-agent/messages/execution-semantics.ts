@@ -46,7 +46,6 @@ const WORKSPACE_FILE_TOOLS = new Set([
   'write_file',
   'edit_file',
   'read_file',
-  'deliver_artifact',
   'publish_workspace_output',
   'inspect_sandbox_image',
 ]);
@@ -68,8 +67,7 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
     normalized === 'tavily_search' ||
     normalized === 'search_knowledge' ||
     normalized === 'grep_files' ||
-    normalized === 'glob_files' ||
-    normalized === 'find_code_artifacts'
+    normalized === 'glob_files'
   ) {
     category = 'search';
   } else if (
@@ -90,13 +88,9 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
     normalized === 'write_file' ||
     normalized === 'edit_file' ||
     normalized === 'read_file' ||
-    normalized === 'deliver_artifact' ||
     normalized === 'publish_workspace_output' ||
     normalized === 'list_files' ||
-    normalized === 'sync_materials_to_sandbox' ||
-    normalized === 'prepare_code_artifact' ||
-    normalized === 'commit_code_artifact' ||
-    normalized === 'load_code_artifact'
+    normalized === 'sync_materials_to_sandbox'
   ) {
     category = 'file-code';
   } else if (normalized === 'execute') {
@@ -319,11 +313,7 @@ export interface GenericDetailView {
   diagnostics: DiagnosticEntry[];
 }
 
-export type ParsedExecutionDetail =
-  | TerminalDetailView
-  | FileDetailView
-  | SearchDetailView
-  | GenericDetailView;
+export type ParsedExecutionDetail = TerminalDetailView | FileDetailView | SearchDetailView | GenericDetailView;
 
 export function parseExecutionDetail(
   toolName: string,

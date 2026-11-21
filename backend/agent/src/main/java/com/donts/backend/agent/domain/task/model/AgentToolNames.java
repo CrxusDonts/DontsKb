@@ -27,22 +27,7 @@ public final class AgentToolNames {
   /** 远端受控代码执行工具。 */
   public static final String EXECUTE = "execute";
 
-  /** 远端框架交付工具。 */
-  public static final String DELIVER_ARTIFACT = "deliver_artifact";
-
-  /** 准备代码作品工具。 */
-  public static final String PREPARE_CODE_ARTIFACT = "prepare_code_artifact";
-
-  /** 提交代码作品工具。 */
-  public static final String COMMIT_CODE_ARTIFACT = "commit_code_artifact";
-
-  /** 查询代码作品工具。 */
-  public static final String FIND_CODE_ARTIFACTS = "find_code_artifacts";
-
-  /** 装载代码作品工具。 */
-  public static final String LOAD_CODE_ARTIFACT = "load_code_artifact";
-
-  /** 加载个人技能工具。 */
+  /** 加载 Agent Skill 工具。 */
   public static final String LOAD_SKILL_THROUGH_PATH = "load_skill_through_path";
 
   /** 主动将沙箱文件推送至右侧工作台产物视图。 */
@@ -120,17 +105,9 @@ public final class AgentToolNames {
   /** 提交文章候选审批工具。 */
   public static final String APPLY_DOCUMENT_CANDIDATE = "apply_document_candidate";
 
-  /** 框架在远端文件系统上注册的八个工具。 */
+  /** 框架在远端文件系统上注册的七个工具。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
-      Set.of(
-          READ_FILE,
-          WRITE_FILE,
-          EDIT_FILE,
-          GREP_FILES,
-          GLOB_FILES,
-          LIST_FILES,
-          EXECUTE,
-          DELIVER_ARTIFACT);
+      Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE);
 
   /** 通用任务按需使用的受限远端工具目录。 */
   public static final Set<String> SANDBOX_NAMES =
@@ -142,12 +119,6 @@ public final class AgentToolNames {
           GLOB_FILES,
           LIST_FILES,
           EXECUTE,
-          DELIVER_ARTIFACT,
-          PREPARE_CODE_ARTIFACT,
-          COMMIT_CODE_ARTIFACT,
-          FIND_CODE_ARTIFACTS,
-          LOAD_CODE_ARTIFACT,
-          LOAD_SKILL_THROUGH_PATH,
           PUBLISH_WORKSPACE_OUTPUT,
           SYNC_MATERIALS_TO_SANDBOX,
           INSPECT_SANDBOX_IMAGE);

@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactManifest;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -24,10 +22,7 @@ import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
-import com.donts.backend.agent.infrastructure.engine.sandbox.CodeArtifactTools;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
-import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
@@ -77,38 +72,6 @@ class StructuredToolHarnessTest {
                   .build())
           .previousOutput("")
           .build();
-
-  @Test
-  void manifestTraversesModelToolLoopAndLegacyStringStillReplays() {
-    CodeArtifacts code = mock(CodeArtifacts.class);
-    CodeArtifactTools tools =
-        new CodeArtifactTools(code, mock(WorkspaceFiles.class), Schedulers.immediate());
-    ManagedSandbox sandbox = mock(ManagedSandbox.class);
-    Map<String, Object> manifest =
-        Map.of(
-            "title",
-            "demo",
-            "entrypoint",
-            "main.py",
-            "runtime",
-            "python",
-            "files",
-            List.of(
-                Map.of("role", "source", "relativePath", "main.py", "workspacePath", "main.py"),
-                Map.of(
-                    "role",
-                    "environment",
-                    "relativePath",
-                    "requirements.txt",
-                    "workspacePath",
-                    "requirements.txt")));
-    Toolkit toolkit = tools.attachV2(new Toolkit(), lease, sandbox, () -> true, ignored -> {});
-    Map<String, Object> input = Map.of("manifest", manifest);
-    assertThat(run(toolkit, call("prepare_code_artifact", input), Set.of()))
-        .anyMatch(AgentResultEvent.class::isInstance);
-    assertThat(workspace.resolve("owner/agents/contract/sessions/run.jsonl")).isRegularFile();
-    verify(code, times(1)).reserve(eq(lease), any(CodeArtifactManifest.class), eq("call"), eq(0));
-  }
 
   @Test
   void queryObjectTraversesHarnessAndLegacyJsonReplays() {
@@ -217,18 +180,7 @@ class StructuredToolHarnessTest {
   }
 
   @Test
-  void legacyManifestFieldIsNotAccepted() {
-    var tools =
-        new CodeArtifactTools(
-            mock(CodeArtifacts.class), mock(WorkspaceFiles.class), Schedulers.immediate());
-    var toolkit =
-        tools.attachV2(new Toolkit(), lease, mock(ManagedSandbox.class), () -> true, ignored -> {});
-    assertThat(toolkit.getTool("prepare_code_artifact").getParameters().toString())
-        .doesNotContain("manifestJson");
-  }
-
-  @Test
-  void retiredFieldsCannotReachMcpOrSandboxEvenWhenCurrentObjectsAreAlsoPresent() {
+  void retiredFieldsCannotReachMcpEvenWhenCurrentObjectsAreAlsoPresent() {
     var connections = mock(McpConnectionStore.class);
     var gateway = mock(McpGateway.class);
     var approvals = mock(ApprovalService.class);
@@ -259,20 +211,7 @@ class StructuredToolHarnessTest {
             "connectionId", "c", "tool", "write", "args", Map.of(), "argsJson", "{}");
     assertThatThrownBy(() -> actions.prepare(lease, call(McpActionTools.PREPARE, action)))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-    var code = mock(CodeArtifacts.class);
-    var sandbox = mock(ManagedSandbox.class);
-    var codeTools = new CodeArtifactTools(code, mock(WorkspaceFiles.class), Schedulers.immediate());
-    var input = Map.<String, Object>of("manifest", Map.of(), "manifestJson", "{}");
-    var use = call("prepare_code_artifact", input);
-    var output =
-        codeTools
-            .attachV2(new Toolkit(), lease, sandbox, () -> true, ignored -> {})
-            .getTool("prepare_code_artifact")
-            .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())
-            .block();
-    assertThat(output.getState()).isEqualTo(ToolResultState.ERROR);
-    verifyNoInteractions(gateway, connections, approvals, code);
-    verify(sandbox, never()).materialize();
+    verifyNoInteractions(gateway, connections, approvals);
   }
 
   private ToolUseBlock call(String name, Map<String, Object> input) {
@@ -315,24 +254,13 @@ class StructuredToolHarnessTest {
         new TaskExecutionMiddleware(
             tasks, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
     var harness =
-        call.getName().equals("prepare_code_artifact")
-            ? io.agentscope.harness.agent.HarnessAgent.builder()
-                .name("contract")
-                .agentId("contract")
-                .workspace(workspace)
-                .model(model)
-                .stateStore(new InMemoryAgentStateStore())
-                .toolkit(toolkit)
-                .disableFilesystemTools()
-                .disableShellTool()
-                .build()
-            : HarnessFactory.agent(
-                model,
-                new InMemoryAgentStateStore(),
-                toolkit,
-                middleware,
-                Set.copyOf(toolkit.getToolNames()),
-                asks);
+        HarnessFactory.agent(
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            middleware,
+            Set.copyOf(toolkit.getToolNames()),
+            asks);
     try (harness) {
       return harness
           .streamEvents("目标", RuntimeContext.builder().userId("owner").sessionId("run").build())

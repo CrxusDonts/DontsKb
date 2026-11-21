@@ -5,13 +5,14 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capability.CapabilityAdmission;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
-import com.donts.backend.agent.application.codeskill.port.CodeSkillStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
+import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -22,11 +23,13 @@ class CapabilityAdmissionTest {
     var store = mock(CapabilityStore.class);
     var connections =
         mock(com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
+    var skills = mock(AgentSkills.class);
+    when(skills.freezeForTask(eq("owner"), any())).thenReturn(List.of());
     var admission =
         new CapabilityAdmission(
             store,
             mock(SandboxAvailability.class),
-            mock(CodeSkillStore.class),
+            skills,
             connections,
             mock(ObjectProvider.class));
     admission.freeze(
@@ -57,11 +60,13 @@ class CapabilityAdmissionTest {
     CapabilityStore store = mock(CapabilityStore.class);
     SandboxAvailability sandbox = mock(SandboxAvailability.class);
     when(sandbox.available("owner")).thenReturn(true);
+    var skills = mock(AgentSkills.class);
+    when(skills.freezeForTask(eq("owner"), any())).thenReturn(List.of());
     CapabilityAdmission admission =
         new CapabilityAdmission(
             store,
             sandbox,
-            mock(CodeSkillStore.class),
+            skills,
             com.donts.backend.agent.ToolServiceFixtures.connections(),
             mock(ObjectProvider.class));
     admission.freeze(

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetApi } from '../../../../../src/features/assets/asset-api';
 import { AgentComposer } from '../../../../../src/features/personal-agent/composer/agent-composer';
@@ -107,8 +107,26 @@ describe('AgentComposer local file upload', () => {
     expect(screen.getByRole('button', { name: '发送' })).toBeEnabled();
   });
 
-  it('keeps inputAssetIds and code artifact reuse coexisting without clobbering each other', async () => {
+  it('keeps inputAssetIds and selected skillIds coexisting without clobbering each other', async () => {
     const assetApi = makeAssetApi();
+    const skillsApi = {
+      list: vi.fn(async () => [
+        {
+          id: 'builtin:data-analysis-chart',
+          name: 'data-analysis-chart',
+          description: '沙箱数据分析与图表美化',
+          builtin: true,
+          enabled: true,
+          sourceKind: 'builtin' as const,
+          sourceRef: null,
+          fileCount: 0,
+          files: [],
+          revision: 1,
+          createdAt: null,
+          updatedAt: null,
+        },
+      ]),
+    };
     const onSend = vi.fn(async () => true as const);
     render(
       <AgentComposer
@@ -118,30 +136,22 @@ describe('AgentComposer local file upload', () => {
         busy={false}
         onSend={onSend}
         assetApi={assetApi}
+        skillsApi={skillsApi as never}
         starter={{
           id: 'st-1',
-          text: '使用脚本处理新文件',
-          reuse: {
-            artifactId: 'art-1',
-            version: 2,
-            title: '报表脚本',
-            entrypoint: 'main.py',
-            runtime: 'python',
-            executionStatus: 'succeeded',
-            files: [],
-            receipt: {
-              operationId: 'op-1',
-              artifactId: 'art-1',
-              version: 2,
-              taskId: 't-0',
-              committedAt: '2026-11-20T00:00:00Z',
-            },
-          },
+          text: '使用分析技能处理新文件',
         }}
       />,
     );
 
-    await screen.findByText(/代码：报表脚本/);
+    const plus = screen.getByRole('button', { name: '添加附件' });
+    fireEvent.pointerDown(plus);
+    fireEvent.click(plus);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /使用技能/ }));
+    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
+    fireEvent.click(await within(dialog).findByText('data-analysis-chart'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+
     const fileInput = screen.getByLabelText('选择本地文件') as HTMLInputElement;
     fireEvent.change(fileInput, {
       target: { files: [new File(['x,y\n1,2'], 'input.csv', { type: 'text/csv' })] },
@@ -152,10 +162,10 @@ describe('AgentComposer local file upload', () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(onSend).toHaveBeenCalledWith(
       expect.any(String),
-      '使用脚本处理新文件',
+      '使用分析技能处理新文件',
       expect.objectContaining({
+        skillIds: ['builtin:data-analysis-chart'],
         executionInputs: {
-          reuse: { artifactId: 'art-1', version: 2 },
           inputAssetIds: ['asset-input.csv'],
         },
       }),

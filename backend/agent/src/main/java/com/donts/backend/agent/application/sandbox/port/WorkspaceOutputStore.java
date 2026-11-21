@@ -20,11 +20,4 @@ public interface WorkspaceOutputStore {
       long goalRevision,
       String sandboxRunId,
       WorkspaceOutputView output);
-
-  void markPromoted(
-      String ownerId,
-      String taskId,
-      long goalRevision,
-      List<String> relativePaths,
-      String codeArtifactId);
 }

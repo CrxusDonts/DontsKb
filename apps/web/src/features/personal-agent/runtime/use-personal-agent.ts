@@ -8,9 +8,9 @@ import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
 import { clearModelIntent, listModelIntents, writeModelIntent } from '../../settings/model-intent-storage';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
-import { createCodeArtifactApi } from '../code/code-artifact-api';
 import type { SendOptions } from '../composer/agent-composer';
 import { createPersonalAgentApi } from '../personal-agent-api';
+import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
 import { applyTaskEvent, retainActivity, type TaskSnapshot } from './task-stream';
 
@@ -36,7 +36,7 @@ export function usePersonalAgent(
   const origin = getPlatform().apiOrigin;
   const api = useMemo(() => createPersonalAgentApi(backend, authenticatedFetch, origin), [backend, origin]);
   const profileApi = useMemo(() => createModelProfilesApi(backend), [backend]);
-  const codeApi = useMemo(() => createCodeArtifactApi(backend), [backend]);
+  const skillsApi = useMemo(() => createAgentSkillsApi(backend, authenticatedFetch, origin), [backend, origin]);
   const cache = useQueryClient();
   const scope = ['personal-agent', origin, owner] as const;
   const list = useQuery({
@@ -292,6 +292,7 @@ export function usePersonalAgent(
           options?.executionInputs,
           options?.expectedSelectionRevision,
           options?.workflow,
+          options?.skillIds,
         );
       if (isCurrentAction() && selection.current === id) setReconnect(value => value + 1);
       void cache.invalidateQueries({ queryKey: [...scope, 'conversations'] });
@@ -482,9 +483,8 @@ export function usePersonalAgent(
     modelError: stateGeneration === scopeGeneration ? modelError : null,
     pendingModel,
     retryModel: () => chooseModel('__retry'),
-    codeApi,
+    skillsApi,
     workspaceApi: api.workspace,
-    promoteCodeArtifact: api.promoteCodeArtifact,
     conversationId,
     selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,

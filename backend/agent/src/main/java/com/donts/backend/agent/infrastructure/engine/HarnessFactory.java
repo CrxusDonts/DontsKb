@@ -18,7 +18,6 @@ import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
-import io.agentscope.harness.agent.artifact.ArtifactDeliveryTarget;
 import io.agentscope.harness.agent.bus.WorkspaceAsyncToolRegistry;
 import io.agentscope.harness.agent.bus.WorkspaceMessageBus;
 import io.agentscope.harness.agent.filesystem.remote.RemoteFilesystem;
@@ -74,7 +73,7 @@ public final class HarnessFactory {
         || expected.equals(AgentToolCatalog.NAMES))) {
       throw new IllegalStateException(UNEXPECTED);
     }
-    return agent(model, state, toolkit, execution, expected, AgentToolCatalog.WRITES);
+    return agent(model, state, toolkit, execution, List.of(), expected, AgentToolCatalog.WRITES);
   }
 
   public static HarnessAgent agent(
@@ -84,8 +83,26 @@ public final class HarnessFactory {
       TaskExecutionMiddleware execution,
       Set<String> expected,
       Set<String> asks) {
+    return agent(model, state, toolkit, execution, List.of(), expected, asks);
+  }
+
+  public static HarnessAgent agent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      List<AgentSkillRepository> repositories,
+      Set<String> expected,
+      Set<String> asks) {
     return agent(
-        model, state, toolkit, execution, expected, asks, AgentPrompt.PERSONAL_AGENT_V2.text());
+        model,
+        state,
+        toolkit,
+        execution,
+        repositories,
+        expected,
+        asks,
+        AgentPrompt.PERSONAL_AGENT_V2.text());
   }
 
   /** 正式任务只使用受理时冻结的能力，不从当前服务配置补充规则。 */
@@ -95,9 +112,27 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       CapabilitySnapshot snapshot) {
+    return agent(model, state, toolkit, execution, List.of(), snapshot);
+  }
+
+  /** 正式非沙箱任务装配：支持通过 HarnessSkillMiddleware 暴露标准 Agent Skills。 */
+  public static HarnessAgent agent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      List<AgentSkillRepository> repositories,
+      CapabilitySnapshot snapshot) {
     String prompt = AgentPromptComposer.compose(snapshot);
     return agent(
-        model, state, toolkit, execution, snapshot.toolNames(), snapshot.askToolNames(), prompt);
+        model,
+        state,
+        toolkit,
+        execution,
+        repositories,
+        snapshot.toolNames(),
+        snapshot.askToolNames(),
+        prompt);
   }
 
   private static HarnessAgent agent(
@@ -105,9 +140,14 @@ public final class HarnessFactory {
       AgentStateStore state,
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
+      List<AgentSkillRepository> repositories,
       Set<String> expected,
       Set<String> asks,
       String prompt) {
+    HarnessSkillMiddleware skills =
+        repositories == null || repositories.isEmpty()
+            ? null
+            : new HarnessSkillMiddleware(repositories, toolkit);
     Set<String> requiredAsks = new HashSet<>(expected);
     requiredAsks.retainAll(AgentToolCatalog.WRITES);
     if (!AgentToolCatalog.ALL_NAMES.containsAll(expected)
@@ -129,6 +169,9 @@ public final class HarnessFactory {
       }
     }
     HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
+    if (skills != null) {
+      agentBuilder.skillsEnabled(true).middleware(skills);
+    }
     PermissionContextState permissionContext = permissions.build();
     HarnessAgent agent =
         agentBuilder
@@ -149,9 +192,8 @@ public final class HarnessFactory {
       AgentStateStore state,
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery) {
-    return sandboxAgent(model, state, toolkit, execution, sandbox, delivery, ignored -> {});
+      ManagedSandbox sandbox) {
+    return sandboxAgent(model, state, toolkit, execution, sandbox, ignored -> {});
   }
 
   public static HarnessAgent sandboxAgent(
@@ -160,10 +202,8 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery,
       Consumer<ToolCallParam> beforeMutation) {
-    return sandboxAgent(
-        model, state, toolkit, execution, sandbox, delivery, beforeMutation, List.of());
+    return sandboxAgent(model, state, toolkit, execution, sandbox, beforeMutation, List.of());
   }
 
   public static HarnessAgent sandboxAgent(
@@ -172,32 +212,23 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery,
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories) {
     HarnessSkillMiddleware skills =
         repositories.isEmpty() ? null : new HarnessSkillMiddleware(repositories, toolkit);
     HashSet<String> expected = new HashSet<>(toolkit.getToolNames());
     expected.addAll(AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES);
-    if (!expected.containsAll(AgentToolCatalog.CORE_NAMES)
-        || !Stream.concat(AgentToolCatalog.NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
-            .collect(Collectors.toSet())
-            .containsAll(expected)) {
+    Set<String> allowed =
+        Stream.concat(AgentToolCatalog.ALL_NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
+            .collect(Collectors.toSet());
+    if (!expected.containsAll(AgentToolCatalog.CORE_NAMES) || !allowed.containsAll(expected)) {
       throw new IllegalStateException(UNEXPECTED);
     }
     Set<String> asks = new HashSet<>(expected);
     asks.retainAll(AgentToolCatalog.WRITES);
-    return sandboxAgent(
-        model,
-        state,
-        toolkit,
-        execution,
-        sandbox,
-        delivery,
-        beforeMutation,
-        repositories,
-        expected,
-        asks);
+    String prompt = AgentPrompt.PERSONAL_AGENT_V2.text() + "\n\n" + AgentPrompt.SANDBOX.text();
+    return buildSandboxAgent(
+        model, state, toolkit, execution, sandbox, beforeMutation, skills, expected, asks, prompt);
   }
 
   public static HarnessAgent sandboxAgent(
@@ -206,7 +237,6 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery,
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
       Set<String> expected,
@@ -218,7 +248,6 @@ public final class HarnessFactory {
         toolkit,
         execution,
         sandbox,
-        delivery,
         beforeMutation,
         repositories,
         expected,
@@ -232,7 +261,6 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery,
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
@@ -243,7 +271,6 @@ public final class HarnessFactory {
         toolkit,
         execution,
         sandbox,
-        delivery,
         beforeMutation,
         repositories,
         snapshot.toolNames(),
@@ -257,14 +284,30 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ManagedSandbox sandbox,
-      ArtifactDeliveryTarget delivery,
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
       Set<String> expected,
       Set<String> asks,
       String prompt) {
     HarnessSkillMiddleware skills =
-        repositories.isEmpty() ? null : new HarnessSkillMiddleware(repositories, toolkit);
+        repositories == null || repositories.isEmpty()
+            ? null
+            : new HarnessSkillMiddleware(repositories, toolkit);
+    return buildSandboxAgent(
+        model, state, toolkit, execution, sandbox, beforeMutation, skills, expected, asks, prompt);
+  }
+
+  private static HarnessAgent buildSandboxAgent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ManagedSandbox sandbox,
+      Consumer<ToolCallParam> beforeMutation,
+      HarnessSkillMiddleware skills,
+      Set<String> expected,
+      Set<String> asks,
+      String prompt) {
     Set<String> allowed =
         Stream.concat(AgentToolCatalog.ALL_NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
             .collect(Collectors.toSet());
@@ -300,7 +343,6 @@ public final class HarnessFactory {
     HarnessAgent agent =
         builder
             .abstractFilesystem(filesystem)
-            .artifactDeliveryTarget(delivery)
             .permissionContext(context)
             .middleware(execution)
             .sysPrompt(prompt)

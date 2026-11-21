@@ -26,7 +26,6 @@ const task = {
   authorization: 1,
   materials: [],
   proposals: [],
-  codeArtifacts: [],
   modelRequests: 1,
   activeMillis: 1,
   historyTurns: 0,
@@ -189,13 +188,8 @@ it('retains thinking through task replacement and snapshot resynchronization wit
   expect(replayed.tasks[0]?.activityEvents).toEqual([thinking]);
 });
 
-it('replays sandbox and artifact events by sequence without falling back to resync', async () => {
-  for (const kind of [
-    'sandbox_state',
-    'code_artifact_ready',
-    'code_artifact_failed',
-    'workspace_checkpointed',
-  ] as const) {
+it('replays sandbox events by sequence without falling back to resync', async () => {
+  for (const kind of ['sandbox_state', 'workspace_checkpointed'] as const) {
     const value: TaskEvent = {
       ...event,
       kind,
@@ -209,7 +203,6 @@ it('replays sandbox and artifact events by sequence without falling back to resy
             deadline: null,
             executionStatus: 'succeeded',
           },
-          codeArtifacts: [],
         },
       },
     };

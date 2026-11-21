@@ -55,14 +55,6 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async promoteCodeArtifact(id: string, body: BackendComponents['schemas']['AgentPromoteCodeArtifactRequest']) {
-      return backendData(
-        await client.POST('/api/v1/agent/tasks/{id}/promote-code-artifact', {
-          params: { path: { id } },
-          body,
-        }),
-      );
-    },
     async list(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/conversations', { signal: signal ?? null }));
     },
@@ -109,6 +101,7 @@ export function createPersonalAgentApi(
       executionInputs?: BackendComponents['schemas']['AgentExecutionInputs'],
       expectedSelectionRevision?: number,
       workflow?: BackendComponents['schemas']['AgentDocumentWorkflowInput'],
+      skillIds?: string[],
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
@@ -120,6 +113,7 @@ export function createPersonalAgentApi(
             contextDocumentIds,
             contextCaptureIds,
             ...(executionInputs ? { executionInputs } : {}),
+            ...(skillIds?.length ? { skillIds } : {}),
             ...(expectedSelectionRevision !== undefined ? { expectedSelectionRevision } : {}),
             ...(workflow ? { workflow } : {}),
           } as BackendComponents['schemas']['AgentCreateTask'],

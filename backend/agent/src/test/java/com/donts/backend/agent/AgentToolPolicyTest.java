@@ -74,11 +74,6 @@ class AgentToolPolicyTest {
             "glob_files",
             "list_files",
             "execute",
-            "deliver_artifact",
-            "prepare_code_artifact",
-            "commit_code_artifact",
-            "find_code_artifacts",
-            "load_code_artifact",
             "publish_workspace_output",
             "sync_materials_to_sandbox",
             "inspect_sandbox_image"));
@@ -111,6 +106,7 @@ class AgentToolPolicyTest {
             "plan_exit"));
     Set<String> allowed = new HashSet<>(CORE);
     allowed.addAll(TAVILY);
+    allowed.addAll(SKILL);
     allowed.addAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
     allowed.addAll(
         List.of(
@@ -185,6 +181,7 @@ class AgentToolPolicyTest {
     all.addAll(TAVILY);
     assertThat(AgentToolCatalog.NAMES).containsExactlyInAnyOrderElementsOf(all);
     Set<String> v2 = new HashSet<>(all);
+    v2.addAll(SKILL);
     v2.add("read_execution_result");
     v2.add("revise_document_candidate");
     v2.add("revise_document_artifact");

@@ -29,11 +29,6 @@ const tools: Record<string, string> = {
   sync_materials_to_sandbox: '同步材料到沙箱',
   publish_workspace_output: '发布工作区产物',
   inspect_sandbox_image: '查看沙箱图片',
-  deliver_artifact: '保存作品文件',
-  prepare_code_artifact: '准备代码作品',
-  commit_code_artifact: '发布代码作品回执',
-  find_code_artifacts: '查找已保存代码',
-  load_code_artifact: '装载固定版本代码',
   tavily_search: '搜索互联网',
   tavily_extract: '提取网页',
   tavily_crawl: '爬取站点',
@@ -57,7 +52,7 @@ const tools: Record<string, string> = {
   prepare_connection_action: '准备服务操作提案',
   plan_enter: '梳理任务目标',
   plan_write: '更新工作计划',
-  load_skill_through_path: '加载任务方法',
+  load_skill_through_path: '加载技能',
 };
 
 function label(action: string) {
@@ -197,8 +192,7 @@ export function TaskProgress({
   const moving =
     active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
   const seconds = Math.floor(task.activeMillis / 1000);
-  const formattedDuration =
-    seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
+  const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
   const attemptScope = task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1 ? '本次处理' : '';
   const read = task.materials.filter(item => item.readCharacters > 0);
@@ -384,12 +378,7 @@ export function TaskProgress({
 
             {task.plan && (
               <ChainOfThoughtSteps>
-                <ChainOfThoughtStep
-                  icon={<FilePenLine aria-hidden />}
-                  status="complete"
-                  isLast
-                  label="工作计划"
-                >
+                <ChainOfThoughtStep icon={<FilePenLine aria-hidden />} status="complete" isLast label="工作计划">
                   <p className="m-0 whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle/60 px-3 py-2 text-xs leading-6 text-kb-fg-muted">
                     {task.plan}
                   </p>

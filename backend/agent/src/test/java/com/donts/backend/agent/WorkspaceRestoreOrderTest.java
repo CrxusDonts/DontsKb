@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.*;
-import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.sandbox.*;
@@ -14,9 +12,10 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.asset.api.*;
 import java.time.*;
@@ -67,11 +66,9 @@ class WorkspaceRestoreOrderTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void restoredWorkspaceNeverResurrectsDeletedReuseFilesEvenWhenCheckpointIsEmpty(boolean empty)
-      throws Exception {
+  void restoredWorkspaceOnlyUploadsSavedCheckpointFiles(boolean empty) throws Exception {
     var tasks = mock(TaskStore.class);
     var options = mock(SandboxStore.class);
-    var code = mock(CodeArtifacts.class);
     var assets = mock(AssetApi.class);
     var metadata = mock(CheckpointStore.class);
     var maintenance = mock(AssetMaintenanceApi.class);
@@ -91,43 +88,8 @@ class WorkspaceRestoreOrderTest {
         .thenReturn(
             new ConversationSnapshot(
                 null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    var reference = new CodeArtifactRef(UUID.randomUUID().toString(), 1);
-    when(options.options("owner", "task")).thenReturn(new ExecutionInputs(List.of(), reference));
+    when(options.options("owner", "task")).thenReturn(ExecutionInputs.empty());
     when(options.template("owner", "task")).thenReturn("fixed");
-    List<CodeArtifactFile> files = new ArrayList<>();
-    for (String path : List.of("main.py", "helper.py", "requirements.txt")) {
-      byte[] value = ("old:" + path).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-      var asset =
-          AssetApi.AssetView.builder()
-              .id(path)
-              .fileName(path)
-              .size(value.length)
-              .sha256(CodeArtifacts.hash(value))
-              .build();
-      files.add(
-          new CodeArtifactFile(
-              path.endsWith("py") ? CodeFileRole.SOURCE : CodeFileRole.ENVIRONMENT,
-              path,
-              path,
-              null,
-              asset));
-      when(assets.read("owner", path)).thenReturn(new AssetApi.AssetDownload(asset, value));
-    }
-    var manifest =
-        CodeArtifactManifest.builder()
-            .title("original")
-            .runtime("python")
-            .templateId("fixed")
-            .entrypoint("main.py")
-            .files(files)
-            .build();
-    when(code.get("owner", reference))
-        .thenReturn(
-            CodeArtifactVersion.builder()
-                .state("published")
-                .manifest(manifest)
-                .files(files)
-                .build());
     byte[] tar = {1, 2, 3};
     var saved =
         CheckpointView.builder()
@@ -137,7 +99,7 @@ class WorkspaceRestoreOrderTest {
             .state("saved")
             .temporaryObjectId("temporary")
             .size(tar.length)
-            .sha256(CodeArtifacts.hash(tar))
+            .sha256(ContentDigests.sha256(tar))
             .templateId("fixed")
             .expiresAt(Instant.now().plusSeconds(600))
             .build();
@@ -148,7 +110,7 @@ class WorkspaceRestoreOrderTest {
                 AssetApi.AssetView.builder()
                     .id("temporary")
                     .size(tar.length)
-                    .sha256(CodeArtifacts.hash(tar))
+                    .sha256(ContentDigests.sha256(tar))
                     .build(),
                 tar));
     when(archives.unpack(tar))
@@ -165,7 +127,6 @@ class WorkspaceRestoreOrderTest {
     var workspace =
         new WorkspaceFiles(
             options,
-            code,
             SandboxFixtures.provider(AssetApi.class, assets),
             SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
             tasks,
@@ -197,13 +158,10 @@ class WorkspaceRestoreOrderTest {
             bridge,
             workspace,
             checkpoints,
-            mock(CodeArtifactTools.class),
-            code,
             runs,
-            mock(SandboxSkills.class),
+            mock(SandboxSkillProjector.class),
             mock(SandboxRunArchives.class));
     try (var opened = execution.open(lease)) {
-      assertThat(actual).doesNotContainKeys("helper.py", "requirements.txt");
       assertThat(actual).hasSize(empty ? 0 : 1);
       if (!empty) {
         assertThat(actual.get("main.py")).containsExactly(7);

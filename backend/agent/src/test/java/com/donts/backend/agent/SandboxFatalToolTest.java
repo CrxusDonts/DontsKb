@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.codeartifact.*;
-import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
@@ -18,7 +16,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumpti
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -55,8 +53,8 @@ class SandboxFatalToolTest {
   private void assertFatalTool(RuntimeException fatal, boolean shell) throws Exception {
     var fixture = new UnifiedHarnessTest();
     var runs = mock(SandboxRuns.class);
-    var code = mock(CodeArtifacts.class);
-    when(code.reserve(any(), any(), any(), any())).thenThrow(fatal);
+    var outputs = mock(WorkspaceOutputs.class);
+    when(outputs.publishExplicit(any(), any(), any(), any())).thenThrow(fatal);
     var sdk = mock(Sandbox.class);
     when(sdk.exec(any(), anyString(), any()))
         .thenAnswer(
@@ -70,6 +68,8 @@ class SandboxFatalToolTest {
     var commands = mock(SandboxCommands.class);
     when(commands.begin(any(), any(), any(), any(), any()))
         .thenReturn(SandboxCommand.builder().callId("fatal-call").inputHash("hash").build());
+    var transfer = mock(SandboxFileTransfer.class);
+    when(transfer.downloadFile(anyString())).thenReturn("ok".getBytes());
     var remote =
         new FencedSandbox(
             sdk,
@@ -82,7 +82,7 @@ class SandboxFatalToolTest {
                 .deadline(Instant.now().plusSeconds(600))
                 .build(),
             runs,
-            mock(SandboxFileTransfer.class),
+            transfer,
             commands);
     remote = spy(remote);
     doReturn(new byte[1024]).when(remote).checkpoint();
@@ -99,47 +99,30 @@ class SandboxFatalToolTest {
     var bridge = mock(E2bSessionBridge.class);
     when(bridge.open(fixture.lease)).thenReturn(session);
     var files = mock(WorkspaceFiles.class);
-    var skills = mock(SandboxSkills.class);
-    when(skills.repository(any(), any()))
-        .thenReturn(mock(io.agentscope.core.skill.repository.AgentSkillRepository.class));
+    var workspaceTools = new WorkspaceSandboxTools(outputs, files, Schedulers.immediate());
     var execution =
         new SandboxExecution(
             bridge,
             files,
             mock(WorkspaceCheckpoints.class),
-            new CodeArtifactTools(code, files, Schedulers.immediate()),
-            code,
             runs,
-            skills,
-            mock(SandboxRunArchives.class));
+            mock(SandboxSkillProjector.class),
+            mock(SandboxRunArchives.class),
+            outputs,
+            null,
+            workspaceTools,
+            null);
     when(fixture.tasks.fenced(any(), any()))
         .thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     when(fixture.tasks.snapshot("owner", "conversation"))
         .thenReturn(
             new ConversationSnapshot(
                 null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    var manifest =
-        CodeArtifactManifest.builder()
-            .title("test")
-            .runtime("python")
-            .templateId("fixed")
-            .entrypoint("main.py")
-            .files(
-                List.of(
-                    new CodeArtifactFile(CodeFileRole.SOURCE, "main.py", "main.py", null, null),
-                    new CodeArtifactFile(
-                        CodeFileRole.ENVIRONMENT,
-                        "requirements.txt",
-                        "requirements.txt",
-                        null,
-                        null)))
-            .build();
     var requests = new AtomicInteger();
     var arguments =
         shell
             ? Map.<String, Object>of("command", "printf hello")
-            : Map.<String, Object>of(
-                "manifest", JsonUtils.fromJson(JsonUtils.toJson(manifest), Map.class));
+            : Map.<String, Object>of("sandboxPath", "outputs/chart.png");
     var model =
         fixture.model(
             (messages, tools) ->
@@ -149,7 +132,7 @@ class SandboxFatalToolTest {
                             List.of(
                                 ToolUseBlock.builder()
                                     .id("fatal-call")
-                                    .name(shell ? "execute" : "prepare_code_artifact")
+                                    .name(shell ? "execute" : "publish_workspace_output")
                                     .content(JsonUtils.toJson(arguments))
                                     .input(arguments)
                                     .build()))
@@ -217,8 +200,8 @@ class SandboxFatalToolTest {
         catchThrowable(() -> engine.execute(fixture.lease, ignored -> {}, () -> true));
     if (!shell) {
       assertThat(
-              mockingDetails(code).getInvocations().stream()
-                  .anyMatch(i -> i.getMethod().getName().equals("reserve")))
+              mockingDetails(outputs).getInvocations().stream()
+                  .anyMatch(i -> i.getMethod().getName().equals("publishExplicit")))
           .as(diagnosis.get())
           .isTrue();
     }

@@ -1,7 +1,6 @@
 package com.donts.backend.agent.application.task.dto;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
@@ -34,7 +33,6 @@ import lombok.Builder;
  * @param materials      当前任务冻结并记录读取进度的材料列表
  * @param proposals      任务关联的审批提案列表
  * @param sandbox        显式代码任务的安全快照，普通任务为null
- * @param codeArtifacts  正式发布的代码作品引用，不包含临时上传
  * @param inputAssets    任务挂载的本地上传输入资产元数据
  * @param workspaceOutputs 沙箱自动采集或主动发布的工作区产物清单
  * @param createdAt      创建时刻，对外采用 ISO 8601 UTC 字符串
@@ -72,7 +70,6 @@ public record TaskView(
     List<MaterialView> materials,
     List<ProposalSummary> proposals,
     SandboxTaskView sandbox,
-    List<CodeArtifactSummary> codeArtifacts,
     List<WorkspaceInputAssetView> inputAssets,
     List<WorkspaceOutputView> workspaceOutputs,
     ExecutionPolicySnapshot executionPolicy,
@@ -85,7 +82,6 @@ public record TaskView(
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {
-    codeArtifacts = codeArtifacts == null ? List.of() : List.copyOf(codeArtifacts);
     inputAssets = inputAssets == null ? List.of() : List.copyOf(inputAssets);
     workspaceOutputs = workspaceOutputs == null ? List.of() : List.copyOf(workspaceOutputs);
   }

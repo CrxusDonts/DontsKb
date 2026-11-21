@@ -398,9 +398,36 @@ public class MybatisTaskStore implements TaskStore {
       ExecutionInputs options,
       Long expectedSelectionRevision,
       DocumentWorkflowSource workflow) {
+    return enqueue(
+        session,
+        conversation,
+        operation,
+        goal,
+        kind,
+        context,
+        options,
+        expectedSelectionRevision,
+        workflow,
+        List.of());
+  }
+
+  @Override
+  @Transactional
+  public TaskView enqueue(
+      SessionReference session,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<MaterialContent> context,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      DocumentWorkflowSource workflow,
+      List<String> skillIds) {
     if (kind == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    List<String> requestedSkills = skillIds == null ? List.of() : List.copyOf(skillIds);
     // 1. 先锁定会话并核对幂等输入；已准入请求不受当前模型可用性变化影响。
     lifecycle.lockConversation(session.ownerId(), conversation);
     List<String> contextIds = context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
@@ -414,7 +441,8 @@ public class MybatisTaskStore implements TaskStore {
             contextIds,
             options,
             expectedSelectionRevision,
-            workflow == null ? null : workflow.digest());
+            workflow == null ? null : workflow.digest(),
+            requestedSkills);
     if (duplicate.isPresent()) {
       return duplicate.get();
     }
@@ -456,7 +484,7 @@ public class MybatisTaskStore implements TaskStore {
     String template = sandboxAdmissions.template(session.ownerId(), row.getId(), options);
     sandboxes.admit(session.ownerId(), row.getId(), options, template);
     connections.freeze(session.ownerId(), row.getId(), session.digest());
-    capabilityAdmission.freeze(session, row.getId(), kind, options, template);
+    capabilityAdmission.freeze(session, row.getId(), kind, options, template, requestedSkills);
     ResearchPolicy.materialBudget(
         context.size(), context.stream().mapToLong(m -> m.metadata().byteSize()).sum());
     for (MaterialContent material : context) {
@@ -717,6 +745,31 @@ public class MybatisTaskStore implements TaskStore {
       ExecutionInputs options,
       Long expectedSelectionRevision,
       String workflowDigest) {
+    return admitted(
+        owner,
+        conversation,
+        operation,
+        goal,
+        kind,
+        contextIds,
+        options,
+        expectedSelectionRevision,
+        workflowDigest,
+        List.of());
+  }
+
+  @Override
+  public Optional<TaskView> admitted(
+      String owner,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<String> contextIds,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      String workflowDigest,
+      List<String> skillIds) {
     if (kind == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -725,6 +778,9 @@ public class MybatisTaskStore implements TaskStore {
     if (row == null) {
       return Optional.empty();
     }
+    List<String> requestedSkills =
+        skillIds == null ? List.of() : skillIds.stream().distinct().sorted().toList();
+    List<String> existingSkills = capabilityAdmission.pinnedSkillIds(owner, row.getId());
     DocumentWorkflowSource existingWorkflow = row.workflowSource();
     if (!sandboxes.options(owner, row.getId()).equals(options)
         || !row.getOriginalGoal().equals(goal)
@@ -732,6 +788,7 @@ public class MybatisTaskStore implements TaskStore {
         || !Objects.equals(row.getExpectedSelectionRevision(), expectedSelectionRevision)
         || !Objects.equals(
             existingWorkflow == null ? null : existingWorkflow.digest(), workflowDigest)
+        || !existingSkills.equals(requestedSkills)
         || !Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class))
             .equals(contextIds)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);

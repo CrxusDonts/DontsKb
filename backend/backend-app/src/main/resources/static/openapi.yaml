@@ -5058,115 +5058,6 @@ paths:
                 $ref: '#/components/schemas/AgentSandboxCapabilitiesResponse'
         default:
           $ref: '#/components/responses/Failure'
-  /api/v1/agent/code-artifacts:
-    get:
-      tags:
-      - Agent
-      operationId: listAgentCodeArtifacts
-      summary: 检索本人已发布作品；固定版本，不依赖来源会话
-      parameters:
-      - name: q
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 200
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 50
-          default: 20
-      responses:
-        '200':
-          description: 检索本人已发布作品；固定版本，不依赖来源会话
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentCodeArtifactPageResponse'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/agent/code-artifacts/{id}/versions/{version}:
-    get:
-      tags:
-      - Agent
-      operationId: getAgentCodeArtifactVersion
-      summary: 读取本人固定作品版本；源码沿私有附件接口下载
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: version
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 1
-      responses:
-        '200':
-          description: 读取本人固定作品版本；源码沿私有附件接口下载
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentCodeArtifactResponse'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/agent/code-artifacts/{id}/versions:
-    get:
-      tags:
-      - Agent
-      operationId: listAgentCodeArtifactVersions
-      summary: 本人不可变作品版本历史；冲突候选不冒充正式版本
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-          pattern: ^[0-9]{1,9}$
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 50
-          default: 20
-      responses:
-        '200':
-          description: 本人不可变作品版本历史；冲突候选不冒充正式版本
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentCodeArtifactPageResponse'
-        default:
-          $ref: '#/components/responses/Failure'
 
   /api/v1/agent/conversations:
     get:
@@ -5285,36 +5176,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentTaskWorkspaceResponse'
-        default:
-          $ref: '#/components/responses/Failure'
-  /api/v1/agent/tasks/{id}/promote-code-artifact:
-    post:
-      tags: [Agent]
-      operationId: promoteAgentTaskCodeArtifact
-      summary: 从本人任务已持久化的工作区产物一键固化为正式不可变代码作品版本
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentPromoteCodeArtifactRequest'
-      responses:
-        '201':
-          description: 正式代码作品版本已发布，可继续发布为个人技能
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentCodeArtifactResponse'
         default:
           $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/execution-items:
@@ -6176,21 +6037,24 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentProposalDecision'
-  /api/v1/agent/code-skills:
+  /api/v1/agent/skills:
     get:
       tags:
       - Agent
-      operationId: listAgentCodeSkills
-      summary: 本人明确发布的代码技能
-      description: 无名称时返回最多20项可用技能；指定名称时只精确返回本人0或1项，包含已撤销修订。
+      operationId: listAgentSkills
+      summary: 列出内置技能与本人自定义技能
       parameters:
       - in: query
-        name: name
+        name: enabled
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: q
         required: false
         schema:
           type: string
-          pattern: '^[a-z][a-z0-9-]{0,62}$'
-          maxLength: 63
+          maxLength: 200
       responses:
         '200':
           description: 成功
@@ -6200,42 +6064,46 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentCodeSkillListResponse'
-        '400':
+                $ref: '#/components/schemas/AgentSkillListResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '401':
-          $ref: '#/components/responses/Failure'
-        '404':
-          $ref: '#/components/responses/Failure'
-        '409':
-          $ref: '#/components/responses/Failure'
-        '413':
-          $ref: '#/components/responses/Failure'
-  /api/v1/agent/code-artifacts/{id}/versions/{version}/skill:
     post:
       tags:
       - Agent
-      operationId: publishAgentCodeSkill
-      summary: 从固定代码版本显式发布个人技能
+      operationId: createAgentSkill
+      summary: 创建本人自定义 Agent Skill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentSkillRequest'
+      responses:
+        '201':
+          description: 创建成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/skills/{id}:
+    get:
+      tags:
+      - Agent
+      operationId: getAgentSkill
+      summary: 读取内置技能或本人自定义技能详情
       parameters:
       - in: path
         name: id
         required: true
         schema:
           type: string
-          format: uuid
-      - in: path
-        name: version
-        required: true
-        schema:
-          type: integer
-          minimum: 1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentCodeSkillCommand'
+          minLength: 1
+          maxLength: 128
       responses:
         '200':
           description: 成功
@@ -6245,36 +6113,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentCodeSkillResponse'
-        '400':
+                $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '401':
-          $ref: '#/components/responses/Failure'
-        '404':
-          $ref: '#/components/responses/Failure'
-        '409':
-          $ref: '#/components/responses/Failure'
-        '413':
-          $ref: '#/components/responses/Failure'
-  /api/v1/agent/code-skills/{id}/revoke:
-    post:
+    put:
       tags:
       - Agent
-      operationId: revokeAgentCodeSkill
-      summary: 显式撤销个人技能并终止绑定运行
+      operationId: updateAgentSkill
+      summary: 更新本人自定义 Agent Skill（乐观锁）
       parameters:
       - in: path
         name: id
         required: true
         schema:
           type: string
-          format: uuid
+          minLength: 1
+          maxLength: 128
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentCodeSkillRevoke'
+              $ref: '#/components/schemas/UpdateAgentSkillRequest'
       responses:
         '200':
           description: 成功
@@ -6284,16 +6144,120 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentCodeSkillResponse'
-        '400':
+                $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '401':
+    delete:
+      tags:
+      - Agent
+      operationId: deleteAgentSkill
+      summary: 删除本人自定义 Agent Skill
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentNullResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '404':
+  /api/v1/agent/skills/{id}/enabled:
+    patch:
+      tags:
+      - Agent
+      operationId: toggleAgentSkill
+      summary: 启用或停用内置技能或本人自定义技能
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToggleAgentSkillRequest'
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillSummaryResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '409':
+  /api/v1/agent/skills/import:
+    post:
+      tags:
+      - Agent
+      operationId: importAgentSkillFile
+      summary: 上传 SKILL.md 或 .zip 包导入本人自定义技能
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: 导入成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
           $ref: '#/components/responses/Failure'
-        '413':
+  /api/v1/agent/skills/import-url:
+    post:
+      tags:
+      - Agent
+      operationId: importAgentSkillUrl
+      summary: 通过公开 HTTPS SKILL.md 链接或 GitHub blob 链接导入本人自定义技能
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportAgentSkillUrlRequest'
+      responses:
+        '201':
+          description: 导入成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
           $ref: '#/components/responses/Failure'
 components:
   securitySchemes:
@@ -11888,19 +11852,6 @@ components:
           enum: [responses]
         available:
           type: boolean
-    AgentCodeArtifactRef:
-      type: object
-      additionalProperties: false
-      required:
-      - artifactId
-      - version
-      properties:
-        artifactId:
-          type: string
-          format: uuid
-        version:
-          type: integer
-          minimum: 1
     AgentExecutionInputs:
       type: object
       additionalProperties: false
@@ -11912,10 +11863,6 @@ components:
           items:
             type: string
             format: uuid
-        reuse:
-          anyOf:
-          - $ref: '#/components/schemas/AgentCodeArtifactRef'
-          - type: 'null'
     AgentSandboxCapabilities:
       type: object
       additionalProperties: false
@@ -12057,7 +12004,6 @@ components:
       - sha256
       - assetId
       - sourceKind
-      - promotedCodeArtifactId
       - createdAt
       - updatedAt
       properties:
@@ -12096,11 +12042,6 @@ components:
           enum:
           - auto_scan
           - explicit
-        promotedCodeArtifactId:
-          type:
-          - string
-          - 'null'
-          format: uuid
         createdAt:
           type: string
           format: date-time
@@ -12253,159 +12194,12 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentTaskWorkspace'
-    AgentPromoteCodeArtifactRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - operationId
-      - title
-      - entrypoint
-      - runtime
-      - paths
-      properties:
-        operationId:
-          type: string
-          format: uuid
-        title:
-          type: string
-          minLength: 1
-          maxLength: 200
-        entrypoint:
-          type: string
-          minLength: 1
-          maxLength: 256
-        runtime:
-          type: string
-          enum:
-          - python
-          - node
-        paths:
-          type: array
-          minItems: 1
-          maxItems: 32
-          items:
-            type: string
-            minLength: 1
-            maxLength: 256
-    AgentCodeArtifactFile:
-      type: object
-      additionalProperties: false
-      required:
-      - role
-      - relativePath
-      - workspacePath
-      - expectedSha256
-      - asset
-      properties:
-        role:
-          type: string
-          enum:
-          - source
-          - environment
-          - resources
-          - outputs
-        relativePath:
-          type: string
-          maxLength: 256
-        workspacePath:
-          type: string
-          maxLength: 256
-        expectedSha256:
-          anyOf:
-          - type: string
-            pattern: ^[0-9a-f]{64}$
-          - type: 'null'
-        asset:
-          $ref: '#/components/schemas/Asset'
-    AgentCodeArtifactReceipt:
-      type: object
-      additionalProperties: false
-      required:
-      - operationId
-      - artifactId
-      - version
-      - taskId
-      - committedAt
-      properties:
-        operationId:
-          type: string
-          format: uuid
-        artifactId:
-          type: string
-          format: uuid
-        version:
-          type: integer
-          minimum: 1
-        taskId:
-          type: string
-          format: uuid
-        committedAt:
-          type: string
-          format: date-time
-    AgentCodeArtifact:
-      type: object
-      additionalProperties: false
-      required:
-      - artifactId
-      - version
-      - title
-      - entrypoint
-      - runtime
-      - executionStatus
-      - files
-      - receipt
-      properties:
-        artifactId:
-          type: string
-          format: uuid
-        version:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-        entrypoint:
-          type: string
-        runtime:
-          type: string
-          enum:
-          - python
-          - node
-        executionStatus:
-          type: string
-          enum:
-          - not_run
-          - succeeded
-          - failed
-        files:
-          type: array
-          minItems: 1
-          maxItems: 32
-          items:
-            $ref: '#/components/schemas/AgentCodeArtifactFile'
-        receipt:
-          $ref: '#/components/schemas/AgentCodeArtifactReceipt'
-    AgentCodeArtifactPage:
-      type: object
-      additionalProperties: false
-      required:
-      - items
-      - nextCursor
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentCodeArtifact'
-        nextCursor:
-          anyOf:
-          - type: string
-          - type: 'null'
     AgentSandboxEvent:
       type: object
       additionalProperties: false
       required:
       - kind
       - state
-      - artifact
       - checkpointId
       - code
       properties:
@@ -12413,18 +12207,12 @@ components:
           type: string
           enum:
           - sandbox_state
-          - code_artifact_ready
-          - code_artifact_failed
           - workspace_checkpointed
           - workspace_output
           - sandbox_command
         state:
           anyOf:
           - $ref: '#/components/schemas/AgentSandboxTask'
-          - type: 'null'
-        artifact:
-          anyOf:
-          - $ref: '#/components/schemas/AgentCodeArtifact'
           - type: 'null'
         checkpointId:
           anyOf:
@@ -12458,38 +12246,6 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentSandboxCapabilities'
-    AgentCodeArtifactResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - code
-      - desc
-      - data
-      properties:
-        code:
-          type: string
-          const: success
-        desc:
-          type: string
-          const: 成功
-        data:
-          $ref: '#/components/schemas/AgentCodeArtifact'
-    AgentCodeArtifactPageResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - code
-      - desc
-      - data
-      properties:
-        code:
-          type: string
-          const: success
-        desc:
-          type: string
-          const: 成功
-        data:
-          $ref: '#/components/schemas/AgentCodeArtifactPage'
     AgentExecutionPolicySnapshot:
       type: object
       additionalProperties: false
@@ -12560,7 +12316,6 @@ components:
         - authorization
         - materials
         - proposals
-        - codeArtifacts
       properties:
         workflow:
           allOf:
@@ -12666,10 +12421,6 @@ components:
             $ref: '#/components/schemas/AgentProposal'
         sandbox:
           $ref: '#/components/schemas/AgentSandboxTask'
-        codeArtifacts:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentCodeArtifact'
         inputAssets:
           type: array
           description: 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示
@@ -12867,8 +12618,6 @@ components:
             - approval
             - thinking_delta
             - sandbox_state
-            - code_artifact_ready
-            - code_artifact_failed
             - workspace_checkpointed
             - workspace_output
             - sandbox_command
@@ -12957,6 +12706,15 @@ components:
             format: uuid
         executionInputs:
           $ref: '#/components/schemas/AgentExecutionInputs'
+        skillIds:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: 显式指定本次任务优先使用的技能 ID（builtin:<name> 或本人自定义技能 UUID），最多 5 项
         expectedSelectionRevision:
           type: integer
           minimum: 0
@@ -13964,102 +13722,251 @@ components:
           type: integer
           minimum: 0
 
-    AgentCodeSkillCommand:
+    AgentSkillFileSummary:
       type: object
       additionalProperties: false
       required:
-      - operationId
-      - baseRevision
-      - artifact
-      - name
-      - description
-      - entrypoint
-      - parameters
+      - path
+      - size
+      - sha256
       properties:
-        operationId:
+        path:
           type: string
-          format: uuid
-        baseRevision:
+          minLength: 1
+          maxLength: 200
+        size:
           type: integer
           format: int64
           minimum: 0
-        artifact:
-          $ref: '#/components/schemas/AgentCodeArtifactRef'
-        name:
+        sha256:
           type: string
-          pattern: ^[a-z][a-z0-9-]{0,62}$
-        description:
+          pattern: ^[0-9a-f]{64}$
+    AgentSkillFile:
+      type: object
+      additionalProperties: false
+      required:
+      - path
+      - content
+      - size
+      - sha256
+      properties:
+        path:
           type: string
           minLength: 1
-          maxLength: 1000
-        entrypoint:
+          maxLength: 200
+        content:
           type: string
-          maxLength: 256
-        parameters:
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
           type: string
-          maxLength: 2000
-    AgentCodeSkill:
+          pattern: ^[0-9a-f]{64}$
+    AgentSkillFileInput:
+      type: object
+      additionalProperties: false
+      required:
+      - path
+      - content
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content:
+          type: string
+    AgentSkillSummary:
       type: object
       additionalProperties: false
       required:
       - id
-      - artifact
       - name
       - description
-      - entrypoint
-      - parameters
-      - templateId
-      - status
+      - builtin
+      - enabled
+      - sourceKind
+      - sourceRef
+      - fileCount
+      - files
       - revision
+      - createdAt
       - updatedAt
       properties:
         id:
           type: string
-          format: uuid
-        artifact:
-          $ref: '#/components/schemas/AgentCodeArtifactRef'
+          minLength: 1
+          maxLength: 128
         name:
           type: string
-          pattern: ^[a-z][a-z0-9-]{0,62}$
+          pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
         description:
           type: string
           minLength: 1
-          maxLength: 1000
-        entrypoint:
-          type: string
-          maxLength: 256
-        parameters:
-          type: string
-          maxLength: 2000
-        templateId:
-          type: string
-        status:
+          maxLength: 512
+        builtin:
+          type: boolean
+        enabled:
+          type: boolean
+        sourceKind:
           type: string
           enum:
-          - active
-          - revoked
+          - builtin
+          - manual
+          - upload_md
+          - upload_zip
+          - url
+        sourceRef:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+        fileCount:
+          type: integer
+          minimum: 0
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSkillFileSummary'
         revision:
           type: integer
           format: int64
           minimum: 1
-        updatedAt:
-          type: string
+        createdAt:
+          type:
+          - string
+          - 'null'
           format: date-time
-    AgentCodeSkillRevoke:
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AgentSkillDetail:
       type: object
       additionalProperties: false
       required:
-      - operationId
-      - baseRevision
+      - id
+      - name
+      - description
+      - builtin
+      - enabled
+      - sourceKind
+      - sourceRef
+      - fileCount
+      - skillMd
+      - files
+      - revision
+      - createdAt
+      - updatedAt
       properties:
-        operationId:
+        id:
           type: string
-          format: uuid
+          minLength: 1
+          maxLength: 128
+        name:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,63}$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 512
+        builtin:
+          type: boolean
+        enabled:
+          type: boolean
+        sourceKind:
+          type: string
+          enum:
+          - builtin
+          - manual
+          - upload_md
+          - upload_zip
+          - url
+        sourceRef:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+        fileCount:
+          type: integer
+          minimum: 0
+        skillMd:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSkillFile'
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CreateAgentSkillRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - skillMd
+      properties:
+        skillMd:
+          type: string
+          minLength: 1
+        files:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AgentSkillFileInput'
+        enabled:
+          type: boolean
+    UpdateAgentSkillRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevision
+      - skillMd
+      properties:
         baseRevision:
           type: integer
           format: int64
-          minimum: 0
-    AgentCodeSkillResponse:
+          minimum: 1
+        skillMd:
+          type: string
+          minLength: 1
+        files:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AgentSkillFileInput'
+        enabled:
+          type: boolean
+    ToggleAgentSkillRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    ImportAgentSkillUrlRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    AgentSkillSummaryResponse:
       type: object
       additionalProperties: false
       required:
@@ -14074,8 +13981,24 @@ components:
           type: string
           const: 成功
         data:
-          $ref: '#/components/schemas/AgentCodeSkill'
-    AgentCodeSkillListResponse:
+          $ref: '#/components/schemas/AgentSkillSummary'
+    AgentSkillDetailResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentSkillDetail'
+    AgentSkillListResponse:
       type: object
       additionalProperties: false
       required:
@@ -14092,4 +14015,4 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/AgentCodeSkill'
+            $ref: '#/components/schemas/AgentSkillSummary'

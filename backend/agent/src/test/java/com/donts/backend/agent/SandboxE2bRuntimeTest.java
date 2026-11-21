@@ -41,7 +41,7 @@ class SandboxE2bRuntimeTest {
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     String templateId = availability.templateId("owner");
-    when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
+    when(store.options(any(), any())).thenReturn(ExecutionInputs.empty());
     when(store.template(any(), any())).thenReturn(templateId);
     when(store.epoch(any(), any())).thenReturn(1);
     when(store.remainingMillis(any(), any())).thenReturn(600000L);
@@ -233,7 +233,7 @@ class SandboxE2bRuntimeTest {
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
-    when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
+    when(store.options(any(), any())).thenReturn(ExecutionInputs.empty());
     when(store.template(any(), any())).thenReturn(templateId);
     when(store.epoch(any(), any())).thenReturn(1);
     when(store.remainingMillis(any(), any())).thenReturn(600000L);

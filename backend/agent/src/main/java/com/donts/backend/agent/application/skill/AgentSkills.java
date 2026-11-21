@@ -1,0 +1,369 @@
+package com.donts.backend.agent.application.skill;
+
+import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
+import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
+import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
+import com.donts.backend.agent.application.skill.dto.UpdateAgentSkillCommand;
+import com.donts.backend.agent.application.skill.port.AgentSkillStore;
+import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/** 标准 Agent Skills 管理、导入与任务运行时冻结服务。 */
+@Service
+@RequiredArgsConstructor
+public class AgentSkills {
+  /** 单账号最多可创建的自定义技能数量。 */
+  public static final int MAX_USER_SKILLS = 50;
+
+  /** 单次任务最多可显式指定的技能数量。 */
+  public static final int MAX_TASK_PINNED_SKILLS = 5;
+
+  /** 技能 ID 最大长度。 */
+  private static final int MAX_SKILL_ID_LENGTH = 128;
+
+  /** 搜索关键字最大字符数。 */
+  private static final int MAX_QUERY_CHARS = 200;
+
+  /** 只读内置技能目录。 */
+  private final BuiltInSkillCatalog builtIns;
+
+  /** 用户技能与偏好持久化存储。 */
+  private final AgentSkillStore store;
+
+  /** 受 SSRF 防护的公开链接抓取器。 */
+  private final SkillUrlFetcher urlFetcher;
+
+  /** 可信系统时钟。 */
+  private final Clock clock;
+
+  /** 列出内置技能（固定序在前）与本人自定义技能（按 updatedAt DESC 在后），支持按启用状态与关键字过滤。 */
+  public List<AgentSkillSummary> list(String ownerId, Boolean enabledFilter, String query) {
+    String normalizedQuery = normalizeQuery(query);
+    Map<String, Boolean> preferences = store.findPreferences(ownerId);
+    List<AgentSkillSummary> results = new ArrayList<>();
+    for (AgentSkillDetail builtIn : builtIns.all()) {
+      boolean enabled = preferences.getOrDefault(builtIn.id(), true);
+      AgentSkillSummary summary = builtIn.toBuilder().enabled(enabled).build().summary();
+      if (matchesFilter(summary, enabledFilter, normalizedQuery)) {
+        results.add(summary);
+      }
+    }
+    for (StoredAgentSkill stored : store.listByOwner(ownerId)) {
+      AgentSkillSummary summary = stored.summary();
+      if (matchesFilter(summary, enabledFilter, normalizedQuery)) {
+        results.add(summary);
+      }
+    }
+    return List.copyOf(results);
+  }
+
+  /** 读取内置技能或本人自定义技能完整详情；非本人或不存在返回 404。 */
+  public AgentSkillDetail get(String ownerId, String id) {
+    String skillId = normalizeSkillId(id);
+    if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+      AgentSkillDetail builtIn =
+          builtIns.findById(skillId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+      boolean enabled = store.findPreferences(ownerId).getOrDefault(skillId, true);
+      return builtIn.toBuilder().enabled(enabled).build();
+    }
+    StoredAgentSkill stored =
+        store
+            .findById(ownerId, skillId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return stored.detail();
+  }
+
+  /** 手动创建本人自定义技能。 */
+  public AgentSkillDetail create(String ownerId, CreateAgentSkillCommand command) {
+    if (command == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    ParsedSkillDocument parsed = SkillContentValidator.validate(command.skillMd(), command.files());
+    boolean enabled = command.enabled() == null || command.enabled();
+    return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.MANUAL, null, enabled);
+  }
+
+  /** 乐观锁更新本人自定义技能；内置技能返回 400，修订号冲突返回 409 REVISION_CONFLICT。 */
+  public AgentSkillDetail update(String ownerId, String id, UpdateAgentSkillCommand command) {
+    if (command == null || command.baseRevision() < 1) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String skillId = normalizeSkillId(id);
+    if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    StoredAgentSkill existing =
+        store
+            .findById(ownerId, skillId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    ParsedSkillDocument parsed = SkillContentValidator.validate(command.skillMd(), command.files());
+    if (builtIns.isReservedName(parsed.name())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (!existing.name().equals(parsed.name())) {
+      Optional<StoredAgentSkill> duplicate = store.findByName(ownerId, parsed.name());
+      if (duplicate.isPresent() && !duplicate.get().id().equals(skillId)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+    }
+    Instant now = clock.instant();
+    boolean nextEnabled = command.enabled() == null ? existing.enabled() : command.enabled();
+    StoredAgentSkill updated =
+        existing.toBuilder()
+            .name(parsed.name())
+            .description(parsed.description())
+            .skillMd(parsed.skillMd())
+            .files(parsed.files())
+            .enabled(nextEnabled)
+            .revision(command.baseRevision() + 1)
+            .updatedAt(now)
+            .build();
+    if (!store.update(updated, command.baseRevision())) {
+      if (store.findById(ownerId, skillId).isPresent()) {
+        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+      }
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return updated.detail();
+  }
+
+  /** 切换内置技能或本人自定义技能的启用状态。 */
+  public AgentSkillSummary toggleEnabled(String ownerId, String id, boolean enabled) {
+    String skillId = normalizeSkillId(id);
+    Instant now = clock.instant();
+    if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+      AgentSkillDetail builtIn =
+          builtIns.findById(skillId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+      store.upsertPreference(ownerId, skillId, enabled, now);
+      return builtIn.toBuilder().enabled(enabled).build().summary();
+    }
+    if (!store.updateEnabled(ownerId, skillId, enabled, now)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    StoredAgentSkill refreshed =
+        store
+            .findById(ownerId, skillId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return refreshed.summary();
+  }
+
+  /** 删除本人自定义技能；内置技能不可删除返回 400。 */
+  public void delete(String ownerId, String id) {
+    String skillId = normalizeSkillId(id);
+    if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (!store.delete(ownerId, skillId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  /** 上传 .md 或 .zip 技能包导入。 */
+  public AgentSkillDetail importFile(String ownerId, String filename, byte[] bytes) {
+    SkillArchiveReader.ImportedSkill imported = SkillArchiveReader.read(filename, bytes);
+    return persistNewSkill(
+        ownerId, imported.document(), imported.sourceKind(), imported.sourceRef(), true);
+  }
+
+  /** 从公开 HTTPS SKILL.md 或 GitHub blob 链接导入。 */
+  public AgentSkillDetail importUrl(String ownerId, String url) {
+    SkillUrlFetcher.FetchedSkillUrl fetched = urlFetcher.fetch(url);
+    ParsedSkillDocument parsed = SkillContentValidator.validate(fetched.content(), List.of());
+    String sourceRef =
+        fetched.normalizedUrl().length() > 512
+            ? fetched.normalizedUrl().substring(0, 512)
+            : fetched.normalizedUrl();
+    return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
+  }
+
+  /** 规范化并去重任务创建请求的 skillIds（最多 5 项）。 */
+  public static List<String> normalizeTaskSkillIds(List<String> rawSkillIds) {
+    if (rawSkillIds == null || rawSkillIds.isEmpty()) {
+      return List.of();
+    }
+    Set<String> unique = new LinkedHashSet<>();
+    for (String raw : rawSkillIds) {
+      if (raw == null || raw.isBlank()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      String trimmed = raw.strip();
+      if (trimmed.length() > MAX_SKILL_ID_LENGTH) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      unique.add(trimmed);
+    }
+    if (unique.size() > MAX_TASK_PINNED_SKILLS) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return List.copyOf(unique);
+  }
+
+  /** 校验用户提交的显式 skillIds 全部存在且归属当前账号。 */
+  public void validateTaskSkillIds(String ownerId, List<String> skillIds) {
+    List<String> normalized = normalizeTaskSkillIds(skillIds);
+    for (String skillId : normalized) {
+      if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+        if (builtIns.findById(skillId).isEmpty()) {
+          throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+      } else if (store.findById(ownerId, skillId).isEmpty()) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    }
+  }
+
+  /**
+   * 为任务准入冻结可用技能集合：合并当前账号所有已启用技能 + 本次显式指定技能（pinned=true，允许显式挂载已停用技能）。
+   */
+  public List<FrozenSkill> freezeForTask(String ownerId, List<String> requestedSkillIds) {
+    List<String> normalizedRequested = normalizeTaskSkillIds(requestedSkillIds);
+    Set<String> pinnedIds = new LinkedHashSet<>(normalizedRequested);
+    Map<String, Boolean> preferences = store.findPreferences(ownerId);
+    Map<String, FrozenSkill> merged = new LinkedHashMap<>();
+
+    // 1. 收集所有已启用内置技能
+    for (AgentSkillDetail builtIn : builtIns.all()) {
+      boolean enabled = preferences.getOrDefault(builtIn.id(), true);
+      boolean pinned = pinnedIds.contains(builtIn.id());
+      if (enabled || pinned) {
+        FrozenSkill frozen =
+            FrozenSkill.builder()
+                .id(builtIn.id())
+                .name(builtIn.name())
+                .description(builtIn.description())
+                .builtin(true)
+                .revision(builtIn.revision())
+                .hasFiles(!builtIn.files().isEmpty())
+                .pinned(pinned)
+                .build();
+        merged.put(builtIn.id(), frozen);
+      }
+    }
+
+    // 2. 收集所有已启用本人自定义技能
+    for (StoredAgentSkill stored : store.listByOwner(ownerId)) {
+      boolean pinned = pinnedIds.contains(stored.id());
+      if (stored.enabled() || pinned) {
+        FrozenSkill frozen =
+            FrozenSkill.builder()
+                .id(stored.id())
+                .name(stored.name())
+                .description(stored.description())
+                .builtin(false)
+                .revision(stored.revision())
+                .hasFiles(!stored.files().isEmpty())
+                .pinned(pinned)
+                .build();
+        merged.put(stored.id(), frozen);
+      }
+    }
+
+    // 3. 核验全部显式指定技能均存在且归属当前账号（防止跨账号引用或无效 ID）
+    for (String requestedId : normalizedRequested) {
+      if (!merged.containsKey(requestedId)) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    }
+    return List.copyOf(merged.values());
+  }
+
+  /** 运行时按冻结记录读取完整技能内容（内置或本人自定义）。 */
+  public Optional<AgentSkillDetail> resolveForRuntime(String ownerId, FrozenSkill frozen) {
+    if (frozen == null) {
+      return Optional.empty();
+    }
+    if (frozen.builtin() || BuiltInSkillCatalog.isBuiltInId(frozen.id())) {
+      return builtIns.findById(frozen.id());
+    }
+    return store.findById(ownerId, frozen.id()).map(StoredAgentSkill::detail);
+  }
+
+  private AgentSkillDetail persistNewSkill(
+      String ownerId,
+      ParsedSkillDocument parsed,
+      AgentSkillSourceKind sourceKind,
+      String sourceRef,
+      boolean enabled) {
+    if (builtIns.isReservedName(parsed.name())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (store.findByName(ownerId, parsed.name()).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (store.countByOwner(ownerId) >= MAX_USER_SKILLS) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    Instant now = clock.instant();
+    StoredAgentSkill toSave =
+        StoredAgentSkill.builder()
+            .id(UUID.randomUUID().toString())
+            .ownerId(ownerId)
+            .name(parsed.name())
+            .description(parsed.description())
+            .skillMd(parsed.skillMd())
+            .files(parsed.files())
+            .enabled(enabled)
+            .sourceKind(sourceKind.getCode())
+            .sourceRef(sourceRef)
+            .revision(1L)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    if (!store.insert(toSave)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    return toSave.detail();
+  }
+
+  private static String normalizeSkillId(String raw) {
+    if (raw == null || raw.isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String trimmed = raw.strip();
+    if (trimmed.length() > MAX_SKILL_ID_LENGTH) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return trimmed;
+  }
+
+  private static String normalizeQuery(String query) {
+    if (query == null || query.isBlank()) {
+      return null;
+    }
+    String stripped = query.strip();
+    if (stripped.codePointCount(0, stripped.length()) > MAX_QUERY_CHARS) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return stripped.toLowerCase(Locale.ROOT);
+  }
+
+  private static boolean matchesFilter(
+      AgentSkillSummary summary, Boolean enabledFilter, String normalizedQuery) {
+    if (enabledFilter != null && summary.enabled() != enabledFilter) {
+      return false;
+    }
+    if (normalizedQuery == null) {
+      return true;
+    }
+    return summary.name().toLowerCase(Locale.ROOT).contains(normalizedQuery)
+        || summary.description().toLowerCase(Locale.ROOT).contains(normalizedQuery);
+  }
+}

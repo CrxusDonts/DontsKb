@@ -199,64 +199,14 @@ public enum SandboxFailureCode {
   WORKSPACE_RESTORE_FAILED("workspace_restore_failed", "从检查点恢复工作区失败", false),
 
   /**
-   * 工作区模板与声明不一致。
-   */
-  CODE_TEMPLATE_MISMATCH("code_template_mismatch", "工作区模板与声明不一致", false),
-
-  /**
-   * 代码作品文件在工作区中缺失。
-   */
-  CODE_FILE_MISSING("code_file_missing", "代码作品声明文件在工作区中缺失", false),
-
-  /**
-   * 代码作品文件摘要校验不一致。
-   */
-  CODE_FILE_DIGEST_MISMATCH("code_file_digest_mismatch", "代码作品文件摘要校验不一致", false),
-
-  /**
-   * 代码作品尚未完成声明文件上传。
-   */
-  CODE_ARTIFACT_INCOMPLETE("code_artifact_incomplete", "代码作品尚未完成声明文件上传", false),
-
-  /**
-   * 代码作品版本并发冲突。
-   */
-  CODE_VERSION_CONFLICT("code_version_conflict", "代码作品版本并发冲突", false),
-
-  /**
-   * 文件路径未在代码作品清单中声明。
-   */
-  CODE_FILE_NOT_DECLARED("code_file_not_declared", "文件路径未在代码作品清单中声明", false),
-
-  /**
-   * 需先准备代码作品草稿。
-   */
-  PREPARE_CODE_ARTIFACT_FIRST("prepare_code_artifact_first", "需先准备代码作品草稿", false),
-
-  /**
    * 沙箱工具运行时上下文缺失或归属不一致。
    */
   SANDBOX_CONTEXT_MISSING("sandbox_context_missing", "沙箱运行时上下文缺失或不一致", false),
 
   /**
-   * 已交付的作品文件不可强制覆盖。
-   */
-  IMMUTABLE_FILE_NO_FORCE("immutable_file_no_force", "已交付的作品文件不可强制覆盖", false),
-
-  /**
-   * 交付文件名与工作区冻结清单声明不一致。
-   */
-  CODE_FILE_NAME_FROZEN("code_file_name_frozen", "交付文件名与冻结清单不一致", false),
-
-  /**
    * 禁止修改只读输入或技能目录。
    */
-  WORKSPACE_READ_ONLY_INPUT("workspace_read_only_input", "禁止修改只读输入或技能目录", false),
-
-  /**
-   * 代码技能已撤销或版本已变更。
-   */
-  CODE_SKILL_REVOKED("code_skill_revoked", "代码技能已撤销或版本已变更", false);
+  WORKSPACE_READ_ONLY_INPUT("workspace_read_only_input", "禁止修改只读输入或技能目录", false);
 
   /**
    * 用于任务 blocker 与修正提示的稳定原因码。

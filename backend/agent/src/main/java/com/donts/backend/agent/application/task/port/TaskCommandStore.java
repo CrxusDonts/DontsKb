@@ -50,6 +50,29 @@ public interface TaskCommandStore {
       Long expectedSelectionRevision,
       DocumentWorkflowSource workflow);
 
+  default TaskView enqueue(
+      SessionReference session,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<MaterialContent> context,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      DocumentWorkflowSource workflow,
+      List<String> skillIds) {
+    return enqueue(
+        session,
+        conversation,
+        operation,
+        goal,
+        kind,
+        context,
+        options,
+        expectedSelectionRevision,
+        workflow);
+  }
+
   Optional<TaskView> admitted(
       String owner,
       String conversation,
@@ -60,6 +83,29 @@ public interface TaskCommandStore {
       ExecutionInputs options,
       Long expectedSelectionRevision,
       String workflowDigest);
+
+  default Optional<TaskView> admitted(
+      String owner,
+      String conversation,
+      String operation,
+      String goal,
+      TaskKind kind,
+      List<String> contextIds,
+      ExecutionInputs options,
+      Long expectedSelectionRevision,
+      String workflowDigest,
+      List<String> skillIds) {
+    return admitted(
+        owner,
+        conversation,
+        operation,
+        goal,
+        kind,
+        contextIds,
+        options,
+        expectedSelectionRevision,
+        workflowDigest);
+  }
 
   Optional<TaskView> admitted(
       String owner,

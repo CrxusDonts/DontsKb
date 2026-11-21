@@ -14,7 +14,8 @@ class PromptResourceContractTest {
         List.of(
             "personal-agent-v2.md",
             "sandbox.md",
-            "code-artifact-correction.md",
+            "capabilities/agent-skills.md",
+            "context/pinned-skills.md",
             "completion/settlement-feedback.md",
             "completion/response-language.md")) {
       try (var stream = getClass().getResourceAsStream("/agent-prompts/" + path)) {

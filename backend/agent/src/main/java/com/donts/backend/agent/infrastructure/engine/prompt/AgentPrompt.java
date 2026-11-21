@@ -27,8 +27,8 @@ public enum AgentPrompt {
   CONNECTION_WRITE("capabilities/connection-write.md"),
   /** capabilities/tavily.md。 */
   TAVILY("capabilities/tavily.md"),
-  /** capabilities/sandbox-skills.md。 */
-  SANDBOX_SKILLS("capabilities/sandbox-skills.md"),
+  /** capabilities/agent-skills.md。 */
+  AGENT_SKILLS("capabilities/agent-skills.md"),
   /** capabilities/result-recovery.md。 */
   RESULT_RECOVERY("capabilities/result-recovery.md"),
   /** completion/settlement-feedback.md。 */
@@ -37,14 +37,14 @@ public enum AgentPrompt {
   RESPONSE_LANGUAGE("completion/response-language.md"),
   /** sandbox.md。 */
   SANDBOX("sandbox.md"),
-  /** code-artifact-correction.md。 */
-  CODE_ARTIFACT_CORRECTION("code-artifact-correction.md"),
   /** context/previous-output.md。 */
   PREVIOUS_OUTPUT("context/previous-output.md", "previous_output"),
   /** context/materials.md。 */
   MATERIAL_CONTEXT("context/materials.md", "materials"),
   /** context/execution-inputs.md。 */
   EXECUTION_INPUTS("context/execution-inputs.md", "inputs"),
+  /** context/pinned-skills.md。 */
+  PINNED_SKILLS("context/pinned-skills.md", "pinned_skills"),
   /** context/working-set.md。 */
   WORKING_SET("context/working-set.md", "working_set"),
   /** context/personal-memory.md。 */

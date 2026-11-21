@@ -3,8 +3,6 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.*;
-import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
@@ -39,7 +37,6 @@ class SandboxSafetyPersistenceTest {
   @Autowired WorkspaceCheckpoints checkpoints;
   @Autowired CheckpointStore checkpointStore;
   @Autowired WorkspaceArchives archives;
-  @Autowired CodeArtifacts artifacts;
   @Autowired IdentityApi identity;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired AssetMaintenanceApi temporary;
@@ -159,23 +156,6 @@ class SandboxSafetyPersistenceTest {
     byte[] archive = archive();
     assertThat(checkpoints.save(value.lease(), value.run().id(), "after:" + call, archive).state())
         .isEqualTo("saved");
-    var manifest =
-        CodeArtifactManifest.builder()
-            .title("code")
-            .runtime("python")
-            .entrypoint("main.py")
-            .files(
-                List.of(
-                    new CodeArtifactFile(CodeFileRole.SOURCE, "main.py", "main.py", null, null),
-                    new CodeArtifactFile(
-                        CodeFileRole.ENVIRONMENT,
-                        "requirements.txt",
-                        "requirements.txt",
-                        null,
-                        null)))
-            .build();
-    assertThat(artifacts.reserve(value.lease(), manifest, call, null).state())
-        .isEqualTo("preparing");
   }
 
   @Test

@@ -14,6 +14,7 @@ public final class PromptContextData {
           case PREVIOUS_OUTPUT -> "previous_output";
           case MATERIAL_CONTEXT -> "materials";
           case EXECUTION_INPUTS -> "inputs";
+          case PINNED_SKILLS -> "pinned_skills";
           case WORKING_SET -> "working_set";
           case PERSONAL_MEMORY -> "memory";
           default -> throw new IllegalArgumentException("Not a context template: " + prompt);

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { formatAssetSize } from '../../assets/asset-node-view';
-import type { CodeArtifact, CodeArtifactApi } from '../code/code-artifact-api';
 import { OutputActionBar } from './output-action-bar';
 import { detectPreviewKind } from './previewers/file-loader';
 import { type PreviewLoadedPayload, PreviewRouter } from './previewers/preview-router';
@@ -51,10 +50,7 @@ export function OutputsTab({
   onOpenFilesTab,
   workspaceFileCount = 0,
   sourceFileCount = 0,
-  codeApi,
-  approvalScope,
   onArticleAction,
-  onPromoteSkill,
 }: {
   outputs: WorkspaceOutputItem[];
   proposals: WorkspaceProposalItem[];
@@ -66,23 +62,18 @@ export function OutputsTab({
   onOpenFilesTab?: (() => void) | undefined;
   workspaceFileCount?: number | undefined;
   sourceFileCount?: number | undefined;
-  codeApi?: CodeArtifactApi | undefined;
-  approvalScope?: string | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
-  onPromoteSkill?: ((output: WorkspaceOutputItem) => Promise<CodeArtifact | null>) | undefined;
 }) {
   const [loaded, setLoaded] = useState<{ id: string; payload: PreviewLoadedPayload | null }>({ id: '', payload: null });
 
-  const docProposals = proposals.filter(
-    item => item.kind === 'document_edit' || item.kind === 'document_create',
-  );
+  const docProposals = proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create');
   const showingReview = !!activeReviewProposalId;
 
   const selectedOutput =
     selection?.kind === 'output'
-      ? outputs.find(item => item.id === selection.id) ?? outputs[0] ?? null
+      ? (outputs.find(item => item.id === selection.id) ?? outputs[0] ?? null)
       : !showingReview
-        ? outputs[0] ?? null
+        ? (outputs[0] ?? null)
         : null;
 
   const showSwitcher = docProposals.length > 0 || outputs.length > 1;
@@ -118,7 +109,11 @@ export function OutputsTab({
               >
                 <FilePenLine aria-hidden className="size-3.5 shrink-0" />
                 <span className="max-w-44 truncate">{proposal.summary || '文章提案'}</span>
-                <Badge tone={proposal.status === 'pending' ? 'warning' : proposal.status === 'applied' ? 'success' : 'neutral'}>
+                <Badge
+                  tone={
+                    proposal.status === 'pending' ? 'warning' : proposal.status === 'applied' ? 'success' : 'neutral'
+                  }
+                >
                   {proposalStatusLabels[proposal.status] ?? proposal.status}
                 </Badge>
               </button>
@@ -155,8 +150,8 @@ export function OutputsTab({
         className={showingReview ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}
       />
 
-      {!showingReview && (
-        selectedOutput ? (
+      {!showingReview &&
+        (selectedOutput ? (
           <>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/50 px-4 py-3">
               <PreviewRouter
@@ -179,9 +174,7 @@ export function OutputsTab({
                     <span className="shrink-0 tabular-nums text-kb-fg-faint">
                       {formatAssetSize(selectedOutput.size)}
                     </span>
-                    {!showSwitcher && selectedOutput.sourceKind === 'explicit' && (
-                      <Badge tone="primary">核心</Badge>
-                    )}
+                    {!showSwitcher && selectedOutput.sourceKind === 'explicit' && <Badge tone="primary">核心</Badge>}
                   </>
                 }
                 onLoaded={payload => setLoaded({ id: selectedOutput.id, payload })}
@@ -190,10 +183,7 @@ export function OutputsTab({
             <OutputActionBar
               output={selectedOutput}
               loaded={loaded.id === selectedOutput.id ? loaded.payload : null}
-              codeApi={codeApi}
-              approvalScope={approvalScope}
               onArticleAction={onArticleAction}
-              onPromoteSkill={onPromoteSkill}
             />
           </>
         ) : docProposals.length > 0 ? (
@@ -225,8 +215,7 @@ export function OutputsTab({
               </p>
             </div>
           </div>
-        )
-      )}
+        ))}
     </div>
   );
 }

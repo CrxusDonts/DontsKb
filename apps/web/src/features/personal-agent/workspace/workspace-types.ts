@@ -1,5 +1,4 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import type { CodeArtifact } from '../code/code-artifact-api';
 
 export type WorkspaceTab = 'outputs' | 'inputs' | 'files';
 
@@ -18,7 +17,6 @@ export interface WorkspaceOutputItem {
   title?: string | null | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
-  codeArtifact?: CodeArtifact | undefined;
 }
 
 export interface WorkspaceInputAssetItem {
@@ -84,7 +82,6 @@ export interface WorkspaceTaskData {
   inputAssets: WorkspaceInputAssetItem[];
   materials: WorkspaceMaterialItem[];
   proposals: WorkspaceProposalItem[];
-  codeArtifacts: CodeArtifact[];
   files: WorkspaceFileEntry[];
   commands: WorkspaceCommandEntry[];
 }

@@ -4,7 +4,10 @@ import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReviewHost, useReviewHost } from '../../../../../src/features/personal-agent/approval/review-host';
 import { WorkspacePane } from '../../../../../src/features/personal-agent/workspace/workspace-pane';
-import type { WorkspaceTab, WorkspaceTaskData } from '../../../../../src/features/personal-agent/workspace/workspace-types';
+import type {
+  WorkspaceTab,
+  WorkspaceTaskData,
+} from '../../../../../src/features/personal-agent/workspace/workspace-types';
 
 vi.mock('../../../../../src/features/personal-agent/workspace/previewers/preview-router', () => ({
   PreviewRouter: ({ asset, headerMeta }: { asset: { fileName: string }; headerMeta?: React.ReactNode }) => (
@@ -49,7 +52,6 @@ const sampleTask: WorkspaceTaskData = {
   ],
   materials: [],
   proposals: [],
-  codeArtifacts: [],
   files: [
     {
       path: 'outputs/chart.html',

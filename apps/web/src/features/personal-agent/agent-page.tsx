@@ -106,10 +106,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     [tasks, workspaceDetails],
   );
 
-  const tasksWithContent = useMemo(
-    () => workspaceTasks.filter(taskHasWorkspaceContent),
-    [workspaceTasks],
-  );
+  const tasksWithContent = useMemo(() => workspaceTasks.filter(taskHasWorkspaceContent), [workspaceTasks]);
   const visibleWorkspaceTasks = tasksWithContent.length > 0 ? tasksWithContent : workspaceTasks;
 
   const currentWorkspaceTask = useMemo(() => {
@@ -220,7 +217,6 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
           !isPrimaryDeliverableOutput({
             role: output.role,
             sourceKind: output.sourceKind,
-            codeArtifact: output.promotedCodeArtifactId ? true : undefined,
           })
         ) {
           return false;
@@ -307,35 +303,6 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     [splitViewport, closeWorkspace],
   );
 
-  const handlePromoteSkill = useCallback(
-    async (output: WorkspaceOutputItem) => {
-      if (!agent.promoteCodeArtifact) return null;
-      const ownerTask = workspaceTasks.find(item => item.taskId === output.taskId);
-      const outputSources = (ownerTask?.outputs ?? [])
-        .filter(item => item.role === 'source')
-        .map(item => item.relativePath);
-      const fileSources = (ownerTask?.files ?? [])
-        .filter(item => item.role === 'source' && !!item.assetId)
-        .map(item => item.path);
-      const sourcePaths = [...new Set([...outputSources, ...fileSources])];
-      const paths = [...new Set([...sourcePaths, output.relativePath])];
-      const entry =
-        sourcePaths.find(path => /\.(py|js|mjs|cjs|ts)$/i.test(path)) ??
-        sourcePaths[0] ??
-        output.relativePath;
-      const runtime: 'python' | 'node' = /\.(js|mjs|cjs|ts)$/i.test(entry) ? 'node' : 'python';
-      const title = output.fileName.replace(/\.[^.]+$/, '') || '沙箱脚本';
-      return agent.promoteCodeArtifact(output.taskId, {
-        operationId: crypto.randomUUID(),
-        title,
-        entrypoint: entry,
-        runtime,
-        paths,
-      });
-    },
-    [agent.promoteCodeArtifact, workspaceTasks],
-  );
-
   const paneElement = (
     <WorkspacePane
       tasks={visibleWorkspaceTasks}
@@ -371,10 +338,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       onClose={closeWorkspace}
       loadingWorkspace={loadingWorkspaceTaskId !== null && loadingWorkspaceTaskId === currentWorkspaceTask?.taskId}
       readMaterial={agent.material}
-      codeApi={agent.codeApi}
-      approvalScope={agent.approvalScope}
       onArticleAction={handleArticleAction}
-      onPromoteSkill={typeof agent.promoteCodeArtifact === 'function' ? handlePromoteSkill : undefined}
     />
   );
 
@@ -457,10 +421,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       editor={
         <section className="flex min-h-0 flex-1 overflow-hidden" aria-label="Agent 完整页">
           <div
-            className={cn(
-              'flex min-h-0 min-w-0 flex-1 flex-col',
-              splitViewport && workspaceOpen && 'min-w-[360px]',
-            )}
+            className={cn('flex min-h-0 min-w-0 flex-1 flex-col', splitViewport && workspaceOpen && 'min-w-[360px]')}
           >
             <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
               <Suspense fallback={<AgentRouteLoading />}>

@@ -7,8 +7,8 @@ import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
-import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
-import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.application.skill.AgentSkills;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -35,6 +35,7 @@ import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxLeaseWatch;
+import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
@@ -45,6 +46,7 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
@@ -60,14 +62,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
 @Component
-@RequiredArgsConstructor
 public class AgentScopeEngine implements AgentEngine {
   /** 候选及作品均已收口。 */
   private static final String SETTLEMENT_CLEAR = "clear";
@@ -162,6 +163,100 @@ public class AgentScopeEngine implements AgentEngine {
   /** 受理时显式允许的只读结果恢复工具。 */
   private final ResultReadTool resultReadTool;
 
+  /** 标准 Agent Skills 服务（普通与沙箱任务共享）。 */
+  private final AgentSkills agentSkills;
+
+  @Autowired
+  public AgentScopeEngine(
+      AgentModelProperties properties,
+      PersonalMemoryStore personalMemory,
+      KnowledgeTools knowledgeTools,
+      McpTools mcpTools,
+      McpActionTools actionTools,
+      CandidateTools candidateTools,
+      ArtifactTools artifactTools,
+      CaptureTools captureTools,
+      TavilyTools tavilyTools,
+      ApprovalResumption approvalResumption,
+      AgentStateStore agentStateStore,
+      TaskRuntimeContext tasks,
+      Scheduler agentBlockingScheduler,
+      AgentModelFactory modelFactory,
+      SandboxExecution sandboxExecution,
+      CapabilityStore capabilities,
+      TaskModelSelections modelSelections,
+      AgentModelGate modelGate,
+      ToolResultProjection resultProjection,
+      ResultReadTool resultReadTool,
+      AgentSkills agentSkills) {
+    this.properties = properties;
+    this.personalMemory = personalMemory;
+    this.knowledgeTools = knowledgeTools;
+    this.mcpTools = mcpTools;
+    this.actionTools = actionTools;
+    this.candidateTools = candidateTools;
+    this.artifactTools = artifactTools;
+    this.captureTools = captureTools;
+    this.tavilyTools = tavilyTools;
+    this.approvalResumption = approvalResumption;
+    this.agentStateStore = agentStateStore;
+    this.tasks = tasks;
+    this.agentBlockingScheduler = agentBlockingScheduler;
+    this.modelFactory = modelFactory;
+    this.sandboxExecution = sandboxExecution;
+    this.capabilities = capabilities;
+    this.modelSelections = modelSelections;
+    this.modelGate = modelGate;
+    this.resultProjection = resultProjection;
+    this.resultReadTool = resultReadTool;
+    this.agentSkills = agentSkills;
+  }
+
+  public AgentScopeEngine(
+      AgentModelProperties properties,
+      PersonalMemoryStore personalMemory,
+      KnowledgeTools knowledgeTools,
+      McpTools mcpTools,
+      McpActionTools actionTools,
+      CandidateTools candidateTools,
+      ArtifactTools artifactTools,
+      CaptureTools captureTools,
+      TavilyTools tavilyTools,
+      ApprovalResumption approvalResumption,
+      AgentStateStore agentStateStore,
+      TaskRuntimeContext tasks,
+      Scheduler agentBlockingScheduler,
+      AgentModelFactory modelFactory,
+      SandboxExecution sandboxExecution,
+      CapabilityStore capabilities,
+      TaskModelSelections modelSelections,
+      AgentModelGate modelGate,
+      ToolResultProjection resultProjection,
+      ResultReadTool resultReadTool) {
+    this(
+        properties,
+        personalMemory,
+        knowledgeTools,
+        mcpTools,
+        actionTools,
+        candidateTools,
+        artifactTools,
+        captureTools,
+        tavilyTools,
+        approvalResumption,
+        agentStateStore,
+        tasks,
+        agentBlockingScheduler,
+        modelFactory,
+        sandboxExecution,
+        capabilities,
+        modelSelections,
+        modelGate,
+        resultProjection,
+        resultReadTool,
+        null);
+  }
+
   @Override
   public AgentExecutionOutcome execute(
       ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning) {
@@ -236,7 +331,7 @@ public class AgentScopeEngine implements AgentEngine {
     selected.setModelGate(modelGate);
     Model model = selected;
     // 1. 按请求选择模型并装饰预算与实时记忆；断点恢复时避免重复注入历史。
-    ArrayList<Msg> input = initialInput(lease, session);
+    ArrayList<Msg> input = initialInput(lease, session, snapshot);
     AtomicReference<String> result = new AtomicReference<String>();
     AtomicBoolean approval = new AtomicBoolean();
     AtomicBoolean external = new AtomicBoolean();
@@ -259,7 +354,6 @@ public class AgentScopeEngine implements AgentEngine {
               .flatMap(ignored -> Mono.error(new CancellationException()));
       // 3. 恢复产品审批和正式外部回执；每次交付最多推进三个框架阶段。
       boolean approvalRetried = false;
-      boolean codeRetried = false;
       for (int attempt = 0; attempt < 3; attempt++) {
         int phases = 0;
         do {
@@ -302,16 +396,6 @@ public class AgentScopeEngine implements AgentEngine {
             return AgentExecutionOutcome.fromSettlement(result.get(), settlement);
           }
         }
-        if (!codeSettled(lease, session, result.get(), codeRetried)) {
-          codeRetried = true;
-          Msg correction =
-              Msg.builder()
-                  .role(MsgRole.USER)
-                  .textContent(AgentPrompt.CODE_ARTIFACT_CORRECTION.text())
-                  .build();
-          input = new ArrayList<>(List.of(correction));
-          continue;
-        }
         return AgentExecutionOutcome.fromSettlement(
             result.get(), new CandidateSettlement(SETTLEMENT_CLEAR, null));
       }
@@ -350,31 +434,14 @@ public class AgentScopeEngine implements AgentEngine {
     };
   }
 
-  private boolean codeSettled(
-      ExecutionLease lease, DemandSandbox session, String result, boolean retried) {
-    if (session == null || result == null) {
-      return true;
-    }
-    try {
-      sandboxExecution.requireSettled(lease);
-      return true;
-    } catch (SandboxFailure incomplete) {
-      if (retried
-          || !SandboxFailureCode.CODE_ARTIFACT_INCOMPLETE.getCode().equals(incomplete.getCode())) {
-        throw incomplete;
-      }
-      tasks.retryAnswer(lease);
-      return false;
-    }
-  }
-
   private FencedAgentStateStore executionState(ExecutionLease lease, DemandSandbox session) {
     Runnable executionGuard =
         session == null ? () -> {} : () -> sandboxExecution.authorize(lease, session);
     return new FencedAgentStateStore(agentStateStore, tasks, lease, executionGuard);
   }
 
-  private ArrayList<Msg> initialInput(ExecutionLease lease, DemandSandbox session) {
+  private ArrayList<Msg> initialInput(
+      ExecutionLease lease, DemandSandbox session, CapabilitySnapshot snapshot) {
     ArrayList<Msg> input = new ArrayList<Msg>();
     boolean restored =
         agentStateStore.exists(lease.ownerId(), FencedAgentStateStore.checkpointId(lease));
@@ -447,6 +514,25 @@ public class AgentScopeEngine implements AgentEngine {
               .build();
       input.add(executionInputs);
     }
+    List<Map<String, Object>> pinnedSkills =
+        snapshot == null
+            ? List.of()
+            : snapshot.skills().stream()
+                .filter(FrozenSkill::pinned)
+                .map(
+                    skill ->
+                        Map.<String, Object>of(
+                            "name", skill.name(),
+                            "description", skill.description()))
+                .toList();
+    if (!pinnedSkills.isEmpty()) {
+      Msg pinned =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(PromptContextData.render(AgentPrompt.PINNED_SKILLS, pinnedSkills))
+              .build();
+      input.add(pinned);
+    }
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(lease.goal()).build();
     input.add(goal);
     return input;
@@ -464,6 +550,7 @@ public class AgentScopeEngine implements AgentEngine {
             tasks, lease, keepRunning, agentBlockingScheduler, personalMemory);
     execution.allowResultReader(
         snapshot.toolNames().contains(AgentTool.READ_EXECUTION_RESULT.getCode()));
+    List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot);
     if (session != null) {
       return sandboxExecution.harness(
           model,
@@ -473,10 +560,29 @@ public class AgentScopeEngine implements AgentEngine {
           lease,
           session,
           keepRunning,
-          snapshot);
+          snapshot,
+          skillRepositories);
     }
     return HarnessFactory.agent(
-        model, guarded, unifiedToolkit(lease, keepRunning, snapshot, null), execution, snapshot);
+        model,
+        guarded,
+        unifiedToolkit(lease, keepRunning, snapshot, null),
+        execution,
+        skillRepositories,
+        snapshot);
+  }
+
+  private List<AgentSkillRepository> skillRepositories(
+      ExecutionLease lease, CapabilitySnapshot snapshot) {
+    if (snapshot.skills().isEmpty()) {
+      return List.of();
+    }
+    if (agentSkills == null) {
+      throw new IllegalStateException("AgentSkills unavailable for task with frozen skills");
+    }
+    return List.of(
+        new UserSkillRepository(
+            agentSkills, lease.ownerId(), snapshot.skills(), snapshot.sandboxEnabled()));
   }
 
   private Toolkit unifiedToolkit(

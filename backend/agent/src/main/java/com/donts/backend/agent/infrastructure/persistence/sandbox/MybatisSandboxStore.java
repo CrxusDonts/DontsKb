@@ -137,8 +137,11 @@ public class MybatisSandboxStore implements SandboxStore {
   private void event(SandboxRun run) {
     TaskRow row = tasks.task(run.ownerId(), run.taskId());
     SandboxEventView metadata =
-        new SandboxEventView(
-            SandboxEventKind.STATE, row.view().sandbox(), null, null, run.outcome());
+        SandboxEventView.builder()
+            .kind(SandboxEventKind.STATE)
+            .state(row.view().sandbox())
+            .code(run.outcome())
+            .build();
     EventPayload payload = EventPayload.builder().task(row.view()).sandbox(metadata).build();
     events.append(row, SandboxEventKind.STATE, payload);
   }

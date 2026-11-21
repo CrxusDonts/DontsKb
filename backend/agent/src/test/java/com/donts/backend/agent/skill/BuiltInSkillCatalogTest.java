@@ -1,0 +1,54 @@
+package com.donts.backend.agent.skill;
+
+import static org.assertj.core.api.Assertions.*;
+
+import com.donts.backend.agent.application.skill.BuiltInSkillCatalog;
+import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class BuiltInSkillCatalogTest {
+  @Test
+  void loadsAllThreeBuiltInSkillsDeterministicallyWithValidContentAndFiles() {
+    BuiltInSkillCatalog catalog = new BuiltInSkillCatalog();
+    List<AgentSkillDetail> all = catalog.all();
+
+    assertThat(all)
+        .extracting(AgentSkillDetail::id)
+        .containsExactly(
+            "builtin:knowledge-synthesis",
+            "builtin:data-analysis-chart",
+            "builtin:technical-writing");
+    assertThat(all)
+        .allSatisfy(
+            skill -> {
+              assertThat(skill.builtin()).isTrue();
+              assertThat(skill.enabled()).isTrue();
+              assertThat(skill.sourceKind()).isEqualTo("builtin");
+              assertThat(skill.sourceRef()).isNull();
+              assertThat(skill.revision()).isEqualTo(1L);
+              assertThat(skill.description()).isNotBlank();
+              assertThat(skill.skillMd()).startsWith("---");
+              assertThat(skill.fileCount()).isEqualTo(skill.files().size());
+            });
+
+    AgentSkillDetail chart = catalog.findById("builtin:data-analysis-chart").orElseThrow();
+    assertThat(chart.files()).hasSize(1);
+    AgentSkillFile ref = chart.files().getFirst();
+    assertThat(ref.path()).isEqualTo("references/chart-style.md");
+    assertThat(ref.content()).isNotBlank();
+    byte[] utf8 = ref.content().getBytes(StandardCharsets.UTF_8);
+    assertThat(ref.size()).isEqualTo(utf8.length);
+    assertThat(ref.sha256()).isEqualTo(ContentDigests.sha256(utf8));
+
+    assertThat(catalog.isReservedName("knowledge-synthesis")).isTrue();
+    assertThat(catalog.isReservedName("data-analysis-chart")).isTrue();
+    assertThat(catalog.isReservedName("technical-writing")).isTrue();
+    assertThat(catalog.isReservedName("custom-skill")).isFalse();
+    assertThat(BuiltInSkillCatalog.isBuiltInId("builtin:technical-writing")).isTrue();
+    assertThat(BuiltInSkillCatalog.isBuiltInId("custom-id")).isFalse();
+  }
+}

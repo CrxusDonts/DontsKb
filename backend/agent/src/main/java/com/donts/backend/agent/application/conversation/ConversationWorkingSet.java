@@ -1,7 +1,6 @@
 package com.donts.backend.agent.application.conversation;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.WorkingSetEntry;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
@@ -123,21 +122,6 @@ public class ConversationWorkingSet implements TaskContextFreezer {
                   .build();
           entries.add(fact);
         }
-      }
-    }
-    if (includeProducts && task.codeArtifacts() != null) {
-      for (CodeArtifactSummary artifact : task.codeArtifacts()) {
-        WorkingSetEntry fact =
-            WorkingSetEntry.builder()
-                .kind("code_artifact")
-                .objectId(artifact.artifactId())
-                .title(artifact.title())
-                .revision((long) artifact.version())
-                .taskId(task.id())
-                .goalRevision(task.goalRevision())
-                .touchedAt(task.updatedAt())
-                .build();
-        entries.add(fact);
       }
     }
   }

@@ -95,7 +95,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
 | GET/POST `/conversations` | 最近50个本人会话、幂等创建；返回本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
 | GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
-| POST `/conversations/{id}/tasks` | 幂等受理。可提交显式文章/卡片，或提交固定单一目标的 `workflow`。Web 省略 `kind`，服务端缺省 `agent` |
+| POST `/conversations/{id}/tasks` | 幂等受理。可提交显式文章/卡片、本地文件（`executionInputs.inputAssetIds`）、本次优先使用的技能（`skillIds`，最多 5 项），或提交固定单一目标的 `workflow`。Web 省略 `kind`，服务端缺省 `agent` |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
 | POST `/tasks/{id}/steer` | 显式引导；同操作ID不能换输入 |
 | POST `/tasks/{id}/cancel` | 请求停止或撤销排队 |
@@ -103,7 +103,10 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET `/context-documents?q=…` | 本人活动文章候选 |
 | GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页 |
 | GET `/tasks/{id}/workspace` | 归属隔离的任务工作区只读聚合（输入资产、工作区产物、文件树与终端命令日志） |
-| POST `/tasks/{id}/promote-code-artifact` | 将任务工作区产物与脚本一键固化为正式不可变代码作品（缺环境文件时自动合成 `requirements.txt`） |
+| GET/POST `/skills` | 查询内置与本人技能列表（支持 `enabled`/`q` 筛选）；按标准 `SKILL.md` 创建自定义技能（可附带 `references/*` / `scripts/*`） |
+| GET/PUT/DELETE `/skills/{id}` | 查看内置或本人技能详情、按 `baseRevision` 乐观锁更新或删除本人技能 |
+| PATCH `/skills/{id}/enabled` | 启用/停用内置技能偏好或本人技能 |
+| POST `/skills/import` / `/skills/import-url` | 导入本地 `.md`/`.zip` 技能包或公开 HTTPS `SKILL.md`（自动兼容 GitHub blob 链接） |
 | GET `/proposals/{id}` | 归属隔离的不可变完整候选与回执 |
 | POST `/proposals/{id}/confirm` | digest与operationId确认；不接收客户端重构操作 |
 | POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
@@ -188,15 +191,19 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 观察使用authenticated fetch，不把凭据放入URL。服务端15秒内发心跳、单次观察最多24秒；客户端30秒无数据会取消半开读取并按快照/sequence重连，不停止后台任务。初次读取失败、断线与重试加载互斥呈现，已提交内容仍可阅读。定向、专用PG及浏览器证据见[第三批报告](superpowers/reports/2026-11-15-agent-tools-third-slices.md)；流式分段、跨JVM恢复、多模型组合、三次真实图文任务及各冻结构建边界见[第四批报告](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)。
 
-## 显式 E2B 代码任务
+## 标准 Agent Skills 与按需 E2B 代码沙箱
 
-代码能力已经接入backend/ Java 后端，不恢复 Node/Pi。任务不再设置“代码沙箱”开关。Agent按需调用，首次实际文件/执行操作才启动远端环境；普通回答零实例。Composer 支持通过 `+` 菜单或拖拽上传本地文件（直传私有资产，单文件最多 6 MiB、每任务最多 5 个），并与材料菜单选择的已有代码作品合并携带于 `executionInputs`（`inputAssetIds` 与固定 `reuse` 版本并存，不相互覆盖）。Java 冻结输入与明确的作品版本，实际 E2B 负责远端 Python/Node 执行，S3 保存源码、环境、资源和结果；上传后还须正式发布回执。作品卡与右侧工作台可查看完整版本、纯文本源码/HTML/SVG、有界 PNG 与工作区产物，选择固定历史版本、继续修改或再次使用。未知网络结果保留原 operation 与固定材料；明确拒绝允许修改草稿，不把缺沙箱配置误报成缺模型。
+旧的「代码作品 / 个人代码技能（CodeArtifact / CodeSkill）」全链路已彻底退役；系统统一采用标准 **Agent Skills（`SKILL.md` + 附带 `references/*` / `scripts/*`）** 体系，由 `HarnessSkillMiddleware` 与 `load_skill_through_path` 驱动，**普通对话与 E2B 沙箱任务均可直接装配使用**：
 
-个人代码技能从作品卡或工作台显式发布，在统一 Agent 设置内撤销，不自动学习，材料不扩大网络或正式业务写入权限。同名发布先用 `GET /api/v1/agent/code-skills?name=` 精确核对本人 active/revoked 修订；显示“更新”或“重新启用”后才可确认。409 保留输入并要求手动重新核对，未知结果沿冻结的 operationId/baseRevision 重试，不自动采用新修订。任务快照/SSE 共用 Java 生成类型，新增 `sandbox_state`、`code_artifact_ready`、`code_artifact_failed`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` 仍按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
+- **内置只读技能**：由 `BuiltInSkillCatalog` 显式清单加载（`builtin:knowledge-synthesis`、`builtin:data-analysis-chart`、`builtin:technical-writing`），支持按账号开关启用偏好（`agent_skill_preferences`），不可编辑或删除，用户技能不可与其重名。
+- **我的技能管理**（「设置 → Agent → 技能」）：支持表单模式 / 原始 `SKILL.md` 模式切换与附带文件管理，支持本地 `.md` / `.zip` 上传（流式防 Zip Slip / Zip Bomb，自动剥离单层包装目录）与公开 HTTPS `SKILL.md` / GitHub blob 链接导入（复用 `McpEndpointPolicy` 防 SSRF，禁止私网、重定向与代理）。单账号最多 50 个自定义技能、单技能最多 20 个附带文件、单文件 ≤ 128 KiB、总计 ≤ 512 KiB，更新采用 `baseRevision` 乐观锁。
+- **任务挂载与沙箱投影**：任务受理时自动冻结全部已启用技能以及 Composer「+ → 使用技能」显式勾选的 `skillIds`（最多 5 个；若勾选已停用技能则仅本次任务临时启用并优先加载）。使用 E2B 沙箱时，冻结技能自动以只读方式投影到 `/home/user/workspace/skills/<name>/`，不扩大网络或正式业务写入权限。
 
-Agent不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局composer警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 `packages/api-client/backend-openapi.yaml` 为准；通用代码的模板、独立状态主密钥、实际 S3 目录、可控出网与热保活边界见[E2B 代码执行与可复用作品](../backend/docs/features/agent-sandbox.md)，真实验收报告见[沙箱实现报告](../backend/docs/verification/2026-11-14-agent-sandbox.md)与[评审修复报告](../backend/docs/verification/2026-11-14-agent-sandbox-review.md)。超长“再次使用”不会在用户删字后自动重放；任务详情与工作台按 `not_started`/`creating`/`running`/`idle`/`closing`/`closed`/`failed`/`unknown` 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+代码沙箱能力位于 `backend/` Java 后端，不设置“代码沙箱”开关；Agent 按需调用，首次实际文件/执行操作才启动远端 E2B 环境，普通回答零实例。Composer 支持通过 `+` 菜单或拖拽上传本地文件（直传私有资产，单文件最多 6 MiB、每任务最多 5 个），写入 `executionInputs.inputAssetIds`；与显式勾选的 `skillIds` 独立并存、互不覆盖。任务快照/SSE 共用 Java 生成类型，推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` 并按 sequence 续传，下载沿统一 opaque 鉴权，不在 URL 中传 Key。
 
-按需执行移除旧sandbox.enabled协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用v2协议键，旧v1记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP正式写入仍须原审批。
+Agent 不再保留阶段门禁；后端执行能力由实际部署配置及授权决定。执行服务缺项不显示全局 composer 警告，仅在需要执行的任务里说明阻塞。接口与行为以生成的 `packages/api-client/backend-openapi.yaml` 为准；任务详情与工作台按 `not_started`/`creating`/`running`/`idle`/`closing`/`closed`/`failed`/`unknown` 显示事实。浏览器窄屏不代表真机/物理输入法/原生壳验收。
+
+按需执行移除旧 `sandbox.enabled` 协议及快照授权位；旧字段严格拒绝，不转换历史请求。草稿使用 v2 协议键，旧 v1 记录原样保留，不自动迁移或重放。首次实际使用激活更高预算，原用量累计，文章/MCP 正式写入仍须原审批。
 
 
 ## 会话历史与事项定位
@@ -276,13 +283,13 @@ E2B 分组另提供「允许沙箱访问公网」（`allowInternet`）开关，�
 完整页 `/agent` 在桌面视口（`≥1024px`）升级为左对话 + 右侧 `WorkspacePane` 左右分栏，支持指针拖拽与键盘调宽并按本地偏好持久化；无输入文件、产物或待审提案时保持安静居中单栏，任务产出文件、附带本地文件或点击提案审阅时自动展开，用户手动收起后同一任务内不再强行弹回，仅在顶栏按钮显示数量角标。窄屏（`<1024px`）切换为右侧 `Sheet`（视口缩至移动端时自动保护对话区不被模态遮挡）。文章页与收集箱的 ⌘J 340px 情境面板保持不变。
 
 `WorkspacePane` 顶栏展示沙箱状态与离线/可联网徽标、多任务切换及三个视图：
-- **产物**：顶部横滑切换工作区产物与待审文章提案。支持 HTML 隔离预览/源码切换（复用 `HtmlPreview`：`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`，默认禁用外部资源）、PNG/JPEG/WebP/GIF 与通过 `<img>` 惰性渲染的 SVG 预览（不内联 DOM、支持缩放与浅/深/跟随主题底色及 SVG 源码）、Markdown 阅读/源码、CSV/TSV 有界表格（512 KiB / 200 行 / 50 列上限）与代码高亮（256 KiB 有界截断），超限或二进制文件提供下载原文件入口。底部操作条提供下载、复制、「写入文章」（回流正规提案审批，不绕过确认）与「另存为可复用技能」（调用 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 并复用 `CodeSkillPublisher`）。完整页的文章提案通过外部宿主内联审阅，保留原草稿保护、协调保存、外部写入锁与 `Escape` 焦点回归。
+- **产物**：顶部横滑切换工作区产物与待审文章提案。支持 HTML 隔离预览/源码切换（复用 `HtmlPreview`：`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`，默认禁用外部资源）、PNG/JPEG/WebP/GIF 与通过 `<img>` 惰性渲染的 SVG 预览（不内联 DOM、支持缩放与浅/深/跟随主题底色及 SVG 源码）、Markdown 阅读/源码、CSV/TSV 有界表格（512 KiB / 200 行 / 50 列上限）与代码高亮（256 KiB 有界截断），超限或二进制文件提供下载原文件入口。底部操作条提供下载、复制与「写入文章」（回流正规提案审批，不绕过确认）。完整页的文章提案通过外部宿主内联审阅，保留原草稿保护、协调保存、外部写入锁与 `Escape` 焦点回归。
 - **输入**：按本地上传文件、关联文章与收集卡片分组展示，支持内联快速预览与下载。
 - **文件与终端**：展示 `/outputs`、`/inputs` 与工作区只读文件树（窄屏转为文件选择下拉），下方为可折叠终端命令日志，呈现命令摘要、耗时与退出码语义徽标。
 
-Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、每任务最多 5 个），直传私有资产并在草稿中保留待发送文件芯片，提交时将 `inputAssetIds` 与已选代码作品的 `reuse` 合并写入 `executionInputs`（受 `frozenInput`、引导与固定工作流保护）。服务端将本地文件按清洗后的可读文件名投影至只读 `inputs/files/`（保留安全扩展名、重名消歧，拦截路径穿越及 `.env`/`.ssh` 等敏感名），关联文章同步提取内嵌 `assetImage` 至 `_assets/`；任务中途新读取的文章或收集卡片支持增量同步，模型也可显式调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
+Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、每任务最多 5 个），直传私有资产并在草稿中保留待发送文件芯片，提交时写入 `executionInputs.inputAssetIds`；同时支持通过 `+` 菜单「使用技能」选择最多 5 个标准 Agent Skills 挂载至 `skillIds`（均受 `frozenInput`、引导与固定工作流保护）。服务端将本地文件按清洗后的可读文件名投影至只读 `inputs/files/`（保留安全扩展名、重名消歧，拦截路径穿越及 `.env`/`.ssh` 等敏感名），关联文章同步提取内嵌 `assetImage` 至 `_assets/`；任务中途新读取的文章或收集卡片支持增量同步，模型也可显式调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
 
-命令检查点与任务收尾自动扫描 `outputs/` 及工作区脚本（单文件上限 6 MiB、每任务最多 32 个），按 `sha256` 去重写入私有 S3 资产并推送 SSE `workspace_output` 与 `sandbox_command` 事件；模型也可调用 `publish_workspace_output(sandboxPath)` 将指定文件立即发布到右侧工作台。前端按需读取 `GET /api/v1/agent/tasks/{id}/workspace` 聚合输入、产物、文件树与命令日志，并通过 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 一键固化为正式不可变代码作品（缺环境文件时自动合成 `requirements.txt`）。
+命令检查点与任务收尾自动扫描 `outputs/` 及工作区脚本（单文件上限 6 MiB、每任务最多 32 个），按 `sha256` 去重写入私有 S3 资产并推送 SSE `workspace_output` 与 `sandbox_command` 事件；模型也可调用 `publish_workspace_output(sandboxPath)` 将指定文件立即发布到右侧工作台。前端按需读取 `GET /api/v1/agent/tasks/{id}/workspace` 聚合输入、产物、文件树与命令日志。
 
 沙箱与文章支持双向桥接：`prepare_document_artifact` 新增 `ArtifactKind.IMAGE`（仅接受 `sandboxPath`，经 `ImageIO` 校验像素与格式后入库私有资产并生成原生 `assetImage` 块），`mermaid`/`drawio`/`html` 同样支持经 `sandboxPath` 直接读取沙箱文件；当账号已配置 E2B 时，`kind=html` 会调用离线 Playwright（`render.cjs`）渲染有界 PNG 回传模型视觉自检。新建与编辑文章分别支持 `prepare_document_create(format=markdown, markdownSandboxPath=...)`（解析 `![alt](dontskb-artifact:<ref>)` 拼接原生块）与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 操作；所有正式文章写入仍必须经过不可变提案与用户确认，不绕过审批或 CAS。
 

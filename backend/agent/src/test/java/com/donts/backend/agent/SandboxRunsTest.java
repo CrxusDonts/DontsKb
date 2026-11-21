@@ -28,7 +28,7 @@ class SandboxRunsTest {
     when(identity.isActive(any())).thenReturn(true);
     when(availability.available("owner")).thenReturn(true);
     when(availability.credentialVersion("owner", "task")).thenReturn("version");
-    when(store.options(any(), any())).thenReturn(new ExecutionInputs(List.of(), null));
+    when(store.options(any(), any())).thenReturn(ExecutionInputs.empty());
     when(store.template(any(), any())).thenReturn("fixed");
     when(store.epoch(any(), any())).thenReturn(1);
     when(store.remainingMillis(any(), any())).thenReturn(600000L);

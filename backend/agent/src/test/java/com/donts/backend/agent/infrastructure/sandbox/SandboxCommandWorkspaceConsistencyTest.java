@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
@@ -13,7 +12,7 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.sandbox.*;
@@ -250,10 +249,8 @@ class SandboxCommandWorkspaceConsistencyTest {
             fixture.bridge,
             mock(WorkspaceFiles.class),
             fixture.checkpoints,
-            mock(CodeArtifactTools.class),
-            mock(CodeArtifacts.class),
             fixture.runs,
-            mock(SandboxSkills.class),
+            mock(SandboxSkillProjector.class),
             mock(SandboxRunArchives.class));
     var demand =
         execution.demand(
@@ -439,10 +436,8 @@ class SandboxCommandWorkspaceConsistencyTest {
               bridge,
               mock(WorkspaceFiles.class),
               checkpoints,
-              mock(CodeArtifactTools.class),
-              mock(CodeArtifacts.class),
               runs,
-              mock(SandboxSkills.class),
+              mock(SandboxSkillProjector.class),
               mock(SandboxRunArchives.class));
       execution.open(lease);
     }

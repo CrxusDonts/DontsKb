@@ -38,10 +38,11 @@ class PromptContextTest {
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",
             ExecutionLease.class,
-            com.donts.backend.agent.infrastructure.sandbox.DemandSandbox.class);
+            com.donts.backend.agent.infrastructure.sandbox.DemandSandbox.class,
+            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> messages = (List<Msg>) method.invoke(engine, lease, null);
+    List<Msg> messages = (List<Msg>) method.invoke(engine, lease, null, null);
     assertThat(messages).hasSize(1);
     assertThat(messages.getFirst().getTextContent()).isEqualTo("目标");
   }
@@ -69,10 +70,11 @@ class PromptContextTest {
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",
             ExecutionLease.class,
-            com.donts.backend.agent.infrastructure.sandbox.DemandSandbox.class);
+            com.donts.backend.agent.infrastructure.sandbox.DemandSandbox.class,
+            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> messages = (List<Msg>) method.invoke(engine, lease, null);
+    List<Msg> messages = (List<Msg>) method.invoke(engine, lease, null, null);
     String background = messages.getFirst().getTextContent();
     java.util.Map<?, ?> envelope =
         com.donts.backend.common.json.JsonUtils.fromJson(

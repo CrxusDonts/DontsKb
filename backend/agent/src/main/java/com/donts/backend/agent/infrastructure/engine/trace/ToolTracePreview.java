@@ -110,11 +110,14 @@ public final class ToolTracePreview {
   /** 作品引用字段 artifactRef。 */
   private static final String FIELD_ARTIFACT_REF = "artifactRef";
 
-  /** 代码作品清单字段 manifest。 */
-  private static final String FIELD_MANIFEST = "manifest";
+  /** 技能名字段 skillName。 */
+  private static final String FIELD_SKILL_NAME = "skillName";
 
-  /** 代码作品入口文件字段 entrypoint。 */
-  private static final String FIELD_ENTRYPOINT = "entrypoint";
+  /** 技能名字段 skill_name。 */
+  private static final String FIELD_SKILL_NAME_SNAKE = "skill_name";
+
+  /** 技能内路径字段 skillPath。 */
+  private static final String FIELD_SKILL_PATH = "skillPath";
 
   /** 收集条目标识字段 captureId。 */
   private static final String FIELD_CAPTURE_ID = "captureId";
@@ -223,10 +226,7 @@ public final class ToolTracePreview {
 
   private static String extractInput(String name, Map<?, ?> input) {
     return switch (name) {
-      case AgentToolNames.WRITE_FILE,
-          AgentToolNames.EDIT_FILE,
-          AgentToolNames.READ_FILE,
-          AgentToolNames.DELIVER_ARTIFACT ->
+      case AgentToolNames.WRITE_FILE, AgentToolNames.EDIT_FILE, AgentToolNames.READ_FILE ->
           normalizeWorkspacePath(
               firstText(
                   input,
@@ -239,12 +239,12 @@ public final class ToolTracePreview {
           extractSearchFiles(input);
       case AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, AgentToolNames.INSPECT_SANDBOX_IMAGE ->
           extractWorkspaceOutput(input);
+      case AgentToolNames.LOAD_SKILL_THROUGH_PATH -> extractSkillLoad(input);
       case TAVILY_SEARCH, AgentToolNames.SEARCH_KNOWLEDGE -> firstText(input, FIELD_QUERY, FIELD_Q);
       case TAVILY_EXTRACT, TAVILY_CRAWL, TAVILY_RESEARCH, TAVILY_RESEARCH_RESULT ->
           extractTavily(input);
       case AgentToolNames.QUERY_CONNECTION, AgentToolNames.PREPARE_CONNECTION_ACTION ->
           firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, FIELD_ACTION, FIELD_CONNECTION_ID);
-      case AgentToolNames.PREPARE_CODE_ARTIFACT -> extractCodeArtifact(input);
       default -> isDocumentTool(name) ? extractDocument(input) : extractFallback(input);
     };
   }
@@ -295,12 +295,11 @@ public final class ToolTracePreview {
     return firstText(input, FIELD_KIND, FIELD_DOCUMENT_ID, FIELD_CANDIDATE_REF, FIELD_ARTIFACT_REF);
   }
 
-  private static String extractCodeArtifact(Map<?, ?> input) {
-    if (input.get(FIELD_MANIFEST) instanceof Map<?, ?> manifest) {
-      String summary = firstText(manifest, FIELD_TITLE, FIELD_ENTRYPOINT, FIELD_ARTIFACT_ID);
-      if (!summary.isEmpty()) {
-        return summary;
-      }
+  private static String extractSkillLoad(Map<?, ?> input) {
+    String skillName = firstText(input, FIELD_SKILL_NAME, FIELD_SKILL_NAME_SNAKE, FIELD_NAME);
+    String path = firstText(input, FIELD_PATH, FIELD_SKILL_PATH, FIELD_FILE_PATH_SNAKE);
+    if (!skillName.isEmpty() || !path.isEmpty()) {
+      return combine(skillName, path);
     }
     return extractFallback(input);
   }

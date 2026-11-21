@@ -30,8 +30,8 @@ vi.mock('../../../../../src/features/personal-agent/personal-agent-api', () => (
     },
   }),
 }));
-vi.mock('../../../../../src/features/personal-agent/code/code-artifact-api', () => ({
-  createCodeArtifactApi: () => ({}),
+vi.mock('../../../../../src/features/personal-agent/skills/agent-skills-api', () => ({
+  createAgentSkillsApi: () => ({}),
 }));
 vi.mock('../../../../../src/features/settings/model-profiles-api', () => ({ createModelProfilesApi: () => ({}) }));
 vi.mock('@tanstack/react-query', () => ({

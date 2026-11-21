@@ -1,10 +1,19 @@
 package com.donts.backend.agent.infrastructure.engine.sandbox;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
-import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
-import com.donts.backend.agent.application.sandbox.*;
-import com.donts.backend.agent.application.sandbox.dto.*;
+import com.donts.backend.agent.application.sandbox.SandboxRunArchives;
+import com.donts.backend.agent.application.sandbox.SandboxRuns;
+import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
+import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
+import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
+import com.donts.backend.agent.application.sandbox.dto.SandboxCommandView;
+import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
+import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.application.sandbox.dto.SandboxRunStatus;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceArchives;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
@@ -12,10 +21,13 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.sandbox.*;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills;
+import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
+import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
+import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
-import com.donts.backend.common.error.*;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentStateStore;
@@ -40,23 +52,17 @@ public class SandboxExecution {
   /** 受控正式SDK桥接。 */
   private final E2bSessionBridge bridge;
 
-  /** 输入与不可变作品投影。 */
+  /** 输入材料与图片只读投影。 */
   private final WorkspaceFiles workspace;
 
   /** 只有正式保存才可恢复。 */
   private final WorkspaceCheckpoints checkpoints;
 
-  /** 沙箱任务的四个产品工具。 */
-  private final CodeArtifactTools tools;
-
-  /** 产品交付完成判定。 */
-  private final CodeArtifacts code;
-
   /** 生命周期与安全归档失败事实。 */
   private final SandboxRuns runs;
 
-  /** 固定个人技能的只读投影与撤销检查。 */
-  private final SandboxSkills skills;
+  /** 冻结技能的只读工作区投影器。 */
+  private final SandboxSkillProjector skillProjector;
 
   /** 七天运行事实存证。 */
   private final SandboxRunArchives runArchives;
@@ -78,10 +84,8 @@ public class SandboxExecution {
       E2bSessionBridge bridge,
       WorkspaceFiles workspace,
       WorkspaceCheckpoints checkpoints,
-      CodeArtifactTools tools,
-      CodeArtifacts code,
       SandboxRuns runs,
-      SandboxSkills skills,
+      SandboxSkillProjector skillProjector,
       SandboxRunArchives runArchives,
       WorkspaceOutputs workspaceOutputs,
       WorkspaceArchives archives,
@@ -90,10 +94,8 @@ public class SandboxExecution {
     this.bridge = bridge;
     this.workspace = workspace;
     this.checkpoints = checkpoints;
-    this.tools = tools;
-    this.code = code;
     this.runs = runs;
-    this.skills = skills;
+    this.skillProjector = skillProjector;
     this.runArchives = runArchives;
     this.workspaceOutputs = workspaceOutputs;
     this.archives = archives;
@@ -105,33 +107,19 @@ public class SandboxExecution {
       E2bSessionBridge bridge,
       WorkspaceFiles workspace,
       WorkspaceCheckpoints checkpoints,
-      CodeArtifactTools tools,
-      CodeArtifacts code,
       SandboxRuns runs,
-      SandboxSkills skills,
+      SandboxSkillProjector skillProjector,
       SandboxRunArchives runArchives) {
-    this(
-        bridge,
-        workspace,
-        checkpoints,
-        tools,
-        code,
-        runs,
-        skills,
-        runArchives,
-        null,
-        null,
-        null,
-        null);
+    this(bridge, workspace, checkpoints, runs, skillProjector, runArchives, null, null, null, null);
   }
 
   public DemandSandbox demand(ExecutionLease lease) {
-    List<CodeSkillView> frozen = skills.freeze(lease);
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     DemandSandbox demand =
         new DemandSandbox(
-            () -> open(lease, frozen, ref.get() == null ? null : ref.get().projectedMaterialIds()),
-            skills.repository(lease, frozen),
+            () ->
+                open(lease, List.of(), ref.get() == null ? null : ref.get().projectedMaterialIds()),
+            null,
             workspace.inputs(lease));
     ref.set(demand);
     demand.configureRecovery(session -> recover(lease, session));
@@ -139,13 +127,12 @@ public class SandboxExecution {
   }
 
   public DemandSandbox demand(ExecutionLease lease, CapabilitySnapshot snapshot) {
-    List<CodeSkillView> frozen = snapshot.skills();
-    AgentSkillRepository repository = frozen.isEmpty() ? null : skills.repository(lease, frozen);
+    List<FrozenSkill> frozen = snapshot.skills();
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     DemandSandbox demand =
         new DemandSandbox(
             () -> open(lease, frozen, ref.get() == null ? null : ref.get().projectedMaterialIds()),
-            repository,
+            null,
             snapshot.executionInputs());
     ref.set(demand);
     demand.configureRecovery(session -> recover(lease, session));
@@ -159,7 +146,7 @@ public class SandboxExecution {
           .checkpointForRecovery("renewal-recovery:" + lease.runId() + ":" + session.getRun().id());
       runs.authorize(lease, session.getRun().id());
       session.close();
-      if (!com.donts.backend.agent.application.sandbox.dto.SandboxRunStatus.CLOSED
+      if (!SandboxRunStatus.CLOSED
           .getCode()
           .equals(runs.require(lease.ownerId(), session.getRun().id()).status())) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
@@ -172,11 +159,11 @@ public class SandboxExecution {
   }
 
   public E2bRunSession open(ExecutionLease lease) {
-    return open(lease, skills.freeze(lease), null);
+    return open(lease, List.of(), null);
   }
 
   private E2bRunSession open(
-      ExecutionLease lease, List<CodeSkillView> frozen, Set<String> projectedMaterialIds) {
+      ExecutionLease lease, List<FrozenSkill> frozen, Set<String> projectedMaterialIds) {
     if (lease.kind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -188,13 +175,13 @@ public class SandboxExecution {
         projectedMaterialIds.clear();
         projectedMaterialIds.addAll(projected);
       }
-      skills.project(lease, session, frozen);
+      if (skillProjector != null && !frozen.isEmpty()) {
+        skillProjector.project(lease, session, frozen);
+      }
       if (restored.isPresent()) {
         for (WorkspaceFile file : restored.get()) {
           session.sandbox().uploadFile(file.relativePath(), file.bytes());
         }
-      } else {
-        workspace.importReuse(lease, session.sandbox());
       }
       session.sandbox().bindCheckpoints(checkpoints);
       bindOutputSync(lease, session);
@@ -250,10 +237,19 @@ public class SandboxExecution {
       DemandSandbox session,
       BooleanSupplier active,
       CapabilitySnapshot snapshot) {
-    java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> afterLoad =
-        call ->
-            checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
-    Toolkit attached = tools.attachV2(toolkit, lease, session, active, afterLoad);
+    return harness(model, state, toolkit, execution, lease, session, active, snapshot, List.of());
+  }
+
+  public HarnessAgent harness(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ExecutionLease lease,
+      DemandSandbox session,
+      BooleanSupplier active,
+      CapabilitySnapshot snapshot,
+      List<AgentSkillRepository> skillRepositories) {
     WorkspaceSandboxTools effectiveWorkspaceTools = workspaceTools;
     if (effectiveWorkspaceTools == null
         && (snapshot.toolNames().contains(AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode())
@@ -264,10 +260,8 @@ public class SandboxExecution {
               workspaceOutputs, workspace, reactor.core.scheduler.Schedulers.boundedElastic());
     }
     if (effectiveWorkspaceTools != null) {
-      effectiveWorkspaceTools.attach(attached, lease, session, active, snapshot.toolNames());
+      effectiveWorkspaceTools.attach(toolkit, lease, session, active, snapshot.toolNames());
     }
-    AssetArtifactDeliveryTarget target = new AssetArtifactDeliveryTarget(code, lease);
-    AgentSkillRepository repository = session.getSkills();
     java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> beforeMutation =
         call -> {
           if (!active.getAsBoolean()) {
@@ -289,24 +283,15 @@ public class SandboxExecution {
             checkpoint(lease, session.session(), "after:" + call.getToolUseBlock().getId(), true);
           }
         };
-    List<AgentSkillRepository> repositories = repository == null ? List.of() : List.of(repository);
+    List<AgentSkillRepository> repositories =
+        skillRepositories == null ? List.of() : List.copyOf(skillRepositories);
     return HarnessFactory.sandboxAgent(
-        model, state, attached, execution, session, target, beforeMutation, repositories, snapshot);
+        model, state, toolkit, execution, session, beforeMutation, repositories, snapshot);
   }
 
   public void authorize(ExecutionLease lease, DemandSandbox session) {
     session.throwIfFailed();
-    session
-        .current()
-        .ifPresent(
-            current -> {
-              skills.authorize(lease, current);
-              runs.authorize(lease, current.getRun().id());
-            });
-  }
-
-  public void requireSettled(ExecutionLease lease) {
-    code.requireSettled(lease);
+    session.current().ifPresent(current -> runs.authorize(lease, current.getRun().id()));
   }
 
   public void finish(ExecutionLease lease, DemandSandbox session) {

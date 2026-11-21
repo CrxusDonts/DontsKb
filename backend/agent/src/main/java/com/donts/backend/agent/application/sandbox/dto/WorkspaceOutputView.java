@@ -17,7 +17,6 @@ import lombok.Builder;
  * @param sha256 SHA-256 摘要
  * @param assetId 持久化私有资产标识
  * @param sourceKind 采集来源：auto_scan 或 explicit
- * @param promotedCodeArtifactId 若已固化为正式代码作品则记录其 artifactId
  * @param createdAt 首次同步时间
  * @param updatedAt 最近更新时间
  */
@@ -34,6 +33,5 @@ public record WorkspaceOutputView(
     String sha256,
     String assetId,
     String sourceKind,
-    String promotedCodeArtifactId,
     Instant createdAt,
     Instant updatedAt) {}

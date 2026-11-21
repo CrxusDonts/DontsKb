@@ -37,7 +37,6 @@ const task: PersonalTask = {
     '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
   materials,
   proposals: [],
-  codeArtifacts: [],
   modelRequests: 1,
   toolCalls: 2,
   activeMillis: 63000,
@@ -516,7 +515,13 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
       characters: 260,
       readCharacters: 260,
       byteSize: 260,
-      card: { kind: 'mcp' as const, subtitle: 'github · list_issues', summary: '共返回 3 条开放问题', url: null, items: [] },
+      card: {
+        kind: 'mcp' as const,
+        subtitle: 'github · list_issues',
+        summary: '共返回 3 条开放问题',
+        url: null,
+        items: [],
+      },
     },
     {
       id: 'm-text',
@@ -558,7 +563,17 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
   const sources = screen.getByRole('region', { name: '来源' });
   expect(cardRead).not.toHaveBeenCalled();
 
-  const buttons = within(sources).getAllByRole('button');
+  const toggle = within(sources).getByRole('button', { name: /6 个来源/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(toggle).toHaveTextContent('gist.github.com、架构文档 等');
+  expect(within(sources).queryByRole('button', { name: /Tavily 网络搜索/ })).not.toBeInTheDocument();
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const buttons = within(sources)
+    .getAllByRole('button')
+    .filter(btn => btn.hasAttribute('data-card-kind'));
   expect(buttons.map(btn => btn.getAttribute('data-card-kind'))).toEqual([
     'web_search',
     'document',
@@ -633,6 +648,64 @@ it('falls back cleanly to frozen revision when legacy material.card is null with
   expect(sources.textContent).not.toContain('{"sources"');
 });
 
+it('collapses many legacy Tavily sources into one compact disclosure and strips vendor prefix when expanded', async () => {
+  const legacyMany = Array.from({ length: 12 }, (_, index) => ({
+    id: `tavily-${index + 1}`,
+    title: index % 2 === 0 ? 'Tavily 网络搜索' : 'Tavily 网页正文',
+    documentId: null,
+    captureId: null,
+    externalSource: 'tavily',
+    revision: 1,
+    sha256: `sha-${index + 1}`,
+    characters: (index + 1) * 1000,
+    readCharacters: (index + 1) * 1000,
+    byteSize: (index + 1) * 1000,
+    card: null,
+  }));
+  const manyRead = vi.fn(async (_taskId: string, materialId: string) => ({
+    material: legacyMany.find(item => item.id === materialId)!,
+    offset: 0,
+    text: `内容 ${materialId}`,
+    card: null,
+  }));
+
+  render(
+    <TaskMessage
+      {...props}
+      read={manyRead}
+      task={{
+        ...task,
+        status: 'blocked',
+        answer: '',
+        materials: legacyMany,
+      }}
+    />,
+  );
+
+  const sources = screen.getByRole('region', { name: '来源' });
+  expect(within(sources).getAllByRole('button')).toHaveLength(1);
+  const toggle = within(sources).getByRole('button', { name: '12 个来源' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(sources.textContent).not.toContain('Tavily');
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const rows = within(sources)
+    .getAllByRole('button')
+    .filter(btn => btn.hasAttribute('data-card-kind'));
+  expect(rows).toHaveLength(12);
+  expect(rows[0]).toHaveTextContent('网络搜索');
+  expect(rows[0]).toHaveTextContent('1,000 字');
+  expect(rows[0]!.textContent).not.toContain('Tavily');
+  expect(rows[1]).toHaveTextContent('网页正文');
+  expect(rows[1]).toHaveTextContent('2,000 字');
+
+  fireEvent.click(rows[0]!);
+  expect(await screen.findByRole('dialog', { name: 'Tavily 网络搜索' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(rows[0]).toHaveFocus());
+});
+
 it('renders a restrained user bubble, code block copy button, active output highlight and visible latest copy bar', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -659,7 +732,6 @@ it('renders a restrained user bubble, code block copy button, active output high
             sha256: 'a'.repeat(64),
             assetId: 'asset-png',
             sourceKind: 'explicit',
-            promotedCodeArtifactId: null,
             createdAt: now,
             updatedAt: now,
           },
@@ -708,7 +780,6 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
             sha256: 'a'.repeat(64),
             assetId: 'asset-png',
             sourceKind: 'auto_scan',
-            promotedCodeArtifactId: null,
             createdAt: now,
             updatedAt: now,
           },
@@ -723,7 +794,6 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
             sha256: 'b'.repeat(64),
             assetId: 'asset-py',
             sourceKind: 'auto_scan',
-            promotedCodeArtifactId: null,
             createdAt: now,
             updatedAt: now,
           },
@@ -738,7 +808,6 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
             sha256: 'c'.repeat(64),
             assetId: 'asset-py2',
             sourceKind: 'explicit',
-            promotedCodeArtifactId: null,
             createdAt: now,
             updatedAt: now,
           },

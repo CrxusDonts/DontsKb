@@ -1925,57 +1925,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/code-artifacts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 检索本人已发布作品；固定版本，不依赖来源会话 */
-        get: operations["listAgentCodeArtifacts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/code-artifacts/{id}/versions/{version}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 读取本人固定作品版本；源码沿私有附件接口下载 */
-        get: operations["getAgentCodeArtifactVersion"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/code-artifacts/{id}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 本人不可变作品版本历史；冲突候选不冒充正式版本 */
-        get: operations["listAgentCodeArtifactVersions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/agent/conversations": {
         parameters: {
             query?: never;
@@ -2039,23 +1988,6 @@ export interface paths {
         get: operations["getAgentTaskWorkspace"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/tasks/{id}/promote-code-artifact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 从本人任务已持久化的工作区产物一键固化为正式不可变代码作品版本 */
-        post: operations["promoteAgentTaskCodeArtifact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2496,27 +2428,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/code-skills": {
+    "/api/v1/agent/skills": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * 本人明确发布的代码技能
-         * @description 无名称时返回最多20项可用技能；指定名称时只精确返回本人0或1项，包含已撤销修订。
-         */
-        get: operations["listAgentCodeSkills"];
+        /** 列出内置技能与本人自定义技能 */
+        get: operations["listAgentSkills"];
+        put?: never;
+        /** 创建本人自定义 Agent Skill */
+        post: operations["createAgentSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/skills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取内置技能或本人自定义技能详情 */
+        get: operations["getAgentSkill"];
+        /** 更新本人自定义 Agent Skill（乐观锁） */
+        put: operations["updateAgentSkill"];
+        post?: never;
+        /** 删除本人自定义 Agent Skill */
+        delete: operations["deleteAgentSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/skills/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** 启用或停用内置技能或本人自定义技能 */
+        patch: operations["toggleAgentSkill"];
         trace?: never;
     };
-    "/api/v1/agent/code-artifacts/{id}/versions/{version}/skill": {
+    "/api/v1/agent/skills/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -2525,15 +2491,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 从固定代码版本显式发布个人技能 */
-        post: operations["publishAgentCodeSkill"];
+        /** 上传 SKILL.md 或 .zip 包导入本人自定义技能 */
+        post: operations["importAgentSkillFile"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/code-skills/{id}/revoke": {
+    "/api/v1/agent/skills/import-url": {
         parameters: {
             query?: never;
             header?: never;
@@ -2542,8 +2508,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 显式撤销个人技能并终止绑定运行 */
-        post: operations["revokeAgentCodeSkill"];
+        /** 通过公开 HTTPS SKILL.md 链接或 GitHub blob 链接导入本人自定义技能 */
+        post: operations["importAgentSkillUrl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4547,14 +4513,8 @@ export interface components {
             apiStyle: "responses";
             available: boolean;
         };
-        AgentCodeArtifactRef: {
-            /** Format: uuid */
-            artifactId: string;
-            version: number;
-        };
         AgentExecutionInputs: {
             inputAssetIds?: string[];
-            reuse?: components["schemas"]["AgentCodeArtifactRef"] | null;
         };
         AgentSandboxCapabilities: {
             available: boolean;
@@ -4621,8 +4581,6 @@ export interface components {
             assetId: string;
             /** @enum {string} */
             sourceKind: "auto_scan" | "explicit";
-            /** Format: uuid */
-            promotedCodeArtifactId: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4674,56 +4632,10 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentTaskWorkspace"];
         };
-        AgentPromoteCodeArtifactRequest: {
-            /** Format: uuid */
-            operationId: string;
-            title: string;
-            entrypoint: string;
-            /** @enum {string} */
-            runtime: "python" | "node";
-            paths: string[];
-        };
-        AgentCodeArtifactFile: {
-            /** @enum {string} */
-            role: "source" | "environment" | "resources" | "outputs";
-            relativePath: string;
-            workspacePath: string;
-            expectedSha256: string | null;
-            asset: components["schemas"]["Asset"];
-        };
-        AgentCodeArtifactReceipt: {
-            /** Format: uuid */
-            operationId: string;
-            /** Format: uuid */
-            artifactId: string;
-            version: number;
-            /** Format: uuid */
-            taskId: string;
-            /** Format: date-time */
-            committedAt: string;
-        };
-        AgentCodeArtifact: {
-            /** Format: uuid */
-            artifactId: string;
-            version: number;
-            title: string;
-            entrypoint: string;
-            /** @enum {string} */
-            runtime: "python" | "node";
-            /** @enum {string} */
-            executionStatus: "not_run" | "succeeded" | "failed";
-            files: components["schemas"]["AgentCodeArtifactFile"][];
-            receipt: components["schemas"]["AgentCodeArtifactReceipt"];
-        };
-        AgentCodeArtifactPage: {
-            items: components["schemas"]["AgentCodeArtifact"][];
-            nextCursor: string | null;
-        };
         AgentSandboxEvent: {
             /** @enum {string} */
-            kind: "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             state: components["schemas"]["AgentSandboxTask"] | null;
-            artifact: components["schemas"]["AgentCodeArtifact"] | null;
             checkpointId: string | null;
             code: string | null;
             output?: components["schemas"]["AgentWorkspaceOutput"] | null;
@@ -4735,20 +4647,6 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["AgentSandboxCapabilities"];
-        };
-        AgentCodeArtifactResponse: {
-            /** @constant */
-            code: "success";
-            /** @constant */
-            desc: "成功";
-            data: components["schemas"]["AgentCodeArtifact"];
-        };
-        AgentCodeArtifactPageResponse: {
-            /** @constant */
-            code: "success";
-            /** @constant */
-            desc: "成功";
-            data: components["schemas"]["AgentCodeArtifactPage"];
         };
         AgentExecutionPolicySnapshot: {
             ownerId: string;
@@ -4848,7 +4746,6 @@ export interface components {
             rubric?: components["schemas"]["AgentRubric"];
             proposals: components["schemas"]["AgentProposal"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
-            codeArtifacts: components["schemas"]["AgentCodeArtifact"][];
             /** @description 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示 */
             inputAssets?: components["schemas"]["AgentWorkspaceInputAsset"][];
             /** @description 沙箱自由执行自动同步或主动发布的工作区产物清单 */
@@ -4944,7 +4841,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "code_artifact_ready" | "code_artifact_failed" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -5002,6 +4899,8 @@ export interface components {
             contextDocumentIds?: string[];
             contextCaptureIds?: string[];
             executionInputs?: components["schemas"]["AgentExecutionInputs"];
+            /** @description 显式指定本次任务优先使用的技能 ID（builtin:<name> 或本人自定义技能 UUID），最多 5 项 */
+            skillIds?: string[];
             /** @description 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿 */
             expectedSelectionRevision?: number;
         };
@@ -5411,52 +5310,98 @@ export interface components {
             desc: "成功";
             data: number;
         };
-        AgentCodeSkillCommand: {
-            /** Format: uuid */
-            operationId: string;
+        AgentSkillFileSummary: {
+            path: string;
             /** Format: int64 */
-            baseRevision: number;
-            artifact: components["schemas"]["AgentCodeArtifactRef"];
-            name: string;
-            description: string;
-            entrypoint: string;
-            parameters: string;
+            size: number;
+            sha256: string;
         };
-        AgentCodeSkill: {
-            /** Format: uuid */
+        AgentSkillFile: {
+            path: string;
+            content: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+        };
+        AgentSkillFileInput: {
+            path: string;
+            content: string;
+        };
+        AgentSkillSummary: {
             id: string;
-            artifact: components["schemas"]["AgentCodeArtifactRef"];
             name: string;
             description: string;
-            entrypoint: string;
-            parameters: string;
-            templateId: string;
+            builtin: boolean;
+            enabled: boolean;
             /** @enum {string} */
-            status: "active" | "revoked";
+            sourceKind: "builtin" | "manual" | "upload_md" | "upload_zip" | "url";
+            sourceRef: string | null;
+            fileCount: number;
+            files: components["schemas"]["AgentSkillFileSummary"][];
             /** Format: int64 */
             revision: number;
             /** Format: date-time */
-            updatedAt: string;
+            createdAt: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
         };
-        AgentCodeSkillRevoke: {
-            /** Format: uuid */
-            operationId: string;
+        AgentSkillDetail: {
+            id: string;
+            name: string;
+            description: string;
+            builtin: boolean;
+            enabled: boolean;
+            /** @enum {string} */
+            sourceKind: "builtin" | "manual" | "upload_md" | "upload_zip" | "url";
+            sourceRef: string | null;
+            fileCount: number;
+            skillMd: string;
+            files: components["schemas"]["AgentSkillFile"][];
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        CreateAgentSkillRequest: {
+            skillMd: string;
+            files?: components["schemas"]["AgentSkillFileInput"][];
+            enabled?: boolean;
+        };
+        UpdateAgentSkillRequest: {
             /** Format: int64 */
             baseRevision: number;
+            skillMd: string;
+            files?: components["schemas"]["AgentSkillFileInput"][];
+            enabled?: boolean;
         };
-        AgentCodeSkillResponse: {
+        ToggleAgentSkillRequest: {
+            enabled: boolean;
+        };
+        ImportAgentSkillUrlRequest: {
+            url: string;
+        };
+        AgentSkillSummaryResponse: {
             /** @constant */
             code: "success";
             /** @constant */
             desc: "成功";
-            data: components["schemas"]["AgentCodeSkill"];
+            data: components["schemas"]["AgentSkillSummary"];
         };
-        AgentCodeSkillListResponse: {
+        AgentSkillDetailResponse: {
             /** @constant */
             code: "success";
             /** @constant */
             desc: "成功";
-            data: components["schemas"]["AgentCodeSkill"][];
+            data: components["schemas"]["AgentSkillDetail"];
+        };
+        AgentSkillListResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentSkillSummary"][];
         };
     };
     responses: {
@@ -10410,84 +10355,6 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    listAgentCodeArtifacts: {
-        parameters: {
-            query?: {
-                q?: string;
-                cursor?: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 检索本人已发布作品；固定版本，不依赖来源会话 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCodeArtifactPageResponse"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    getAgentCodeArtifactVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 读取本人固定作品版本；源码沿私有附件接口下载 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCodeArtifactResponse"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    listAgentCodeArtifactVersions: {
-        parameters: {
-            query?: {
-                cursor?: string;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 本人不可变作品版本历史；冲突候选不冒充正式版本 */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCodeArtifactPageResponse"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
     listAgentConversations: {
         parameters: {
             query?: never;
@@ -10607,34 +10474,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTaskWorkspaceResponse"];
-                };
-            };
-            default: components["responses"]["Failure"];
-        };
-    };
-    promoteAgentTaskCodeArtifact: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentPromoteCodeArtifactRequest"];
-            };
-        };
-        responses: {
-            /** @description 正式代码作品版本已发布，可继续发布为个人技能 */
-            201: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCodeArtifactResponse"];
                 };
             };
             default: components["responses"]["Failure"];
@@ -11485,10 +11324,11 @@ export interface operations {
             409: components["responses"]["Failure"];
         };
     };
-    listAgentCodeSkills: {
+    listAgentSkills: {
         parameters: {
             query?: {
-                name?: string;
+                enabled?: boolean;
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -11503,29 +11343,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentCodeSkillListResponse"];
+                    "application/json": components["schemas"]["AgentSkillListResponse"];
                 };
             };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
-            413: components["responses"]["Failure"];
+            default: components["responses"]["Failure"];
         };
     };
-    publishAgentCodeSkill: {
+    createAgentSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentSkillRequest"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentSkill: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
-                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentCodeSkillCommand"];
+                "application/json": components["schemas"]["UpdateAgentSkillRequest"];
             };
         };
         responses: {
@@ -11536,17 +11421,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentCodeSkillResponse"];
+                    "application/json": components["schemas"]["AgentSkillDetailResponse"];
                 };
             };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
-            413: components["responses"]["Failure"];
+            default: components["responses"]["Failure"];
         };
     };
-    revokeAgentCodeSkill: {
+    deleteAgentSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentNullResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    toggleAgentSkill: {
         parameters: {
             query?: never;
             header?: never;
@@ -11557,7 +11462,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentCodeSkillRevoke"];
+                "application/json": components["schemas"]["ToggleAgentSkillRequest"];
             };
         };
         responses: {
@@ -11568,14 +11473,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentCodeSkillResponse"];
+                    "application/json": components["schemas"]["AgentSkillSummaryResponse"];
                 };
             };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
-            413: components["responses"]["Failure"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    importAgentSkillFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 导入成功 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    importAgentSkillUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportAgentSkillUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description 导入成功 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
         };
     };
 }

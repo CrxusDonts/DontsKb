@@ -1,10 +1,10 @@
 package com.donts.backend.agent.application.sandbox;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.common.error.*;
@@ -85,7 +85,7 @@ public class WorkspaceCheckpoints {
       byte[] bytes =
           maintenance().readTemporary(lease.ownerId(), prior.temporaryObjectId()).bytes();
       if (bytes.length != prior.size()
-          || !CodeArtifacts.hash(bytes).equals(prior.sha256())
+          || !ContentDigests.sha256(bytes).equals(prior.sha256())
           || !fingerprint.equals(WorkspaceFingerprint.of(archives.unpack(bytes)))) {
         return save(lease, runId, operation, snapshot.get());
       }
@@ -116,7 +116,8 @@ public class WorkspaceCheckpoints {
     } catch (BusinessException unavailable) {
       return save(lease, runId, operation, second);
     }
-    if (original.length != prior.size() || !CodeArtifacts.hash(original).equals(prior.sha256())) {
+    if (original.length != prior.size()
+        || !ContentDigests.sha256(original).equals(prior.sha256())) {
       return save(lease, runId, operation, second);
     }
     try {
@@ -172,14 +173,17 @@ public class WorkspaceCheckpoints {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     SandboxEventView event =
-        new SandboxEventView(SandboxEventKind.CHECKPOINT, null, null, saved.id(), null);
+        SandboxEventView.builder()
+            .kind(SandboxEventKind.CHECKPOINT)
+            .checkpointId(saved.id())
+            .build();
     tasks.sandboxEvent(lease, event);
     return Optional.of(saved);
   }
 
   public CheckpointView save(ExecutionLease lease, String runId, String operation, byte[] bytes) {
     String fingerprint = WorkspaceFingerprint.of(archives.unpack(bytes));
-    String digest = CodeArtifacts.hash(bytes);
+    String digest = ContentDigests.sha256(bytes);
     CheckpointView reserved =
         tasks.fenced(
             lease, () -> reserve(lease, runId, operation, digest, bytes.length, fingerprint));
@@ -225,7 +229,10 @@ public class WorkspaceCheckpoints {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
           SandboxEventView event =
-              new SandboxEventView(SandboxEventKind.CHECKPOINT, null, null, saved.id(), null);
+              SandboxEventView.builder()
+                  .kind(SandboxEventKind.CHECKPOINT)
+                  .checkpointId(saved.id())
+                  .build();
           tasks.sandboxEvent(lease, event);
           return saved;
         });
@@ -363,7 +370,7 @@ public class WorkspaceCheckpoints {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_EXPIRED);
     }
     if (!Objects.equals(view.templateId(), sandboxes.template(lease.ownerId(), lease.taskId()))) {
-      throw new SandboxFailure(SandboxFailureCode.CODE_TEMPLATE_MISMATCH);
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_INVALID);
     }
     AssetApi.AssetDownload data;
     try {
@@ -375,7 +382,7 @@ public class WorkspaceCheckpoints {
       throw unavailable;
     }
     byte[] bytes = data.bytes();
-    if (bytes.length != view.size() || !CodeArtifacts.hash(bytes).equals(view.sha256())) {
+    if (bytes.length != view.size() || !ContentDigests.sha256(bytes).equals(view.sha256())) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_INVALID);
     }
     return Optional.of(archives.unpack(bytes));

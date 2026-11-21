@@ -69,10 +69,11 @@ class ContextInjectionTest {
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",
             com.donts.backend.agent.application.task.dto.ExecutionLease.class,
-            DemandSandbox.class);
+            DemandSandbox.class,
+            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> input = (List<Msg>) method.invoke(engine, lease, null);
+    List<Msg> input = (List<Msg>) method.invoke(engine, lease, null, null);
     assertThat(input.getLast().getTextContent()).isEqualTo("精简刚才那篇");
     assertThat(input)
         .filteredOn(message -> message.getRole() == MsgRole.USER)
@@ -135,10 +136,11 @@ class ContextInjectionTest {
         AgentScopeEngine.class.getDeclaredMethod(
             "initialInput",
             com.donts.backend.agent.application.task.dto.ExecutionLease.class,
-            DemandSandbox.class);
+            DemandSandbox.class,
+            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> input = (List<Msg>) method.invoke(engine, lease, null);
+    List<Msg> input = (List<Msg>) method.invoke(engine, lease, null, null);
     assertThat(input).extracting(Msg::getTextContent).containsExactly("精简刚才那篇");
   }
 }

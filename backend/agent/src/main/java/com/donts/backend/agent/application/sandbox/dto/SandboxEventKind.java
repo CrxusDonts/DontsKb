@@ -15,14 +15,6 @@ public enum SandboxEventKind {
    */
   STATE("sandbox_state", "沙箱运行状态变更"),
   /**
-   * 正式作品回执。
-   */
-  READY("code_artifact_ready", "代码作品版本已发布"),
-  /**
-   * 保留候选的发布冲突。
-   */
-  FAILED("code_artifact_failed", "代码作品版本冲突或失败"),
-  /**
    * 正式可恢复检查点。
    */
   CHECKPOINT("workspace_checkpointed", "工作区检查点已保存"),

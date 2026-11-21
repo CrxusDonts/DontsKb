@@ -13,19 +13,12 @@ import java.util.stream.Collectors;
  */
 public final class AgentToolCatalog {
   /**
-   * 框架在明确的远端文件系统上注册的八个工具。
+   * 框架在明确的远端文件系统上注册的七个工具。
    */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
       codes(
           EnumSet.of(
-              READ_FILE,
-              WRITE_FILE,
-              EDIT_FILE,
-              GREP_FILES,
-              GLOB_FILES,
-              LIST_FILES,
-              EXECUTE,
-              DELIVER_ARTIFACT));
+              READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE));
 
   /**
    * 通用任务按需使用的受限远端目录。
@@ -40,12 +33,6 @@ public final class AgentToolCatalog {
               GLOB_FILES,
               LIST_FILES,
               EXECUTE,
-              DELIVER_ARTIFACT,
-              PREPARE_CODE_ARTIFACT,
-              COMMIT_CODE_ARTIFACT,
-              FIND_CODE_ARTIFACTS,
-              LOAD_CODE_ARTIFACT,
-              LOAD_SKILL,
               PUBLISH_WORKSPACE_OUTPUT,
               SYNC_MATERIALS_TO_SANDBOX,
               INSPECT_SANDBOX_IMAGE));
@@ -108,7 +95,8 @@ public final class AgentToolCatalog {
               REVISE_DOCUMENT_ARTIFACT,
               READ_EXECUTION_RESULT,
               DISCARD_DOCUMENT_CANDIDATE,
-              DISCARD_DOCUMENT_ARTIFACT));
+              DISCARD_DOCUMENT_ARTIFACT,
+              LOAD_SKILL));
 
   /**
    * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。

@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface ConversationWorkingSetMapper {
   @Select(
-      "SELECT jsonb_build_object('kind','proposal','objectId',p.id,'proposalKind',p.kind,'targetId',p.target_id,'title',p.summary,'status',p.status,'receiptId',p.receipt->>'operationId','taskId',p.task_id,'goalRevision',p.goal_revision,'touchedAt',p.updated_at)::text FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id AND t.owner_id=p.owner_id WHERE p.owner_id=#{owner} AND t.conversation_id=#{conversation} AND p.status IN ('applied','rejected','conflicted','expired','cancelled') UNION ALL SELECT jsonb_build_object('kind','code_artifact','objectId',v.artifact_id,'title',v.payload->'manifest'->>'title','revision',v.version,'taskId',v.task_id,'goalRevision',v.goal_revision,'touchedAt',v.created_at)::text FROM agent_code_versions v JOIN agent_tasks t ON t.id=v.task_id AND t.owner_id=v.owner_id WHERE v.owner_id=#{owner} AND t.conversation_id=#{conversation} AND v.state='published'")
+      "SELECT jsonb_build_object('kind','proposal','objectId',p.id,'proposalKind',p.kind,'targetId',p.target_id,'title',p.summary,'status',p.status,'receiptId',p.receipt->>'operationId','taskId',p.task_id,'goalRevision',p.goal_revision,'touchedAt',p.updated_at)::text FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id AND t.owner_id=p.owner_id WHERE p.owner_id=#{owner} AND t.conversation_id=#{conversation} AND p.status IN ('applied','rejected','conflicted','expired','cancelled')")
   List<String> products(String owner, String conversation);
 
   @Select(

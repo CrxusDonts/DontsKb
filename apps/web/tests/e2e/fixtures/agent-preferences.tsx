@@ -1,8 +1,12 @@
 import { createRoot } from 'react-dom/client';
-import type { CodeArtifactApi } from '../../../src/features/personal-agent/code/code-artifact-api';
-import { CodeSkillsSettings } from '../../../src/features/personal-agent/code/code-skills-settings';
 import type { PersonalAgentApi } from '../../../src/features/personal-agent/personal-agent-api';
 import { MemorySettingsPanel } from '../../../src/features/personal-agent/settings/memory-settings';
+import type {
+  AgentSkillDetail,
+  AgentSkillSummary,
+  AgentSkillsApi,
+} from '../../../src/features/personal-agent/skills/agent-skills-api';
+import { AgentSkillsSettings } from '../../../src/features/personal-agent/skills/agent-skills-settings';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
@@ -33,49 +37,92 @@ const memoryApi = {
   },
   revokeMemory: async () => ({}),
 } as unknown as PersonalAgentApi;
-const codeApi = {
-  skills: async () =>
-    mode === 'loading'
-      ? new Promise(() => {})
-      : mode === 'empty' || (mode === 'revoke-disappear' && sessionStorage.getItem('revoked-operation'))
-        ? []
-        : [
-            {
-              id: 'synthetic-skill',
-              name: 'plot-chart',
-              description: '根据数据绘制图表',
-              artifact: { artifactId: 'synthetic-artifact', version: 1 },
-              entrypoint: 'main.py',
-              status: 'active',
-              revision: 1,
-            },
-          ],
-  list: async () => ({ items: [], nextCursor: null }),
-  get: async () => ({
-    artifactId: 'synthetic-artifact',
-    version: 1,
-    title: '合成绘图作品',
-    entrypoint: 'main.py',
+
+let syntheticSkills: AgentSkillSummary[] = [
+  {
+    id: 'builtin:knowledge-synthesis',
+    name: 'knowledge-synthesis',
+    description: '跨文档综述与严格引文提炼',
+    builtin: true,
+    enabled: true,
+    sourceKind: 'builtin',
+    sourceRef: null,
+    fileCount: 0,
     files: [],
-  }),
-  revokeSkill: async (_skill: unknown, operation: string) => {
-    if (mode === 'revoke-disappear') {
-      const previous = sessionStorage.getItem('revoked-operation');
-      if (previous) {
-        sessionStorage.setItem('retried-operation', operation);
-        return {};
-      }
-      sessionStorage.setItem('revoked-operation', operation);
-    }
-    throw Error('synthetic response loss');
+    revision: 1,
+    createdAt: null,
+    updatedAt: null,
   },
-} as unknown as CodeArtifactApi;
+  {
+    id: 'synthetic-skill',
+    name: 'plot-chart',
+    description: '根据数据绘制中文图表',
+    builtin: false,
+    enabled: true,
+    sourceKind: 'manual',
+    sourceRef: null,
+    fileCount: 1,
+    files: [{ path: 'references/style.md', size: 42, sha256: 'a'.repeat(64) }],
+    revision: 1,
+    createdAt: '2026-11-15T00:00:00Z',
+    updatedAt: '2026-11-15T00:00:00Z',
+  },
+];
+
+const skillsApi = {
+  list: async () => {
+    if (mode === 'loading') return new Promise(() => {});
+    if (mode === 'empty') return [];
+    return syntheticSkills;
+  },
+  get: async (id: string): Promise<AgentSkillDetail> => {
+    const found = syntheticSkills.find(item => item.id === id) ?? syntheticSkills[0]!;
+    return {
+      ...found,
+      skillMd: `---\nname: ${found.name}\ndescription: ${found.description}\n---\n\n# 技能说明\n\n按步骤完成任务。\n`,
+      files: found.files.map(file => ({ ...file, content: '# 样式参考\n使用鼠尾草配色。' })),
+    };
+  },
+  create: async ({ skillMd }: { skillMd: string }): Promise<AgentSkillDetail> => {
+    const created: AgentSkillDetail = {
+      id: 'created-skill',
+      name: 'custom-skill',
+      description: '新建技能',
+      builtin: false,
+      enabled: true,
+      sourceKind: 'manual',
+      sourceRef: null,
+      fileCount: 0,
+      skillMd,
+      files: [],
+      revision: 1,
+      createdAt: '2026-11-16T00:00:00Z',
+      updatedAt: '2026-11-16T00:00:00Z',
+    };
+    syntheticSkills = [...syntheticSkills, created];
+    return created;
+  },
+  update: async (id: string, { skillMd }: { skillMd: string }): Promise<AgentSkillDetail> => {
+    const found = syntheticSkills.find(item => item.id === id) ?? syntheticSkills[0]!;
+    return { ...found, skillMd, files: [], revision: found.revision + 1 };
+  },
+  setEnabled: async (id: string, enabled: boolean): Promise<AgentSkillSummary> => {
+    syntheticSkills = syntheticSkills.map(item => (item.id === id ? { ...item, enabled } : item));
+    return syntheticSkills.find(item => item.id === id)!;
+  },
+  remove: async (id: string) => {
+    syntheticSkills = syntheticSkills.filter(item => item.id !== id);
+  },
+  importFile: async () => syntheticSkills[0] as unknown as AgentSkillDetail,
+  importUrl: async () => syntheticSkills[0] as unknown as AgentSkillDetail,
+} as unknown as AgentSkillsApi;
+
 createRoot(document.getElementById('root')!).render(
   <main className="min-h-dvh bg-kb-surface p-8 text-kb-fg">
     <div className="mx-auto max-w-[640px]">
       <h1>Agent 设置（合成数据）</h1>
       <MemorySettingsPanel api={memoryApi} scope="fixture" conversation={null} close={() => {}} presentation="page" />
-      <CodeSkillsSettings api={codeApi} scope="fixture" />
+      <AgentSkillsSettings api={skillsApi} scope="fixture" />
     </div>
   </main>,
 );

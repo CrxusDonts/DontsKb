@@ -62,7 +62,6 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     plan: '',
     materials: [],
     proposals: [a, b],
-    codeArtifacts: [],
 
     modelRequests: 1,
     activeMillis: 1,

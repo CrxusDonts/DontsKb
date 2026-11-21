@@ -56,9 +56,6 @@ public final class TaskToolCatalog {
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolCatalog.WRITES);
     Set<String> sandbox = new HashSet<>(AgentToolCatalog.SANDBOX_NAMES);
-    if (snapshot.skills().isEmpty()) {
-      sandbox.remove(LOAD_SKILL);
-    }
     Set<String> sandboxRequired = new HashSet<>(sandbox);
     sandboxRequired.removeAll(OPTIONAL_SANDBOX);
     Set<String> sandboxActual = new HashSet<>(names);
@@ -76,8 +73,7 @@ public final class TaskToolCatalog {
             : !names.containsAll(ARTIFACT))
         || (snapshot.sandboxEnabled()
             ? (!sandbox.containsAll(sandboxActual) || !sandboxActual.containsAll(sandboxRequired))
-            : !sandboxActual.isEmpty())
-        || (!snapshot.sandboxEnabled() && !snapshot.skills().isEmpty())) {
+            : !sandboxActual.isEmpty())) {
       throw new IllegalStateException("Invalid task tool catalog");
     }
     return names;
@@ -94,6 +90,11 @@ public final class TaskToolCatalog {
     } else {
       mandatory.add(REVISE_ARTIFACT);
       mandatory.add(DISCARD_ARTIFACT);
+    }
+    if (snapshot.skills().isEmpty()) {
+      allowed.remove(LOAD_SKILL);
+    } else {
+      mandatory.add(LOAD_SKILL);
     }
   }
 

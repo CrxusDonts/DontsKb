@@ -32,6 +32,7 @@ export function materialCardIcon(material: {
   card?: MaterialCard | null | undefined;
   captureId?: string | null | undefined;
   externalSource?: string | null | undefined;
+  title?: string | null | undefined;
 }) {
   switch (material.card?.kind) {
     case 'document':
@@ -47,17 +48,18 @@ export function materialCardIcon(material: {
     case 'text':
       return AlignLeft;
     default:
-      return material.captureId ? Inbox : material.externalSource ? Globe : FileText;
+      if (material.captureId) return Inbox;
+      if (material.externalSource) {
+        return material.title?.includes('搜索') ? Search : Globe;
+      }
+      return FileText;
   }
 }
 
 export function hasMaterialCardContent(card: MaterialCard | null | undefined): card is MaterialCard {
   if (!card) return false;
   return Boolean(
-    card.subtitle?.trim() ||
-      card.summary?.trim() ||
-      safeHttpUrl(card.url) ||
-      (card.items && card.items.length > 0),
+    card.subtitle?.trim() || card.summary?.trim() || safeHttpUrl(card.url) || (card.items && card.items.length > 0),
   );
 }
 
@@ -288,11 +290,7 @@ export function MaterialViewer({
         {content ? (
           <>
             {hasMaterialCardContent(card) ? (
-              <MaterialCardView
-                card={card}
-                rawText={content.text}
-                hasMore={content.page.nextOffset !== undefined}
-              />
+              <MaterialCardView card={card} rawText={content.text} hasMore={content.page.nextOffset !== undefined} />
             ) : content.text ? (
               <pre className="min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-7">
                 {content.text}

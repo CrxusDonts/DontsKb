@@ -1,0 +1,554 @@
+package com.donts.backend.integration;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+
+/** 真实 PostgreSQL + Flyway V9 + Spring Boot JAR 下的 Agent Skills 全链路验收。 */
+@Testcontainers
+class AgentSkillsIT extends BackendTestSupport {
+  private static HttpServer remoteSkillServer;
+  private static final List<JsonNode> modelRequests = new CopyOnWriteArrayList<>();
+  private static String aliceToken;
+  private static String bobToken;
+
+  @BeforeAll
+  static void startWithSkillsLoopbackFixture() throws Exception {
+    remoteSkillServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    String remoteSkillMd =
+        """
+        ---
+        name: url-imported-skill
+        description: 从公开链接导入的验收技能。
+        ---
+
+        # 远程导入技能
+
+        按步骤输出摘要。
+        """;
+    remoteSkillServer.createContext(
+        "/skills/SKILL.md",
+        exchange -> {
+          byte[] bytes = remoteSkillMd.getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "text/markdown; charset=utf-8");
+          exchange.sendResponseHeaders(200, bytes.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(bytes);
+          }
+        });
+    remoteSkillServer.createContext(
+        "/v1/responses",
+        exchange -> {
+          JsonNode payload = JSON.readTree(exchange.getRequestBody().readAllBytes());
+          modelRequests.add(payload);
+          Map<String, Object> message =
+              Map.of(
+                  "id",
+                  "msg-skill-it",
+                  "type",
+                  "message",
+                  "role",
+                  "assistant",
+                  "status",
+                  "completed",
+                  "content",
+                  List.of(
+                      Map.of("type", "output_text", "text", "技能挂载验收完成", "annotations", List.of())));
+          Map<String, Object> completedResponse =
+              Map.of(
+                  "id",
+                  "resp-skill-it",
+                  "created_at",
+                  1,
+                  "model",
+                  "skills-it-model",
+                  "output",
+                  List.of(message),
+                  "status",
+                  "completed");
+          String sse =
+              "data: "
+                  + JSON.writeValueAsString(
+                      Map.of("type", "response.output_text.delta", "delta", "技能挂载验收完成"))
+                  + "\n\ndata: "
+                  + JSON.writeValueAsString(
+                      Map.of("type", "response.completed", "response", completedResponse))
+                  + "\n\ndata: [DONE]\n\n";
+          byte[] body = sse.getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, body.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(body);
+          }
+        });
+    remoteSkillServer.start();
+
+    stop();
+    Path log = Path.of("target", "agent-skills-http.log");
+    application =
+        process(
+                "--server.port=0",
+                "--server.address=127.0.0.1",
+                "--backend.agent.enabled=true",
+                "--backend.agent.worker-enabled=true",
+                "--backend.agent.allow-loopback-http=true",
+                "--backend.agent.skills.allow-loopback-http=true",
+                "--backend.agent.model-settings.master-keys.v1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+            .redirectOutput(log.toFile())
+            .start();
+    awaitReadiness(log);
+
+    aliceToken = login("alice");
+    bobToken = login("bob");
+    configurePersonalModel(aliceToken);
+    configurePersonalModel(bobToken);
+  }
+
+  @AfterAll
+  static void stopRemoteSkillServer() {
+    if (remoteSkillServer != null) {
+      remoteSkillServer.stop(0);
+    }
+  }
+
+  @Test
+  void flywayV9CrudImportsOptimisticLockIsolationAndTaskMountingWorkEndToEnd() throws Exception {
+    // 1. 核验 Flyway V9 表存在且旧表未被破坏
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='public' "
+                    + "AND table_name IN ('agent_skills','agent_skill_preferences','agent_code_artifacts')")) {
+      List<String> tables = new ArrayList<>();
+      try (ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) {
+          tables.add(rs.getString(1));
+        }
+      }
+      assertThat(tables)
+          .containsExactlyInAnyOrder(
+              "agent_skills", "agent_skill_preferences", "agent_code_artifacts");
+    }
+
+    // 2. 未认证返回 401；内置技能列表、详情、按账号偏好开关、只读保护
+    assertThat(request("GET", "/api/v1/agent/skills", null, null).statusCode()).isEqualTo(401);
+    HttpResponse<String> listResp = request("GET", "/api/v1/agent/skills", aliceToken, null);
+    assertThat(listResp.statusCode()).isEqualTo(200);
+    assertThat(listResp.headers().firstValue("Cache-Control")).contains("no-store");
+    JsonNode builtInList = responseData(listResp);
+    assertThat(builtInList).hasSize(3);
+    assertThat(builtInList.get(0).get("id").asString()).isEqualTo("builtin:knowledge-synthesis");
+    assertThat(builtInList.get(1).get("id").asString()).isEqualTo("builtin:data-analysis-chart");
+    assertThat(builtInList.get(2).get("id").asString()).isEqualTo("builtin:technical-writing");
+
+    JsonNode chartDetail =
+        responseData(
+            request("GET", "/api/v1/agent/skills/builtin:data-analysis-chart", aliceToken, null));
+    assertThat(chartDetail.get("builtin").asBoolean()).isTrue();
+    assertThat(chartDetail.get("files").size()).isEqualTo(1);
+    assertThat(chartDetail.get("files").get(0).get("path").asString())
+        .isEqualTo("references/chart-style.md");
+
+    // 停用内置技能仅影响 alice，不影响 bob
+    HttpResponse<String> toggleBuiltIn =
+        request(
+            "PATCH",
+            "/api/v1/agent/skills/builtin:technical-writing/enabled",
+            aliceToken,
+            Map.of("enabled", false));
+    assertThat(toggleBuiltIn.statusCode()).isEqualTo(200);
+    assertThat(responseData(toggleBuiltIn).get("enabled").asBoolean()).isFalse();
+    assertThat(
+            responseData(
+                    request(
+                        "GET", "/api/v1/agent/skills/builtin:technical-writing", bobToken, null))
+                .get("enabled")
+                .asBoolean())
+        .isTrue();
+
+    // 内置技能不可编辑/删除
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/agent/skills/builtin:technical-writing",
+                    aliceToken,
+                    Map.of("baseRevision", 1, "skillMd", "---\nname: x\ndescription: y\n---\nz"))
+                .statusCode())
+        .isEqualTo(400);
+    assertThat(
+            request("DELETE", "/api/v1/agent/skills/builtin:technical-writing", aliceToken, null)
+                .statusCode())
+        .isEqualTo(400);
+
+    // 3. 自定义技能 CRUD + 乐观锁 409 + 开关 + 跨账号 404
+    String skillMdV1 =
+        """
+        ---
+        name: weekly-review
+        description: 整理每周复盘与下周计划。
+        ---
+
+        # 每周复盘
+
+        先总结交付，再列风险。
+        """;
+    HttpResponse<String> createdResp =
+        request(
+            "POST",
+            "/api/v1/agent/skills",
+            aliceToken,
+            Map.of(
+                "skillMd",
+                skillMdV1,
+                "files",
+                List.of(Map.of("path", "references/rubric.md", "content", "# 评分标准\n")),
+                "enabled",
+                true));
+    assertThat(createdResp.statusCode()).isEqualTo(201);
+    JsonNode created = responseData(createdResp);
+    String skillId = created.get("id").asString();
+    assertThat(created.get("revision").asLong()).isEqualTo(1L);
+    assertThat(created.get("fileCount").asInt()).isEqualTo(1);
+
+    // 跨账号隔离：bob 访问/编辑/开关/删除均 404
+    assertThat(request("GET", "/api/v1/agent/skills/" + skillId, bobToken, null).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/agent/skills/" + skillId,
+                    bobToken,
+                    Map.of("baseRevision", 1, "skillMd", skillMdV1))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            request(
+                    "PATCH",
+                    "/api/v1/agent/skills/" + skillId + "/enabled",
+                    bobToken,
+                    Map.of("enabled", false))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(request("DELETE", "/api/v1/agent/skills/" + skillId, bobToken, null).statusCode())
+        .isEqualTo(404);
+
+    // 乐观锁更新 1->2，旧 revision=1 返回 409 revision_conflict
+    HttpResponse<String> updatedResp =
+        request(
+            "PUT",
+            "/api/v1/agent/skills/" + skillId,
+            aliceToken,
+            Map.of(
+                "baseRevision",
+                1,
+                "skillMd",
+                skillMdV1 + "\n新增阻塞项检查。",
+                "files",
+                List.of(Map.of("path", "references/rubric.md", "content", "# 评分标准 v2\n")),
+                "enabled",
+                false));
+    assertThat(updatedResp.statusCode()).isEqualTo(200);
+    assertThat(responseData(updatedResp).get("revision").asLong()).isEqualTo(2L);
+    assertThat(responseData(updatedResp).get("enabled").asBoolean()).isFalse();
+
+    HttpResponse<String> conflictResp =
+        request(
+            "PUT",
+            "/api/v1/agent/skills/" + skillId,
+            aliceToken,
+            Map.of("baseRevision", 1, "skillMd", skillMdV1));
+    assertThat(conflictResp.statusCode()).isEqualTo(409);
+    assertThat(JSON.readTree(conflictResp.body()).get("code").asString())
+        .isEqualTo("revision_conflict");
+
+    // 4. 文件导入（.md & .zip）+ URL 导入 + SSRF 拒绝
+    String mdImportContent = "---\nname: md-upload-skill\ndescription: 单文件 Markdown 导入。\n---\n内容";
+    HttpResponse<String> mdImportResp =
+        uploadMultipartSkill(
+            aliceToken, "md-upload-skill.md", mdImportContent.getBytes(StandardCharsets.UTF_8));
+    assertThat(mdImportResp.statusCode()).isEqualTo(201);
+    JsonNode mdImported = responseData(mdImportResp);
+    assertThat(mdImported.get("sourceKind").asString()).isEqualTo("upload_md");
+    assertThat(mdImported.get("name").asString()).isEqualTo("md-upload-skill");
+
+    Map<String, byte[]> zipMap = new LinkedHashMap<>();
+    zipMap.put(
+        "zip-pack/SKILL.md",
+        "---\nname: zip-upload-skill\ndescription: 压缩包导入。\n---\nZIP 正文"
+            .getBytes(StandardCharsets.UTF_8));
+    zipMap.put("zip-pack/references/guide.md", "# ZIP 参考\n".getBytes(StandardCharsets.UTF_8));
+    zipMap.put("__MACOSX/zip-pack/._SKILL.md", new byte[] {0, 1});
+    HttpResponse<String> zipImportResp =
+        uploadMultipartSkill(aliceToken, "zip-pack.zip", buildZip(zipMap));
+    assertThat(zipImportResp.statusCode()).isEqualTo(201);
+    JsonNode zipImported = responseData(zipImportResp);
+    assertThat(zipImported.get("sourceKind").asString()).isEqualTo("upload_zip");
+    assertThat(zipImported.get("files").get(0).get("path").asString())
+        .isEqualTo("references/guide.md");
+
+    String remoteUrl =
+        "http://127.0.0.1:" + remoteSkillServer.getAddress().getPort() + "/skills/SKILL.md";
+    HttpResponse<String> urlImportResp =
+        request("POST", "/api/v1/agent/skills/import-url", aliceToken, Map.of("url", remoteUrl));
+    assertThat(urlImportResp.statusCode()).isEqualTo(201);
+    JsonNode urlImported = responseData(urlImportResp);
+    assertThat(urlImported.get("sourceKind").asString()).isEqualTo("url");
+    assertThat(urlImported.get("name").asString()).isEqualTo("url-imported-skill");
+
+    // 非回环内网地址仍然被 SSRF 防护拒绝
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/agent/skills/import-url",
+                    aliceToken,
+                    Map.of("url", "https://10.0.0.1/SKILL.md"))
+                .statusCode())
+        .isEqualTo(400);
+
+    // 5. 任务创建显式挂载 skillIds（含停用技能）+ 能力快照冻结 + 幂等与冲突 + 跨账号 404
+    String aliceConv =
+        responseData(
+                request(
+                    "POST",
+                    "/api/v1/agent/conversations",
+                    aliceToken,
+                    Map.of("operationId", UUID.randomUUID().toString())))
+            .get("id")
+            .asString();
+    String bobConv =
+        responseData(
+                request(
+                    "POST",
+                    "/api/v1/agent/conversations",
+                    bobToken,
+                    Map.of("operationId", UUID.randomUUID().toString())))
+            .get("id")
+            .asString();
+
+    // bob 不能挂载 alice 的自定义技能
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/agent/conversations/" + bobConv + "/tasks",
+                    bobToken,
+                    Map.of(
+                        "operationId",
+                        UUID.randomUUID().toString(),
+                        "goal",
+                        "尝试越权挂载",
+                        "skillIds",
+                        List.of(skillId)))
+                .statusCode())
+        .isEqualTo(404);
+
+    // alice 创建任务显式挂载已停用的 skillId 和内置 builtin:technical-writing
+    String opId = UUID.randomUUID().toString();
+    Map<String, Object> taskBody =
+        Map.of(
+            "operationId",
+            opId,
+            "goal",
+            "整理本周复盘",
+            "skillIds",
+            List.of("builtin:technical-writing", skillId));
+    HttpResponse<String> taskResp =
+        request(
+            "POST", "/api/v1/agent/conversations/" + aliceConv + "/tasks", aliceToken, taskBody);
+    assertThat(taskResp.statusCode()).isEqualTo(202);
+    String taskId = responseData(taskResp).get("id").asString();
+
+    // 幂等重放相同 operationId + skillIds 返回同任务
+    HttpResponse<String> replayResp =
+        request(
+            "POST", "/api/v1/agent/conversations/" + aliceConv + "/tasks", aliceToken, taskBody);
+    assertThat(replayResp.statusCode()).isEqualTo(202);
+    assertThat(responseData(replayResp).get("id").asString()).isEqualTo(taskId);
+
+    // 相同 operationId 但不同 skillIds 返回 409
+    assertThat(
+            request(
+                    "POST",
+                    "/api/v1/agent/conversations/" + aliceConv + "/tasks",
+                    aliceToken,
+                    Map.of(
+                        "operationId",
+                        opId,
+                        "goal",
+                        "整理本周复盘",
+                        "skillIds",
+                        List.of("builtin:knowledge-synthesis")))
+                .statusCode())
+        .isEqualTo(409);
+
+    // 核验数据库 agent_task_capabilities 已冻结 pinned 技能与 load_skill_through_path
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement(
+                "SELECT snapshot::text FROM agent_task_capabilities WHERE task_id = ?")) {
+      ps.setString(1, taskId);
+      try (ResultSet rs = ps.executeQuery()) {
+        assertThat(rs.next()).isTrue();
+        JsonNode snapshot = JSON.readTree(rs.getString(1));
+        List<String> toolNames = new ArrayList<>();
+        snapshot.get("toolNames").forEach(node -> toolNames.add(node.asString()));
+        assertThat(toolNames).contains("load_skill_through_path");
+
+        List<String> pinnedIds = new ArrayList<>();
+        snapshot
+            .get("skills")
+            .forEach(
+                node -> {
+                  if (node.path("pinned").asBoolean()) {
+                    pinnedIds.add(node.get("id").asString());
+                  }
+                });
+        assertThat(pinnedIds).containsExactlyInAnyOrder("builtin:technical-writing", skillId);
+      }
+    }
+
+    // 5.5 真实 Worker 端到端执行该任务，核验非沙箱路径暴露 <available_skills>、pinned_skills 与 load_skill_through_path
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () -> {
+              JsonNode convSnapshot =
+                  responseData(
+                      request(
+                          "GET",
+                          "/api/v1/agent/conversations/" + aliceConv + "/snapshot",
+                          aliceToken,
+                          null));
+              JsonNode current = convSnapshot.get("tasks").get(0);
+              assertThat(current.get("status").asString())
+                  .as("Task snapshot: %s", current.toString())
+                  .isEqualTo("completed");
+              assertThat(current.get("answer").asString()).isEqualTo("技能挂载验收完成");
+            });
+    assertThat(modelRequests).isNotEmpty();
+    String modelPayloadText = modelRequests.getFirst().toString();
+    assertThat(modelPayloadText)
+        .contains("load_skill_through_path")
+        .contains("<available_skills>")
+        .contains("weekly-review")
+        .contains("technical-writing");
+
+    // 6. 删除自定义技能并返回 data: null，之后 GET 404
+    HttpResponse<String> deleteResp =
+        request("DELETE", "/api/v1/agent/skills/" + skillId, aliceToken, null);
+    assertThat(deleteResp.statusCode()).isEqualTo(200);
+    assertThat(responseData(deleteResp).isNull()).isTrue();
+    assertThat(request("GET", "/api/v1/agent/skills/" + skillId, aliceToken, null).statusCode())
+        .isEqualTo(404);
+  }
+
+  private static void configurePersonalModel(String token) throws Exception {
+    JsonNode profile =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/agent/model-profiles",
+                token,
+                Map.of(
+                    "operationId",
+                    UUID.randomUUID().toString(),
+                    "baseRevision",
+                    0,
+                    "name",
+                    "技能验收模型",
+                    "baseUrl",
+                    "http://127.0.0.1:" + remoteSkillServer.getAddress().getPort() + "/v1",
+                    "modelName",
+                    "skills-it-model",
+                    "apiKey",
+                    "isolated-synthetic-only",
+                    "enabled",
+                    true)));
+    long revision =
+        responseData(request("GET", "/api/v1/agent/model-profiles", token, null))
+            .get("revision")
+            .asLong();
+    responseData(
+        request(
+            "PUT",
+            "/api/v1/agent/model-profiles/default",
+            token,
+            Map.of(
+                "operationId",
+                UUID.randomUUID().toString(),
+                "catalogRevision",
+                revision,
+                "selection",
+                Map.of(
+                    "source",
+                    "personal",
+                    "profileId",
+                    profile.get("id").asString(),
+                    "expectedRevision",
+                    profile.get("revision").asLong(),
+                    "catalogRevision",
+                    revision,
+                    "expectedModelVersion",
+                    profile.get("configurationVersionId").asString()))));
+  }
+
+  private static HttpResponse<String> uploadMultipartSkill(
+      String token, String filename, byte[] fileBytes) throws Exception {
+    String boundary = "----DontsKbSkillBoundary" + UUID.randomUUID().toString().replace("-", "");
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
+    out.write(
+        ("Content-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\n")
+            .getBytes(StandardCharsets.UTF_8));
+    out.write("Content-Type: application/octet-stream\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+    out.write(fileBytes);
+    out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+    HttpRequest req =
+        HttpRequest.newBuilder(URI.create(origin + "/api/v1/agent/skills/import"))
+            .timeout(Duration.ofSeconds(15))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()))
+            .build();
+    HttpResponse<String> response = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+    responseData(response);
+    return response;
+  }
+
+  private static byte[] buildZip(Map<String, byte[]> files) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(out)) {
+      for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+        zip.putNextEntry(new ZipEntry(entry.getKey()));
+        zip.write(entry.getValue());
+        zip.closeEntry();
+      }
+    }
+    return out.toByteArray();
+  }
+}

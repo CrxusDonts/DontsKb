@@ -25,7 +25,6 @@ class ConversationWorkingSetTest {
             .status("completed")
             .materials(List.of(material))
             .proposals(List.of())
-            .codeArtifacts(List.of())
             .updatedAt(Instant.EPOCH)
             .build();
     when(store.tasks("owner", "conversation")).thenReturn(List.of(task));
@@ -49,7 +48,6 @@ class ConversationWorkingSetTest {
             .status("completed")
             .materials(List.of(earlier))
             .proposals(List.of())
-            .codeArtifacts(List.of())
             .build();
     var second =
         TaskView.builder()
@@ -58,7 +56,6 @@ class ConversationWorkingSetTest {
             .status("completed")
             .materials(List.of(latest))
             .proposals(List.of())
-            .codeArtifacts(List.of())
             .build();
     when(store.tasks("owner", "c")).thenReturn(List.of(first, second));
     var result = new ConversationWorkingSet(store).freeze("owner", "c");
@@ -85,7 +82,6 @@ class ConversationWorkingSetTest {
                     .status("completed")
                     .materials(many)
                     .proposals(List.of())
-                    .codeArtifacts(List.of())
                     .build()));
     var bounded = new ConversationWorkingSet(store).freeze("owner", "c");
     assertThat(bounded.entries()).hasSize(16);
@@ -128,7 +124,6 @@ class ConversationWorkingSetTest {
             .status("blocked")
             .materials(List.of())
             .proposals(List.of(proposal))
-            .codeArtifacts(List.of())
             .build();
     when(store.tasks("owner", "conversation")).thenReturn(List.of(task));
     var result = new ConversationWorkingSet(store).freeze("owner", "conversation");
@@ -200,7 +195,6 @@ class ConversationWorkingSetTest {
             .status("completed")
             .materials(List.of(material))
             .proposals(List.of())
-            .codeArtifacts(List.of())
             .updatedAt(Instant.parse("2026-02-01T00:00:00Z"))
             .build();
     when(store.tasks("owner", "c")).thenReturn(List.of(task));
@@ -237,7 +231,6 @@ class ConversationWorkingSetTest {
             .status("blocked")
             .materials(List.of(capture))
             .proposals(List.of(proposal))
-            .codeArtifacts(List.of())
             .build();
     when(store.tasks("owner", "c")).thenReturn(List.of(task));
     var entries = new ConversationWorkingSet(store).freeze("owner", "c").entries();

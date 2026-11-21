@@ -1,3 +1,4 @@
+import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -7,21 +8,25 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ArrowUp, FileCode2, FileText, Inbox, Paperclip, Plus, Square, TextQuote, X } from 'lucide-react';
+import { ArrowUp, FileText, Inbox, Paperclip, Plus, Sparkles, Square, TextQuote, X } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
-import type { CodeArtifact, CodeArtifactApi, ExecutionInputs } from '../code/code-artifact-api';
-import { CodeArtifactPicker } from '../code/code-artifact-picker';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
+import type { AgentSkillsApi } from '../skills/agent-skills-api';
+import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
+import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 import { ComposerDropOverlay, ComposerFileChips, type ComposerInputAsset } from './file-upload-bar';
 
+type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
+
 export interface SendOptions {
   workflow?: AgentDocumentWorkflow | undefined;
   executionInputs?: ExecutionInputs | undefined;
+  skillIds?: string[] | undefined;
   expectedSelectionRevision?: number | undefined;
   captures?: Attachment[] | undefined;
   contexts?: Attachment[] | undefined;
@@ -34,12 +39,12 @@ interface Selection {
 }
 interface Draft {
   text: string;
-  codeTitle?: string | undefined;
   operationId?: string | undefined;
   options?: SendOptions | undefined;
   sendMode?: 'queue' | 'steer';
   selection?: Selection | undefined;
   inputAssets?: ComposerInputAsset[] | undefined;
+  selectedSkills?: SelectedSkill[] | undefined;
 }
 function mergeExecutionInputs(
   current: ExecutionInputs | undefined,
@@ -47,8 +52,7 @@ function mergeExecutionInputs(
 ): ExecutionInputs | undefined {
   const next: ExecutionInputs = { ...current, ...patch };
   if (!next.inputAssetIds?.length) delete next.inputAssetIds;
-  if (!next.reuse) delete next.reuse;
-  return next.inputAssetIds?.length || next.reuse ? next : undefined;
+  return next.inputAssetIds?.length ? next : undefined;
 }
 function readDraft(key: string): Draft {
   try {
@@ -85,12 +89,12 @@ export function AgentComposer({
   onStop,
   starter,
   onStarterConsumed,
-  codeApi,
+  skillsApi,
   assetApi,
   maxInputAssets = 5,
   maxFileBytes = 6 * 1024 * 1024,
 }: {
-  codeApi?: CodeArtifactApi | undefined;
+  skillsApi?: AgentSkillsApi | undefined;
   assetApi?: AssetApi | undefined;
   maxInputAssets?: number | undefined;
   maxFileBytes?: number | undefined;
@@ -114,7 +118,6 @@ export function AgentComposer({
         id: string;
         text: string;
         append?: boolean;
-        reuse?: CodeArtifact | undefined;
         selection?: boolean;
         document?: Attachment | undefined;
         captures?: Attachment[] | undefined;
@@ -135,7 +138,7 @@ export function AgentComposer({
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedStarter = useRef<string | undefined>(undefined);
   const autoSendStarter = useRef<{ text: string; workflow: AgentDocumentWorkflow } | null>(null);
-  const [codePicker, setCodePicker] = useState(false);
+  const [skillPicker, setSkillPicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -143,10 +146,7 @@ export function AgentComposer({
   const fileInput = useRef<HTMLInputElement>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const uploadController = useMemo(
-    () => (assetApi ? new AssetUploadController(assetApi) : null),
-    [assetApi],
-  );
+  const uploadController = useMemo(() => (assetApi ? new AssetUploadController(assetApi) : null), [assetApi]);
   const [pendingUploads, setPendingUploads] = useState<readonly AssetUploadSnapshot[]>([]);
   useEffect(() => {
     if (!uploadController) {
@@ -164,6 +164,7 @@ export function AgentComposer({
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
   const inputAssets = draft.inputAssets ?? [];
+  const selectedSkills = draft.selectedSkills ?? [];
   const full = contexts.length + captures.length >= 5;
   const filesFull = inputAssets.length + pendingUploads.length >= maxInputAssets;
   const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
@@ -172,21 +173,24 @@ export function AgentComposer({
   const workflow = draft.options?.workflow;
   const hasPendingUploads = pendingUploads.length > 0;
   const incompatibleAttachments =
-    !draft.operationId && steering && (contexts.length + captures.length + inputAssets.length > 0 || !!executionInputs);
-  function chooseCode(artifact: CodeArtifact) {
+    !draft.operationId &&
+    steering &&
+    (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 || !!executionInputs);
+  function updateSelectedSkills(next: SelectedSkill[]) {
     if (frozenInput) return;
+    const bounded = next.slice(0, MAX_SELECTED_SKILLS);
+    const nextSkillIds = bounded.map(item => item.id);
+    const nextOptions: SendOptions = { ...draft.options };
+    if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
+    else delete nextOptions.skillIds;
     persist({
       ...draft,
-      codeTitle: `${artifact.title} · v${artifact.version}`,
-      options: {
-        ...draft.options,
-        executionInputs: mergeExecutionInputs(draft.options?.executionInputs, {
-          reuse: { artifactId: artifact.artifactId, version: artifact.version },
-        }),
-      },
+      selectedSkills: bounded,
+      options: nextOptions,
     });
-    setCodePicker(false);
-    input.current?.focus({ preventScroll: true });
+  }
+  function removeSelectedSkill(id: string) {
+    updateSelectedSkills(selectedSkills.filter(item => item.id !== id));
   }
   function removeUploadedFile(id: string) {
     if (frozenInput) return;
@@ -348,6 +352,7 @@ export function AgentComposer({
         contexts.length ||
         captures.length ||
         inputAssets.length ||
+        selectedSkills.length ||
         hasPendingUploads ||
         executionInputs ||
         draft.selection
@@ -403,26 +408,14 @@ export function AgentComposer({
         !persist({
           ...draft,
           text,
-          ...(starter.reuse
+          ...(starter.captures?.length
             ? {
-                codeTitle: `${starter.reuse.title} · v${starter.reuse.version}`,
-                sendMode: 'queue' as const,
                 options: {
                   ...draft.options,
-                  steer: undefined,
-                  executionInputs: mergeExecutionInputs(draft.options?.executionInputs, {
-                    reuse: { artifactId: starter.reuse.artifactId, version: starter.reuse.version },
-                  }),
+                  captures: starter.captures.slice(0, 5),
                 },
               }
-            : starter.captures?.length
-              ? {
-                  options: {
-                    ...draft.options,
-                    captures: starter.captures.slice(0, 5),
-                  },
-                }
-              : {}),
+            : {}),
         })
       )
         return;
@@ -447,14 +440,7 @@ export function AgentComposer({
     input.current?.focus({ preventScroll: true });
   }
   async function send() {
-    if (
-      sendingNow.current ||
-      busy ||
-      !available ||
-      !draft.text.trim() ||
-      incompatibleAttachments ||
-      hasPendingUploads
-    )
+    if (sendingNow.current || busy || !available || !draft.text.trim() || incompatibleAttachments || hasPendingUploads)
       return;
     const options = draft.operationId
       ? draft.options
@@ -489,7 +475,8 @@ export function AgentComposer({
         return;
       }
       if (outcome === 'rejected') persist({ ...frozen, operationId: undefined });
-      if (outcome === true) persist({ text: '', sendMode, inputAssets: [], options: { contexts: [], captures: [] } });
+      if (outcome === true)
+        persist({ text: '', sendMode, inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */
     } finally {
@@ -499,13 +486,7 @@ export function AgentComposer({
   }
   const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
   const sendDisabled =
-    sending ||
-    busy ||
-    !available ||
-    !draft.text.trim() ||
-    storageError ||
-    incompatibleAttachments ||
-    hasPendingUploads;
+    sending || busy || !available || !draft.text.trim() || storageError || incompatibleAttachments || hasPendingUploads;
   useEffect(() => {
     if (
       !autoSendStarter.current ||
@@ -590,6 +571,7 @@ export function AgentComposer({
             captures.length > 0 ||
             inputAssets.length > 0 ||
             pendingUploads.length > 0 ||
+            selectedSkills.length > 0 ||
             draft.selection) && (
             <div aria-label="已附加上下文" className="mb-1.5 flex flex-wrap gap-1.5">
               {contexts.map(item => chip(item, 'page'))}
@@ -612,6 +594,24 @@ export function AgentComposer({
                 </span>
               )}
               {captures.map(item => chip(item, 'capture'))}
+              {selectedSkills.map(skill => (
+                <span
+                  key={`skill:${skill.id}`}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-kb-primary/25 bg-kb-tint py-0.5 pl-2.5 text-xs text-kb-tint-fg"
+                >
+                  <Sparkles aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">{skill.name}</span>
+                  <Tooltip content="移除技能">
+                    <IconButton
+                      size="sm"
+                      label={`移除技能 ${skill.name}`}
+                      icon={<X aria-hidden />}
+                      disabled={frozenInput}
+                      onClick={() => removeSelectedSkill(skill.id)}
+                    />
+                  </Tooltip>
+                </span>
+              ))}
               <ComposerFileChips
                 uploaded={inputAssets}
                 pending={pendingUploads}
@@ -657,29 +657,6 @@ export function AgentComposer({
               }
             }}
           />
-          {executionInputs?.reuse && (
-            <div className="mb-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle px-2 py-1 text-xs text-kb-fg-muted">
-              <span className="min-w-0 flex-1 truncate">
-                代码：{draft.codeTitle ?? `固定版本 v${executionInputs.reuse.version}`}
-              </span>
-              <IconButton
-                size="sm"
-                label="移除代码作品"
-                icon={<X aria-hidden />}
-                disabled={frozenInput}
-                onClick={() =>
-                  persist({
-                    ...draft,
-                    codeTitle: undefined,
-                    options: {
-                      ...draft.options,
-                      executionInputs: mergeExecutionInputs(draft.options?.executionInputs, { reuse: null }),
-                    },
-                  })
-                }
-              />
-            </div>
-          )}
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <DropdownMenu>
               <Tooltip content={steering ? '引导使用当前任务已有材料；添加附件请排队发送' : '添加附件'}>
@@ -695,7 +672,7 @@ export function AgentComposer({
               <DropdownMenuContent
                 align="start"
                 onCloseAutoFocus={event => {
-                  if (picker || codePicker) event.preventDefault();
+                  if (picker || skillPicker) event.preventDefault();
                 }}
               >
                 <DropdownMenuItem
@@ -703,7 +680,8 @@ export function AgentComposer({
                   onSelect={() => fileInput.current?.click()}
                 >
                   <Paperclip aria-hidden />
-                  上传本地文件{filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
+                  上传本地文件
+                  {filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
                   <FileText aria-hidden />
@@ -716,9 +694,14 @@ export function AgentComposer({
                   <Inbox aria-hidden />
                   添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!!workflow || !codeApi} onSelect={() => setCodePicker(true)}>
-                  <FileCode2 aria-hidden />
-                  添加代码作品
+                <DropdownMenuItem disabled={!!workflow || !skillsApi} onSelect={() => setSkillPicker(true)}>
+                  <Sparkles aria-hidden />
+                  使用技能
+                  {selectedSkills.length > 0 && (
+                    <small className="ml-auto tabular-nums text-kb-fg-muted">
+                      {selectedSkills.length}/{MAX_SELECTED_SKILLS}
+                    </small>
+                  )}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -812,9 +795,7 @@ export function AgentComposer({
                   size="sm"
                   variant={sendDisabled ? 'ghost' : 'primary'}
                   className={
-                    sendDisabled
-                      ? 'rounded-full bg-kb-subtle text-kb-fg-faint disabled:opacity-100'
-                      : 'rounded-full'
+                    sendDisabled ? 'rounded-full bg-kb-subtle text-kb-fg-faint disabled:opacity-100' : 'rounded-full'
                   }
                   disabled={sendDisabled}
                 />
@@ -865,15 +846,12 @@ export function AgentComposer({
             引导当前任务不能新增材料，请切换为排队发送，或移除新增内容。
           </p>
         )}
-        {codePicker && codeApi && (
-          <CodeArtifactPicker
-            api={codeApi}
-            onSelect={chooseCode}
-            onClose={() => setCodePicker(false)}
-            onNew={() => {
-              setCodePicker(false);
-              input.current?.focus({ preventScroll: true });
-            }}
+        {skillPicker && skillsApi && (
+          <SkillPickerPopover
+            api={skillsApi}
+            selected={selectedSkills}
+            onChange={updateSelectedSkills}
+            onClose={() => setSkillPicker(false)}
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
         )}

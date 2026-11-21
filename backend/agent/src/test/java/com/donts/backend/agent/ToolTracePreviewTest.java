@@ -30,8 +30,11 @@ class ToolTracePreviewTest {
         .isEqualTo("outputs/report.md");
     assertThat(
             ToolTracePreview.inputPreview(
-                "deliver_artifact", Map.of("path", "/home/user/workspace/outputs/chart.png")))
-        .isEqualTo("outputs/chart.png");
+                "load_skill_through_path",
+                Map.of(
+                    "skillId", "data-analysis-chart_dontskb-agent-skills-v1",
+                    "path", "references/chart-style.md")))
+        .isEqualTo("references/chart-style.md");
     assertThat(ToolTracePreview.inputPreview("write_file", Map.of("content", largeCode))).isEmpty();
   }
 

@@ -14,7 +14,6 @@ const task = {
   answer: 'MySQL 包含连接、查询处理和存储引擎。',
 
   materials: [],
-  codeArtifacts: [],
   proposals: [],
   modelRequests: 1,
   toolCalls: 0,

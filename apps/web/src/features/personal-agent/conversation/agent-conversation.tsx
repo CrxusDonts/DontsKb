@@ -6,7 +6,6 @@ import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
-import type { CodeArtifact } from '../code/code-artifact-api';
 import { AgentComposer } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
@@ -111,7 +110,6 @@ function AgentConversationContent({
     text: string;
     selection?: boolean;
     append?: boolean;
-    reuse?: CodeArtifact | undefined;
     document?: { id: string; title: string } | undefined;
     captures?: { id: string; title: string }[] | undefined;
     workflow?: AgentDocumentWorkflow | undefined;
@@ -428,7 +426,12 @@ function AgentConversationContent({
             setAway(!follow.current);
           }}
         >
-          <div ref={content} className={tasks.length || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'}>
+          <div
+            ref={content}
+            className={
+              tasks.length || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'
+            }
+          >
             {agent.conversationId && !agent.snapshot ? (
               !agent.error && (
                 <div
@@ -445,7 +448,6 @@ function AgentConversationContent({
                 <TaskRow
                   key={task.id}
                   task={task}
-                  codeApi={agent.codeApi}
                   onOpenWorkspaceOutput={
                     onOpenWorkspaceOutput ? outputId => onOpenWorkspaceOutput(task.id, outputId) : undefined
                   }
@@ -455,19 +457,6 @@ function AgentConversationContent({
                   }
                   activeWorkspaceOutputId={activeWorkspaceOutputId}
                   isLatest={index === tasks.length - 1}
-                  onReuse={(artifact, mode) => {
-                    if (agent.conversationId)
-                      setStarter({
-                        id: crypto.randomUUID(),
-                        conversationId: agent.conversationId,
-                        append: true,
-                        reuse: artifact,
-                        text:
-                          mode === 'modify'
-                            ? `继续修改《${artifact.title}》v${artifact.version}：`
-                            : `使用《${artifact.title}》v${artifact.version}处理新的输入：`,
-                      });
-                  }}
                   busy={agent.busy}
                   cancel={agent.cancel}
                   action={agent.taskAction}
@@ -641,7 +630,7 @@ function AgentConversationContent({
           }
           busy={agent.busy}
           onSend={agent.send}
-          codeApi={agent.codeApi}
+          skillsApi={agent.skillsApi}
           assetApi={assetApi}
           activeTask={currentTask?.workflow ? undefined : currentTask}
           modelName={modelLabel}

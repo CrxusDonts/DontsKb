@@ -6,7 +6,6 @@ import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.common.json.JsonUtils;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SandboxSnapshotTest {
@@ -18,24 +17,18 @@ class SandboxSnapshotTest {
             .resumable(true)
             .executionStatus("succeeded")
             .build();
-    var task = TaskView.builder().id("task").sandbox(sandbox).codeArtifacts(List.of()).build();
+    var task = TaskView.builder().id("task").sandbox(sandbox).build();
     var event =
         EventPayload.builder()
             .task(task)
-            .sandbox(new SandboxEventView(SandboxEventKind.STATE, sandbox, null, null, null))
+            .sandbox(SandboxEventView.builder().kind(SandboxEventKind.STATE).state(sandbox).build())
             .build();
     String json = JsonUtils.toJson(event);
     assertThat(json)
-        .contains("sandbox_state", "resumable", "codeArtifacts")
+        .contains("sandbox_state", "resumable", "workspaceOutputs")
         .doesNotContain("sealedState", "envdAccessToken", "remoteId", "objectKey");
     assertThat(JsonUtils.fromJson(json, EventPayload.class).sandbox().kind())
         .isEqualTo(SandboxEventKind.STATE);
-    assertThat(TaskView.builder().build().codeArtifacts()).isEmpty();
-    java.util.Map<String, Object> old =
-        new java.util.LinkedHashMap<>(
-            JsonUtils.fromJson(JsonUtils.toJson(TaskView.builder().build()), java.util.Map.class));
-    old.remove("codeArtifacts");
-    old.remove("sandbox");
-    assertThat(JsonUtils.fromJson(JsonUtils.toJson(old), TaskView.class).codeArtifacts()).isEmpty();
+    assertThat(TaskView.builder().build().workspaceOutputs()).isEmpty();
   }
 }

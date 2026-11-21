@@ -1,17 +1,9 @@
 package com.donts.backend.agent.application.sandbox;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactFile;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactManifest;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
-import com.donts.backend.agent.application.codeartifact.dto.CodeFileRole;
-import com.donts.backend.agent.application.codeartifact.dto.CodeRuntime;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
-import com.donts.backend.agent.application.sandbox.dto.PromoteCodeArtifactCommand;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommandView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
-import com.donts.backend.agent.application.sandbox.dto.SandboxExecutionStatus;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.TaskWorkspaceView;
@@ -20,13 +12,13 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceFileEntryView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
-import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -50,11 +42,10 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 /**
- * 沙箱工作区自动产物采集、显式发布、工作台只读聚合及一键固化为正式代码作品。
+ * 沙箱工作区自动产物采集、显式发布与工作台只读聚合。
  */
 @Service
 @RequiredArgsConstructor
@@ -116,12 +107,6 @@ public class WorkspaceOutputs {
 
   /** 租约保护与事件追加。 */
   private final FencedExecutionHistory tasks;
-
-  /** 正式代码作品发布用例。 */
-  private final CodeArtifacts codeArtifacts;
-
-  /** 沙箱模板兜底查询。 */
-  private final SandboxAvailability availability;
 
   /** 私有资产读取接口。 */
   private final ObjectProvider<AssetApi> assets;
@@ -245,213 +230,6 @@ public class WorkspaceOutputs {
         .build();
   }
 
-  /** 将任务已持久化的工作区文件一键固化为正式不可变 CodeArtifact（可直接发布为技能）。 */
-  public CodeArtifactSummary promoteToCodeArtifact(
-      String ownerId, String taskId, PromoteCodeArtifactCommand command) {
-    validatePromoteCommand(command);
-    TaskView task =
-        sandboxes
-            .task(ownerId, taskId)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    String template = resolvePromoteTemplate(ownerId, taskId);
-    Map<String, WorkspaceOutputView> byPath =
-        indexTaskOutputs(ownerId, taskId, task.goalRevision());
-    List<String> normalizedPaths = collectPromotePaths(command.paths(), byPath);
-    String entrypoint = normalizeWorkspaceRelative(command.entrypoint());
-    if (!normalizedPaths.contains(entrypoint)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    AssetApi assetApi = assets.getIfAvailable();
-    AssetUploadApi uploader = uploads.getIfAvailable();
-    if (assetApi == null || uploader == null) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    PromotedFiles files =
-        buildPromotedFiles(
-            ownerId,
-            taskId,
-            template,
-            command,
-            entrypoint,
-            normalizedPaths,
-            byPath,
-            assetApi,
-            uploader);
-    CodeArtifactManifest manifest =
-        CodeArtifactManifest.builder()
-            .title(command.title().strip())
-            .entrypoint(entrypoint)
-            .runtime(command.runtime())
-            .templateId(template)
-            .files(files.declared())
-            .build();
-    String execStatus =
-        sandboxes
-            .latest(ownerId, taskId)
-            .map(SandboxRun::executionStatus)
-            .orElse(SandboxExecutionStatus.NOT_RUN.getCode());
-    CodeArtifactSummary promoted =
-        codeArtifacts.promoteFromWorkspace(
-            ownerId,
-            taskId,
-            task.conversationId(),
-            task.goalRevision(),
-            template,
-            execStatus,
-            command.operationId(),
-            manifest,
-            files.delivered());
-    store.markPromoted(
-        ownerId, taskId, task.goalRevision(), normalizedPaths, promoted.artifactId());
-    return promoted;
-  }
-
-  private static void validatePromoteCommand(PromoteCodeArtifactCommand command) {
-    if (command == null
-        || command.title() == null
-        || command.title().isBlank()
-        || !isSafeTitle(command.title().strip())
-        || command.entrypoint() == null
-        || command.entrypoint().isBlank()
-        || command.runtime() == null
-        || CodeRuntime.findByCode(command.runtime()).isEmpty()
-        || command.paths() == null
-        || command.paths().isEmpty()
-        || command.paths().size() > MAX_FILES) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static boolean isSafeTitle(String title) {
-    if (title.codePointCount(0, title.length()) > 200) {
-      return false;
-    }
-    for (int i = 0; i < title.length(); i++) {
-      char ch = title.charAt(i);
-      if (ch < 0x20 || ch == 0x7F) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private String resolvePromoteTemplate(String ownerId, String taskId) {
-    String template =
-        Optional.ofNullable(sandboxes.template(ownerId, taskId))
-            .orElseGet(() -> availability.taskTemplate(ownerId, taskId));
-    if (template == null || template.isBlank()) {
-      template = availability.templateId(ownerId);
-    }
-    if (template == null || template.isBlank()) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    return template;
-  }
-
-  private Map<String, WorkspaceOutputView> indexTaskOutputs(
-      String ownerId, String taskId, long goalRevision) {
-    Map<String, WorkspaceOutputView> byPath = new LinkedHashMap<>();
-    for (WorkspaceOutputView item : store.list(ownerId, taskId, goalRevision)) {
-      byPath.put(item.relativePath(), item);
-    }
-    return byPath;
-  }
-
-  private static List<String> collectPromotePaths(
-      List<String> rawPaths, Map<String, WorkspaceOutputView> byPath) {
-    List<String> normalizedPaths = new ArrayList<>();
-    for (String raw : rawPaths) {
-      String path = normalizeWorkspaceRelative(raw);
-      if (!byPath.containsKey(path)) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-      if (!normalizedPaths.contains(path)) {
-        normalizedPaths.add(path);
-      }
-    }
-    return normalizedPaths;
-  }
-
-  private PromotedFiles buildPromotedFiles(
-      String ownerId,
-      String taskId,
-      String template,
-      PromoteCodeArtifactCommand command,
-      String entrypoint,
-      List<String> normalizedPaths,
-      Map<String, WorkspaceOutputView> byPath,
-      AssetApi assetApi,
-      AssetUploadApi uploader) {
-    List<String> assetIds =
-        normalizedPaths.stream().map(p -> byPath.get(p).assetId()).distinct().toList();
-    Map<String, AssetView> ownedAssets = new LinkedHashMap<>();
-    for (AssetView asset : assetApi.listOwned(ownerId, assetIds)) {
-      ownedAssets.put(asset.id(), asset);
-    }
-    List<CodeArtifactFile> manifestFiles = new ArrayList<>();
-    List<CodeArtifactFile> deliveredFiles = new ArrayList<>();
-    boolean hasEnvironment = false;
-    for (String path : normalizedPaths) {
-      WorkspaceOutputView output = byPath.get(path);
-      AssetView asset = ownedAssets.get(output.assetId());
-      if (asset == null) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-      CodeFileRole role = codeRole(path, entrypoint, output.role());
-      hasEnvironment |= role == CodeFileRole.ENVIRONMENT;
-      CodeArtifactFile declared = new CodeArtifactFile(role, path, path, output.sha256(), null);
-      manifestFiles.add(declared);
-      deliveredFiles.add(declared.received(asset));
-    }
-    if (!hasEnvironment) {
-      appendSynthesizedEnvironment(
-          ownerId, taskId, template, command, uploader, manifestFiles, deliveredFiles);
-    }
-    return new PromotedFiles(List.copyOf(manifestFiles), List.copyOf(deliveredFiles));
-  }
-
-  private static void appendSynthesizedEnvironment(
-      String ownerId,
-      String taskId,
-      String template,
-      PromoteCodeArtifactCommand command,
-      AssetUploadApi uploader,
-      List<CodeArtifactFile> manifestFiles,
-      List<CodeArtifactFile> deliveredFiles) {
-    boolean isNode = CodeRuntime.NODE.getCode().equals(command.runtime());
-    String envFile = isNode ? "package.json" : "requirements.txt";
-    byte[] envBytes =
-        (isNode
-                ? "{\"name\":\"dontskb-workspace-skill\",\"private\":true}\n"
-                : "# Promoted from DontsKb task workspace\n# Template: " + template + "\n")
-            .getBytes(StandardCharsets.UTF_8);
-    String envOp =
-        UUID.nameUUIDFromBytes(
-                ("promote-env:" + taskId + ":" + command.operationId() + ":" + envFile)
-                    .getBytes(StandardCharsets.UTF_8))
-            .toString();
-    AssetView envAsset =
-        uploader.uploadOnce(
-            ownerId,
-            envOp,
-            envFile,
-            isNode ? MediaType.APPLICATION_JSON_VALUE : MediaType.TEXT_PLAIN_VALUE,
-            envBytes);
-    CodeArtifactFile envDeclared =
-        new CodeArtifactFile(
-            CodeFileRole.ENVIRONMENT, envFile, envFile, CodeArtifacts.hash(envBytes), null);
-    manifestFiles.add(envDeclared);
-    deliveredFiles.add(envDeclared.received(envAsset));
-  }
-
-  /**
-   * 固化为代码作品时配对的清单声明与已交付资产列表。
-   *
-   * @param declared 作品清单声明文件列表
-   * @param delivered 已关联私有资产的交付文件列表
-   */
-  private record PromotedFiles(List<CodeArtifactFile> declared, List<CodeArtifactFile> delivered) {}
-
   private Optional<WorkspaceOutputView> upsertFile(
       ExecutionLease lease,
       String sandboxRunId,
@@ -460,7 +238,7 @@ public class WorkspaceOutputs {
       String sourceKind,
       byte[] bytes,
       AssetUploadApi uploader) {
-    String sha256 = CodeArtifacts.hash(bytes);
+    String sha256 = ContentDigests.sha256(bytes);
     Optional<WorkspaceOutputView> existing =
         store.findByPath(lease.ownerId(), lease.taskId(), lease.goalRevision(), relativePath);
     if (existing.isPresent()
@@ -506,8 +284,6 @@ public class WorkspaceOutputs {
                     .map(WorkspaceOutputView::sourceKind)
                     .filter(SOURCE_EXPLICIT::equals)
                     .orElse(sourceKind))
-            .promotedCodeArtifactId(
-                existing.map(WorkspaceOutputView::promotedCodeArtifactId).orElse(null))
             .createdAt(existing.map(WorkspaceOutputView::createdAt).orElse(now))
             .updatedAt(now)
             .build();
@@ -613,22 +389,5 @@ public class WorkspaceOutputs {
       return ROLE_SOURCE;
     }
     return null;
-  }
-
-  private static CodeFileRole codeRole(String path, String entrypoint, String workspaceRole) {
-    if (path.equals(entrypoint)) {
-      return CodeFileRole.SOURCE;
-    }
-    String lower = path.toLowerCase(Locale.ROOT);
-    if (lower.equals("requirements.txt")
-        || lower.equals("package.json")
-        || lower.endsWith("/requirements.txt")
-        || lower.endsWith("/package.json")) {
-      return CodeFileRole.ENVIRONMENT;
-    }
-    if (path.startsWith("outputs/") || ROLE_OUTPUT.equals(workspaceRole)) {
-      return CodeFileRole.OUTPUTS;
-    }
-    return CodeFileRole.SOURCE;
   }
 }

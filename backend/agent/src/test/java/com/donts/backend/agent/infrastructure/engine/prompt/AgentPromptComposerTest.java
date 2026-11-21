@@ -36,10 +36,16 @@ class AgentPromptComposerTest {
     CapabilitySnapshot snapshot = snapshot(Set.of("drawio", "html", "mermaid"), true, true, true);
     String prompt = AgentPromptComposer.compose(snapshot);
     assertThat(prompt)
-        .contains("## 图形检查", "## 个人技能", "load_skill_through_path", "## 连接查询", "## 连接写入", "## 公开联网");
+        .contains(
+            "## 图形检查",
+            "## 可用技能（Agent Skills）",
+            "load_skill_through_path",
+            "## 连接查询",
+            "## 连接写入",
+            "## 公开联网");
     assertThat(prompt.indexOf("## 文档作品")).isLessThan(prompt.indexOf("## 图形检查"));
-    assertThat(prompt.indexOf("## 执行环境")).isLessThan(prompt.indexOf("## 个人技能"));
-    assertThat(prompt.indexOf("## 个人技能")).isLessThan(prompt.indexOf("## 结果恢复"));
+    assertThat(prompt.indexOf("## 执行环境")).isLessThan(prompt.indexOf("## 可用技能（Agent Skills）"));
+    assertThat(prompt.indexOf("## 可用技能（Agent Skills）")).isLessThan(prompt.indexOf("## 结果恢复"));
     assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(3800);
     List<String> reversed = new ArrayList<>(snapshot.toolNames());
     Collections.reverse(reversed);
@@ -53,8 +59,16 @@ class AgentPromptComposerTest {
   void sandboxWithoutSkillsDoesNotInviteSkillDiscovery() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), true, false, false));
     assertThat(prompt)
-        .contains("## 执行环境", "commit_code_artifact")
-        .doesNotContain("## 个人技能", "load_skill_through_path", "skills/");
+        .contains("## 执行环境", "publish_workspace_output")
+        .doesNotContain("## 可用技能（Agent Skills）", "load_skill_through_path");
+  }
+
+  @Test
+  void nonSandboxWithSkillsIncludesAgentSkillsSection() {
+    String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, true, false));
+    assertThat(prompt)
+        .contains("## 可用技能（Agent Skills）", "load_skill_through_path")
+        .doesNotContain("## 执行环境");
   }
 
   @Test

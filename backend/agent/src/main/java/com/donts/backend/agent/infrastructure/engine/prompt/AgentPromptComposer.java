@@ -44,9 +44,9 @@ public final class AgentPromptComposer {
     }
     if (snapshot.sandboxEnabled()) {
       sections.add(AgentPrompt.SANDBOX.text());
-      if (!snapshot.skills().isEmpty()) {
-        sections.add(AgentPrompt.SANDBOX_SKILLS.text());
-      }
+    }
+    if (!snapshot.skills().isEmpty()) {
+      sections.add(AgentPrompt.AGENT_SKILLS.text());
     }
     sections.add(AgentPrompt.RESULT_RECOVERY.text());
     return String.join("\n\n", sections);

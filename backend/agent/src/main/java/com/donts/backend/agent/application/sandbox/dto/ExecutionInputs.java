@@ -1,16 +1,18 @@
 package com.donts.backend.agent.application.sandbox.dto;
 
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactRef;
-import com.donts.backend.common.error.*;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 
 /**
- * @param inputAssetIds 冻结输入
- * @param reuse         固定复用版本
+ * 任务挂载的只读本地上传资产输入。
+ *
+ * @param inputAssetIds 冻结输入资产 UUID 列表（最多 5 项）
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-public record ExecutionInputs(List<String> inputAssetIds, CodeArtifactRef reuse) {
+public record ExecutionInputs(List<String> inputAssetIds) {
   public ExecutionInputs {
     try {
       inputAssetIds =
@@ -30,6 +32,6 @@ public record ExecutionInputs(List<String> inputAssetIds, CodeArtifactRef reuse)
   }
 
   public static ExecutionInputs empty() {
-    return new ExecutionInputs(List.of(), null);
+    return new ExecutionInputs(List.of());
   }
 }

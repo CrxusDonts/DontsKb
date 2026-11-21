@@ -45,26 +45,6 @@ public enum AgentTool {
    * 明确授权的远端代码执行。
    */
   EXECUTE("execute", "执行沙箱代码"),
-  /**
-   * 框架文件交付。
-   */
-  DELIVER_ARTIFACT("deliver_artifact", "交付声明文件"),
-  /**
-   * 预留产品作品清单。
-   */
-  PREPARE_CODE_ARTIFACT("prepare_code_artifact", "准备代码作品"),
-  /**
-   * 原子发布完整作品。
-   */
-  COMMIT_CODE_ARTIFACT("commit_code_artifact", "保存代码作品版本"),
-  /**
-   * 检索本人已发布版本。
-   */
-  FIND_CODE_ARTIFACTS("find_code_artifacts", "查找代码作品"),
-  /**
-   * 装载固定不可变版本。
-   */
-  LOAD_CODE_ARTIFACT("load_code_artifact", "复用代码作品版本"),
 
   /**
    * 受控源码读取。

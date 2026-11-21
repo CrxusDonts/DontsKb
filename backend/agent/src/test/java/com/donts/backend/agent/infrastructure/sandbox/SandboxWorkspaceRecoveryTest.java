@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.BoundedWorkspaceArchive;
 import com.donts.backend.asset.api.*;
 import io.agentscope.core.agent.RuntimeContext;
@@ -235,7 +235,7 @@ class SandboxWorkspaceRecoveryTest {
                     id,
                     "stored",
                     bytes.length,
-                    CodeArtifacts.hash(bytes),
+                    ContentDigests.sha256(bytes),
                     Instant.now().plusSeconds(600));
               });
       when(assets.readTemporary(any(), any()))

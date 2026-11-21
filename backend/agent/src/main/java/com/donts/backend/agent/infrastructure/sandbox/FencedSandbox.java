@@ -1,11 +1,11 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.SandboxCommands;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -351,7 +351,7 @@ public final class FencedSandbox implements ManagedSandbox {
     }
     runs.execution(lease, run.id(), SandboxExecutionStatus.DISPATCHING.getCode());
     String hash =
-        CodeArtifacts.hash(
+        ContentDigests.sha256(
             JsonUtils.toJson(List.of(command, requested)).getBytes(StandardCharsets.UTF_8));
     if (checkpoints == null) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);

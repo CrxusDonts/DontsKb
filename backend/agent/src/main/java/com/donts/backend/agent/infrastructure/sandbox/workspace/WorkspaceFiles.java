@@ -1,7 +1,5 @@
 package com.donts.backend.agent.infrastructure.sandbox.workspace;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
-import com.donts.backend.agent.application.codeartifact.dto.*;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
@@ -9,8 +7,8 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
-import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.AssetApi.*;
 import com.donts.backend.asset.api.placement.*;
@@ -65,9 +63,6 @@ public class WorkspaceFiles {
   /** 冻结任务授权与模板。 */
   private final SandboxStore options;
 
-  /** 本人正式版本。 */
-  private final CodeArtifacts code;
-
   /** 归属及字节完整性。 */
   private final ObjectProvider<AssetApi> assets;
 
@@ -86,14 +81,12 @@ public class WorkspaceFiles {
   @org.springframework.beans.factory.annotation.Autowired
   public WorkspaceFiles(
       SandboxStore options,
-      CodeArtifacts code,
       ObjectProvider<AssetApi> assets,
       ObjectProvider<AssetUploadApi> uploads,
       FencedTaskMaterials tasks,
       MaterialContentReader materials,
       ObjectProvider<KnowledgeApi> knowledge) {
     this.options = options;
-    this.code = code;
     this.assets = assets;
     this.uploads = uploads;
     this.tasks = tasks;
@@ -103,12 +96,11 @@ public class WorkspaceFiles {
 
   public WorkspaceFiles(
       SandboxStore options,
-      CodeArtifacts code,
       ObjectProvider<AssetApi> assets,
       ObjectProvider<AssetUploadApi> uploads,
       FencedTaskMaterials tasks,
       MaterialContentReader materials) {
-    this(options, code, assets, uploads, tasks, materials, null);
+    this(options, assets, uploads, tasks, materials, null);
   }
 
   public ExecutionInputs inputs(ExecutionLease lease) {
@@ -475,19 +467,12 @@ public class WorkspaceFiles {
         : fullPath;
   }
 
-  public void importReuse(ExecutionLease lease, FencedSandbox sandbox) throws Exception {
-    ExecutionInputs context = inputs(lease);
-    if (context.reuse() != null) {
-      load(lease, sandbox, context.reuse());
-    }
-  }
-
   private void input(
       ExecutionLease lease, FencedSandbox sandbox, String id, String path, byte[] bytes)
       throws Exception {
     String operation =
         UUID.nameUUIDFromBytes(
-                (lease.taskId() + ":" + id + ":" + CodeArtifacts.hash(bytes))
+                (lease.taskId() + ":" + id + ":" + ContentDigests.sha256(bytes))
                     .getBytes(StandardCharsets.UTF_8))
             .toString();
     TaskFilePlacement placement =
@@ -506,32 +491,6 @@ public class WorkspaceFiles {
         bytes);
     tasks.fenced(lease, () -> null);
     sandbox.projectReadOnly(INPUTS_PREFIX + path, bytes);
-  }
-
-  public CodeArtifactVersion load(ExecutionLease lease, ManagedSandbox sandbox, CodeArtifactRef ref)
-      throws Exception {
-    CodeArtifactVersion version = tasks.fenced(lease, () -> code.get(lease.ownerId(), ref));
-    if (!Objects.equals(
-        options.template(lease.ownerId(), lease.taskId()), version.manifest().templateId())) {
-      throw new SandboxFailure(SandboxFailureCode.CODE_TEMPLATE_MISMATCH);
-    }
-    long total = 0;
-    for (CodeArtifactFile file : version.files()) {
-      if (file.asset() == null) {
-        throw new SandboxFailure(SandboxFailureCode.CODE_FILE_MISSING);
-      }
-      AssetDownload data = assetApi().read(lease.ownerId(), file.asset().id());
-      byte[] bytes = data.bytes();
-      total += bytes.length;
-      limit(total);
-      if (bytes.length > MAX_FILE_BYTES
-          || !CodeArtifacts.hash(bytes).equals(file.asset().sha256())
-          || bytes.length != file.asset().size()) {
-        throw new SandboxFailure(SandboxFailureCode.CODE_FILE_DIGEST_MISMATCH);
-      }
-      sandbox.uploadFile(file.workspacePath(), bytes);
-    }
-    return version;
   }
 
   private AssetApi assetApi() {

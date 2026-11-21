@@ -23,31 +23,23 @@ function areaOfPath(path: string, role?: string | null): WorkspaceFileEntry['are
 
 /**
  * Deliverables shown in the primary "产物" tab and chat output chips.
- * Auto-scanned scratch scripts (`role === 'source' && sourceKind !== 'explicit'` without a published
- * CodeArtifact) stay in the "文件与终端" tab so code stays behind the scenes while deliverables lead.
+ * Auto-scanned scratch scripts (`role === 'source' && sourceKind !== 'explicit'`)
+ * stay in the "文件与终端" tab so code stays behind the scenes while deliverables lead.
  */
 export function isPrimaryDeliverableOutput(item: {
   role?: string | null | undefined;
   sourceKind?: string | null | undefined;
-  codeArtifact?: unknown;
 }): boolean {
-  if (item.codeArtifact) return true;
   if (item.sourceKind === 'explicit') return true;
   return item.role !== 'source';
 }
 
-export function buildWorkspaceTaskData(
-  task: PersonalTask,
-  detail?: TaskWorkspaceApiData | null,
-): WorkspaceTaskData {
-  const codeArtifacts = task.codeArtifacts ?? [];
+export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspaceApiData | null): WorkspaceTaskData {
   const materials = task.materials ?? [];
   const proposals = task.proposals ?? [];
-  const codeArtifactById = new Map(codeArtifacts.map(item => [item.artifactId, item]));
   const outputMap = new Map<string, WorkspaceOutputItem>();
 
   const ingestOutput = (raw: BackendComponents['schemas']['AgentWorkspaceOutput']) => {
-    const linkedArtifact = raw.promotedCodeArtifactId ? codeArtifactById.get(raw.promotedCodeArtifactId) : undefined;
     outputMap.set(raw.relativePath, {
       id: raw.id,
       taskId: task.id,
@@ -62,45 +54,17 @@ export function buildWorkspaceTaskData(
       sourceKind: raw.sourceKind,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
-      codeArtifact: linkedArtifact,
     });
   };
 
   for (const item of task.workspaceOutputs ?? []) ingestOutput(item);
   for (const item of detail?.outputs ?? []) ingestOutput(item);
 
-  // Include CodeArtifact files as outputs (prioritizing outputs role, falling back to source files)
-  for (const artifact of codeArtifacts) {
-    for (const file of artifact.files) {
-      if (file.role !== 'outputs' && file.role !== 'source') continue;
-      if (outputMap.has(file.relativePath)) {
-        const existing = outputMap.get(file.relativePath)!;
-        if (!existing.codeArtifact) outputMap.set(file.relativePath, { ...existing, codeArtifact: artifact });
-        continue;
-      }
-      outputMap.set(file.relativePath, {
-        id: `code:${artifact.artifactId}:${artifact.version}:${file.asset.id}`,
-        taskId: task.id,
-        relativePath: file.relativePath,
-        workspacePath: file.workspacePath,
-        fileName: file.asset.fileName || fileNameFromPath(file.relativePath),
-        role: file.role === 'outputs' ? 'output' : 'source',
-        contentType: file.asset.contentType,
-        size: file.asset.size,
-        sha256: file.asset.sha256,
-        assetId: file.asset.id,
-        title: file.role === 'outputs' ? file.asset.fileName : `${artifact.title} · ${file.relativePath}`,
-        codeArtifact: artifact,
-      });
-    }
-  }
-
-  // All scanned/published workspace items stay in the file tree (for "文件与终端" & skill promotion);
+  // All scanned/published workspace items stay in the file tree (for "文件与终端");
   // only primary deliverables appear in the "产物" tab.
   const allOutputs = [...outputMap.values()];
   const outputs = allOutputs.filter(isPrimaryDeliverableOutput).sort((a, b) => {
-    const rank = (item: WorkspaceOutputItem) =>
-      item.sourceKind === 'explicit' ? 0 : item.role === 'output' ? 1 : 2;
+    const rank = (item: WorkspaceOutputItem) => (item.sourceKind === 'explicit' ? 0 : item.role === 'output' ? 1 : 2);
     const diff = rank(a) - rank(b);
     if (diff !== 0) return diff;
     return a.relativePath.localeCompare(b.relativePath);
@@ -162,29 +126,32 @@ export function buildWorkspaceTaskData(
   }
   const files = [...fileMap.values()].sort((a, b) => a.path.localeCompare(b.path));
 
-function isTerminalCommand(cmd: WorkspaceCommandEntry): boolean {
-  return cmd.state !== 'dispatched' || cmd.finishedAt != null || cmd.exitCode != null;
-}
+  function isTerminalCommand(cmd: WorkspaceCommandEntry): boolean {
+    return cmd.state !== 'dispatched' || cmd.finishedAt != null || cmd.exitCode != null;
+  }
 
-function mergeCommand(existing: WorkspaceCommandEntry | undefined, incoming: WorkspaceCommandEntry): WorkspaceCommandEntry {
-  if (!existing) return incoming;
-  const existingTerminal = isTerminalCommand(existing);
-  const incomingTerminal = isTerminalCommand(incoming);
-  // Never downgrade a terminal command (succeeded/failed/unknown) back to a stale dispatched event.
-  if (existingTerminal && !incomingTerminal) return existing;
-  if (!existingTerminal && incomingTerminal) return incoming;
-  return {
-    ...existing,
-    ...incoming,
-    command: incoming.command || existing.command,
-    stdout: incoming.stdout || existing.stdout,
-    stderr: incoming.stderr || existing.stderr,
-    durationMs: incoming.durationMs ?? existing.durationMs,
-    startedAt: incoming.startedAt ?? existing.startedAt,
-    finishedAt: incoming.finishedAt ?? existing.finishedAt,
-    exitCode: incoming.exitCode ?? existing.exitCode,
-  };
-}
+  function mergeCommand(
+    existing: WorkspaceCommandEntry | undefined,
+    incoming: WorkspaceCommandEntry,
+  ): WorkspaceCommandEntry {
+    if (!existing) return incoming;
+    const existingTerminal = isTerminalCommand(existing);
+    const incomingTerminal = isTerminalCommand(incoming);
+    // Never downgrade a terminal command (succeeded/failed/unknown) back to a stale dispatched event.
+    if (existingTerminal && !incomingTerminal) return existing;
+    if (!existingTerminal && incomingTerminal) return incoming;
+    return {
+      ...existing,
+      ...incoming,
+      command: incoming.command || existing.command,
+      stdout: incoming.stdout || existing.stdout,
+      stderr: incoming.stderr || existing.stderr,
+      durationMs: incoming.durationMs ?? existing.durationMs,
+      startedAt: incoming.startedAt ?? existing.startedAt,
+      finishedAt: incoming.finishedAt ?? existing.finishedAt,
+      exitCode: incoming.exitCode ?? existing.exitCode,
+    };
+  }
 
   // Terminal commands: merge detail.commands + live sandboxCommands without downgrading terminal states
   const commandMap = new Map<string, WorkspaceCommandEntry>();
@@ -232,16 +199,13 @@ function mergeCommand(existing: WorkspaceCommandEntry | undefined, incoming: Wor
       card: material.card,
     })),
     proposals,
-    codeArtifacts,
     files,
     commands,
   };
 }
 
 export function taskHasWorkspaceContent(data: WorkspaceTaskData): boolean {
-  const docProposals = data.proposals.filter(
-    item => item.kind === 'document_edit' || item.kind === 'document_create',
-  );
+  const docProposals = data.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create');
   return (
     data.outputs.length > 0 ||
     docProposals.length > 0 ||
@@ -254,9 +218,7 @@ export function taskHasWorkspaceContent(data: WorkspaceTaskData): boolean {
 
 export function countWorkspaceItems(data: WorkspaceTaskData | null): number {
   if (!data) return 0;
-  const docProposals = data.proposals.filter(
-    item => item.kind === 'document_edit' || item.kind === 'document_create',
-  );
+  const docProposals = data.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create');
   return data.outputs.length + docProposals.length;
 }
 

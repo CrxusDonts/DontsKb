@@ -13,7 +13,6 @@ import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.*;
-import io.agentscope.harness.agent.artifact.ArtifactDeliveryResult;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.*;
@@ -44,7 +43,7 @@ class SandboxHarnessTest {
                     .build())
             .build();
     for (String name :
-        List.of("execute", "write_file", "deliver_artifact", "prepare_code_artifact")) {
+        List.of("execute", "write_file", "publish_workspace_output", "load_skill_through_path")) {
       var call = ToolUseBlock.builder().id(name).name(name).input(Map.of()).build();
       var input = new ActingInput(List.of(call));
       var plain =
@@ -132,8 +131,7 @@ class SandboxHarnessTest {
             new InMemoryAgentStateStore(),
             toolkit,
             execution,
-            mock(FencedSandbox.class),
-            (context, request) -> ArtifactDeliveryResult.fail("not prepared"))) {
+            mock(FencedSandbox.class))) {
       assertThat(harness.getToolkit().getToolNames())
           .contains(
               "execute",
@@ -142,10 +140,14 @@ class SandboxHarnessTest {
               "edit_file",
               "glob_files",
               "grep_files",
-              "list_files",
-              "deliver_artifact")
+              "list_files")
           .doesNotContain(
-              "web_fetch", "web_search", "skill_manage", "spawn_subagent", "wait_async_results");
+              "deliver_artifact",
+              "web_fetch",
+              "web_search",
+              "skill_manage",
+              "spawn_subagent",
+              "wait_async_results");
     }
   }
 
@@ -196,7 +198,6 @@ class SandboxHarnessTest {
             toolkit,
             execution,
             mock(FencedSandbox.class),
-            (c, r) -> ArtifactDeliveryResult.fail("not prepared"),
             c -> {
               called.incrementAndGet();
               throw new IllegalStateException("checkpoint-before-execute");

@@ -3,12 +3,10 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
-import com.donts.backend.agent.infrastructure.engine.sandbox.CodeArtifactTools;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.common.json.JsonUtils;
@@ -21,7 +19,6 @@ import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
-import io.agentscope.harness.agent.artifact.ArtifactDeliveryResult;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -112,7 +109,7 @@ class PromptSnapshotHarnessTest {
               assertThat(messages.getFirst().getTextContent())
                   .startsWith(AgentPromptComposer.compose(snapshot))
                   .contains("## HTML 作品", "## 结果恢复")
-                  .doesNotContain("## 图形检查", "## 个人技能", "query_connection");
+                  .doesNotContain("## 图形检查", "## 可用技能（Agent Skills）", "query_connection");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
@@ -141,10 +138,6 @@ class PromptSnapshotHarnessTest {
     CapabilitySnapshot snapshot = PromptFixtures.snapshot(Set.of(), true, skills, false);
     Toolkit toolkit = PromptFixtures.businessToolkit(snapshot, fixture);
     FencedSandbox remote = mock(FencedSandbox.class);
-    CodeArtifactTools code =
-        new CodeArtifactTools(
-            mock(CodeArtifacts.class), mock(WorkspaceFiles.class), Schedulers.immediate());
-    code.attachV2(toolkit, fixture.lease, remote, () -> true, ignored -> {});
     new com.donts.backend.agent.infrastructure.engine.sandbox.WorkspaceSandboxTools(
             null, mock(WorkspaceFiles.class), Schedulers.immediate())
         .attach(toolkit, fixture.lease, null, () -> true, snapshot.toolNames());
@@ -167,10 +160,12 @@ class PromptSnapshotHarnessTest {
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
               if (skills) {
-                assertThat(prompt).contains("## 个人技能", "<available_skills>", "fixture skill");
+                assertThat(prompt)
+                    .contains("## 可用技能（Agent Skills）", "<available_skills>", "fixture skill");
               } else {
                 assertThat(prompt)
-                    .doesNotContain("## 个人技能", "<available_skills>", "load_skill_through_path");
+                    .doesNotContain(
+                        "## 可用技能（Agent Skills）", "<available_skills>", "load_skill_through_path");
               }
               return fixture.text();
             });
@@ -181,7 +176,6 @@ class PromptSnapshotHarnessTest {
             toolkit,
             middleware(fixture),
             remote,
-            (context, request) -> ArtifactDeliveryResult.fail("not prepared"),
             ignored -> {},
             skills ? List.of(repository) : List.of(),
             snapshot)) {

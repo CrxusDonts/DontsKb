@@ -1,7 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
@@ -193,11 +192,6 @@ public class TaskRow {
   private String sandboxTemporaryObjectId;
 
   /**
-   * 只有已发布作品的正式回执和文件摘要。
-   */
-  private String codeArtifactsJson;
-
-  /**
    * 任务挂载的本地上传输入资产标识列表 JSON。
    */
   private String inputAssetIdsJson;
@@ -303,11 +297,6 @@ public class TaskRow {
                     proposalsJson == null ? "[]" : proposalsJson, ProposalSummary[].class)))
         .sandbox(
             sandboxJson == null ? null : JsonUtils.fromJson(sandboxJson, SandboxTaskView.class))
-        .codeArtifacts(
-            List.of(
-                JsonUtils.fromJson(
-                    codeArtifactsJson == null ? "[]" : codeArtifactsJson,
-                    CodeArtifactSummary[].class)))
         .inputAssets(List.of())
         .workspaceOutputs(
             List.of(

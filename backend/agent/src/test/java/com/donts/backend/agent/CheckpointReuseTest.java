@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.*;
 import java.time.*;
 import java.util.*;
@@ -63,7 +63,7 @@ class CheckpointReuseTest {
             .goalRevision(1)
             .templateId("template")
             .temporaryObjectId("object")
-            .sha256(CodeArtifacts.hash(previous))
+            .sha256(ContentDigests.sha256(previous))
             .size(previous.length)
             .state("saved")
             .expiresAt(now.plusSeconds(100))
@@ -122,7 +122,7 @@ class CheckpointReuseTest {
                   UUID.randomUUID().toString(),
                   "stored",
                   bytes.length,
-                  CodeArtifacts.hash(bytes),
+                  ContentDigests.sha256(bytes),
                   now.plusSeconds(100));
             });
     byte[] changed = {7, 8, 9};

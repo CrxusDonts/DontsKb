@@ -573,7 +573,12 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await expect(page.getByRole('dialog', { name: '思考，快与慢' })).toBeVisible();
   await page.getByRole('button', { name: '关闭材料', exact: true }).click();
   await expect(source).toBeFocused();
-  await log.getByRole('group', { name: '执行步骤' }).first().locator('[data-slot="chain-of-thought-trigger"]').first().click();
+  await log
+    .getByRole('group', { name: '执行步骤' })
+    .first()
+    .locator('[data-slot="chain-of-thought-trigger"]')
+    .first()
+    .click();
   const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
   await expect(
     log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true }),
@@ -653,7 +658,10 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
 test('05-04 running steps stay collapsed and only the composer stops execution', async ({ page }) => {
   const { stops } = await fixture(page, true);
   await agentPage(page);
-  await expect(page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   const steps = page.getByRole('group', { name: '执行步骤' }).first();
   await expect(steps.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
   await steps.locator('[data-slot="chain-of-thought-trigger"]').first().click();
@@ -1294,7 +1302,6 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     authorization: 1,
     materials: [],
     proposals: [],
-    codeArtifacts: [],
     historyTurns: 0,
     historyOmitted: 0,
     plan: '',

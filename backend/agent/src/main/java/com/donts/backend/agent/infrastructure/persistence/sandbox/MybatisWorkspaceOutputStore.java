@@ -51,21 +51,7 @@ public class MybatisWorkspaceOutputStore implements WorkspaceOutputStore {
         output.sha256(),
         output.assetId(),
         output.sourceKind(),
-        output.promotedCodeArtifactId(),
         output.createdAt(),
         output.updatedAt());
-  }
-
-  @Override
-  public void markPromoted(
-      String ownerId,
-      String taskId,
-      long goalRevision,
-      List<String> relativePaths,
-      String codeArtifactId) {
-    if (relativePaths == null || relativePaths.isEmpty()) {
-      return;
-    }
-    mapper.markPromoted(ownerId, taskId, goalRevision, relativePaths, codeArtifactId);
   }
 }

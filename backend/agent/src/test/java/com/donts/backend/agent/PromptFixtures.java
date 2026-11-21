@@ -1,8 +1,8 @@
 package com.donts.backend.agent;
 
-import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.TaskKind;
@@ -34,13 +34,24 @@ public final class PromptFixtures {
               "list_connection_actions",
               "prepare_connection_action"));
     }
+    if (!skills) {
+      names.remove("load_skill_through_path");
+    }
     if (sandbox) {
       names.addAll(AgentToolCatalog.SANDBOX_NAMES);
-      if (!skills) names.remove("load_skill_through_path");
     }
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolCatalog.WRITES);
-    CodeSkillView skill = CodeSkillView.builder().id("skill").name("fixture").revision(1).build();
+    FrozenSkill skill =
+        FrozenSkill.builder()
+            .id("skill")
+            .name("fixture")
+            .description("fixture skill")
+            .builtin(false)
+            .revision(1L)
+            .hasFiles(false)
+            .pinned(false)
+            .build();
     return CapabilitySnapshot.builder()
         .schemaVersion(1)
         .taskId("task")

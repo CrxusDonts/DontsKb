@@ -4,14 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
 import com.donts.backend.agent.domain.task.model.TaskKind;
-import com.donts.backend.agent.infrastructure.engine.sandbox.*;
+import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.*;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.*;
@@ -45,9 +44,7 @@ class SandboxRecoveryE2bTest {
   @Autowired SandboxCommands commands;
   @Autowired WorkspaceCheckpoints checkpoints;
   @Autowired WorkspaceFiles files;
-  @Autowired CodeArtifactTools tools;
-  @Autowired CodeArtifacts code;
-  @Autowired SandboxSkills skills;
+  @Autowired SandboxSkillProjector skillProjector;
   @Autowired SandboxRunArchives archives;
   @Autowired Clock clock;
   @Autowired JdbcTemplate jdbc;
@@ -86,7 +83,7 @@ class SandboxRecoveryE2bTest {
     var runs = new SandboxRuns(fence, store, executionIdentity, availability, control, clock);
     var bridge = new E2bSessionBridge(runtime, runs, store, vault, commands);
     var execution =
-        new SandboxExecution(bridge, files, checkpoints, tools, code, runs, skills, archives);
+        new SandboxExecution(bridge, files, checkpoints, runs, skillProjector, archives);
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(1)

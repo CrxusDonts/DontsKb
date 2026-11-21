@@ -1,14 +1,16 @@
 import { Button } from '@dontskb/ui/kit/button';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   FileCode2,
   FileSpreadsheet,
   FileText,
   Globe,
   Image as ImageIcon,
-  Paperclip,
   PanelRight,
+  Paperclip,
 } from 'lucide-react';
 import {
   type ComponentProps,
@@ -17,21 +19,20 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../assets/asset-node-view';
-import type { CodeArtifactApi } from '../code/code-artifact-api';
-import { CodeArtifactCard, type ReuseCodeArtifact } from '../code/code-artifact-card';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
 import { detectPreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import type { ExecutionApi } from './execution-item';
-import { materialCardIcon, MaterialViewer } from './material-viewer';
+import { MaterialViewer, materialCardIcon } from './material-viewer';
 import { readableParagraphs } from './readable-paragraphs';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
@@ -142,27 +143,65 @@ function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
     </div>
   );
 }
-function sourceChipLabel(material: Material): string {
-  const card = material.card ?? null;
-  const subtitle = card?.subtitle?.trim() || undefined;
-  if ((card?.kind === 'web_page' || card?.kind === 'web_search') && subtitle) {
-    return subtitle;
-  }
-  return material.title;
+const INLINE_SOURCE_LIMIT = 3;
+const GENERIC_SOURCE_TITLES = new Set(['网络搜索', '网页正文', '同站资料', '研究报告', '网页正文提取']);
+
+function stripVendorPrefix(title: string): string {
+  return title
+    .replace(/^Tavily\s*(?:搜索|网页|站点|研究)\s*·\s*/i, '')
+    .replace(/^Tavily\s+/i, '')
+    .trim();
 }
-function SourceChip({
-  material,
-  number,
-  open,
-}: {
-  material: Material;
-  number: number;
-  open: () => void;
-}) {
+
+function describeSource(material: Material): {
+  chipLabel: string;
+  primary: string;
+  secondary?: string | undefined;
+  fullLabel: string;
+  isGeneric: boolean;
+} {
   const card = material.card ?? null;
   const subtitle = card?.subtitle?.trim() || undefined;
-  const displayLabel = sourceChipLabel(material);
+  const cleanedTitle = stripVendorPrefix(material.title) || material.title;
   const fullLabel = subtitle && subtitle !== material.title ? `${material.title} · ${subtitle}` : material.title;
+  const isWeb = card?.kind === 'web_page' || card?.kind === 'web_search';
+  const isGenericTitle = GENERIC_SOURCE_TITLES.has(cleanedTitle);
+
+  const chipLabel = isWeb && subtitle ? subtitle : cleanedTitle;
+
+  let primary: string;
+  let secondary: string | undefined;
+
+  if (isWeb && subtitle) {
+    if (!isGenericTitle && cleanedTitle !== subtitle) {
+      primary = cleanedTitle;
+      secondary = subtitle;
+    } else {
+      primary = subtitle;
+      secondary = undefined;
+    }
+  } else {
+    primary = cleanedTitle;
+    if (subtitle && subtitle !== cleanedTitle) {
+      secondary = subtitle;
+    } else if (!card && material.characters > 0) {
+      secondary = `${material.characters.toLocaleString('zh-CN')} 字`;
+    }
+  }
+
+  return {
+    chipLabel,
+    primary,
+    secondary,
+    fullLabel,
+    isGeneric: !subtitle && isGenericTitle,
+  };
+}
+
+function SourceChip({ material, number, open }: { material: Material; number: number; open: () => void }) {
+  const card = material.card ?? null;
+  const Icon = materialCardIcon(material);
+  const { chipLabel, fullLabel } = describeSource(material);
   return (
     <button
       type="button"
@@ -173,7 +212,7 @@ function SourceChip({
         event.currentTarget.focus({ preventScroll: true });
         open();
       }}
-      className="inline-flex h-7 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-subtle px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-primary/35 hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+      className="inline-flex h-7 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-control hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
     >
       <span
         aria-hidden
@@ -181,8 +220,145 @@ function SourceChip({
       >
         {number}
       </span>
-      <span className="min-w-0 truncate">{displayLabel}</span>
+      <Icon aria-hidden className="size-3 shrink-0 text-kb-fg-faint" />
+      <span className="min-w-0 truncate">{chipLabel}</span>
     </button>
+  );
+}
+
+function SourceListRow({ material, number, open }: { material: Material; number: number; open: () => void }) {
+  const card = material.card ?? null;
+  const Icon = materialCardIcon(material);
+  const { primary, secondary, fullLabel } = describeSource(material);
+  return (
+    <button
+      type="button"
+      data-card-kind={card?.kind ?? 'legacy'}
+      aria-label={`来源 ${number}：${fullLabel}`}
+      title={fullLabel}
+      onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        open();
+      }}
+      className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:bg-kb-subtle focus-visible:bg-kb-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+    >
+      <span
+        aria-hidden
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-kb-tint text-[11px] font-medium tabular-nums text-kb-tint-fg"
+      >
+        {number}
+      </span>
+      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+      <span className="min-w-0 flex-1 truncate font-medium text-kb-fg">{primary}</span>
+      {secondary && (
+        <span className="max-w-[42%] shrink-0 truncate text-[11px] tabular-nums text-kb-fg-faint">{secondary}</span>
+      )}
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
+    </button>
+  );
+}
+
+function TaskSources({
+  ordered,
+  numbers,
+  onOpen,
+  hasText,
+}: {
+  ordered: Material[];
+  numbers: Map<string, number>;
+  onOpen: (id: string) => void;
+  hasText: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  if (ordered.length === 0) return null;
+
+  const spacing = hasText ? 'mt-3' : 'mt-1.5';
+
+  if (ordered.length <= INLINE_SOURCE_LIMIT) {
+    return (
+      <section aria-label="来源" className={`${spacing} flex flex-wrap items-center gap-1.5`}>
+        {ordered.map(m => (
+          <SourceChip key={m.id} material={m} number={numbers.get(m.id)!} open={() => onOpen(m.id)} />
+        ))}
+      </section>
+    );
+  }
+
+  const iconEntries: { key: string; Icon: ReturnType<typeof materialCardIcon> }[] = [];
+  for (const m of ordered) {
+    const Icon = materialCardIcon(m);
+    const key =
+      m.card?.kind ??
+      (m.captureId
+        ? 'capture'
+        : m.externalSource
+          ? m.title.includes('搜索')
+            ? 'web_search'
+            : 'web_page'
+          : 'document');
+    if (!iconEntries.some(entry => entry.key === key)) {
+      iconEntries.push({ key, Icon });
+      if (iconEntries.length >= 3) break;
+    }
+  }
+
+  const previewNames: string[] = [];
+  for (const m of ordered) {
+    const info = describeSource(m);
+    if (info.isGeneric) continue;
+    const shortName = info.primary.split(' · ')[0]?.trim();
+    if (shortName && !previewNames.includes(shortName)) {
+      previewNames.push(shortName);
+      if (previewNames.length >= 2) break;
+    }
+  }
+  const summaryHint =
+    previewNames.length > 0
+      ? `${previewNames.join('、')}${ordered.length > previewNames.length ? ' 等' : ''}`
+      : undefined;
+
+  return (
+    <section aria-label="来源" className={spacing}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => setExpanded(value => !value)}
+        className="inline-flex h-8 max-w-full cursor-pointer items-center gap-2 rounded-full border border-kb-line bg-kb-surface px-3 text-xs text-kb-fg-muted transition-colors hover:border-kb-control hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+      >
+        <span aria-hidden className="inline-flex shrink-0 items-center -space-x-1">
+          {iconEntries.map(({ key, Icon }) => (
+            <span
+              key={key}
+              className="inline-flex size-[18px] items-center justify-center rounded-full border border-kb-line bg-kb-subtle text-kb-fg-muted ring-1 ring-kb-surface"
+            >
+              <Icon className="size-2.5" />
+            </span>
+          ))}
+        </span>
+        <span className="shrink-0 font-medium tabular-nums text-kb-fg">{ordered.length} 个来源</span>
+        {summaryHint && <span className="min-w-0 truncate text-kb-fg-faint">· {summaryHint}</span>}
+        <ChevronDown
+          aria-hidden
+          className={`size-3.5 shrink-0 text-kb-fg-faint transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {expanded && (
+        <div
+          id={panelId}
+          className="mt-2 max-w-[560px] overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
+        >
+          <ul className="m-0 max-h-72 list-none divide-y divide-kb-line/60 overflow-y-auto p-0">
+            {ordered.map(m => (
+              <li key={m.id}>
+                <SourceListRow material={m} number={numbers.get(m.id)!} open={() => onOpen(m.id)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 const CitationContext = createContext<{
@@ -231,8 +407,6 @@ export function TaskMessage({
   resume,
   executionActions,
   executionApi,
-  codeApi,
-  onReuse,
   approvalScope,
   recovery,
   onOpenWorkspaceOutput,
@@ -243,8 +417,6 @@ export function TaskMessage({
   task: PersonalTask;
   approvalScope?: string | undefined;
   recovery?: ReactNode;
-  codeApi?: CodeArtifactApi | undefined;
-  onReuse?: ReuseCodeArtifact | undefined;
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
@@ -333,15 +505,10 @@ export function TaskMessage({
     isPrimaryDeliverableOutput({
       role: output.role,
       sourceKind: output.sourceKind,
-      codeArtifact: output.promotedCodeArtifactId ? true : undefined,
     }),
   );
   const sources = ordered.length > 0 && (
-    <section aria-label="来源" className="mt-2.5 flex flex-wrap items-center gap-1.5">
-      {ordered.map(m => (
-        <SourceChip key={m.id} material={m} number={numbers.get(m.id)!} open={() => setSelected(m.id)} />
-      ))}
-    </section>
+    <TaskSources ordered={ordered} numbers={numbers} onOpen={setSelected} hasText={!!text} />
   );
   return (
     <>
@@ -506,17 +673,6 @@ export function TaskMessage({
             })}
           </section>
         )}
-        {codeApi &&
-          onReuse &&
-          task.codeArtifacts?.map(artifact => (
-            <CodeArtifactCard
-              key={`${artifact.artifactId}:${artifact.version}`}
-              artifact={artifact}
-              api={codeApi}
-              onReuse={onReuse}
-              scope={approvalScope}
-            />
-          ))}
         {!task.workflow && sources}
         {text && (
           <div

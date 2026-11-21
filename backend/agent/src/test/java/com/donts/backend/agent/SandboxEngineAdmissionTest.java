@@ -3,7 +3,6 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.codeartifact.CodeArtifacts;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
@@ -12,7 +11,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumpti
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkills;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.ChatResponse;
@@ -49,26 +48,19 @@ class SandboxEngineAdmissionTest {
     var fixture = new UnifiedHarnessTest();
     var bridge = mock(E2bSessionBridge.class);
     when(bridge.open(fixture.lease)).thenThrow(new SandboxFailure("sandbox_unavailable"));
-    var skills = mock(SandboxSkills.class);
-    when(skills.repository(eq(fixture.lease), any()))
-        .thenReturn(mock(io.agentscope.core.skill.repository.AgentSkillRepository.class));
-    var code = mock(CodeArtifacts.class);
+    var projector = mock(SandboxSkillProjector.class);
     var files = mock(WorkspaceFiles.class);
     when(files.inputs(fixture.lease))
         .thenReturn(
             new com.donts.backend.agent.application.sandbox.dto.ExecutionInputs(
-                List.of(),
-                new com.donts.backend.agent.application.codeartifact.dto.CodeArtifactRef(
-                    "00000000-0000-4000-8000-000000000001", 3)));
+                List.of("00000000-0000-4000-8000-000000000001")));
     var sandbox =
         new SandboxExecution(
             bridge,
             files,
             mock(WorkspaceCheckpoints.class),
-            new CodeArtifactTools(code, files, Schedulers.immediate()),
-            code,
             mock(SandboxRuns.class),
-            skills,
+            projector,
             mock(SandboxRunArchives.class));
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
@@ -195,49 +187,29 @@ class SandboxEngineAdmissionTest {
     assertThat(modelCalls.get()).isEqualTo(1);
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void codeAndApprovalCorrectionsEachGetOneAttempt(boolean approvalFirst) {
+  @Test
+  void approvalCorrectionGetsOneAttempt() {
     var fixture = new UnifiedHarnessTest();
     var bridge = mock(E2bSessionBridge.class);
     when(bridge.open(fixture.lease)).thenThrow(new SandboxFailure("sandbox_unavailable"));
-    var skills = mock(SandboxSkills.class);
-    when(skills.repository(eq(fixture.lease), any()))
-        .thenReturn(mock(io.agentscope.core.skill.repository.AgentSkillRepository.class));
-    var code = mock(CodeArtifacts.class);
-    doThrow(
-            new SandboxFailure(
-                com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode
-                    .CODE_ARTIFACT_INCOMPLETE))
-        .doNothing()
-        .when(code)
-        .requireSettled(fixture.lease);
     var clear =
         new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null);
     var pending =
         new com.donts.backend.agent.application.content.dto.CandidateSettlement(
             "needs_approval", "待批准");
-    if (approvalFirst) {
-      when(fixture.documentCandidates.settlement(fixture.lease)).thenReturn(pending, clear, clear);
-    } else {
-      when(fixture.documentCandidates.settlement(fixture.lease)).thenReturn(clear, pending, clear);
-    }
+    when(fixture.documentCandidates.settlement(fixture.lease)).thenReturn(pending, clear);
     var files = mock(WorkspaceFiles.class);
     when(files.inputs(fixture.lease))
         .thenReturn(
             new com.donts.backend.agent.application.sandbox.dto.ExecutionInputs(
-                List.of(),
-                new com.donts.backend.agent.application.codeartifact.dto.CodeArtifactRef(
-                    "00000000-0000-4000-8000-000000000001", 3)));
+                List.of("00000000-0000-4000-8000-000000000001")));
     var sandbox =
         new SandboxExecution(
             bridge,
             files,
             mock(WorkspaceCheckpoints.class),
-            new CodeArtifactTools(code, files, Schedulers.immediate()),
-            code,
             mock(SandboxRuns.class),
-            skills,
+            mock(SandboxSkillProjector.class),
             mock(SandboxRunArchives.class));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
@@ -257,7 +229,6 @@ class SandboxEngineAdmissionTest {
     when(memory.context("owner")).thenReturn("");
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
-    frozenNames.remove("load_skill_through_path");
     frozenNames.addAll(
         Set.of(
             "revise_document_candidate",
@@ -288,7 +259,6 @@ class SandboxEngineAdmissionTest {
     var capabilityStore =
         mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
     when(capabilityStore.find("owner", "task")).thenReturn(Optional.of(snapshot));
-    var artifacts = ArtifactFixtures.tools();
     var references = mock(com.donts.backend.agent.application.content.ModelReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     var calls = ModelToolCallFixtures.memory();
@@ -330,8 +300,8 @@ class SandboxEngineAdmissionTest {
                 mock(com.donts.backend.agent.application.material.ExecutionResults.class),
                 Schedulers.immediate()));
     assertThat(engine.execute(fixture.lease, ignored -> {}, () -> true).goalSatisfied()).isTrue();
-    assertThat(modelCalls.get()).isEqualTo(3);
-    verify(fixture.tasks, times(2)).retryAnswer(fixture.lease);
+    assertThat(modelCalls.get()).isEqualTo(2);
+    verify(fixture.tasks, times(1)).retryAnswer(fixture.lease);
   }
 
   private com.donts.backend.agent.application.model.TaskModelSelections selections() {

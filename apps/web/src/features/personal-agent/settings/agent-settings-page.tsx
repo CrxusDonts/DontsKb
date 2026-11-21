@@ -3,9 +3,9 @@ import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
-import { createCodeArtifactApi } from '../code/code-artifact-api';
-import { CodeSkillsSettings } from '../code/code-skills-settings';
 import { createPersonalAgentApi } from '../personal-agent-api';
+import { createAgentSkillsApi } from '../skills/agent-skills-api';
+import { AgentSkillsSettings } from '../skills/agent-skills-settings';
 import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
@@ -24,7 +24,7 @@ export function PersonalAgentSettings({
   const origin = getPlatform().apiOrigin;
   const api = useMemo(() => createPersonalAgentApi(client, authenticatedFetch, origin), [client, origin]);
   const executionApi = useMemo(() => createExecutionSettingsApi(client), [client]);
-  const codeApi = useMemo(() => createCodeArtifactApi(client), [client]);
+  const skillsApi = useMemo(() => createAgentSkillsApi(client, authenticatedFetch, origin), [client, origin]);
   const scope = JSON.stringify([origin, owner]);
   const skills = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,7 +42,7 @@ export function PersonalAgentSettings({
         presentation="page"
       />
       <div ref={skills}>
-        <CodeSkillsSettings key={`skills:${scope}`} api={codeApi} scope={scope} />
+        <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />
       </div>
       <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
     </>

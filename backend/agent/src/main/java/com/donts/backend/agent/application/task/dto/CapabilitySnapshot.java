@@ -1,8 +1,8 @@
 package com.donts.backend.agent.application.task.dto;
 
-import com.donts.backend.agent.application.codeskill.dto.CodeSkillView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import java.util.List;
 import java.util.Set;
@@ -19,7 +19,7 @@ import lombok.Builder;
  * @param askToolNames 须请求批准的工具名
  * @param artifactKinds 可用的作品类型
  * @param mcpScopes 冻结的连接授权范围
- * @param skills 冻结的个人技能及固定版本
+ * @param skills 冻结的可用 Agent Skills 清单
  * @param sandboxEnabled 是否具备沙箱能力
  * @param executionInputs 冻结的执行输入
  * @param toolContractVersion 受理时冻结的模型工具契约版本
@@ -34,7 +34,7 @@ public record CapabilitySnapshot(
     Set<String> askToolNames,
     Set<String> artifactKinds,
     List<McpScope> mcpScopes,
-    List<CodeSkillView> skills,
+    List<FrozenSkill> skills,
     boolean sandboxEnabled,
     ExecutionInputs executionInputs,
     Integer toolContractVersion) {
@@ -43,7 +43,7 @@ public record CapabilitySnapshot(
     askToolNames = Set.copyOf(askToolNames);
     artifactKinds = Set.copyOf(artifactKinds);
     mcpScopes = List.copyOf(mcpScopes);
-    skills = List.copyOf(skills);
+    skills = skills == null ? List.of() : List.copyOf(skills);
     if (schemaVersion != 1
         || toolContractVersion == null
         || toolContractVersion != 2

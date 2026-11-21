@@ -114,7 +114,7 @@ class SandboxCheckpointRecoveryTest {
                   UUID.randomUUID().toString(),
                   "stored",
                   3,
-                  com.donts.backend.agent.application.codeartifact.CodeArtifacts.hash(
+                  com.donts.backend.agent.domain.task.service.ContentDigests.sha256(
                       new byte[] {1, 2, 3}),
                   Instant.now().plusSeconds(600));
             });

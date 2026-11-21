@@ -1,0 +1,171 @@
+package com.donts.backend.http;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.donts.backend.agent.application.skill.AgentSkills;
+import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
+import com.donts.backend.agent.interfaces.http.skill.AgentSkillController;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.ExecutionIdentity;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class AgentSkillHttpContractTest {
+  final ExecutionIdentity identity = mock(ExecutionIdentity.class);
+  final AgentSkills skills = mock(AgentSkills.class);
+  final MockMvc mvc;
+
+  AgentSkillHttpContractTest() {
+    when(identity.capture()).thenReturn(new ExecutionIdentity.SessionReference("owner", "digest"));
+    mvc =
+        MockMvcBuilders.standaloneSetup(new AgentSkillController(skills, identity))
+            .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
+            .setControllerAdvice(new ApiErrors(), new RequestBodyLimit())
+            .build();
+  }
+
+  @Test
+  void allSkillEndpointsEnforceNoStoreEnvelopeStrictJsonAndStatusCodes() throws Exception {
+    Instant now = Instant.parse("2026-11-21T01:00:00Z");
+    AgentSkillSummary summary =
+        AgentSkillSummary.builder()
+            .id("skill-1")
+            .name("release-notes")
+            .description("发布说明")
+            .builtin(false)
+            .enabled(true)
+            .sourceKind("manual")
+            .fileCount(1)
+            .revision(1L)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    AgentSkillDetail detail =
+        AgentSkillDetail.builder()
+            .id("skill-1")
+            .name("release-notes")
+            .description("发布说明")
+            .builtin(false)
+            .enabled(true)
+            .sourceKind("manual")
+            .fileCount(1)
+            .skillMd("---\nname: release-notes\ndescription: 发布说明\n---\n正文")
+            .files(List.of(new AgentSkillFile("references/a.md", "hello", 5, "a".repeat(64))))
+            .revision(1L)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+
+    when(skills.list("owner", true, "release")).thenReturn(List.of(summary));
+    mvc.perform(get("/api/v1/agent/skills").param("enabled", "true").param("q", "release"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.code").value("success"))
+        .andExpect(jsonPath("$.data[0].id").value("skill-1"))
+        .andExpect(jsonPath("$.data[0].name").value("release-notes"));
+
+    when(skills.get("owner", "skill-1")).thenReturn(detail);
+    mvc.perform(get("/api/v1/agent/skills/skill-1"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.skillMd").isString())
+        .andExpect(jsonPath("$.data.files[0].path").value("references/a.md"));
+
+    when(skills.create(eq("owner"), any())).thenReturn(detail);
+    mvc.perform(
+            post("/api/v1/agent/skills")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"skillMd\":\"---\\nname: release-notes\\ndescription: 发布说明\\n---\\n正文\",\"files\":[]}"))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.id").value("skill-1"));
+
+    // 未知字段拒绝 400
+    mvc.perform(
+            post("/api/v1/agent/skills")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"skillMd\":\"x\",\"unexpected\":true}"))
+        .andExpect(status().isBadRequest());
+
+    when(skills.update(eq("owner"), eq("skill-1"), any()))
+        .thenThrow(new BusinessException(ErrorCode.REVISION_CONFLICT));
+    mvc.perform(
+            put("/api/v1/agent/skills/skill-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"baseRevision\":1,\"skillMd\":\"x\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("revision_conflict"));
+
+    when(skills.toggleEnabled("owner", "builtin:technical-writing", false))
+        .thenReturn(
+            summary.toBuilder()
+                .id("builtin:technical-writing")
+                .builtin(true)
+                .enabled(false)
+                .build());
+    mvc.perform(
+            patch("/api/v1/agent/skills/builtin:technical-writing/enabled")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.enabled").value(false));
+
+    mvc.perform(delete("/api/v1/agent/skills/skill-1"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data").doesNotExist());
+    verify(skills).delete("owner", "skill-1");
+
+    when(skills.importFile(eq("owner"), eq("SKILL.md"), any())).thenReturn(detail);
+    MockMultipartFile file =
+        new MockMultipartFile(
+            "file",
+            "SKILL.md",
+            MediaType.TEXT_MARKDOWN_VALUE,
+            "---\nname: release-notes\ndescription: 发布说明\n---\n正文"
+                .getBytes(StandardCharsets.UTF_8));
+    mvc.perform(multipart("/api/v1/agent/skills/import").file(file))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.id").value("skill-1"));
+
+    MockMultipartFile oversized =
+        new MockMultipartFile(
+            "file",
+            "huge.zip",
+            MediaType.APPLICATION_OCTET_STREAM_VALUE,
+            new byte
+                [com.donts.backend.agent.application.skill.SkillArchiveReader.MAX_UPLOAD_BYTES
+                    + 1]);
+    mvc.perform(multipart("/api/v1/agent/skills/import").file(oversized))
+        .andExpect(status().isContentTooLarge())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.code").value("payload_too_large"));
+    verify(skills, never()).importFile(any(), eq("huge.zip"), any());
+
+    when(skills.importUrl("owner", "https://example.com/SKILL.md")).thenReturn(detail);
+    mvc.perform(
+            post("/api/v1/agent/skills/import-url")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"https://example.com/SKILL.md\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.data.id").value("skill-1"));
+  }
+}

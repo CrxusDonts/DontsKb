@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.donts.backend.agent.application.codeartifact.dto.CodeArtifactSummary;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
@@ -141,41 +140,6 @@ class TaskWorkspaceHttpContractTest {
         .andExpect(jsonPath("$.data.outputs[0].assetId").value("asset-out-1"))
         .andExpect(jsonPath("$.data.commands[0].command").value("python plot.py"))
         .andExpect(jsonPath("$.data.commands[0].durationMs").value(420));
-  }
-
-  @Test
-  void promoteCodeArtifactEndpointValidatesAndReturnsCreatedSummary() throws Exception {
-    var summary =
-        CodeArtifactSummary.builder()
-            .artifactId("code-1")
-            .version(1)
-            .title("自动绘图")
-            .entrypoint("plot.py")
-            .runtime("python")
-            .files(List.of())
-            .build();
-    when(workspace.promoteToCodeArtifact(eq("owner"), eq("task-1"), any())).thenReturn(summary);
-
-    String opId = UUID.randomUUID().toString();
-    mvc.perform(
-            post("/api/v1/agent/tasks/task-1/promote-code-artifact")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"operationId\":\""
-                        + opId
-                        + "\",\"title\":\"自动绘图\",\"entrypoint\":\"plot.py\","
-                        + "\"runtime\":\"python\",\"paths\":[\"plot.py\",\"outputs/chart.png\"]}"))
-        .andExpect(status().isCreated())
-        .andExpect(header().string("Cache-Control", "no-store"))
-        .andExpect(jsonPath("$.data.artifactId").value("code-1"))
-        .andExpect(jsonPath("$.data.entrypoint").value("plot.py"));
-
-    // Unknown field must be rejected with 400
-    mvc.perform(
-            post("/api/v1/agent/tasks/task-1/promote-code-artifact")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"operationId\":\"" + opId + "\",\"unknownField\":true}"))
-        .andExpect(status().isBadRequest());
   }
 
   @Test
