@@ -3,9 +3,9 @@ package com.donts.backend.capture.application.dto;
 import java.util.List;
 
 /**
- * 收集箱标签计数列表响应。
+ * 当前账号活跃收集标签集合响应体。
  *
- * @param items 按使用频次倒序的标签摘要
+ * @param items 按使用计数降序排列的标签列表
  */
 public record CaptureTagListView(List<CaptureTagSummary> items) {
   public CaptureTagListView {

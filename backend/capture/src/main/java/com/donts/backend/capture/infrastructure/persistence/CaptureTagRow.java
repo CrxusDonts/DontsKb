@@ -1,9 +1,26 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
- * 收集箱标签表行投影。
- *
- * @param id   标签标识
- * @param name 标签规范名称
+ * 收集卡片标签关联 MyBatis 映射行（含来源区分）。
  */
-public record CaptureTagRow(String id, String name) {}
+@Getter
+@Setter
+public class CaptureTagRow {
+  /**
+   * 所属卡片主键。
+   */
+  private String captureId;
+
+  /**
+   * 规范化标签名称。
+   */
+  private String name;
+
+  /**
+   * 标签来源标识（user / ai）。
+   */
+  private String origin;
+}

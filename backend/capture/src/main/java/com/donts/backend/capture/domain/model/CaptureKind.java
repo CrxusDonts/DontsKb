@@ -12,19 +12,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum CaptureKind {
   /**
-   * 想法。
+   * 想法与随手笔记。
    */
   NOTE("note", "想法"),
   /**
-   * 链接。
+   * 网页链接卡片。
    */
   LINK("link", "链接"),
   /**
-   * 摘录。
+   * 带来源链接的文字摘录。
    */
   QUOTE("quote", "摘录"),
   /**
-   * 图片。
+   * 纯图片或附件收集。
    */
   IMAGE("image", "图片");
 
@@ -34,7 +34,7 @@ public enum CaptureKind {
   private final String code;
 
   /**
-   * 业务状态的中文含义。
+   * 业务分类的中文含义。
    */
   private final String desc;
 

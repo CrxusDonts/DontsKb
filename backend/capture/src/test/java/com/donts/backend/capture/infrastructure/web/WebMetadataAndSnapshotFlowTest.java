@@ -1,0 +1,347 @@
+package com.donts.backend.capture.infrastructure.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.capture.application.CaptureQueryService;
+import com.donts.backend.capture.application.port.CaptureWorkerSignal;
+import com.donts.backend.capture.application.snapshot.CaptureSnapshotService;
+import com.donts.backend.capture.application.snapshot.port.WebPageFetcher;
+import com.donts.backend.capture.application.snapshot.port.WebPageFetcher.FetchedImage;
+import com.donts.backend.capture.application.snapshot.port.WebPageFetcher.FetchedPage;
+import com.donts.backend.capture.domain.model.Capture;
+import com.donts.backend.capture.domain.model.CaptureKind;
+import com.donts.backend.capture.domain.repository.CaptureRepository;
+import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
+import com.donts.backend.capture.domain.snapshot.model.PublicWebTarget;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotError;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotFailure;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotJob;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotOrigin;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotStatus;
+import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository;
+import com.donts.backend.capture.infrastructure.media.ImageInspector;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.net.InetAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+
+class WebMetadataAndSnapshotFlowTest {
+  private static final Instant NOW = Instant.parse("2026-11-21T12:00:00Z");
+
+  @Test
+  void publicWebTargetRejectsPrivateHostsAndStripsFragment() {
+    for (String unsafe :
+        List.of(
+            "ftp://example.com/a",
+            "https://user:pass@example.com/",
+            "https://example.com:8443/",
+            "http://localhost/admin",
+            "http://127.0.0.1/a",
+            "http://10.0.0.5/a",
+            "http://100.64.0.1/a",
+            "http://172.16.0.1/a",
+            "http://192.168.1.1/a",
+            "http://169.254.169.254/latest/meta-data",
+            "http://internal.service.local/",
+            "http://[::1]/",
+            "http://[fc00::1]/",
+            "http://[fe80::1]/",
+            "http://0177.0.0.1/")) {
+      assertThatThrownBy(() -> PublicWebTarget.parse(unsafe))
+          .as("unsafe target %s", unsafe)
+          .isInstanceOfSatisfying(
+              SnapshotFailure.class,
+              err -> assertThat(err.getReason()).isEqualTo(SnapshotError.BLOCKED_TARGET));
+    }
+
+    assertThat(PublicWebTarget.parse("https://example.com/a?x=1#section").toString())
+        .isEqualTo("https://example.com/a?x=1");
+    assertThat(PublicWebTarget.parse("https://93.184.216.34/doc").toString())
+        .isEqualTo("https://93.184.216.34/doc");
+  }
+
+  @Test
+  void safeWebFetcherRejectsMixedDnsBlocksPrivateRedirectAndEnforcesHopLimit() throws Exception {
+    WebTransport transport = mock(WebTransport.class);
+    InetAddress pubIp =
+        InetAddress.getByAddress("example.com", new byte[] {93, (byte) 184, (byte) 216, 34});
+    InetAddress privIp = InetAddress.getByAddress("example.com", new byte[] {10, 0, 0, 1});
+
+    SafeWebFetcher mixedDnsFetcher =
+        new SafeWebFetcher(transport, _ -> List.of(pubIp, privIp), Duration.ofSeconds(5));
+    assertThatThrownBy(() -> mixedDnsFetcher.fetch("https://example.com/article"))
+        .isInstanceOfSatisfying(
+            SnapshotFailure.class,
+            err -> assertThat(err.getReason()).isEqualTo(SnapshotError.BLOCKED_TARGET));
+    verify(transport, never()).send(any(), any(), any(), any());
+
+    SafeWebFetcher redirectToLoopback =
+        new SafeWebFetcher(transport, _ -> List.of(pubIp), Duration.ofSeconds(5));
+    when(transport.send(eq(URI.create("https://example.com/start")), any(), any(), any()))
+        .thenReturn(new WebTransport.Response(302, null, "http://127.0.0.1/secret", new byte[0]));
+    assertThatThrownBy(() -> redirectToLoopback.fetch("https://example.com/start"))
+        .isInstanceOfSatisfying(
+            SnapshotFailure.class,
+            err -> assertThat(err.getReason()).isEqualTo(SnapshotError.BLOCKED_TARGET));
+
+    AtomicInteger hops = new AtomicInteger();
+    SafeWebFetcher tooManyRedirects =
+        new SafeWebFetcher(
+            (uri, addrs, deadline, spec) ->
+                new WebTransport.Response(302, null, "/hop-" + hops.incrementAndGet(), new byte[0]),
+            _ -> List.of(pubIp),
+            Duration.ofSeconds(5));
+    assertThatThrownBy(() -> tooManyRedirects.fetch("https://example.com/start"))
+        .isInstanceOfSatisfying(
+            SnapshotFailure.class,
+            err -> assertThat(err.getReason()).isEqualTo(SnapshotError.TOO_MANY_REDIRECTS));
+  }
+
+  @Test
+  void snapshotServiceServerCrawlUploadsCoverAndWakesEnrichment() throws Exception {
+    CaptureRepository captures = mock(CaptureRepository.class);
+    CaptureSnapshotRepository snapshots = mock(CaptureSnapshotRepository.class);
+    CaptureQueryService queries = mock(CaptureQueryService.class);
+    WebPageFetcher fetcher = mock(WebPageFetcher.class);
+    AssetApi assetApi = mock(AssetApi.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assetProvider = mock(ObjectProvider.class);
+    when(assetProvider.getIfAvailable()).thenReturn(assetApi);
+    CaptureWorkerSignal signal = mock(CaptureWorkerSignal.class);
+
+    CaptureSnapshotService service =
+        new CaptureSnapshotService(
+            captures,
+            snapshots,
+            queries,
+            fetcher,
+            new JsoupReadableExtractor(),
+            new ImageInspector(),
+            assetProvider,
+            signal,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    String captureId = "00000000-0000-4000-8000-000000000001";
+    String ownerId = "00000000-0000-4000-8000-000000000099";
+    SnapshotJob job =
+        SnapshotJob.builder()
+            .captureId(captureId)
+            .ownerId(ownerId)
+            .sourceUrl("https://example.com/post")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-1")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(job));
+
+    String html =
+        """
+        <html><head>
+          <meta property="og:title" content="收集引擎设计" />
+          <meta property="og:image" content="https://cdn.example.com/cover.png" />
+        </head><body><article><p>完整网页正文段落内容，超过二十个字并带标点。</p></article></body></html>
+        """;
+    when(fetcher.fetch("https://example.com/post"))
+        .thenReturn(
+            new FetchedPage(
+                URI.create("https://example.com/post"),
+                "text/html; charset=utf-8",
+                html.getBytes(StandardCharsets.UTF_8)));
+
+    BufferedImage coverImg = new BufferedImage(300, 150, BufferedImage.TYPE_INT_RGB);
+    ByteArrayOutputStream coverBytesOut = new ByteArrayOutputStream();
+    ImageIO.write(coverImg, "png", coverBytesOut);
+    byte[] coverBytes = coverBytesOut.toByteArray();
+    when(fetcher.fetchImage("https://cdn.example.com/cover.png"))
+        .thenReturn(
+            new FetchedImage(
+                URI.create("https://cdn.example.com/cover.png"), "image/png", coverBytes));
+    String coverAssetId = "00000000-0000-4000-8000-000000000777";
+    when(assetApi.upload(eq(ownerId), any(), eq("image/png"), eq(coverBytes)))
+        .thenReturn(
+            AssetView.builder()
+                .id(coverAssetId)
+                .fileName("capture-cover.png")
+                .contentType("image/png")
+                .size(coverBytes.length)
+                .createdAt(NOW)
+                .build());
+    when(snapshots.complete(eq(job), any())).thenReturn(true);
+
+    assertThat(service.runOne()).isTrue();
+
+    ArgumentCaptor<CaptureSnapshot> savedCaptor = ArgumentCaptor.forClass(CaptureSnapshot.class);
+    verify(snapshots).complete(eq(job), savedCaptor.capture());
+    CaptureSnapshot saved = savedCaptor.getValue();
+    assertThat(saved.status()).isEqualTo(SnapshotStatus.READY);
+    assertThat(saved.origin()).isEqualTo(SnapshotOrigin.SERVER);
+    assertThat(saved.title()).isEqualTo("收集引擎设计");
+    assertThat(saved.coverAssetId()).isEqualTo(coverAssetId);
+    assertThat(saved.coverWidth()).isEqualTo(300);
+    assertThat(saved.coverHeight()).isEqualTo(150);
+    assertThat(saved.coverImageUrl()).isNull();
+    assertThat(saved.readableMarkdown()).contains("完整网页正文段落内容");
+    verify(signal).signalEnrichment();
+  }
+
+  @Test
+  void extensionDraftWithCoverDownloadsOnlyImageAndToleratesCoverFailure() {
+    CaptureRepository captures = mock(CaptureRepository.class);
+    CaptureSnapshotRepository snapshots = mock(CaptureSnapshotRepository.class);
+    CaptureQueryService queries = mock(CaptureQueryService.class);
+    WebPageFetcher fetcher = mock(WebPageFetcher.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assetProvider = mock(ObjectProvider.class);
+    CaptureWorkerSignal signal = mock(CaptureWorkerSignal.class);
+
+    CaptureSnapshotService service =
+        new CaptureSnapshotService(
+            captures,
+            snapshots,
+            queries,
+            fetcher,
+            new JsoupReadableExtractor(),
+            new ImageInspector(),
+            assetProvider,
+            signal,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    SnapshotJob job =
+        SnapshotJob.builder()
+            .captureId("00000000-0000-4000-8000-000000000002")
+            .ownerId("owner-1")
+            .sourceUrl("https://example.com/ext")
+            .origin(SnapshotOrigin.EXTENSION)
+            .title("扩展正文标题")
+            .coverImageUrl("https://cdn.example.com/bad-cover.png")
+            .readableMarkdown("扩展端已提取的正文 Markdown")
+            .attempts(1)
+            .leaseOwner("worker-1")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(job));
+    when(fetcher.fetchImage("https://cdn.example.com/bad-cover.png"))
+        .thenThrow(new SnapshotFailure(SnapshotError.INVALID_IMAGE));
+    when(snapshots.complete(eq(job), any())).thenReturn(true);
+
+    assertThat(service.runOne()).isTrue();
+    verify(fetcher, never()).fetch(any());
+    ArgumentCaptor<CaptureSnapshot> savedCaptor = ArgumentCaptor.forClass(CaptureSnapshot.class);
+    verify(snapshots).complete(eq(job), savedCaptor.capture());
+    assertThat(savedCaptor.getValue().status()).isEqualTo(SnapshotStatus.READY);
+    assertThat(savedCaptor.getValue().origin()).isEqualTo(SnapshotOrigin.EXTENSION);
+    assertThat(savedCaptor.getValue().readableMarkdown()).isEqualTo("扩展端已提取的正文 Markdown");
+    assertThat(savedCaptor.getValue().coverAssetId()).isNull();
+    verify(signal).signalEnrichment();
+  }
+
+  @Test
+  void snapshotRetryableVsPermanentErrorsAndRefreshConflicts() {
+    CaptureRepository captures = mock(CaptureRepository.class);
+    CaptureSnapshotRepository snapshots = mock(CaptureSnapshotRepository.class);
+    CaptureQueryService queries = mock(CaptureQueryService.class);
+    WebPageFetcher fetcher = mock(WebPageFetcher.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assetProvider = mock(ObjectProvider.class);
+    CaptureWorkerSignal signal = mock(CaptureWorkerSignal.class);
+
+    CaptureSnapshotService service =
+        new CaptureSnapshotService(
+            captures,
+            snapshots,
+            queries,
+            fetcher,
+            new JsoupReadableExtractor(),
+            new ImageInspector(),
+            assetProvider,
+            signal,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    SnapshotJob retryJob =
+        SnapshotJob.builder()
+            .captureId("00000000-0000-4000-8000-000000000003")
+            .ownerId("owner-1")
+            .sourceUrl("https://example.com/flaky")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-1")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(retryJob));
+    when(fetcher.fetch("https://example.com/flaky"))
+        .thenThrow(new SnapshotFailure(SnapshotError.HTTP_5XX));
+
+    assertThat(service.runOne()).isTrue();
+    verify(snapshots).scheduleRetry(eq(retryJob), eq("http_5xx"), any(), eq(NOW));
+    verify(signal, never()).signalEnrichment();
+
+    SnapshotJob permanentJob =
+        SnapshotJob.builder()
+            .captureId("00000000-0000-4000-8000-000000000004")
+            .ownerId("owner-1")
+            .sourceUrl("http://127.0.0.1/blocked")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-1")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(permanentJob));
+    when(fetcher.fetch("http://127.0.0.1/blocked"))
+        .thenThrow(new SnapshotFailure(SnapshotError.BLOCKED_TARGET));
+    when(snapshots.complete(eq(permanentJob), any())).thenReturn(true);
+
+    assertThat(service.runOne()).isTrue();
+    verify(snapshots, times(1)).complete(eq(permanentJob), any());
+    verify(signal, times(1)).signalEnrichment();
+
+    String id = "00000000-0000-4000-8000-000000000005";
+    when(captures.lockOwner("owner-1")).thenReturn(true);
+    when(captures.findOwned("owner-1", id))
+        .thenReturn(
+            Optional.of(
+                new Capture(
+                    id,
+                    "owner-1",
+                    CaptureKind.LINK,
+                    "https://example.com",
+                    "https://example.com",
+                    "example.com",
+                    null,
+                    false,
+                    false,
+                    1L,
+                    null,
+                    NOW,
+                    NOW,
+                    List.of(),
+                    List.of(),
+                    List.of())));
+    when(snapshots.scheduleRefresh("owner-1", id, NOW)).thenReturn(false);
+
+    assertThatThrownBy(() -> service.refreshSnapshot("owner-1", id))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            err -> assertThat(err.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+  }
+}

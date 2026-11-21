@@ -22,6 +22,8 @@ class MigrationBaselineContractTest {
             "V7__agent_material_cards.sql",
             "V8__capture_tags.sql",
             "V9__agent_skills.sql",
-            "V10__performance_indexes.sql");
+            "V10__performance_indexes.sql",
+            "V11__expand_agent_skills_limits.sql",
+            "V12__capture_engine_v2.sql");
   }
 }

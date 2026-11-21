@@ -5,9 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.capture.application.workflow.dto.PreviewInput;
-import com.donts.backend.capture.domain.workflow.model.CapturePreviewMode;
-import com.donts.backend.capture.domain.workflow.model.CaptureSelection;
+import com.donts.backend.capture.domain.model.CaptureCreationInput;
+import com.donts.backend.capture.domain.model.ClientSnapshotDraft;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
 import java.lang.reflect.InvocationTargetException;
@@ -26,10 +25,21 @@ import org.junit.jupiter.params.provider.MethodSource;
 class DtoBuilderContractTest {
   static Stream<String> records() {
     return Stream.of(
+        "com.donts.backend.capture.api.CaptureAiEnricher$EnrichmentRequest",
+        "com.donts.backend.capture.api.CaptureAiEnricher$EnrichmentResult",
+        "com.donts.backend.capture.api.CaptureAgentApi$Snapshot",
         "com.donts.backend.capture.api.CaptureSearchApi$SearchHit",
-        "com.donts.backend.capture.application.dto.CaptureView",
-        "com.donts.backend.capture.application.workflow.dto.PreviewResponse",
-        "com.donts.backend.capture.application.workflow.dto.PreviewInput",
+        "com.donts.backend.capture.application.dto.CaptureCardView",
+        "com.donts.backend.capture.application.dto.CaptureDetailView",
+        "com.donts.backend.capture.application.dto.CaptureSnapshotSummaryView",
+        "com.donts.backend.capture.application.dto.CaptureSnapshotDetailView",
+        "com.donts.backend.capture.application.dto.CaptureEnrichmentView",
+        "com.donts.backend.capture.domain.model.ClientSnapshotDraft",
+        "com.donts.backend.capture.domain.model.CaptureCreationInput",
+        "com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot",
+        "com.donts.backend.capture.domain.snapshot.model.ExtractedWebPage",
+        "com.donts.backend.capture.domain.snapshot.model.SnapshotJob",
+        "com.donts.backend.capture.domain.enrichment.model.CaptureEnrichment",
         "com.donts.backend.identity.application.device.dto.DeviceGrant",
         "com.donts.backend.asset.api.AssetApi$AssetView",
         "com.donts.backend.application.search.dto.SearchQuery",
@@ -132,34 +142,25 @@ class DtoBuilderContractTest {
 
   @Test
   void builderRetainsRequiredAndConditionalValidation() throws Exception {
-    Object builder = PreviewInput.class.getMethod("builder").invoke(null);
+    Object builder = CaptureCreationInput.class.getMethod("builder").invoke(null);
     builder
         .getClass()
         .getMethod("clientOperationId", String.class)
         .invoke(builder, "00000000-0000-4000-8000-000000000001");
-    builder
-        .getClass()
-        .getMethod("mode", CapturePreviewMode.class)
-        .invoke(builder, CapturePreviewMode.CREATE);
-    builder
-        .getClass()
-        .getMethod("items", List.class)
-        .invoke(builder, List.of(new CaptureSelection("00000000-0000-4000-8000-000000000002", 1)));
-    // CREATE的标题仍为必填，不能因Builder漏填而悄悄构造无效意图。
+    builder.getClass().getMethod("title", String.class).invoke(builder, "只有标题没有内容");
+    // rawText、sourceUrl 与 assetIds 全为空时仍必须校验失败。
     Method build = builder.getClass().getMethod("build");
     assertThatThrownBy(() -> build.invoke(builder)).hasRootCauseInstanceOf(BusinessException.class);
-    List<CaptureSelection> selected =
-        List.of(new CaptureSelection("00000000-0000-4000-8000-000000000002", 1));
     assertThatThrownBy(
             () ->
-                new PreviewInput(
+                new CaptureCreationInput(
                     "00000000-0000-4000-8000-000000000001",
-                    CapturePreviewMode.CREATE,
-                    selected,
+                    "",
                     null,
+                    "只有标题没有内容",
                     null,
-                    null,
-                    null,
+                    List.of(),
+                    List.of(),
                     null))
         .isInstanceOf(BusinessException.class);
   }
@@ -183,8 +184,15 @@ class DtoBuilderContractTest {
     for (int i = 0; i < fields.length; i++) {
       RecordComponent field = fields[i];
       Class<?> valueType = field.getType();
-      if (valueType == String.class) result[i] = field.getName() + "-value";
-      else if (valueType == long.class || valueType == Long.class) result[i] = (long) i + 1;
+      if (valueType == String.class) {
+        if ("clientOperationId".equals(field.getName())) {
+          result[i] = "00000000-0000-4000-8000-000000000001";
+        } else if ("sourceUrl".equals(field.getName()) || "coverImageUrl".equals(field.getName())) {
+          result[i] = "https://example.com/" + field.getName();
+        } else {
+          result[i] = field.getName() + "-value";
+        }
+      } else if (valueType == long.class || valueType == Long.class) result[i] = (long) i + 1;
       else if (valueType == int.class || valueType == Integer.class) result[i] = i + 1;
       else if (valueType == boolean.class || valueType == Boolean.class) result[i] = i % 2 == 0;
       else if (valueType == Instant.class)
@@ -192,6 +200,7 @@ class DtoBuilderContractTest {
       else if (valueType == List.class) result[i] = new ArrayList<>(List.of());
       else if (valueType == Map.class) result[i] = Map.of("input", "approved");
       else if (valueType == HistoryWindow.class) result[i] = HistoryWindow.freeze(List.of());
+      else if (valueType == ClientSnapshotDraft.class) result[i] = null;
       else if (valueType.isEnum()) result[i] = valueType.getEnumConstants()[0];
       else result[i] = null;
     }
@@ -200,17 +209,6 @@ class DtoBuilderContractTest {
           .contains(fields[i].getName())) {
         result[i] = new ArrayList<>(List.of("00000000-0000-4000-8000-000000000003"));
       }
-    }
-    if (type == PreviewInput.class) {
-      result[0] = "00000000-0000-4000-8000-000000000001";
-      result[1] = CapturePreviewMode.CREATE;
-      result[2] =
-          new ArrayList<>(List.of(new CaptureSelection("00000000-0000-4000-8000-000000000002", 1)));
-      result[3] = "测试标题";
-      result[4] = null;
-      result[5] = null;
-      result[6] = null;
-      result[7] = null;
     }
     return result;
   }

@@ -1,222 +1,421 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
-import com.donts.backend.capture.domain.model.CaptureQuery;
 import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
+/**
+ * 收集卡片主表、附件、标签、追记与创建回执的 MyBatis 映射契约。
+ */
 @Mapper
 public interface CaptureMapper {
-  /**
-   * 同一次卡片查询的材料和引用快照，聚合引用避免 HTTP 列表形成逐卡片 SQL 查询。
-   */
-  String COLUMNS =
-      """
-      c.id, c.owner_id, c.kind, c.source, c.raw_text, c.source_url, c.user_title, c.note,
-      c.organization_state, c.archived_from, c.revision, c.trashed_at, c.created_at, c.updated_at,
-      COALESCE((SELECT jsonb_agg(a.asset_id ORDER BY a.position) FROM capture_assets a
-        WHERE a.owner_id = c.owner_id AND a.capture_id = c.id), '[]'::jsonb)::text AS asset_ids_json,
-      COALESCE((SELECT jsonb_agg(l.document_id ORDER BY l.document_id) FROM capture_document_links l
-        WHERE l.owner_id = c.owner_id AND l.capture_id = c.id), '[]'::jsonb)::text AS document_ids_json,
-      COALESCE((SELECT jsonb_agg(t.name ORDER BY lower(t.name), t.name) FROM capture_tag_links tl
-        JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
-        WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id), '[]'::jsonb)::text AS tags_json
-      """;
-
-  /**
-   * 总数和当前页共用的严格归属、回收与字面子串筛选；所有值均使用绑定参数。
-   */
-  String FILTER =
-      """
-      WHERE c.owner_id = #{ownerId}
-      <choose>
-        <when test="query.trashed">AND c.trashed_at IS NOT NULL</when>
-        <otherwise>AND c.trashed_at IS NULL</otherwise>
-      </choose>
-      <if test="query.organizationState != null">AND c.organization_state = #{query.organizationState.code}</if>
-      <if test="query.kind != null">AND c.kind = #{query.kind.code}</if>
-      <if test="query.source != null">AND c.source = #{query.source.code}</if>
-      <if test="query.tag != null">
-        AND EXISTS (
-          SELECT 1 FROM capture_tag_links tl
-          JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
-          WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id AND lower(t.name) = lower(#{query.tag})
-        )
-      </if>
-      <if test="query.q != ''">
-        AND (
-          strpos(lower(concat_ws(' ', c.user_title, c.note, c.raw_text, c.source_url)), lower(#{query.q})) > 0
-          OR EXISTS (
-            SELECT 1 FROM capture_tag_links tl
-            JOIN capture_tags t ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
-            WHERE tl.owner_id = c.owner_id AND tl.capture_id = c.id AND strpos(lower(t.name), lower(#{query.q})) > 0
-          )
-        )
-      </if>
-      """;
-
-  @Select(
-      "SELECT "
-          + COLUMNS
-          + " FROM captures c WHERE c.owner_id = #{ownerId} AND c.id = #{captureId}")
-  CaptureRow findOwned(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
-
-  @Select("<script>SELECT count(*) FROM captures c " + FILTER + "</script>")
-  long countOwned(@Param("ownerId") String ownerId, @Param("query") CaptureQuery query);
-
-  @Select(
-      "<script>SELECT "
-          + COLUMNS
-          + " FROM captures c "
-          + FILTER
-          + " ORDER BY c.created_at DESC, c.id DESC LIMIT #{query.pageSize} OFFSET"
-          + " #{query.offset}</script>")
-  List<CaptureRow> listOwned(@Param("ownerId") String ownerId, @Param("query") CaptureQuery query);
-
-  @Insert(
-      """
-      INSERT INTO captures (id, owner_id, kind, source, raw_text, source_url, source_hostname, user_title, note,
-        organization_state, archived_from, revision, trashed_at, created_at, updated_at)
-      VALUES (#{id}, #{ownerId}, #{kind}, #{source}, #{rawText}, #{sourceUrl,jdbcType=VARCHAR}, #{sourceHostname,jdbcType=VARCHAR},
-        #{userTitle,jdbcType=VARCHAR}, #{note,jdbcType=VARCHAR}, #{organizationState},
-        #{archivedFrom,jdbcType=VARCHAR}, #{revision}, #{trashedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},
-        #{createdAt}, #{updatedAt})
-      """)
-  int insert(CaptureRow row);
-
-  @Update(
-      """
-      UPDATE captures SET user_title = #{row.userTitle,jdbcType=VARCHAR}, note = #{row.note,jdbcType=VARCHAR},
-        organization_state = #{row.organizationState}, archived_from = #{row.archivedFrom,jdbcType=VARCHAR},
-        revision = #{row.revision}, trashed_at = #{row.trashedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}, updated_at = #{row.updatedAt}
-      WHERE owner_id = #{row.ownerId} AND id = #{row.id} AND revision = #{baseRevision}
-      """)
-  int update(@Param("row") CaptureRow row, @Param("baseRevision") long baseRevision);
-
-  @Insert(
-      """
-      <script>INSERT INTO capture_assets (owner_id, capture_id, asset_id, position) VALUES
-      <foreach collection="assetIds" item="id" index="position" separator=",">
-        (#{ownerId}, #{captureId}, #{id}, #{position})
-      </foreach></script>
-      """)
-  int insertAssets(
-      @Param("ownerId") String ownerId,
-      @Param("captureId") String captureId,
-      @Param("assetIds") List<String> assetIds);
-
-  @Delete(
-      "DELETE FROM capture_document_links WHERE owner_id = #{ownerId} AND capture_id ="
-          + " #{captureId}")
-  int deleteDocumentLinks(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
-
-  @Insert(
-      """
-      <script>INSERT INTO capture_document_links (owner_id, capture_id, document_id) VALUES
-      <foreach collection="documentIds" item="id" separator=",">
-        (#{ownerId}, #{captureId}, #{id})
-      </foreach></script>
-      """)
-  int insertDocumentLinks(
-      @Param("ownerId") String ownerId,
-      @Param("captureId") String captureId,
-      @Param("documentIds") List<String> documentIds);
-
   @Select(
       """
-      SELECT request_hash, snapshot::text AS snapshot_json FROM capture_creation_receipts
-      WHERE owner_id = #{ownerId} AND operation_id = #{operationId}
+      SELECT client_operation_id, request_hash, capture_id, created_at
+      FROM public.capture_creation_receipts
+      WHERE owner_id = #{ownerId} AND client_operation_id = #{clientOperationId}
       """)
-  @Arg(column = "request_hash", javaType = String.class)
-  @Arg(column = "snapshot_json", javaType = String.class)
-  CaptureReceiptRow findCreation(
-      @Param("ownerId") String ownerId, @Param("operationId") String operationId);
+  CaptureReceiptRow findReceipt(
+      @Param("ownerId") String ownerId, @Param("clientOperationId") String clientOperationId);
 
   @Insert(
       """
-      INSERT INTO capture_creation_receipts (owner_id, operation_id, capture_id, request_hash, snapshot)
-      VALUES (#{ownerId}, #{operationId}, #{captureId}, #{requestHash}, CAST(#{snapshotJson} AS jsonb))
+      INSERT INTO public.capture_creation_receipts (
+          owner_id, client_operation_id, request_hash, capture_id, created_at
+      ) VALUES (
+          #{ownerId}, #{clientOperationId}, #{requestHash}, #{captureId}, #{now}
+      )
       """)
-  int recordCreation(
+  void insertReceipt(
       @Param("ownerId") String ownerId,
-      @Param("operationId") String operationId,
-      @Param("captureId") String captureId,
+      @Param("clientOperationId") String clientOperationId,
       @Param("requestHash") String requestHash,
-      @Param("snapshotJson") String snapshotJson);
-
-  @Select(
-      """
-      <script>
-      SELECT id, name FROM capture_tags
-      WHERE owner_id = #{ownerId} AND lower(name) IN
-      <foreach collection="lowerNames" item="lowerName" open="(" separator="," close=")">
-        #{lowerName}
-      </foreach>
-      </script>
-      """)
-  @Arg(column = "id", javaType = String.class)
-  @Arg(column = "name", javaType = String.class)
-  List<CaptureTagRow> findTagsByLowerNames(
-      @Param("ownerId") String ownerId, @Param("lowerNames") List<String> lowerNames);
+      @Param("captureId") String captureId,
+      @Param("now") Instant now);
 
   @Insert(
       """
-      INSERT INTO capture_tags (id, owner_id, name, created_at)
-      VALUES (#{id}, #{ownerId}, #{name}, #{createdAt})
-      ON CONFLICT (owner_id, lower(name)) DO NOTHING
+      INSERT INTO public.captures (
+          id, owner_id, kind, raw_text, source_url, source_hostname, title,
+          pinned, archived, revision, trashed_at, created_at, updated_at
+      ) VALUES (
+          #{id}, #{ownerId}, #{kind}, #{rawText}, #{sourceUrl}, #{sourceHostname}, #{title},
+          #{pinned}, #{archived}, #{revision}, #{trashedAt}, #{createdAt}, #{updatedAt}
+      )
       """)
-  int insertTagIgnoreConflict(
+  void insertCapture(CaptureRow row);
+
+  @Insert(
+      """
+      INSERT INTO public.capture_assets (
+          owner_id, capture_id, asset_id, "position", width, height
+      ) VALUES (
+          #{ownerId}, #{captureId}, #{assetId}, #{position}, #{width}, #{height}
+      )
+      """)
+  void insertAsset(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("assetId") String assetId,
+      @Param("position") int position,
+      @Param("width") Integer width,
+      @Param("height") Integer height);
+
+  @Insert(
+      """
+      INSERT INTO public.capture_tags (id, owner_id, name, created_at)
+      VALUES (#{id}, #{ownerId}, #{name}, #{createdAt})
+      ON CONFLICT DO NOTHING
+      """)
+  void insertTagIfAbsent(
       @Param("id") String id,
       @Param("ownerId") String ownerId,
       @Param("name") String name,
       @Param("createdAt") Instant createdAt);
 
-  @Delete("DELETE FROM capture_tag_links WHERE owner_id = #{ownerId} AND capture_id = #{captureId}")
-  int deleteTagLinks(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
+  @Select(
+      """
+      SELECT id
+      FROM public.capture_tags
+      WHERE owner_id = #{ownerId} AND lower(name) = lower(#{name})
+      """)
+  String findTagId(@Param("ownerId") String ownerId, @Param("name") String name);
 
   @Insert(
       """
-      <script>INSERT INTO capture_tag_links (owner_id, capture_id, tag_id, created_at) VALUES
-      <foreach collection="tagIds" item="tagId" separator=",">
-        (#{ownerId}, #{captureId}, #{tagId}, #{createdAt})
-      </foreach></script>
+      INSERT INTO public.capture_tag_links (owner_id, capture_id, tag_id, origin, created_at)
+      VALUES (#{ownerId}, #{captureId}, #{tagId}, 'user', #{now})
+      ON CONFLICT (owner_id, capture_id, tag_id)
+      DO UPDATE SET origin = 'user'
       """)
-  int insertTagLinks(
+  void upsertUserTagLink(
       @Param("ownerId") String ownerId,
       @Param("captureId") String captureId,
-      @Param("tagIds") List<String> tagIds,
-      @Param("createdAt") Instant createdAt);
+      @Param("tagId") String tagId,
+      @Param("now") Instant now);
+
+  @Insert(
+      """
+      INSERT INTO public.capture_tag_links (owner_id, capture_id, tag_id, origin, created_at)
+      VALUES (#{ownerId}, #{captureId}, #{tagId}, 'ai', #{now})
+      ON CONFLICT (owner_id, capture_id, tag_id)
+      DO NOTHING
+      """)
+  void insertAiTagLinkIfAbsent(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("tagId") String tagId,
+      @Param("now") Instant now);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_tag_links tl
+      USING public.capture_tags t
+      WHERE tl.owner_id = #{ownerId}
+        AND tl.capture_id = #{captureId}
+        AND t.id = tl.tag_id
+        AND t.owner_id = tl.owner_id
+        AND lower(t.name) = lower(#{tagName})
+      """)
+  int deleteTagLink(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("tagName") String tagName);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_tag_links
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId} AND origin = 'ai'
+      """)
+  void deleteAiTagLinks(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
 
   @Select(
       """
-      SELECT t.name, count(tl.capture_id) AS count
-      FROM capture_tags t
-      JOIN capture_tag_links tl ON tl.tag_id = t.id AND tl.owner_id = t.owner_id
-      JOIN captures c ON c.id = tl.capture_id AND c.owner_id = tl.owner_id
-      WHERE t.owner_id = #{ownerId} AND c.trashed_at IS NULL
+      SELECT id, owner_id, kind, raw_text, source_url, source_hostname, title,
+             pinned, archived, revision, trashed_at, created_at, updated_at
+      FROM public.captures
+      WHERE id = #{captureId} AND owner_id = #{ownerId}
+      """)
+  CaptureRow findCapture(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Select(
+      """
+      <script>
+      SELECT capture_id, asset_id, "position", width, height
+      FROM public.capture_assets
+      WHERE owner_id = #{ownerId}
+        AND capture_id IN
+        <foreach item="id" collection="captureIds" open="(" separator="," close=")">
+          #{id}
+        </foreach>
+      ORDER BY capture_id ASC, "position" ASC
+      </script>
+      """)
+  List<CaptureAssetRow> listAssetsByCaptureIds(
+      @Param("ownerId") String ownerId, @Param("captureIds") List<String> captureIds);
+
+  @Select(
+      """
+      <script>
+      SELECT tl.capture_id, t.name, tl.origin
+      FROM public.capture_tag_links tl
+      JOIN public.capture_tags t
+        ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+      WHERE tl.owner_id = #{ownerId}
+        AND tl.capture_id IN
+        <foreach item="id" collection="captureIds" open="(" separator="," close=")">
+          #{id}
+        </foreach>
+      ORDER BY tl.capture_id ASC,
+               CASE WHEN tl.origin = 'user' THEN 0 ELSE 1 END ASC,
+               lower(t.name) ASC
+      </script>
+      """)
+  List<CaptureTagRow> listTagsByCaptureIds(
+      @Param("ownerId") String ownerId, @Param("captureIds") List<String> captureIds);
+
+  @Select(
+      """
+      <script>
+      SELECT id, owner_id, capture_id, body, created_at, updated_at
+      FROM public.capture_entries
+      WHERE owner_id = #{ownerId}
+        AND capture_id IN
+        <foreach item="id" collection="captureIds" open="(" separator="," close=")">
+          #{id}
+        </foreach>
+      ORDER BY created_at ASC, id ASC
+      </script>
+      """)
+  List<CaptureEntryRow> listEntriesByCaptureIds(
+      @Param("ownerId") String ownerId, @Param("captureIds") List<String> captureIds);
+
+  @Update(
+      """
+      UPDATE public.captures
+      SET title = #{row.title},
+          pinned = #{row.pinned},
+          archived = #{row.archived},
+          revision = #{row.revision},
+          trashed_at = #{row.trashedAt},
+          updated_at = #{row.updatedAt}
+      WHERE id = #{row.id}
+        AND owner_id = #{row.ownerId}
+        AND revision = #{baseRevision}
+      """)
+  int updateCapture(@Param("row") CaptureRow row, @Param("baseRevision") long baseRevision);
+
+  @Update(
+      """
+      UPDATE public.captures
+      SET revision = revision + 1, updated_at = #{updatedAt}
+      WHERE id = #{captureId} AND owner_id = #{ownerId} AND trashed_at IS NULL
+      """)
+  int bumpRevision(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("updatedAt") Instant updatedAt);
+
+  @Delete(
+      """
+      DELETE FROM public.captures
+      WHERE id = #{captureId} AND owner_id = #{ownerId} AND trashed_at IS NOT NULL
+      """)
+  int deleteTrashed(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Select(
+      """
+      <script>
+      SELECT c.id, c.owner_id, c.kind, c.raw_text, c.source_url, c.source_hostname, c.title,
+             c.pinned, c.archived, c.revision, c.trashed_at, c.created_at, c.updated_at
+      FROM public.captures c
+      WHERE c.owner_id = #{ownerId}
+      <choose>
+        <when test="view == 'pinned'">
+          AND c.trashed_at IS NULL AND c.archived = FALSE AND c.pinned = TRUE
+        </when>
+        <when test="view == 'archived'">
+          AND c.trashed_at IS NULL AND c.archived = TRUE
+        </when>
+        <when test="view == 'trashed'">
+          AND c.trashed_at IS NOT NULL
+        </when>
+        <otherwise>
+          AND c.trashed_at IS NULL AND c.archived = FALSE
+        </otherwise>
+      </choose>
+      <if test="kind != null">
+        AND c.kind = #{kind}
+      </if>
+      <if test="tag != null">
+        AND EXISTS (
+          SELECT 1
+          FROM public.capture_tag_links tl
+          JOIN public.capture_tags t
+            ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+          WHERE tl.owner_id = c.owner_id
+            AND tl.capture_id = c.id
+            AND lower(t.name) = lower(#{tag})
+        )
+      </if>
+      <if test="searchPattern != null">
+        AND (
+          lower(c.raw_text) LIKE #{searchPattern} ESCAPE '\\'
+          OR lower(COALESCE(c.title, '')) LIKE #{searchPattern} ESCAPE '\\'
+          OR lower(COALESCE(c.source_hostname, '')) LIKE #{searchPattern} ESCAPE '\\'
+          OR EXISTS (
+            SELECT 1
+            FROM public.capture_tag_links tl
+            JOIN public.capture_tags t
+              ON t.id = tl.tag_id AND t.owner_id = tl.owner_id
+            WHERE tl.owner_id = c.owner_id
+              AND tl.capture_id = c.id
+              AND lower(t.name) LIKE #{searchPattern} ESCAPE '\\'
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM public.capture_entries e
+            WHERE e.owner_id = c.owner_id
+              AND e.capture_id = c.id
+              AND lower(e.body) LIKE #{searchPattern} ESCAPE '\\'
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM public.capture_snapshots cs
+            WHERE cs.owner_id = c.owner_id
+              AND cs.capture_id = c.id
+              AND (
+                lower(COALESCE(cs.title, '')) LIKE #{searchPattern} ESCAPE '\\'
+                OR lower(COALESCE(cs.description, '')) LIKE #{searchPattern} ESCAPE '\\'
+                OR lower(COALESCE(cs.readable_markdown, '')) LIKE #{searchPattern} ESCAPE '\\'
+              )
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM public.capture_enrichments ce
+            WHERE ce.owner_id = c.owner_id
+              AND ce.capture_id = c.id
+              AND (
+                lower(COALESCE(ce.summary, '')) LIKE #{searchPattern} ESCAPE '\\'
+                OR lower(COALESCE(ce.image_caption, '')) LIKE #{searchPattern} ESCAPE '\\'
+              )
+          )
+        )
+      </if>
+      <if test="hasCursor">
+        <choose>
+          <when test="view == 'trashed'">
+            AND (
+              c.trashed_at &lt; #{cursorTrashedAt}
+              OR (c.trashed_at = #{cursorTrashedAt} AND c.id &lt; #{cursorId})
+            )
+          </when>
+          <otherwise>
+            AND (
+              (#{cursorPinned} AND NOT c.pinned)
+              OR (
+                c.pinned = #{cursorPinned}
+                AND (
+                  c.created_at &lt; #{cursorCreatedAt}
+                  OR (c.created_at = #{cursorCreatedAt} AND c.id &lt; #{cursorId})
+                )
+              )
+            )
+          </otherwise>
+        </choose>
+      </if>
+      <choose>
+        <when test="view == 'trashed'">
+          ORDER BY c.trashed_at DESC, c.id DESC
+        </when>
+        <when test="view == 'random'">
+          ORDER BY random()
+        </when>
+        <otherwise>
+          ORDER BY c.pinned DESC, c.created_at DESC, c.id DESC
+        </otherwise>
+      </choose>
+      LIMIT #{limit}
+      </script>
+      """)
+  List<CaptureRow> listOwned(
+      @Param("ownerId") String ownerId,
+      @Param("view") String view,
+      @Param("kind") String kind,
+      @Param("tag") String tag,
+      @Param("searchPattern") String searchPattern,
+      @Param("hasCursor") boolean hasCursor,
+      @Param("cursorPinned") boolean cursorPinned,
+      @Param("cursorCreatedAt") Instant cursorCreatedAt,
+      @Param("cursorTrashedAt") Instant cursorTrashedAt,
+      @Param("cursorId") String cursorId,
+      @Param("limit") int limit);
+
+  @Select(
+      """
+      SELECT
+        COUNT(*) FILTER (WHERE trashed_at IS NULL AND NOT archived) AS total,
+        COUNT(*) FILTER (WHERE trashed_at IS NULL AND NOT archived AND pinned) AS pinned,
+        COUNT(*) FILTER (WHERE trashed_at IS NULL AND archived) AS archived,
+        COUNT(*) FILTER (WHERE trashed_at IS NOT NULL) AS trashed
+      FROM public.captures
+      WHERE owner_id = #{ownerId}
+      """)
+  CaptureStatsRow stats(@Param("ownerId") String ownerId);
+
+  @Select(
+      """
+      SELECT t.name AS name, COUNT(DISTINCT c.id) AS count
+      FROM public.capture_tags t
+      JOIN public.capture_tag_links tl
+        ON tl.owner_id = t.owner_id AND tl.tag_id = t.id
+      JOIN public.captures c
+        ON c.id = tl.capture_id AND c.owner_id = tl.owner_id
+      WHERE t.owner_id = #{ownerId}
+        AND c.trashed_at IS NULL
       GROUP BY t.id, t.name
-      ORDER BY count DESC, lower(t.name) ASC, t.name ASC
+      HAVING COUNT(DISTINCT c.id) > 0
+      ORDER BY count DESC, lower(t.name) ASC
       LIMIT #{limit}
       """)
-  @Arg(column = "name", javaType = String.class)
-  @Arg(column = "count", javaType = long.class)
   List<CaptureTagCountRow> listTagCounts(
       @Param("ownerId") String ownerId, @Param("limit") int limit);
 
-  @Select(
+  @Insert(
       """
-      SELECT c.id, c.kind, c.raw_text, c.source_url, c.user_title, c.organization_state, c.created_at
-      FROM captures c
-      WHERE c.owner_id = #{ownerId}
-        AND c.trashed_at IS NULL
-        AND c.source_url = #{sourceUrl}
-        AND c.id <> #{excludeCaptureId}
-      ORDER BY c.created_at DESC, c.id DESC
-      LIMIT #{limit}
+      INSERT INTO public.capture_entries (
+          id, owner_id, capture_id, body, created_at, updated_at
+      ) VALUES (
+          #{id}, #{ownerId}, #{captureId}, #{body}, #{createdAt}, #{updatedAt}
+      )
       """)
-  List<DuplicateCaptureRow> listDuplicateCapturesByUrl(
+  void insertEntry(CaptureEntryRow row);
+
+  @Update(
+      """
+      UPDATE public.capture_entries
+      SET body = #{body}, updated_at = #{updatedAt}
+      WHERE id = #{entryId} AND owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int updateEntry(
       @Param("ownerId") String ownerId,
-      @Param("sourceUrl") String sourceUrl,
-      @Param("excludeCaptureId") String excludeCaptureId,
-      @Param("limit") int limit);
+      @Param("captureId") String captureId,
+      @Param("entryId") String entryId,
+      @Param("body") String body,
+      @Param("updatedAt") Instant updatedAt);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_entries
+      WHERE id = #{entryId} AND owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteEntry(
+      @Param("ownerId") String ownerId,
+      @Param("captureId") String captureId,
+      @Param("entryId") String entryId);
 }

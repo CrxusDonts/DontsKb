@@ -1,223 +1,309 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
-import com.donts.backend.capture.domain.model.*;
+import com.donts.backend.capture.domain.model.Capture;
+import com.donts.backend.capture.domain.model.CaptureAsset;
+import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
+import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureKind;
+import com.donts.backend.capture.domain.model.CaptureListQuery;
+import com.donts.backend.capture.domain.model.CapturePageCursor;
+import com.donts.backend.capture.domain.model.CaptureStats;
+import com.donts.backend.capture.domain.model.CaptureTag;
+import com.donts.backend.capture.domain.model.CaptureTagCount;
+import com.donts.backend.capture.domain.model.TagOrigin;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
-import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.OwnerLockApi;
-import java.net.URI;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+/**
+ * 基于 MyBatis 的收集卡片聚合根、标签、追记与创建回执持久化适配器。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisCaptures implements CaptureRepository {
   /**
-   * 跨模块账号串行化锁作用域。
+   * 账号级串行化咨询锁作用域。
    */
-  private static final String LOCK_SCOPE = "capture";
+  private static final String OWNER_LOCK_SCOPE = "capture";
 
   /**
-   * 卡片与引用、创建回执的事务内 SQL 边界。
+   * 底层 MyBatis Mapper。
    */
   private final CaptureMapper mapper;
 
   /**
-   * 账号存在性与串行化咨询锁契约。
+   * 跨模块账号事务锁接口。
    */
   private final OwnerLockApi ownerLocks;
 
   @Override
   public boolean lockOwner(String ownerId) {
-    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
+    return ownerLocks.lockOwner(OWNER_LOCK_SCOPE, ownerId);
   }
 
   @Override
-  public Optional<CaptureCreationReceipt> findCreation(String ownerId, String operationId) {
-    CaptureReceiptRow row = mapper.findCreation(ownerId, operationId);
+  public Optional<CaptureCreationReceipt> findCreation(String ownerId, String clientOperationId) {
+    CaptureReceiptRow row = mapper.findReceipt(ownerId, clientOperationId);
     if (row == null) {
       return Optional.empty();
     }
-    CaptureRow snapshot = JsonUtils.fromJson(row.snapshotJson(), CaptureRow.class);
-    Capture original = fromRow(snapshot);
-    return Optional.of(new CaptureCreationReceipt(row.requestHash(), original));
+    return Optional.of(new CaptureCreationReceipt(row.getRequestHash(), row.getCaptureId()));
   }
 
   @Override
   public void recordCreation(
-      String ownerId, String operationId, String requestHash, Capture original) {
-    CaptureRow snapshot = toRow(original);
-    String snapshotJson = JsonUtils.toJson(snapshot);
-    mapper.recordCreation(ownerId, operationId, original.id(), requestHash, snapshotJson);
+      String ownerId, String clientOperationId, String requestHash, String captureId, Instant now) {
+    mapper.insertReceipt(ownerId, clientOperationId, requestHash, captureId, now);
   }
 
   @Override
   public void insert(Capture capture) {
-    CaptureRow row = toRow(capture);
-    mapper.insert(row);
-    if (!capture.assetIds().isEmpty()) {
-      mapper.insertAssets(capture.ownerId(), capture.id(), capture.assetIds());
+    mapper.insertCapture(toCaptureRow(capture));
+    for (CaptureAsset asset : capture.assets()) {
+      mapper.insertAsset(
+          capture.ownerId(),
+          capture.id(),
+          asset.assetId(),
+          asset.position(),
+          asset.width(),
+          asset.height());
+    }
+    for (CaptureTag tag : capture.tags()) {
+      String tagId = ensureTagId(capture.ownerId(), tag.name(), capture.createdAt());
+      if (tag.origin() == TagOrigin.USER) {
+        mapper.upsertUserTagLink(capture.ownerId(), capture.id(), tagId, capture.createdAt());
+      } else {
+        mapper.insertAiTagLinkIfAbsent(capture.ownerId(), capture.id(), tagId, capture.createdAt());
+      }
     }
   }
 
   @Override
   public Optional<Capture> findOwned(String ownerId, String captureId) {
-    CaptureRow row = mapper.findOwned(ownerId, captureId);
-    return Optional.ofNullable(row).map(this::fromRow);
+    CaptureRow row = mapper.findCapture(ownerId, captureId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    List<String> ids = List.of(captureId);
+    List<CaptureAssetRow> assetRows = mapper.listAssetsByCaptureIds(ownerId, ids);
+    List<CaptureTagRow> tagRows = mapper.listTagsByCaptureIds(ownerId, ids);
+    List<CaptureEntryRow> entryRows = mapper.listEntriesByCaptureIds(ownerId, ids);
+    return Optional.of(toDomain(row, assetRows, tagRows, entryRows));
   }
 
   @Override
   public boolean update(Capture capture, long baseRevision) {
-    CaptureRow row = toRow(capture);
-    return mapper.update(row, baseRevision) == 1;
+    return mapper.updateCapture(toCaptureRow(capture), baseRevision) > 0;
   }
 
   @Override
-  public void replaceDocumentLinks(String ownerId, String captureId, List<String> documentIds) {
-    mapper.deleteDocumentLinks(ownerId, captureId);
-    if (!documentIds.isEmpty()) {
-      mapper.insertDocumentLinks(ownerId, captureId, documentIds);
-    }
+  public boolean deleteTrashed(String ownerId, String captureId) {
+    return mapper.deleteTrashed(ownerId, captureId) > 0;
   }
 
   @Override
-  public List<String> replaceTags(
-      String ownerId, String captureId, List<String> tags, Instant now) {
-    mapper.deleteTagLinks(ownerId, captureId);
-    if (tags == null || tags.isEmpty()) {
+  public List<Capture> listOwned(
+      String ownerId,
+      CaptureListQuery query,
+      CapturePageCursor cursor,
+      String searchPattern,
+      int fetchLimit) {
+    boolean hasCursor = cursor != null;
+    List<CaptureRow> rows =
+        mapper.listOwned(
+            ownerId,
+            query.view().getCode(),
+            query.kind() == null ? null : query.kind().getCode(),
+            query.tag(),
+            searchPattern,
+            hasCursor,
+            hasCursor && cursor.pinned(),
+            hasCursor ? cursor.createdAt() : null,
+            hasCursor ? cursor.trashedAt() : null,
+            hasCursor ? cursor.id() : null,
+            fetchLimit);
+    if (rows.isEmpty()) {
       return List.of();
     }
-    List<String> lowerNames =
-        tags.stream().map(tag -> tag.toLowerCase(Locale.ROOT)).distinct().toList();
-    Map<String, CaptureTagRow> existing = new HashMap<>();
-    for (CaptureTagRow row : mapper.findTagsByLowerNames(ownerId, lowerNames)) {
-      existing.put(row.name().toLowerCase(Locale.ROOT), row);
+    List<String> ids = rows.stream().map(CaptureRow::getId).toList();
+    Map<String, List<CaptureAssetRow>> assetMap = new HashMap<>();
+    for (CaptureAssetRow asset : mapper.listAssetsByCaptureIds(ownerId, ids)) {
+      assetMap.computeIfAbsent(asset.getCaptureId(), _ -> new ArrayList<>()).add(asset);
     }
-    for (String tag : tags) {
-      String lower = tag.toLowerCase(Locale.ROOT);
-      if (!existing.containsKey(lower)) {
-        mapper.insertTagIgnoreConflict(UUID.randomUUID().toString(), ownerId, tag, now);
-      }
+    Map<String, List<CaptureTagRow>> tagMap = new HashMap<>();
+    for (CaptureTagRow tag : mapper.listTagsByCaptureIds(ownerId, ids)) {
+      tagMap.computeIfAbsent(tag.getCaptureId(), _ -> new ArrayList<>()).add(tag);
     }
-    List<CaptureTagRow> resolved = mapper.findTagsByLowerNames(ownerId, lowerNames);
-    List<CaptureTagRow> sorted =
-        resolved.stream()
-            .sorted(
-                Comparator.comparing((CaptureTagRow row) -> row.name().toLowerCase(Locale.ROOT))
-                    .thenComparing(CaptureTagRow::name))
-            .toList();
-    List<String> tagIds = sorted.stream().map(CaptureTagRow::id).toList();
-    if (!tagIds.isEmpty()) {
-      mapper.insertTagLinks(ownerId, captureId, tagIds, now);
+    return rows.stream()
+        .map(
+            row ->
+                toDomain(
+                    row,
+                    assetMap.getOrDefault(row.getId(), List.of()),
+                    tagMap.getOrDefault(row.getId(), List.of()),
+                    List.of()))
+        .toList();
+  }
+
+  @Override
+  public CaptureStats stats(String ownerId) {
+    CaptureStatsRow row = mapper.stats(ownerId);
+    if (row == null) {
+      return new CaptureStats(0L, 0L, 0L, 0L);
     }
-    return sorted.stream().map(CaptureTagRow::name).toList();
+    return new CaptureStats(row.getTotal(), row.getPinned(), row.getArchived(), row.getTrashed());
+  }
+
+  @Override
+  public List<CaptureTag> addUserTag(
+      String ownerId, String captureId, String tagName, Instant now) {
+    String tagId = ensureTagId(ownerId, tagName, now);
+    mapper.upsertUserTagLink(ownerId, captureId, tagId, now);
+    return toTags(mapper.listTagsByCaptureIds(ownerId, List.of(captureId)));
+  }
+
+  @Override
+  public int removeTag(String ownerId, String captureId, String tagName) {
+    return mapper.deleteTagLink(ownerId, captureId, tagName);
+  }
+
+  @Override
+  public void replaceAiTags(
+      String ownerId, String captureId, List<String> aiTagNames, Instant now) {
+    mapper.deleteAiTagLinks(ownerId, captureId);
+    if (aiTagNames == null || aiTagNames.isEmpty()) {
+      return;
+    }
+    for (String tagName : aiTagNames) {
+      String tagId = ensureTagId(ownerId, tagName, now);
+      mapper.insertAiTagLinkIfAbsent(ownerId, captureId, tagId, now);
+    }
   }
 
   @Override
   public List<CaptureTagCount> listTagCounts(String ownerId, int limit) {
     return mapper.listTagCounts(ownerId, limit).stream()
-        .map(row -> new CaptureTagCount(row.name(), row.count()))
+        .map(row -> new CaptureTagCount(row.getName(), row.getCount()))
         .toList();
   }
 
   @Override
-  public List<DuplicateCaptureSummary> listDuplicateCapturesByUrl(
-      String ownerId, String sourceUrl, String excludeCaptureId, int limit) {
-    return mapper.listDuplicateCapturesByUrl(ownerId, sourceUrl, excludeCaptureId, limit).stream()
-        .map(
-            row ->
-                new DuplicateCaptureSummary(
-                    row.getId(),
-                    CaptureKind.fromCode(row.getKind()),
-                    row.getRawText(),
-                    row.getSourceUrl(),
-                    row.getUserTitle(),
-                    OrganizationState.fromCode(row.getOrganizationState()),
-                    row.getCreatedAt()))
-        .toList();
+  public List<CaptureEntry> listEntriesByCaptureIds(String ownerId, List<String> captureIds) {
+    if (captureIds == null || captureIds.isEmpty()) {
+      return List.of();
+    }
+    return toEntries(mapper.listEntriesByCaptureIds(ownerId, captureIds));
   }
 
   @Override
-  public long countOwned(String ownerId, CaptureQuery query) {
-    return mapper.countOwned(ownerId, query);
+  public void insertEntry(CaptureEntry entry) {
+    CaptureEntryRow row = new CaptureEntryRow();
+    row.setId(entry.id());
+    row.setOwnerId(entry.ownerId());
+    row.setCaptureId(entry.captureId());
+    row.setBody(entry.body());
+    row.setCreatedAt(entry.createdAt());
+    row.setUpdatedAt(entry.updatedAt());
+    mapper.insertEntry(row);
   }
 
   @Override
-  public List<Capture> listOwned(String ownerId, CaptureQuery query) {
-    List<CaptureRow> rows = mapper.listOwned(ownerId, query);
-    return rows.stream().map(this::fromRow).toList();
+  public boolean updateEntry(
+      String ownerId, String captureId, String entryId, String body, Instant updatedAt) {
+    return mapper.updateEntry(ownerId, captureId, entryId, body, updatedAt) > 0;
   }
 
-  private Capture fromRow(CaptureRow row) {
-    String id = row.getId();
-    String ownerId = row.getOwnerId();
-    CaptureKind kind = CaptureKind.fromCode(row.getKind());
-    CaptureSource source = CaptureSource.fromCode(row.getSource());
-    OrganizationState organization = OrganizationState.fromCode(row.getOrganizationState());
-    OrganizationState archivedFrom =
-        row.getArchivedFrom() == null ? null : OrganizationState.fromCode(row.getArchivedFrom());
-    String[] assetIds = JsonUtils.fromJson(row.getAssetIdsJson(), String[].class);
-    List<String> assetReferences = Arrays.asList(assetIds);
-    String[] documentIds = JsonUtils.fromJson(row.getDocumentIdsJson(), String[].class);
-    List<String> documentReferences = Arrays.asList(documentIds);
-    List<String> tags =
-        row.getTagsJson() == null
-            ? List.of()
-            : Arrays.asList(JsonUtils.fromJson(row.getTagsJson(), String[].class));
-    return new Capture(
-        id,
-        ownerId,
-        kind,
-        source,
-        row.getRawText(),
-        row.getSourceUrl(),
-        row.getUserTitle(),
-        row.getNote(),
-        organization,
-        archivedFrom,
-        row.getRevision(),
-        row.getTrashedAt(),
-        row.getCreatedAt(),
-        row.getUpdatedAt(),
-        assetReferences,
-        documentReferences,
-        tags);
+  @Override
+  public boolean deleteEntry(String ownerId, String captureId, String entryId) {
+    return mapper.deleteEntry(ownerId, captureId, entryId) > 0;
   }
 
-  private CaptureRow toRow(Capture capture) {
+  @Override
+  public boolean bumpRevision(String ownerId, String captureId, Instant updatedAt) {
+    return mapper.bumpRevision(ownerId, captureId, updatedAt) > 0;
+  }
+
+  private String ensureTagId(String ownerId, String tagName, Instant now) {
+    mapper.insertTagIfAbsent(UUID.randomUUID().toString(), ownerId, tagName, now);
+    return mapper.findTagId(ownerId, tagName);
+  }
+
+  private static CaptureRow toCaptureRow(Capture capture) {
     CaptureRow row = new CaptureRow();
     row.setId(capture.id());
     row.setOwnerId(capture.ownerId());
     row.setKind(capture.kind().getCode());
-    row.setSource(capture.source().getCode());
     row.setRawText(capture.rawText());
     row.setSourceUrl(capture.sourceUrl());
-    row.setSourceHostname(
-        capture.sourceUrl() == null
-            ? null
-            : URI.create(capture.sourceUrl()).getHost().toLowerCase(Locale.ROOT));
-    row.setUserTitle(capture.userTitle());
-    row.setNote(capture.note());
-    row.setOrganizationState(capture.organizationState().getCode());
-    row.setArchivedFrom(capture.archivedFrom() == null ? null : capture.archivedFrom().getCode());
+    row.setSourceHostname(capture.sourceHostname());
+    row.setTitle(capture.title());
+    row.setPinned(capture.pinned());
+    row.setArchived(capture.archived());
     row.setRevision(capture.revision());
     row.setTrashedAt(capture.trashedAt());
     row.setCreatedAt(capture.createdAt());
     row.setUpdatedAt(capture.updatedAt());
-    String assetIdsJson = JsonUtils.toJson(capture.assetIds());
-    row.setAssetIdsJson(assetIdsJson);
-    String documentIdsJson = JsonUtils.toJson(capture.documentIds());
-    row.setDocumentIdsJson(documentIdsJson);
-    String tagsJson = JsonUtils.toJson(capture.tags());
-    row.setTagsJson(tagsJson);
     return row;
+  }
+
+  private static Capture toDomain(
+      CaptureRow row,
+      List<CaptureAssetRow> assetRows,
+      List<CaptureTagRow> tagRows,
+      List<CaptureEntryRow> entryRows) {
+    return new Capture(
+        row.getId(),
+        row.getOwnerId(),
+        CaptureKind.fromCode(row.getKind()),
+        row.getRawText(),
+        row.getSourceUrl(),
+        row.getSourceHostname(),
+        row.getTitle(),
+        row.isPinned(),
+        row.isArchived(),
+        row.getRevision(),
+        row.getTrashedAt(),
+        row.getCreatedAt(),
+        row.getUpdatedAt(),
+        toAssets(assetRows),
+        toTags(tagRows),
+        toEntries(entryRows));
+  }
+
+  private static List<CaptureAsset> toAssets(List<CaptureAssetRow> rows) {
+    return rows.stream()
+        .map(
+            row ->
+                new CaptureAsset(
+                    row.getAssetId(), row.getPosition(), row.getWidth(), row.getHeight()))
+        .toList();
+  }
+
+  private static List<CaptureTag> toTags(List<CaptureTagRow> rows) {
+    return rows.stream()
+        .map(row -> new CaptureTag(row.getName(), TagOrigin.fromCode(row.getOrigin())))
+        .toList();
+  }
+
+  private static List<CaptureEntry> toEntries(List<CaptureEntryRow> rows) {
+    return rows.stream()
+        .map(
+            row ->
+                new CaptureEntry(
+                    row.getId(),
+                    row.getOwnerId(),
+                    row.getCaptureId(),
+                    row.getBody(),
+                    row.getCreatedAt(),
+                    row.getUpdatedAt()))
+        .toList();
   }
 }

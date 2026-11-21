@@ -4,9 +4,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.capture.application.dto.CaptureAssetView;
+import com.donts.backend.capture.application.dto.CaptureCardView;
+import com.donts.backend.capture.application.dto.CaptureCreateResult;
+import com.donts.backend.capture.application.dto.CaptureDetailView;
+import com.donts.backend.capture.application.dto.CaptureEnrichmentView;
+import com.donts.backend.capture.application.dto.CaptureEntryView;
+import com.donts.backend.capture.application.dto.CaptureListPage;
+import com.donts.backend.capture.application.dto.CapturePromoteResult;
+import com.donts.backend.capture.application.dto.CaptureSnapshotDetailView;
+import com.donts.backend.capture.application.dto.CaptureSnapshotSummaryView;
+import com.donts.backend.capture.application.dto.CaptureStatsView;
+import com.donts.backend.capture.application.dto.CaptureTagListView;
+import com.donts.backend.capture.application.dto.CaptureTagSummary;
+import com.donts.backend.capture.application.dto.CaptureTagView;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -321,6 +336,173 @@ class OpenApiContractTest {
                 .isEqualTo(List.of());
           }
         }
+      }
+    }
+  }
+
+  @Test
+  void captureEngineV2OpenApiReferencesAndDtoContractsMatchActualJson() throws Exception {
+    Instant now = Instant.parse("2026-11-21T12:00:00Z");
+    CaptureAssetView asset =
+        new CaptureAssetView("00000000-0000-4000-8000-000000000010", 0, null, null);
+    CaptureTagView tag = new CaptureTagView("java", "ai");
+    CaptureEntryView entry =
+        new CaptureEntryView("00000000-0000-4000-8000-000000000011", "追记一条", now, now);
+    CaptureSnapshotSummaryView snapSummary =
+        CaptureSnapshotSummaryView.builder()
+            .status("pending")
+            .origin("server")
+            .hasReadableContent(false)
+            .build();
+    CaptureSnapshotDetailView snapDetail =
+        CaptureSnapshotDetailView.builder()
+            .status("ready")
+            .origin("extension")
+            .title("网页标题")
+            .readableMarkdown("# 正文")
+            .hasReadableContent(true)
+            .fetchedAt(now)
+            .build();
+    CaptureEnrichmentView enrichment = CaptureEnrichmentView.builder().status("skipped").build();
+    CaptureCardView card =
+        CaptureCardView.builder()
+            .id("00000000-0000-4000-8000-000000000001")
+            .kind("link")
+            .rawText("https://example.com")
+            .sourceUrl("https://example.com")
+            .sourceHostname("example.com")
+            .displayTitle("example.com")
+            .pinned(false)
+            .archived(false)
+            .revision(1L)
+            .assets(List.of(asset))
+            .tags(List.of(tag))
+            .snapshot(snapSummary)
+            .enrichment(enrichment)
+            .entryCount(1)
+            .latestEntry(entry)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    CaptureDetailView detail =
+        CaptureDetailView.builder()
+            .id("00000000-0000-4000-8000-000000000001")
+            .kind("link")
+            .rawText("https://example.com")
+            .sourceUrl("https://example.com")
+            .sourceHostname("example.com")
+            .displayTitle("网页标题")
+            .pinned(false)
+            .archived(false)
+            .revision(1L)
+            .assets(List.of(asset))
+            .tags(List.of(tag))
+            .snapshot(snapDetail)
+            .enrichment(enrichment)
+            .entryCount(1)
+            .entries(List.of(entry))
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    CaptureListPage page = new CaptureListPage(List.of(card), null);
+    CaptureCreateResult createResult = new CaptureCreateResult(detail.id(), 1L, detail);
+    CaptureStatsView stats = new CaptureStatsView(1, 0, 0, 0);
+    CaptureTagListView tagList = new CaptureTagListView(List.of(new CaptureTagSummary("java", 1)));
+    CapturePromoteResult promote =
+        new CapturePromoteResult("00000000-0000-4000-8000-000000000099", "网页标题");
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      assertAllRefsResolve(api);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      assertThat(paths.keySet())
+          .extracting(Object::toString)
+          .contains(
+              "/api/v1/captures",
+              "/api/v1/captures/tags",
+              "/api/v1/captures/stats",
+              "/api/v1/captures/{id}",
+              "/api/v1/captures/{id}/tags",
+              "/api/v1/captures/{id}/tags/{name}",
+              "/api/v1/captures/{id}/entries",
+              "/api/v1/captures/{id}/entries/{entryId}",
+              "/api/v1/captures/{id}/trash",
+              "/api/v1/captures/{id}/restore",
+              "/api/v1/captures/{id}/refresh-snapshot",
+              "/api/v1/captures/{id}/re-enrich",
+              "/api/v1/captures/{id}/promote-document")
+          .doesNotContain(
+              "/api/v1/captures/document-previews",
+              "/api/v1/captures/batch",
+              "/api/v1/captures/{id}/url-preview",
+              "/api/v1/captures/{id}/document-links",
+              "/api/v1/captures/{id}/related-documents");
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertThat(schemas.keySet())
+          .extracting(Object::toString)
+          .doesNotContain(
+              "CapturePreview", "CaptureBatchRequest", "CaptureUrlPreview", "CaptureRelated");
+
+      assertMatchesRequired(schemas, "CaptureAsset", asset);
+      assertMatchesRequired(schemas, "CaptureTag", tag);
+      assertMatchesRequired(schemas, "CaptureEntry", entry);
+      assertMatchesRequired(schemas, "CaptureSnapshotSummary", snapSummary);
+      assertMatchesRequired(schemas, "CaptureSnapshotDetail", snapDetail);
+      assertMatchesRequired(schemas, "CaptureEnrichment", enrichment);
+      assertMatchesRequired(schemas, "CaptureCard", card);
+      assertMatchesRequired(schemas, "CaptureDetail", detail);
+      assertMatchesRequired(schemas, "CaptureListPage", page);
+      assertMatchesRequired(schemas, "CaptureCreateResult", createResult);
+      assertMatchesRequired(schemas, "CaptureStats", stats);
+      assertMatchesRequired(schemas, "CaptureTagList", tagList);
+      assertMatchesRequired(schemas, "CapturePromoteResult", promote);
+    }
+  }
+
+  private static void assertMatchesRequired(Map<?, ?> schemas, String schemaName, Object dto) {
+    Map<?, ?> schema = (Map<?, ?>) schemas.get(schemaName);
+    assertThat(schema).as("schema %s exists", schemaName).isNotNull();
+    List<?> required = (List<?>) schema.get("required");
+    Map<?, ?> props = (Map<?, ?>) schema.get("properties");
+    Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(dto), Map.class);
+    List<String> jsonKeys = json.keySet().stream().map(Object::toString).toList();
+    assertThat(jsonKeys)
+        .as("serialized %s keys cover required", schemaName)
+        .containsAll(required.stream().map(Object::toString).toList());
+    assertThat(props.keySet().stream().map(Object::toString).toList())
+        .as("schema %s allows every emitted key", schemaName)
+        .containsAll(jsonKeys);
+  }
+
+  private static void assertAllRefsResolve(Map<?, ?> root) {
+    List<String> refs = new ArrayList<>();
+    collectRefs(root, refs);
+    for (String ref : refs) {
+      assertThat(ref).startsWith("#/");
+      String[] parts = ref.substring(2).split("/");
+      Object current = root;
+      for (String raw : parts) {
+        String key = raw.replace("~1", "/").replace("~0", "~");
+        assertThat(current).as("resolving %s at %s", ref, key).isInstanceOf(Map.class);
+        current = ((Map<?, ?>) current).get(key);
+        assertThat(current).as("missing ref target %s", ref).isNotNull();
+      }
+    }
+  }
+
+  private static void collectRefs(Object node, List<String> refs) {
+    if (node instanceof Map<?, ?> map) {
+      Object ref = map.get("$ref");
+      if (ref instanceof String str) {
+        refs.add(str);
+      }
+      for (Object value : map.values()) {
+        collectRefs(value, refs);
+      }
+    } else if (node instanceof List<?> list) {
+      for (Object item : list) {
+        collectRefs(item, refs);
       }
     }
   }

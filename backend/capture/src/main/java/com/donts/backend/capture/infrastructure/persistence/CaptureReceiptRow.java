@@ -1,9 +1,32 @@
 package com.donts.backend.capture.infrastructure.persistence;
 
+import java.time.Instant;
+import lombok.Getter;
+import lombok.Setter;
+
 /**
- * 成功创建的数据库回执，不作为公开 DTO。
- *
- * @param requestHash  规范化请求的 SHA-256
- * @param snapshotJson 最初成功卡片的冻结存储快照
+ * 幂等创建回执 MyBatis 映射行。
  */
-public record CaptureReceiptRow(String requestHash, String snapshotJson) {}
+@Getter
+@Setter
+public class CaptureReceiptRow {
+  /**
+   * 客户端幂等操作标识。
+   */
+  private String clientOperationId;
+
+  /**
+   * 规范化请求指纹 SHA-256。
+   */
+  private String requestHash;
+
+  /**
+   * 已关联的收集卡片主键。
+   */
+  private String captureId;
+
+  /**
+   * 回执写入时刻。
+   */
+  private Instant createdAt;
+}

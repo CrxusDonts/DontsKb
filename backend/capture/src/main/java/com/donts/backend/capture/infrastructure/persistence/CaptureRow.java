@@ -4,71 +4,64 @@ import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
 
+/**
+ * 收集卡片主表 MyBatis 映射行。
+ */
 @Getter
 @Setter
 public class CaptureRow {
   /**
-   * 卡片主键。
+   * 收集卡片主键标识。
    */
   private String id;
 
   /**
-   * 可信账号归属。
+   * 卡片归属账号主键。
    */
   private String ownerId;
 
   /**
-   * 材料分类的稳定编码。
+   * 卡片材料分类标识（note / link / quote / image）。
    */
   private String kind;
 
   /**
-   * 收集入口的稳定编码。
-   */
-  private String source;
-
-  /**
-   * 不可变原始输入。
+   * 不可变收集正文原始文本。
    */
   private String rawText;
 
   /**
-   * 不可变原始来源，允许为空。
+   * 不可变来源网址（可为空）。
    */
   private String sourceUrl;
 
   /**
-   * 来源站点的派生投影，只供搜索，不替代原始来源。
+   * 来源网址规范化主机名（可为空）。
    */
   private String sourceHostname;
 
   /**
-   * 用户标题，允许为空。
+   * 用户显式设置的标题（可为空）。
    */
-  private String userTitle;
+  private String title;
 
   /**
-   * 用户备注，允许为空。
+   * 是否置顶。
    */
-  private String note;
+  private boolean pinned;
 
   /**
-   * 整理状态编码。
+   * 是否已归档。
    */
-  private String organizationState;
+  private boolean archived;
 
   /**
-   * 归档前状态编码，非归档时为空。
-   */
-  private String archivedFrom;
-
-  /**
-   * 卡片修订，至少为一。
+   * 单调递增修订号。
    */
   private long revision;
 
   /**
-   * 回收时刻，未回收为空。
+   * 移入回收站时刻（为空表示活跃卡片）。
    */
   private Instant trashedAt;
 
@@ -78,22 +71,7 @@ public class CaptureRow {
   private Instant createdAt;
 
   /**
-   * 用户修改时刻。
+   * 最近更新时间。
    */
   private Instant updatedAt;
-
-  /**
-   * 同查询聚合出的有序资源标识 JSON 数组，非独立权威副本。
-   */
-  private String assetIdsJson;
-
-  /**
-   * 同查询聚合出的页面关联标识 JSON 数组。
-   */
-  private String documentIdsJson;
-
-  /**
-   * 同查询聚合出的有序标签名称 JSON 数组。
-   */
-  private String tagsJson;
 }

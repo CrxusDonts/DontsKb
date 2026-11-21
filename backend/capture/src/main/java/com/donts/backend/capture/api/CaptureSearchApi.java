@@ -9,6 +9,16 @@ import lombok.Builder;
  * 全局搜索使用的收集公共查询，活动归属、排序与候选预算在提供方独立校验。
  */
 public interface CaptureSearchApi {
+  /**
+   * 按可信账号、字面子串、可选更新时间下界及游标检索未回收收集卡片。
+   *
+   * @param ownerId      可信账号标识
+   * @param q            非空白查询关键字
+   * @param updatedAfter 可选更新时刻下界
+   * @param after        可选稳定排序边界
+   * @param limit        最多返回候选条数（1..101）
+   * @return 有界命中列表
+   */
   List<SearchHit> search(
       String ownerId, String q, Instant updatedAfter, SearchAfter after, int limit);
 
@@ -21,7 +31,7 @@ public interface CaptureSearchApi {
    * @param snippet   最多 180 码点的命中字段摘要
    * @param sourceUrl 移除 query 和 fragment 的来源，可能为空
    * @param matchedBy title、note 或 raw
-   * @param score     标题 3、备注 2、原文或来源站点 1
+   * @param score     标题 3、追记/标签/AI摘要 2、原文/来源站点/网页正文 1
    * @param updatedAt 用户修改时间
    */
   @Builder

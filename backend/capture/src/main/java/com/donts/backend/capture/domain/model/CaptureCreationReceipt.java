@@ -1,9 +1,9 @@
 package com.donts.backend.capture.domain.model;
 
 /**
- * 成功创建时冻结的原始结果，之后的编辑和回收不会改变幂等重放。
+ * 收集卡片幂等创建回执。
  *
- * @param requestHash 规范化创建输入的 SHA-256
- * @param capture     成功创建的初始卡片快照
+ * @param requestHash 规范化请求指纹（64 位小写十六进制 SHA-256）
+ * @param captureId   已创建的收集卡片标识
  */
-public record CaptureCreationReceipt(String requestHash, Capture capture) {}
+public record CaptureCreationReceipt(String requestHash, String captureId) {}
