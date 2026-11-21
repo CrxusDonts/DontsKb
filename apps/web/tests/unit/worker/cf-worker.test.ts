@@ -1,20 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type FetchLike, handleRequest, type WorkerEnv } from '../../../worker/index';
 
-function createMockAssets(map: Record<string, { status: number; body?: string; headers?: Record<string, string> }>): {
+interface MockAssetEntry {
+  status: number;
+  body?: string | ReadableStream<Uint8Array>;
+  headers?: Record<string, string>;
+}
+
+function createMockAssets(map: Record<string, MockAssetEntry | ((req: Request) => Promise<Response> | Response)>): {
   env: WorkerEnv;
-  calls: string[];
+  calls: Array<{ pathname: string; method: string; headers: Headers }>;
 } {
-  const calls: string[] = [];
+  const calls: Array<{ pathname: string; method: string; headers: Headers }> = [];
   const env: WorkerEnv = {
     ASSETS: {
-      async fetch(input: RequestInfo | URL): Promise<Response> {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-        const { pathname } = new URL(url);
-        calls.push(pathname);
+      async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+        const req = input instanceof Request ? input : new Request(input, init);
+        const { pathname } = new URL(req.url);
+        calls.push({ pathname, method: req.method, headers: new Headers(req.headers) });
         const match = map[pathname];
         if (!match) {
           return new Response('Not Found', { status: 404 });
+        }
+        if (typeof match === 'function') {
+          return await match(req);
         }
         return new Response(match.body ?? '', {
           status: match.status,
@@ -27,9 +36,9 @@ function createMockAssets(map: Record<string, { status: number; body?: string; h
 }
 
 describe('Cloudflare edge proxy worker', () => {
-  it('streams /api/* and /health/* to upstream with credentials intact', async () => {
+  it('streams /api, /api/*, /health, and /health/* to upstream with credentials intact', async () => {
     const { env } = createMockAssets({});
-    let capturedRequest: Request | null = null;
+    const capturedRequests: Request[] = [];
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode('data: {"ok":true}\n\n'));
@@ -37,10 +46,17 @@ describe('Cloudflare edge proxy worker', () => {
       },
     });
     const upstreamFetch: FetchLike = async input => {
-      capturedRequest = input instanceof Request ? input : new Request(input);
-      return new Response(stream, {
+      const req = input instanceof Request ? input : new Request(input);
+      capturedRequests.push(req);
+      if (new URL(req.url).pathname === '/api/v1/agent/stream') {
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+      return new Response(JSON.stringify({ status: 'UP' }), {
         status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
+        headers: { 'Content-Type': 'application/json' },
       });
     };
 
@@ -54,31 +70,86 @@ describe('Cloudflare edge proxy worker', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/event-stream');
     expect(await res.text()).toBe('data: {"ok":true}\n\n');
-    expect(capturedRequest).not.toBeNull();
-    expect(capturedRequest!.headers.get('authorization')).toBe('Bearer opaque-token');
-    expect(capturedRequest!.redirect).toBe('manual');
+    expect(capturedRequests[0]?.headers.get('authorization')).toBe('Bearer opaque-token');
+    expect(capturedRequests[0]?.redirect).toBe('manual');
+
+    // Exact /api and /health paths must also route to backend proxy.
+    expect((await handleRequest(new Request('https://kb.ddonts.com/api'), env, upstreamFetch)).status).toBe(200);
+    expect((await handleRequest(new Request('https://kb.ddonts.com/health'), env, upstreamFetch)).status).toBe(200);
   });
 
-  it('returns 502 JSON when /api/* or /health/* upstream fails', async () => {
+  it('converts Tunnel HTML gateway errors to 502 JSON while preserving Java 503 JSON and supporting HEAD', async () => {
     const { env } = createMockAssets({});
-    const upstreamFetch = vi.fn<FetchLike>().mockRejectedValue(new Error('network error'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const res = await handleRequest(new Request('https://kb.ddonts.com/health/ready'), env, upstreamFetch);
+    try {
+      for (const status of [502, 503, 504, 530]) {
+        let cancelled = false;
+        const upstreamFetch: FetchLike = async () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          );
 
-    expect(res.status).toBe(502);
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({
-      code: 'upstream_unavailable',
-      desc: '上游服务暂不可用',
-      data: null,
-    });
+        const res = await handleRequest(new Request('https://kb.ddonts.com/api/v1/documents'), env, upstreamFetch);
+        expect(res.status).toBe(502);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(cancelled).toBe(true);
+        expect(await res.json()).toEqual({
+          code: 'upstream_unavailable',
+          desc: '上游服务暂不可用',
+          data: null,
+        });
+      }
+
+      // Legitimate Java /health/ready 503 JSON must be preserved intact.
+      const readyRes = await handleRequest(new Request('https://kb.ddonts.com/health/ready'), env, async () => {
+        return new Response(JSON.stringify({ status: 'DOWN' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      });
+      expect(readyRes.status).toBe(503);
+      expect(await readyRes.json()).toEqual({ status: 'DOWN' });
+
+      // Network failure + HEAD returns 502 with empty body and redacted structured log.
+      const headFailRes = await handleRequest(
+        new Request('https://kb.ddonts.com/health/ready?secret=ignored', {
+          method: 'HEAD',
+          headers: { Authorization: 'Bearer super-secret' },
+        }),
+        env,
+        vi.fn<FetchLike>().mockRejectedValue(new Error('network error')),
+      );
+      expect(headFailRes.status).toBe(502);
+      expect(headFailRes.body).toBeNull();
+      expect(errorSpy).toHaveBeenCalled();
+      for (const call of errorSpy.mock.calls) {
+        const serialized = String(call[0]);
+        expect(() => JSON.parse(serialized)).not.toThrow();
+        expect(serialized).not.toContain('super-secret');
+        expect(serialized).not.toContain('secret=ignored');
+      }
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
-  it('strips Authorization, Cookie, and Set-Cookie on public blog routes', async () => {
+  it('strips Authorization, Cookie, and Set-Cookie on public blog routes and caches /robots.txt', async () => {
     const { env } = createMockAssets({});
     let capturedRequest: Request | null = null;
     const upstreamFetch: FetchLike = async input => {
       capturedRequest = input instanceof Request ? input : new Request(input);
+      if (new URL(capturedRequest.url).pathname === '/robots.txt') {
+        return new Response('User-agent: *\nDisallow: /blog-preview\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
       return new Response('<html>blog</html>', {
         status: 200,
         headers: {
@@ -104,46 +175,113 @@ describe('Cloudflare edge proxy worker', () => {
     expect(capturedRequest!.redirect).toBe('manual');
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+
+    const robotsRes = await handleRequest(new Request('https://kb.ddonts.com/robots.txt'), env, upstreamFetch);
+    expect(robotsRes.status).toBe(200);
+    expect(robotsRes.headers.get('cache-control')).toBe('public, max-age=3600');
+    expect(robotsRes.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('handles 204/205/304/HEAD empty bodies and normalizes 3xx Location headers safely', async () => {
+    const { env } = createMockAssets({});
+
+    // 204/205/304 with an upstream stream property must not throw TypeError and must cancel stream + omit body.
+    for (const emptyStatus of [204, 205, 304]) {
+      let assetStreamCancelled = false;
+      const resEmpty = await handleRequest(new Request('https://kb.ddonts.com/blog-assets/app.js'), env, async () => {
+        const stream = new ReadableStream({
+          cancel() {
+            assetStreamCancelled = true;
+          },
+        });
+        const upstreamRes = new Response(null, { status: emptyStatus, headers: { ETag: '"v1"' } });
+        Object.defineProperty(upstreamRes, 'body', { value: stream });
+        return upstreamRes;
+      });
+      expect(resEmpty.status).toBe(emptyStatus);
+      expect(resEmpty.body).toBeNull();
+      expect(assetStreamCancelled).toBe(true);
+      expect(resEmpty.headers.get('etag')).toBe('"v1"');
+    }
+
+    // Normalize leaked internal/http 3xx Location headers while keeping relative and same-origin https.
+    const locationCases: Array<[string, string | null]> = [
+      ['/blog/alpha/', '/blog/alpha/'],
+      ['https://kb.ddonts.com/blog/alpha', 'https://kb.ddonts.com/blog/alpha'],
+      ['http://kb.ddonts.com/blog/alpha?p=2', 'https://kb.ddonts.com/blog/alpha?p=2'],
+      ['http://127.0.0.1:18080/blog/alpha', '/blog/alpha'],
+      ['http://dontskb-java-api:8080/blog/alpha?tab=1', '/blog/alpha?tab=1'],
+      ['http://evil.example.com/phish', null],
+      ['javascript:alert(1)', null],
+    ];
+
+    for (const [upstreamLocation, expectedLocation] of locationCases) {
+      const res = await handleRequest(
+        new Request('https://kb.ddonts.com/blog/alpha'),
+        env,
+        async () => new Response(null, { status: 302, headers: { Location: upstreamLocation } }),
+      );
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(expectedLocation);
+    }
   });
 
   it('enforces GET/HEAD on blog search JSON and returns 503 JSON on upstream failure', async () => {
     const { env } = createMockAssets({});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const upstreamFetch = vi.fn<FetchLike>().mockResolvedValue(new Response('bad gateway', { status: 502 }));
 
-    const methodRes = await handleRequest(
-      new Request('https://kb.ddonts.com/blog/test/-/search/results.json', { method: 'POST' }),
-      env,
-      upstreamFetch,
-    );
-    expect(methodRes.status).toBe(405);
-    expect(methodRes.headers.get('allow')).toBe('GET, HEAD');
-    expect(upstreamFetch).not.toHaveBeenCalled();
+    try {
+      const methodRes = await handleRequest(
+        new Request('https://kb.ddonts.com/blog/test/-/search/results.json', { method: 'POST' }),
+        env,
+        upstreamFetch,
+      );
+      expect(methodRes.status).toBe(405);
+      expect(methodRes.headers.get('allow')).toBe('GET, HEAD');
+      expect(upstreamFetch).not.toHaveBeenCalled();
 
-    const failRes = await handleRequest(
-      new Request('https://kb.ddonts.com/blog/test/-/search/results.json?q=test'),
-      env,
-      upstreamFetch,
-    );
-    expect(failRes.status).toBe(503);
-    expect(failRes.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(await failRes.json()).toEqual({ message: '暂时无法搜索，请稍后重试。' });
+      const failRes = await handleRequest(
+        new Request('https://kb.ddonts.com/blog/test/-/search/results.json?q=test'),
+        env,
+        upstreamFetch,
+      );
+      expect(failRes.status).toBe(503);
+      expect(failRes.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(await failRes.json()).toEqual({ message: '暂时无法搜索，请稍后重试。' });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
-  it('returns standalone 503 HTML error page when blog upstream is unavailable', async () => {
+  it('returns standalone 503 HTML error page (and null body for HEAD) when blog upstream is unavailable', async () => {
     const { env } = createMockAssets({});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const upstreamFetch = vi.fn<FetchLike>().mockRejectedValue(new Error('tunnel down'));
 
-    const res = await handleRequest(new Request('https://kb.ddonts.com/blog/alpha/post-1'), env, upstreamFetch);
+    try {
+      const res = await handleRequest(new Request('https://kb.ddonts.com/blog/alpha/post-1'), env, upstreamFetch);
 
-    expect(res.status).toBe(503);
-    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(res.headers.get('cache-control')).toBe('no-store');
-    const html = await res.text();
-    expect(html).toContain('博客暂时不可用');
-    expect(html).toContain('href="/blog/alpha"');
+      expect(res.status).toBe(503);
+      expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const html = await res.text();
+      expect(html).toContain('博客暂时不可用');
+      expect(html).toContain('href="/blog/alpha"');
+
+      const headRes = await handleRequest(
+        new Request('https://kb.ddonts.com/blog/alpha/post-1', { method: 'HEAD' }),
+        env,
+        upstreamFetch,
+      );
+      expect(headRes.status).toBe(503);
+      expect(headRes.body).toBeNull();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
-  it('falls back non-browser client SPA requests to /index.html with main CSP', async () => {
+  it('serves SPA fallback cleanly while rejecting /assets/*, non-document Sec-Fetch-Dest, and JSON-only Accept', async () => {
     const { env, calls } = createMockAssets({
       '/index.html': {
         status: 200,
@@ -152,13 +290,91 @@ describe('Cloudflare edge proxy worker', () => {
       },
     });
 
-    const res = await handleRequest(new Request('https://kb.ddonts.com/captures'), env);
+    // Standard SPA route with Accept: */* and conditional/credential headers stripped on indexRequest.
+    const res = await handleRequest(
+      new Request('https://kb.ddonts.com/captures', {
+        headers: {
+          Accept: '*/*',
+          Authorization: 'Bearer private-token',
+          Cookie: 'session=abc',
+          Range: 'bytes=0-10',
+          'If-None-Match': '"etag-1"',
+        },
+      }),
+      env,
+    );
     expect(res.status).toBe(200);
-    expect(calls).toEqual(['/captures', '/index.html']);
+    expect(calls.map(c => c.pathname)).toEqual(['/captures', '/index.html']);
+    expect(calls[0]?.headers.get('authorization')).toBeNull();
+    expect(calls[0]?.headers.get('cookie')).toBeNull();
+    expect(calls[1]?.headers.get('authorization')).toBeNull();
+    expect(calls[1]?.headers.get('cookie')).toBeNull();
+    expect(calls[1]?.headers.get('range')).toBeNull();
+    expect(calls[1]?.headers.get('if-none-match')).toBeNull();
     expect(res.headers.get('cache-control')).toBe('no-cache');
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
 
-    const missingAssetRes = await handleRequest(new Request('https://kb.ddonts.com/assets/missing.js'), env);
-    expect(missingAssetRes.status).toBe(404);
+    // Extensionless /assets/* and /assets/*.js must both return 404.
+    expect((await handleRequest(new Request('https://kb.ddonts.com/assets'), env)).status).toBe(404);
+    expect((await handleRequest(new Request('https://kb.ddonts.com/assets/missing'), env)).status).toBe(404);
+    expect((await handleRequest(new Request('https://kb.ddonts.com/assets/missing.js'), env)).status).toBe(404);
+
+    // Non-document Sec-Fetch-Dest and JSON-only Accept must return 404.
+    for (const dest of ['script', 'style', 'image', 'font', 'worker', 'manifest']) {
+      const destRes = await handleRequest(
+        new Request('https://kb.ddonts.com/captures', { headers: { 'Sec-Fetch-Dest': dest } }),
+        env,
+      );
+      expect(destRes.status).toBe(404);
+    }
+    const jsonAcceptRes = await handleRequest(
+      new Request('https://kb.ddonts.com/captures', { headers: { Accept: 'application/json' } }),
+      env,
+    );
+    expect(jsonAcceptRes.status).toBe(404);
+
+    // HEAD on SPA fallback returns null body and cancels upstream stream.
+    const headFallbackRes = await handleRequest(new Request('https://kb.ddonts.com/captures', { method: 'HEAD' }), env);
+    expect(headFallbackRes.status).toBe(200);
+    expect(headFallbackRes.body).toBeNull();
+    expect(headFallbackRes.headers.get('content-security-policy')).toContain("default-src 'self'");
+  });
+
+  it('preserves 206/304 status from ASSETS and catches ASSETS.fetch failures with redacted logs', async () => {
+    const { env: partialEnv } = createMockAssets({
+      '/index.html': () =>
+        new Response('<!doctype', {
+          status: 206,
+          headers: { 'Content-Type': 'text/html', 'Content-Range': 'bytes 0-8/100' },
+        }),
+    });
+    const res206 = await handleRequest(new Request('https://kb.ddonts.com/documents/1'), partialEnv);
+    expect(res206.status).toBe(206);
+    expect(res206.headers.get('content-security-policy')).toContain("default-src 'self'");
+
+    const { env: notModifiedEnv } = createMockAssets({
+      '/index.html': () => new Response(null, { status: 304, headers: { ETag: '"index-v1"' } }),
+    });
+    const res304 = await handleRequest(new Request('https://kb.ddonts.com/documents/2'), notModifiedEnv);
+    expect(res304.status).toBe(304);
+    expect(res304.body).toBeNull();
+    expect(res304.headers.get('cache-control')).toBe('no-cache');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const brokenEnv: WorkerEnv = {
+        ASSETS: {
+          async fetch() {
+            throw new Error('assets binding unavailable');
+          },
+        },
+      };
+      const errRes = await handleRequest(new Request('https://kb.ddonts.com/captures'), brokenEnv);
+      expect(errRes.status).toBe(503);
+      expect(errRes.headers.get('cache-control')).toBe('no-store');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

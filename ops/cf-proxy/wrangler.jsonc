@@ -1,0 +1,18 @@
+{
+  // Outbound HTTPS proxy Worker for controlled server-side fetching.
+  // Provision shared Bearer secret via: wrangler secret put PROXY_AUTH_TOKEN
+  "name": "dontskb-proxy",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-11-21",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "routes": [
+    {
+      "pattern": "proxy.ddonts.com",
+      "custom_domain": true
+    }
+  ]
+}

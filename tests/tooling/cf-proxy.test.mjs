@@ -1,0 +1,621 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { handleRequest, MAX_PROXY_BODY_BYTES } from '../../ops/cf-proxy/src/index.ts';
+
+const VALID_TOKEN = 'test-proxy-auth-token-9f8e7d6c';
+const ENV = { PROXY_AUTH_TOKEN: VALID_TOKEN };
+
+function stripJsonComments(text) {
+  let result = '';
+  let inString = false;
+  let escaped = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false;
+        result += ch;
+      }
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inString) {
+      result += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      result += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    result += ch;
+  }
+  return result;
+}
+
+function makeProxyRequest(targetUrl, { method = 'GET', token = VALID_TOKEN, headers = {} } = {}) {
+  const url = new URL('https://proxy.ddonts.com/fetch');
+  if (targetUrl !== undefined) {
+    url.searchParams.set('url', targetUrl);
+  }
+  const reqHeaders = new Headers(headers);
+  if (token !== null && !reqHeaders.has('authorization')) {
+    reqHeaders.set('Authorization', `Bearer ${token}`);
+  }
+  return new Request(url.toString(), { method, headers: reqHeaders });
+}
+
+test('ops/cf-proxy/wrangler.jsonc matches production Worker deployment contract', () => {
+  const raw = readFileSync(new URL('../../ops/cf-proxy/wrangler.jsonc', import.meta.url), 'utf8');
+  const config = JSON.parse(stripJsonComments(raw));
+  assert.equal(config.name, 'dontskb-proxy');
+  assert.equal(config.main, './src/index.ts');
+  assert.equal(config.compatibility_date, '2026-11-21');
+  assert.equal(config.workers_dev, false);
+  assert.deepEqual(config.observability, { enabled: true, head_sampling_rate: 1 });
+  assert.deepEqual(config.routes, [{ pattern: 'proxy.ddonts.com', custom_domain: true }]);
+  assert.equal(config.vars?.PROXY_AUTH_TOKEN, undefined);
+});
+
+test('GET and HEAD /health return 200 UP with Cache-Control: no-store without auth', async () => {
+  const getRes = await handleRequest(new Request('https://proxy.ddonts.com/health'), {});
+  assert.equal(getRes.status, 200);
+  assert.equal(getRes.headers.get('cache-control'), 'no-store');
+  assert.equal(getRes.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual(await getRes.json(), { status: 'UP' });
+
+  const headRes = await handleRequest(new Request('https://proxy.ddonts.com/health', { method: 'HEAD' }), {});
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('cache-control'), 'no-store');
+  assert.equal(headRes.body, null);
+});
+
+test('rejects unsupported HTTP methods with 405 and unknown paths with 404', async () => {
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+    const res = await handleRequest(new Request('https://proxy.ddonts.com/fetch', { method }), ENV);
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get('allow'), 'GET, HEAD');
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+  }
+
+  const notFound = await handleRequest(new Request('https://proxy.ddonts.com/unknown'), ENV);
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.headers.get('cache-control'), 'no-store');
+});
+
+test('returns 503 JSON when PROXY_AUTH_TOKEN is unset or blank', async () => {
+  let called = false;
+  const upstreamFetch = async () => {
+    called = true;
+    return new Response('ok');
+  };
+
+  for (const env of [{}, { PROXY_AUTH_TOKEN: '' }, { PROXY_AUTH_TOKEN: '   \t\n  ' }]) {
+    const res = await handleRequest(makeProxyRequest('https://example.com/'), env, upstreamFetch);
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.match(res.headers.get('content-type') ?? '', /application\/json/);
+    const body = await res.json();
+    assert.equal(body.error, 'proxy_not_configured');
+  }
+  assert.equal(called, false);
+});
+
+test('returns 401 JSON when Authorization header is missing, malformed, or wrong', async () => {
+  let called = false;
+  const upstreamFetch = async () => {
+    called = true;
+    return new Response('ok');
+  };
+
+  const invalidRequests = [
+    makeProxyRequest('https://example.com/', { token: null }),
+    makeProxyRequest('https://example.com/', { token: null, headers: { Authorization: 'Basic dXNlcjpwYXNz' } }),
+    makeProxyRequest('https://example.com/', { token: null, headers: { Authorization: 'Bearer ' } }),
+    makeProxyRequest('https://example.com/', { token: `${VALID_TOKEN}-wrong` }),
+    makeProxyRequest('https://example.com/', { token: VALID_TOKEN.slice(0, -1) }),
+    makeProxyRequest('https://example.com/', { token: `${VALID_TOKEN} extra` }),
+  ];
+
+  for (const req of invalidRequests) {
+    const res = await handleRequest(req, ENV, upstreamFetch);
+    assert.equal(res.status, 401);
+    assert.equal(res.headers.get('www-authenticate'), 'Bearer');
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const body = await res.json();
+    assert.equal(body.error, 'unauthorized');
+  }
+  assert.equal(called, false);
+});
+
+test('uses crypto.subtle.timingSafeEqual when provided by the runtime', async () => {
+  const original = crypto.subtle.timingSafeEqual;
+  let invoked = 0;
+  Object.defineProperty(crypto.subtle, 'timingSafeEqual', {
+    configurable: true,
+    value(a, b) {
+      invoked++;
+      const left = new Uint8Array(a instanceof ArrayBuffer ? a : a.buffer);
+      const right = new Uint8Array(b instanceof ArrayBuffer ? b : b.buffer);
+      if (left.length !== right.length) return false;
+      let diff = 0;
+      for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+      return diff === 0;
+    },
+  });
+
+  try {
+    const okRes = await handleRequest(
+      makeProxyRequest('https://example.com/ok'),
+      ENV,
+      async () => new Response('ok', { status: 200 }),
+    );
+    assert.equal(okRes.status, 200);
+
+    const badRes = await handleRequest(
+      makeProxyRequest('https://example.com/bad', { token: 'wrong-token' }),
+      ENV,
+      async () => new Response('nope', { status: 200 }),
+    );
+    assert.equal(badRes.status, 401);
+    assert.equal(invoked, 2);
+  } finally {
+    if (original === undefined) {
+      delete crypto.subtle.timingSafeEqual;
+    } else {
+      Object.defineProperty(crypto.subtle, 'timingSafeEqual', {
+        configurable: true,
+        value: original,
+      });
+    }
+  }
+});
+
+test('enforces SSRF and anti-loop rejections on initial targets without calling upstreamFetch', async () => {
+  let called = 0;
+  const upstreamFetch = async () => {
+    called++;
+    return new Response('should not run');
+  };
+
+  const blockedUrls = [
+    'http://example.com/insecure',
+    'ftp://example.com/file',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'https://user:pass@example.com/secret',
+    'https://user@example.com/secret',
+    'https://@example.com/secret',
+    'https://127.0.0.1/admin',
+    'https://0x7f000001/admin',
+    'https://2130706433/admin',
+    'https://0.0.0.0/',
+    'https://10.0.0.1/internal',
+    'https://172.16.5.4/internal',
+    'https://192.168.1.1/router',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://100.64.0.1/cgnat',
+    'https://224.0.0.1/multicast',
+    'https://255.255.255.255/broadcast',
+    'https://[::1]/loopback',
+    'https://[::]/unspecified',
+    'https://[fc00::1]/ula',
+    'https://[fd12:3456:789a::1]/ula',
+    'https://[fe80::1]/link-local',
+    'https://[ff02::1]/multicast',
+    'https://[64:ff9b::1]/nat64',
+    'https://[64:ff9b:1::1]/nat64-local',
+    'https://[2002:7f00:1::1]/6to4',
+    'https://[2001::1]/teredo',
+    'https://[::ffff:127.0.0.1]/v4-mapped',
+    'https://localhost/api',
+    'https://localhost./api',
+    'https://app.localhost/api',
+    'https://printer.local/',
+    'https://metadata.google.internal/computeMetadata/v1/',
+    'https://metadata/',
+    'https://ddonts.com/',
+    'https://ddonts.com./',
+    'https://kb.ddonts.com/api/v1/documents',
+    'https://proxy.ddonts.com/health',
+  ];
+
+  for (const target of blockedUrls) {
+    const res = await handleRequest(makeProxyRequest(target), ENV, upstreamFetch);
+    assert.ok(res.status === 400 || res.status === 403, `Expected 400/403 for ${target}, got ${res.status}`);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const body = await res.json();
+    assert.ok(body.error, `Expected JSON error payload for ${target}`);
+  }
+
+  // Missing or duplicate url query parameter must also reject cleanly.
+  assert.equal((await handleRequest(makeProxyRequest(undefined), ENV, upstreamFetch)).status, 400);
+  const dupUrl = new Request('https://proxy.ddonts.com/fetch?url=https://example.com&url=https://example.org', {
+    headers: { Authorization: `Bearer ${VALID_TOKEN}` },
+  });
+  assert.equal((await handleRequest(dupUrl, ENV, upstreamFetch)).status, 400);
+  assert.equal(called, 0);
+});
+
+test('allows legitimate public domain and public IPv4/IPv6 HTTPS targets', async () => {
+  const seen = [];
+  const upstreamFetch = async input => {
+    const req = input instanceof Request ? input : new Request(input);
+    seen.push(req.url);
+    return new Response('ok', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+  };
+
+  for (const target of [
+    'https://notddonts.com/article',
+    'https://1.1.1.1/dns-query',
+    'https://[2606:4700:4700::1111]/',
+  ]) {
+    const res = await handleRequest(makeProxyRequest(target), ENV, upstreamFetch);
+    assert.equal(res.status, 200, `Expected 200 for ${target}`);
+    assert.equal(await res.text(), 'ok');
+  }
+  assert.equal(seen.length, 3);
+});
+
+test('rejects redirects to blocked targets and cancels redirect stream before connecting', async () => {
+  const blockedRedirectTargets = [
+    'https://127.0.0.1/secret',
+    'https://169.254.169.254/latest/meta-data/',
+    'http://example.com/downgrade',
+    'https://kb.ddonts.com/api/v1/auth/me',
+    '//10.0.0.1/internal',
+  ];
+
+  for (const location of blockedRedirectTargets) {
+    let calls = 0;
+    let redirectCancelled = false;
+    const upstreamFetch = async () => {
+      calls++;
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('redirecting'));
+        },
+        cancel() {
+          redirectCancelled = true;
+        },
+      });
+      return new Response(body, { status: 302, headers: { Location: location } });
+    };
+
+    const res = await handleRequest(makeProxyRequest('https://example.com/start'), ENV, upstreamFetch);
+    assert.ok(res.status === 400 || res.status === 403, `Expected 400/403 for redirect ${location}, got ${res.status}`);
+    assert.equal(calls, 1, `Redirect target ${location} must never be fetched`);
+    assert.equal(redirectCancelled, true, `Redirect body for ${location} must be cancelled`);
+  }
+});
+
+test('follows up to 3 validated HTTPS redirects and rejects on the 4th redirect hop', async () => {
+  const visited = [];
+  const upstreamFetch = async input => {
+    const req = input instanceof Request ? input : new Request(input);
+    visited.push(req.url);
+    assert.equal(req.redirect, 'manual');
+    const step = visited.length;
+    if (step === 1) {
+      return new Response(null, { status: 301, headers: { Location: '/hop-1' } });
+    }
+    if (step === 2) {
+      return new Response(null, { status: 302, headers: { Location: 'https://cdn.example.org/hop-2' } });
+    }
+    if (step === 3) {
+      return new Response(null, { status: 307, headers: { Location: '/hop-3' } });
+    }
+    return new Response('final-ok', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+  };
+
+  const okRes = await handleRequest(makeProxyRequest('https://example.com/start'), ENV, upstreamFetch);
+  assert.equal(okRes.status, 200);
+  assert.equal(await okRes.text(), 'final-ok');
+  assert.deepEqual(visited, [
+    'https://example.com/start',
+    'https://example.com/hop-1',
+    'https://cdn.example.org/hop-2',
+    'https://cdn.example.org/hop-3',
+  ]);
+
+  let loopCancelled = false;
+  let loopCalls = 0;
+  const infiniteRedirectFetch = async input => {
+    loopCalls++;
+    const req = input instanceof Request ? input : new Request(input);
+    const body = new ReadableStream({
+      cancel() {
+        loopCancelled = true;
+      },
+    });
+    return new Response(body, { status: 302, headers: { Location: `${req.url}?n=${loopCalls}` } });
+  };
+
+  const tooManyRes = await handleRequest(makeProxyRequest('https://example.com/loop'), ENV, infiniteRedirectFetch);
+  assert.equal(tooManyRes.status, 502);
+  assert.equal(loopCalls, 4, 'Should perform initial fetch + 3 redirects max');
+  assert.equal(loopCancelled, true);
+  assert.equal((await tooManyRes.json()).error, 'too_many_redirects');
+
+  const missingLocRes = await handleRequest(
+    makeProxyRequest('https://example.com/missing-location'),
+    ENV,
+    async () => new Response(null, { status: 302 }),
+  );
+  assert.equal(missingLocRes.status, 502);
+  assert.equal((await missingLocRes.json()).error, 'invalid_redirect');
+});
+
+test('strips sensitive request/response headers, sets fixed User-Agent, and handles HEAD cleanly', async () => {
+  let capturedRequest = null;
+  let upstreamCancelled = false;
+
+  const upstreamFetch = async input => {
+    capturedRequest = input instanceof Request ? input : new Request(input);
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('hello'));
+        controller.close();
+      },
+      cancel() {
+        upstreamCancelled = true;
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': '5',
+        ETag: '"abc-123"',
+        'Set-Cookie': 'leak=1; HttpOnly',
+        'CF-Ray': 'upstream-ray',
+        Server: 'internal-origin',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  };
+
+  const req = makeProxyRequest('https://example.com/article', {
+    headers: {
+      Authorization: `Bearer ${VALID_TOKEN}`,
+      Cookie: 'session=secret',
+      'CF-Connecting-IP': '203.0.113.9',
+      'CF-Ray': 'edge-ray',
+      'X-Forwarded-For': '203.0.113.9',
+      Accept: 'text/html, application/xhtml+xml',
+      'User-Agent': 'SpoofedClient/9.9',
+    },
+  });
+
+  const res = await handleRequest(req, ENV, upstreamFetch);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), 'hello');
+  assert.ok(capturedRequest);
+  assert.equal(capturedRequest.headers.get('authorization'), null);
+  assert.equal(capturedRequest.headers.get('cookie'), null);
+  assert.equal(capturedRequest.headers.get('cf-connecting-ip'), null);
+  assert.equal(capturedRequest.headers.get('cf-ray'), null);
+  assert.equal(capturedRequest.headers.get('x-forwarded-for'), null);
+  assert.equal(capturedRequest.headers.get('accept'), 'text/html, application/xhtml+xml');
+  assert.equal(capturedRequest.headers.get('user-agent'), 'DontsKb-Outbound-Proxy/1.0');
+
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(res.headers.get('content-length'), '5');
+  assert.equal(res.headers.get('etag'), '"abc-123"');
+  assert.equal(res.headers.get('set-cookie'), null);
+  assert.equal(res.headers.get('cf-ray'), null);
+  assert.equal(res.headers.get('server'), null);
+
+  upstreamCancelled = false;
+  const headRes = await handleRequest(
+    makeProxyRequest('https://example.com/article', { method: 'HEAD' }),
+    ENV,
+    async () => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('should-be-cancelled'));
+        },
+        cancel() {
+          upstreamCancelled = true;
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain', 'Content-Length': '19' } });
+    },
+  );
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.body, null);
+  assert.equal(upstreamCancelled, true);
+});
+
+test('enforces 32 MiB limit on both advertised Content-Length and streamed overflow', async () => {
+  let oversizedCancelled = false;
+  const oversizedHeaderFetch = async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16));
+      },
+      cancel() {
+        oversizedCancelled = true;
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(MAX_PROXY_BODY_BYTES + 1),
+      },
+    });
+  };
+
+  const res413 = await handleRequest(makeProxyRequest('https://example.com/huge.bin'), ENV, oversizedHeaderFetch);
+  assert.equal(res413.status, 413);
+  assert.equal(res413.headers.get('cache-control'), 'no-store');
+  assert.equal((await res413.json()).error, 'payload_too_large');
+  assert.equal(oversizedCancelled, true);
+
+  let streamCancelled = false;
+  const chunk = new Uint8Array(1024 * 1024); // 1 MiB
+  let emittedChunks = 0;
+  const overflowingStreamFetch = async () => {
+    const body = new ReadableStream({
+      pull(controller) {
+        emittedChunks++;
+        if (emittedChunks <= 64) {
+          controller.enqueue(chunk);
+        } else {
+          controller.close();
+        }
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    });
+  };
+
+  const streamRes = await handleRequest(
+    makeProxyRequest('https://example.com/chunked-huge'),
+    ENV,
+    overflowingStreamFetch,
+  );
+  assert.equal(streamRes.status, 200);
+  await assert.rejects(() => streamRes.arrayBuffer(), /exceeded/i);
+  assert.equal(streamCancelled, true);
+  assert.ok(emittedChunks < 64, `Expected early abort, emitted ${emittedChunks} chunks`);
+
+  // Exact 32 MiB boundary must pass without error.
+  let exactChunks = 0;
+  const exactStreamRes = await handleRequest(makeProxyRequest('https://example.com/exact-32mib'), ENV, async () => {
+    const body = new ReadableStream({
+      pull(controller) {
+        if (exactChunks < 32) {
+          exactChunks++;
+          controller.enqueue(chunk);
+        } else {
+          controller.close();
+        }
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: { 'Content-Length': String(MAX_PROXY_BODY_BYTES), 'Content-Type': 'application/octet-stream' },
+    });
+  });
+  assert.equal(exactStreamRes.status, 200);
+  assert.equal((await exactStreamRes.arrayBuffer()).byteLength, MAX_PROXY_BODY_BYTES);
+
+  // HEAD on oversized Content-Length returns 413 with empty body.
+  const head413 = await handleRequest(
+    makeProxyRequest('https://example.com/huge.bin', { method: 'HEAD' }),
+    ENV,
+    oversizedHeaderFetch,
+  );
+  assert.equal(head413.status, 413);
+  assert.equal(head413.body, null);
+});
+
+test('omits Content-Length when upstream sends Content-Encoding and returns redacted 502 on fetch error', async () => {
+  const gzipRes = await handleRequest(makeProxyRequest('https://example.com/encoded'), ENV, async () => {
+    return new Response('decoded-payload', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain',
+        'Content-Encoding': 'gzip',
+        'Content-Length': '5',
+      },
+    });
+  });
+  assert.equal(gzipRes.status, 200);
+  assert.equal(gzipRes.headers.get('content-length'), null);
+  assert.equal(await gzipRes.text(), 'decoded-payload');
+
+  const logged = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    const errRes = await handleRequest(makeProxyRequest('https://example.com/secret?apiKey=leaked'), ENV, async () => {
+      throw new Error('connection reset');
+    });
+    assert.equal(errRes.status, 502);
+    assert.equal((await errRes.json()).error, 'upstream_fetch_failed');
+  } finally {
+    console.error = origConsoleError;
+  }
+  assert.equal(logged.length, 1);
+  const parsedLog = JSON.parse(logged[0]);
+  assert.equal(parsedLog.event, 'outbound_proxy_fetch_failed');
+  assert.equal(parsedLog.host, 'example.com');
+  assert.doesNotMatch(logged[0], /apiKey|leaked|test-proxy-auth-token/);
+});
+
+test('streams upstream chunks incrementally without buffering full response', async () => {
+  let pushSecondChunk;
+  const secondChunkGate = new Promise(resolve => {
+    pushSecondChunk = resolve;
+  });
+
+  const upstreamFetch = async () => {
+    const body = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(new TextEncoder().encode('chunk-1|'));
+        await secondChunkGate;
+        controller.enqueue(new TextEncoder().encode('chunk-2'));
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  };
+
+  const res = await handleRequest(makeProxyRequest('https://example.com/stream'), ENV, upstreamFetch);
+  assert.equal(res.status, 200);
+  assert.ok(res.body);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const first = await reader.read();
+  assert.equal(first.done, false);
+  assert.equal(decoder.decode(first.value), 'chunk-1|');
+
+  pushSecondChunk();
+  const second = await reader.read();
+  assert.equal(second.done, false);
+  assert.equal(decoder.decode(second.value), 'chunk-2');
+
+  const done = await reader.read();
+  assert.equal(done.done, true);
+});
