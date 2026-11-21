@@ -7,50 +7,85 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Ellipsis, Info, Sparkles } from 'lucide-react';
-import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
-import type { ReferenceTargets } from '../documents/references/document-references';
-import { ReferencesSummary } from '../documents/references/references-summary';
 import type { SaveStatus } from '../documents/editing/save-controller';
+import type { ReferenceTargets } from '../documents/references/document-references';
 import type { BacklinksState } from '../documents/references/use-backlinks';
+import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import type { DocumentApi } from '../documents/use-document';
 import { useDocumentApi } from '../documents/use-document';
-import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import { AskAgentContext } from '../editor/selection/ask-agent-context';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
-import { ExportDialog } from '../exports/export-dialog';
-import { rememberHtmlDialogTrigger } from '../html/html-dialog';
-import { HtmlPageDialog } from '../html/html-page-dialog';
 import type { WorkspaceImportApi } from '../imports/import-api';
-import { ImportDialog } from '../imports/import-dialog';
 import { FavoriteButton } from '../navigation/favorite-pages';
 import type { AgentSelection } from '../personal-agent/conversation/agent-selection';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AppShell, type AppShellProps } from '../shell/app-shell';
 import { type CollectionPanelRequest, CollectionPanelSlotContext } from '../shell/collection-panel-slot';
-import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
-import { KnowledgeSidebar } from '../shell/knowledge-sidebar';
+import type { PaletteCommand } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
 import { PageActionSlotContext } from '../shell/page-action-slot';
+import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
+import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
-import { shellCommands } from '../shell/shell-commands';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
-import { type ContextTab } from './panels/context-panel';
-import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
-import { DocumentPageMoreMenu } from './document-page-more-menu';
 import { DocumentTitleInput } from './document-title-input';
+import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
+import type { ContextTab } from './panels/context-panel';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
-import { WorkspaceContextPanel as ContextPanel, WorkspacePageAction } from './workspace-content-regions';
 import '../../styles/base.css';
+
+const ReferencesSummary = lazy(() =>
+  import('../documents/references/references-summary').then(m => ({ default: m.ReferencesSummary })),
+);
+const ExportDialog = lazy(() => import('../exports/export-dialog').then(m => ({ default: m.ExportDialog })));
+const HtmlPageDialog = lazy(() => import('../html/html-page-dialog').then(m => ({ default: m.HtmlPageDialog })));
+const ImportDialog = lazy(() => import('../imports/import-dialog').then(m => ({ default: m.ImportDialog })));
+const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
+const KnowledgeSidebar = lazy(() => import('../shell/knowledge-sidebar').then(m => ({ default: m.KnowledgeSidebar })));
+const DocumentPageMoreMenu = lazy(() =>
+  import('./document-page-more-menu').then(m => ({ default: m.DocumentPageMoreMenu })),
+);
+const ContextPanel = lazy(() =>
+  import('./workspace-content-regions').then(m => ({ default: m.WorkspaceContextPanel })),
+);
+const WorkspacePageAction = lazy(() =>
+  import('./workspace-content-regions').then(m => ({ default: m.WorkspacePageAction })),
+);
+
+function PopoverLazyFocus({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const popover = ref.current?.closest<HTMLElement>('[data-slot="popover-content"]');
+    if (popover && document.activeElement === popover) {
+      popover
+        .querySelector<HTMLElement>(
+          'button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        )
+        ?.focus({ preventScroll: true });
+    }
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
 
 export interface WorkspaceShellProps {
   editor: ReactNode;
@@ -148,6 +183,7 @@ export function WorkspaceShell({
   const agentDocument = useRef(currentDocumentId);
   agentDocument.current = currentDocumentId;
   const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
+  const [, setCollectionHostMountCount] = useState(0);
   const [collectionContainer] = useState(() => {
     const container = globalThis.document?.createElement('div') ?? null;
     if (container) container.className = 'flex h-full min-h-0 flex-col';
@@ -155,7 +191,11 @@ export function WorkspaceShell({
   });
   const mountCollectionPanel = useCallback(
     (container: HTMLDivElement | null) => {
-      if (container && collectionContainer) container.appendChild(collectionContainer);
+      if (container && collectionContainer) {
+        const wasConnected = collectionContainer.isConnected;
+        container.appendChild(collectionContainer);
+        if (!wasConnected && collectionContainer.isConnected) setCollectionHostMountCount(count => count + 1);
+      }
     },
     [collectionContainer],
   );
@@ -338,11 +378,16 @@ export function WorkspaceShell({
   const createHtml =
     router && queryClient
       ? () => {
-          if (document.activeElement instanceof HTMLElement) rememberHtmlDialogTrigger(document.activeElement);
+          const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           void (async () => {
             try {
               if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
-              const data = backendData(await backendClient.GET('/api/v1/auth/me'));
+              const [{ rememberHtmlDialogTrigger }, authResult] = await Promise.all([
+                import('../html/html-dialog'),
+                backendClient.GET('/api/v1/auth/me'),
+              ]);
+              if (trigger) rememberHtmlDialogTrigger(trigger);
+              const data = backendData(authResult);
               setHtmlOpenError(null);
               setHtmlWorkspace(data.id);
             } catch {
@@ -501,20 +546,22 @@ export function WorkspaceShell({
               sidebarContext
             )
           ) : contentLayout === 'home' || documentLayout ? (
-            <KnowledgeSidebar
-              isHome={contentLayout === 'home'}
-              onNavigate={href => {
-                void navigate(href);
-              }}
-              api={api}
-              workspaceId={accountScope}
-              currentDocumentId={currentDocumentId}
-              onOpenDocument={openFromPanel}
-              onMoveDocument={onMoveDocument}
-              onCreatePage={onCreatePage}
-              createPageBusy={createPageBusy}
-              createPageError={createPageError}
-            />
+            <Suspense fallback={null}>
+              <KnowledgeSidebar
+                isHome={contentLayout === 'home'}
+                onNavigate={href => {
+                  void navigate(href);
+                }}
+                api={api}
+                workspaceId={accountScope}
+                currentDocumentId={currentDocumentId}
+                onOpenDocument={openFromPanel}
+                onMoveDocument={onMoveDocument}
+                onCreatePage={onCreatePage}
+                createPageBusy={createPageBusy}
+                createPageError={createPageError}
+              />
+            </Suspense>
           ) : null
         }
       />
@@ -527,67 +574,75 @@ export function WorkspaceShell({
   const overlays = (
     <>
       {exportDocumentId && (
-        <ExportDialog
-          key={exportDocumentId}
-          treeApi={htmlDocumentApi}
-          api={exportApi}
-          workspaceId={accountScope}
-          initialDocumentIds={[exportDocumentId]}
-          returnFocusTo={moreTrigger.current}
-          beforeExport={beforeExport}
-          disabledReason={exportDisabledReason}
-          onClose={() => {
-            setExportDocumentId(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ExportDialog
+            key={exportDocumentId}
+            treeApi={htmlDocumentApi}
+            api={exportApi}
+            workspaceId={accountScope}
+            initialDocumentIds={[exportDocumentId]}
+            returnFocusTo={moreTrigger.current}
+            beforeExport={beforeExport}
+            disabledReason={exportDisabledReason}
+            onClose={() => {
+              setExportDocumentId(null);
+            }}
+          />
+        </Suspense>
       )}
       {htmlWorkspace && queryClient && router && (
-        <HtmlPageDialog
-          workspaceId={htmlWorkspace}
-          api={htmlDocumentApi}
-          onClose={() => setHtmlWorkspace(null)}
-          onCreated={id => {
-            void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
-          }}
-        />
+        <Suspense fallback={null}>
+          <HtmlPageDialog
+            workspaceId={htmlWorkspace}
+            api={htmlDocumentApi}
+            onClose={() => setHtmlWorkspace(null)}
+            onCreated={id => {
+              void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
+            }}
+          />
+        </Suspense>
       )}
       {searchMounted && (
-        <CommandPalette
-          open={searchOpen}
-          query={searchInput}
-          workspaceId={accountScope}
-          documentApi={api}
-          tagsApi={tagsApi}
-          searchApi={searchApi}
-          commands={paletteCommands}
-          onQueryChange={query => {
-            setSearchInput(query);
-            onSearchQueryChange?.(query.length ? query : undefined);
-          }}
-          onOpenChange={open => {
-            setSearchOpen(open);
-            if (!open) {
-              setSearchInput('');
-              if (!searchSelection.current) onSearchQueryChange?.(undefined);
-              searchSelection.current = false;
-            }
-          }}
-          onOpenCapture={async id => {
-            searchSelection.current = true;
-            await navigate('/captures/' + id);
-          }}
-          onOpenDocument={async (id, blockId) => {
-            searchSelection.current = true;
-            await onOpenDocument?.(id, blockId);
-          }}
-        />
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={searchOpen}
+            query={searchInput}
+            workspaceId={accountScope}
+            documentApi={api}
+            tagsApi={tagsApi}
+            searchApi={searchApi}
+            commands={paletteCommands}
+            onQueryChange={query => {
+              setSearchInput(query);
+              onSearchQueryChange?.(query.length ? query : undefined);
+            }}
+            onOpenChange={open => {
+              setSearchOpen(open);
+              if (!open) {
+                setSearchInput('');
+                if (!searchSelection.current) onSearchQueryChange?.(undefined);
+                searchSelection.current = false;
+              }
+            }}
+            onOpenCapture={async id => {
+              searchSelection.current = true;
+              await navigate('/captures/' + id);
+            }}
+            onOpenDocument={async (id, blockId) => {
+              searchSelection.current = true;
+              await onOpenDocument?.(id, blockId);
+            }}
+          />
+        </Suspense>
       )}
       {importOpen && (
-        <ImportDialog
-          open
-          {...(importApi === undefined ? {} : { api: importApi })}
-          onClose={() => setImportOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <ImportDialog
+            open
+            {...(importApi === undefined ? {} : { api: importApi })}
+            onClose={() => setImportOpen(false)}
+          />
+        </Suspense>
       )}
       {queryClient && (
         <DocumentUndoNotice
@@ -727,49 +782,55 @@ export function WorkspaceShell({
                                 event.preventDefault();
                             }}
                           >
-                            <DocumentPageMoreMenu
-                              documentId={currentDocumentId}
-                              api={htmlDocumentApi}
-                              workspaceId={accountScope}
-                              onMoveDocument={onMoveDocument}
-                              binding={toolbarBinding}
-                              onHistory={() => {
-                                selectContextTab('History');
-                                expandContext();
-                                requestAnimationFrame(() =>
-                                  shellRef.current
-                                    ?.querySelector<HTMLElement>('[data-tab=History] [role=tab][aria-selected=true]')
-                                    ?.focus({ preventScroll: true }),
-                                );
-                              }}
-                              onExport={() => {
-                                if (currentDocumentId) setExportDocumentId(currentDocumentId);
-                              }}
-                              onShortcuts={() => void navigate(utilityHref('shortcuts'))}
-                              close={closeMore}
-                              publishContainer={setPageActionContainer}
-                              trashContainer={setTrashActionContainer}
-                              mobileActions={
-                                <div className="flex items-center gap-2 md:hidden">
-                                  {accountScope && currentDocumentId && (
-                                    <FavoriteButton
-                                      workspaceId={accountScope}
-                                      documentId={currentDocumentId}
-                                      disabled={documentLoading}
-                                    />
-                                  )}
-                                  <IconButton
-                                    label="页面详情"
-                                    icon={<Info aria-hidden="true" />}
-                                    onClick={() => {
-                                      moreFocusTransfer.current = true;
-                                      setMoreOpen(false);
-                                      dispatch({ type: 'togglePanel', panel: 'details' });
-                                    }}
-                                  />
-                                </div>
-                              }
-                            />
+                            <Suspense fallback={null}>
+                              <PopoverLazyFocus>
+                                <DocumentPageMoreMenu
+                                  documentId={currentDocumentId}
+                                  api={htmlDocumentApi}
+                                  workspaceId={accountScope}
+                                  onMoveDocument={onMoveDocument}
+                                  binding={toolbarBinding}
+                                  onHistory={() => {
+                                    selectContextTab('History');
+                                    expandContext();
+                                    requestAnimationFrame(() =>
+                                      shellRef.current
+                                        ?.querySelector<HTMLElement>(
+                                          '[data-tab=History] [role=tab][aria-selected=true]',
+                                        )
+                                        ?.focus({ preventScroll: true }),
+                                    );
+                                  }}
+                                  onExport={() => {
+                                    if (currentDocumentId) setExportDocumentId(currentDocumentId);
+                                  }}
+                                  onShortcuts={() => void navigate(utilityHref('shortcuts'))}
+                                  close={closeMore}
+                                  publishContainer={setPageActionContainer}
+                                  trashContainer={setTrashActionContainer}
+                                  mobileActions={
+                                    <div className="flex items-center gap-2 md:hidden">
+                                      {accountScope && currentDocumentId && (
+                                        <FavoriteButton
+                                          workspaceId={accountScope}
+                                          documentId={currentDocumentId}
+                                          disabled={documentLoading}
+                                        />
+                                      )}
+                                      <IconButton
+                                        label="页面详情"
+                                        icon={<Info aria-hidden="true" />}
+                                        onClick={() => {
+                                          moreFocusTransfer.current = true;
+                                          setMoreOpen(false);
+                                          dispatch({ type: 'togglePanel', panel: 'details' });
+                                        }}
+                                      />
+                                    </div>
+                                  }
+                                />
+                              </PopoverLazyFocus>
+                            </Suspense>
                           </PopoverContent>
                         </Popover>
                       </>
@@ -782,21 +843,23 @@ export function WorkspaceShell({
             onCloseRightPanel={closePanel}
             rightPanel={
               contextOpen ? (
-                <ContextPanel
-                  embedded
-                  onCollapse={closePanel}
-                  editorRoot={shellRef}
-                  documentId={documentLoading ? undefined : currentDocumentId}
-                  documentRevision={documentLoading ? undefined : documentRevision}
-                  backlinks={backlinks}
-                  referenceTargets={referenceTargets}
-                  tagsApi={tagsApi}
-                  onOpenDocument={openFromPanel}
-                  content={documentContent}
-                  history={history}
-                  activeTab={selectedContextTab}
-                  onActiveTabChange={selectContextTab}
-                />
+                <Suspense fallback={null}>
+                  <ContextPanel
+                    embedded
+                    onCollapse={closePanel}
+                    editorRoot={shellRef}
+                    documentId={documentLoading ? undefined : currentDocumentId}
+                    documentRevision={documentLoading ? undefined : documentRevision}
+                    backlinks={backlinks}
+                    referenceTargets={referenceTargets}
+                    tagsApi={tagsApi}
+                    onOpenDocument={openFromPanel}
+                    content={documentContent}
+                    history={history}
+                    activeTab={selectedContextTab}
+                    onActiveTabChange={selectContextTab}
+                  />
+                </Suspense>
               ) : layout.rightPanel === 'agent' && contentLayout !== 'settings' ? (
                 <ShellAgentPanel
                   visible
@@ -870,16 +933,18 @@ export function WorkspaceShell({
                   />
                 )}
                 {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
-                  <ReferencesSummary
-                    documentId={currentDocumentId}
-                    content={documentContent}
-                    targets={referenceTargets}
-                    backlinks={backlinks}
-                    onOpen={tab => {
-                      selectContextTab(tab);
-                      expandContext();
-                    }}
-                  />
+                  <Suspense fallback={null}>
+                    <ReferencesSummary
+                      documentId={currentDocumentId}
+                      content={documentContent}
+                      targets={referenceTargets}
+                      backlinks={backlinks}
+                      onOpen={tab => {
+                        selectContextTab(tab);
+                        expandContext();
+                      }}
+                    />
+                  </Suspense>
                 )}
                 <div
                   aria-busy={documentLoading || documentPreparing}
@@ -924,7 +989,9 @@ export function WorkspaceShell({
             )}
           </AppShell>
           {documentLayout && !documentLoading && (
-            <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+            <Suspense fallback={null}>
+              <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+            </Suspense>
           )}
         </div>
       </TooltipProvider>

@@ -8,16 +8,12 @@ import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
 import type { DocumentTreeItem } from '../workspace/tree/document-tree';
 import { documentMutations, useDocumentMutationPending } from './editing/document-mutations';
-import {
-  DocumentConflictError,
-  type DocumentSaveApi,
-  type DocumentUpdate,
-  type DocumentUpdateResult,
-} from './editing/save-controller';
+import type { DocumentSaveApi, DocumentUpdate, DocumentUpdateResult } from './editing/save-controller';
 import type { Backlink, BacklinksApi } from './references/use-backlinks';
 
-export { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';
-import { nativeContent, toDocumentSnapshot, type DocumentSnapshot } from './document-contract';
+export type { DocumentSnapshot } from './document-contract';
+
+import type { DocumentSnapshot } from './document-contract';
 
 export class DocumentCreationRejectedError extends Error {
   readonly definitive = true;
@@ -77,23 +73,31 @@ export function createDocumentApi(apiClient: ApiClient): DocumentApi {
       return { accountId, isCurrent };
     },
     async getDocument(documentId, signal) {
-      const result = await apiClient.GET('/api/v1/documents/{id}', {
-        ...(signal === undefined ? {} : { signal }),
-        params: { path: { id: documentId } },
-      });
+      const [result, { toDocumentSnapshot }] = await Promise.all([
+        apiClient.GET('/api/v1/documents/{id}', {
+          ...(signal === undefined ? {} : { signal }),
+          params: { path: { id: documentId } },
+        }),
+        import('./document-contract'),
+      ]);
       if (result.response.status === 404) throw new DocumentNotFoundError();
       return toDocumentSnapshot(backendData(result));
     },
     async updateDocument({ documentId, baseRevision, content, title }: DocumentUpdate): Promise<DocumentUpdateResult> {
       if (title === undefined) throw new Error('整篇保存需要同一编辑快照的标题。');
+      const { nativeContent } = await import('./document-contract');
       const result = await apiClient.PUT('/api/v1/documents/{id}', {
         params: { path: { id: documentId } },
         body: { baseRevision, title, content: nativeContent(content) },
       });
-      if (result.response.status === 409) throw new DocumentConflictError();
+      if (result.response.status === 409) {
+        const { DocumentConflictError } = await import('./editing/save-controller');
+        throw new DocumentConflictError();
+      }
       return { revision: backendData(result).revision };
     },
     async createDocument({ title, content, parentId, operationId, position }) {
+      const { nativeContent, toDocumentSnapshot } = await import('./document-contract');
       const result = await apiClient.POST('/api/v1/documents', {
         body: {
           title,

@@ -31,7 +31,10 @@ export function AgentPanel({
   const captureSelectionContext = props.currentCapture
     ? `capture:${props.currentCapture.id}`
     : props.currentCaptures?.length
-      ? `captures:${props.currentCaptures.map(item => item.id).sort().join(',')}`
+      ? `captures:${props.currentCaptures
+          .map(item => item.id)
+          .sort()
+          .join(',')}`
       : undefined;
   const agent = usePersonalAgent(undefined, undefined, captureSelectionContext);
   const navigate = useNavigate();
@@ -48,7 +51,7 @@ export function AgentPanel({
         data-agent-panel
         className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-surface text-kb-fg"
       >
-        <header className="kb-glass flex h-[46px] shrink-0 items-center gap-1 border-b border-kb-line px-2">
+        <header className="flex h-[46px] shrink-0 items-center gap-1 border-b border-kb-line bg-kb-surface px-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="min-w-0 flex-1 justify-start">
@@ -114,7 +117,14 @@ export function ContextAgentSidebar({
   onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
 }) {
-  const panelKey = capture?.id ?? (captures?.length ? captures.map(item => item.id).sort().join(',') : undefined);
+  const panelKey =
+    capture?.id ??
+    (captures?.length
+      ? captures
+          .map(item => item.id)
+          .sort()
+          .join(',')
+      : undefined);
   const content = (
     <AgentPanel
       key={panelKey}

@@ -1,4 +1,5 @@
 import { cn } from '@dontskb/ui/kit/cn';
+import { useRouter } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
 import type { ShellArea } from './sidebar';
 import { workspaceAreas } from './workspace-areas';
@@ -26,6 +27,15 @@ export function AreaNav({
   inboxCount?: number | undefined;
 }) {
   const areas = workspaceAreas();
+  const router = useRouter({ warn: false });
+  const preload = (area: ShellArea) => {
+    if (!router?.preloadRoute || active === area) return;
+    if (area === 'agent') void router.preloadRoute({ to: '/agent' }).catch(() => undefined);
+    else if (area === 'knowledge') void router.preloadRoute({ to: '/' }).catch(() => undefined);
+    else if (area === 'captures') void router.preloadRoute({ to: '/captures' }).catch(() => undefined);
+    else if (area === 'blog') void router.preloadRoute({ to: '/publishing' }).catch(() => undefined);
+    else if (area === 'settings') void router.preloadRoute({ to: '/settings' }).catch(() => undefined);
+  };
   return (
     <nav aria-label="主导航" className="grid shrink-0 gap-0.5">
       {areas.map(({ area, href, label, icon: Icon }) => (
@@ -34,6 +44,8 @@ export function AreaNav({
           href={href}
           aria-current={active === area ? 'page' : undefined}
           className={cn(sidebarLinkClass)}
+          onMouseEnter={() => preload(area)}
+          onFocus={() => preload(area)}
           onClick={event => navigateFromLink(event, href, onNavigate)}
         >
           <Icon size={16} className="shrink-0" aria-hidden="true" />

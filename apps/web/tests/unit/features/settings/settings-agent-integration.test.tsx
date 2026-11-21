@@ -9,6 +9,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
   useBlocker: () => undefined,
   useNavigate: () => vi.fn(),
+  useRouter: () => undefined,
 }));
 vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
   createPersonalAgentApi: () => ({

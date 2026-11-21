@@ -1,6 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { workspaceContentQueryRoots } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
@@ -13,6 +13,8 @@ import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
 import { applyTaskEvent, retainActivity, type TaskSnapshot } from './task-stream';
+
+const activeTaskStatuses = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>(resolve => {
@@ -39,11 +41,31 @@ export function usePersonalAgent(
   const skillsApi = useMemo(() => createAgentSkillsApi(backend, authenticatedFetch, origin), [backend, origin]);
   const cache = useQueryClient();
   const scope = ['personal-agent', origin, owner] as const;
+
+  const selectionKey = JSON.stringify([
+    'dontskb:personal-agent-selected:v1',
+    origin,
+    owner,
+    ...(selectionContext ? [selectionContext] : []),
+  ]);
+  const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
+  const [savedConversationId, select] = useState<string | null>(null);
+  const conversationId = routeConversationId ?? (restoredSelectionKey === selectionKey ? savedConversationId : null);
+  const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
+  const [snapshotScope, setSnapshotScope] = useState<string | null>(null);
+  const hasActiveSnapshotTask = Boolean(
+    snapshotScope === selectionKey &&
+      snapshot?.conversation.id === conversationId &&
+      snapshot.tasks.some(task => activeTaskStatuses.has(task.status)),
+  );
   const list = useQuery({
     queryKey: [...scope, 'conversations'],
     queryFn: ({ signal }) => api.list(signal),
     enabled: !!owner,
-    refetchInterval: 15000,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: query =>
+      hasActiveSnapshotTask || query.state.data?.some(item => item.attention.length > 0) ? 15000 : false,
     refetchIntervalInBackground: false,
   });
   const catalog = useQuery({
@@ -62,15 +84,6 @@ export function usePersonalAgent(
     enabled: !!owner,
   });
 
-  const selectionKey = JSON.stringify([
-    'dontskb:personal-agent-selected:v1',
-    origin,
-    owner,
-    ...(selectionContext ? [selectionContext] : []),
-  ]);
-  const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
-  const [savedConversationId, select] = useState<string | null>(null);
-  const conversationId = routeConversationId ?? (restoredSelectionKey === selectionKey ? savedConversationId : null);
   const modelQueryKey = [...scope, 'conversation-model', conversationId] as const;
   const conversationModel = useQuery({
     queryKey: modelQueryKey,
@@ -80,7 +93,10 @@ export function usePersonalAgent(
       return known && (!fresh || known.revision > fresh.revision) ? known : fresh;
     },
     enabled: !!owner && !!conversationId,
-    refetchInterval: 5000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: false,
+    refetchIntervalInBackground: false,
   });
   const [modelBusy, setModelBusy] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
@@ -98,8 +114,6 @@ export function usePersonalAgent(
       'operationId' in item.body &&
       'selection' in item.body,
   )?.body;
-  const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
-  const [snapshotScope, setSnapshotScope] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,11 +130,11 @@ export function usePersonalAgent(
   }
   const scopeGeneration = currentScope.current.generation;
   const [stateGeneration, setStateGeneration] = useState(scopeGeneration);
-  function beginAction() {
+  const beginAction = useCallback(() => {
     const generation = currentScope.current.generation;
     const action = ++currentScope.current.action;
     return () => currentScope.current.generation === generation && currentScope.current.action === action;
-  }
+  }, []);
   function selectConversation(id: string | null) {
     selection.current = id;
     if (owner) {
@@ -432,65 +446,79 @@ export function usePersonalAgent(
     !!catalog.data,
     conversationModel.data !== undefined,
   ]);
-  async function cancel(id: string) {
-    const isCurrentAction = beginAction();
-    setBusy(true);
-    try {
-      await api.cancel(id);
-      if (isCurrentAction()) setReconnect(value => value + 1);
-    } catch {
-      if (isCurrentAction()) setError('停止请求尚未确认，请重试。');
-    } finally {
-      if (isCurrentAction()) setBusy(false);
-    }
-  }
-  async function taskAction(
-    task: { id: string; goalRevision: number },
-    kind: 'resume' | 'edit',
-    instruction?: string,
-  ): Promise<ActionOutcome> {
-    const isCurrentAction = beginAction();
-    const key = JSON.stringify(['dontskb:agent-action:v1', origin, owner, task.id, kind, task.goalRevision]);
-    setBusy(true);
-    setError(null);
-    try {
-      const previous = localStorage.getItem(key);
-      const action = previous
-        ? (JSON.parse(previous) as { operationId: string; instruction?: string })
-        : { operationId: crypto.randomUUID(), instruction };
-      if (kind === 'edit' && previous && action.instruction !== instruction) {
-        setError('上次编辑尚未确认，请先核实原输入。');
-        return 'unknown';
+  const cancel = useCallback(
+    async (id: string) => {
+      const isCurrentAction = beginAction();
+      setBusy(true);
+      try {
+        await api.cancel(id);
+        if (isCurrentAction()) setReconnect(value => value + 1);
+      } catch {
+        if (isCurrentAction()) setError('停止请求尚未确认，请重试。');
+      } finally {
+        if (isCurrentAction()) setBusy(false);
       }
-      localStorage.setItem(key, JSON.stringify(action));
-      if (kind === 'resume') await api.resume(task.id, action.operationId, task.goalRevision);
-      else await api.edit(task.id, action.operationId, task.goalRevision, action.instruction ?? '');
-      localStorage.removeItem(key);
-      if (isCurrentAction()) setReconnect(value => value + 1);
-      return 'acknowledged';
-    } catch (error) {
-      if (!isCurrentAction()) return definitelyRejected(error) ? 'rejected' : 'unknown';
-      if (definitelyRejected(error)) {
+    },
+    [api, beginAction],
+  );
+  const taskAction = useCallback(
+    async (
+      task: { id: string; goalRevision: number },
+      kind: 'resume' | 'edit',
+      instruction?: string,
+    ): Promise<ActionOutcome> => {
+      const isCurrentAction = beginAction();
+      const key = JSON.stringify(['dontskb:agent-action:v1', origin, owner, task.id, kind, task.goalRevision]);
+      setBusy(true);
+      setError(null);
+      try {
+        const previous = localStorage.getItem(key);
+        const action = previous
+          ? (JSON.parse(previous) as { operationId: string; instruction?: string })
+          : { operationId: crypto.randomUUID(), instruction };
+        if (kind === 'edit' && previous && action.instruction !== instruction) {
+          setError('上次编辑尚未确认，请先核实原输入。');
+          return 'unknown';
+        }
+        localStorage.setItem(key, JSON.stringify(action));
+        if (kind === 'resume') await api.resume(task.id, action.operationId, task.goalRevision);
+        else await api.edit(task.id, action.operationId, task.goalRevision, action.instruction ?? '');
         localStorage.removeItem(key);
-        setError('服务器明确拒绝了操作，请重新同步后检查任务状态。');
-        return 'rejected';
-      } else setError('操作尚未确认，请重试核实。');
-      return 'unknown';
-    } finally {
-      if (isCurrentAction()) setBusy(false);
-    }
-  }
-  function pendingEdit(task: { id: string; goalRevision: number }): string | null {
-    try {
-      const saved = localStorage.getItem(
-        JSON.stringify(['dontskb:agent-action:v1', origin, owner, task.id, 'edit', task.goalRevision]),
-      );
-      const record = saved ? JSON.parse(saved) : null;
-      return typeof record?.instruction === 'string' ? record.instruction : null;
-    } catch {
-      return null;
-    }
-  }
+        if (isCurrentAction()) setReconnect(value => value + 1);
+        return 'acknowledged';
+      } catch (error) {
+        if (!isCurrentAction()) return definitelyRejected(error) ? 'rejected' : 'unknown';
+        if (definitelyRejected(error)) {
+          localStorage.removeItem(key);
+          setError('服务器明确拒绝了操作，请重新同步后检查任务状态。');
+          return 'rejected';
+        } else setError('操作尚未确认，请重试核实。');
+        return 'unknown';
+      } finally {
+        if (isCurrentAction()) setBusy(false);
+      }
+    },
+    [api, beginAction, origin, owner],
+  );
+  const pendingEdit = useCallback(
+    (task: { id: string; goalRevision: number }): string | null => {
+      try {
+        const saved = localStorage.getItem(
+          JSON.stringify(['dontskb:agent-action:v1', origin, owner, task.id, 'edit', task.goalRevision]),
+        );
+        const record = saved ? JSON.parse(saved) : null;
+        return typeof record?.instruction === 'string' ? record.instruction : null;
+      } catch {
+        return null;
+      }
+    },
+    [origin, owner],
+  );
+  const refreshAfterWrite = useCallback(() => {
+    setReconnect(value => value + 1);
+    void cache.invalidateQueries({ predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])) });
+  }, [cache]);
+  const retry = useCallback(() => setReconnect(value => value + 1), []);
   return {
     owner,
     origin,
@@ -525,11 +553,8 @@ export function usePersonalAgent(
     material: api.material,
     proposalApi: api,
     approvalScope: JSON.stringify([origin, owner]),
-    refreshAfterWrite: () => {
-      setReconnect(value => value + 1);
-      void cache.invalidateQueries({ predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])) });
-    },
+    refreshAfterWrite,
     searchContext: api.searchContext,
-    retry: () => setReconnect(value => value + 1),
+    retry,
   };
 }

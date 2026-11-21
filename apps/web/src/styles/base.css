@@ -1,5 +1,4 @@
 @layer theme, base, components, utilities;
-@import "./workspace-transitions.css";
 @layer base {
   * {
     box-sizing: border-box;
@@ -17,7 +16,6 @@
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
   }
   ::selection {
     background: var(--kb-tint);

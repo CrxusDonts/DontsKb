@@ -313,3 +313,99 @@ it('distinguishes a valid identified delta, a sequence gap and a missing identit
     }
   }).rejects.toThrow(TaskResyncRequired);
 });
+
+it('preserves object identity for unchanged historical tasks during streaming updates', () => {
+  const historyActivity: TaskEvent = {
+    ...event,
+    eventId: 'hist-activity',
+    taskId: 'history',
+    sequence: 1,
+    kind: 'thinking_delta',
+    payload: { text: '历史思考' },
+  };
+  const historyTask = {
+    ...task,
+    id: 'history',
+    status: 'completed' as const,
+    answer: '历史回答',
+    activityEvents: [historyActivity],
+  };
+  const streamingTask = {
+    ...task,
+    id: 'live-task',
+    status: 'running' as const,
+    currentMessageId: 'live',
+    currentText: '第一段',
+  };
+  const initial: TaskSnapshot = {
+    ...snapshot,
+    sequence: 2,
+    tasks: [historyTask, streamingTask],
+  };
+  const afterDelta = applyTaskEvent(initial, {
+    ...event,
+    taskId: 'live-task',
+    sequence: 3,
+    payload: { messageId: 'live', text: '第二段' },
+  });
+  const retained = retainActivity(afterDelta, initial);
+
+  expect(retained.tasks[0]).toBe(historyTask);
+  expect(retained.tasks[0]?.activityEvents).toBe(historyTask.activityEvents);
+  expect(retained.tasks[1]).not.toBe(streamingTask);
+  expect(retained.tasks[1]?.currentText).toBe('第一段第二段');
+
+  // Even when a fresh snapshot clones a historical task with equivalent fields, reuse the previous reference.
+  const { activityEvents: _removed, ...historyWithoutActivity } = historyTask;
+  const equivalentClone: TaskSnapshot = {
+    ...retained,
+    sequence: 4,
+    tasks: [historyWithoutActivity, retained.tasks[1]!],
+  };
+  const merged = retainActivity(equivalentClone, retained);
+  expect(merged.tasks[0]).toBe(historyTask);
+  expect(merged.tasks[0]?.activityEvents).toBe(historyTask.activityEvents);
+});
+
+it('keeps newer closedMessages when multiple message_closed events arrive', () => {
+  const base: TaskSnapshot = {
+    ...snapshot,
+    sequence: 2,
+    tasks: [{ ...task, currentMessageId: 'm1', currentText: '第一条' }],
+  };
+  const closed1 = retainActivity(
+    applyTaskEvent(base, {
+      ...event,
+      eventId: 'c1',
+      sequence: 3,
+      kind: 'message_closed',
+      payload: { messageId: 'm1' },
+    }),
+    base,
+  );
+  const delta2 = retainActivity(
+    applyTaskEvent(closed1, {
+      ...event,
+      eventId: 'd2',
+      sequence: 4,
+      kind: 'message_delta',
+      payload: { messageId: 'm2', text: '第二条' },
+    }),
+    closed1,
+  );
+  const closed2 = retainActivity(
+    applyTaskEvent(delta2, {
+      ...event,
+      eventId: 'c2',
+      sequence: 5,
+      kind: 'message_closed',
+      payload: { messageId: 'm2' },
+    }),
+    delta2,
+  );
+
+  expect(closed2.tasks[0]?.closedMessages).toEqual([
+    { id: 'm1', text: '第一条' },
+    { id: 'm2', text: '第二条' },
+  ]);
+});

@@ -81,7 +81,7 @@ export function WorkspacePane({
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          <header className="kb-glass shrink-0 border-b border-kb-line">
+          <header className="shrink-0 border-b border-kb-line bg-kb-surface">
             <div className="flex min-h-[46px] min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5">
               <TabsList aria-label="工作台视图" variant="pill" className="shrink-0">
                 <TabsTrigger value="outputs" className="px-2.5 text-xs">

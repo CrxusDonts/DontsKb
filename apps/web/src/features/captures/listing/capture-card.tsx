@@ -8,12 +8,12 @@ import {
   ArrowUpRight as ArrowUpRightIcon,
   FileText,
   Image as ImageIcon,
-  Link as LinkIcon,
   Link2,
+  Link as LinkIcon,
   StickyNote,
   Trash2,
 } from 'lucide-react';
-import { type MouseEvent, useId, useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, memo, useId, useLayoutEffect, useRef } from 'react';
 import { useProtectedImage } from '../../assets/asset-content';
 import type { Capture, CaptureFilters } from '../capture-api';
 import { captureCardCopy, captureSourceLabels } from './capture-copy';
@@ -66,27 +66,60 @@ function hostMonogram(hostname: string | null): string | null {
   return char ? char.toUpperCase() : null;
 }
 
-export function CaptureCard({
+const EMPTY_FILTERS: CaptureFilters = {};
+
+export interface CaptureCardProps {
+  capture: Capture;
+  current?: boolean;
+  selection?:
+    | {
+        checked: boolean;
+        anyChecked: boolean;
+        disabled: boolean;
+        limitReached?: boolean;
+        onToggle: (id: string) => void;
+      }
+    | undefined;
+  filters?: CaptureFilters;
+  onOpen?: (id: string) => void;
+  onInspect?: ((capture: Capture) => void) | undefined;
+  onTagClick?: ((tag: string) => void) | undefined;
+  quickActions?: CaptureQuickActions | undefined;
+}
+
+function areCaptureCardPropsEqual(prev: CaptureCardProps, next: CaptureCardProps): boolean {
+  if (
+    prev.capture !== next.capture ||
+    prev.current !== next.current ||
+    prev.filters !== next.filters ||
+    prev.onOpen !== next.onOpen ||
+    prev.onInspect !== next.onInspect ||
+    prev.onTagClick !== next.onTagClick ||
+    prev.quickActions !== next.quickActions
+  ) {
+    return false;
+  }
+  if (prev.selection === next.selection) return true;
+  if (!prev.selection || !next.selection) return false;
+  return (
+    prev.selection.checked === next.selection.checked &&
+    prev.selection.anyChecked === next.selection.anyChecked &&
+    prev.selection.disabled === next.selection.disabled &&
+    prev.selection.limitReached === next.selection.limitReached &&
+    prev.selection.onToggle === next.selection.onToggle
+  );
+}
+
+export const CaptureCard = memo(function CaptureCard({
   capture,
-  filters = {},
+  filters = EMPTY_FILTERS,
   onOpen,
   onInspect,
   onTagClick,
   quickActions,
   current = false,
   selection,
-}: {
-  capture: Capture;
-  current?: boolean;
-  selection?:
-    | { checked: boolean; anyChecked: boolean; disabled: boolean; limitReached?: boolean; onToggle: () => void }
-    | undefined;
-  filters?: CaptureFilters;
-  onOpen?: () => void;
-  onInspect?: ((capture: Capture) => void) | undefined;
-  onTagClick?: ((tag: string) => void) | undefined;
-  quickActions?: CaptureQuickActions | undefined;
-}) {
+}: CaptureCardProps) {
   const limitId = useId();
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (value !== undefined) search.set(key, String(value));
@@ -149,7 +182,7 @@ export function CaptureCard({
     }
     if (!router || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    onOpen?.();
+    onOpen?.(capture.id);
     void router.navigate({ to: '/captures/$captureId', params: { captureId: capture.id }, search: filters });
   };
 
@@ -198,7 +231,7 @@ export function CaptureCard({
               aria-describedby={selection.limitReached ? limitId : undefined}
               checked={selection.checked}
               disabled={selection.disabled}
-              onCheckedChange={selection.onToggle}
+              onCheckedChange={() => selection.onToggle(capture.id)}
             />
             {selection.limitReached ? (
               <span className="sr-only" id={limitId}>
@@ -221,7 +254,11 @@ export function CaptureCard({
                 ref={previewRef}
               >
                 {capture.previewImageAssetId ? (
-                  <div className="size-full" data-testid="capture-media" aria-busy={capture.previewStatus === 'pending'}>
+                  <div
+                    className="size-full"
+                    data-testid="capture-media"
+                    aria-busy={capture.previewStatus === 'pending'}
+                  >
                     <CaptureImage key={capture.previewImageAssetId} assetId={capture.previewImageAssetId} />
                   </div>
                 ) : monogram ? (
@@ -271,7 +308,9 @@ export function CaptureCard({
             </div>
           ) : capture.kind === 'quote' ? (
             <div className="min-w-0 flex-1" ref={previewRef}>
-              {hasExplicitTitle && <h2 className="m-0 mb-1 truncate text-[13px] font-semibold leading-5">{copy.title}</h2>}
+              {hasExplicitTitle && (
+                <h2 className="m-0 mb-1 truncate text-[13px] font-semibold leading-5">{copy.title}</h2>
+              )}
               <div className="border-l-2 border-kb-primary/45 pl-2.5">
                 <p className="m-0 line-clamp-3 whitespace-pre-wrap text-[12.5px] leading-[19px] text-kb-fg">
                   {capture.rawText.trim() || copy.summary}
@@ -338,7 +377,9 @@ export function CaptureCard({
       </div>
 
       {/* Meta, linked pages & tags row (siblings of detail link, never nested in <a>) */}
-      <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] leading-[18px] text-kb-fg-faint ${selection ? 'pl-[26px]' : ''}`}>
+      <div
+        className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] leading-[18px] text-kb-fg-faint ${selection ? 'pl-[26px]' : ''}`}
+      >
         <span className="truncate">
           {hostname ? `${hostname} · ` : ''}
           {captureSourceLabels[capture.source]} · <time dateTime={capture.createdAt}>{time}</time>
@@ -469,4 +510,4 @@ export function CaptureCard({
       )}
     </article>
   );
-}
+}, areCaptureCardPropsEqual);

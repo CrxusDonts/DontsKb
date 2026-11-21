@@ -1,9 +1,11 @@
-import type { ComponentProps } from 'react';
-import { AgentPanel } from '../personal-agent/agent-panel';
+import { type ComponentProps, lazy, Suspense } from 'react';
 import { useAccountProfile } from '../auth/use-account-profile';
+import type { AgentPanel } from '../personal-agent/agent-panel';
 import { AccountMenu } from './account-menu';
 import type { ShellLayoutAction } from './shell-layout-state';
 import { useShellShortcuts } from './use-shell-shortcuts';
+
+const LazyAgentPanel = lazy(() => import('../personal-agent/agent-panel').then(m => ({ default: m.AgentPanel })));
 
 export function ShellAccountMenu(props: {
   onSettings: () => void;
@@ -55,5 +57,10 @@ export function useWorkspaceShortcuts(options: {
 }
 
 export function ShellAgentPanel({ visible, ...props }: ComponentProps<typeof AgentPanel> & { visible: boolean }) {
-  return visible ? <AgentPanel {...props} /> : null;
+  if (!visible) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyAgentPanel {...props} />
+    </Suspense>
+  );
 }

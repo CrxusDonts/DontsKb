@@ -81,7 +81,9 @@ function fixture(width = 1280, loading = false) {
 const user = userEvent.setup();
 async function openMore() {
   await user.click(screen.getByRole('button', { name: '更多页面操作' }));
-  return within(screen.getByRole('dialog', { name: '更多页面操作' }));
+  const menu = within(await screen.findByRole('dialog', { name: '更多页面操作' }));
+  await menu.findByRole('button', { name: '历史版本' });
+  return menu;
 }
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
@@ -107,7 +109,7 @@ beforeEach(() => {
 it('opens history in details and navigates to the shortcut settings category', async () => {
   fixture();
   await userEvent.click((await openMore()).getByRole('button', { name: '历史版本' }));
-  expect(screen.getByRole('tab', { name: '历史' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByRole('tab', { name: '历史' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByText('版本记录')).toBeVisible();
   await userEvent.click((await openMore()).getByRole('button', { name: '键盘快捷键' }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/settings?section=shortcuts&returnTo=%2F' }));
@@ -232,7 +234,7 @@ it('runs the shortcuts command after closing the command palette', async () => {
   fixture();
   navigate.mockClear();
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-  const palette = screen.getByRole('dialog', { name: '命令面板' });
+  const palette = await screen.findByRole('dialog', { name: '命令面板' });
   await userEvent.type(within(palette).getByRole('combobox'), '键盘快捷键');
   await userEvent.click(await screen.findByRole('option', { name: /键盘快捷键/ }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/settings?section=shortcuts&returnTo=%2F' }));

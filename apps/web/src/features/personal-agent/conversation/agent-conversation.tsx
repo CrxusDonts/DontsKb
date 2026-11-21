@@ -13,13 +13,14 @@ import {
   Sparkles,
   SpellCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
+import type { PersonalTask } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
@@ -458,23 +459,69 @@ function AgentConversationContent({
       text: '把这张收集卡片整理成一篇文章。',
     });
   }
-  async function loadCapture(captureId: string) {
-    const capture = await createCaptureApi(backend).get?.(captureId);
-    if (!capture) throw new Error('当前卡片无法读取。');
-    return capture;
-  }
-  async function restartCapture(captureId: string, text: string, providedText: string | undefined, autoSend: boolean) {
-    if (!agent.conversationId) return;
-    const capture = await loadCapture(captureId);
-    const workflow: AgentDocumentWorkflow = {
-      type: 'organize_capture',
-      captureId,
-      captureRevision: capture.revision,
-      sourceMode: providedText ? 'provided_text' : 'auto',
-      ...(providedText ? { providedText } : {}),
-    };
-    setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, workflow, text, autoSend });
-  }
+  const onOpenWorkspaceOutputRef = useRef(onOpenWorkspaceOutput);
+  onOpenWorkspaceOutputRef.current = onOpenWorkspaceOutput;
+  const onOpenWorkspaceFilesRef = useRef(onOpenWorkspaceFiles);
+  onOpenWorkspaceFilesRef.current = onOpenWorkspaceFiles;
+  const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
+  onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
+  const beforeConfirmRef = useRef(beforeConfirm);
+  beforeConfirmRef.current = beforeConfirm;
+  const handleOpenWorkspaceOutput = useCallback((taskId: string, outputId: string) => {
+    onOpenWorkspaceOutputRef.current?.(taskId, outputId);
+  }, []);
+  const handleOpenWorkspaceFiles = useCallback((taskId: string) => {
+    onOpenWorkspaceFilesRef.current?.(taskId);
+  }, []);
+  const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
+    onOpenWorkspaceFileRef.current?.(taskId, filePath);
+  }, []);
+  const handleBeforeConfirm = useCallback((id: string) => beforeConfirmRef.current!(id), []);
+  const loadCapture = useCallback(
+    async (captureId: string) => {
+      const capture = await createCaptureApi(backend).get?.(captureId);
+      if (!capture) throw new Error('当前卡片无法读取。');
+      return capture;
+    },
+    [backend],
+  );
+  const handleRestartCapture = useCallback(
+    async (task: PersonalTask, providedText?: string) => {
+      const captureId = task.workflow?.captureId;
+      const currentConversationId = latestConversationIdRef.current;
+      if (!captureId || !currentConversationId) return;
+      const capture = await loadCapture(captureId);
+      const workflow: AgentDocumentWorkflow = {
+        type: 'organize_capture',
+        captureId,
+        captureRevision: capture.revision,
+        sourceMode: providedText ? 'provided_text' : 'auto',
+        ...(providedText ? { providedText } : {}),
+      };
+      setStarter({
+        id: crypto.randomUUID(),
+        conversationId: currentConversationId,
+        workflow,
+        text: task.goal,
+        autoSend: (task.outcome?.blocker ?? task.blocker) !== 'proposal_rejected',
+      });
+    },
+    [loadCapture],
+  );
+  const handleReadCaptureText = useCallback(
+    async (captureId: string) => {
+      const capture = await loadCapture(captureId);
+      const raw = capture.rawText.trim();
+      return capture.kind === 'link' && /^https?:\/\/\S+$/i.test(raw) ? '' : raw;
+    },
+    [loadCapture],
+  );
+  const handleAdjust = useCallback((text: string) => {
+    const currentConversationId = latestConversationIdRef.current;
+    if (currentConversationId) {
+      setStarter({ id: crypto.randomUUID(), conversationId: currentConversationId, text, append: true });
+    }
+  }, []);
   const heroSuggestions = currentCaptures?.length
     ? [
         {
@@ -713,14 +760,14 @@ function AgentConversationContent({
                 <TaskRow
                   key={task.id}
                   task={task}
-                  onOpenWorkspaceOutput={
-                    onOpenWorkspaceOutput ? outputId => onOpenWorkspaceOutput(task.id, outputId) : undefined
+                  onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
+                  onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
+                  onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+                  activeWorkspaceOutputId={
+                    activeWorkspaceOutputId && task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
+                      ? activeWorkspaceOutputId
+                      : undefined
                   }
-                  onOpenWorkspaceFiles={onOpenWorkspaceFiles ? () => onOpenWorkspaceFiles(task.id) : undefined}
-                  onOpenWorkspaceFile={
-                    onOpenWorkspaceFile ? filePath => onOpenWorkspaceFile(task.id, filePath) : undefined
-                  }
-                  activeWorkspaceOutputId={activeWorkspaceOutputId}
                   isLatest={index === tasks.length - 1}
                   busy={agent.busy}
                   cancel={agent.cancel}
@@ -730,31 +777,10 @@ function AgentConversationContent({
                   proposalApi={agent.proposalApi}
                   approvalScope={agent.approvalScope}
                   refreshAfterWrite={agent.refreshAfterWrite}
-                  beforeConfirm={beforeConfirm}
-                  onRestartCapture={
-                    task.workflow?.captureId
-                      ? text =>
-                          restartCapture(
-                            task.workflow!.captureId!,
-                            task.goal,
-                            text,
-                            (task.outcome?.blocker ?? task.blocker) !== 'proposal_rejected',
-                          )
-                      : undefined
-                  }
-                  onReadCaptureText={
-                    task.workflow?.captureId
-                      ? async () => {
-                          const capture = await loadCapture(task.workflow!.captureId!);
-                          const raw = capture.rawText.trim();
-                          return capture.kind === 'link' && /^https?:\/\/\S+$/i.test(raw) ? '' : raw;
-                        }
-                      : undefined
-                  }
-                  onAdjust={text => {
-                    if (agent.conversationId)
-                      setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, text, append: true });
-                  }}
+                  beforeConfirm={beforeConfirm ? handleBeforeConfirm : undefined}
+                  onRestartCapture={task.workflow?.captureId ? handleRestartCapture : undefined}
+                  onReadCaptureText={task.workflow?.captureId ? handleReadCaptureText : undefined}
+                  onAdjust={handleAdjust}
                 />
               ))
             ) : isPageHeroEmpty ? (

@@ -16,10 +16,13 @@ import {
   type ComponentProps,
   createContext,
   isValidElement,
+  memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -397,7 +400,17 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
 function MaterialImage({ alt }: ComponentProps<'img'>) {
   return <span>[图片：{alt || '未加载'}]</span>;
 }
-export function TaskMessage({
+type MarkdownNode = { type: string; url?: string; identifier?: string; children?: MarkdownNode[] };
+const NOOP = () => {};
+function transformMaterialUrl(url: string) {
+  return url.startsWith(prefix) ? url : defaultUrlTransform(url);
+}
+const markdownComponents = {
+  img: MaterialImage,
+  a: MaterialLink,
+  pre: MarkdownCodeBlock,
+};
+export const TaskMessage = memo(function TaskMessage({
   task,
   busy,
   pending,
@@ -434,10 +447,12 @@ export function TaskMessage({
   const [editing, setEditing] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
   const restoreEditFocus = useRef(false);
-  function closeEdit() {
+  const closeEdit = useCallback(() => {
     restoreEditFocus.current = true;
     setEditing(false);
-  }
+  }, []);
+  const openEdit = useCallback(() => setEditing(true), []);
+  const closeSelected = useCallback(() => setSelected(null), []);
   useEffect(() => {
     if (editing) restoreEditFocus.current = true;
     setEditing(false);
@@ -460,52 +475,67 @@ export function TaskMessage({
         (active && task.currentText !== undefined && task.currentAction && task.currentAction !== 'model')
           ? ''
           : (task.currentText ?? '')));
-  const numbers = new Map<string, number>();
-  // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
-  // links (including reference links), so code fences never consume citation numbers.
-  type Node = { type: string; url?: string; identifier?: string; children?: Node[] };
-  const content = Markdown({
-    children: text,
-    skipHtml: true,
-    remarkPlugins: [
-      remarkGfm,
-      readableParagraphs,
-      () => (tree: Node) => {
-        const definitions = new Map<string, string>();
-        function visit(node: Node, fn: (node: Node) => void) {
-          fn(node);
-          node.children?.forEach(child => visit(child, fn));
-        }
-        visit(tree, node => {
-          if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
-        });
-        visit(tree, node => {
-          const url =
-            node.type === 'link'
-              ? node.url
-              : node.type === 'linkReference'
-                ? definitions.get(node.identifier ?? '')
-                : undefined;
-          if (!url?.startsWith(prefix)) return;
-          const id = url.slice(prefix.length);
-          if (task.materials.some(m => m.id === id) && !numbers.has(id)) numbers.set(id, numbers.size + 1);
-        });
-      },
-    ],
-    urlTransform: url => (url.startsWith(prefix) ? url : defaultUrlTransform(url)),
-    components: {
-      img: MaterialImage,
-      a: MaterialLink,
-      pre: MarkdownCodeBlock,
-    },
-  });
-  const ordered = [...task.materials].sort((a, b) => (numbers.get(a.id) ?? Infinity) - (numbers.get(b.id) ?? Infinity));
-  for (const material of ordered) if (!numbers.has(material.id)) numbers.set(material.id, numbers.size + 1);
-  const deliverableOutputs = (task.workspaceOutputs ?? []).filter(output =>
-    isPrimaryDeliverableOutput({
-      role: output.role,
-      sourceKind: output.sourceKind,
-    }),
+  const { content, numbers, ordered } = useMemo(() => {
+    const nextNumbers = new Map<string, number>();
+    const materialIds = new Set(task.materials.map(m => m.id));
+    // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
+    // links (including reference links), so code fences never consume citation numbers.
+    const rendered = text
+      ? Markdown({
+          children: text,
+          skipHtml: true,
+          remarkPlugins: [
+            remarkGfm,
+            readableParagraphs,
+            () => (tree: MarkdownNode) => {
+              const definitions = new Map<string, string>();
+              function visit(node: MarkdownNode, fn: (node: MarkdownNode) => void) {
+                fn(node);
+                node.children?.forEach(child => visit(child, fn));
+              }
+              visit(tree, node => {
+                if (node.type === 'definition' && node.identifier && node.url) {
+                  definitions.set(node.identifier, node.url);
+                }
+              });
+              visit(tree, node => {
+                const url =
+                  node.type === 'link'
+                    ? node.url
+                    : node.type === 'linkReference'
+                      ? definitions.get(node.identifier ?? '')
+                      : undefined;
+                if (!url?.startsWith(prefix)) return;
+                const id = url.slice(prefix.length);
+                if (materialIds.has(id) && !nextNumbers.has(id)) nextNumbers.set(id, nextNumbers.size + 1);
+              });
+            },
+          ],
+          urlTransform: transformMaterialUrl,
+          components: markdownComponents,
+        })
+      : null;
+    const nextOrdered = [...task.materials].sort(
+      (a, b) => (nextNumbers.get(a.id) ?? Infinity) - (nextNumbers.get(b.id) ?? Infinity),
+    );
+    for (const material of nextOrdered) {
+      if (!nextNumbers.has(material.id)) nextNumbers.set(material.id, nextNumbers.size + 1);
+    }
+    return { content: rendered, numbers: nextNumbers, ordered: nextOrdered };
+  }, [text, task.materials]);
+  const citationContextValue = useMemo(
+    () => ({ numbers, materials: task.materials, open: setSelected }),
+    [numbers, task.materials],
+  );
+  const deliverableOutputs = useMemo(
+    () =>
+      (task.workspaceOutputs ?? []).filter(output =>
+        isPrimaryDeliverableOutput({
+          role: output.role,
+          sourceKind: output.sourceKind,
+        }),
+      ),
+    [task.workspaceOutputs],
   );
   const sources = ordered.length > 0 && (
     <TaskSources ordered={ordered} numbers={numbers} onOpen={setSelected} hasText={!!text} />
@@ -587,11 +617,11 @@ export function TaskMessage({
           status={task.status}
           blocker={task.outcome?.blocker ?? task.blocker}
           busy={busy}
-          cancel={() => cancel?.()}
+          cancel={cancel ?? NOOP}
           resume={resume}
           workflow={task.workflow}
           recovery={recovery}
-          onEdit={() => setEditing(true)}
+          onEdit={openEdit}
           compact={!!text || deliverableOutputs.length > 0}
         />
       )}
@@ -612,9 +642,7 @@ export function TaskMessage({
               data-streaming={active}
               className="min-w-0 max-w-[70ch] break-words text-[15px] leading-7 sm:text-base [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-subtle [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-primary"
             >
-              <CitationContext.Provider value={{ numbers, materials: task.materials, open: setSelected }}>
-                {content}
-              </CitationContext.Provider>
+              <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
               {active && (
                 <span
                   aria-label="正在输出"
@@ -685,14 +713,8 @@ export function TaskMessage({
         )}
       </div>
       {selected && (
-        <MaterialViewer
-          key={selected}
-          taskId={task.id}
-          materialId={selected}
-          read={read}
-          close={() => setSelected(null)}
-        />
+        <MaterialViewer key={selected} taskId={task.id} materialId={selected} read={read} close={closeSelected} />
       )}
     </>
   );
-}
+});

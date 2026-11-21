@@ -1,11 +1,10 @@
-import { createEmptyDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
-import { PageCreation } from './page-creation';
 import { type DocumentApi, useDocumentApi } from '../use-document';
+import { PageCreation } from './page-creation';
 
 export { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
 
@@ -22,6 +21,7 @@ export async function createPage({
   parentId: string | null;
   navigate: (documentId: string) => Promise<void>;
 }) {
+  const { createEmptyDocument } = await import('@dontskb/editor');
   const document = await intent.create(api, {
     title: '未命名页面',
     content: createEmptyDocument(crypto.randomUUID()),

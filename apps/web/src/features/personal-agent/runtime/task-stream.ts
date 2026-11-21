@@ -206,23 +206,73 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
   };
 }
 
+function mergeActivityEvents(
+  oldEvents: TaskEvent[] | undefined,
+  nextEvents: TaskEvent[] | undefined,
+): TaskEvent[] | undefined {
+  if (!oldEvents?.length) return nextEvents;
+  if (!nextEvents?.length) return oldEvents;
+  if (oldEvents === nextEvents) return oldEvents;
+  const merged = new Map<string, TaskEvent>();
+  for (const event of oldEvents) merged.set(event.eventId, event);
+  for (const event of nextEvents) merged.set(event.eventId, event);
+  const values = [...merged.values()];
+  if (values.length === oldEvents.length && values.every((event, index) => event === oldEvents[index])) {
+    return oldEvents;
+  }
+  if (values.length === nextEvents.length && values.every((event, index) => event === nextEvents[index])) {
+    return nextEvents;
+  }
+  return values;
+}
+
+function shallowEqualTask(a: PersonalTask, b: PersonalTask): boolean {
+  const left = a as unknown as Record<string, unknown>;
+  const right = b as unknown as Record<string, unknown>;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (!Object.hasOwn(right, key) || !Object.is(left[key], right[key])) return false;
+  }
+  return true;
+}
+
 /** Preserve only observed activity for this conversation when resynchronizing server state. */
 export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | null): TaskSnapshot {
   if (fresh.conversation.id !== previous?.conversation.id) return fresh;
-  return {
-    ...fresh,
-    tasks: fresh.tasks.map(task => {
-      const old = previous.tasks.find(item => item.id === task.id);
-      return {
-        ...task,
-        ...(old?.closedMessages ? { closedMessages: old.closedMessages } : {}),
-        ...(old?.sandboxCommands ? { sandboxCommands: old.sandboxCommands } : {}),
-        activityEvents: [
-          ...new Map(
-            [...(old?.activityEvents ?? []), ...(task.activityEvents ?? [])].map(event => [event.eventId, event]),
-          ).values(),
-        ],
-      };
-    }),
-  };
+  const previousById = new Map(previous.tasks.map(item => [item.id, item]));
+  let changed = false;
+  const tasks = fresh.tasks.map(task => {
+    const old = previousById.get(task.id);
+    if (!old) return task;
+    if (task === old) return old;
+    const closedMessages =
+      old.closedMessages && (!task.closedMessages || old.closedMessages.length > task.closedMessages.length)
+        ? old.closedMessages
+        : task.closedMessages;
+    const sandboxCommands =
+      old.sandboxCommands && (!task.sandboxCommands || old.sandboxCommands.length > task.sandboxCommands.length)
+        ? old.sandboxCommands
+        : task.sandboxCommands;
+    const activityEvents = mergeActivityEvents(old.activityEvents, task.activityEvents);
+    const merged: PersonalTask =
+      closedMessages === task.closedMessages &&
+      sandboxCommands === task.sandboxCommands &&
+      activityEvents === task.activityEvents
+        ? task
+        : {
+            ...task,
+            ...(closedMessages !== undefined ? { closedMessages } : {}),
+            ...(sandboxCommands !== undefined ? { sandboxCommands } : {}),
+            ...(activityEvents !== undefined ? { activityEvents } : {}),
+          };
+    if (shallowEqualTask(merged, old)) {
+      changed = true;
+      return old;
+    }
+    if (merged !== task) changed = true;
+    return merged;
+  });
+  return changed ? { ...fresh, tasks } : fresh;
 }

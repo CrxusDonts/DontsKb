@@ -334,7 +334,7 @@ it.each([
     } else if (entry === 'backlink') {
       const reveal = screen.queryByRole('button', { name: '展开页面详情' });
       if (reveal) await userEvent.click(reveal);
-      await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
+      await userEvent.click(await screen.findByRole('tab', { name: '反向链接' }));
       await userEvent.click(
         within(await screen.findByRole('list', { name: '反向链接' })).getByRole('button', { name: 'Backlink to B' }),
       );

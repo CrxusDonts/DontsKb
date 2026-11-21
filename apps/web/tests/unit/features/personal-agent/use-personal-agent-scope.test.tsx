@@ -1,7 +1,21 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ owner: 'first', snapshot: vi.fn(), backend: {}, submit: vi.fn(), resume: vi.fn() }));
+const state = vi.hoisted(() => ({
+  owner: 'first',
+  snapshot: vi.fn(),
+  backend: {},
+  submit: vi.fn(),
+  resume: vi.fn(),
+  queryClient: { invalidateQueries: vi.fn() },
+  queryOptions: [] as Array<{
+    queryKey: unknown[];
+    staleTime?: number;
+    refetchOnWindowFocus?: boolean;
+    refetchInterval?: number | false | ((query: { state: { data?: unknown } }) => number | false);
+    refetchIntervalInBackground?: boolean;
+  }>,
+}));
 vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => state.backend }));
 vi.mock('../../../../src/features/auth/auth-client', () => ({ authenticatedFetch: vi.fn() }));
 vi.mock('../../../../src/features/auth/account-scope', () => ({ useAccountId: () => state.owner }));
@@ -20,8 +34,11 @@ vi.mock('../../../../src/features/personal-agent/skills/agent-skills-api', () =>
   createAgentSkillsApi: () => ({}),
 }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ refetch: vi.fn() }),
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQuery: (options: (typeof state.queryOptions)[number]) => {
+    state.queryOptions.push(options);
+    return { refetch: vi.fn() };
+  },
+  useQueryClient: () => state.queryClient,
 }));
 
 import { usePersonalAgent } from '../../../../src/features/personal-agent/runtime/use-personal-agent';
@@ -29,6 +46,7 @@ import { usePersonalAgent } from '../../../../src/features/personal-agent/runtim
 beforeEach(() => {
   state.owner = 'first';
   state.snapshot.mockReset();
+  state.queryOptions.length = 0;
   localStorage.clear();
 });
 it('explains an initial read failure without claiming a previously running connection', async () => {
@@ -306,4 +324,55 @@ it('isolates capture selection from the global and other card conversations', as
   expect(view.result.current.snapshot).toBeNull();
   await waitFor(() => expect(view.result.current.selectionReady).toBe(true));
   expect(localStorage.getItem(globalKey)).toBe('global-conversation');
+});
+
+it('disables idle polling for conversation model and converges conversation list polling to active tasks only', async () => {
+  state.snapshot.mockResolvedValue({
+    conversation: { id: 'c' },
+    sequence: 1,
+    tasks: [{ id: 'done', status: 'completed' }],
+  });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
+
+  const modelOptions = [...state.queryOptions].reverse().find(opt => opt.queryKey.includes('conversation-model'));
+  expect(modelOptions?.refetchInterval).toBe(false);
+  expect(modelOptions?.refetchIntervalInBackground).toBe(false);
+  expect(modelOptions?.refetchOnWindowFocus).toBe(true);
+  expect(modelOptions?.staleTime).toBeGreaterThan(0);
+
+  const listOptions = [...state.queryOptions].reverse().find(opt => opt.queryKey.includes('conversations'));
+  expect(listOptions?.refetchIntervalInBackground).toBe(false);
+  expect(listOptions?.refetchOnWindowFocus).toBe(true);
+  expect(listOptions?.staleTime).toBeGreaterThan(0);
+  expect(typeof listOptions?.refetchInterval).toBe('function');
+  const intervalFn = listOptions?.refetchInterval as (query: { state: { data?: unknown } }) => number | false;
+  expect(intervalFn({ state: { data: [{ id: 'c', attention: [] }] } })).toBe(false);
+  expect(intervalFn({ state: { data: [{ id: 'c', attention: [{ kind: 'task', status: 'running' }] }] } })).toBe(15000);
+
+  const firstCancel = view.result.current.cancel;
+  const firstAction = view.result.current.taskAction;
+  const firstPendingEdit = view.result.current.pendingEdit;
+  const firstRefresh = view.result.current.refreshAfterWrite;
+
+  state.snapshot.mockResolvedValue({
+    conversation: { id: 'c' },
+    sequence: 2,
+    tasks: [{ id: 'running-task', status: 'running' }],
+  });
+  await act(async () => {
+    view.result.current.retry();
+  });
+  await waitFor(() => expect(view.result.current.snapshot?.sequence).toBe(2));
+
+  const activeListOptions = [...state.queryOptions].reverse().find(opt => opt.queryKey.includes('conversations'));
+  const activeIntervalFn = activeListOptions?.refetchInterval as (query: {
+    state: { data?: unknown };
+  }) => number | false;
+  expect(activeIntervalFn({ state: { data: [{ id: 'c', attention: [] }] } })).toBe(15000);
+
+  expect(view.result.current.cancel).toBe(firstCancel);
+  expect(view.result.current.taskAction).toBe(firstAction);
+  expect(view.result.current.pendingEdit).toBe(firstPendingEdit);
+  expect(view.result.current.refreshAfterWrite).toBe(firstRefresh);
 });

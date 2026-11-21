@@ -11,12 +11,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
-import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
-import type { DocumentApi } from '../../../src/features/documents/use-document';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,
 } from '../../../src/features/documents/history/use-document-versions';
+import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
+import type { DocumentApi } from '../../../src/features/documents/use-document';
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
 import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
 import { matchMediaStub } from '../../support/match-media';
@@ -995,7 +995,7 @@ it.each(['search result', 'backlink'] as const)(
       } else {
         const reveal = screen.queryByRole('button', { name: '展开页面详情' });
         if (reveal) await user.click(reveal);
-        await user.click(screen.getByRole('tab', { name: '反向链接' }));
+        await user.click(await screen.findByRole('tab', { name: '反向链接' }));
         scrollTo.mockClear();
         await screen.findByRole('button', { name: 'Architecture backlink' });
         const backlink = await screen.findByRole('button', { name: '定位引用 1' });

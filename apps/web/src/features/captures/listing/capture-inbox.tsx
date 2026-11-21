@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Inbox as TrayIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import {
@@ -53,7 +53,7 @@ export interface CaptureInboxProps {
   onCollect: () => void;
   restorePosition?: boolean;
 }
-export function CaptureInbox({
+export const CaptureInbox = memo(function CaptureInbox({
   api: override,
   workbench,
   filters,
@@ -262,23 +262,32 @@ export function CaptureInbox({
       setMembershipChangeKey(null);
     }
   };
-  const items = [
-    ...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values(),
-  ];
+  const items = useMemo(
+    () => [...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values()],
+    [listing.data],
+  );
   const visibleItems = items;
-  const itemVersionKey = items
-    .map(
-      item =>
-        `${item.id}:${item.revision}:${item.organizationState}:${item.enrichment?.status}:${item.enrichment?.title}:${(item.tags ?? []).join(',')}`,
-    )
-    .join('|');
+  const itemVersionKey = useMemo(
+    () =>
+      items
+        .map(
+          item =>
+            `${item.id}:${item.revision}:${item.organizationState}:${item.enrichment?.status}:${item.enrichment?.title}:${(item.tags ?? []).join(',')}`,
+        )
+        .join('|'),
+    [items],
+  );
+  const onWorkbenchItems = workbench?.onItems;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   useEffect(() => {
-    workbench?.onItems(items);
-  }, [itemVersionKey, workbench?.onItems]);
+    onWorkbenchItems?.(itemsRef.current);
+  }, [itemVersionKey, onWorkbenchItems]);
   const listRoot = useRef<HTMLDivElement>(null);
-  useCaptureListMotion(listRoot, items.map(item => item.id).join('|'));
-  const now = new Date();
-  const groupedItems = (() => {
+  const listOrderKey = useMemo(() => items.map(item => item.id).join('|'), [items]);
+  useCaptureListMotion(listRoot, listOrderKey);
+  const groupedItems = useMemo(() => {
+    const now = new Date();
     let lastGroup: string | null = null;
     return visibleItems.map(capture => {
       const group = timeGroupLabel(capture.createdAt, now);
@@ -286,7 +295,18 @@ export function CaptureInbox({
       lastGroup = group;
       return { capture, group, showHeader };
     });
-  })();
+  }, [visibleItems]);
+  const checkedSet = useMemo(() => new Set(workbench?.checked ?? []), [workbench?.checked]);
+  const handleCardOpen = useCallback(
+    (captureId: string) => {
+      client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
+      client.setQueryData(['captures', 'position', filterKey], {
+        scrollTop: window.scrollY,
+        activeCaptureId: captureId,
+      });
+    },
+    [client, filterKey],
+  );
   return (
     <section
       className="capture-inbox min-w-0 px-[18px] py-2"
@@ -344,25 +364,17 @@ export function CaptureInbox({
                 selection={
                   workbench
                     ? {
-                        checked: workbench.checked.includes(capture.id),
-                        anyChecked: workbench.checked.length > 0,
-                        disabled:
-                          workbench.disabled ||
-                          (workbench.checked.length >= 50 && !workbench.checked.includes(capture.id)),
-                        limitReached: workbench.checked.length >= 50 && !workbench.checked.includes(capture.id),
-                        onToggle: () => workbench.toggle(capture.id),
+                        checked: checkedSet.has(capture.id),
+                        anyChecked: checkedSet.size > 0,
+                        disabled: workbench.disabled || (checkedSet.size >= 50 && !checkedSet.has(capture.id)),
+                        limitReached: checkedSet.size >= 50 && !checkedSet.has(capture.id),
+                        onToggle: workbench.toggle,
                       }
                     : undefined
                 }
                 onInspect={workbench?.inspect}
                 filters={filters}
-                onOpen={() => {
-                  client.setQueryDefaults(['captures', 'position'], { gcTime: Infinity });
-                  client.setQueryData(['captures', 'position', filterKey], {
-                    scrollTop: window.scrollY,
-                    activeCaptureId: capture.id,
-                  });
-                }}
+                onOpen={handleCardOpen}
               />
             </div>
           ))}
@@ -437,4 +449,4 @@ export function CaptureInbox({
       ) : null}
     </section>
   );
-}
+});

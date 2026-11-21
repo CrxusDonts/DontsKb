@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -22,7 +22,9 @@ const sandboxStatusLabels: Record<string, string> = {
   unknown: '执行结果尚未核实',
 };
 
-export function TaskRow({
+const NOOP = () => {};
+
+export const TaskRow = memo(function TaskRow({
   task,
   busy,
   cancel,
@@ -43,9 +45,9 @@ export function TaskRow({
   isLatest = false,
 }: {
   task: PersonalTask;
-  onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
-  onOpenWorkspaceFiles?: (() => void) | undefined;
-  onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
+  onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
+  onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
@@ -58,8 +60,8 @@ export function TaskRow({
   refreshAfterWrite: () => void;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   onAdjust?: ((text: string) => void) | undefined;
-  onRestartCapture?: ((providedText?: string) => Promise<void>) | undefined;
-  onReadCaptureText?: (() => Promise<string>) | undefined;
+  onRestartCapture?: ((task: PersonalTask, providedText?: string) => Promise<void>) | undefined;
+  onReadCaptureText?: ((captureId: string) => Promise<string>) | undefined;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const row = useRef<HTMLElement | null>(null);
@@ -70,16 +72,18 @@ export function TaskRow({
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState(false);
   const blocker = task.outcome?.blocker ?? task.blocker;
+  const captureId = task.workflow?.captureId;
+  const canRestartCapture = Boolean(captureId && onRestartCapture);
   const captureRecovery =
     task.status === 'blocked' &&
     task.workflow?.type === 'organize_capture' &&
     ['capture_source_unavailable', 'tavily_not_configured', 'scope_required'].includes(blocker ?? '');
   async function restartCapture(text?: string) {
-    if (!onRestartCapture || recoveryBusy) return;
+    if (!canRestartCapture || !onRestartCapture || recoveryBusy) return;
     setRecoveryBusy(true);
     setRecoveryError(false);
     try {
-      await onRestartCapture(text);
+      await onRestartCapture(task, text);
       setSupplement(false);
       setProvidedText('');
     } catch {
@@ -90,12 +94,60 @@ export function TaskRow({
   }
   function toggleSupplement() {
     setSupplement(!supplement);
-    if (!supplement && !providedText && onReadCaptureText) {
-      void onReadCaptureText()
+    if (!supplement && !providedText && captureId && onReadCaptureText) {
+      void onReadCaptureText(captureId)
         .then(text => setProvidedText(current => current || text))
         .catch(() => {});
     }
   }
+  const handleOpenWorkspaceOutput = useCallback(
+    (outputId: string) => onOpenWorkspaceOutput?.(task.id, outputId),
+    [onOpenWorkspaceOutput, task.id],
+  );
+  const handleOpenWorkspaceFile = useCallback(
+    (filePath: string) => onOpenWorkspaceFile?.(task.id, filePath),
+    [onOpenWorkspaceFile, task.id],
+  );
+  const handleOpenWorkspaceFiles = useCallback(() => onOpenWorkspaceFiles?.(task.id), [onOpenWorkspaceFiles, task.id]);
+  const handleSave = useCallback((goal: string) => action(task, 'edit', goal), [action, task]);
+  const handleCancel = useCallback(() => {
+    void cancel(task.id);
+  }, [cancel, task.id]);
+  const handleResume = useCallback(() => {
+    void action(task, 'resume');
+  }, [action, task]);
+  const handleCloseMaterial = useCallback(() => setSelected(null), []);
+  const canResume = !(
+    task.workflow && ['revision_conflict', 'tavily_not_configured', 'proposal_rejected'].includes(blocker ?? '')
+  );
+  const hasSandboxFiles = Boolean(onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started');
+  const executionActions = useMemo(
+    () => (
+      <TooltipProvider>
+        {hasSandboxFiles && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
+            onClick={handleOpenWorkspaceFiles}
+          >
+            查看文件与终端
+          </Button>
+        )}
+        <Tooltip content="执行详情">
+          <IconButton
+            ref={detailsTrigger}
+            size="sm"
+            className="size-6 text-kb-fg-muted hover:text-kb-fg"
+            label="执行详情"
+            icon={<Info aria-hidden />}
+            onClick={() => setDetailsOpen(true)}
+          />
+        </Tooltip>
+      </TooltipProvider>
+    ),
+    [hasSandboxFiles, handleOpenWorkspaceFiles],
+  );
   return (
     <article
       ref={row}
@@ -113,22 +165,18 @@ export function TaskRow({
         task={task}
         executionApi={proposalApi}
         approvalScope={approvalScope}
-        onOpenWorkspaceOutput={onOpenWorkspaceOutput}
-        onOpenWorkspaceFile={onOpenWorkspaceFile}
+        onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
+        onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
         activeWorkspaceOutputId={activeWorkspaceOutputId}
         isLatest={isLatest}
         busy={busy}
         pending={pendingEdit(task)}
-        save={goal => action(task, 'edit', goal)}
+        save={handleSave}
         read={material}
-        cancel={() => void cancel(task.id)}
-        resume={
-          task.workflow && ['revision_conflict', 'tavily_not_configured', 'proposal_rejected'].includes(blocker ?? '')
-            ? undefined
-            : () => void action(task, 'resume')
-        }
+        cancel={handleCancel}
+        resume={canResume ? handleResume : undefined}
         recovery={
-          captureRecovery && onRestartCapture ? (
+          captureRecovery && canRestartCapture ? (
             <>
               {blocker === 'tavily_not_configured' && (
                 <>
@@ -175,7 +223,7 @@ export function TaskRow({
             >
               查看最新版本
             </a>
-          ) : task.status === 'blocked' && blocker === 'proposal_rejected' && onRestartCapture ? (
+          ) : task.status === 'blocked' && blocker === 'proposal_rejected' && canRestartCapture ? (
             <>
               <Button variant="ghost" size="sm" disabled={recoveryBusy} onClick={() => void restartCapture()}>
                 重新整理
@@ -191,30 +239,7 @@ export function TaskRow({
             </a>
           ) : undefined
         }
-        executionActions={
-          <TooltipProvider>
-            {onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started' && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
-                onClick={onOpenWorkspaceFiles}
-              >
-                查看文件与终端
-              </Button>
-            )}
-            <Tooltip content="执行详情">
-              <IconButton
-                ref={detailsTrigger}
-                size="sm"
-                className="size-6 text-kb-fg-muted hover:text-kb-fg"
-                label="执行详情"
-                icon={<Info aria-hidden />}
-                onClick={() => setDetailsOpen(true)}
-              />
-            </Tooltip>
-          </TooltipProvider>
-        }
+        executionActions={executionActions}
       />
       {task.proposals?.map(item => (
         <ProposalViewer
@@ -223,7 +248,7 @@ export function TaskRow({
           presentation="inline"
           api={proposalApi}
           scope={approvalScope}
-          close={() => {}}
+          close={NOOP}
           refresh={refreshAfterWrite}
           beforeConfirm={beforeConfirm}
           workflow={task.workflow}
@@ -249,7 +274,7 @@ export function TaskRow({
           taskId={task.id}
           materialId={selected}
           read={material}
-          close={() => setSelected(null)}
+          close={handleCloseMaterial}
         />
       ) : null}
       {detailsOpen ? (
@@ -404,4 +429,4 @@ export function TaskRow({
       ) : null}
     </article>
   );
-}
+});

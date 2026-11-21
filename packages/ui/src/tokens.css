@@ -18,7 +18,7 @@
   --glass-bar-surface: rgb(248 248 246 / 80%);
   --glass-border: #e6e4df;
   --glass-highlight: rgb(255 255 255 / 80%);
-  --glass-blur: 18px;
+  --glass-blur: 10px;
   --shadow-glass: 0 12px 36px -4px rgb(15 23 20 / 8%), inset 0 1px 1px rgb(255 255 255 / 80%);
   --shadow-chrome: inset 0 1px 0 var(--glass-highlight);
 

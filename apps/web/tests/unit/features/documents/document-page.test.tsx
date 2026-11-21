@@ -1,4 +1,3 @@
-
 import { confirmAction } from '../../../../src/ui/confirm-action';
 
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
@@ -11,8 +10,6 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
-import * as agentDocumentWrite from '../../../../src/features/personal-agent/approval/use-agent-document-write';
-import { ReferencesSummary } from '../../../../src/features/documents/references/references-summary';
 import { DocumentPage } from '../../../../src/features/documents/document-page';
 import {
   type DocumentDraft,
@@ -21,7 +18,13 @@ import {
   UnsupportedDraftContentVersionError,
 } from '../../../../src/features/documents/editing/draft-store';
 import { DocumentConflictError, type DocumentUpdate } from '../../../../src/features/documents/editing/save-controller';
+import type {
+  DocumentVersionApi,
+  DocumentVersionMetadata,
+} from '../../../../src/features/documents/history/use-document-versions';
+import { ReferencesSummary } from '../../../../src/features/documents/references/references-summary';
 import type { Backlink } from '../../../../src/features/documents/references/use-backlinks';
+import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import {
   type CreateDocumentInput,
   type DocumentApi,
@@ -30,11 +33,7 @@ import {
   type MoveDocumentInput,
   type MoveDocumentResult,
 } from '../../../../src/features/documents/use-document';
-import type { DocumentTag, DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
-import type {
-  DocumentVersionApi,
-  DocumentVersionMetadata,
-} from '../../../../src/features/documents/history/use-document-versions';
+import * as agentDocumentWrite from '../../../../src/features/personal-agent/approval/use-agent-document-write';
 import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
 import type { TrashApi } from '../../../../src/features/trash/trash-api';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
@@ -181,7 +180,7 @@ it('keeps the server canvas mounted but read-only while checking local drafts', 
 
 async function requestTrash() {
   await userEvent.click(screen.getByRole('button', { name: '更多页面操作' }));
-  await userEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+  await userEvent.click(await screen.findByRole('button', { name: '移入回收站' }));
   await userEvent.click(screen.getByRole('button', { name: '确认移入回收站' }));
 }
 
@@ -563,7 +562,7 @@ describe('DocumentPage', () => {
     ];
     renderPage({ api, drafts: new MemoryDraftRepository() });
     await userEvent.click(await screen.findByRole('button', { name: '1 个反向链接' }));
-    expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens the references tab from a nonzero metadata count', async () => {
@@ -597,7 +596,7 @@ describe('DocumentPage', () => {
     api.tree.push({ ...api.tree[1]!, id: '22222222-2222-4222-8222-222222222222', title: 'Third page' });
     renderPage({ api, drafts: new MemoryDraftRepository() });
     await userEvent.click(await screen.findByRole('button', { name: '2 个引用' }));
-    expect(screen.getByRole('tab', { name: '引用' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: '引用' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('pauses a pending save during title composition and saves only the committed title', async () => {
@@ -1257,7 +1256,7 @@ describe('DocumentPage', () => {
     await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '搜索或执行命令' }));
-    fireEvent.change(screen.getByRole('combobox', { name: '搜索页面、卡片或命令' }), {
+    fireEvent.change(await screen.findByRole('combobox', { name: '搜索页面、卡片或命令' }), {
       target: { value: 'architecture' },
     });
     await userEvent.click(await screen.findByRole('option', { name: /Architecture notes/ }));

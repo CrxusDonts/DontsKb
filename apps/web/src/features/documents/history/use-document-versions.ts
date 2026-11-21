@@ -4,8 +4,8 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { queryKeys } from '../../../app/query-keys';
+import { type DocumentSnapshot, toDocumentSnapshot } from '../document-contract';
 import { DocumentConflictError } from '../editing/save-controller';
-import { type DocumentSnapshot, toDocumentSnapshot } from '../use-document';
 
 export type DocumentVersionReason =
   | 'initial'

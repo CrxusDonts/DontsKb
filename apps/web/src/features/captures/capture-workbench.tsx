@@ -33,6 +33,11 @@ import { CaptureDocumentDialog } from './workflow/capture-document-dialog';
 import { type CaptureUndo, captureUndoKey } from './workflow/capture-undo';
 import { type CaptureWorkflowApi, createCaptureWorkflowApi } from './workflow/capture-workflow-api';
 import { useCaptureBatch } from './workflow/use-capture-batch';
+
+const dispatchCaptureCompose = () => {
+  window.dispatchEvent(new Event('dontskb:capture-compose'));
+};
+
 export function CaptureWorkbench({
   filters: rawFilters,
   onFiltersChange,
@@ -404,6 +409,79 @@ export function CaptureWorkbench({
   ) : null;
   const panelOpen = Boolean(activeId || batchAgentCaptures?.length);
 
+  const inboxHandlersRef = useRef({
+    changeFilters,
+    toggle,
+    inspect,
+    filters,
+    runArchiveWithAdvance,
+    runRestoreWithAdvance,
+    runTrashWithAdvance,
+    guard,
+  });
+  inboxHandlersRef.current = {
+    changeFilters,
+    toggle,
+    inspect,
+    filters,
+    runArchiveWithAdvance,
+    runRestoreWithAdvance,
+    runTrashWithAdvance,
+    guard,
+  };
+  const handleInboxFiltersChange = useCallback((value: CaptureFilters) => {
+    void inboxHandlersRef.current.changeFilters(value);
+  }, []);
+  const handleInboxToggle = useCallback((id: string) => {
+    void inboxHandlersRef.current.toggle(id);
+  }, []);
+  const handleInboxInspect = useCallback((capture: Capture) => {
+    void inboxHandlersRef.current.inspect(capture);
+  }, []);
+  const handleInboxTagClick = useCallback((tag: string) => {
+    const currentFilters = inboxHandlersRef.current.filters;
+    const active = currentFilters.tag?.toLocaleLowerCase() === tag.toLocaleLowerCase();
+    const { tag: _tag, ...rest } = currentFilters;
+    void inboxHandlersRef.current.changeFilters(active ? rest : { ...rest, tag });
+  }, []);
+  const handleQuickArchive = useCallback((capture: Capture) => {
+    void inboxHandlersRef.current.runArchiveWithAdvance(capture);
+  }, []);
+  const handleQuickRestore = useCallback((capture: Capture) => {
+    void inboxHandlersRef.current.runRestoreWithAdvance(capture);
+  }, []);
+  const handleQuickTrash = useCallback((capture: Capture) => {
+    void inboxHandlersRef.current.runTrashWithAdvance(capture);
+  }, []);
+  const handleQuickLink = useCallback((capture: Capture) => {
+    void inboxHandlersRef.current.guard().then(ok => {
+      if (ok) setQuickLinkCapture(capture);
+    });
+  }, []);
+  const quickActions = useMemo(
+    () => ({
+      disabled: frozen || needsRefresh,
+      onArchive: handleQuickArchive,
+      onRestore: handleQuickRestore,
+      onTrash: handleQuickTrash,
+      onLink: handleQuickLink,
+    }),
+    [frozen, needsRefresh, handleQuickArchive, handleQuickRestore, handleQuickTrash, handleQuickLink],
+  );
+  const inboxWorkbench = useMemo(
+    () => ({
+      disabled: frozen,
+      checked,
+      activeId,
+      toggle: handleInboxToggle,
+      inspect: handleInboxInspect,
+      onItems,
+      onTagClick: handleInboxTagClick,
+      quickActions,
+    }),
+    [frozen, checked, activeId, handleInboxToggle, handleInboxInspect, onItems, handleInboxTagClick, quickActions],
+  );
+
   return (
     <div
       ref={root}
@@ -615,41 +693,19 @@ export function CaptureWorkbench({
             restorePosition={!initialId}
             api={captureApi}
             filters={filters}
-            onFiltersChange={value => void changeFilters(value)}
-            onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-            workbench={{
-              disabled: frozen,
-              checked,
-              activeId,
-              toggle: id => {
-                void toggle(id);
-              },
-              inspect: capture => void inspect(capture),
-              onItems,
-              onTagClick: tag => {
-                const active = filters.tag?.toLocaleLowerCase() === tag.toLocaleLowerCase();
-                const { tag: _tag, ...rest } = filters;
-                void changeFilters(active ? rest : { ...rest, tag });
-              },
-              quickActions: {
-                disabled: frozen || needsRefresh,
-                onArchive: capture => void runArchiveWithAdvance(capture),
-                onRestore: capture => void runRestoreWithAdvance(capture),
-                onTrash: capture => void runTrashWithAdvance(capture),
-                onLink: capture => {
-                  void guard().then(ok => {
-                    if (ok) setQuickLinkCapture(capture);
-                  });
-                },
-              },
-            }}
+            onFiltersChange={handleInboxFiltersChange}
+            onCollect={dispatchCaptureCompose}
+            workbench={inboxWorkbench}
           />
         </section>
         <CaptureDetailSurface
           inPanel={desktop && Boolean(panelSlot)}
           request={
             batchAgentCaptures?.length
-              ? { label: `用 Agent 整理 ${batchAgentCaptures.length} 张卡片`, onClose: () => setBatchAgentCaptures(null) }
+              ? {
+                  label: `用 Agent 整理 ${batchAgentCaptures.length} 张卡片`,
+                  onClose: () => setBatchAgentCaptures(null),
+                }
               : activeId
                 ? { label: '收集详情', onClose: () => (agentOpen ? setAgentOpen(false) : void closeDetail()) }
                 : null

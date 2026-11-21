@@ -8,7 +8,19 @@ const backendClient = createBackendClient(getPlatform().apiOrigin, authenticated
 const BackendClientContext = createContext(backendClient);
 
 export function AppProviders({ children }: { children: ReactNode }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            gcTime: 10 * 60_000,
+            refetchOnWindowFocus: false,
+            retry: 1,
+          },
+        },
+      }),
+  );
 
   return (
     <BackendClientContext.Provider value={backendClient}>

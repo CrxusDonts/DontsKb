@@ -1,8 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { activeCaptureDocumentCount, CaptureCard } from '../../../../src/features/captures/listing/capture-card';
-import { captureCardCopy } from '../../../../src/features/captures/listing/capture-copy';
+import * as captureCopy from '../../../../src/features/captures/listing/capture-copy';
 import { captureFixture } from './capture-fixture';
+
+const { captureCardCopy } = captureCopy;
 
 it('uses domain and path for a URL-only card without repeating the raw URL', () => {
   const capture = captureFixture({
@@ -134,4 +136,42 @@ it('keeps authoritative document counts available without decorating cards with 
   view.rerender(<CaptureCard capture={linked} />);
   expect(activeCaptureDocumentCount(linked)).toBe(2);
   expect(screen.queryByText(/已生成/)).not.toBeInTheDocument();
+});
+
+it('skips re-rendering memoized cards when selection fields and callbacks remain equivalent', () => {
+  const copySpy = vi.spyOn(captureCopy, 'captureCardCopy');
+  try {
+    const capture = captureFixture();
+    const filters = {};
+    const onToggle = vi.fn();
+    const onOpen = vi.fn();
+    const onInspect = vi.fn();
+    const onTagClick = vi.fn();
+    const quickActions = { disabled: false, onArchive: vi.fn() };
+    const renderCard = (checked: boolean, anyChecked: boolean) => (
+      <CaptureCard
+        capture={capture}
+        current={false}
+        filters={filters}
+        onOpen={onOpen}
+        onInspect={onInspect}
+        onTagClick={onTagClick}
+        quickActions={quickActions}
+        selection={{ checked, anyChecked, disabled: false, limitReached: false, onToggle }}
+      />
+    );
+
+    const view = render(renderCard(false, true));
+    expect(copySpy).toHaveBeenCalledTimes(1);
+
+    // New selection wrapper object with identical field values and stable callbacks should not trigger re-render.
+    view.rerender(renderCard(false, true));
+    expect(copySpy).toHaveBeenCalledTimes(1);
+
+    // Changing an actual selection flag should re-render the card.
+    view.rerender(renderCard(true, true));
+    expect(copySpy).toHaveBeenCalledTimes(2);
+  } finally {
+    copySpy.mockRestore();
+  }
 });

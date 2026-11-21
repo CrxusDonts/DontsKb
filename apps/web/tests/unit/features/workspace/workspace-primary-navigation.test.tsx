@@ -1,16 +1,18 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { matchMediaStub } from '../../../support/match-media';
 
 const navigate = vi.hoisted(() => vi.fn(async () => undefined));
+const preloadRoute = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@tanstack/react-router', async importOriginal => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
-  useRouter: () => ({ navigate }),
+  useRouter: () => ({ navigate, preloadRoute }),
 }));
 beforeEach(() => {
   navigate.mockClear();
+  preloadRoute.mockClear();
   window.localStorage.clear();
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMediaStub(() => true) });
 });
@@ -68,7 +70,7 @@ it.each([false, true])('checks departure before expanding the article Agent side
   const guard = vi.fn(async () => accepted);
   render(<WorkspaceShell editor={<div />} currentDocumentId="doc-1" beforeWorkspaceNavigation={guard} />);
   fireEvent.click(screen.getByRole('button', { name: '与 Agent 讨论这篇文章' }));
-  fireEvent.click(screen.getByRole('button', { name: '侧栏展开入口' }));
+  fireEvent.click(await screen.findByRole('button', { name: '侧栏展开入口' }));
   await waitFor(() => expect(guard).toHaveBeenCalledOnce());
   if (accepted)
     await waitFor(() =>
@@ -85,11 +87,26 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
   });
 }
 
-it('cycles from the embedded Agent back to the sidebar without treating its main as a second region', () => {
+it('cycles from the embedded Agent back to the sidebar without treating its main as a second region', async () => {
   render(<WorkspaceShell editor={<button>正文</button>} />);
   fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
-  const agentControl = screen.getByRole('button', { name: '侧栏展开入口' });
+  const agentControl = await screen.findByRole('button', { name: '侧栏展开入口' });
   agentControl.focus();
   fireEvent.keyDown(window, { key: 'F6' });
   expect(screen.getByRole('button', { name: '搜索或执行命令' })).toHaveFocus();
+});
+
+it('preloads inactive primary navigation routes on hover and focus', () => {
+  render(<WorkspaceShell contentLayout="home" editor={<div />} />);
+  fireEvent.mouseEnter(screen.getByRole('link', { name: '知识库' }));
+  expect(preloadRoute).not.toHaveBeenCalled();
+
+  fireEvent.mouseEnter(screen.getByRole('link', { name: '收集箱' }));
+  expect(preloadRoute).toHaveBeenCalledWith({ to: '/captures' });
+
+  fireEvent.focus(screen.getByRole('link', { name: 'Agent' }));
+  expect(preloadRoute).toHaveBeenCalledWith({ to: '/agent' });
+
+  fireEvent.mouseEnter(screen.getByRole('link', { name: '博客' }));
+  expect(preloadRoute).toHaveBeenCalledWith({ to: '/publishing' });
 });

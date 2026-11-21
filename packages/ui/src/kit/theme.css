@@ -51,7 +51,7 @@
   --kb-dur-overlay: 140ms;
   --kb-dur-panel: 220ms;
   --kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --kb-blur: 18px;
+  --kb-blur: 10px;
 
   --kb-font-ui: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
 }

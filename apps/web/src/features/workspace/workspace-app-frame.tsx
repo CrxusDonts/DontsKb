@@ -1,15 +1,15 @@
-import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { AppShell } from '../shell/app-shell';
-import { CommandPalette } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
 import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
 import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
+
+const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 
@@ -35,8 +35,13 @@ function StandaloneFrame({
   const [layout, dispatch] = useShellLayout();
   const workspaceId = useAccountId();
   const [theme, changeTheme] = useThemePreference();
+  const [searchMounted, setSearchMounted] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const openSearch = () => {
+    setSearchMounted(true);
+    setSearchOpen(true);
+  };
   const utilityHref = (section: 'trash' | 'shortcuts') => {
     const current = new URL(window.location.href);
     const query = new URLSearchParams({ section });
@@ -55,7 +60,7 @@ function StandaloneFrame({
     disabled: navigationDisabled,
     agentPanelEnabled: active !== 'settings',
     dispatch,
-    onSearch: () => setSearchOpen(true),
+    onSearch: openSearch,
     onShortcuts: () => navigate(utilityHref('shortcuts')),
     dialogSelector: '[aria-modal="true"], dialog[open]',
   });
@@ -67,8 +72,8 @@ function StandaloneFrame({
     openTrash: () => navigate(utilityHref('trash')),
     openShortcuts: () => navigate(utilityHref('shortcuts')),
   });
-  const overlays = (
-    <>
+  const overlays = searchMounted ? (
+    <Suspense fallback={null}>
       <CommandPalette
         open={searchOpen}
         workspaceId={workspaceId}
@@ -84,8 +89,8 @@ function StandaloneFrame({
         }
         onOpenCapture={id => navigate('/captures/' + id)}
       />
-    </>
-  );
+    </Suspense>
+  ) : null;
   return (
     <>
       <AppShell
@@ -118,7 +123,7 @@ function StandaloneFrame({
             active={searchOpen ? 'search' : active}
             onNavigate={navigate}
             onSearch={() => {
-              if (!navigationDisabled) setSearchOpen(true);
+              if (!navigationDisabled) openSearch();
             }}
           />
         }
@@ -130,7 +135,7 @@ function StandaloneFrame({
           <Sidebar
             active={active}
             onNavigate={navigate}
-            onOpenCommandPalette={() => setSearchOpen(true)}
+            onOpenCommandPalette={openSearch}
             onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
             context={null}
             account={

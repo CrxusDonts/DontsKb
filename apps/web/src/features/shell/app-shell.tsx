@@ -184,7 +184,7 @@ export function AppShell({
           <div
             data-shell-layout-transition
             className={cn(
-              'shrink-0 overflow-hidden [view-transition-name:kb-sidebar]',
+              'shrink-0 overflow-hidden',
               widthTransition,
               layout.sidebarCollapsed ? '-mr-2 w-0' : 'w-[232px]',
             )}
@@ -196,7 +196,7 @@ export function AppShell({
         )}
         <div
           className={cn(
-            'workspace-main [view-transition-name:kb-workspace] bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            'workspace-main bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
             desktop ? 'rounded-kb-surface shadow-kb-surface' : 'rounded-none',
             !desktop && mobileNav != null && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
           )}

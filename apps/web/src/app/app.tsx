@@ -1,3 +1,4 @@
+import { Button } from '@dontskb/ui/kit/button';
 import {
   createBrowserHistory,
   createRootRouteWithContext,
@@ -8,62 +9,39 @@ import {
   type RouterHistory,
   redirect,
   useLocation,
-  useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { BlogPage } from '../features/blog/blog-page';
-import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
-import { CaptureWorkbench } from '../features/captures/capture-workbench';
-import { MobileShareInbox } from '../features/captures/composing/mobile-share-inbox';
-import {
-  CaptureFilterNavigationContext,
-  captureFiltersFromState,
-  captureStateNames,
-  filtersFromSearch,
-  searchFromFilters,
-  useCaptureFilterController,
-} from '../features/captures/listing/capture-filter-model';
-import { InboxSidebar } from '../features/captures/listing/inbox-sidebar';
-import { useCreatePage } from '../features/documents/creation/use-create-page';
-import { useDocumentHistoryDepartureGuard } from '../features/documents/editing/use-document-history-departure';
-import { ImportDialog } from '../features/imports/import-dialog';
-import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
-import PersonalAgentPage from '../features/personal-agent/agent-page';
-import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
-import { SettingsPage } from '../features/settings/settings-page';
-import {
-  initialSettingsSection,
-  parseSettingsSearch,
-  settingsSectionSearch,
-} from '../features/settings/settings-search';
-import { parseToolSearch } from '../features/tool-plugin/protocol';
-import { ToolBridge } from '../features/tool-plugin/tool-bridge';
-import { ToolPage } from '../features/tool-plugin/tool-page';
-import { clearNotifications, NotificationViewport } from '../ui/notifications';
-import { workspaceViewTransitions } from './workspace-view-transitions';
-
-export { createPage } from '../features/documents/creation/use-create-page';
-
-import { Button } from '@dontskb/ui/kit/button';
+import { lazy, Suspense, useEffect } from 'react';
 import type { AssetApi } from '../features/assets/asset-api';
 import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
 import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
 import { LoginPage } from '../features/auth/login-page';
-import { SessionBoundary, useLogoutDeparture } from '../features/auth/logout-button';
-import { DocumentPage } from '../features/documents/document-page';
+import { SessionBoundary } from '../features/auth/logout-button';
+import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
+import { captureFiltersFromState, filtersFromSearch } from '../features/captures/listing/capture-filter-model';
 import type { DocumentDepartureGuard } from '../features/documents/editing/document-departure';
 import type { DraftStore } from '../features/documents/editing/draft-store';
 import type { DocumentVersionApi } from '../features/documents/history/use-document-versions';
-import { type DocumentApi } from '../features/documents/use-document';
+import type { DocumentApi } from '../features/documents/use-document';
+import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
+import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
 import type { DocumentSearchApi } from '../features/search/use-document-search';
-import { useDocumentTree } from '../features/workspace/tree/use-document-tree';
-import { WorkspaceHome } from '../features/workspace/workspace-home';
-import { WorkspaceShell } from '../features/workspace/workspace-shell';
-import { registerDesktopNavigationGuard } from '../platform/desktop-lifecycle';
+import { parseSettingsSearch } from '../features/settings/settings-search';
+import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { getPlatform } from '../platform/runtime';
+import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
+
+export { createPage } from '../features/documents/creation/use-create-page';
+
+const LazyDocumentPage = lazy(() =>
+  import('../features/documents/document-page').then(m => ({ default: m.DocumentPage })),
+);
+const LazyMobileShareInbox = lazy(() =>
+  import('../features/captures/composing/mobile-share-inbox').then(m => ({ default: m.MobileShareInbox })),
+);
+const LazyToolBridge = lazy(() => import('../features/tool-plugin/tool-bridge').then(m => ({ default: m.ToolBridge })));
 
 interface DocumentWorkspaceProps {
   documentId: string;
@@ -105,25 +83,27 @@ export function DocumentWorkspace({
   onTrashed,
 }: DocumentWorkspaceProps) {
   return (
-    <DocumentPage
-      documentId={documentId}
-      api={api}
-      drafts={drafts}
-      onOpenDocument={onOpenDocument}
-      onCreatePage={onCreatePage}
-      createPageBusy={createPageBusy}
-      createPageError={createPageError}
-      targetBlockId={targetBlockId}
-      blockNavigationToken={blockNavigationToken}
-      searchQuery={searchQuery}
-      onSearchQueryChange={onSearchQueryChange}
-      searchApi={searchApi}
-      assetApi={assetApi}
-      onPendingUploadsChange={onPendingUploadsChange}
-      versionApi={versionApi}
-      onDepartureGuardChange={onDepartureGuardChange}
-      onTrashed={onTrashed}
-    />
+    <Suspense fallback={null}>
+      <LazyDocumentPage
+        documentId={documentId}
+        api={api}
+        drafts={drafts}
+        onOpenDocument={onOpenDocument}
+        onCreatePage={onCreatePage}
+        createPageBusy={createPageBusy}
+        createPageError={createPageError}
+        targetBlockId={targetBlockId}
+        blockNavigationToken={blockNavigationToken}
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange}
+        searchApi={searchApi}
+        assetApi={assetApi}
+        onPendingUploadsChange={onPendingUploadsChange}
+        versionApi={versionApi}
+        onDepartureGuardChange={onDepartureGuardChange}
+        onTrashed={onTrashed}
+      />
+    </Suspense>
   );
 }
 
@@ -153,14 +133,13 @@ function SessionRoot() {
     [sessionAuth],
   );
   const location = useLocation();
+  const isMobilePlatform = getPlatform().kind === 'mobile';
   const tool =
     location.pathname === '/tool' ||
     (location.pathname === '/login' &&
       new URLSearchParams(window.location.search).get('redirect')?.startsWith('/tool'));
   const publicRoute =
-    location.pathname === '/login' ||
-    location.pathname === '/tool' ||
-    location.pathname === '/dev/design-system';
+    location.pathname === '/login' || location.pathname === '/tool' || location.pathname === '/dev/design-system';
   const loginRedirect =
     location.pathname === '/login' && typeof (location.search as { redirect?: unknown }).redirect === 'string'
       ? (location.search as { redirect: string }).redirect
@@ -169,19 +148,27 @@ function SessionRoot() {
     <SessionBoundary
       session={sessionAuth}
       enforceSession={!publicRoute}
-      loginRedirectTo={
-        tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : loginRedirect
-      }
+      loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : loginRedirect}
     >
       <PreferencesBoundary session={sessionAuth}>
         <Outlet />
         <NotificationViewport />
-        <MobileShareInbox />
+        {isMobilePlatform && (
+          <Suspense fallback={null}>
+            <LazyMobileShareInbox />
+          </Suspense>
+        )}
         <FavoriteUndoNotice />
       </PreferencesBoundary>
     </SessionBoundary>
   );
-  return tool ? <ToolBridge session={sessionAuth}>{content}</ToolBridge> : content;
+  return tool ? (
+    <Suspense fallback={null}>
+      <LazyToolBridge session={sessionAuth}>{content}</LazyToolBridge>
+    </Suspense>
+  ) : (
+    content
+  );
 }
 
 function SessionError({ error }: { error: Error }) {
@@ -225,24 +212,8 @@ const toolRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tool',
   validateSearch: parseToolSearch,
-  component: ToolRoute,
+  component: lazyRouteComponent(() => import('./routes/tool-route'), 'ToolRoute'),
 });
-function ToolRoute() {
-  const { sessionAuth, documentApi, captureApi, assetApi, versionApi } = toolRoute.useRouteContext();
-  const search = toolRoute.useSearch();
-  const navigate = useNavigate();
-  return (
-    <ToolPage
-      search={search}
-      session={sessionAuth}
-      documentApi={documentApi}
-      captureApi={captureApi}
-      assetApi={assetApi}
-      versionApi={versionApi}
-      onNavigate={search => navigate({ to: '/tool', search, replace: true })}
-    />
-  );
-}
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -257,29 +228,8 @@ const settingsRoute = createRoute({
     }
   },
   validateSearch: parseSettingsSearch,
-  component: SettingsRoute,
+  component: lazyRouteComponent(() => import('./routes/settings-route'), 'SettingsRoute'),
 });
-
-function SettingsRoute() {
-  const search = settingsRoute.useSearch();
-  const navigate = useNavigate({ from: '/settings' });
-  return (
-    <SettingsPage
-      initialSection={initialSettingsSection(search.section)}
-      agentTab={search.tab}
-      conversation={search.conversation}
-      returnTo={search.returnTo}
-      onSectionChange={section =>
-        void navigate({
-          search: parseSettingsSearch({ ...search, section: settingsSectionSearch(section), tab: undefined }),
-        })
-      }
-      onAgentTabChange={tab =>
-        void navigate({ search: { ...search, section: tab === 'memory' ? 'agent' : 'connections', tab } })
-      }
-    />
-  );
-}
 
 const publishingRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -290,7 +240,7 @@ const publishingRoute = createRoute({
       ? { tab: search.tab as 'site' | 'posts' | 'tags' }
       : {}),
   }),
-  component: () => <BlogPage initialTab={publishingRoute.useSearch().tab} />,
+  component: lazyRouteComponent(() => import('./routes/publishing-route'), 'PublishingRoute'),
 });
 
 const workspaceRoute = createRoute({
@@ -305,78 +255,8 @@ const workspaceRoute = createRoute({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
     ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),
   }),
-  component: WorkspaceRoute,
+  component: lazyRouteComponent(() => import('./routes/workspace-route'), 'WorkspaceRoute'),
 });
-
-function WorkspaceRoute() {
-  const [importOpen, setImportOpen] = useState(false);
-  const importTrigger = useRef<HTMLButtonElement>(null);
-  const { documentApi } = workspaceRoute.useRouteContext();
-  const { api, creating, createPage, error } = useCreatePage(documentApi);
-  const tree = useDocumentTree(api);
-  const { q } = workspaceRoute.useSearch();
-  const navigate = useNavigate();
-  return (
-    <>
-      <WorkspaceShell
-        documentTitle="工作区首页"
-        contentLayout="home"
-        workspaceId={tree.items[0]?.workspaceId}
-        api={api}
-        searchQuery={q}
-        onSearchQueryChange={query => {
-          void navigate({
-            to: '/',
-            search: query === undefined ? {} : { q: query },
-            replace: true,
-            resetScroll: false,
-          });
-        }}
-        onOpenDocument={(documentId, blockId) =>
-          navigate({
-            to: '/documents/$documentId',
-            params: { documentId },
-            search: blockId === undefined ? {} : { block: blockId },
-            state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-            resetScroll: blockId === undefined,
-          })
-        }
-        onCreatePage={parentId => void createPage(parentId)}
-        createPageBusy={creating}
-        createPageError={error}
-        editor={
-          <WorkspaceHome
-            items={tree.items}
-            pending={tree.isPending}
-            error={tree.error}
-            retry={tree.retry}
-            creating={creating}
-            createError={error}
-            onCreate={() => void createPage(null)}
-            onImport={() => setImportOpen(true)}
-            importTrigger={importTrigger}
-            onOpenDocument={documentId =>
-              navigate({ to: '/documents/$documentId', params: { documentId }, search: {} })
-            }
-            onOpenCaptures={() => void navigate({ to: '/captures' })}
-          />
-        }
-      />
-      <ImportDialog
-        open={importOpen}
-        onClose={() => {
-          setImportOpen(false);
-          requestAnimationFrame(() => importTrigger.current?.focus());
-        }}
-        onImported={documents => {
-          setImportOpen(false);
-          const first = documents[0];
-          if (first) void navigate({ to: '/documents/$documentId', params: { documentId: first.id }, search: {} });
-        }}
-      />
-    </>
-  );
-}
 
 function captureSearch(search: Record<string, unknown>): CaptureFilters {
   const normalized = filtersFromSearch(search);
@@ -385,100 +265,22 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
   else filters.organizationState = normalized.state;
   return filters;
 }
+
 const capturesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/captures',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
-  component: CapturesRoute,
+  component: lazyRouteComponent(() => import('./routes/captures-route'), 'CapturesRoute'),
 });
+
 const captureDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/captures/$captureId',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
-  component: CaptureDetailRoute,
+  component: lazyRouteComponent(() => import('./routes/captures-route'), 'CaptureDetailRoute'),
 });
-function CapturesRoute() {
-  const { documentApi, captureApi } = capturesRoute.useRouteContext();
-  const filters = captureFiltersFromState(filtersFromSearch(capturesRoute.useSearch()));
-  const navigate = useNavigate();
-  const filterController = useCaptureFilterController();
-  const filterState = filtersFromSearch({ ...filters });
-  const { api, creating, createPage, error } = useCreatePage(documentApi);
-  return (
-    <CaptureFilterNavigationContext.Provider value={filterController}>
-      <WorkspaceShell
-        contentLayout="collection"
-        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
-        documentTitle="收集箱"
-        sidebarContext={
-          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
-        }
-        api={api}
-        onCreatePage={parentId => void createPage(parentId)}
-        createPageBusy={creating}
-        createPageError={error}
-        onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
-        editor={
-          <CaptureWorkbench
-            api={captureApi}
-            filters={filters}
-            onFiltersChange={next =>
-              void navigate({
-                to: '/captures',
-                search: searchFromFilters(filtersFromSearch({ ...next })),
-                replace: true,
-                resetScroll: false,
-              })
-            }
-          />
-        }
-      />
-    </CaptureFilterNavigationContext.Provider>
-  );
-}
-function CaptureDetailRoute() {
-  const { documentApi, captureApi } = captureDetailRoute.useRouteContext();
-  const { captureId } = captureDetailRoute.useParams();
-  const filters = captureFiltersFromState(filtersFromSearch(captureDetailRoute.useSearch()));
-  const navigate = useNavigate();
-  const filterController = useCaptureFilterController();
-  const filterState = filtersFromSearch({ ...filters });
-  const { api, creating, createPage, error } = useCreatePage(documentApi);
-  return (
-    <CaptureFilterNavigationContext.Provider value={filterController}>
-      <WorkspaceShell
-        contentLayout="collection"
-        collectionTitle={filterState.trashed ? '收集回收站' : captureStateNames[filterState.state]}
-        documentTitle="收集箱"
-        sidebarContext={
-          <InboxSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
-        }
-        api={api}
-        onCreatePage={parentId => void createPage(parentId)}
-        createPageBusy={creating}
-        createPageError={error}
-        onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
-        editor={
-          <CaptureWorkbench
-            api={captureApi}
-            filters={filters}
-            initialId={captureId}
-            onFiltersChange={next =>
-              void navigate({
-                to: '/captures',
-                search: searchFromFilters(filtersFromSearch({ ...next })),
-                replace: true,
-                resetScroll: false,
-              })
-            }
-          />
-        }
-      />
-    </CaptureFilterNavigationContext.Provider>
-  );
-}
 
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -488,75 +290,8 @@ const documentRoute = createRoute({
     ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
   }),
-  component: DocumentRoute,
+  component: lazyRouteComponent(() => import('./routes/document-route'), 'DocumentRoute'),
 });
-
-function DocumentRoute() {
-  const { documentId } = documentRoute.useParams();
-  const { block, q } = documentRoute.useSearch();
-  const blockNavigationToken = useLocation({ select: location => location.state.blockNavigationToken });
-  const { assetApi, documentApi, versionApi, registerHistoryGuard } = documentRoute.useRouteContext();
-  const { api, creating, createPage, error } = useCreatePage(documentApi);
-  const navigate = useNavigate();
-  const departureGuardRef = useRef<DocumentDepartureGuard | undefined>(undefined);
-  const getDepartureGuard = useCallback(() => departureGuardRef.current, []);
-  useEffect(() => registerDesktopNavigationGuard(() => departureGuardRef.current?.() ?? Promise.resolve(true)), []);
-  const registerLogoutDeparture = useLogoutDeparture();
-  useEffect(
-    () =>
-      registerLogoutDeparture(() => departureGuardRef.current?.({ waitForCheckpoint: true }) ?? Promise.resolve(true)),
-    [registerLogoutDeparture],
-  );
-  const registerDepartureGuard = useCallback((guard: DocumentDepartureGuard | undefined) => {
-    departureGuardRef.current = guard;
-  }, []);
-  useDocumentHistoryDepartureGuard({
-    currentPathname: `/documents/${documentId}`,
-    getGuard: getDepartureGuard,
-    registerHistoryGuard,
-  });
-
-  return (
-    <DocumentWorkspace
-      documentId={documentId}
-      api={api}
-      targetBlockId={block}
-      blockNavigationToken={blockNavigationToken}
-      searchQuery={q}
-      onSearchQueryChange={query => {
-        void navigate({
-          to: '/documents/$documentId',
-          params: { documentId },
-          search: {
-            ...(block === undefined ? {} : { block }),
-            ...(query === undefined ? {} : { q: query }),
-          },
-          replace: true,
-          state: state => state,
-          resetScroll: false,
-        });
-      }}
-      onOpenDocument={(nextDocumentId, blockId) => {
-        return navigate({
-          to: '/documents/$documentId',
-          params: { documentId: nextDocumentId },
-          search: blockId === undefined ? {} : { block: blockId },
-          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-          resetScroll: blockId === undefined,
-        });
-      }}
-      onCreatePage={parentId => void createPage(parentId)}
-      createPageBusy={creating}
-      createPageError={error}
-      assetApi={assetApi}
-      versionApi={versionApi}
-      onDepartureGuardChange={registerDepartureGuard}
-      onTrashed={() => {
-        void navigate({ to: '/' });
-      }}
-    />
-  );
-}
 
 interface LoginSearch {
   redirect?: string;
@@ -606,7 +341,7 @@ const personalAgentRoute = createRoute({
   path: '/agent',
   validateSearch: agentSearch,
   beforeLoad: requireSession,
-  component: () => <PersonalAgentPage {...personalAgentRoute.useSearch()} />,
+  component: lazyRouteComponent(() => import('./routes/agent-route'), 'AgentRoute'),
 });
 
 const routeTree = rootRoute.addChildren([
@@ -653,7 +388,7 @@ export function createAppRouter({
     destroyHistory();
   };
   return createRouter({
-    defaultViewTransition: workspaceViewTransitions(),
+    defaultPreload: 'intent',
     routeTree,
     context: {
       sessionAuth,
