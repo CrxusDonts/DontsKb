@@ -14,13 +14,18 @@ test('production Web reuses the loopback Tunnel entry and permits a port overrid
   assert.ok(compose.includes('127.0.0.1:${WEB_HTTP_PORT:-80}:80'));
 });
 
-test('production deployment workflows read SSH connection parameters from environment secrets', () => {
-  for (const component of ['web', 'backend']) {
-    const workflow = readFileSync(new URL(`../../.github/workflows/deploy-${component}.yml`, import.meta.url), 'utf8');
-    assert.match(workflow, /^ +environment: production$/m);
-    for (const name of ['HOST', 'PORT', 'USER', 'ROOT']) {
-      const input = new RegExp(`^ +${name}: \\$\\{\\{ secrets\\.PRODUCTION_${name} \\}\\}$`, 'm');
-      assert.ok(input.test(workflow), `deploy-${component}.yml must read ${name} from a secret`);
-    }
+test('production deployment workflows read deployment credentials from environment secrets', () => {
+  const backendWorkflow = readFileSync(new URL('../../.github/workflows/deploy-backend.yml', import.meta.url), 'utf8');
+  assert.match(backendWorkflow, /^ +environment: production$/m);
+  for (const name of ['HOST', 'PORT', 'USER', 'ROOT']) {
+    const input = new RegExp(`^ +${name}: \\$\\{\\{ secrets\\.PRODUCTION_${name} \\}\\}$`, 'm');
+    assert.ok(input.test(backendWorkflow), `deploy-backend.yml must read ${name} from a secret`);
+  }
+
+  const webWorkflow = readFileSync(new URL('../../.github/workflows/deploy-web.yml', import.meta.url), 'utf8');
+  assert.match(webWorkflow, /^ +environment: production$/m);
+  for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) {
+    const input = new RegExp(`^ +${name}: \\$\\{\\{ secrets\\.${name} \\}\\}$`, 'm');
+    assert.ok(input.test(webWorkflow), `deploy-web.yml must read ${name} from a secret`);
   }
 });

@@ -2,13 +2,13 @@
 
 ## 生产构建与部署流水线
 
-根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 与 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 只通过 SSH/scp 交付 `release.py` 并触发服务器部署，不在 Actions runner 编译或传输镜像归档。服务器 `/home/ubuntu/dontskb-java/source` 使用 GitHub 专用只读 deploy key 拉取完整 SHA，拒绝脏 checkout。完整流程见[生产部署](../backend/docs/production-deployment.md)。
+根 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 通过 SSH/scp 交付 `release.py` 并触发后端服务器部署，不在 Actions runner 编译或传输镜像归档；服务器 `/home/ubuntu/dontskb-java/source` 使用 GitHub 专用只读 deploy key 拉取完整 SHA，拒绝脏 checkout。根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 在 Actions `ubuntu-latest` 上编译 `@dontskb/web`，并通过 `wrangler deploy` 将前端部署到 Cloudflare Workers + Static Assets（Worker 名称 `dontskb-web`，路由 `kb.ddonts.com/*`，配置位于 [wrangler.jsonc](../apps/web/wrangler.jsonc)、[worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。完整流程见[生产部署](../backend/docs/production-deployment.md)。
 
-服务器通过 Docker 多阶段构建 Web 与 Java 独立镜像，博客模板和浏览器资源来自同一提交。Node/pnpm、JDK25/Maven 与 Java25 JRE 均在构建/运行容器内，宿主无需安装 Node 或 JDK。BuildKit 缓存 Maven、Wrapper 和 pnpm 下载；验证工作流与部署独立，缓存不代表实际验收。
+生产环境由 Cloudflare 边缘 Worker 直接托管静态 SPA 与 `/assets/*` 长期缓存资源（同时确保 `/html-runtime-host.html` 保持直出且不叠加外层 CSP），并将 `/api/*`、`/health/*`、`/blog*` 及 `/robots.txt` 通过同源流式透传至现有 Cloudflare Tunnel 回源（Java 后端）；公开博客代理路径剥离用户凭据并保留上游状态语义。仓库同时保留 [apps/web/Dockerfile](../apps/web/Dockerfile)、[Caddyfile](../apps/web/Caddyfile) 与 `deploy/compose.yaml` 作为独立自托管前端镜像与回退方案。博客模板和浏览器资源仍来自同一提交；服务器通过 Docker 多阶段构建 Java 后端镜像（JDK25/Maven 与 Java25 JRE 在构建/运行容器内）。验证工作流与部署独立，缓存不代表实际验收。
 
-在 GitHub Actions 的 `production` 环境 Secrets 中配置 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER` 和 `PRODUCTION_ROOT`，使 GitHub 遮蔽步骤日志中的连接参数。Web 默认绑定 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖；后端绑定 `127.0.0.1:18080`。现有远程配置 Cloudflare Tunnel 回源宿主 80，无需宿主 nginx/Caddy。
+在 GitHub Actions 的 `production` 环境 Secrets 中配置后端部署所需的 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT`，以及前端部署所需的 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，使 GitHub 遮蔽步骤日志中的连接参数与凭据。后端绑定 `127.0.0.1:18080`；若运行自托管 Caddy Web 容器，默认绑定 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖。
 
-组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
+后端与自托管镜像组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
 
 monorepo main 完整历史已保留，首次服务器构建发布源码为 `6f8a013c`。前后端 Actions 均成功，V1、owner、20 篇文章及 6 个原 S3 附件已核验，公网恢复；单仓 AUTO_DEPLOY 已启用。初始化使用同源已验 JAR 的一次性无 HTTP CLI；命令、首次遗留函数拒绝与恢复见[生产核验](../backend/docs/verification/2026-11-15-java-production-cutover.md)。
 

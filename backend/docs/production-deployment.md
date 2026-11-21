@@ -2,7 +2,7 @@
 
 [文档导航](README.md) · [运行与数据边界](operations.md)
 
-完整产品位于 [CrxusDonts/DontsKb](https://github.com/CrxusDonts/DontsKb)，Java 工程在 backend/，博客模板与浏览器资源位于 backend/blog。Web 与后端从同一仓库、同一 SHA 独立构建镜像，部署目标为 `dontskb-prod` 上的 `/home/ubuntu/dontskb-java`，不认领旧 `/home/ubuntu/dontskb` 服务和数据。
+完整产品位于 [CrxusDonts/DontsKb](https://github.com/CrxusDonts/DontsKb)，Java 工程在 backend/，博客模板与浏览器资源位于 backend/blog。后端部署目标为 `dontskb-prod` 上的 `/home/ubuntu/dontskb-java`，不认领旧 `/home/ubuntu/dontskb` 服务和数据；前端生产托管使用 Cloudflare Workers + Static Assets（`dontskb-web`，路由 `kb.ddonts.com/*`），同时保留 [apps/web/Dockerfile](../../apps/web/Dockerfile) 与 [Caddyfile](../../apps/web/Caddyfile) 供独立自托管部署。
 
 2026-11-15 经用户明确确认，旧库业务表已清空，旧四个生产容器已删除，旧站当时停站，现由 Java/Web 新链路恢复。S3、宿主目录和 Docker 卷仍保留，详见[退役核验](verification/2026-11-15-old-production-retirement.md)。Java 与 Web 已在 2026-11-15 完成首次切换；V1、20 篇文章及原 S3 读回核验见[切换记录](verification/2026-11-15-java-production-cutover.md)。
 
@@ -16,9 +16,9 @@ Tavily 与 E2B 的启用、Key 与模板来自账号服务设置；MCP 的独立
 
 ## 触发与凭据
 
-根 [deploy-backend.yml](../../.github/workflows/deploy-backend.yml) 与 [deploy-web.yml](../../.github/workflows/deploy-web.yml) 分别触发后端和 Web 发布。Actions 只通过 SSH/scp 将 `release.py` 交给服务器并触发指定完整 SHA 的部署，不在 runner 编译，不传镜像归档。验证工作流独立运行，部署不以缓存或历史测试结果冒充本次验收。
+根 [deploy-backend.yml](../../.github/workflows/deploy-backend.yml) 通过 SSH/scp 将 `release.py` 交给服务器并触发指定完整 SHA 的后端部署，不在 runner 编译，不传镜像归档；根 [deploy-web.yml](../../.github/workflows/deploy-web.yml) 在 Actions `ubuntu-latest` 上编译 `@dontskb/web`，并使用 `wrangler deploy` 将静态资产与边缘代理 Worker（[wrangler.jsonc](../../apps/web/wrangler.jsonc)、[worker/index.ts](../../apps/web/worker/index.ts)、[_headers](../../apps/web/public/_headers)）部署到 Cloudflare Workers。验证工作流独立运行，部署不以缓存或历史测试结果冒充本次验收。
 
-在 GitHub Actions 的 `production` 环境 Secrets 中配置 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER` 和 `PRODUCTION_ROOT`。从 Variables 迁移时，先配置 Secrets，再发布工作流，最后清理同名 Variables。SSH 严格核验宿主密钥，私钥不进入 Git、构建上下文或报告。
+在 GitHub Actions 的 `production` 环境 Secrets 中配置后端所需的 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT`，以及前端 Cloudflare 部署所需的 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。从 Variables 迁移时，先配置 Secrets，再发布工作流，最后清理同名 Variables。SSH 严格核验宿主密钥，私钥与 Cloudflare 凭据不进入 Git、构建上下文或报告。
 
 服务器使用独立的 GitHub 只读 deploy key 拉取本仓，不使用跨仓库 token。业务配置留在宿主 `shared/backend.env`，权限为 600，只包含数据库、S3、origin 与基础设施主密钥；模型、Tavily/E2B 在账号页面管理。
 
@@ -32,7 +32,7 @@ BuildKit 在服务器持久复用 Maven 依赖、Maven Wrapper 和 pnpm 下载�
 
 ## 激活、清理与失败
 
-Web 与后端独立构建镜像，使用完整 SHA 标记 revision label，并通过同一宿主锁串行发布。Compose 确认组件 healthy 后才写入 `backend.deployed-sha` 或 `web.deployed-sha`；marker 表示最后一次成功发布，不能独立证明当前健康。
+后端独立构建镜像，使用完整 SHA 标记 revision label，并通过同一宿主锁发布；Compose 确认组件 healthy 后才写入 `backend.deployed-sha`（若独立运行自托管 Web 容器，还会写入 `web.deployed-sha`）；marker 表示最后一次成功发布，不能独立证明当前健康。生产前端改由 Cloudflare Workers Static Assets 直接承载，不再要求宿主机长期提供 Web 容器，仅通过现有 Cloudflare Tunnel 将 `/api/*`、`/health/*`、`/blog*` 及 `/robots.txt` 流式透传回后端（公开博客入口自动剥离用户凭据）。
 
 不传输 `image.tar.gz`，不保留历史版本，不自动回退。替换成功后只清理本组件不再使用的受管版本与镜像；失败使部署失败，不写成功 marker，不回滚 Flyway。不得清理 volumes、S3、数据库、附件或其他用户数据，也不得使用 system prune。正在运行的镜像在替换成功前保留。
 
@@ -48,8 +48,8 @@ V1 和新 owner 已通过同源已验 JAR 的一次性无 HTTP CLI 初始化，2
 
 1. 确认目标满足空 schema 前提后，由上述已核对 JAR 的一次性 CLI 执行单个 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，再创建新 owner；停写并核对真实 owner ID 后，按已准备的 `articles.sql` 映射导入文章。旧 Node 库或已应用旧 V1–V67 链的 Java 库都不能直接用于此 V1；不自动 repair、baselineOnMigrate、改写 Flyway history 或清库适配。后续 schema 变更从 V2 起增量追加。
 2. 在新根目录创建 `shared/backend.env`（600），按 [示例](../deploy/backend.env.example) 配置 JDBC、S3、origin 与基础设施主密钥；模型、Tavily/E2B Key 在账号设置中管理。复用原私有桶时保留 `articles.sql` 的完整对象键、附件 ID 与正文资源引用映射，关联新 owner，不给 SDK 再追加旧前缀，不改原始字节或桶策略；核对长度/摘要及实际私有下载后再切换，详见[文章迁入边界](operations.md#新-v1-基线与文章迁入)。
-3. 推送已审核源码后，在 main 手动部署后端、再部署前端。后端绑定宿主 `127.0.0.1:18080`；Web 默认绑定 `127.0.0.1:80`，可通过 `WEB_HTTP_PORT=18081` 覆盖。
-4. 验证登录、文章、附件、博客发布与 Agent，复用现有远程配置 Cloudflare Tunnel 对宿主 `127.0.0.1:80` 的回源，无需宿主 nginx/Caddy；核对公网 readiness 和部署 SHA。公开博客入口为 `https://kb.ddonts.com/blog/{siteKey}`，站点配置需实际核验，不假定恢复旧博客站点数据。
+3. 推送已审核源码后，在 main 触发或自动执行后端部署与 Cloudflare 前端部署。后端绑定宿主 `127.0.0.1:18080`；若自托管运行 Origin Web 容器，默认绑定 `127.0.0.1:80`，可通过 `WEB_HTTP_PORT=18081` 覆盖。
+4. 验证登录、文章、附件、博客发布与 Agent：Cloudflare Workers 边缘拦截 `kb.ddonts.com/*` 提供 SPA 与静态资源服务，并通过现有 Cloudflare Tunnel 将 `/api/*`、`/health/*`、`/blog*` 及 `/robots.txt` 回源至后端；核对公网 readiness、边缘缓存/CSP 响应头（含 `/html-runtime-host.html` 直出不叠外层 CSP）与部署 SHA。公开博客入口为 `https://kb.ddonts.com/blog/{siteKey}`，站点配置需实际核验，不假定恢复旧博客站点数据。
 5. 两个组件首次切换验证通过后再启用 `AUTO_DEPLOY=true`。旧库、旧容器、卷和备份的退役需独立确认。
 
 本地脚本测试与实际服务器构建、Compose 健康和镜像工具链检查分别记录。没有 GitHub Actions 运行和公网实际切换证据时，不宣称线上部署完成。
