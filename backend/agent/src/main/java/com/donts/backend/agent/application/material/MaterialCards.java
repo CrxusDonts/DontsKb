@@ -76,31 +76,105 @@ public final class MaterialCards {
   public static MaterialCard capture(CaptureAgentApi.Snapshot capture, String bodyText) {
     String url = capture == null ? null : safeHttpUrl(capture.sourceUrl());
     String domain = extractDomain(url);
-    String kindLabel =
-        capture == null || capture.kind() == null
-            ? MaterialCardKind.CAPTURE.getDesc()
-            : switch (capture.kind()) {
-              case "link" -> "链接卡片";
-              case "quote" -> "摘录卡片";
-              case "note" -> "笔记卡片";
-              default -> MaterialCardKind.CAPTURE.getDesc();
-            };
+    String kindLabel = captureKindLabel(capture);
     long revision = capture == null ? 0 : capture.revision();
-    String subtitle;
-    if (domain != null && revision > 0) {
-      subtitle = domain + MIDDLE_DOT + revisionLabel(revision);
-    } else if (domain != null) {
-      subtitle = domain;
-    } else if (revision > 0) {
-      subtitle = kindLabel + MIDDLE_DOT + revisionLabel(revision);
-    } else {
-      subtitle = kindLabel;
-    }
-    String summary = plainTextSummary(bodyText);
-    if (summary == null && capture != null) {
-      summary = plainTextSummary(capture.note());
-    }
+    String baseSubtitle = captureBaseSubtitle(domain, kindLabel, revision);
+    String tagSuffix = formatCaptureTags(capture);
+    String subtitle = tagSuffix == null ? baseSubtitle : baseSubtitle + MIDDLE_DOT + tagSuffix;
+    String summary = resolveCaptureSummary(capture, bodyText);
     return new MaterialCard(MaterialCardKind.CAPTURE, subtitle, summary, url, List.of());
+  }
+
+  private static String captureKindLabel(CaptureAgentApi.Snapshot capture) {
+    if (capture == null || capture.kind() == null) {
+      return MaterialCardKind.CAPTURE.getDesc();
+    }
+    return switch (capture.kind()) {
+      case "link" -> "链接卡片";
+      case "quote" -> "摘录卡片";
+      case "note" -> "笔记卡片";
+      case "image" -> "图片卡片";
+      default -> MaterialCardKind.CAPTURE.getDesc();
+    };
+  }
+
+  private static String captureBaseSubtitle(String domain, String kindLabel, long revision) {
+    if (domain != null && revision > 0) {
+      return domain + MIDDLE_DOT + revisionLabel(revision);
+    }
+    if (domain != null) {
+      return domain;
+    }
+    if (revision > 0) {
+      return kindLabel + MIDDLE_DOT + revisionLabel(revision);
+    }
+    return kindLabel;
+  }
+
+  private static String formatCaptureTags(CaptureAgentApi.Snapshot capture) {
+    if (capture == null || capture.tags() == null || capture.tags().isEmpty()) {
+      return null;
+    }
+    List<String> formatted = new ArrayList<>();
+    for (String tag : capture.tags()) {
+      String clean = singleLine(tag, 30);
+      if (clean == null) {
+        continue;
+      }
+      formatted.add(clean.startsWith("#") ? clean : "#" + clean);
+      if (formatted.size() >= 3) {
+        break;
+      }
+    }
+    return formatted.isEmpty() ? null : String.join(" ", formatted);
+  }
+
+  private static String resolveCaptureSummary(CaptureAgentApi.Snapshot capture, String bodyText) {
+    String aiSummary = capture == null ? null : cleanPlainSummary(capture.summary());
+    String imageCaption = capture == null ? null : cleanPlainSummary(capture.imageCaption());
+    if (aiSummary != null && imageCaption != null) {
+      return aiSummary + MIDDLE_DOT + "图片：" + imageCaption;
+    }
+    if (aiSummary != null) {
+      return aiSummary;
+    }
+    String bodySummary = plainTextSummary(bodyText);
+    boolean bodyIsUrlOnly = bodyText != null && safeHttpUrl(bodyText.strip()) != null;
+    if (bodySummary != null && !bodyIsUrlOnly) {
+      return bodySummary;
+    }
+    if (imageCaption != null) {
+      return imageCaption;
+    }
+    String snapshotSummary = capture == null ? null : plainTextSummary(capture.readableMarkdown());
+    if (snapshotSummary != null) {
+      return snapshotSummary;
+    }
+    String entrySummary = capture == null ? null : captureEntrySummary(capture);
+    if (entrySummary != null) {
+      return entrySummary;
+    }
+    return bodySummary;
+  }
+
+  private static String cleanPlainSummary(String raw) {
+    String normalized = singleLine(raw, MAX_SUMMARY_LENGTH);
+    if (normalized == null || looksLikeRawJson(normalized)) {
+      return null;
+    }
+    return normalized;
+  }
+
+  private static String captureEntrySummary(CaptureAgentApi.Snapshot capture) {
+    if (capture.entries() != null && !capture.entries().isEmpty()) {
+      for (String entry : capture.entries()) {
+        String clean = plainTextSummary(entry);
+        if (clean != null) {
+          return clean;
+        }
+      }
+    }
+    return plainTextSummary(capture.note());
   }
 
   public static MaterialCard webSearch(

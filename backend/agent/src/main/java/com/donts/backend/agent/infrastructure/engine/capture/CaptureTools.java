@@ -89,7 +89,8 @@ public class CaptureTools {
     ToolBase.Builder readDefinition =
         ToolBase.builder()
             .name(READ)
-            .description("读取本人已保存收集卡片并冻结为材料；不能修改现有卡片。offset从0开始，每页最多12000字符。")
+            .description(
+                "读取本人已保存收集卡片（含原始内容、AI摘要、图片OCR说明、网页正文快照、标签与追记）并冻结为材料；不能修改现有卡片。offset从0开始，每页最多12000字符。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(

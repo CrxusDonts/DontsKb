@@ -41,6 +41,21 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class KnowledgeMaterials {
   /**
+   * 收集卡片冻结为单份普通材料时的最大 UTF-8 字节预算，与研究策略上限一致。
+   */
+  private static final int MAX_CAPTURE_MATERIAL_BYTES = 65_536;
+
+  /**
+   * 收集卡片冻结正文截断提示后缀。
+   */
+  private static final String CAPTURE_TRUNCATED_SUFFIX = "\n\n...(内容已截断)";
+
+  /**
+   * 网页正文快照在收集材料中的章节标题前缀。
+   */
+  private static final String SNAPSHOT_SECTION_HEADER = "## 网页正文快照\n";
+
+  /**
    * 知识模块公开的快照读取与正文呈现入口。
    */
   private final KnowledgeApi knowledge;
@@ -140,10 +155,165 @@ public class KnowledgeMaterials {
   }
 
   private static MaterialContent captureMaterial(Snapshot capture, String text) {
-    String body =
-        (text == null ? "" : text) + (capture.note() == null ? "" : "\n\n用户备注：" + capture.note());
+    String body = buildCaptureBody(capture, text);
     MaterialCard card = MaterialCards.capture(capture, text);
     return frozenMaterial(null, capture.id(), capture.title(), capture.revision(), body, card);
+  }
+
+  private static String buildCaptureBody(Snapshot capture, String text) {
+    String sourceUrl = stripToNull(capture.sourceUrl());
+    List<String> tags = nonBlankItems(capture.tags());
+    String summary = stripToNull(capture.summary());
+    String imageCaption = stripToNull(capture.imageCaption());
+    String readableMarkdown = stripToNull(capture.readableMarkdown());
+    List<String> entries = nonBlankItems(capture.entries());
+    String note = stripToNull(capture.note());
+
+    if (!hasEnrichedCaptureFields(
+        sourceUrl, tags, summary, imageCaption, readableMarkdown, entries)) {
+      String simple = (text == null ? "" : text) + (note == null ? "" : "\n\n用户备注：" + note);
+      return truncateUtf8Bytes(simple, MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
+    }
+
+    List<String> sections =
+        buildCaptureSections(sourceUrl, tags, summary, imageCaption, text, entries, note);
+    String prefix =
+        truncateUtf8Bytes(
+            String.join("\n\n", sections), MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
+    if (readableMarkdown == null) {
+      return prefix;
+    }
+    String separator = prefix.isEmpty() ? "" : "\n\n";
+    String header = separator + SNAPSHOT_SECTION_HEADER;
+    int prefixBytes = prefix.getBytes(StandardCharsets.UTF_8).length;
+    int headerBytes = header.getBytes(StandardCharsets.UTF_8).length;
+    int remainingBytes = MAX_CAPTURE_MATERIAL_BYTES - prefixBytes - headerBytes;
+    if (remainingBytes <= 64) {
+      return prefix;
+    }
+    String boundedSnapshot =
+        truncateUtf8Bytes(readableMarkdown, remainingBytes, CAPTURE_TRUNCATED_SUFFIX);
+    return prefix + header + boundedSnapshot;
+  }
+
+  private static boolean hasEnrichedCaptureFields(
+      String sourceUrl,
+      List<String> tags,
+      String summary,
+      String imageCaption,
+      String readableMarkdown,
+      List<String> entries) {
+    return sourceUrl != null
+        || !tags.isEmpty()
+        || summary != null
+        || imageCaption != null
+        || readableMarkdown != null
+        || !entries.isEmpty();
+  }
+
+  private static List<String> buildCaptureSections(
+      String sourceUrl,
+      List<String> tags,
+      String summary,
+      String imageCaption,
+      String text,
+      List<String> entries,
+      String note) {
+    List<String> sections = new ArrayList<>();
+    List<String> metaLines = new ArrayList<>();
+    if (sourceUrl != null) {
+      metaLines.add("来源链接：" + sourceUrl);
+    }
+    if (!tags.isEmpty()) {
+      metaLines.add("标签：" + String.join("、", tags));
+    }
+    if (!metaLines.isEmpty()) {
+      sections.add(String.join("\n", metaLines));
+    }
+    if (summary != null) {
+      sections.add("## AI 摘要\n" + summary);
+    }
+    if (imageCaption != null) {
+      sections.add("## 图片说明与文字识别\n" + imageCaption);
+    }
+    String rawText = stripToNull(text);
+    if (rawText != null) {
+      sections.add("## 原始内容\n" + rawText);
+    }
+    if (!entries.isEmpty()) {
+      List<String> lines = entries.stream().map(entry -> "- " + entry).toList();
+      sections.add("## 追记\n" + String.join("\n", lines));
+    } else if (note != null) {
+      sections.add("## 追记\n" + note);
+    }
+    return sections;
+  }
+
+  private static String stripToNull(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    return value.strip();
+  }
+
+  private static List<String> nonBlankItems(List<String> items) {
+    if (items == null || items.isEmpty()) {
+      return List.of();
+    }
+    List<String> cleaned = new ArrayList<>();
+    for (String item : items) {
+      String stripped = stripToNull(item);
+      if (stripped != null) {
+        cleaned.add(stripped);
+      }
+    }
+    return List.copyOf(cleaned);
+  }
+
+  private static String truncateUtf8Bytes(String value, int maxBytes, String suffix) {
+    if (value == null || maxBytes <= 0) {
+      return "";
+    }
+    byte[] raw = value.getBytes(StandardCharsets.UTF_8);
+    if (raw.length <= maxBytes) {
+      return value;
+    }
+    byte[] suffixBytes = suffix.getBytes(StandardCharsets.UTF_8);
+    int targetBytes = maxBytes - suffixBytes.length;
+    if (targetBytes <= 0) {
+      return sliceUtf8ByCodePoints(value, maxBytes);
+    }
+    return sliceUtf8ByCodePoints(value, targetBytes) + suffix;
+  }
+
+  private static String sliceUtf8ByCodePoints(String value, int maxBytes) {
+    StringBuilder out = new StringBuilder();
+    int used = 0;
+    for (int offset = 0; offset < value.length(); ) {
+      int cp = value.codePointAt(offset);
+      int charCount = Character.charCount(cp);
+      int cpBytes = utf8Length(cp);
+      if (used + cpBytes > maxBytes) {
+        break;
+      }
+      out.appendCodePoint(cp);
+      used += cpBytes;
+      offset += charCount;
+    }
+    return out.toString().stripTrailing();
+  }
+
+  private static int utf8Length(int cp) {
+    if (cp <= 0x7F) {
+      return 1;
+    }
+    if (cp <= 0x7FF) {
+      return 2;
+    }
+    if (cp <= 0xFFFF) {
+      return 3;
+    }
+    return 4;
   }
 
   private static MaterialContent frozenMaterial(

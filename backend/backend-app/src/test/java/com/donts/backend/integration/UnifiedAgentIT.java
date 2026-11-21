@@ -351,7 +351,7 @@ class UnifiedAgentIT extends BackendTestSupport {
             });
     try (var connection = database();
         var sql = connection.createStatement();
-        var results = sql.executeQuery("SELECT count(*) FROM captures WHERE user_title='待确认的收集'")) {
+        var results = sql.executeQuery("SELECT count(*) FROM captures WHERE title='待确认的收集'")) {
       assertThat(results.next()).isTrue();
       assertThat(results.getInt(1)).isZero();
     }
@@ -383,7 +383,7 @@ class UnifiedAgentIT extends BackendTestSupport {
             });
     try (var connection = database();
         var sql = connection.createStatement();
-        var results = sql.executeQuery("SELECT count(*) FROM captures WHERE user_title='待确认的收集'")) {
+        var results = sql.executeQuery("SELECT count(*) FROM captures WHERE title='待确认的收集'")) {
       assertThat(results.next()).isTrue();
       assertThat(results.getInt(1)).isEqualTo(1);
     }

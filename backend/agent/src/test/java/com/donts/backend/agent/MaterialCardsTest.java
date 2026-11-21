@@ -3,6 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialCards;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
@@ -11,10 +12,13 @@ import com.donts.backend.agent.application.material.dto.MaterialCardKind;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.task.port.TaskMaterialContext;
 import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
 import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.KnowledgeApi;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -85,6 +89,90 @@ class MaterialCardsTest {
     assertThat(noteCard.subtitle()).isEqualTo("笔记卡片 · 第 1 版");
     assertThat(noteCard.summary()).isEqualTo("仅保存了备注");
     assertThat(noteCard.url()).isNull();
+  }
+
+  @Test
+  void enrichedCaptureCardAndFrozenMaterialExposeSummaryOcrSnapshotTagsAndEntriesWithinBudget() {
+    var enrichedLink =
+        CaptureAgentApi.Snapshot.builder()
+            .id("cap-rich-1")
+            .title("分布式事务文章")
+            .text("https://docs.example.org/tx")
+            .note("重点对比 Saga 与 TCC")
+            .revision(4)
+            .kind("link")
+            .sourceUrl("https://docs.example.org/tx")
+            .summary("深度对比分布式事务模式及工程落地方案。")
+            .imageCaption("流程图展示了协调者与参与者状态机。")
+            .readableMarkdown("# 分布式事务\n" + "详细正文段落。".repeat(8000))
+            .tags(List.of("架构", "分布式", "Java", "微服务"))
+            .entries(List.of("重点对比 Saga 与 TCC", "补充超时补偿检查"))
+            .build();
+
+    MaterialCard richCard = MaterialCards.capture(enrichedLink, enrichedLink.text());
+    assertThat(richCard.subtitle()).isEqualTo("docs.example.org · 第 4 版 · #架构 #分布式 #Java");
+    assertThat(richCard.summary()).contains("深度对比分布式事务模式及工程落地方案。", "图片：流程图展示了协调者与参与者状态机。");
+    assertThat(richCard.url()).isEqualTo("https://docs.example.org/tx");
+
+    var unenrichedSnapshotLink =
+        CaptureAgentApi.Snapshot.builder()
+            .id("cap-snap-only")
+            .title("链接")
+            .text("https://docs.example.org/snap")
+            .revision(1)
+            .kind("link")
+            .sourceUrl("https://docs.example.org/snap")
+            .readableMarkdown("# 快照标题\n正文首段说明")
+            .build();
+    MaterialCard snapCard =
+        MaterialCards.capture(unenrichedSnapshotLink, unenrichedSnapshotLink.text());
+    assertThat(snapCard.summary()).isEqualTo("快照标题 正文首段说明");
+
+    var imageOnlyCapture =
+        CaptureAgentApi.Snapshot.builder()
+            .id("cap-img")
+            .title("报错截图")
+            .text("")
+            .revision(1)
+            .kind("image")
+            .imageCaption("控制台报错 ERR_CONNECTION_REFUSED")
+            .build();
+    MaterialCard imgCard = MaterialCards.capture(imageOnlyCapture, imageOnlyCapture.text());
+    assertThat(imgCard.subtitle()).isEqualTo("图片卡片 · 第 1 版");
+    assertThat(imgCard.summary()).isEqualTo("控制台报错 ERR_CONNECTION_REFUSED");
+
+    CaptureAgentApi captures = mock(CaptureAgentApi.class);
+    org.mockito.Mockito.when(captures.read("owner-1", "cap-rich-1")).thenReturn(enrichedLink);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetUploadApi> uploads = mock(ObjectProvider.class);
+    KnowledgeMaterials materials =
+        new KnowledgeMaterials(
+            mock(KnowledgeApi.class),
+            captures,
+            new MaterialContentReader(assets),
+            mock(TaskMaterialContext.class),
+            uploads);
+
+    MaterialContent frozen = materials.freeze("owner-1", "capture:cap-rich-1");
+    assertThat(frozen.metadata().byteSize()).isLessThanOrEqualTo(65_536);
+    assertThat(frozen.body())
+        .contains(
+            "来源链接：https://docs.example.org/tx",
+            "标签：架构、分布式、Java、微服务",
+            "## AI 摘要",
+            "深度对比分布式事务模式及工程落地方案。",
+            "## 图片说明与文字识别",
+            "流程图展示了协调者与参与者状态机。",
+            "## 原始内容",
+            "https://docs.example.org/tx",
+            "## 追记",
+            "- 重点对比 Saga 与 TCC",
+            "- 补充超时补偿检查",
+            "## 网页正文快照",
+            "# 分布式事务",
+            "...(内容已截断)");
   }
 
   @Test

@@ -1655,7 +1655,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(approvals.tryAutoCapture(lease, proposal.id())).isTrue();
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM captures WHERE owner_id=? AND source='agent'",
+                "SELECT count(*) FROM captures WHERE owner_id=? AND kind='note'",
                 Integer.class,
                 owner))
         .isEqualTo(1);
